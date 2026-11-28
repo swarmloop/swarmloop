@@ -5,7 +5,9 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { LoopEventEntity } from '../../history/entities';
 import type { CheckCommandView } from '../../contract/api';
-import { actionsFor } from '../../contract/run-state';
+import { actionsFor } from '../../contract/run-actions';
+import { REASON } from '../../contract/run-state';
+import { stoppedWords } from '../../contract/state-words';
 import { stateOfStatus, storedState } from '../../history/run-state';
 import { parkedConflictIn } from '../../pipeline/parked-conflict';
 import type { RelaunchView } from '../../contract/relaunch';
@@ -574,13 +576,23 @@ describe('sentence of a stop with its own next step', () => {
     const skipped = run('blocked', 'commit', 'SKIPPED', { message: 'skipped by its epic: nothing left to do' });
     const documents = [{ stepStatId: 1, kind: 'error', body: 'nothing to commit' }] as DocumentEntity[];
     expect(say(skipped)).toBe('skipped by its epic: nothing left to do');
-    expect(actionsFor(storedState(skipped).state)).toEqual([]);
+    const { state, outcome } = storedState(skipped);
+    expect(actionsFor(state, REASON.skipped, { outcome })).toEqual([]);
     expect(reason(skipped, documents, [{ id: 1, step: 'commit', killReason: null }] as StepStatEntity[])).toBeNull();
   });
 
-  it('keeps the sentence of a docker block stored before this change', () => {
+  it('reads a docker block stored before this change as the wait it is: a next try, and Resume tries now', () => {
     expect(say(run('blocked', 'prepare', 'DOCKER_UNAVAILABLE'))).toBe(
-      'This run is blocked. Another return is not available.',
+      'Docker did not answer. The step is tried again by itself. Resume tries now.',
+    );
+  });
+
+  it('says who stopped a stopped run and until what, in the words of its reason', () => {
+    const stopped = run('blocked', 'implement', 'STOPPED', { by: 'ann' });
+    expect(say(stopped)).toBe(stoppedWords('ann'));
+    expect(say(run('failed', 'implement', 'STOPPED'))).toBe(stoppedWords());
+    expect(say(run('blocked', 'implement', 'STOPPED', { by: 'ann' }))).toContain(
+      "Only a person's Resume starts it again",
     );
   });
 
@@ -599,7 +611,7 @@ describe('sentence of a stop with its own next step', () => {
       const documents = stored('pending-implement\n', 'conflict');
       const parked = parkedConflictIn(documents, blocked);
       expect(parked).toBe(true);
-      expect(actionsFor('blocked', 'REBASE_CONFLICT', { parkedConflict: parked })).toEqual(['resume', 'replay']);
+      expect(actionsFor('waiting', 'REBASE_CONFLICT', { parkedConflict: parked })).toEqual(['resume', 'replay']);
       expect(resumeState(blocked, [], { parkedConflict: parked })).toBe('ready');
       expect(said(documents)).toBe(
         'The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.',

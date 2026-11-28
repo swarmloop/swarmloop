@@ -20,7 +20,7 @@ const task = (id: string, runKey: string): TaskEntry => ({
   proof: '',
   depends: [],
   status: 'running',
-  run: { key: runKey, state: 'running', currentStep: 'implement', usd: 1, durationMs: 0 },
+  run: { key: runKey, state: 'working', currentStep: 'implement', usd: 1, durationMs: 0 },
 });
 const epicFlow = (): FlowView => flowView({ tasks: [task('a', 'run-1-a'), task('b', 'run-1-b')] });
 

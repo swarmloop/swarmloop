@@ -301,7 +301,7 @@ describe('merge look', () => {
 
       expect(await looks(documents)).toEqual([]);
       const state = await runState();
-      expect(state.state).toBe('blocked');
+      expect(state.state).toBe('waiting');
       expect(state.reason?.code).toBe('SPEND_LIMIT');
     });
 

@@ -1,3 +1,4 @@
+import { waitOf } from '../contract/waits';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { mkdtemp } from 'fs/promises';
@@ -97,7 +98,7 @@ describe('a block says why by its code, not by its text', () => {
       const after = await view(key);
 
       expect(after).toEqual(before);
-      expect(after.state).toBe(code === REASON.stopped ? 'stopped' : 'blocked');
+      expect(after.state).toBe(code === REASON.stopped ? 'stopped' : waitOf(code) ? 'waiting' : 'failed');
       expect(after.actions.includes('resume')).toBe(true);
     },
   );

@@ -96,7 +96,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
       expect(await notes(id)).toContain(NOTE);
     }
     // A subtask blocked for another reason is moved and stays blocked.
-    expect((await stateOf(childKey('c'))).state).toBe('blocked');
+    expect((await stateOf(childKey('c'))).state).toBe('waiting');
     // The machine started b again at its checks; they pass on the new tree and fail on the old one.
     const visits = flow.app.app.get(VisitRepository);
     const before = (await visits.listStats((await runs().findRun(childKey('b')))!.id)).length;
@@ -314,7 +314,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
       expect(isIn(treeOf(id), tip)).toBe(true);
       expect((await notes(id)).includes(NOTE)).toBe(options.note);
     }
-    expect(seen.states).toContain('running');
+    expect(seen.states).toContain('working');
     expect(seen.states).not.toContain('blocked');
     expect(seen.states).not.toContain('failed');
     expect(betweenPasses((await runs().findRun(KEY))!)).toBe(true);
@@ -366,7 +366,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
     await settleAll();
 
     await expectResolved(head, seen, { moved: ['a'], note: false });
-    expect((await stateOf(childKey('b'))).state).toBe('blocked');
+    expect((await stateOf(childKey('b'))).state).toBe('failed');
     expect(sent.every((command) => ['rebase', 'resume'].includes(command.type))).toBe(true);
     await assertInvariants(flow.app);
   });

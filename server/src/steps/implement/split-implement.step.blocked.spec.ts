@@ -10,7 +10,7 @@ import { RunRepository } from '../../history/run.repository';
 import { writeRunState } from '../../history/run-state';
 import { ERROR_CODES } from '../../contract/error-codes';
 import { COMMAND_TYPES } from '../../contract/command';
-import { actionsFor } from '../../contract/run-state';
+import { actionsFor } from '../../contract/run-actions';
 import type { TestApp } from '../../testing/test-app';
 import {
   child,
@@ -72,7 +72,7 @@ describe('split implement, a blocked task', () => {
     await pass(app);
 
     const state = await parentState(app);
-    expect(state.state).toBe('blocked');
+    expect(state.state).toBe('waiting');
     expect(state.reason?.code).toBe(ERROR_CODES.SUBTASK_BLOCKED);
     expect(state.reason?.message).toContain('subtask a is blocked');
   });

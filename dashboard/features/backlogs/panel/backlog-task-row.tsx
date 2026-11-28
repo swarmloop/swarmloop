@@ -6,7 +6,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog';
 import { etaPhase } from '@contract/eta';
-import { taskStateWord } from '@contract/run-state';
+import { taskStateWord } from '@contract/state-words';
 import { mergeBacklogTask } from '../../../lib/backlog-endpoints';
 import { localTime } from '../../../lib/format';
 import { RunStateIcon, toneColor } from '../../run';

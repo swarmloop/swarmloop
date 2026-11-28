@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { RunRebase } from './run-rebase';
-import { actionsFor, REASON, type RunState } from '../contract/run-state';
+import { REASON, type RunState } from '../contract/run-state';
+import { actionsFor } from '../contract/run-actions';
 import { storedState, writeRunState } from '../history/run-state';
 import { HostUnavailable, SwarmloopError } from '../core/swarmloop-error';
 import type { RunEntity } from '../history/entities';
@@ -36,16 +37,16 @@ const ROWS: {
   code?: string;
   merge?: { closed: { repo: string; by: null; at: string } };
 }[] = [
-  { state: 'idle', status: 'waiting' },
-  { state: 'running', status: 'running' },
+  { state: 'waiting', status: 'waiting' },
+  { state: 'working', status: 'running' },
   { state: 'waiting', status: 'waiting', code: 'RUNTIME_LIMIT' },
   { state: 'stopped', status: 'blocked', code: REASON.stopped },
   { state: 'stopped', status: 'failed', code: REASON.stopped },
-  { state: 'blocked', status: 'blocked', code: REASON.ciNotRun },
-  { state: 'blocked', status: 'blocked' },
+  { state: 'waiting', status: 'blocked', code: REASON.ciNotRun },
+  { state: 'failed', status: 'blocked' },
   { state: 'failed', status: 'failed' },
-  { state: 'done', status: 'done' },
-  { state: 'closed', status: 'done', merge: { closed: { repo: 'demo', by: null, at: '2026-11-11' } } },
+  { state: 'waiting', status: 'done' },
+  { state: 'done', status: 'done', merge: { closed: { repo: 'demo', by: null, at: '2026-11-11' } } },
 ];
 
 function rebaseOf(run: RunEntity, backToDraft: () => Promise<void> = async () => undefined): RunRebase {
@@ -94,10 +95,10 @@ describe('run rebase', () => {
   it.each([
     ['a blocked subtask the parent moves', { parentRunId: 7 }, true, PAST_GUARD],
     ['a working subtask the parent moves', { parentRunId: 7 }, true, PAST_GUARD],
-    ['a blocked subtask a person moves', { parentRunId: 7 }, false, 'f36-1 is blocked'],
-    ['a blocked run that is no subtask', { parentRunId: null }, true, 'f36-1 is blocked'],
+    ['a blocked subtask a person moves', { parentRunId: 7 }, false, 'f36-1 is waiting'],
+    ['a blocked run that is no subtask', { parentRunId: null }, true, 'f36-1 is waiting'],
   ])('takes %s only as the parent sends it', async (name, link, byParent, outcome) => {
-    const run = { ...runOf({ state: 'blocked', status: 'blocked' }), ...link };
+    const run = { ...runOf({ state: 'waiting', status: 'blocked', code: SUBTASK_BLOCKED }), ...link };
     if (name.includes('working')) writeRunState(run, { status: 'running', currentStep: 'implement' });
 
     await expect(rebaseOf(run).rebase('f36-1', false, byParent)).rejects.toThrow(outcome);
@@ -105,9 +106,9 @@ describe('run rebase', () => {
 
   it.each(ROWS)('follows what actionsFor offers for $status run in state $state', async (row) => {
     const run = runOf(row);
-    const { state, reason } = storedState(run);
+    const { state, reason, outcome } = storedState(run);
     expect(state).toBe(row.state);
-    const offered = actionsFor(state, reason?.code ?? null).includes('rebase');
+    const offered = actionsFor(state, reason?.code ?? null, { outcome }).includes('rebase');
     const rebase = rebaseOf(run).rebase('f36-1');
     if (offered) {
       await expect(rebase).rejects.toThrow(PAST_GUARD);
@@ -123,18 +124,18 @@ describe('run rebase', () => {
       { split: true },
       SUBTASK_BLOCKED,
       false,
-      'f36-1 is blocked',
+      'f36-1 is waiting',
     ],
-    ['a blocked run that is not split', { split: false }, SUBTASK_BLOCKED, true, 'f36-1 is blocked'],
-    ['a split epic blocked for another reason', { split: true }, REASON.ciNotRun, true, 'f36-1 is blocked'],
+    ['a blocked run that is not split', { split: false }, SUBTASK_BLOCKED, true, 'f36-1 is waiting'],
+    ['a split epic blocked for another reason', { split: true }, REASON.ciNotRun, true, 'f36-1 is waiting'],
   ])('takes a main move of %s', async (_name, link, code, byMain, outcome) => {
-    const run = { ...runOf({ state: 'blocked', status: 'blocked', code }), ...link };
+    const run = { ...runOf({ state: 'waiting', status: 'blocked', code }), ...link };
     await expect(rebaseOf(run).rebase('f36-1', false, false, byMain)).rejects.toThrow(outcome);
   });
 
   it('refuses a main move of an epic that runs', async () => {
-    const run = { ...runOf({ state: 'running', status: 'running' }), split: true };
-    await expect(rebaseOf(run).rebase('f36-1', false, false, true)).rejects.toThrow('f36-1 is running');
+    const run = { ...runOf({ state: 'working', status: 'running' }), split: true };
+    await expect(rebaseOf(run).rebase('f36-1', false, false, true)).rejects.toThrow('f36-1 is working');
   });
 
   it('rebases a stopped run, which Rebase is offered to', async () => {

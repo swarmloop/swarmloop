@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { RUN_STATES } from '@contract/run-state';
 import type { StateReason } from '@contract/run-state';
-import { flowView, runSummary } from '../../../../test/fixtures';
+import { flowView, READY_TO_MERGE, runSummary } from '../../../../test/fixtures';
 import { mediaWidth } from '../../../../test/viewport';
 import { runWord } from '../../run-word';
 import { RunHeader } from './run-header';
@@ -41,7 +41,12 @@ describe('RunHeader', () => {
   });
 
   it('shows Ready to merge, Merged with who and when, or Closed on a done run', () => {
-    const { unmount } = render(<RunHeader {...headerProps()} flow={flowView({ status: 'done', state: 'done' })} />);
+    const { unmount } = render(
+      <RunHeader
+        {...headerProps()}
+        flow={flowView({ status: 'done', state: 'waiting', stateReason: READY_TO_MERGE })}
+      />,
+    );
     expect(screen.getByText('Ready to merge', { selector: 'p' })).toBeInTheDocument();
     unmount();
     const merge = {
@@ -54,7 +59,9 @@ describe('RunHeader', () => {
         },
       },
     };
-    const merged = render(<RunHeader {...headerProps()} flow={flowView({ status: 'done', state: 'done', merge })} />);
+    const merged = render(
+      <RunHeader {...headerProps()} flow={flowView({ status: 'done', state: 'done', outcome: 'merged', merge })} />,
+    );
     expect(screen.getByText('Merged', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Merged: Merged by ada/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'abcdef1' })).toHaveAttribute(
@@ -63,13 +70,24 @@ describe('RunHeader', () => {
     );
     merged.unmount();
     const closed = { closed: { repo: 'acme/demo', by: null, at: '2026-05-02T08:00:00.000Z' } };
-    render(<RunHeader {...headerProps()} flow={flowView({ status: 'done', state: 'done', merge: closed })} />);
+    render(
+      <RunHeader
+        {...headerProps()}
+        flow={flowView({ status: 'done', state: 'done', outcome: 'closed', merge: closed })}
+      />,
+    );
     expect(screen.getByText('Closed', { selector: 'p' })).toBeInTheDocument();
   });
 
   it('shows Queued to merge into the epic, not Ready to merge, on a done subtask page', () => {
     header('done', {
-      flow: flowView({ status: 'done', state: 'done', parentKey: 'run-0', mergeWait: 'waiting for a rebase' }),
+      flow: flowView({
+        status: 'done',
+        state: 'waiting',
+        stateReason: READY_TO_MERGE,
+        parentKey: 'run-0',
+        mergeWait: 'waiting for a rebase',
+      }),
     });
 
     expect(screen.getByText('Queued to merge into the epic', { selector: 'p' })).toBeInTheDocument();

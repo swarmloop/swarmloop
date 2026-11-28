@@ -115,7 +115,7 @@ describe('BacklogEvents', () => {
       await h.tick();
 
       expect(await events(h, id, 'run-needs-person')).toMatchObject([
-        { facts: { slug: 'a', runKey: 'a-1', state: 'blocked', reason: 'the branch name was refused' } },
+        { facts: { slug: 'a', runKey: 'a-1', state: 'waiting', reason: 'the branch name was refused' } },
       ]);
     }));
 

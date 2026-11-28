@@ -370,7 +370,8 @@ describe('planner scenarios: scripted turn results', () => {
 
       const ended = (await harness.runs.findRun('going-1')) as RunEntity;
       expect(storedState(ended)).toMatchObject({
-        state: 'skipped',
+        state: 'done',
+        outcome: 'skipped',
         reason: { code: REASON.skipped, message: SKIPPED_NOTE },
       });
       const stored = await documents.latestDocuments([ended.id], [...OPEN_ITEM_KINDS]);

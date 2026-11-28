@@ -78,7 +78,7 @@ describe('a run that a lock written by a former version still holds', () => {
       await start();
 
       expect(await documents.latestBody('proj-1', 'chat_lock')).toBe(lock);
-      expect(storedState((await runs.findRun('proj-1'))!).state).toBe('running');
+      expect(storedState((await runs.findRun('proj-1'))!).state).toBe('working');
       expect(removed).toEqual([]);
     } finally {
       await world.close();

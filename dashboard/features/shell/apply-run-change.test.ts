@@ -17,7 +17,7 @@ const change = (rows: RunSummary[], removed: string[] = []): RunChange => ({ row
 const keys = (runs: RunSummary[]): string[] => runs.map((item) => item.key);
 const active = { part: 'active' as const, q: '', next: null };
 const done = { part: 'done' as const, q: '', next: null };
-const finished = { state: 'merged' as const, status: 'done' as const };
+const finished = { state: 'done' as const, outcome: 'merged' as const, status: 'done' as const };
 
 describe('applyRunChange', () => {
   it('replaces a held row', () => {

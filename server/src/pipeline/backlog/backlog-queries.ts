@@ -115,8 +115,8 @@ export class BacklogQueries {
       keys.map(async (key) => {
         const row = await this.runs.findRun(key);
         if (row === null) return;
-        const { state, reason } = storedState(row);
-        states.set(key, { state, stateReason: reason });
+        const { state, reason, outcome } = storedState(row);
+        states.set(key, { state, stateReason: reason, outcome });
       }),
     );
     return states;

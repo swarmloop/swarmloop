@@ -10,7 +10,7 @@ import type { AgentRunInput, AgentRunResult } from '../../agent/agent-runner';
 import { AGENT_RUNNER } from '../../agent/agent-runner';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { SwarmloopConfigModule } from '../../config/config.module';
-import { nextTryAt } from '../../contract/outside-waits';
+import { nextTryAt } from '../../contract/waits';
 import { Clock } from '../../core/clock';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { storedState } from '../../history/run-state';

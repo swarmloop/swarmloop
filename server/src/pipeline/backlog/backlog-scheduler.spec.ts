@@ -42,7 +42,7 @@ describe('BacklogScheduler', () => {
       await h.tick();
 
       const ended = (await h.runs.findRun('old-1')) as RunEntity;
-      expect(storedState(ended).state).toBe('skipped');
+      expect(storedState(ended)).toMatchObject({ state: 'done', outcome: 'skipped' });
       const stored = await documents.latestDocuments([ended.id], [...OPEN_ITEM_KINDS]);
       expect(openItems(ended, stored, []).map((item) => item.answer)).toEqual([SKIPPED_NOTE]);
       expect(h.stops).toEqual(['stop old-1']);

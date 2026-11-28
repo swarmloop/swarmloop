@@ -30,14 +30,22 @@ describe('RunReasons', () => {
       expect(await reasonOf(h, 'a-1')).toBe('pipeline step: the code host refuses to read pipelines (HTTP 403)');
     }));
 
-  it('gives a blocked run its stored code and message, and the step line when the run stored none', () =>
+  it('gives a run that waits for a person its stored code and message', () =>
+    withReasons(async (h) => {
+      await h.addRun('a-1');
+      await h.endRun('a-1', 'blocked', 'implement', 'spent', { code: 'SPEND_LIMIT', message: 'MAX_RUN_USD reached' });
+
+      expect(await reasonOf(h, 'a-1')).toBe('SPEND_LIMIT: MAX_RUN_USD reached');
+    }));
+
+  it('gives a failed run its step and its error, and the step line when the run stored none', () =>
     withReasons(async (h) => {
       await h.addRun('a-1');
       await h.addRun('a-2');
       await h.endRun('a-1', 'blocked', 'plan', 'needs an answer', { code: 'NEEDS_ANSWER', message: 'which library?' });
       await h.endRun('a-2', 'blocked', 'plan', 'needs an answer');
 
-      expect(await reasonOf(h, 'a-1')).toBe('NEEDS_ANSWER: which library?');
+      expect(await reasonOf(h, 'a-1')).toBe('plan step: NEEDS_ANSWER: which library?');
       expect(await reasonOf(h, 'a-2')).toBe('plan step: needs an answer');
     }));
 

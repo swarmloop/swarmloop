@@ -262,7 +262,7 @@ describe('reconciler waits and automatic tries', () => {
 
       await world.app.get(Reconciler).resumeOutsideWaits();
 
-      expect(await world.app.get(RunRepository).findRun(KEY)).toMatchObject({ status: 'running', state: 'recovering' });
+      expect(await world.app.get(RunRepository).findRun(KEY)).toMatchObject({ status: 'running', state: 'working' });
     });
 
     it('resumes a run with no attempt once docker answers', async () => {
@@ -738,8 +738,11 @@ describe('reconciler waits and automatic tries', () => {
       await began;
 
       const queries = world.app.get(RunQueriesService);
-      expect(await queries.flow(KEY)).toMatchObject({ state: 'queued', actions: [] });
-      expect((await queries.list()).runs.find((item) => item.key === KEY)).toMatchObject({ state: 'queued' });
+      expect(await queries.flow(KEY)).toMatchObject({ state: 'waiting', stateReason: { code: 'QUEUED' }, actions: [] });
+      expect((await queries.list()).runs.find((item) => item.key === KEY)).toMatchObject({
+        state: 'waiting',
+        stateReason: { code: 'QUEUED' },
+      });
     });
 
     it('is left alone while its command executes', async () => {

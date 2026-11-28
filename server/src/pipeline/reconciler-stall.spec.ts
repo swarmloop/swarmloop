@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { ERROR_CODES } from '../contract/error-codes';
-import { actionsFor } from '../contract/run-state';
+import { actionsFor } from '../contract/run-actions';
 import { CommandRepository } from '../history/command.repository';
 import { StepStatEntity } from '../history/entities';
 import { DocumentRepository } from '../history/document.repository';
@@ -131,6 +131,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await tries()).toHaveLength(3);
     expect(await reasonOf()).toEqual({
       code: 'STALLED',
+      on: 'person',
       message: 'Stalled 4 times with no reason; Resume to try again',
     });
     expect(await find()).toMatchObject({ status: 'waiting', state: 'waiting' });
@@ -167,6 +168,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await tries()).toHaveLength(6);
     expect(await reasonOf()).toEqual({
       code: 'STALLED',
+      on: 'person',
       message: 'Stalled 7 times; the server stopped resuming it',
     });
   });
@@ -223,6 +225,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await tries()).toHaveLength(0);
     expect(await reasonOf()).toEqual({
       code: 'STALLED',
+      on: 'person',
       message: 'Stalled for over 24 hours with no reason; Resume to try again',
     });
   });

@@ -1,10 +1,11 @@
+import { taskRunState } from '../../steps/shared/task-run-state';
 import { join } from 'path';
 import { BacklogChatService } from '../../api/backlog-chat.service';
 import { runTaskStatus } from '../../contract/subtask';
 import { REASON } from '../../contract/reason-words';
 import { BacklogRepository } from '../../history/backlog.repository';
 import { RunRepository } from '../../history/run.repository';
-import { storedState, writeRunState } from '../../history/run-state';
+import { writeRunState } from '../../history/run-state';
 import { remoteProject } from '../../integrations/code-host/remote-project';
 import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
 import { FAKE_MODEL_KEY } from '../env.spec-helpers';
@@ -147,7 +148,7 @@ export async function bootPlanner(scripts: Record<string, ScriptedAnswer[]> = {}
     const [task] = await backlogs.tasks(id);
     await backlogs.saveTask({
       ...task,
-      status: runTaskStatus({ state: storedState(run).state, currentStep: run.currentStep }),
+      status: runTaskStatus(taskRunState(run)),
     });
     return runKey;
   }

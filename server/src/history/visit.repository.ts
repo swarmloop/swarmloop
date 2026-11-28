@@ -187,7 +187,7 @@ export class VisitRepository {
    */
   async latestVisits(
     runIds: number[],
-  ): Promise<Map<number, Pick<StepStatEntity, 'id' | 'killReason' | 'attemptId' | 'finishedAt'>>> {
+  ): Promise<Map<number, Pick<StepStatEntity, 'id' | 'killReason' | 'reasonCode' | 'attemptId' | 'finishedAt'>>> {
     if (runIds.length === 0) {
       return new Map();
     }
@@ -199,7 +199,7 @@ export class VisitRepository {
       .getRawMany();
     const found = await this.stepStats.find({
       where: { id: In(newest.map(({ id }) => Number(id))) },
-      select: { id: true, runId: true, killReason: true, attemptId: true, finishedAt: true },
+      select: { id: true, runId: true, killReason: true, reasonCode: true, attemptId: true, finishedAt: true },
     });
     return new Map(found.map((stat) => [stat.runId, stat]));
   }

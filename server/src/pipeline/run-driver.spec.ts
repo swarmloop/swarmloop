@@ -27,7 +27,7 @@ describe('run driver blocks', () => {
       undefined,
       { MAX_RETURNS: '3' },
     );
-    expect(state).toBe('blocked');
+    expect(state).toBe('waiting');
     expect(reason?.code).toBe('LOOP_LIMIT');
     expect(reason?.message).toBe('checks ran 3 times (MAX_RETURNS); Resume starts another round');
     expect(actions).toContain('resume');
@@ -45,7 +45,7 @@ describe('run driver blocks', () => {
       undefined,
       { MAX_RUN_USD: '25' },
     );
-    expect(state).toBe('blocked');
+    expect(state).toBe('waiting');
     expect(reason?.code).toBe('SPEND_LIMIT');
     expect(reason?.message).toBe(
       'spent $30.00 of MAX_RUN_USD $25.00. Resume runs the step past the limit; a higher MAX_RUN_USD lets the run go on by itself',
@@ -93,7 +93,7 @@ describe('run driver with a question only the backlog planner holds', () => {
 describe('run driver jumps to the step that just finished', () => {
   it('runs plan-improve again when it jumps to itself, and goes on past it', async () => {
     let visits = 0;
-    const { state } = await drive(
+    const { state, reason } = await drive(
       {
         'plan-improve': () => {
           visits += 1;
@@ -103,7 +103,7 @@ describe('run driver jumps to the step that just finished', () => {
       { auto: true },
     );
     expect(visits).toBe(2);
-    expect(state).toBe('done');
+    expect([state, reason?.on]).toEqual(['waiting', 'merge']);
   });
 
   it('stops for a person when a step waits on itself', async () => {
@@ -118,7 +118,7 @@ describe('run driver jumps to the step that just finished', () => {
       { auto: true },
     );
     expect(visits).toBe(1);
-    expect(state).toBe('idle');
+    expect(state).toBe('waiting');
   });
 });
 
@@ -183,7 +183,7 @@ describe('run driver and the parent of a subtask', () => {
       });
       await storeRun(app.app.get(RunRepository), blocked);
       await pass(app);
-      expect(storedState((await app.app.get(RunRepository).findRun(PARENT))!).state).toBe('blocked');
+      expect(storedState((await app.app.get(RunRepository).findRun(PARENT))!).state).toBe('waiting');
 
       let parentDuringVisit: string | null = null;
       installScripts(

@@ -8,12 +8,25 @@ export interface LimitState {
   resumesAt: string;
 }
 
+/** What a waiting run waits on: the run of a part, the backlog planner, a person, a merge, something outside swarmloop, or a free place. */
+export type WaitOn = 'run' | 'planner' | 'person' | 'merge' | 'outside' | 'place';
+
+/** The one record of a wait, of a stop and of a failure: why a run is in its state. */
 export interface StateReason {
   code: string;
+  /** Plain words: what the run waits on and, for a person, what the person does. */
   message: string;
+  /** What a waiting run waits on. */
+  on?: WaitOn;
+  /** When the wait began, UTC, ISO 8601. It is kept while the code stays the same. */
+  since?: string;
+  /** The id of the task a wait on a task waits for. */
+  task?: string;
+  /** The login of the person who stopped the run, on a stopped reason. */
+  by?: string;
   /** Set with `RUNTIME_LIMIT`. */
   limit?: LimitState;
-  /** Set with `HOST_UNAVAILABLE`, `CI_NOT_STARTED` and `DOCKER_UNAVAILABLE`: when the next automatic try happens, UTC, ISO 8601. */
+  /** The next automatic try, UTC, ISO 8601: set with `HOST_UNAVAILABLE`, `CI_NOT_STARTED` and `DOCKER_UNAVAILABLE`. */
   retryAt?: string;
   /** Set with `HOST_UNAVAILABLE` when the chain's ask after a same-input refusal met a model host outage. */
   refusedStart?: true;
@@ -30,6 +43,10 @@ export const REASON = {
   ciNotRun: ERROR_CODES.CI_NOT_RUN,
   ciTimeout: 'CI_TIMEOUT',
   blocked: 'BLOCKED',
+  noCi: 'NO_CI',
+  queued: 'QUEUED',
+  stopping: 'STOPPING',
+  readyToMerge: 'READY_TO_MERGE',
   recovering: 'RECOVERING',
   mergeWatchUnavailable: 'MERGE_WATCH_UNAVAILABLE',
   mergeWatchStopped: 'MERGE_WATCH_STOPPED',
@@ -56,105 +73,9 @@ export type StateIcon =
   | 'subtasks'
   | 'queued'
   | 'pending'
-  | 'blocked'
   | 'failed'
   | 'stopped'
   | 'ready'
   | 'merged'
   | 'closed'
   | 'skipped';
-
-/** What a person reads of one state: the word, who acts next and the icon. */
-export interface WordShape {
-  word: string;
-  tone: StateTone;
-  icon: StateIcon;
-}
-
-/** The word of a waiting run that waits for a person. */
-export const WAITING_FOR_YOU: WordShape = { word: 'Waiting for you', tone: 'person', icon: 'person' };
-
-/** What a reason does to the word of a waiting run: `state` leaves the state's own word. */
-type ReasonKind = 'paused' | 'retrying' | 'subtasks' | 'place' | 'planner' | 'state';
-
-type ReasonCode =
-  (typeof ERROR_CODES)[keyof typeof ERROR_CODES] | (typeof REASON)[keyof typeof REASON] | typeof NEEDS_ANSWERS;
-
-/** Every reason code is written out here: a new code fails to compile until someone picks its word. */
-export const REASON_WORDS: Readonly<Record<ReasonCode, ReasonKind>> = {
-  [ERROR_CODES.RUN_BUSY]: 'state',
-  [ERROR_CODES.REVISION_CONFLICT]: 'state',
-  [ERROR_CODES.RESOURCE_UNKNOWN]: 'state',
-  [ERROR_CODES.CHECK_FAILED]: 'state',
-  [ERROR_CODES.SESSION_INCOMPATIBLE]: 'state',
-  [ERROR_CODES.REBASE_CONFLICT]: 'state',
-  [ERROR_CODES.DISK_LOW]: 'state',
-  [ERROR_CODES.WORKSPACE_LOST]: 'state',
-  [ERROR_CODES.RUNTIME_LIMIT]: 'paused',
-  [ERROR_CODES.GIT_AUTH]: 'state',
-  [ERROR_CODES.BRANCH_IN_USE]: 'state',
-  [ERROR_CODES.BRANCH_DIVERGED]: 'state',
-  [ERROR_CODES.AGENT_ENDED_EARLY]: 'state',
-  [ERROR_CODES.AGENT_LOOPING]: 'state',
-  [ERROR_CODES.STEP_FAILED]: 'state',
-  [ERROR_CODES.INPUT_MISSING]: 'state',
-  [ERROR_CODES.DOCKER_UNAVAILABLE]: 'retrying',
-  [ERROR_CODES.IMAGE_MISSING]: 'state',
-  [ERROR_CODES.SUBTASKS_RUNNING]: 'subtasks',
-  [ERROR_CODES.SUBTASK_WAITING]: 'subtasks',
-  [ERROR_CODES.SUBTASK_BLOCKED]: 'state',
-  [ERROR_CODES.PARENT_TREE_CONFLICT]: 'state',
-  [ERROR_CODES.HOST_UNAVAILABLE]: 'retrying',
-  [ERROR_CODES.CI_NOT_STARTED]: 'retrying',
-  [ERROR_CODES.CI_NOT_RUN]: 'state',
-  [ERROR_CODES.PIPELINE_UNFIXED]: 'state',
-  [ERROR_CODES.SPEND_LIMIT]: 'state',
-  [ERROR_CODES.TEST_FLAKY]: 'state',
-  [ERROR_CODES.GIT_RULES]: 'state',
-  [REASON.returned]: 'state',
-  [REASON.stopped]: 'state',
-  [REASON.didNotFit]: 'state',
-  [REASON.loopLimit]: 'state',
-  [REASON.ciLogUnavailable]: 'state',
-  [REASON.ciTimeout]: 'state',
-  [REASON.blocked]: 'state',
-  [REASON.recovering]: 'state',
-  [REASON.mergeWatchUnavailable]: 'state',
-  [REASON.mergeWatchStopped]: 'state',
-  [REASON.skipped]: 'state',
-  [REASON.stalled]: 'state',
-  [REASON.agentPlace]: 'place',
-  [REASON.serverPause]: 'place',
-  [REASON.asksPlanner]: 'planner',
-  [REASON.sameInput]: 'planner',
-  [REASON.waitsForMain]: 'place',
-  [NEEDS_ANSWERS]: 'state',
-};
-
-export function kindOf(code: string): ReasonKind {
-  return (REASON_WORDS as Readonly<Record<string, ReasonKind | undefined>>)[code] ?? 'state';
-}
-
-/** A run whose agent start waits for a free place or for the server's pause reads what the gate says: the reason carries the words. */
-function placeWord(reason: StateReason | null): WordShape {
-  return { word: reason?.message ?? '', tone: 'working', icon: 'queued' };
-}
-
-export function waitingWord(reason: StateReason | null, time: (iso: string) => string): WordShape {
-  const kind = reason ? kindOf(reason.code) : 'state';
-  const at = kind === 'paused' ? reason?.limit?.resumesAt : reason?.retryAt;
-  switch (kind) {
-    case 'paused':
-      return { word: at ? `Paused until ${time(at)}` : 'Paused', tone: 'working', icon: 'paused' };
-    case 'retrying':
-      return { word: at ? `Retrying at ${time(at)}` : 'Retrying', tone: 'working', icon: 'retrying' };
-    case 'subtasks':
-      return { word: 'Waiting for subtasks', tone: 'working', icon: 'subtasks' };
-    case 'place':
-      return placeWord(reason);
-    case 'planner':
-      return { word: 'Waiting for the planner', tone: 'working', icon: 'working' };
-    case 'state':
-      return WAITING_FOR_YOU;
-  }
-}

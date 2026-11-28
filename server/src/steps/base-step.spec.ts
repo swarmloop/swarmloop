@@ -18,7 +18,7 @@ import { StepName } from '../contract/steps';
 import { PASTE_READER } from '../integrations/linked-pages/paste-page.reader';
 import { FetchFailed, HostUnavailable, HttpCallDraft, SwarmloopError } from '../core/swarmloop-error';
 import { ERROR_CODES } from '../contract/error-codes';
-import { actionsFor } from '../contract/run-state';
+import { actionsFor } from '../contract/run-actions';
 import { failedLaunches } from '../core/pipeline-result';
 import { ARTIFACTS } from './contract/artifacts';
 import type { InputSpec, Route, StepInput, StepResult } from './contract/step-contract';
@@ -207,6 +207,7 @@ describe('base step', () => {
       expect(run?.status).toBe('waiting');
       expect(JSON.parse(run?.stateReason ?? '{}')).toEqual({
         code: 'HOST_UNAVAILABLE',
+        on: 'outside',
         message: `api.github.com did not answer: HTTP 503; next try at ${retryAt}`,
         retryAt,
       });
@@ -246,9 +247,9 @@ describe('base step', () => {
       await app.get(StubStep).execute('BASE-11');
       const run = await app.get(RunRepository).findRun('BASE-11');
       expect(run?.status).toBe('blocked');
-      expect(run?.state).toBe('blocked');
+      expect(run?.state).toBe('failed');
       expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'IMAGE_MISSING' });
-      expect(actionsFor('blocked', 'IMAGE_MISSING')).toContain('resume');
+      expect(actionsFor('failed', 'IMAGE_MISSING')).toContain('resume');
     } finally {
       await app.close();
     }

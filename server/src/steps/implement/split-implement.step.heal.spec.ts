@@ -103,7 +103,7 @@ describe('split implement, subtasks that heal or block', () => {
       await pass(app);
 
       const parent = await parentState(app);
-      expect(parent.state).toBe('blocked');
+      expect(parent.state).toBe('waiting');
       expect(parent.reason).toMatchObject({ code: ERROR_CODES.SUBTASK_BLOCKED });
       expect(parent.reason?.message).toContain('subtask a');
     },

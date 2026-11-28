@@ -1,3 +1,4 @@
+import { waitsOnMerge } from '../../contract/waits';
 import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries.service';
 import { ERROR_CODES } from '../../contract/error-codes';
@@ -100,7 +101,7 @@ describe('an agent that ends before its answer', () => {
     await flow.app.app.get(Reconciler).resumeOutsideWaits();
     await settle(flow.app);
 
-    expect((await stored()).state).toBe('done');
+    expect(waitsOnMerge((await stored()).state, (await stored()).reason)).toBe(true);
     await assertSettled(flow.app);
   });
 
@@ -160,7 +161,7 @@ describe('an agent that ends before its answer', () => {
     await assertSettled(flow.app);
 
     await flow.person('resume');
-    expect((await stored()).state).toBe('done');
+    expect(waitsOnMerge((await stored()).state, (await stored()).reason)).toBe(true);
     await assertSettled(flow.app);
   });
 });

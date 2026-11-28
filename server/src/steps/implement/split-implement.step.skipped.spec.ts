@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { RunSubtaskCommandsService } from '../../api/run-subtask-commands.service';
-import { actionsFor, REASON, SKIPPED_NOTE } from '../../contract/run-state';
+import { REASON, SKIPPED_NOTE } from '../../contract/run-state';
+import { actionsFor } from '../../contract/run-actions';
 import { RunRepository } from '../../history/run.repository';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { renderQuestions } from '../research/research-record';
@@ -101,7 +102,7 @@ describe('split implement: a skipped task and its merge request', () => {
     await app.app.get(RunSubtaskCommandsService).skipTask(KEY, 'a');
 
     expect(await entries()).toEqual([['taken', SKIPPED_NOTE]]);
-    expect(storedState(await child(app, 'a')).state).toBe('skipped');
+    expect(storedState(await child(app, 'a')).outcome).toBe('skipped');
   });
 
   it("closes the open question of a part the epic's own pass skips with the epic's reason", async () => {
@@ -135,13 +136,13 @@ describe('split implement: a skipped task and its merge request', () => {
     await pass(app);
 
     const run = await child(app, 'a');
-    const { state, reason } = storedState(run);
-    expect([state, reason?.message, run.workspace]).toEqual([
+    const { state, reason, outcome } = storedState(run);
+    expect([outcome, reason?.message, run.workspace]).toEqual([
       'skipped',
       'skipped by its epic: already delivered: src/a.ts',
       'removed',
     ]);
-    expect(actionsFor(state, reason?.code ?? null)).toEqual([]);
+    expect(actionsFor(state, reason?.code ?? null, { outcome })).toEqual([]);
   });
 
   const LINE = questionFor('a', 'Which one?', '2026-01-01T00:00:00.000Z');

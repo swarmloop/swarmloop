@@ -29,8 +29,8 @@ describe('task map', () => {
   it("shows a run's own state over the stored status", () => {
     const tasks = [task('a'), task('b', { status: 'running' }), task('c', { status: 'running' })];
     const runs = {
-      b: { state: 'blocked' as const, currentStep: 'implement' },
-      c: { state: 'running' as const, currentStep: 'implement' },
+      b: { state: 'failed' as const, currentStep: 'implement' },
+      c: { state: 'working' as const, currentStep: 'implement' },
     };
 
     const states = taskMap(tasks, tasks[0], runs, {}).siblings.map((item) => item.state);
@@ -40,7 +40,7 @@ describe('task map', () => {
 
   it('keeps the stored status of a task the parent closed', () => {
     const tasks = [task('a'), task('b', { status: 'merged' }), task('c', { status: 'skipped' })];
-    const runs = { b: { state: 'running' as const, currentStep: 'implement' } };
+    const runs = { b: { state: 'working' as const, currentStep: 'implement' } };
 
     const states = taskMap(tasks, tasks[0], runs, {}).siblings.map((item) => item.state);
 

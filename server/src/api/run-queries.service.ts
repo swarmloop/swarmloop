@@ -151,6 +151,8 @@ export class RunQueriesService {
         run,
         split: parseSubtasks(latest(documents, SUBTASKS_KIND)).length > 0,
         state: state.state,
+        reason: state.stateReason,
+        outcome: state.outcome,
         parentKey: parent.parentKey,
         items: open,
         log: readPlanChat(latest(documents, ARTIFACTS.planChat.kind)),

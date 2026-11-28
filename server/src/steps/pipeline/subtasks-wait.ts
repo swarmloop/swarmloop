@@ -1,5 +1,5 @@
 import { ERROR_CODES } from '../../contract/error-codes';
-import { nextTryAt } from '../../contract/outside-waits';
+import { nextTryAt } from '../../contract/waits';
 
 /** How long after a refused move the next try happens. */
 const SUBTASKS_WAIT_MS = 2 * 60_000;

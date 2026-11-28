@@ -78,7 +78,7 @@ describe('MergeWatch', () => {
     await app.get(MergeWatch).run();
 
     const run = await find('PROJ-1');
-    expect(run.state).toBe('merged');
+    expect(storedState(run).outcome).toBe('merged');
     expect(run.status).toBe('done');
     expect(JSON.parse(run.mergeOutcome!)).toEqual({
       merged: {
@@ -99,11 +99,11 @@ describe('MergeWatch', () => {
     await documents.putDocument(await find('PROJ-9'), 'delivery', 'demo published acme/demo\nweb publishing\n');
 
     await app.get(MergeWatch).run();
-    expect((await find('PROJ-9')).state).not.toBe('merged');
+    expect(storedState(await find('PROJ-9')).outcome).toBeNull();
 
     await documents.putDocument(await find('PROJ-9'), 'delivery', 'demo published acme/demo\nweb read\n');
     await app.get(MergeWatch).run();
-    expect((await find('PROJ-9')).state).toBe('merged');
+    expect(storedState(await find('PROJ-9')).outcome).toBe('merged');
   });
 
   it('links the merge commit on a GitLab host', async () => {
@@ -136,7 +136,7 @@ describe('MergeWatch', () => {
     await app.get(MergeWatch).run();
 
     const run = await find('PROJ-2');
-    expect(run.state).toBe('closed');
+    expect(storedState(run).outcome).toBe('closed');
     expect(JSON.parse(run.mergeOutcome!)).toEqual({
       closed: { repo: 'acme/demo', by: 'grace', at: '2026-05-02T08:00:00Z' },
     });
@@ -148,19 +148,19 @@ describe('MergeWatch', () => {
     answers.set('acme/web#2', { state: 'open' });
 
     await app.get(MergeWatch).run();
-    expect((await find('PROJ-3')).state).toBe('done');
+    expect(storedState(await find('PROJ-3'))).toMatchObject({ state: 'waiting', outcome: null });
 
     answers.set('acme/web#2', merged('ada', 'b2'));
     await app.get(MergeWatch).run();
     const run = await find('PROJ-3');
-    expect(run.state).toBe('merged');
+    expect(storedState(run).outcome).toBe('merged');
     expect(Object.keys(JSON.parse(run.mergeOutcome!).merged)).toEqual(['acme/api', 'acme/web']);
 
     await doneRun('PROJ-4', ['acme/api', 'acme/web']);
     answers.set('acme/api#1', merged('ada'));
     answers.set('acme/web#2', { state: 'closed', by: null, at: '2026-05-02T08:00:00Z' });
     await app.get(MergeWatch).run();
-    expect((await find('PROJ-4')).state).toBe('closed');
+    expect(storedState(await find('PROJ-4')).outcome).toBe('closed');
   });
 
   it('keeps the run done with a note when the host fails, never fails it, and retries on the next pass', async () => {
@@ -169,7 +169,7 @@ describe('MergeWatch', () => {
     await app.get(MergeWatch).run();
     const noted = await find('PROJ-5');
     expect(noted.status).toBe('done');
-    expect(noted.state).toBe('done');
+    expect(noted.state).toBe('waiting');
     expect(JSON.parse(noted.stateReason!).code).toBe(REASON.mergeWatchUnavailable);
 
     await app.get(MergeWatch).run();
@@ -177,7 +177,7 @@ describe('MergeWatch', () => {
 
     answers.set('acme/demo#1', merged('ada'));
     await app.get(MergeWatch).run();
-    expect((await find('PROJ-5')).state).toBe('merged');
+    expect(storedState(await find('PROJ-5')).outcome).toBe('merged');
   });
 
   it('ends the pass at the first host that does not answer, so the tick is not held by the outage', async () => {
@@ -197,7 +197,7 @@ describe('MergeWatch', () => {
     await app.get(MergeWatch).run();
 
     const run = await find('PROJ-6');
-    expect(run.state).toBe('done');
+    expect(run.state).toBe('waiting');
     expect(JSON.parse(run.stateReason!).code).toBe(REASON.mergeWatchUnavailable);
   });
 
@@ -213,7 +213,7 @@ describe('MergeWatch', () => {
 
     expect(reads).toBe(before);
     const run = await find('PROJ-7');
-    expect(run.state).toBe('done');
+    expect(run.state).toBe('waiting');
     expect(JSON.parse(run.stateReason!).code).toBe(REASON.mergeWatchStopped);
   });
 
@@ -259,7 +259,7 @@ describe('MergeWatch', () => {
     await app.get(MergeWatch).run();
 
     const run = await find('PROJ-10');
-    expect([run.status, run.state]).toEqual(['done', 'merged']);
+    expect([run.status, run.state, storedState(run).outcome]).toEqual(['done', 'done', 'merged']);
     expect(Object.keys(JSON.parse(run.mergeOutcome!).merged)).toEqual(['acme/demo']);
     expect((await loops('PROJ-10')).map((loop) => [loop.counter, loop.reason])).toEqual([
       ['merge-watch', 'The merge request was merged on GitHub while the run was stopped; the run is done.'],
@@ -267,7 +267,7 @@ describe('MergeWatch', () => {
   });
 
   it('leaves a blocked run with one request merged and one open as it is', async () => {
-    await unfinishedRun('PROJ-11', 'blocked', 'blocked', ['acme/one', 'acme/two']);
+    await unfinishedRun('PROJ-11', 'blocked', 'failed', ['acme/one', 'acme/two']);
     answers.set('acme/one#1', merged('queue'));
     answers.set('acme/two#2', { state: 'open' });
     const before = await find('PROJ-11');
@@ -277,7 +277,7 @@ describe('MergeWatch', () => {
     const run = await find('PROJ-11');
     expect([run.status, run.state, run.stateReason, run.mergeOutcome, run.revision]).toEqual([
       'blocked',
-      'blocked',
+      'failed',
       before.stateReason,
       null,
       before.revision,
@@ -302,12 +302,12 @@ describe('MergeWatch', () => {
     await app.get(MergeWatch).run();
 
     const run = await find('PROJ-13');
-    expect([run.status, run.state]).toEqual(['done', 'closed']);
+    expect([run.status, run.state, storedState(run).outcome]).toEqual(['done', 'done', 'closed']);
     expect((await loops('PROJ-13'))[0].reason).toContain('closed on GitHub while the run was waiting');
   });
 
   it('keeps a skipped subtask skipped when its merge requests are all closed', async () => {
-    await unfinishedRun('PROJ-15', 'blocked', 'blocked', ['acme/demo']);
+    await unfinishedRun('PROJ-15', 'blocked', 'failed', ['acme/demo']);
     const skipped = await find('PROJ-15');
     writeRunState(skipped, { status: 'blocked', reason: { code: REASON.skipped, message: 'skipped by its epic: x' } });
     await storeRun(app.get(RunRepository), skipped);
@@ -316,7 +316,7 @@ describe('MergeWatch', () => {
     await app.get(MergeWatch).run();
 
     const run = await find('PROJ-15');
-    expect([run.state, storedState(run).reason?.message, run.mergeOutcome]).toEqual([
+    expect([storedState(run).outcome, storedState(run).reason?.message, run.mergeOutcome]).toEqual([
       'skipped',
       'skipped by its epic: x',
       null,
@@ -324,7 +324,7 @@ describe('MergeWatch', () => {
   });
 
   it('leaves a running run with a merged request alone', async () => {
-    await unfinishedRun('PROJ-14', 'running', 'running', ['acme/demo']);
+    await unfinishedRun('PROJ-14', 'running', 'working', ['acme/demo']);
     answers.set('acme/demo#1', merged('queue'));
 
     await app.get(MergeWatch).run();

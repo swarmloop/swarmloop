@@ -4,8 +4,8 @@ import type { PersonalCredentials } from '../auth/personal-credentials.service';
 import { agentsFor } from '../config/agents';
 import type { AppConfig } from '../config/env';
 import { ERROR_CODES } from '../contract/error-codes';
-import { outsideWaitOfRun } from '../contract/outside-waits';
-import { DONE_STATES } from '../contract/run-list';
+import { outsideWaitOfRun } from '../contract/waits';
+import { isListedDone } from '../contract/run-list';
 import { REASON } from '../contract/run-state';
 import type { Clock } from '../core/clock';
 import type { RunEntity } from '../history/entities';
@@ -138,7 +138,8 @@ export class ReconcilerResumes {
    */
   private async takeMessageAfterHostWait(run: RunEntity): Promise<void> {
     if (!this.planChat || !this.takeMessages) return;
-    if (run.status === 'running' || DONE_STATES.includes(storedState(run).state) || this.claimed()(run.key)) return;
+    const { state, reason } = storedState(run);
+    if (run.status === 'running' || isListedDone(state, reason) || this.claimed()(run.key)) return;
     try {
       const [first] = await this.planChat.pending(run.key);
       const wait = first?.wait;
