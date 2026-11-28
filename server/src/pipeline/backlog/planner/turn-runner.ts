@@ -123,7 +123,8 @@ export class BacklogTurnRunner {
       const space = await this.workspace.open(backlog, turnKey);
       const held = await this.chat.itemsOfTurn(turnKey);
       await this.copyFiles(backlog.id as number, turnKey, held.messages);
-      const agents = await this.agentsOf(backlog);
+      const stored = (await this.settings.read(backlog.owner))?.agents ?? null;
+      const agents = backlogPlanAgents(this.config.env, stored);
       // Before the brief: building it writes into the chat's state folder, which would hide a chat whose state is gone.
       const env = this.config.env;
       const planner = await plannerChatFor(
@@ -131,7 +132,7 @@ export class BacklogTurnRunner {
         backlog.id as number,
         agents[0],
       );
-      const built = await this.prompt.build(backlogName, turnKey, space.mounts, space.names);
+      const built = await this.prompt.build(backlogName, turnKey, space.mounts, space.names, stored);
       if (planner.reason !== null) this.logger.log(`turn ${turnKey}: new planner chat: ${planner.reason}`);
       const send = await this.sender(backlog, turnKey, space, agents, { chatKey: planner.chatKey, fresh: built.fresh });
       let answer = await send({ prompt: planner.resume ? built.prompt : built.fresh, resume: planner.resume });
@@ -190,12 +191,6 @@ export class BacklogTurnRunner {
       usd: await this.calls.spendOfTurn(row.turnKey),
       ...(await this.calls.turnTokens(row.turnKey)),
     });
-  }
-
-  /** The agents of the backlog's planner role, as its owner set them or as shipped. */
-  private async agentsOf(backlog: BacklogRecord): Promise<Agent[]> {
-    const stored = (await this.settings.read(backlog.owner))?.agents ?? null;
-    return backlogPlanAgents(this.config.env, stored);
   }
 
   /** The turn's launches: each one is a call of the planner chat, on the agent given or the first of the role. */

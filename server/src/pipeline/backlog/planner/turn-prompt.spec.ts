@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { AppConfig, type SwarmloopEnv } from '../../../config/env';
+import type { StoredAgents } from '../../../contract/api';
 import { attachmentsDir, root } from '../../../history/run-paths';
 import { sessionHome } from '../../../history/session-group';
 import { agentStateDir } from '../../../sandbox/sandbox-launch';
@@ -13,15 +15,35 @@ import { BacklogTurnState } from './turn-state';
 
 type Harness = Awaited<ReturnType<typeof plannerFacts>>;
 
-async function withPrompt(body: (h: Harness, prompt: BacklogTurnPrompt) => Promise<void>): Promise<void> {
+async function withPrompt(
+  body: (h: Harness, prompt: BacklogTurnPrompt) => Promise<void>,
+  settings: Partial<SwarmloopEnv> = {},
+): Promise<void> {
   const h = await plannerFacts();
   try {
     const state = new BacklogTurnState(h.backlogs, h.chat, h.runs, h.documents, h.eventFacts(), h.runReasons());
-    await body(h, new BacklogTurnPrompt(state, h.config));
+    await body(h, new BacklogTurnPrompt(state, new AppConfig({ ...h.config.env, ...settings })));
   } finally {
     await h.close();
   }
 }
+
+const AGENTS: StoredAgents = {
+  main: {
+    plan: [{ runtime: 'cursor', model: 'main-plan' }],
+    implement: [{ runtime: 'cursor', model: 'main-build' }],
+    review: [{ runtime: 'cursor', model: 'main-review' }],
+  },
+  subtask: {
+    plan: [{ runtime: 'cursor', model: 'part-plan' }],
+    implement: [{ runtime: 'cursor', model: 'part-build' }],
+    review: [{ runtime: 'cursor', model: 'part-review' }],
+  },
+};
+const MAIN_LINE =
+  'The agents that plan, build and review this work: plan cursor main-plan, implement cursor main-build, review cursor main-review.';
+const PART_LINE =
+  'If the work splits, the agents that plan, build and review each part: plan cursor part-plan, implement cursor part-build, review cursor part-review.';
 
 const mounts = [{ hostPath: '/tmp/turn/web', containerPath: '/work/web', readonly: true }];
 
@@ -31,7 +53,7 @@ describe('BacklogTurnPrompt', () => {
       const id = await h.addBacklog();
       for (let number = 1; number <= 25; number += 1) await h.addMessage(id, `chat line ${number}x`);
 
-      const text = (await prompt.build('alpha', 't1', mounts, ['web'])).fresh;
+      const text = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
 
       expect(text).toContain('chat line 6x');
       expect(text).toContain('chat line 25x');
@@ -68,11 +90,11 @@ describe('BacklogTurnPrompt', () => {
         state: 'taken',
       });
 
-      const before = (await prompt.build('alpha', 't1', mounts, ['web'])).fresh;
+      const before = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
       await h.addEvent(id, 'e1', 'run-needs-person', { slug: 'a', runKey: 'a-1' });
       await h.chat.takeInto(id, 't2');
       await h.documents.putDocument((await h.runs.findRun('a-1'))!, 'questions', 'Which library?');
-      const after = (await prompt.build('alpha', 't2', mounts, ['web'])).fresh;
+      const after = (await prompt.build('alpha', 't2', mounts, ['web'], null)).fresh;
 
       expect(before).toContain('- a [');
       expect(before).toContain('run a-1');
@@ -88,7 +110,7 @@ describe('BacklogTurnPrompt', () => {
       const id = await h.addBacklog();
       await h.addTask(id, 'idea', { description: 'Gives a thing.\n\nRules\n- none' });
 
-      const text = (await prompt.build('alpha', 't1', mounts, ['web'])).fresh;
+      const text = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
 
       expect(text).toContain('Backlog items:\n- idea [waiting] revision 0: idea');
       expect(text).toContain('brief: 28 characters in /work/brief/tasks/idea.md');
@@ -104,7 +126,7 @@ describe('BacklogTurnPrompt', () => {
       await h.addTask(id, 'dropped', { ...lines, status: 'skipped' });
       await h.addTask(id, 'later', { files: ['later.ts'], description: 'Later brief.' });
 
-      const text = (await prompt.build('alpha', 't1', mounts, ['web'])).fresh;
+      const text = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
 
       expect(text).toContain(
         '- done [merged] revision 0 run done-1: done\n- dropped [skipped] revision 0: dropped\n- later [waiting] revision 0: later',
@@ -119,7 +141,7 @@ describe('BacklogTurnPrompt', () => {
       const id = await h.addBacklog();
       await h.addTask(id, 'a', { runKey: 'a-1' });
       await h.addRun('a-1');
-      const first = await prompt.build('alpha', 't1', mounts, ['web']);
+      const first = await prompt.build('alpha', 't1', mounts, ['web'], null);
       await h.chat.saveTurn({
         backlogId: id,
         turnKey: 't1',
@@ -132,7 +154,7 @@ describe('BacklogTurnPrompt', () => {
       await h.endRun('a-1', 'failed', 'pipeline', 'the code host refuses to read pipelines (HTTP 403)');
       const reason = '    reason: pipeline step: the code host refuses to read pipelines (HTTP 403)';
 
-      const { prompt: changes, fresh } = await prompt.build('alpha', 't2', mounts, ['web']);
+      const { prompt: changes, fresh } = await prompt.build('alpha', 't2', mounts, ['web'], null);
 
       expect(first.fresh).not.toContain('    reason: ');
       expect(fresh).toContain('- a [blocked] revision 0 run a-1: a');
@@ -146,7 +168,7 @@ describe('BacklogTurnPrompt', () => {
       const id = await h.addBacklog();
       await h.addMessage(id, 'plan search');
       await h.chat.takeInto(id, 't1');
-      const brief = (await prompt.build('alpha', 't1', mounts, ['web'])).fresh;
+      const brief = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
       await h.addMessage(id, 'and also filters');
       const added = await h.chat.takeInto(id, 't1');
 
@@ -177,7 +199,7 @@ describe('BacklogTurnPrompt', () => {
       const added = await h.chat.takeInto(id, 't1');
 
       const followUp = await prompt.followUp('alpha', 't1', added);
-      const brief = (await prompt.build('alpha', 't1', mounts, ['web'])).fresh;
+      const brief = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
 
       const note = /\d+ earlier lines are left out; the whole text is in \/work\/brief\/attachments\/run-1-\w+\.txt\./;
       expect(followUp).toContain('- run needs person at ');
@@ -200,7 +222,7 @@ describe('BacklogTurnPrompt', () => {
         });
       }
 
-      const { fresh } = await prompt.build('alpha', 't1', mounts, ['web']);
+      const { fresh } = await prompt.build('alpha', 't1', mounts, ['web'], null);
 
       expect(fresh).toContain('decided 4x');
       expect(fresh).toContain('decided 23x');
@@ -219,7 +241,7 @@ describe('BacklogTurnPrompt', () => {
       await h.backlogs.addDecision({ backlogId: id, text: 'old decision', who: 'owner', createdAt: h.clock.iso() });
       await h.addMessage(id, 'earlier talk');
       await h.chat.takeInto(id, 't1');
-      const first = await prompt.build('alpha', 't1', mounts, ['web']);
+      const first = await prompt.build('alpha', 't1', mounts, ['web'], null);
       await h.chat.saveTurn({
         backlogId: id,
         turnKey: 't1',
@@ -237,7 +259,7 @@ describe('BacklogTurnPrompt', () => {
       await h.addMessage(id, 'a short yes');
       await h.chat.takeInto(id, 't2');
 
-      const { prompt: text, fresh } = await prompt.build('alpha', 't2', mounts, ['web']);
+      const { prompt: text, fresh } = await prompt.build('alpha', 't2', mounts, ['web'], null);
 
       expect(
         text.startsWith(
@@ -260,7 +282,7 @@ describe('BacklogTurnPrompt', () => {
   it('gives prompt equal to fresh with no seen state or an unreadable one', () =>
     withPrompt(async (h, prompt) => {
       const id = await h.addBacklog();
-      const none = await prompt.build('alpha', 't1', mounts, ['web']);
+      const none = await prompt.build('alpha', 't1', mounts, ['web'], null);
       await h.chat.saveTurn({
         backlogId: id,
         turnKey: 't1',
@@ -270,7 +292,7 @@ describe('BacklogTurnPrompt', () => {
         createdAt: h.clock.iso(),
         seenState: '{not json',
       });
-      const unreadable = await prompt.build('alpha', 't2', mounts, ['web']);
+      const unreadable = await prompt.build('alpha', 't2', mounts, ['web'], null);
 
       expect(none.prompt).toBe(none.fresh);
       expect(unreadable.prompt).toBe(unreadable.fresh);
@@ -281,9 +303,44 @@ describe('BacklogTurnPrompt', () => {
       const id = await h.addBacklog();
       await h.addTask(id, 'idea', { description: 'Gives a thing.' });
 
-      await prompt.build('alpha', 't1', mounts, ['web']);
+      await prompt.build('alpha', 't1', mounts, ['web'], null);
 
       const dir = join(agentStateDir(root(h.config), plannerChatKey(id), sessionHome('backlog-plan')), 'briefs');
       expect(readFileSync(join(dir, 'tasks', 'idea.md'), 'utf8')).toBe('Gives a thing.');
     }));
+
+  it('names the stored main-tier and subtask-tier agents of the tasks, in a fresh brief and in the changes of a chat', () =>
+    withPrompt(
+      async (h, prompt) => {
+        const id = await h.addBacklog();
+        const first = await prompt.build('alpha', 't1', mounts, ['web'], AGENTS);
+        await h.chat.saveTurn({
+          backlogId: id,
+          turnKey: 't1',
+          status: 'done',
+          reason: '',
+          nextTryAt: null,
+          createdAt: h.clock.iso(),
+          seenState: first.seen,
+        });
+        const next = await prompt.build('alpha', 't2', mounts, ['web'], AGENTS);
+
+        expect(first.fresh).toContain(`\nAgents:\n${MAIN_LINE}\n${PART_LINE}`);
+        expect(next.prompt).not.toBe(next.fresh);
+        expect(next.prompt).toContain(`\nAgents:\n${MAIN_LINE}\n${PART_LINE}`);
+      },
+      { SPLIT: 'auto' },
+    ));
+
+  it('names only the main tier when tasks do not split', () =>
+    withPrompt(
+      async (h, prompt) => {
+        await h.addBacklog();
+        const { fresh } = await prompt.build('alpha', 't1', mounts, ['web'], AGENTS);
+
+        expect(fresh).toContain(`\nAgents:\n${MAIN_LINE}`);
+        expect(fresh).not.toContain('part-plan');
+      },
+      { SPLIT: 'off' },
+    ));
 });
