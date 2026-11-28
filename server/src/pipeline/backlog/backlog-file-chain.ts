@@ -5,6 +5,7 @@ import type { BacklogWriters, MilestoneRecord } from '../../history/backlog-writ
 import { claimOrRefuse } from './task-claim';
 import { milestoneStartOrder } from './backlog-rules';
 import { isStarted } from './task-rules';
+import { mayStart } from './task-readiness';
 
 /** The backlog's tasks with the dependencies the shared files added, the tasks that gained one and one decision line per edge. */
 export interface ChainedBacklog {
@@ -19,16 +20,18 @@ export interface ChainedBacklog {
  * Chains every task of the backlog that is not settled by the epic's `chainSharedFiles`: a started task counts as
  * earlier than every task that has not started, the others go in plan order: by the order their milestones start in
  * (the active one, the chain queued behind it, the rest by number; an item with no milestone last), then by position.
- * A task the owner asked to run now ranks with the active milestone, whatever its milestone.
+ * A task that may start now (the owner asked to run it, or its milestone is active) ranks first, also when no milestone is
+ * active, ahead of every milestone that has not started.
  * So a task never waits for one that cannot start before it, and no edge is added to a started task.
  * Every file counts, docs too. A settled task holds nothing up: it gains no edge and gives none. Requirement refs among
  * the depends are left out of the chaining, as the dependency check reads them on the chained result.
  */
 export function chainBacklog(records: BacklogTaskRecord[], milestones: MilestoneRecord[]): ChainedBacklog {
   const starts = milestoneStartOrder(milestones.map((milestone) => ({ ...milestone, id: milestone.id as number })));
+  const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
   const rank = (record: BacklogTaskRecord) => {
-    if (record.runNow) return 0;
-    return record.milestoneId === null ? Infinity : starts.indexOf(record.milestoneId);
+    if (mayStart(record, active)) return 0;
+    return record.milestoneId === null ? Infinity : 1 + starts.indexOf(record.milestoneId);
   };
   const open = records
     .filter((record) => !settled(record))
