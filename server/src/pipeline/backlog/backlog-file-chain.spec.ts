@@ -152,6 +152,17 @@ describe('chainBacklog', () => {
     expect(dependsOf(chained)).toEqual({ queued: ['active'], now: [], active: ['now'] });
   });
 
+  it('ranks a run now task before a proposed milestone when no milestone is active', () => {
+    const chained = chainBacklog(
+      [
+        record('proposed', 1, { files: ['x.ts'], milestoneId: 1 }),
+        record('now', 2, { files: ['x.ts'], milestoneId: null, runNow: true }),
+      ],
+      [milestone(1, 'proposed')],
+    );
+    expect(dependsOf(chained)).toEqual({ proposed: ['now'], now: [] });
+  });
+
   it('puts a task with no milestone after every task of a milestone', () => {
     const chained = chainBacklog(
       [
