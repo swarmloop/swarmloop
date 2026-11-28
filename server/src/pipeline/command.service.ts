@@ -17,7 +17,9 @@ import { RunRepository } from '../history/run.repository';
 import { DocumentRepository } from '../history/document.repository';
 import { readParkedConflict } from './parked-conflict';
 import { stateOfStatus, storedState } from '../history/run-state';
-import { actionsFor, SKIPPED_NOTE } from '../contract/run-state';
+import { SKIPPED_NOTE } from '../contract/run-state';
+import { blockedOnPerson } from '../contract/waits';
+import { actionsFor } from '../contract/run-actions';
 import type { CommandReceipt, CommandType, CommandView } from '../contract/command';
 import { barrier } from '../core/barrier';
 import { assertKey } from '../core/pipeline-result';
@@ -150,8 +152,9 @@ export class CommandService {
 
   /** Whether a blocked run's Resume is checked against a conflict parked for implement, read before the transaction. */
   private async parkedOf(type: CommandType, run: RunEntity | null, checked: boolean): Promise<boolean> {
-    if (type !== 'resume' || !checked || !run || storedState(run).state !== 'blocked') return false;
-    return readParkedConflict(this.documents, run);
+    if (type !== 'resume' || !checked || !run) return false;
+    const { state, reason } = storedState(run);
+    return blockedOnPerson(state, reason) && (await readParkedConflict(this.documents, run));
   }
 
   private async takeOverOf(type: CommandType, actor: string | null | undefined) {
@@ -286,11 +289,11 @@ export class CommandService {
   ): void {
     if (!run) return;
     const held = this.runs.held(run);
-    if (type !== 'remove' && storedState(run).state === 'skipped') {
+    if (type !== 'remove' && storedState(run).outcome === 'skipped') {
       throw new ConflictException(SKIPPED_NOTE);
     }
     if (BUSY_TYPES.includes(type) && held) {
-      throw conflict('RUN_BUSY', `${key} is already running`, run, 'running');
+      throw conflict('RUN_BUSY', `${key} is already running`, run, 'working');
     }
     const status = run.status === 'running' && !held ? 'failed' : run.status;
     const state = storedState({
@@ -300,7 +303,7 @@ export class CommandService {
     if (
       type === 'resume' &&
       checked &&
-      state.state === 'blocked' &&
+      blockedOnPerson(state.state, state.reason) &&
       !actionsFor(state.state, state.reason?.code ?? null, { parkedConflict }).includes('resume')
     ) {
       throw new ConflictException({

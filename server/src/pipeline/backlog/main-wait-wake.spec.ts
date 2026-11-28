@@ -1,4 +1,4 @@
-import { nextTryAt } from '../../contract/outside-waits';
+import { nextTryAt } from '../../contract/waits';
 import { REASON } from '../../contract/reason-words';
 import { HOST_RETRY_MS } from '../../integrations/http';
 import { storedState } from '../../history/run-state';

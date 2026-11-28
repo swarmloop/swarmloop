@@ -2,7 +2,7 @@ import type { SwarmloopEnv } from '../config/env';
 import type { Clock } from '../core/clock';
 import { ERROR_CODES, IMAGE_ERROR_CODES } from '../contract/error-codes';
 import { REASON } from '../contract/run-state';
-import { nextTryAt, outsideWaitOf } from '../contract/outside-waits';
+import { nextTryAt, outsideWaitOf } from '../contract/waits';
 import { GitAuthError, GitRulesError, isHostOutage, SwarmloopError } from '../core/swarmloop-error';
 import { ChecksStopped } from '../environment/check-pool';
 import { ContainerDropped } from '../sandbox/container-gate';

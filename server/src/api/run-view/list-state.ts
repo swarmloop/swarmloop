@@ -4,7 +4,7 @@ import { parseSubtasks, shownTaskState, SUBTASKS_KIND, type Subtask, type Subtas
 import type { DocumentRepository } from '../../history/document.repository';
 import type { OwnState } from './own-state';
 
-type ListState = Pick<RunSummary, 'state' | 'stateReason' | 'task' | 'taskCounts'>;
+type ListState = Pick<RunSummary, 'state' | 'stateReason' | 'outcome' | 'task' | 'taskCounts'>;
 
 /** What `list()` has read of the runs before the states are worked out. */
 interface ListFacts {
@@ -35,7 +35,7 @@ function taskOf(run: RunEntity, own: OwnState, plan: Subtask[] | undefined): Pic
   const index = plan?.findIndex((task) => task.id === run.taskId) ?? -1;
   const task = plan?.[index];
   if (!task) return {};
-  return { task: { index, status: shownTaskState(task, { state: own.state, currentStep: run.currentStep }) } };
+  return { task: { index, status: shownTaskState(task, { ...own, currentStep: run.currentStep }) } };
 }
 
 function countsOf(
@@ -46,7 +46,7 @@ function countsOf(
   const statuses = plan.map((task) => {
     const child = [...children].reverse().find((run) => run.taskId === task.id);
     const own = child ? states.get(child.key) : undefined;
-    return shownTaskState(task, child && own ? { state: own.state, currentStep: child.currentStep } : undefined);
+    return shownTaskState(task, child && own ? { ...own, currentStep: child.currentStep } : undefined);
   });
   const counts = new Map<SubtaskStatus, number>();
   for (const status of statuses) counts.set(status, (counts.get(status) ?? 0) + 1);

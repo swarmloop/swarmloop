@@ -54,7 +54,7 @@ function runRow(index: number, now: number): Partial<RunEntity> {
     prompt: padded(index % 7 === 0 ? `# Heading ${index}\n\nBody` : `Task ${index}: change the thing`, PROMPT_BYTES),
     title: index % 5 === 0 ? `Stored title ${index}` : null,
     parentRunId: index % 11 === 0 && index > 0 ? index : null,
-    state: merged ? 'merged' : status === 'failed' ? 'closed' : null,
+    state: merged ? 'done' : null,
     mergeOutcome: merged
       ? JSON.stringify({ merged: { app: { at: new Date(Date.parse(created) + 7_200_000).toISOString() } } })
       : null,

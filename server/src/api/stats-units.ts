@@ -1,4 +1,5 @@
 import type { RunOutcome, StatsDay, StatsUnit } from '../contract/api';
+import { readOutcome } from '../history/run-state';
 import type { StatsRunRow } from '../history/stats.repository';
 import { round } from './stats-groups';
 import { localDay } from './local-day';
@@ -19,6 +20,17 @@ interface UnitReads {
 }
 
 /** How a run ended up, from its status: done, failed (failed, blocked) or still active. */
+/**
+ * How a done run of the stats ended. A run stored done with no merge outcome was skipped: a run that waits on its merge
+ * is stored waiting. Null for a run that is not done.
+ */
+export function endedBy(run: Pick<StatsRunRow, 'state' | 'mergeOutcome'>): 'merged' | 'closed' | 'skipped' | null {
+  if (run.state !== 'done') return null;
+  const merge = readOutcome(run.mergeOutcome);
+  if (!merge) return 'skipped';
+  return 'merged' in merge ? 'merged' : 'closed';
+}
+
 export function outcomeOf(status: string): RunOutcome {
   if (status === 'done') {
     return 'done';
@@ -76,7 +88,7 @@ function tasksOf(runs: StatsRunRow[]): Unit[] {
   const byId = new Map(runs.map((run) => [run.id, run]));
   return countedRunsOf(runs)
     .flatMap(({ run, ids }) => (ids.length === 1 ? [run] : ids.slice(1).flatMap((id) => byId.get(id) ?? [])))
-    .filter((run) => run.state !== 'skipped')
+    .filter((run) => endedBy(run) !== 'skipped')
     .map((run) => ({ run, ids: [run.id] }));
 }
 

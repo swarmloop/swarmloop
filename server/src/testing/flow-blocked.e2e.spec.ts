@@ -123,7 +123,7 @@ describe('one blocked task holds only its dependents', () => {
     expect(storedState((await runs.findRun(KEY))!).state).toBe('waiting');
     await end(app, 'c', 'done', 1);
     await app.pipeline.step('implement', KEY);
-    expect(storedState((await runs.findRun(KEY))!).state).toBe('blocked');
+    expect(storedState((await runs.findRun(KEY))!).state).toBe('waiting');
 
     let during: Record<string, string> = {};
     installScripts(
@@ -166,7 +166,7 @@ describe('one blocked task holds only its dependents', () => {
     expect((await statuses(app)).a).toBe('skipped');
     expect((await statuses(app)).b).toBe('running');
     const child = (await runs.findRun(`${KEY}-a`))!;
-    expect(storedState(child).state).toBe('skipped');
+    expect(storedState(child).outcome).toBe('skipped');
     await expect(app.app.get(CommandService).submit('resume', child.key, {})).rejects.toThrow('this task was skipped');
     await expect(app.app.get(CommandService).submit('rebase', child.key, {})).rejects.toThrow('this task was skipped');
   });
@@ -260,8 +260,12 @@ describe('one blocked task holds only its dependents', () => {
     for (const pass of [() => flow.tick(), () => flow.app.pipeline.step('implement', KEY), () => flow.tick()]) {
       await pass();
       await expectNotBlocked();
-      expect(await subtaskView('a')).toMatchObject({ state: 'queued', actions: [] });
-      expect(await taskRun('a')).toMatchObject({ state: 'queued', interruption: { relaunched: true } });
+      expect(await subtaskView('a')).toMatchObject({ state: 'waiting', stateReason: { code: 'QUEUED' }, actions: [] });
+      expect(await taskRun('a')).toMatchObject({
+        state: 'waiting',
+        stateReason: { code: 'QUEUED' },
+        interruption: { relaunched: true },
+      });
     }
     expect(launches('a')).toBe(before + 1);
 

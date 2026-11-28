@@ -1,4 +1,6 @@
 import type { RunSummary } from './api';
+import type { RunState, StateReason } from './run-state';
+import { waitsOnMerge } from './waits';
 
 export type Part = 'active' | 'done' | 'all';
 
@@ -9,7 +11,11 @@ export interface PartCounts {
 }
 
 const PARTS: readonly string[] = ['active', 'done', 'all'];
-export const DONE_STATES: readonly string[] = ['done', 'merged', 'closed', 'skipped'];
+
+/** Whether a run is shown among the done runs: it is done, or its work is done and it waits on its merge. */
+export function isListedDone(state: RunState, reason: StateReason | null | undefined): boolean {
+  return state === 'done' || waitsOnMerge(state, reason);
+}
 
 export function parsePart(value: string | null): Part {
   return PARTS.includes(value ?? '') ? (value as Part) : 'active';
@@ -43,7 +49,7 @@ export function filterRuns(
   const groups = tops.map((top) => {
     const tasks = children.get(top.key) ?? [];
     return {
-      done: DONE_STATES.includes(top.state),
+      done: isListedDone(top.state, top.stateReason),
       matched: [top, ...tasks].some(matches),
       runs: [top, ...tasks],
     };

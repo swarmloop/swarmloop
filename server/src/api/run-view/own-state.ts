@@ -3,7 +3,7 @@ import type { CommandRepository } from '../../history/command.repository';
 import type { RunSummary } from '../../contract/api';
 import { liveState } from '../../history/run-state';
 
-export type OwnState = Pick<RunSummary, 'state' | 'stateReason'>;
+export type OwnState = Pick<RunSummary, 'state' | 'stateReason' | 'outcome'>;
 
 /** What the state of a run is read from: the pending commands. */
 export interface StateSources {
@@ -12,9 +12,8 @@ export interface StateSources {
 
 /** The run as the run page shows it: a run the pipeline holds that is not done reads as running. */
 export function shownRun(run: RunEntity, claimed: (key: string) => boolean): RunEntity {
-  return claimed(run.key) && run.status !== 'done'
-    ? { ...run, status: 'running', state: 'running', stateReason: run.state === 'running' ? run.stateReason : null }
-    : run;
+  if (!claimed(run.key) || run.status === 'done') return run;
+  return run.status === 'running' ? run : { ...run, status: 'running', state: 'working', stateReason: null };
 }
 
 /** The state of each of the runs as the run page shows it, by run key. The list and the tasks of a run page read it the same way. */
@@ -26,8 +25,8 @@ export async function ownStates(
   const queued = await commands.queuedRunIds(runs.map((run) => run.id));
   const states = new Map<string, OwnState>();
   for (const run of runs) {
-    const { state, reason } = liveState(shownRun(run, claimed), { queued: queued.has(run.id) });
-    states.set(run.key, { state, stateReason: reason });
+    const { state, reason, outcome } = liveState(shownRun(run, claimed), { queued: queued.has(run.id) });
+    states.set(run.key, { state, stateReason: reason, outcome });
   }
   return states;
 }

@@ -39,12 +39,12 @@ describe('buttons follow the actions of the server', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
   });
 
-  it('offers Resume on a block whose reason allows it', () => {
+  it('offers Resume on a wait on a person whose reason allows it', () => {
     const flow = flowView({
       status: 'blocked',
       resume: 'ready',
-      state: 'blocked',
-      stateReason: { code: 'CHECK_FAILED', message: 'a required check failed again' },
+      state: 'waiting',
+      stateReason: { code: 'SPEND_LIMIT', message: 'the run spent MAX_RUN_USD', on: 'person' },
     });
     render(conversation(flow));
 
@@ -52,12 +52,12 @@ describe('buttons follow the actions of the server', () => {
     expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
   });
 
-  it('offers no Resume on a block whose reason does not allow it', () => {
+  it('offers no Resume on a wait on a person whose reason does not allow it', () => {
     const flow = flowView({
       status: 'blocked',
       resume: 'blocked',
-      state: 'blocked',
-      stateReason: { code: 'BLOCKED', message: 'blocked' },
+      state: 'waiting',
+      stateReason: { code: 'REBASE_CONFLICT', message: 'conflict', on: 'person' },
     });
     render(conversation(flow));
 

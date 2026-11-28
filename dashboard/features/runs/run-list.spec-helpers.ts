@@ -6,7 +6,7 @@ import type { RunSummary } from '@contract/api';
 import { ERROR_CODES } from '@contract/error-codes';
 import { REASON } from '@contract/run-state';
 import type { SubtaskStatus } from '@contract/subtask';
-import { runSummary } from '../../test/fixtures';
+import { READY_TO_MERGE, runSummary } from '../../test/fixtures';
 import { RunList } from './run-list';
 
 /** Local noon on 12 Nov 2026, so the day headers do not depend on the time zone. */
@@ -23,7 +23,7 @@ const MERGED_FACT = { sha: 'abcdef123456', by: 'ada', at: '2026-05-01T10:00:00.0
 
 /** One run per state the list words, with the word its line 2 starts with. */
 export const STATE_RUNS: { word: string; run: RunSummary }[] = [
-  { word: 'Working', run: listRun({ key: 's-working', name: 'Working run', state: 'running' }) },
+  { word: 'Working', run: listRun({ key: 's-working', name: 'Working run', state: 'working' }) },
   {
     word: 'Waiting for you',
     run: listRun({
@@ -69,16 +69,6 @@ export const STATE_RUNS: { word: string; run: RunSummary }[] = [
     }),
   },
   {
-    word: 'Blocked',
-    run: listRun({
-      key: 's-blocked',
-      name: 'Blocked run',
-      status: 'blocked',
-      state: 'blocked',
-      stateReason: { code: REASON.blocked, message: 'Needs a decision' },
-    }),
-  },
-  {
     word: 'Failed',
     run: listRun({
       key: 's-failed',
@@ -91,7 +81,14 @@ export const STATE_RUNS: { word: string; run: RunSummary }[] = [
   { word: 'Stopped', run: listRun({ key: 's-stopped', name: 'Stopped run', status: 'waiting', state: 'stopped' }) },
   {
     word: 'Ready to merge',
-    run: listRun({ key: 's-ready', name: 'Ready run', status: 'done', currentStep: 'done', state: 'done' }),
+    run: listRun({
+      key: 's-ready',
+      name: 'Ready run',
+      status: 'done',
+      currentStep: 'done',
+      state: 'waiting',
+      stateReason: READY_TO_MERGE,
+    }),
   },
   {
     word: 'Merged',
@@ -100,7 +97,8 @@ export const STATE_RUNS: { word: string; run: RunSummary }[] = [
       name: 'Merged run',
       status: 'done',
       currentStep: 'done',
-      state: 'merged',
+      state: 'done',
+      outcome: 'merged',
       durationMs: 56 * 60_000,
       usd: 4.06,
       merge: { merged: { 'acme/demo': MERGED_FACT } },
@@ -113,7 +111,8 @@ export const STATE_RUNS: { word: string; run: RunSummary }[] = [
       name: 'Closed run',
       status: 'done',
       currentStep: 'done',
-      state: 'closed',
+      state: 'done',
+      outcome: 'closed',
       merge: { closed: { repo: 'acme/demo', by: 'grace', at: '2026-05-02T08:00:00.000Z' } },
     }),
   },
@@ -143,14 +142,15 @@ export function epicOfThree(): { parent: RunSummary; merged: RunSummary; running
     }),
     merged: task('A', 0, 'merged', {
       status: 'done',
-      state: 'merged',
+      state: 'done',
+      outcome: 'merged',
       usd: 3,
       merge: { merged: { 'acme/demo': MERGED_FACT } },
     }),
-    running: task('B', 1, 'running', { state: 'running', usd: 0.5 }),
+    running: task('B', 1, 'running', { state: 'working', usd: 0.5 }),
     blocked: task('C', 2, 'blocked', {
       status: 'blocked',
-      state: 'blocked',
+      state: 'failed',
       stateReason: { code: REASON.blocked, message: 'Needs a decision' },
     }),
   };

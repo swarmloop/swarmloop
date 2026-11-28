@@ -1,8 +1,9 @@
+import { waitsOnMerge } from '../contract/waits';
 import 'reflect-metadata';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../contract/error-codes';
-import { actionsFor, NEEDS_PERSON } from '../contract/run-state';
+import { actionsFor, NEEDS_PERSON } from '../contract/run-actions';
 import { DocumentRepository } from '../history/document.repository';
 import { storedState } from '../history/run-state';
 import { RunRepository } from '../history/run.repository';
@@ -105,7 +106,7 @@ describe('a commit whose CI does not start is waited for and nudged, never faile
     expect(flow.host.nudged).toEqual([{ project: 'group/demo', ref: SOURCE, sha }]);
     expect(flow.host.nudgeNotes).toEqual([expect.stringContaining(`CI has not started for ${sha} after 10 minutes`)]);
     await tickFor(3);
-    expect((await stateNow()).state).toBe('done');
+    expect(waitsOnMerge((await stateNow()).state, (await stateNow()).reason)).toBe(true);
     expect(await log()).toContain('result: pass');
   });
 
@@ -114,7 +115,7 @@ describe('a commit whose CI does not start is waited for and nudged, never faile
     await tickFor(62);
 
     const { state, reason } = await stateNow();
-    expect(state).toBe('blocked');
+    expect(state).toBe('waiting');
     expect(reason?.code).toBe(ERROR_CODES.CI_NOT_RUN);
     expect(actionsFor(state, reason?.code ?? null)).toContain(NEEDS_PERSON[reason?.code ?? '']);
     expect(flow.host.nudged).toHaveLength(1);

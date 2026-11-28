@@ -5,26 +5,26 @@ import type { VisitRepository } from '../../history/visit.repository';
 import type { PipelineService } from '../../pipeline/pipeline.service';
 import { spendLookup } from '../../steps/shared/run-spend';
 import type { TaskEntry } from '../../contract/api';
-import type { RunState } from '../../contract/run-state';
+import { blockedOnPerson, waitsOnMerge } from '../../contract/waits';
 import { parsePaths } from '../../git/commit-paths';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { interruptionOf, taskEntries, type TaskRuns } from './documents';
 import type { LiveRun } from '../../eta/eta.types';
 import type { RunWaitEntity } from '../../history/run-wait.entity';
 import type { DocumentRepository } from '../../history/document.repository';
-import { ownStates, type StateSources } from './own-state';
+import { ownStates, type OwnState, type StateSources } from './own-state';
 import { liveRunOf } from './run-eta';
 
 type Result = NonNullable<NonNullable<TaskEntry['run']>['result']>;
 
-/** Whether a task's proof held: its checks, review and CI passed when its run is done or merged; failed when it is blocked or failed. */
-function proofMet(state: RunState): boolean | null {
-  if (state === 'done' || state === 'merged') return true;
-  return state === 'blocked' || state === 'failed' ? false : null;
+/** Whether a task's proof held: its checks, review and CI passed when its run is ready to merge or merged; failed when it waits on a person to clear a stop or failed. */
+function proofMet({ state, stateReason, outcome }: OwnState): boolean | null {
+  if (waitsOnMerge(state, stateReason) || outcome === 'merged') return true;
+  return blockedOnPerson(state, stateReason) || state === 'failed' ? false : null;
 }
 
 /** What a task changed, once its run has a merge request: the merged files, else the paths of its commit. */
-function resultOf(documents: DocumentEntity[], state: RunState): Result | null {
+function resultOf(documents: DocumentEntity[], own: OwnState): Result | null {
   const body = (kind: string) => documents.find((document) => document.kind === kind)?.body;
   if (body(ARTIFACTS.mergeRequest.kind) === undefined) {
     return null;
@@ -34,7 +34,7 @@ function resultOf(documents: DocumentEntity[], state: RunState): Result | null {
     merged !== undefined
       ? merged.split('\n').filter(Boolean)
       : parsePaths(body(ARTIFACTS.commit.kind) ?? '').map((planned) => planned.path);
-  return { files, proofMet: proofMet(state) };
+  return { files, proofMet: proofMet(own) };
 }
 
 /** The own run of each task, as the run page shows it and as the estimate reads it. */
@@ -76,12 +76,13 @@ export async function taskRuns(
       const last = latestVisits.get(child.id);
       const childDocuments = stored.filter((document) => document.runId === child.id);
       const note = last?.killReason === 'process died' ? interruptionOf(childDocuments, last.id) : null;
-      const result = resultOf(childDocuments, own.state);
+      const result = resultOf(childDocuments, own);
       lives.set(child.taskId, liveRunOf(child, own, waits.get(child.id) ?? [], relaunches.get(child.id)));
       children.set(child.taskId, {
         key: child.key,
         state: own.state,
         stateReason: own.stateReason,
+        outcome: own.outcome,
         currentStep: child.currentStep,
         usd: usdOf(child),
         durationMs: durations.get(child.id) ?? 0,

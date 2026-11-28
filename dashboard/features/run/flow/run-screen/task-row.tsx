@@ -9,7 +9,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { alpha } from '@mui/material/styles';
 import type { TaskEntry } from '@contract/api';
-import { taskStateWord } from '@contract/run-state';
+import { taskStateWord } from '@contract/state-words';
 import type { RevisionMark } from '../../conversation/revision-marks';
 import { DisclosureIcon } from '../../../../components/ui/disclosure-icon';
 import { ConfirmDialog } from '../../../shell';

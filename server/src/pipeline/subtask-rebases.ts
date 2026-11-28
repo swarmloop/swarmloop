@@ -3,6 +3,7 @@ import { ARTIFACTS } from '../steps/contract/artifacts';
 import type { RunEntity } from '../history/entities';
 import type { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
+import { blockedOnPerson, stepRuns } from '../contract/waits';
 import { ERROR_CODES } from '../contract/error-codes';
 import { isSubtask } from '../contract/subtask';
 import type { RebaseEvent, SubtaskMergeRequest, TaskMove } from '../steps/shared/subtask-ops';
@@ -48,9 +49,9 @@ export class SubtaskRebases {
     const move = commands.filter((command) => command.type === 'rebase').pop();
     if (!move) return null;
     if (move.state === 'accepted' || move.state === 'executing') return { kind: 'moving' };
-    const { state } = storedState(run);
+    const { state, reason } = storedState(run);
     if (move.state !== 'failed' || commands[commands.length - 1] !== move) return null;
-    if (state !== 'blocked' && state !== 'failed') return null;
+    if (!blockedOnPerson(state, reason) && state !== 'failed') return null;
     const stored = JSON.parse(move.result ?? 'null') as { error?: { message?: string } } | null;
     return { kind: 'failed', reason: stored?.error?.message ?? 'the move failed' };
   }
@@ -59,7 +60,8 @@ export class SubtaskRebases {
   async rebase(run: RunEntity, event?: RebaseEvent): Promise<boolean> {
     const take = await this.canTakeRebase(run, !!event);
     if (!take) return false;
-    if (storedState(run).state === 'running') {
+    const { state, reason } = storedState(run);
+    if (stepRuns(state, reason)) {
       if (event) await this.queueRebase(run, event.note);
       return !!event;
     }
@@ -106,9 +108,7 @@ export class SubtaskRebases {
    * is moved only for an event. A run that keeps its wait moves when it has worktrees, a merge request or not.
    */
   private async canTakeRebase(run: RunEntity, byEvent: boolean): Promise<{ keepsWait: boolean } | null> {
-    const states = byEvent
-      ? ['failed', 'done', 'waiting', 'idle', 'blocked', 'running']
-      : ['failed', 'done', 'waiting', 'idle'];
+    const states = byEvent ? ['failed', 'waiting', 'working'] : ['failed', 'waiting'];
     if (!states.includes(storedState(run).state)) return null;
     // A subtask moved by an event or kept in its wait has worktrees to move even before it made a merge request.
     const worktrees = !!(await this.documents.latestBody(run.key, ARTIFACTS.repos.kind));

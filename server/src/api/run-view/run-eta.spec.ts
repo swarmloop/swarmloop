@@ -21,7 +21,7 @@ const task = (id: string, depends: string[] = []): Subtask => ({
 
 describe('run view eta', () => {
   it('reads the kind of a run from its parent and its epic time', () => {
-    const own = { state: 'running', stateReason: null } as const;
+    const own = { state: 'working', stateReason: null, outcome: null } as const;
     expect(liveRunOf(runEntity(), own, []).kind).toBe('plain');
     expect(liveRunOf(runEntity({ epicAt: NOW }), own, []).kind).toBe('epic');
     expect(liveRunOf(runEntity({ parentRunId: 3 }), own, []).kind).toBe('subtask');
@@ -31,7 +31,7 @@ describe('run view eta', () => {
     const table = emptyTable();
     table.subtask = { steps: { implement: 20 * MIN }, visits: {}, whole: 50 * MIN };
     table.epic = { steps: {}, visits: {}, whole: null };
-    const own = { state: 'running', stateReason: null } as const;
+    const own = { state: 'working', stateReason: null, outcome: null } as const;
     const plan = [task('a'), task('b', ['a'])];
     const first = liveRunOf(runEntity({ parentRunId: 1, currentStep: 'implement' }), own, []);
     const lives = new Map([['a', first]]);
@@ -50,7 +50,7 @@ describe('run view eta', () => {
   it('counts the visits of a relaunched task run only, in the task rows and the epic', () => {
     const table = emptyTable();
     table.subtask = { steps: { implement: 90 * MIN }, visits: { checks: 5 * MIN, pipeline: 10 * MIN }, whole: null };
-    const own = { state: 'running', stateReason: null } as const;
+    const own = { state: 'working', stateReason: null, outcome: null } as const;
     const run = runEntity({ parentRunId: 1, currentStep: 'checks' });
     const relaunched = liveRunOf(run, own, [], ['checks', 'pipeline']);
     expect(relaunched.relaunch).toEqual(['checks', 'pipeline']);
@@ -62,12 +62,12 @@ describe('run view eta', () => {
   it('gives a task whose run waits for a person none, and the epic none', () => {
     const asking = liveRunOf(
       runEntity({ parentRunId: 1 }),
-      { state: 'waiting', stateReason: { code: 'NEEDS_ANSWERS' } as never },
+      { state: 'waiting', stateReason: { code: 'NEEDS_ANSWERS' } as never, outcome: null },
       [],
     );
     const plan = [task('a')];
     const lives = new Map([['a', asking]]);
-    const parent = liveRunOf(runEntity({ epicAt: NOW }), { state: 'running', stateReason: null }, []);
+    const parent = liveRunOf(runEntity({ epicAt: NOW }), { state: 'working', stateReason: null, outcome: null }, []);
     expect(taskEtas(plan, lives, emptyTable(), now).get('a')).toEqual(WAITS_FOR_YOU);
     expect(runViewEta(parent, plan, lives, emptyTable(), 3, now)).toEqual(WAITS_FOR_YOU);
   });
@@ -75,13 +75,17 @@ describe('run view eta', () => {
   it('makes an epic wait for you when one task is blocked while another still works', () => {
     const parent = liveRunOf(
       runEntity({ epicAt: NOW }),
-      { state: 'waiting', stateReason: { code: 'SUBTASKS_RUNNING' } as never },
+      { state: 'waiting', stateReason: { code: 'SUBTASKS_RUNNING' } as never, outcome: null },
       [],
     );
-    const working = liveRunOf(runEntity({ parentRunId: 1 }), { state: 'running', stateReason: null }, []);
+    const working = liveRunOf(
+      runEntity({ parentRunId: 1 }),
+      { state: 'working', stateReason: null, outcome: null },
+      [],
+    );
     const stuck = liveRunOf(
       runEntity({ parentRunId: 1 }),
-      { state: 'blocked', stateReason: { code: 'NEEDS_ANSWERS' } as never },
+      { state: 'failed', stateReason: { code: 'STEP_FAILED' } as never, outcome: null },
       [],
     );
     const plan = [task('a'), task('b')];

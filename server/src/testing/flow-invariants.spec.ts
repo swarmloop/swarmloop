@@ -106,8 +106,10 @@ describe('assertInvariants', () => {
 
     it('throws when the stored state differs from what the row and its open items say', async () => {
       const run = await askingRun();
-      await app.app.get(DataSource).query(`UPDATE runs SET state = 'idle', state_reason = NULL WHERE id = ?`, [run.id]);
-      await expect(assertInvariants(app)).rejects.toThrow(`${run.key} stores idle`);
+      await app.app
+        .get(DataSource)
+        .query(`UPDATE runs SET state = 'waiting', state_reason = NULL WHERE id = ?`, [run.id]);
+      await expect(assertInvariants(app)).rejects.toThrow(`${run.key} stores waiting`);
     });
   });
 
@@ -270,7 +272,7 @@ describe('assertInvariants', () => {
         checkpoint: 'conflict',
       });
       await expect(assertInvariants(app)).rejects.toThrow(
-        `${run.key} is blocked on a rebase conflict that implement or a planner holds`,
+        `${run.key} is waiting on a rebase conflict that implement or a planner holds`,
       );
     });
 

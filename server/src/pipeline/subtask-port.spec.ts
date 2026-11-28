@@ -726,7 +726,7 @@ describe('SubtaskPort rerun', () => {
 
   it('records only the tasks a Stop reaches, and keeps what an earlier Stop recorded', async () => {
     const going = rerunning(false);
-    going.run.state = 'running';
+    going.run.state = 'working';
     await going.port.stopAll(going.run);
     expect(going.bodies.epic_stopped_tasks).toBe('child');
     expect(going.submitted.map((call) => call[0])).toEqual(['stop']);

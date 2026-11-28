@@ -17,7 +17,7 @@ export async function skipRun(
   reason: string,
 ): Promise<RunEntity | null> {
   const stored = storedState(child);
-  if (stored.state === 'skipped') {
+  if (stored.outcome === 'skipped') {
     const kept = stored.reason?.message ?? reason;
     await closeSkippedQuestions(deps, child, kept);
     await closeEpicQuestions(deps, child, kept);

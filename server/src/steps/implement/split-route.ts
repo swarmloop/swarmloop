@@ -1,5 +1,5 @@
 import { ERROR_CODES } from '../../contract/error-codes';
-import { nextTryAt } from '../../contract/outside-waits';
+import { nextTryAt } from '../../contract/waits';
 import { HOST_RETRY_MS } from '../../integrations/http';
 import { storedState } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
@@ -93,7 +93,7 @@ export class SplitRoute {
     const notes: string[] = [];
     for (const task of tasks.filter((item) => item.status === 'running')) {
       const child = await this.deps.subtasks.find(parent, task.id);
-      const { state, reason } = child ? storedState(child) : { state: 'running' as const, reason: null };
+      const { state, reason } = child ? storedState(child) : { state: 'working' as const, reason: null };
       const note = runWaitNote(task, { state, stateReason: reason });
       if (note) notes.push(note);
     }

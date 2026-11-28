@@ -1,6 +1,6 @@
 import { ERROR_CODES } from '../contract/error-codes';
 import type { ErrorCode } from '../contract/error-codes';
-import { outsideWaitOf } from '../contract/outside-waits';
+import { outsideWaitOf } from '../contract/waits';
 
 export type ErrorCategory = 'user' | 'project' | 'model' | 'environment' | 'provider' | 'internal';
 

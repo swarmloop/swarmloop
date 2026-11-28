@@ -96,7 +96,7 @@ describe('the epic page follows its subtasks', () => {
   it("updates a task's step, estimate, note and waits-for, and the epic's estimate, on a subtask's step change alone", async () => {
     const { page, socket } = await seedEpic();
     const parentBefore = page.flow!;
-    expect(taskA(page)?.run).toMatchObject({ state: 'running', currentStep: 'implement' });
+    expect(taskA(page)?.run).toMatchObject({ state: 'working', currentStep: 'implement' });
     expect(taskA(page)).not.toHaveProperty('waitsFor');
 
     await change(A, move('running', 'code-review'));

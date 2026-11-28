@@ -1,6 +1,6 @@
 import type { TaskEntry } from '@contract/api';
 import { interruptionSentence } from '@contract/interruption';
-import type { taskStateWord } from '@contract/run-state';
+import type { taskStateWord } from '@contract/state-words';
 import { localTime } from '../../../../lib/format';
 
 type StateWord = ReturnType<typeof taskStateWord>;

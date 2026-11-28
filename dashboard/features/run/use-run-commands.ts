@@ -8,6 +8,8 @@ import {
   stopRun as stopEndpoint,
 } from '../../lib/endpoints';
 import { openElapsed } from '../../lib/elapsed';
+import { REASON } from '@contract/run-state';
+import { stoppedWords } from '@contract/state-words';
 import { inState } from '../../lib/run-actions';
 import type { FlowMemory } from './flow-state';
 import type { PhaseName } from '@contract/steps';
@@ -57,7 +59,11 @@ export function useRunCommands({
           heldMs: current.stepStartedAt ? openElapsed(current.stepStartedAt, Date.now()) : 0,
           heldStart: current.stepStartedAt,
         };
-        return { ...inState(current, 'stopped'), status: 'failed', resume: 'ready' };
+        return {
+          ...inState(current, 'stopped', { code: REASON.stopped, message: stoppedWords() }),
+          status: 'failed',
+          resume: 'ready',
+        };
       });
       setNow(Date.now());
     });
@@ -72,7 +78,7 @@ export function useRunCommands({
       setFlow((current) =>
         current
           ? {
-              ...inState(current, 'running'),
+              ...inState(current, 'working'),
               status: 'running',
               resume: 'running',
               stepStartedAt: null,
@@ -99,7 +105,7 @@ export function useRunCommands({
       setFlow((current) =>
         current
           ? {
-              ...inState(current, 'running'),
+              ...inState(current, 'working'),
               status: 'running',
               currentStep: step,
               resume: 'running',
@@ -123,7 +129,7 @@ export function useRunCommands({
         memory.current = { ...memory.current, pinnedAt: run.updatedAt };
         setFlow((current) =>
           current
-            ? { ...inState(current, 'running'), status: 'running', resume: 'running', stepStartedAt: null }
+            ? { ...inState(current, 'working'), status: 'running', resume: 'running', stepStartedAt: null }
             : current,
         );
       })

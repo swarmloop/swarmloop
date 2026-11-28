@@ -47,7 +47,7 @@ export class MergeWatch {
   async run(): Promise<void> {
     for (const run of await this.runs.listRuns({ status: Not('running'), mergeOutcome: IsNull() })) {
       // A subtask its epic closed keeps its reason: its closed merge requests do not make it `closed`.
-      if (storedState(run).state === 'skipped') continue;
+      if (storedState(run).outcome === 'skipped') continue;
       try {
         const hostDown = await (run.status === 'done' ? this.watch(run) : this.watchUnfinished(run));
         if (hostDown) return;

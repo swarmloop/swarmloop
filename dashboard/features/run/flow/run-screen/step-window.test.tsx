@@ -118,4 +118,15 @@ describe('StepWindow', () => {
     expect(await screen.findByText('implement')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
   });
+
+  it('shows Resume from flow.actions alone, whatever the stored status', async () => {
+    window('implement', 'waiting', 'failed', ['resume', 'replay']);
+    expect(await screen.findByRole('button', { name: /^Resume/ })).toBeInTheDocument();
+  });
+
+  it('shows no Resume when flow.actions does not offer it, though the run failed', async () => {
+    window('implement', 'failed', 'failed', ['replay']);
+    expect(await screen.findByText('implement')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Resume/ })).toBeNull();
+  });
 });

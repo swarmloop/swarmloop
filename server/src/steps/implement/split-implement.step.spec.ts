@@ -228,7 +228,7 @@ describe('split implement', () => {
     await pass(app);
 
     const blocked = await parentState(app);
-    expect(blocked.state).toBe('blocked');
+    expect(blocked.state).toBe('waiting');
     expect(blocked.reason).toMatchObject({ code: ERROR_CODES.SUBTASK_BLOCKED });
     expect(blocked.reason?.message).toContain('subtask a');
 
@@ -366,7 +366,7 @@ describe('split implement', () => {
       .get(DocumentRepository)
       .putDocument(part, ARTIFACTS.partStart.kind, ARTIFACTS.partStart.format(start));
     const accept = jest.spyOn(app.app.get(CommandService), 'accept');
-    accept.mockRejectedValueOnce(conflict('RUN_BUSY', `${part.key} is already running`, part, 'running'));
+    accept.mockRejectedValueOnce(conflict('RUN_BUSY', `${part.key} is already running`, part, 'working'));
 
     await pass(app);
 
@@ -628,7 +628,7 @@ describe('split merge', () => {
     await pass(app);
 
     const state = await parentState(app);
-    expect(state.state).toBe('blocked');
+    expect(state.state).toBe('waiting');
     expect(state.reason).toMatchObject({ code: ERROR_CODES.SUBTASK_BLOCKED });
     expect(state.reason?.message).toContain('At least 1 approving review is required');
     expect(built.rebased).toEqual([]);
@@ -648,7 +648,7 @@ describe('split merge', () => {
     await pass(app);
 
     const state = await parentState(app);
-    expect(state.state).toBe('blocked');
+    expect(state.state).toBe('waiting');
     expect(state.reason?.message).toContain('subtask a was not merged: checks failing: test');
     expect(built.host.merges).toEqual([]);
     expect(await statuses(app)).toEqual({ a: 'green', b: 'green' });

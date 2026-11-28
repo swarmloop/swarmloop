@@ -1,3 +1,4 @@
+import { stoppedWords } from '../contract/state-words';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { parseSubtasks, type Subtask } from '../contract/subtask';
@@ -71,7 +72,7 @@ describe('a person’s Stop holds', () => {
     expect(result.message).not.toContain('is still running');
     const stopped = (await runs().findRun(KEY))!;
     expect(stopped.status).toBe('blocked');
-    expect(storedState(stopped).reason).toEqual({ code: REASON.stopped, message: STOP_NOTE });
+    expect(storedState(stopped).reason).toEqual({ code: REASON.stopped, message: stoppedWords() });
     expect(await documents().latestBody(KEY, 'stop_cleanup')).toBe('implement');
     await assertInvariants(flow.app);
 

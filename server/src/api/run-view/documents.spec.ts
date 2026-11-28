@@ -12,6 +12,8 @@ import {
 } from './documents';
 import { STEP_KINDS } from './run-view.types';
 
+const READY = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
+
 describe('belongsToVisit', () => {
   const kinds = ['return', 'issues'];
 
@@ -68,7 +70,7 @@ describe('taskEntries', () => {
     const waits = { ...run, stateReason: { code: 'SUBTASK_WAITING', message: 'waiting for a: x' } };
     expect(taskEntries([approved, tasks], new Map([['c', waits]]))[0]?.note).toBe('c waits for a: x');
     expect(
-      taskEntries([approved, tasks], new Map([['c', { ...run, state: 'running' as const }]]))[0]?.note,
+      taskEntries([approved, tasks], new Map([['c', { ...run, state: 'working' as const }]]))[0]?.note,
     ).toBeUndefined();
   });
 
@@ -78,14 +80,14 @@ describe('taskEntries', () => {
     'c waits for the agent limit; next try at noon',
   ])('hides a stored wait after resumption: %s', (note) => {
     const tasks = doc('subtasks', JSON.stringify([{ ...task('c', []), status: 'running', note }]));
-    const run = { key: 'p-1-c', state: 'running' as const, currentStep: 'implement', usd: 0, durationMs: 0 };
+    const run = { key: 'p-1-c', state: 'working' as const, currentStep: 'implement', usd: 0, durationMs: 0 };
     expect(taskEntries([approved, tasks], new Map([['c', run]]))[0]?.note).toBeUndefined();
   });
 
   it('keeps an ordinary stored delivery note when the child resumes', () => {
     const note = 'rebased onto the epic';
     const tasks = doc('subtasks', JSON.stringify([{ ...task('c', []), status: 'running', note }]));
-    const run = { key: 'p-1-c', state: 'running' as const, currentStep: 'implement', usd: 0, durationMs: 0 };
+    const run = { key: 'p-1-c', state: 'working' as const, currentStep: 'implement', usd: 0, durationMs: 0 };
     expect(taskEntries([approved, tasks], new Map([['c', run]]))[0]?.note).toBe(note);
   });
 
@@ -94,7 +96,7 @@ describe('taskEntries', () => {
       'subtasks',
       JSON.stringify([{ ...task('a', []), status: 'merged' }, task('b', ['a']), task('c', [])]),
     );
-    const run = { key: 'p-1-c', state: 'running' as const, currentStep: 'implement', usd: 0, durationMs: 0 };
+    const run = { key: 'p-1-c', state: 'working' as const, currentStep: 'implement', usd: 0, durationMs: 0 };
     const entries = taskEntries([approved, tasks], new Map([['c', run]]));
     expect(entries.map((entry) => entry.waitsFor)).toEqual([undefined, [], undefined]);
   });
@@ -179,12 +181,12 @@ describe('taskView', () => {
     const contract = doc('contract', 'decisions:\n- subtask b: store UTC\n');
     const run: TaskRuns extends Map<string, infer R> ? R : never = {
       key: 'p-1-b',
-      state: 'running',
+      state: 'working',
       currentStep: 'implement',
       usd: 0.5,
       durationMs: 1000,
     };
-    const green = (key: string): typeof run => ({ ...run, key, state: 'done' });
+    const green = (key: string): typeof run => ({ ...run, key, state: 'waiting', stateReason: READY });
 
     const view = taskView(
       [approved, subtasks, contract],
@@ -212,7 +214,7 @@ describe('taskView', () => {
   });
 
   it('shows the own state of the run, not the stored copy', () => {
-    const run = { key: 'p-1-a', state: 'running' as const, currentStep: 'implement', usd: 0, durationMs: 0 };
+    const run = { key: 'p-1-a', state: 'working' as const, currentStep: 'implement', usd: 0, durationMs: 0 };
     const subtasks = doc('subtasks', JSON.stringify([task('a', 'blocked'), task('b', 'merged'), task('c', 'running')]));
 
     const view = taskView([approved, subtasks], 'implement', new Map([['a', run]]));
@@ -228,8 +230,8 @@ describe('taskView', () => {
       [approved, subtasks],
       'implement',
       new Map([
-        ['a', { ...run, state: 'done' as const }],
-        ['b', { ...run, key: 'p-1-b', state: 'merged' as const }],
+        ['a', { ...run, state: 'waiting' as const, stateReason: READY }],
+        ['b', { ...run, key: 'p-1-b', state: 'done' as const, outcome: 'merged' as const }],
       ]),
     );
 
@@ -241,8 +243,8 @@ describe('taskView', () => {
     const plan = [{ ...task('c', 'green'), depends: ['a'] }, task('d', 'green'), task('a', 'merged')];
     const run = { key: 'p-1-x', currentStep: 'done', usd: 0, durationMs: 0 };
     const runs: TaskRuns = new Map([
-      ['c', { ...run, state: 'done' }],
-      ['d', { ...run, state: 'done' }],
+      ['c', { ...run, state: 'waiting', stateReason: READY }],
+      ['d', { ...run, state: 'waiting', stateReason: READY }],
     ]);
 
     const view = taskView([approved, doc('subtasks', JSON.stringify(plan))], 'implement', runs);

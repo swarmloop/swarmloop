@@ -2,9 +2,11 @@ import type { DocumentEntity, RunEntity, StepStatEntity } from '../../history/en
 import { countedVisits, isLoopStep, loopMark } from '../../core/pipeline-result';
 import { isReturned, liveState, storedState, type LiveFacts } from '../../history/run-state';
 import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../contract/error-codes';
-import { actionsFor, REASON } from '../../contract/run-state';
+import { REASON } from '../../contract/run-state';
+import { actionsFor } from '../../contract/run-actions';
+import { blockedOnPerson, waitsOnMerge } from '../../contract/waits';
 import { parseSubtasks, statusLine, SUBTASKS_KIND } from '../../contract/subtask';
-import type { RunAction, RunState, StateReason } from '../../contract/run-state';
+import type { RunAction, RunOutcome, RunState, StateReason } from '../../contract/run-state';
 import type { FlowItem, FlowView } from '../../contract/api';
 import { parkedConflictIn } from '../../pipeline/parked-conflict';
 import { CHECK_BLOCK_SENTENCE } from '../../steps/shared/check-block-resume';
@@ -15,9 +17,9 @@ export function stateView(
   run: RunEntity,
   live: LiveFacts,
   stored: { parkedConflict?: boolean } = {},
-): { state: RunState; reason: StateReason | null; actions: RunAction[] } {
-  const { state, reason } = liveState(run, live);
-  return { state, reason, actions: actionsFor(state, reason?.code ?? null, stored) };
+): { state: RunState; reason: StateReason | null; outcome: RunOutcome | null; actions: RunAction[] } {
+  const { state, reason, outcome } = liveState(run, live);
+  return { state, reason, outcome, actions: actionsFor(state, reason?.code ?? null, { ...stored, outcome }) };
 }
 
 export function resumeState(
@@ -25,14 +27,14 @@ export function resumeState(
   open: FlowItem[],
   stored: { parkedConflict?: boolean } = {},
 ): FlowView['resume'] {
-  const { state, actions } = stateView(run, {}, stored);
-  if (state === 'done') {
+  const { state, reason, actions } = stateView(run, {}, stored);
+  if (waitsOnMerge(state, reason)) {
     return 'done';
   }
-  if (state === 'running' || state === 'stopping') {
+  if (state === 'working') {
     return 'running';
   }
-  if (state === 'blocked') {
+  if (blockedOnPerson(state, reason)) {
     return actions.includes('resume') ? 'ready' : 'blocked';
   }
   if (open.some((item) => item.answer.trim() === '')) {
@@ -50,9 +52,9 @@ export function withSkip(said: string, step: string, skip: string | null): strin
 }
 
 function doneSentence(run: RunEntity): string {
-  const { state } = storedState(run);
-  if (state === 'merged') return 'This run is merged: its merge request is in the target branch.';
-  if (state === 'closed')
+  const { outcome } = storedState(run);
+  if (outcome === 'merged') return 'This run is merged: its merge request is in the target branch.';
+  if (outcome === 'closed')
     return 'This run is closed: its merge request was closed without a merge. Replay starts it again.';
   return 'This run is done: its merge request is ready to merge.';
 }
@@ -65,14 +67,15 @@ const OUTAGE_NAMES: Record<string, string> = {
 
 /** What happens next for the codes that carry their own next step, or null for any other. */
 function codeSentence(run: RunEntity, maxReturns: number): string | null {
-  const { state, reason } = storedState(run);
+  const { state, reason, outcome } = storedState(run);
+  if (state === 'stopped' && reason) return reason.message;
   if (state === 'waiting' && reason && reason.code in OUTAGE_NAMES) {
     const when = reason.retryAt ? ` at ${reason.retryAt}` : '';
     return `${OUTAGE_NAMES[reason.code]} The step is tried again by itself${when}. Resume tries now.`;
   }
   if (state === 'waiting' && reason?.code === REASON.stalled) return reason.message;
-  if (state === 'skipped' && reason) return reason.message;
-  if (state !== 'blocked' || !reason) return null;
+  if (outcome === 'skipped' && reason) return reason.message;
+  if (!blockedOnPerson(state, reason) || !reason) return null;
   if (reason.code === REASON.loopLimit) {
     return `Automatic retries stopped after ${maxReturns} attempts. Resume starts another.`;
   }
@@ -179,10 +182,10 @@ function spendHold(run: RunEntity, documents: DocumentEntity[], stats: StepStatE
 }
 
 export function reason(run: RunEntity, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
-  if (run.status !== 'blocked' && run.status !== 'failed') {
+  if (run.status !== 'blocked' && run.status !== 'failed' && run.status !== 'stopped') {
     return null;
   }
-  if (storedState(run).state === 'skipped') return null;
+  if (storedState(run).outcome === 'skipped') return null;
   const stat = [...stats].reverse().find((item) => item.step === run.currentStep);
   const kind =
     run.currentStep === 'code-review' ? 'review_residual' : run.currentStep === 'pipeline' ? 'pipeline_log' : null;

@@ -83,6 +83,7 @@ describe('reconciler and the rebase journal', () => {
     expect(JSON.parse(blocked?.stateReason ?? '{}')).toEqual({
       code: ERROR_CODES.REBASE_CONFLICT,
       message: 'demo rebase blocked: the files changed since the journal was written',
+      on: 'person',
     });
   });
 
@@ -129,7 +130,11 @@ describe('reconciler and a workspace that cannot be restored', () => {
       expect(rebase).not.toHaveBeenCalled();
       const blocked = await app.app.get(RunRepository).findRun(key);
       expect(blocked?.status).toBe('blocked');
-      expect(JSON.parse(blocked?.stateReason ?? '{}')).toEqual({ code, message: 'demo cannot' });
+      expect(JSON.parse(blocked?.stateReason ?? '{}')).toEqual({
+        code,
+        message: 'demo cannot',
+        ...(code === 'WORKSPACE_LOST' ? {} : { on: 'person' }),
+      });
     },
   );
 });

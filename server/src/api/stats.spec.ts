@@ -74,6 +74,13 @@ function rows(): StatsRows {
   };
 }
 
+/** A run row that ended merged or closed: its state is done and its merge outcome tells how. */
+const MERGED = { state: 'done', mergeOutcome: JSON.stringify({ merged: {} }) };
+const CLOSED = {
+  state: 'done',
+  mergeOutcome: JSON.stringify({ closed: { repo: 'r', by: null, at: '2026-11-09T08:00:00.000Z' } }),
+};
+
 describe('buildStats', () => {
   const durations = new Map([
     [1, 3_600_000],
@@ -261,12 +268,12 @@ describe('buildStats', () => {
     const data = rows();
     const merge = (at: string) => JSON.stringify({ merged: { 'acme/demo': { sha: 'abc', by: 'ada', at } } });
     Object.assign(data.runs[0], {
-      state: 'merged',
+      state: 'done',
       doneAt: '2026-11-08T12:00:00.000Z',
       mergeOutcome: merge('2026-11-08T14:00:00.000Z'),
     });
     Object.assign(data.runs[3], {
-      state: 'merged',
+      state: 'done',
       doneAt: '2026-11-10T10:00:00.000Z',
       mergeOutcome: merge('2026-11-10T10:30:00.000Z'),
     });
@@ -277,7 +284,7 @@ describe('buildStats', () => {
       status: 'done',
       runtime: 'claude',
       createdAt: '2026-11-08T15:00:00.000Z',
-      state: 'closed',
+      state: 'done',
       doneAt: '2026-11-08T16:00:00.000Z',
       mergeOutcome: JSON.stringify({ closed: { repo: 'acme/demo', by: 'grace', at: '2026-11-09T08:00:00.000Z' } }),
     });
@@ -539,8 +546,8 @@ describe('stats range', () => {
 
     it('counts a split run once, by its parent, with its subtasks in its spend and returns', () => {
       const runs = [
-        run(1, { status: 'done', state: 'merged' }),
-        run(2, { parentRunId: 1, state: 'merged' }),
+        run(1, { status: 'done', ...MERGED }),
+        run(2, { parentRunId: 1, ...MERGED }),
         run(3, { parentRunId: 1, status: 'failed' }),
         run(4, { parentRunId: 1, status: 'waiting' }),
         run(5, { status: 'running' }),
@@ -567,7 +574,7 @@ describe('stats range', () => {
   describe('quality and person totals', () => {
     const range = { days: 7, tzOffset: 0 };
     const durations = new Map<number, number>();
-    const merged = { state: 'merged' as const };
+    const merged = MERGED;
     const doc = (runId: number, kind: string, body: unknown) => ({ runId, kind, body: JSON.stringify(body) });
     const list = (runId: number, count: number) =>
       doc(
@@ -597,7 +604,7 @@ describe('stats range', () => {
       const data = rows();
       Object.assign(data.runs[0], merged);
       Object.assign(data.runs[3], merged);
-      Object.assign(data.runs[1], { state: 'closed' });
+      Object.assign(data.runs[1], CLOSED);
       const stats = buildStats(data, durations, NOW, range, new Map(), [
         list(1, 3),
         marks(1, 'met', 'partial', 'met'),
@@ -632,7 +639,7 @@ describe('stats range', () => {
       const data = rows();
       Object.assign(data.runs[0], merged);
       expect(buildStats(data, durations, NOW, range).totals.caughtAndFixed).toBe(2);
-      Object.assign(data.runs[0], { state: 'closed' });
+      Object.assign(data.runs[0], CLOSED);
       expect(buildStats(data, durations, NOW, range).totals.caughtAndFixed).toBe(0);
     });
 

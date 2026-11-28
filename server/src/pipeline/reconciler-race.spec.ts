@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { ERROR_CODES } from '../contract/error-codes';
-import { NEEDS_PERSON } from '../contract/run-state';
+import { NEEDS_PERSON } from '../contract/run-actions';
 import { CommandRepository } from '../history/command.repository';
 import { RunRepository } from '../history/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
@@ -58,7 +58,7 @@ describe('reconciler passes', () => {
     const run = (await runs.findRun(KEY))!;
     expect(run.status).toBe('failed');
     // A failed run stores no reason: its code is STEP_FAILED by default, which the needs-a-person list names.
-    expect(storedState(run)).toEqual({ state: 'failed', reason: null });
+    expect(storedState(run)).toEqual({ state: 'failed', reason: null, outcome: null });
     expect(NEEDS_PERSON).toHaveProperty(ERROR_CODES.STEP_FAILED);
   });
 

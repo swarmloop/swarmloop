@@ -147,7 +147,7 @@ describe('CommandService', () => {
       expect(settled.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
       const row = await runs.findRun('proj-1');
       expect(row?.activeAttempt).toBe(claims[0]);
-      expect(row?.state).toBe('running');
+      expect(row?.state).toBe('working');
     } finally {
       await testApp.close();
     }
@@ -166,7 +166,7 @@ describe('CommandService', () => {
 
       await expect(refused).rejects.toBeInstanceOf(ConflictException);
       await expect(refused).rejects.toMatchObject({
-        response: { code: 'RUN_BUSY', state: 'running', message: 'proj-1 is already running' },
+        response: { code: 'RUN_BUSY', state: 'working', message: 'proj-1 is already running' },
       });
     } finally {
       await testApp.close();
@@ -184,7 +184,7 @@ describe('CommandService', () => {
 
       await expect(refused).rejects.toMatchObject({
         status: 409,
-        response: { code: 'REVISION_CONFLICT', state: 'idle' },
+        response: { code: 'REVISION_CONFLICT', state: 'waiting' },
       });
       const accepted = await commands.submit('resume', 'proj-1', {}, { expectedRevision: run.revision });
       expect(accepted.receipt.revision).toBeGreaterThan(run.revision);
@@ -199,7 +199,12 @@ describe('CommandService', () => {
       const runs = testApp.get(RunRepository);
       const commands = testApp.get(CommandService);
       commands.register('resume', jest.fn().mockResolvedValue(started));
-      await save(runs, 'proj-1', 'prepare', 'blocked');
+      const conflict = await save(runs, 'proj-1', 'prepare', 'blocked');
+      writeRunState(conflict, {
+        status: 'blocked',
+        reason: { code: 'REBASE_CONFLICT', message: 'the rebase stopped at a conflict' },
+      });
+      await storeRun(runs, conflict);
 
       await expect(commands.submit('resume', 'proj-1', {})).rejects.toMatchObject({
         status: 409,

@@ -43,7 +43,7 @@ export async function tasksAndEta(
   run: RunEntity,
   documents: DocumentEntity[],
   children: RunEntity[],
-  own: Pick<FlowView, 'state' | 'stateReason'>,
+  own: Pick<FlowView, 'state' | 'stateReason' | 'outcome'>,
 ): Promise<Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'decisions' | 'eta'>> {
   await sources.waitLog.settled();
   const table = await sources.etaSummary.table();

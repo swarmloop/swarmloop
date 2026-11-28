@@ -7,8 +7,8 @@ import {
   placeWait,
   repositoriesOf,
   type MainReading,
-  type RunFacts,
 } from './task-readiness';
+import type { TaskRunState } from '../../contract/subtask';
 
 function record(slug: string, overrides: Partial<BacklogTaskRecord> = {}): BacklogTaskRecord {
   return {
@@ -38,7 +38,7 @@ function record(slug: string, overrides: Partial<BacklogTaskRecord> = {}): Backl
 }
 
 const ACTIVE = new Set([1]);
-const NO_RUNS = new Map<string, RunFacts>();
+const NO_RUNS = new Map<string, TaskRunState>();
 const green: MainReading = { state: 'green' };
 
 function tasksOf(records: BacklogTaskRecord[], runs = NO_RUNS) {
@@ -59,7 +59,9 @@ describe('candidates', () => {
   });
 
   it('puts nothing behind a blocked task and counts a skipped one as settled', () => {
-    const runs = new Map<string, RunFacts>([['a-1', { state: 'failed', currentStep: 'implement' }]]);
+    const runs = new Map<string, TaskRunState>([
+      ['a-1', { state: 'failed', stateReason: null, outcome: null, currentStep: 'implement' }],
+    ]);
     const blocked = tasksOf(
       [record('a', { runKey: 'a-1' }), record('b', { depends: ['a'] }), record('c', { depends: ['b'] })],
       runs,
@@ -93,7 +95,9 @@ describe('candidates', () => {
   });
 
   it('shows a task with a run by that run and keeps a merged task merged', () => {
-    const runs = new Map<string, RunFacts>([['a-1', { state: 'running', currentStep: 'implement' }]]);
+    const runs = new Map<string, TaskRunState>([
+      ['a-1', { state: 'working', stateReason: null, outcome: null, currentStep: 'implement' }],
+    ]);
     const [running, merged] = tasksOf(
       [record('a', { runKey: 'a-1' }), record('b', { status: 'merged', runKey: 'b-1' })],
       runs,
@@ -165,7 +169,9 @@ describe('dependencyWait', () => {
   });
 
   it('names the tasks a task waits for, and the blocked task behind it', () => {
-    const runs = new Map<string, RunFacts>([['a-1', { state: 'failed', currentStep: 'implement' }]]);
+    const runs = new Map<string, TaskRunState>([
+      ['a-1', { state: 'failed', stateReason: null, outcome: null, currentStep: 'implement' }],
+    ]);
     const list = tasksOf(
       [record('a', { runKey: 'a-1' }), record('b', { depends: ['a'] }), record('c'), record('d', { depends: ['c'] })],
       runs,

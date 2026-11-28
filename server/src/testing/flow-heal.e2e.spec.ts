@@ -137,7 +137,7 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
     expect(await flow.sandbox.calls.attemptRunning(attempt)).toBe(false);
     const cut = await find();
     expect(cut).toMatchObject({ status: 'waiting', activeAttempt: null });
-    expect(cut.state).not.toBe('recovering');
+    expect(cut.stateReason ?? '').not.toContain('RECOVERING');
     const [visit] = await flow.app.app.get(VisitRepository).listStats(cut.id);
     expect(
       (await flow.app.app.get(CheckCommandRepository).list(cut.id)).map((row) => [row.status, row.endedAt]),
@@ -161,7 +161,7 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
     await assertInvariants(flow.app);
 
     const waiting = await find();
-    expect(waiting.state).toBe('recovering');
+    expect(waiting.stateReason).toContain('RECOVERING');
     const view = await flow.app.app.get(RunQueriesService).flow(KEY);
     const chip = view.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'implement');
     expect(chip).toMatchObject({ status: 'waiting' });

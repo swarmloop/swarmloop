@@ -29,7 +29,7 @@ export class StallWatch {
   async decisions(claimed: (key: string) => boolean): Promise<{ run: RunEntity; decision: StallDecision }[]> {
     if (this.gate.paused()) return [];
     const due: { run: RunEntity; decision: StallDecision }[] = [];
-    for (const run of await this.runs.listRuns({ state: 'idle' })) {
+    for (const run of await this.runs.listRuns({ state: 'waiting' })) {
       if (run.stateReason !== null || claimed(run.key)) continue;
       const commands = await this.commands.listForRun(run.id);
       if (commands.some((command) => ['accepted', 'executing'].includes(command.state))) continue;
@@ -48,10 +48,10 @@ export class StallWatch {
   /** The run goes to its owner with `reason`, unless it moved since it was read. */
   async askPerson(seen: RunEntity, reason: StateReason): Promise<void> {
     const run = await this.runs.findRun(seen.key);
-    if (run?.state !== 'idle' || run.stateReason !== null) return;
+    if (run?.state !== 'waiting' || run.stateReason !== null) return;
     if ((await this.commands.pending(run.id)).length > 0) return;
     await this.runs.change(seen.key, (row) => {
-      if (row.state !== 'idle' || row.stateReason !== null) return;
+      if (row.state !== 'waiting' || row.stateReason !== null) return;
       writeRunState(row, { status: 'waiting', ownerPid: null, reason });
     });
   }

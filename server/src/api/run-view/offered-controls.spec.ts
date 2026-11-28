@@ -1,7 +1,7 @@
 import type { DocumentEntity, RunEntity } from '../../history/entities';
 import { COMMAND_TYPES } from '../../contract/command';
 import { interruptionSentence } from '../../contract/interruption';
-import { actionsFor } from '../../contract/run-state';
+import { actionsFor } from '../../contract/run-actions';
 import { stateOfStatus, storedState } from '../../history/run-state';
 import { parkedConflictIn } from '../../pipeline/parked-conflict';
 import { sentence } from './flow-waiting';
@@ -14,10 +14,10 @@ describe('the controls a sentence names are offered in the state that shows it',
       mergeOutcome: JSON.stringify({ closed: { repo: 'api', by: null, at: 't' } }),
     } as RunEntity;
     const closed = { ...ended, ...stateOfStatus(ended) };
-    const { state } = storedState(closed);
-    expect(state).toBe('closed');
+    const { state, outcome } = storedState(closed);
+    expect([state, outcome]).toEqual(['done', 'closed']);
     expect(sentence(closed, [], [], [], 3)).toContain('Replay starts it again.');
-    expect(actionsFor(state)).toContain('replay');
+    expect(actionsFor(state, null, { outcome })).toContain('replay');
   });
 
   it('offers Resume in the state of a parked REBASE_CONFLICT block, whose sentence names Resume', () => {
@@ -37,10 +37,10 @@ describe('the controls a sentence names are offered in the state that shows it',
     ] as DocumentEntity[];
     const parkedConflict = parkedConflictIn(documents, blocked);
     expect(sentence(blocked, [], documents, [], 3)).toContain('Resume has the implement agent resolve it');
-    expect(actionsFor('blocked', 'REBASE_CONFLICT', { parkedConflict })).toContain('resume');
+    expect(actionsFor('waiting', 'REBASE_CONFLICT', { parkedConflict })).toContain('resume');
   });
 
-  it.each(['idle', 'failed', 'stopped'] as const)(
+  it.each(['waiting', 'failed', 'stopped'] as const)(
     'offers Resume and Replay in a %s run, and Skip is a command, for an interrupted step that is not started again',
     (state) => {
       const said = interruptionSentence(

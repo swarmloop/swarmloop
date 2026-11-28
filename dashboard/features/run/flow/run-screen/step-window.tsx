@@ -67,11 +67,7 @@ export function StepWindow({
           : () => onReplay(pipelineStepOf(step))
       }
       runStatus={current ? flow.status : undefined}
-      onResume={
-        current && (flow.status === 'failed' || flow.status === 'blocked') && flow.actions.includes('resume')
-          ? onResume
-          : undefined
-      }
+      onResume={current && flow.actions.includes('resume') ? onResume : undefined}
       resumeLabel={resumeLabel(flow.stateReason?.code)}
       resumeTip={resumeTip(flow.stateReason?.code)}
     />

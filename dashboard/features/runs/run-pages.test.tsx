@@ -54,7 +54,7 @@ const run = (key: string, overrides: Partial<RunSummary> = {}): RunSummary => ({
   title: key,
   ...overrides,
 });
-const merged = (n: number): RunSummary => run(`Merged ${n}`, { state: 'merged', status: 'done' });
+const merged = (n: number): RunSummary => run(`Merged ${n}`, { state: 'done', outcome: 'merged', status: 'done' });
 
 function show(part: string): void {
   vi.mocked(useSearchParams).mockReturnValue(

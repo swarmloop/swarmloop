@@ -1,5 +1,5 @@
 import type { Clock } from '../core/clock';
-import { nextTryAt } from '../contract/outside-waits';
+import { nextTryAt } from '../contract/waits';
 import { HostUnavailable, SwarmloopError } from '../core/swarmloop-error';
 import { HOST_RETRY_MS, withHostRetries, type HostRetryTiming } from '../integrations/http';
 import { redact } from '../config/redact';
