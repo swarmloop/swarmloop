@@ -14,6 +14,7 @@ import { resultAnswer } from '../../testing/result-answer';
 import { boot, result, seed, storedTasks } from './plan-improve.step.spec-helpers';
 import { StepEventLog } from '../../history/step-event.log';
 import { PipelineService } from '../../pipeline/pipeline.service';
+import type { StoredAgents } from '../../contract/api';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 const improved = (items: string[], extra: Record<string, unknown> = {}): string =>
@@ -409,6 +410,87 @@ describe('plan-improve step with split', () => {
     expect(out.done.exitCode).toBe(0);
     expect(out.subtasks).toBeFalsy();
     expect((out.agent.mock.calls[0]?.[0] as AgentRunInput).prompt).not.toContain('## Split');
+  });
+});
+
+const AGENTS: StoredAgents = {
+  main: {
+    plan: [{ runtime: 'cursor', model: 'main-plan' }],
+    implement: [{ runtime: 'cursor', model: 'main-build' }],
+    review: [{ runtime: 'cursor', model: 'main-review' }],
+  },
+  subtask: {
+    plan: [{ runtime: 'cursor', model: 'part-plan' }],
+    implement: [{ runtime: 'cursor', model: 'part-build' }],
+    review: [{ runtime: 'cursor', model: 'part-review' }],
+  },
+};
+const MAIN_LINE =
+  'The agents that plan, build and review this work: plan cursor main-plan, implement cursor main-build, review cursor main-review.';
+const PART_LINE =
+  'If the work splits, the agents that plan, build and review each part: plan cursor part-plan, implement cursor part-build, review cursor part-review.';
+const PART_OWN_LINE =
+  'The agents that plan, build and review this work: plan cursor part-plan, implement cursor part-build, review cursor part-review.';
+
+describe('plan-improve step agents', () => {
+  /** Runs the step once on a run with the stored agents and returns the launch it made. */
+  async function launched(key: string, options: { split: boolean; subtask?: boolean; chat?: boolean }) {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-improve-agents-'));
+    await writeEnv(root);
+    mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
+    if (options.chat) {
+      mkdirSync(join(root, 'data', 'agent-state', key, 'plan'), { recursive: true });
+      writeFileSync(
+        join(root, 'data', `${key}-plan-session.json`),
+        `${JSON.stringify({ runtime: 'cursor', chatId: 'chat-1', resumed: true, completed: true, killReason: null, usd: 0 })}\n`,
+      );
+    }
+    const agent = jest.fn().mockResolvedValue(result(reply));
+    const app = await boot(root, agent);
+    try {
+      await seed(app, key);
+      const runs = app.get(RunRepository);
+      const run = (await runs.findRun(key))!;
+      const parent = options.subtask ? await runs.openWaiting(`${key}-parent`, '/target') : null;
+      await storeRun(runs, {
+        ...run,
+        split: options.split,
+        agents: AGENTS,
+        ...(parent ? { parentRunId: parent.id, taskId: 't1' } : {}),
+      });
+      await app.get(PipelineService).step('plan-improve', key);
+      return agent.mock.calls[0]?.[0] as AgentRunInput;
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('names only its own tier for a run that does not split, and runs on the first stored plan agent', async () => {
+    const input = await launched('PROJ-140', { split: false });
+    expect(input.prompt).toContain(`\nAgents:\n${MAIN_LINE}\n`);
+    expect(input.prompt).not.toContain('part-plan');
+    expect(input.model).toBe('main-plan');
+  });
+
+  it('names its own tier and the subtask tier for a run that may split', async () => {
+    const input = await launched('PROJ-141', { split: true });
+    expect(input.prompt).toContain(`\nAgents:\n${MAIN_LINE}\n${PART_LINE}`);
+    expect(input.model).toBe('main-plan');
+  });
+
+  it('names the subtask-tier agents for a subtask', async () => {
+    const input = await launched('PROJ-142-t1', { split: true, subtask: true });
+    expect(input.prompt).toContain(`\nAgents:\n${PART_OWN_LINE}`);
+    expect(input.prompt).not.toContain('main-plan');
+    expect(input.model).toBe('part-plan');
+  });
+
+  it('names its own tier in the follow-up of a continued chat', async () => {
+    const input = await launched('PROJ-143', { split: false, chat: true });
+    expect(input.resumeChatId).toBe('chat-1');
+    expect(input.prompt).not.toContain('# Plan improve');
+    expect(input.prompt).toContain(`\nAgents:\n${MAIN_LINE}`);
+    expect(input.prompt).not.toContain('part-plan');
   });
 });
 

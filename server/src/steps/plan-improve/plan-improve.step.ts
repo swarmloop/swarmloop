@@ -20,6 +20,7 @@ import { AgentDoor } from '../shared/agent-door';
 import { PlanChatStore } from '../../history/plan-chat.store';
 import { appendImpact, withHandoff, withImpact } from '../shared/handoff';
 import { PLAN_EXECUTION_RULE, skillPrompt } from '../shared/skill-prompt';
+import { appendAgents, plannerAgentsSection } from '../shared/planner-agents';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { storedPlan } from '../step';
 import { renderSummary, withPlan } from '../plan/plan-record';
@@ -152,6 +153,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
                 { heading: 'Plan', body: JSON.stringify(plan, null, 2) },
                 ...splitSections,
                 ...(list && !resumed ? [requirementsSection(list)] : []),
+                plannerAgentsSection(this.config.env, ctx.opened.run, maySplit),
               ],
               prior,
             ),
@@ -167,7 +169,12 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const received = continued?.chatId ? (continued.resultName ?? null) : null;
     const chosen =
       continued?.chatId && !maySplit
-        ? appendImpact(planImproveFollowUp(resultPromptFor(asked, received)), impact)
+        ? appendAgents(
+            appendImpact(planImproveFollowUp(resultPromptFor(asked, received)), impact),
+            this.config.env,
+            ctx.opened.run,
+            maySplit,
+          )
         : fullFor(runtime, received, Boolean(continued?.chatId));
     const check = (raw: unknown): string[] =>
       improveErrors(completePlanImprove(raw as Partial<PlanImproveResult>), limits, list, { tasks, contract });

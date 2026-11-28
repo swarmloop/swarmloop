@@ -22,11 +22,11 @@ export interface Agent {
 }
 
 const ROLES = ['plan', 'implement', 'review'] as const;
-type Role = (typeof ROLES)[number];
+export type Role = (typeof ROLES)[number];
 
 /** A run with a parent is a subtask and has its own agents. */
 const TIERS = ['main', 'subtask'] as const;
-type Tier = (typeof TIERS)[number];
+export type Tier = (typeof TIERS)[number];
 
 /** The backlog's planner has a list of its own, for the plan role only. No run reads it. */
 type ListTier = Tier | 'backlog';
@@ -201,6 +201,7 @@ function resolveEfforts(
   run: AgentRun | null | undefined,
   env: AgentEnv,
   role: Role,
+  tier: ListTier,
 ): Agent[] {
   const levelsOf = (index: number) => runtimeFor(agents[index].runtime).efforts(agents[index].model);
   const listed = effortsOfList(
@@ -209,7 +210,7 @@ function resolveEfforts(
     levelsOf,
   );
   const epic = env.EPIC_EFFORT;
-  const epicRuns = isEffort(epic) && role === 'plan' && run && !run.parentRunId && run.epicAt;
+  const epicRuns = isEffort(epic) && role === 'plan' && tier === 'main' && run && run.epicAt;
   return agents.map(({ effort: _own, effortNote: _note, ...agent }, index) => {
     const levels = levelsOf(index);
     if (levels.length === 0) {
@@ -248,7 +249,7 @@ function agentsOf(env: AgentEnv, role: Role, tier: ListTier = 'main', run?: Agen
   const name = listName(env, role, tier);
   const stored = storedAgents(run, role, tier);
   const agents = stored.length > 0 ? stored : parseAgentList(name, env[name]);
-  return resolveEfforts(agents, baseLevelOf(role, tier), run, env, role);
+  return resolveEfforts(agents, baseLevelOf(role, tier), run, env, role, tier);
 }
 
 /**
@@ -285,8 +286,17 @@ export function firstAvailable(agents: readonly Agent[], cooling: ReadonlySet<st
   return agents.find((agent) => !cooling.has(agent.runtime)) ?? null;
 }
 
-function tierOf(run: AgentRun | null): Tier {
+export function tierOf(run: AgentRun | null): Tier {
   return run?.parentRunId ? 'subtask' : 'main';
+}
+
+/**
+ * The first agent of each role in one tier of a run: what `agentFor` launches for a run of that tier, the run's stored
+ * choice first, else the env list, with the level resolved. It serves what names the agents of work to come.
+ */
+export function tierAgents(env: AgentEnv, run: AgentRun | null, tier: Tier): Record<Role, Agent> {
+  const first = (role: Role) => agentsOf(env, role, tier, run)[0];
+  return { plan: first('plan'), implement: first('implement'), review: first('review') };
 }
 
 /** The role and tier of a step, for the line the step window shows. */
@@ -319,7 +329,7 @@ function readersOf(env: AgentEnv, use: string): Agent[] {
     return [];
   }
   const agents = parseAgentList('AGENTS_READ', env.AGENTS_READ);
-  return resolveEfforts(agents, defaultLevelOf('AGENTS_READ'), null, env, 'plan');
+  return resolveEfforts(agents, defaultLevelOf('AGENTS_READ'), null, env, 'plan', 'main');
 }
 
 /** The agents of a use with its readers as `helpers`; the key is left out when the use has none. */

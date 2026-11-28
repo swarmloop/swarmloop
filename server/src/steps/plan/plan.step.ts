@@ -14,6 +14,7 @@ import { projectRules } from '../shared/project-rules';
 import { AgentDoor } from '../shared/agent-door';
 import { appendImpact, assumptions, withHandoff, withImpact } from '../shared/handoff';
 import { skillPrompt } from '../shared/skill-prompt';
+import { appendAgents, plannerAgentsSection } from '../shared/planner-agents';
 import { unanswered } from '../shared/answers';
 import { askedAgain } from '../shared/question-parts';
 import { storedImpact } from '../shared/research-reads';
@@ -128,17 +129,27 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const subtask = isSubtask(ctx.opened.run);
     const asked = planFor({ split: limits.maySplit, subtask });
+    const agents = plannerAgentsSection(this.config.env, ctx.opened.run, limits.maySplit);
     const fullFor = (target: string, chatReceived: string | null, resumed = false): string =>
       [
-        skillPrompt('plan', input.requirements, names, listed(sections, list, resumed && !subtask), mounts, {
-          split: limits.maySplit,
-          rules: projectRules(names, mounts, target, resumed),
-        }),
+        skillPrompt(
+          'plan',
+          input.requirements,
+          names,
+          [...listed(sections, list, resumed && !subtask), agents],
+          mounts,
+          { split: limits.maySplit, rules: projectRules(names, mounts, target, resumed) },
+        ),
         resultPromptFor(asked, chatReceived),
       ].join('\n\n');
     const finish = (prompt: string): string => finished(prompt, added);
     const chosen = goesOn
-      ? appendImpact(planFollowUp(answers, resultPromptFor(asked, received)), impact)
+      ? appendAgents(
+          appendImpact(planFollowUp(answers, resultPromptFor(asked, received)), impact),
+          this.config.env,
+          ctx.opened.run,
+          limits.maySplit,
+        )
       : fullFor(runtime, received, Boolean(chat?.chatId));
     const exchange = new StarterExchange(undefined, this.clock);
     const contract = subtask ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;

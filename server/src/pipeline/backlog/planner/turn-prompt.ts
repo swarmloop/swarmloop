@@ -3,6 +3,8 @@ import type { BacklogEventRecord, BacklogMessageRecord } from '../../../history/
 import type { SandboxMount } from '../../../core/sandbox-mount';
 import { AppConfig } from '../../../config/env';
 import { root } from '../../../history/run-paths';
+import type { StoredAgents } from '../../../contract/api';
+import { plannerAgentsSection } from '../../../steps/shared/planner-agents';
 import { skillPrompt } from '../../../steps/shared/skill-prompt';
 import { writeTurnBriefFiles } from './turn-brief-files';
 import { decodeSeen, diffSeen, encodeSeen, type StateChanges } from './turn-changes';
@@ -12,7 +14,7 @@ import { BacklogTurnState, type TurnState } from './turn-state';
 type Section = { heading: string; body: string };
 
 /** What the planner reads at a turn, as plain sections. Run keys, slugs and refs are the only names it shows. */
-function sectionsOf(state: TurnState): Section[] {
+function sectionsOf(state: TurnState, agents: Section): Section[] {
   const { backlog } = state;
   const planned = state.planned.map(milestoneText);
   const messages = state.messages.map(messageText);
@@ -45,11 +47,12 @@ function sectionsOf(state: TurnState): Section[] {
       ].join('\n'),
     },
     { heading: 'Events of this turn', body: state.events.length > 0 ? state.events.map(eventText).join('\n') : NONE },
+    agents,
   ];
 }
 
 /** What a resumed chat reads: only what changed in the database since it last saw the state, and the items of this turn. */
-function changesSections(changes: StateChanges, state: TurnState): Section[] {
+function changesSections(changes: StateChanges, state: TurnState, agents: Section): Section[] {
   const changed = [
     ...changes.changed.map((item) => item.text),
     ...changes.gone.map((key) => `no longer in the backlog: ${key}`),
@@ -69,6 +72,7 @@ function changesSections(changes: StateChanges, state: TurnState): Section[] {
       body: state.messagesOfTurn.length > 0 ? state.messagesOfTurn.map(messageText).join('\n') : NONE,
     },
     { heading: 'Events of this turn', body: state.events.length > 0 ? state.events.map(eventText).join('\n') : NONE },
+    agents,
   ];
 }
 
@@ -87,24 +91,31 @@ export class BacklogTurnPrompt {
   /**
    * `fresh` starts a chat with the short state brief; `prompt` is what a chat that has seen the state before reads, and
    * equals `fresh` when the stored state is missing or unreadable; `seen` is what to store once the chat has answered.
+   * `stored` is the owner's choice of agents: the task runs of the backlog start on them, and may split when SPLIT is `auto`.
    */
   async build(
     backlogName: string,
     turnKey: string,
     mounts: SandboxMount[],
     names: string[],
+    stored: StoredAgents | null,
   ): Promise<{ prompt: string; fresh: string; seen: string }> {
     const state = await this.state.read(backlogName, turnKey);
     writeTurnBriefFiles(root(this.config), state.backlog.id, state);
     const requirements = `Plan the backlog ${backlogName}: answer the messages and the events of this turn.`;
-    const fresh = skillPrompt('backlog-plan', requirements, names, sectionsOf(state), mounts);
+    const agents = plannerAgentsSection(this.config.env, { agents: stored }, this.config.env.SPLIT === 'auto');
+    const fresh = skillPrompt('backlog-plan', requirements, names, sectionsOf(state, agents), mounts);
     const seen = decodeSeen(state.lastSeen);
     const prompt =
       seen === null
         ? fresh
         : [
             `${requirements} What changed since your last turn:`,
-            ...changesSections(diffSeen(seen, state), state).flatMap(({ heading, body }) => ['', `${heading}:`, body]),
+            ...changesSections(diffSeen(seen, state), state, agents).flatMap(({ heading, body }) => [
+              '',
+              `${heading}:`,
+              body,
+            ]),
           ].join('\n');
     return { prompt, fresh, seen: encodeSeen(state) };
   }
