@@ -54,6 +54,13 @@ const REVISION_SENTENCE =
   "Every `changeTask` and `deleteTask` names the task's revision as your brief shows it. Change a task once per answer, with all the fields you change. A task that changed since your brief is refused, and the refusal shows the task as it is now: decide again on that.";
 
 describe('the backlog-plan skill', () => {
+  it('sizes each task for the agents the Agents section names, not for a feature', () => {
+    expect(skill).toContain(
+      'Size each task for the agents the `Agents` section names, who will run it: less per task for a weaker agent, more for a stronger one, so that they do it well in one pass. The run decides whether to split a task.',
+    );
+    expect(skill).not.toContain('fewer, bigger tasks');
+  });
+
   it('says how a change names the revision its brief showed, in its own part and not in the core', () => {
     expect(skill).toContain(REVISION_SENTENCE);
     expect(core).not.toContain('revision');

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type { StoredAgents } from '../../contract/api';
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { writeEnvOverrides } from '../../testing/env.spec-helpers';
 import { RunRepository } from '../../history/run.repository';
@@ -105,6 +106,8 @@ export interface SplitOptions {
   runtime?: string;
   /** The plan agent is Claude, the repository has this `AGENTS.md`, and the stored chat belongs to `chatRuntime`. */
   rules?: { text: string; chatRuntime: string };
+  /** The run's stored choice of agents. */
+  agents?: StoredAgents;
 }
 
 export async function runSplit(key: string, answer: string, options: SplitOptions = {}) {
@@ -132,6 +135,7 @@ export async function runSplit(key: string, answer: string, options: SplitOption
       ...seeded,
       split: options.split ?? true,
       ...(options.rules ? { agents: { main: { plan: [{ runtime: 'claude', model: 'm-claude' }] } } } : {}),
+      ...(options.agents ? { agents: options.agents } : {}),
       ...(parent ? { parentRunId: parent.id, taskId: 't1' } : {}),
     });
     const done = await app.get(PipelineService).step('plan', key);

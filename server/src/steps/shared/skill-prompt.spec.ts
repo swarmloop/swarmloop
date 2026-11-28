@@ -151,6 +151,46 @@ describe('split skill text', () => {
   });
 });
 
+describe('sizing the work for the named agents', () => {
+  const sized = 'Size the work so those agents do it well in one pass';
+  const own = 'does not split, whatever the subtask agents are';
+  const neverMerged = 'is never merged with feature work';
+  const prompts = (name: string) => [
+    skillPrompt(name, '{}', ['api']),
+    skillPrompt(name, '{}', ['api'], [], [], { split: true }),
+  ];
+
+  it.each(['plan', 'plan-improve'])(
+    '%s sizes the work for the agents of its Agents section, with and without split',
+    (name) => {
+      for (const text of prompts(name)) {
+        expect(text).toContain('`Agents` section');
+        expect(text).toContain('less per');
+        expect(text).toContain('more for a stronger one');
+        expect(text).not.toContain('normal run');
+      }
+      expect(skillPrompt('plan', '{}', ['api'])).toContain(sized);
+    },
+  );
+
+  it.each(['plan', 'plan-improve'])('%s keeps a run whose own agents can do the whole change whole', (name) => {
+    const [plain, split] = prompts(name);
+    expect(split).toContain(own);
+    expect(split).toContain('implement and review agents');
+    expect(plain).not.toContain(own);
+  });
+
+  it.each(['plan', 'plan-improve'])('%s keeps the first task of shared changes apart from feature work', (name) => {
+    expect(skillPrompt(name, '{}', ['api'], [], [], { split: true })).toContain(neverMerged);
+  });
+
+  it('plan sizes the parts of a split for the subtask agents', () => {
+    expect(skillPrompt('plan', '{}', ['api'], [], [], { split: true })).toContain(
+      'size each task so the subtask agents do it well in one pass',
+    );
+  });
+});
+
 describe('the split keep: section', () => {
   it.each(['plan', 'plan-improve'])('%s says keep entries, tasks that change the tree and new proofs', (name) => {
     const text = skillPrompt(name, '{}', ['api'], [], [], { split: true });
