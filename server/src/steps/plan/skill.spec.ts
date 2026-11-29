@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { plannerCore } from '../shared/planning/planner-core';
+import { plannerCore, plannerCoreSection } from '../shared/planning/planner-core';
 import { skillPrompt, skillSection } from '../shared/prompts/skill-prompt';
 import type { Subtask } from '../../contract/steps/subtask';
 import { planAnswersStep, planChatFollowUp, planChatTakes, subtaskAsks } from './plan.prompts';
@@ -51,6 +51,22 @@ describe('the plan skill and the planner core', () => {
       expect(prompt).not.toContain('Give each decision with a one-line reason');
     }
   });
+
+  it("takes the core's environment section into a first prompt, above Split, and repeats none of it", () => {
+    const mark = "[planner core: A repository's environment]";
+    expect(raw.split(mark)).toHaveLength(2);
+    expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Split'));
+    for (const sentence of ['starts with a task that only gives it one', 'and no checks yet']) {
+      expect(raw).not.toContain(sentence);
+    }
+    const question =
+      'a task that is more than giving it one sends `questions` in place of the plan, saying that the environment task has to merge first';
+    for (const split of [false, true]) {
+      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      expect(prompt).toContain(plannerCoreSection("A repository's environment"));
+      expect(prompt).toContain(question);
+    }
+  });
 });
 
 describe('the plan skill, Decide what you hold', () => {
@@ -74,7 +90,9 @@ describe('the plan skill, Decide what you hold', () => {
   });
 
   it('names no project and no person', () => {
-    expect(`${core}${section}${passUp}${escalation}`).not.toMatch(/swarmloop|@\w/i);
+    // The manifest file and folder of the product are not a project's name.
+    const text = `${core}${section}${passUp}${escalation}`.replaceAll(/\.swarmloop(\.json|\/)/g, '');
+    expect(text).not.toMatch(/swarmloop|@\w/i);
   });
 });
 
