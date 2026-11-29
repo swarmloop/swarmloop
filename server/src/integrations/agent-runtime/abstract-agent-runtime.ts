@@ -12,6 +12,7 @@ import type {
 } from './agent-runtime';
 import { classifyLimit, type LimitHit, type LimitInput, type LimitRule } from './runtime-limit';
 import { classifyOutage, type ModelHostOutage, type OutageRule } from './runtime-outage';
+import type { FinalUsage } from './runtime-usage';
 
 export abstract class AbstractAgentRuntime implements AgentRuntime {
   abstract readonly name: RuntimeName;
@@ -40,6 +41,8 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
   }
 
   abstract paidUseLimit(line: string): LimitHit | null;
+
+  abstract finalUsage(line: string): FinalUsage | null;
 
   classifyOutage(input: LimitInput): ModelHostOutage | null {
     return classifyOutage(this.outages, this.modelHost, input);

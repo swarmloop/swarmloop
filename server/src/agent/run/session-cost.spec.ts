@@ -2,7 +2,7 @@ import type { QueryRunner } from 'typeorm';
 import { VisitCostDeltas1797000000001 } from '../../history/migrations/1797000000001-visit-cost-deltas';
 import { AttemptMeter } from './attempt';
 import { NO_USAGE } from '../stream/since-recorded';
-import { usageFromStream } from '../stream/stream';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 
 /** Recorded result lines of one resumed session: each reports the whole session so far, and the part since the last result. */
 const SESSION = [
@@ -68,7 +68,12 @@ function recordedBefore(visit: number): { usd: number; tokensIn: number; tokensO
 }
 
 function meterFor(visit: number): AttemptMeter {
-  return new AttemptMeter({ model: 'test-model', prices: {}, prior: recordedBefore(visit) });
+  return new AttemptMeter({
+    model: 'test-model',
+    prices: {},
+    prior: recordedBefore(visit),
+    finalUsage: (line) => runtimeFor('claude').finalUsage(line),
+  });
 }
 
 function feed(meter: AttemptMeter, line: string): void {
@@ -80,15 +85,18 @@ function feed(meter: AttemptMeter, line: string): void {
 
 describe('the cost of a resumed session', () => {
   it.each([0, 1, 2])('gives visit %i its own cost and tokens from the line that reports them', (visit) => {
-    const usage = usageFromStream(resultLine(visit, true));
     const own = visitOf(visit).own;
-    expect(usage).toEqual({
-      input: own.input,
-      output: own.output,
-      cacheRead: own.cacheRead,
-      cacheWrite: 0,
-      reportedUsd: own.usd,
-    });
+    expect(runtimeFor('claude').finalUsage(resultLine(visit, true))?.models).toEqual([
+      {
+        model: 'model-a',
+        input: own.input,
+        output: own.output,
+        cacheRead: own.cacheRead,
+        cacheWrite: 0,
+        cacheWriteSplit: null,
+        reportedUsd: own.usd,
+      },
+    ]);
   });
 
   it.each([0, 1, 2])('keeps the live meter of visit %i within the visit and agrees at its end', (visit) => {
@@ -113,9 +121,6 @@ describe('the cost of a resumed session', () => {
       const meter = meterFor(visit);
       feed(meter, resultLine(visit, false));
       expect(meter.billed()).toEqual({ tokensIn: own.tokensIn, tokensOut: own.tokensOut, usd: own.usd });
-      const usage = usageFromStream(resultLine(visit, false), recordedBefore(visit));
-      expect(usage).toMatchObject({ output: own.tokensOut, reportedUsd: own.usd });
-      expect((usage?.input ?? 0) + (usage?.cacheRead ?? 0)).toBe(own.tokensIn);
     },
   );
 

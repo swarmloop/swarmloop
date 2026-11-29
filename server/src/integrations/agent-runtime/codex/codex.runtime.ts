@@ -1,9 +1,11 @@
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { Effort } from '../../../contract/steps/effort';
 import type { LimitHit } from '../runtime-limit';
+import type { FinalUsage } from '../runtime-usage';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, EgressCredential, RuntimeKeys } from '../agent-runtime';
 import { CodexConnection } from './connection';
+import { codexFinalUsage } from './final-usage';
 import { CODEX_LIMITS } from './limit';
 import { CODEX_OUTAGES } from './outage';
 
@@ -37,6 +39,10 @@ export class CodexRuntime extends AbstractAgentRuntime {
   /** Null for every line: this CLI's paid-use signal is not read yet, so swarmloop cannot see paid use here. */
   paidUseLimit(_line: string): LimitHit | null {
     return null;
+  }
+
+  finalUsage(line: string): FinalUsage | null {
+    return codexFinalUsage(line);
   }
 
   secrets(keys: RuntimeKeys): string[] {

@@ -58,6 +58,7 @@ export class AgentCallRepository {
       model: draft.model,
       effort: draft.effort ?? null,
       request_text: draft.requestText,
+      usage_from: 'lines',
     });
   }
 
@@ -102,6 +103,17 @@ export class AgentCallRepository {
         ],
       );
     });
+  }
+
+  /** Says that the sums of these rows are the CLI's final usage. The sums themselves are not touched. */
+  async markUsageFinal(ids: number[]): Promise<void> {
+    await Promise.all(
+      ids.map((id) =>
+        this.queued(id, async () => {
+          await this.dataSource.query(`UPDATE agent_exchanges SET usage_from = 'final' WHERE id = ?`, [id]);
+        }),
+      ),
+    );
   }
 
   finish(id: number, end: CallEnd): Promise<void> {

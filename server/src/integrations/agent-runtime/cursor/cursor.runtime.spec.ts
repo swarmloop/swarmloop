@@ -14,6 +14,22 @@ describe('CursorRuntime', () => {
     expect(runtime.printArgs({ ...input, helper: { model: 'h', prompt: 'r' } })).toEqual(runtime.printArgs(input));
   });
 
+  it('reads the usage and cost of the result line as the whole session', () => {
+    const result = JSON.stringify({
+      type: 'result',
+      total_cost_usd: 0.5,
+      usage: { inputTokens: 30, outputTokens: 4, cacheReadTokens: 10, cacheWriteTokens: 5 },
+    });
+    expect(runtime.finalUsage(result)).toEqual({
+      ofSession: true,
+      models: [
+        { model: null, input: 30, cacheRead: 10, cacheWrite: 5, cacheWriteSplit: null, output: 4, reportedUsd: 0.5 },
+      ],
+    });
+    expect(runtime.finalUsage(JSON.stringify({ type: 'result', result: 'done' }))).toBeNull();
+    expect(runtime.finalUsage(JSON.stringify({ type: 'assistant', usage: { outputTokens: 4 } }))).toBeNull();
+  });
+
   it('opens one more directory for reading', () => {
     expect(runtime.readDirArgs('/work/logs')).toEqual(['--add-dir', '/work/logs']);
   });

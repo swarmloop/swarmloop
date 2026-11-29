@@ -1,17 +1,6 @@
 import { guessLineTokens } from './guess';
-import { NO_USAGE, sinceRecorded, type ChatUsage } from './since-recorded';
-import {
-  cacheReadOf,
-  type ModelUsage,
-  modelUsageOf,
-  numberFrom,
-  type OwnUsage,
-  type RawRequest,
-  readRawRequest,
-  ownUsageOf,
-  uncachedInput,
-  usageOf,
-} from './usage';
+import { sinceRecorded, type ChatUsage } from './since-recorded';
+import { cacheReadOf, numberFrom, type RawRequest, readRawRequest, uncachedInput, usageOf } from './usage';
 
 export interface StreamPiece {
   tokensIn: number | null;
@@ -19,10 +8,6 @@ export interface StreamPiece {
   cacheRead: number | null;
   cacheWrite: number | null;
   reportedUsd: number | null;
-  /** The visit's own usage in a result line that reports it apart from the session total, summed over its models. */
-  own: OwnUsage | null;
-  /** The same usage by model: one entry per model of the result line, or none. */
-  ownByModel: ModelUsage[];
   guessedIn: number;
   guessedOut: number;
   guessKind: 'user' | 'output' | 'tool-result' | 'none';
@@ -74,8 +59,6 @@ export function readStreamLine(line: string): StreamPiece | null {
     reportedUsd:
       numberFrom(record, ['total_cost_usd', 'totalCostUsd', 'cost_usd']) ??
       numberFrom(usage, ['total_cost_usd', 'totalCostUsd', 'cost_usd']),
-    own: ownUsageOf(record),
-    ownByModel: modelUsageOf(record),
     guessedIn: guessed.tokensIn,
     guessedOut: guessed.tokensOut,
     guessKind: guessed.kind,
@@ -165,64 +148,6 @@ export function takeAnswer(current: string, locked: boolean, piece: StreamPiece)
   return { text: piece.replaceText ? piece.text : current + piece.text, locked };
 }
 
-/**
- * Sums the visit's own usage of every result line. A line that reports it apart from the session total gives it as is.
- * Otherwise its total is taken against the chat's previous reported session totals, `prior` or those of the line
- * before it. A Codex turn reports its own tokens and is never reduced.
- */
-export function usageFromStream(raw: string, prior: ChatUsage = NO_USAGE): CountedUsage | null {
-  const results: CountedUsage[] = [];
-  let last: CountedUsage | null = null;
-  const recorded = { ...prior };
-  for (const line of raw.split('\n')) {
-    const piece = readStreamLine(line);
-    if (!piece || !counted(piece)) {
-      continue;
-    }
-    const row = piece.result && !piece.addUsage ? resultRow(piece, recorded) : totalsRow(piece);
-    last = row;
-    if (piece.result) {
-      results.push(row);
-    }
-  }
-  const rows = results.length > 0 ? results : last ? [last] : [];
-  if (rows.length === 0) {
-    return null;
-  }
-  const reported = rows.every((row) => row.reportedUsd !== null);
-  return {
-    input: rows.reduce((sum, row) => sum + row.input, 0),
-    output: rows.reduce((sum, row) => sum + row.output, 0),
-    cacheRead: rows.reduce((sum, row) => sum + row.cacheRead, 0),
-    cacheWrite: rows.reduce((sum, row) => sum + row.cacheWrite, 0),
-    reportedUsd: reported ? rows.reduce((sum, row) => sum + (row.reportedUsd ?? 0), 0) : null,
-  };
-}
-
-function totalsRow(piece: StreamPiece): CountedUsage {
-  return {
-    input: piece.tokensIn ?? 0,
-    output: piece.tokensOut ?? 0,
-    cacheRead: piece.cacheRead ?? 0,
-    cacheWrite: piece.cacheWrite ?? 0,
-    reportedUsd: piece.reportedUsd,
-  };
-}
-
-/** The visit's part of a result line. `recorded` is the chat's last reported session total and moves on to this line's. */
-function resultRow(piece: StreamPiece, recorded: ChatUsage): CountedUsage {
-  const total = totalsRow(piece);
-  const own = piece.own;
-  const prompt = total.input + total.cacheRead + total.cacheWrite;
-  const row = own ? { ...own, reportedUsd: own.usd } : partOfTotal(total, prompt, recorded);
-  if (!own || prompt > 0 || total.output > 0 || total.reportedUsd !== null) {
-    recorded.tokensIn = prompt;
-    recorded.tokensOut = total.output;
-    recorded.usd = total.reportedUsd ?? 0;
-  }
-  return row;
-}
-
 export function partOfTotal(total: CountedUsage, prompt: number, recorded: ChatUsage): CountedUsage {
   const promptOwn = sinceRecorded(prompt, recorded.tokensIn);
   const share = prompt > 0 ? promptOwn / prompt : 0;
@@ -235,17 +160,6 @@ export function partOfTotal(total: CountedUsage, prompt: number, recorded: ChatU
     cacheWrite,
     reportedUsd: total.reportedUsd === null ? null : sinceRecorded(total.reportedUsd, recorded.usd),
   };
-}
-
-function counted(piece: StreamPiece): boolean {
-  return (
-    piece.tokensIn !== null ||
-    piece.tokensOut !== null ||
-    piece.cacheRead !== null ||
-    piece.cacheWrite !== null ||
-    piece.reportedUsd !== null ||
-    piece.own !== null
-  );
 }
 
 function stringFrom(record: Record<string, unknown>, keys: string[]): string | null {

@@ -7,7 +7,17 @@ import { defineResult } from '../../../agent-result/result-definition';
 import type { AgentRunResult } from '../../../agent/run/result';
 import type { AgentProcessRunner, AgentRunInput } from '../../../agent/run/runner';
 import { RunStop } from '../../../agent/run/stop';
-import type { PricedRequest } from '../../../agent/stream/request-usage';
+import { AttemptMeter } from '../../../agent/run/attempt';
+import { requestsOfStream } from '../../../agent/stream/requests';
+import { type PricedRequest, RequestLedger } from '../../../agent/stream/request-usage';
+import { NO_USAGE } from '../../../agent/stream/since-recorded';
+import { readStreamLine } from '../../../agent/stream/stream';
+import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
+import {
+  FINAL_USAGE_LINES,
+  FINAL_USAGE_MODEL,
+  FINAL_USAGE_PRICES,
+} from '../../../testing/final-usage-stream.spec-helpers';
 import { REASON } from '../../../contract/reasons/reason-words';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { AgentExchangeEntity } from '../../../history/entities';
@@ -522,6 +532,208 @@ describe('the log the launcher writes', () => {
         expect(new Set((await tiesOf(rows)).map((row) => JSON.stringify(row)))).toEqual(
           new Set([JSON.stringify(general)]),
         );
+      });
+    });
+  });
+});
+
+describe('the final usage of the CLI in the log', () => {
+  /** A fake agent that runs one real AttemptMeter for each launch of the call, over the lines of that launch. */
+  const launches =
+    (...streamed: string[][]): Behavior =>
+    (input) => {
+      const runtime = runtimeFor(input.runtime);
+      const total = { tokensIn: 0, tokensOut: 0, usd: 0 };
+      streamed.forEach((lines, index) => {
+        const meter = new AttemptMeter(
+          {
+            model: input.model,
+            prices: FINAL_USAGE_PRICES,
+            prior: NO_USAGE,
+            finalUsage: (line) => runtime.finalUsage(line),
+            idPrefix: `launch-${input.agentCalls + index}:`,
+          },
+          input.onRequest,
+          input.onFinal,
+        );
+        for (const line of lines) {
+          const piece = meter.ingest(line);
+          if (piece) {
+            meter.count(piece);
+          }
+        }
+        const { tokensIn, tokensOut, usd } = meter.billed();
+        total.tokensIn += tokensIn;
+        total.tokensOut += tokensOut;
+        total.usd += usd;
+      });
+      return ended(total);
+    };
+  const recorded = (lines: string[]): Behavior => launches(lines);
+  const sumsOf = (row: AgentExchangeEntity): unknown => ({
+    input: row.inputTokens,
+    cacheRead: row.cacheReadTokens,
+    cacheWrite: row.cacheWriteTokens,
+    output: row.outputTokens,
+    usd: row.ownUsd,
+    usageFrom: row.usageFrom,
+  });
+
+  it('takes the difference off the row when the final usage is below the lines, field by field', async () => {
+    const streamsFinal: Behavior = (input) => {
+      input.onRequest?.(modelRequest('m1', { input: 10, cacheRead: 100, output: 5, usd: 0.01 }));
+      input.onFinal?.([modelRequest('final:opus', { input: 5, cacheRead: 100, output: 10, usd: 0.01 })]);
+      return ended();
+    };
+    await withHarness([streamsFinal], async ({ launcher, request, rows }) => {
+      await launcher.launch(request());
+      const [row] = await rows();
+      expect(sumsOf(row)).toMatchObject({ input: 5, cacheRead: 100, output: 10, usageFrom: 'final' });
+    });
+  });
+
+  it("makes the rows add up to the CLI's final usage of each model, the helper's on its own row", async () => {
+    await withHarness([recorded(FINAL_USAGE_LINES)], async ({ launcher, request, rows }) => {
+      const launched = await launcher.launch(request({ model: FINAL_USAGE_MODEL }));
+      const [launch, helper] = await rows();
+      expect(sumsOf(launch)).toEqual({
+        input: 6,
+        cacheRead: 40_000,
+        cacheWrite: 3000,
+        output: 16_732,
+        usd: expect.closeTo(0.363664, 9),
+        usageFrom: 'final',
+      });
+      expect(sumsOf(helper)).toEqual({
+        input: 10,
+        cacheRead: 5000,
+        cacheWrite: 800,
+        output: 1407,
+        usd: expect.closeTo(0.008545, 9),
+        usageFrom: 'final',
+      });
+      expect(helper).toMatchObject({ kind: 'helper', model: 'claude-haiku-5-5' });
+      expect(launch.ownUsd + helper.ownUsd).toBeCloseTo(launched.usd, 9);
+    });
+  });
+
+  it('keeps the line figures of a stream cut before its result, and says so', async () => {
+    await withHarness([recorded(FINAL_USAGE_LINES.slice(0, -1))], async ({ launcher, request, rows }) => {
+      await launcher.launch(request({ model: FINAL_USAGE_MODEL }));
+      const [launch, helper] = await rows();
+      expect([launch.outputTokens, launch.usageFrom]).toEqual([1110, 'lines']);
+      expect([helper.outputTokens, helper.usageFrom]).toEqual([13, 'lines']);
+    });
+  });
+
+  it('stores the turn.completed usage of a Codex stream as its rows, as it does without a final usage', async () => {
+    const turn = JSON.stringify({
+      type: 'turn.completed',
+      usage: { input_tokens: 1000, cached_input_tokens: 800, output_tokens: 10 },
+    });
+    await withHarness([recorded([turn, turn])], async ({ launcher, request, rows }) => {
+      await launcher.launch(request({ runtime: 'codex', model: 'claude-opus-5-5' }));
+      const [row] = await rows();
+      expect([row.inputTokens, row.cacheReadTokens, row.outputTokens]).toEqual([400, 1600, 20]);
+      expect(await rows()).toHaveLength(1);
+    });
+  });
+
+  it("keeps each launch's final usage when one call runs several launches", async () => {
+    const second = FINAL_USAGE_LINES.map((line) => line.replaceAll('msg_', 'msg_b_'));
+    await withHarness([launches(FINAL_USAGE_LINES, second)], async ({ launcher, request, rows }) => {
+      const launched = await launcher.launch(request({ model: FINAL_USAGE_MODEL }));
+      const [launch, helper] = await rows();
+      expect(sumsOf(launch)).toMatchObject({ input: 12, output: 2 * 16_732, usageFrom: 'final' });
+      expect(sumsOf(helper)).toMatchObject({ input: 20, output: 2 * 1407, usageFrom: 'final' });
+      expect(launch.ownUsd + helper.ownUsd).toBeCloseTo(launched.usd, 9);
+    });
+  });
+
+  it('adds the second final usage of one launch to the first, not on top of it twice', async () => {
+    const twice: Behavior = (input) => {
+      input.onRequest?.(modelRequest('m1', { output: 5 }));
+      input.onFinal?.([modelRequest('final:opus', { output: 10, usd: 0.02 })]);
+      input.onFinal?.([modelRequest('final:opus', { output: 14, usd: 0.03 })]);
+      return ended({ usd: 0.03 });
+    };
+    await withHarness([twice], async ({ launcher, request, rows }) => {
+      await launcher.launch(request());
+      const [row] = await rows();
+      expect(sumsOf(row)).toMatchObject({ output: 14, usageFrom: 'final' });
+      expect(row.ownUsd).toBeCloseTo(0.03, 9);
+    });
+  });
+
+  it('keeps the turns of every launch of a Codex call', async () => {
+    const turn = JSON.stringify({
+      type: 'turn.completed',
+      usage: { input_tokens: 1000, cached_input_tokens: 800, output_tokens: 10 },
+    });
+    await withHarness([launches([turn], [turn])], async ({ launcher, request, rows }) => {
+      await launcher.launch(request({ runtime: 'codex', model: FINAL_USAGE_MODEL }));
+      const [row] = await rows();
+      expect([row.inputTokens, row.cacheReadTokens, row.outputTokens]).toEqual([400, 1600, 20]);
+    });
+  });
+
+  describe('a stream nobody read, counted once more at its final usage', () => {
+    const dying =
+      (output: number): Behavior =>
+      (input) => {
+        const lines = FINAL_USAGE_LINES.slice(0, -1).map((line) =>
+          line.replace(/"output_tokens":\d+\}/, `"output_tokens":${output}}`),
+        );
+        for (const line of lines) {
+          const raw = readStreamLine(line)?.request;
+          const priced = raw ? new RequestLedger(FINAL_USAGE_PRICES, input.model).add(raw) : null;
+          if (priced) {
+            input.onRequest?.(priced);
+          }
+        }
+        return Promise.reject(new RangeError('the process vanished'));
+      };
+    const recount = async (h: Harness): Promise<AgentExchangeEntity[]> => {
+      await h.launcher.launch(h.request({ model: FINAL_USAGE_MODEL })).catch(() => undefined);
+      const streamed = requestsOfStream(FINAL_USAGE_LINES.join('\n'), FINAL_USAGE_PRICES, FINAL_USAGE_MODEL, 'claude');
+      expect(streamed.final).toBe(true);
+      const subject = { key: 'run-1', step: 'implement', run: { activeAttempt: 'attempt-1' } };
+      const agent = { runtime: 'claude' as const, model: FINAL_USAGE_MODEL, effort: undefined };
+      await h.launcher.countStream(subject, agent, streamed.requests, streamed.final);
+      return h.rows();
+    };
+
+    it("brings each row to the CLI's figures for its model and marks both final", async () => {
+      await withHarness([dying(3)], async (h) => {
+        const [launch, helper] = await recount(h);
+        expect(sumsOf(launch)).toMatchObject({ output: 16_732, usageFrom: 'final' });
+        expect(sumsOf(helper)).toMatchObject({ output: 1407, usageFrom: 'final' });
+      });
+    });
+
+    it('marks the rows final when they already hold the final figures and nothing is owed', async () => {
+      const held = requestsOfStream(FINAL_USAGE_LINES.join('\n'), FINAL_USAGE_PRICES, FINAL_USAGE_MODEL, 'claude');
+      const counted: Behavior = (input) => {
+        held.requests.forEach((request) => input.onRequest?.(request));
+        return Promise.reject(new RangeError('the process vanished'));
+      };
+      await withHarness([counted], async (h) => {
+        await h.launcher.launch(h.request({ model: FINAL_USAGE_MODEL })).catch(() => undefined);
+        expect((await h.rows()).map((row) => row.usageFrom)).toEqual(['lines']);
+        const subject = { key: 'run-1', step: 'implement', run: { activeAttempt: 'attempt-1' } };
+        const agent = { runtime: 'claude' as const, model: FINAL_USAGE_MODEL, effort: undefined };
+        await h.launcher.countStream(subject, agent, held.requests, held.final);
+        const [row] = await h.rows();
+        expect(sumsOf(row)).toMatchObject({ output: 16_732 + 1407, usageFrom: 'final' });
+      });
+    });
+
+    it('takes a row down to the final usage when its lines counted more', async () => {
+      await withHarness([dying(99_999)], async (h) => {
+        const [launch, helper] = await recount(h);
+        expect(launch.outputTokens).toBe(16_732);
+        expect(helper.outputTokens).toBe(1407);
+        expect(launch.usageFrom).toBe('final');
       });
     });
   });

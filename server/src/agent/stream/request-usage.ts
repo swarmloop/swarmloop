@@ -16,7 +16,7 @@ export interface PricedRequest {
 }
 
 /** Prices a request at its own model's row; a model with no row is priced as the launch's model. */
-function priceRequest(
+export function priceRequest(
   raw: RawRequest,
   messageId: string,
   prices: Record<string, ModelPrice>,
@@ -69,11 +69,6 @@ export class RequestLedger {
     }
     this.requests.set(request.messageId, request);
     return true;
-  }
-
-  /** A request whose model and the launch's model have no price row costs nothing here. */
-  hasUnpriced(): boolean {
-    return [...this.requests.values()].some((request) => request.price === null);
   }
 
   totals(): { tokensIn: number; tokensOut: number; usd: number } {
