@@ -96,7 +96,8 @@ describe('one blocked task holds only its dependents', () => {
     expect(await statuses(app)).toEqual({ a: 'blocked', b: 'waiting', c: 'merged', d: 'running', e: 'running' });
     const state = storedState((await app.app.get(RunRepository).findRun(KEY))!);
     expect(state.state).toBe('waiting');
-    expect(state.reason?.message).toContain('subtask a is blocked; Resume, Replay or Skip task clears it');
+    expect(state.reason?.message).toContain('subtask a: checks ran 3 times (MAX_RETURNS)');
+    expect(state.reason?.message).toContain('Resume, Replay or Skip task clears it');
     expect((await tasksOf(app))[1]?.note).toBe('waiting for a, which is blocked');
 
     await end(app, 'a', 'done', 2);
@@ -204,7 +205,7 @@ describe('one blocked task holds only its dependents', () => {
     expect(['blocked', 'failed']).not.toContain(state.state);
     const sentence = (await queries().flow(KEY)).taskLine ?? '';
     for (const text of [state.reason?.message ?? '', sentence]) {
-      expect(text).not.toContain('subtask a is blocked');
+      expect(text).not.toContain('subtask a: ');
       expect(text).not.toContain('Resume, Replay or Skip');
     }
     expect(['blocked', 'failed']).not.toContain((await statuses(flow.app)).a);
@@ -341,7 +342,7 @@ describe('one blocked task holds only its dependents', () => {
     await flow.app.pipeline.step('implement', KEY);
     expect((await statuses(flow.app)).a).toBe('blocked');
     const parent = storedState((await flow.app.app.get(RunRepository).findRun(KEY))!);
-    expect(parent.reason?.message).toContain('subtask a is blocked');
+    expect(parent.reason?.message).toContain('subtask a: ');
     expect(parent.reason?.message).toContain('Resume, Replay or Skip task clears it');
     await assertInvariants(flow.app);
   });
@@ -383,7 +384,7 @@ describe('one blocked task holds only its dependents', () => {
     await flow.app.pipeline.step('implement', KEY);
     expect((await statuses(flow.app)).a).toBe('blocked');
     const parent = storedState((await runs.findRun(KEY))!);
-    expect(parent.reason?.message).toContain('subtask a is blocked');
+    expect(parent.reason?.message).toContain('subtask a: ');
     expect(parent.reason?.message).toContain('Resume, Replay or Skip task clears it');
   });
 });
