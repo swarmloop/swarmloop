@@ -223,8 +223,15 @@ export class AgentLauncher {
       recordWork(safe);
       loop?.note(safe);
     };
-    const input = this.agentInput(request, { sessionFile, chatId, call, loop, ending, feed, work });
-    const result = await this.ran(request, input, call);
+    let result: AgentRunResult;
+    try {
+      const input = this.agentInput(request, { sessionFile, chatId, call, loop, ending, feed, work });
+      result = await this.ran(request, input, call);
+    } catch (error) {
+      // A launch that ends before its spawn (an error or a stop) ends its start wait here, through the writer the spawn tells.
+      await this.startWaits?.changed(request.key);
+      throw error;
+    }
     feed.finish().forEach(work);
     recordStepEvent({
       kind: 'agent.finished',
