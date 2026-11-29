@@ -4,7 +4,12 @@ import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BACKLOG_ACTIONS_MARK, backlogActionsText } from './backlog-actions-text';
 import { NEAR_TESTS_MARK, NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
-import { PLANNER_CORE_MARK, plannerCore } from '../planning/planner-core';
+import {
+  PLANNER_CORE_MARK,
+  PLANNER_CORE_SECTION_MARK,
+  plannerCore,
+  plannerCoreSection,
+} from '../planning/planner-core';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
 import { alsoReadLine, skillFileReads, STAY_LINE_START } from '../requirement-reads/outside-reads';
 import type { OutsideRead } from '../requirement-reads/outside-reads';
@@ -67,6 +72,9 @@ function markedText(line: string): string {
   if (line === PLANNER_CORE_MARK) {
     return plannerCore();
   }
+  if (line.startsWith(PLANNER_CORE_SECTION_MARK) && line.endsWith(']')) {
+    return plannerCoreSection(line.slice(PLANNER_CORE_SECTION_MARK.length, -1));
+  }
   if (line === BACKLOG_ACTIONS_MARK) {
     return backlogActionsText();
   }
@@ -77,7 +85,7 @@ function markedText(line: string): string {
  * Keeps a `[plan tool] ` line only for a runtime with a plan tool and a `[no plan tool] ` line only for one without.
  * A `[near tests rule]` line becomes the near-tests rule, a `[planner core]` line the planners' core text and a
  * `[reading with a reader]` line the text of the agents that have a reader, and a `[backlog actions]` line the list of
- * the actions of a backlog turn.
+ * the actions of a backlog turn. A `[planner core: <heading>]` line becomes that one section of the core text.
  */
 export function skillText(raw: string, planTool: boolean): string {
   const kept: string[] = [];

@@ -22,6 +22,12 @@ The server gives you the merged task's summary and the marks where it left its p
 
 No change is the usual answer. Change a task that has not started only when what landed makes it wrong, missing or unnecessary, and say why in its reason. A started or merged task is never changed: it hears what it must know through its planner.
 
+## A repository's environment
+
+A run reads its repository's environment once, from its base, when it starts, so a task cannot use an environment it writes itself. A repository with no environment on main (no `.swarmloop.json` that names an image or a Dockerfile, and no devcontainer) starts with a task that only gives it one: a Dockerfile under `.swarmloop/` with the stack's toolchain at the versions the requirements name, and a `.swarmloop.json` that builds it with `dockerfile`, the setup and the caches, and no checks yet. That task needs no toolchain to write, and it merges with no CI, as a repository with no CI does.
+
+The next task is the repository's setup, the project base (read /work/brief/skills/implement/project-base.md), and it runs in that environment; a repository with an environment but no CI config starts with it. The setup depends on the environment task, and every later task for the repository depends on the setup.
+
 ## A new task or a plan change
 
 Its brief carries the goal, the requirements and the facts you were given, each with the file and line it rests on, to be checked against main. The code research is the task's own research step, and you do no code research to write a brief.
