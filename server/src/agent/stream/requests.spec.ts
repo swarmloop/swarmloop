@@ -3,6 +3,7 @@ import {
   FINAL_USAGE_MODEL,
   FINAL_USAGE_PRICES,
 } from '../../testing/final-usage-stream.spec-helpers';
+import { withLaunchMarker } from './launch-marker';
 import { requestsOfStream } from './requests';
 
 function outputs(raw: string): Record<string, number> {
@@ -32,6 +33,15 @@ describe('requestsOfStream', () => {
     const raw = ['process started', ...killed, 'process killed: time', 'process started', ...continued].join('\n');
     const streamed = requestsOfStream(raw, FINAL_USAGE_PRICES, FINAL_USAGE_MODEL, 'claude');
     expect(streamed.final).toBe(true);
+    expect(outputs(raw)).toEqual({ [FINAL_USAGE_MODEL]: 1110 + 16_732, 'claude-haiku-5-5': 13 + 1407 });
+  });
+
+  it('splits launches where the launch writes its marker', () => {
+    const killed = FINAL_USAGE_LINES.slice(0, -1);
+    const continued = FINAL_USAGE_LINES.map((line) => line.replaceAll('msg_', 'msg_b_'));
+    const first = withLaunchMarker('') + [...killed, 'process killed: time'].join('\n');
+    const raw = withLaunchMarker(first) + continued.join('\n');
+    expect(requestsOfStream(raw, FINAL_USAGE_PRICES, FINAL_USAGE_MODEL, 'claude').final).toBe(true);
     expect(outputs(raw)).toEqual({ [FINAL_USAGE_MODEL]: 1110 + 16_732, 'claude-haiku-5-5': 13 + 1407 });
   });
 

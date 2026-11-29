@@ -2,6 +2,7 @@ import { type RuntimeName, runtimeFor } from '../../integrations/agent-runtime/a
 import type { ModelPrice } from '../limits/limits';
 import { FinalTally, priceFinal } from './final-usage';
 import { type PricedRequest, RequestLedger } from './request-usage';
+import { isLaunchMarker } from './launch-marker';
 import { NO_USAGE } from './since-recorded';
 import { readStreamLine } from './stream';
 
@@ -26,12 +27,12 @@ export function requestsOfStream(
 ): StreamedUsage {
   const cli = runtimeFor(runtime);
   const ledger = new RequestLedger(prices, launchModel);
-  // Each launch of the step starts with a `process started` line; its final usage replaces its own lines only.
+  // Each launch of the step starts with its launch marker line; its final usage replaces its own lines only.
   const tallies: FinalTally[] = [];
   let tally = new FinalTally();
   tallies.push(tally);
   for (const line of raw.split('\n')) {
-    if (line.trim() === 'process started') {
+    if (isLaunchMarker(line)) {
       tally = new FinalTally();
       tallies.push(tally);
     }
