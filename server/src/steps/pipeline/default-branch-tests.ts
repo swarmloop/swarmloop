@@ -1,7 +1,7 @@
 import type { RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/run.repository';
 import type { RunRebase } from '../run-rebase';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { StepResult } from '../contract/step-contract';
 import { ARTIFACTS } from '../contract/artifacts';
 import { baseBranch, originRef } from '../../git/base-ref';

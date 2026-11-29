@@ -7,7 +7,7 @@ import type { VisitRepository } from '../../history/visit.repository';
 import { root } from '../../history/run-paths';
 import { assertInsideWork, workRoots } from '../../sandbox/allowed-path';
 import { SwarmloopError } from '../../core/swarmloop-error';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { CheckoutService } from '../shared/checkout.service';
 import { checkoutFingerprint, gateCounts, worktreesFingerprint } from '../shared/gate';
 import { returnedNotes } from '../shared/handoff';

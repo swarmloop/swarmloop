@@ -6,7 +6,7 @@ import type { DocumentDraft } from '../../history/visit';
 import type { PipelineResult } from '../../core/pipeline-result';
 import type { OpenedStep } from '../../steps/step-run';
 import type { SandboxMount } from '../../core/sandbox-mount';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { Route } from '../contract/step-contract';
 import { withReturnNotes } from '../implement/implement-record';
 import {

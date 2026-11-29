@@ -14,7 +14,7 @@ import { BaseTips } from '../shared/base-tips';
 import { RunNames } from '../shared/run-names';
 import { RunAuthor } from '../shared/run-author';
 import { GitRulesWriter } from '../shared/git-rules-writer';
-import { isChecksReturn, isPipelineReturn, withAddedRepos } from '../follow-up';
+import { isPipelineReturn, withAddedRepos } from '../follow-up';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { AgentDoor } from '../shared/agent-door';
 import { RebasedPublisher } from '../shared/rebased-publisher';
@@ -26,12 +26,9 @@ import {
   withHandoff,
   withSubtasks,
 } from '../shared/handoff';
-import { projectRules } from '../shared/project-rules';
-import { skillPrompt } from '../shared/skill-prompt';
 import { currentPlan } from '../shared/current-plan';
 import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/plan-record';
-import { implementation, type ImplementationResult } from '../../agent-result/definitions/implementation';
-import { resultPromptFor } from '../../agent-result/result-prompt';
+import type { ImplementationResult } from '../../agent-result/definitions/implementation';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { EnvironmentService } from '../../environment/environment.service';
 import { withEnvironment } from '../../environment/environment-note';
@@ -42,8 +39,7 @@ import { settleRebase } from './implement-rebase';
 import type { RebaseDeps } from './rebase-resolved';
 import { assertUncommitted, worktreeStatus } from '../../git/worktree-git';
 import { unchangedSincePipeline } from '../pipeline/pipeline-report';
-import { rerunFailed } from './failed-commands';
-import { checksStillRed, implementAsk, implementFollowUp, planAmendment, resultTextFor } from './implement.prompts';
+import { implementAsk, implementFollowUp, planAmendment, resultTextFor } from './implement.prompts';
 import { amendmentOf } from '../shared/amendment';
 import { implementErrors, implementExchange, withAssumptions } from './implement-asks';
 import { StarterExchange } from '../shared/starter-exchange';
@@ -55,9 +51,10 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { StepSnapshot } from '../step';
 import type { PipelineResult } from '../../core/pipeline-result';
 import { SplitImplementStep } from './split-implement.step';
-
-/** The follow-ups a checks return gets in one visit while its failed commands are still red. */
-const MAX_CHECK_FOLLOW_UPS = 2;
+import type { Followed, FirstLaunch, VisitPrompt, VisitStart } from './produce-state';
+import { splitMarker } from './produce-state';
+import { fullPromptBuilder, receivedOf } from './visit-prompt';
+import { rerunChecks } from './check-reruns';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -148,160 +145,184 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
   }
 
   protected async produce(input: StepInput<typeof INPUTS>, ctx: ModelStepContext): Promise<StepResult> {
-    const env = this.config.env;
+    const start = await this.startOf(ctx);
+    const settled = await this.settleConflict(input, ctx, start);
+    if (settled) {
+      return settled;
+    }
+    // A conflict launch took the answer it carried: what is read now is for the checklist.
+    const prompt = await this.promptOf(input, ctx, start);
+    const first = await this.launchFirst(ctx, start, prompt);
+    const asks = await implementExchange(
+      first.exchange,
+      ctx,
+      { answered: Boolean(prompt.answer), mayAsk: first.mayQuestion },
+      first.value,
+    );
+    if (asks.wait) {
+      return asks.wait;
+    }
+    if (isSubtask(ctx.opened.run)) await ctx.write(ARTIFACTS.needs, '');
+    const followed = await this.followUps(input, ctx, start, first);
+    if ('stop' in followed) {
+      return followed.stop;
+    }
+    return this.concluded(input, ctx, start, followed, asks.assumed);
+  }
+
+  private async startOf(ctx: ModelStepContext): Promise<VisitStart> {
     const { key } = ctx.opened.run;
     const current = await currentPlan(this.documents, key);
     const plan = requireApprovedPlan(current);
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
     const mounts = mountsForStep(root(this.config), key, names, ctx.opened.run.targetPath);
     const notes = await returnedNotes(this.documents, ctx.opened.run.id);
-    const merged = [
-      ...(ctx.opened.run.split
-        ? withSubtasks(withContract([], await ctx.reread(ARTIFACTS.contract)), await ctx.reread(ARTIFACTS.subtasks))
-        : []),
-      ...planAmendment(await amendmentOf(this.documents, this.visits, ctx.opened.run)),
-    ];
+    const merged = await this.mergedSections(ctx);
     const handoff = await ctx.reread(ARTIFACTS.handoff);
     const branch = await this.runNames.branchOf(ctx.opened.run, names);
-    const markerBody = ((await ctx.reread(ARTIFACTS.rebaseConflict)) ?? '').trim();
-    const marker = markerBody.split('\n')[0]?.trim() ?? '';
-    const storedStderr = markerBody.split('\n').slice(1).join('\n').trim();
-    const { runtime } = this.profile(env, ctx.opened.run);
-    const settled = await settleRebase(
-      this.rebaseDeps(runtime),
+    const { runtime } = this.profile(this.config.env, ctx.opened.run);
+    return { key, current, plan, names, mounts, notes, merged, handoff, branch, runtime };
+  }
+
+  /** The subtask list and contract of a split run, then the amendment its answers made. */
+  private async mergedSections(ctx: ModelStepContext): Promise<VisitStart['merged']> {
+    const split = ctx.opened.run.split
+      ? withSubtasks(withContract([], await ctx.reread(ARTIFACTS.contract)), await ctx.reread(ARTIFACTS.subtasks))
+      : [];
+    return [...split, ...planAmendment(await amendmentOf(this.documents, this.visits, ctx.opened.run))];
+  }
+
+  /** Resolves a parked conflict of the run's own branch. Returns its result, or null when there is none. */
+  private async settleConflict(
+    input: StepInput<typeof INPUTS>,
+    ctx: ModelStepContext,
+    start: VisitStart,
+  ): Promise<StepResult | null> {
+    const { marker, storedStderr } = splitMarker(((await ctx.reread(ARTIFACTS.rebaseConflict)) ?? '').trim());
+    return settleRebase(
+      this.rebaseDeps(start.runtime),
       input.requirements,
       ctx,
       marker,
-      names,
-      branch,
+      start.names,
+      start.branch,
       storedStderr,
-      await readAnswer(this.planChat, key, this.name),
+      await readAnswer(this.planChat, start.key, this.name),
     );
-    if (settled) {
-      return settled;
-    }
-    // A conflict launch took the answer it carried: what is read now is for the checklist.
+  }
+
+  private async promptOf(
+    input: StepInput<typeof INPUTS>,
+    ctx: ModelStepContext,
+    start: VisitStart,
+  ): Promise<VisitPrompt> {
+    const { key } = start;
     const answer = await readAnswer(this.planChat, key, this.name);
     const sections = [
-      ...withHandoff(withReturnNotes([{ heading: 'Plan', body: plan }], notes), handoff),
-      ...merged,
+      ...withHandoff(withReturnNotes([{ heading: 'Plan', body: start.plan }], start.notes), start.handoff),
+      ...start.merged,
       ...(answer ? [answerSection(answer)] : []),
     ];
     const subtask = isSubtask(ctx.opened.run);
-    const ask = implementAsk(notes, subtask);
-    const fullFor = (target: string): string =>
-      [
-        skillPrompt('implement', input.requirements, names, sections, mounts, {
-          deferExecutionRules: true,
-          rules: projectRules(names, mounts, target, false),
-        }),
-        ...ask.lines,
-        resultPromptFor(ask.definition, null),
-      ].join('\n\n');
-    const full = fullFor(runtime);
+    const ask = implementAsk(start.notes, subtask);
+    const fullFor = fullPromptBuilder('implement', input.requirements, start.names, sections, start.mounts, ask);
+    const full = fullFor(start.runtime);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
-    const continued = await resumableChat(root(this.config), key, 'implement', runtime);
-    const received = continued?.chatId ? (continued.resultName ?? null) : null;
+    const continued = await resumableChat(root(this.config), key, 'implement', start.runtime);
+    const received = receivedOf(continued);
     const followUp = answer
       ? answerFollowUp(answer, resultTextFor(ask, received))
-      : implementFollowUp(plan, notes, merged, received, subtask);
+      : implementFollowUp(start.plan, start.notes, start.merged, received, subtask);
     const basePrompt = withAddedRepos(continued?.chatId ? followUp : full, added);
-    const {
-      heads,
-      place,
-      reproject,
-      prompt,
-      project,
-      allowHosts,
-      manifestHosts,
-      executionRules,
-      snapshot,
-      before,
-      sameWorkplace,
-    } = await openWorkplace(this.environments, ctx, this.name, { mounts, runtime, branch, basePrompt });
+    return { answer, ask, fullFor, full, added, continued, basePrompt };
+  }
+
+  private async launchFirst(ctx: ModelStepContext, start: VisitStart, prompt: VisitPrompt): Promise<FirstLaunch> {
+    const { key, mounts, runtime, branch } = start;
+    const { answer, ask, fullFor, full, added, continued, basePrompt } = prompt;
+    const workplace = await openWorkplace(this.environments, ctx, this.name, { mounts, runtime, branch, basePrompt });
+    const { executionRules } = workplace;
     const mayQuestion =
       !answer && (await mayAsk(ctx.opened.run, this.planChat, { root: root(this.config), env: this.config.env }));
     const exchange = new StarterExchange(this.planChat, this.clock);
-    const contract = subtask ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
+    const contract = isSubtask(ctx.opened.run) ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
     const asked = (value: unknown): string[] =>
       implementErrors(ctx.opened.run, value as ImplementationResult, mayQuestion, exchange, contract);
-    const first = await ctx.launch({
-      prompt,
+    const launched = await ctx.launch({
+      prompt: workplace.prompt,
       mounts,
-      allowHosts,
-      manifestHosts,
-      project,
-      projectFor: reproject,
+      allowHosts: workplace.allowHosts,
+      manifestHosts: workplace.manifestHosts,
+      project: workplace.project,
+      projectFor: workplace.reproject,
       briefFor: (other) => withEnvironment(withAddedRepos(fullFor(other), added), executionRules),
       result: ask.definition,
       check: asked,
       briefing: { continued: continued !== null },
       freshPrompt: continued?.chatId ? withEnvironment(withAddedRepos(full, added), executionRules) : undefined,
     });
-    await assertUncommitted(mounts, branch, heads);
+    await assertUncommitted(mounts, branch, workplace.heads);
     await takeAnswer(this.planChat, key, answer);
-    let value = first.resultValue as ImplementationResult;
-    const asks = await implementExchange(exchange, ctx, { answered: Boolean(answer), mayAsk: mayQuestion }, value);
-    if (asks.wait) {
-      return asks.wait;
-    }
-    if (isSubtask(ctx.opened.run)) await ctx.write(ARTIFACTS.needs, '');
+    return { workplace, exchange, mayQuestion, asked, value: launched.resultValue as ImplementationResult };
+  }
+
+  /** The answers to a pipeline return that left the files unchanged, then the reruns of the failed checks. */
+  private async followUps(
+    input: StepInput<typeof INPUTS>,
+    ctx: ModelStepContext,
+    start: VisitStart,
+    first: FirstLaunch,
+  ): Promise<Followed | { stop: StepResult }> {
+    const { mounts, notes, branch } = start;
+    const { workplace } = first;
     // The newest checklist an answer of this visit corrected.
-    let corrected = value.plan?.length ? value.plan : undefined;
+    let state: Followed = { value: first.value, corrected: first.value.plan?.length ? first.value.plan : undefined };
     const unchanged = async (): Promise<boolean> =>
       (await unchangedSincePipeline(await ctx.reread(ARTIFACTS.pipelineRef), mounts)) ??
-      (await snapshot(mounts)) === before;
+      (await workplace.snapshot(mounts)) === workplace.before;
     const pipelineReturn = isPipelineReturn(notes);
-    const { issues, unfixed } = pipelineReturn
-      ? await pipelineAnswers(this.documents, ctx.opened.run.id)
-      : { issues: [], unfixed: new Set<string>() };
-    if (pipelineReturn && (await unchanged())) {
+    const answers = pipelineReturn ? await pipelineAnswers(this.documents, ctx.opened.run.id) : null;
+    if (answers && (await unchanged())) {
       const outcome = await retryUnchangedPipeline(
         {
           ctx,
           events: this.kernel.stepEvents,
           step: this.name,
           requirements: input.requirements,
-          items: current?.items ?? [],
-          plan: corrected,
+          items: start.current?.items ?? [],
+          plan: state.corrected,
           notes,
-          issues,
-          unfixed,
+          ...answers,
           mounts,
-          workplace: sameWorkplace,
-          executionRules,
+          workplace: workplace.sameWorkplace,
+          executionRules: workplace.executionRules,
           unchanged,
-          assertUncommitted: () => assertUncommitted(mounts, branch, heads),
+          assertUncommitted: () => assertUncommitted(mounts, branch, workplace.heads),
         },
-        value,
+        state.value,
       );
       if ('stop' in outcome) {
-        return outcome.stop;
+        return outcome;
       }
-      ({ value, plan: corrected } = outcome);
+      state = { value: outcome.value, corrected: outcome.plan };
     }
-    let red =
-      isChecksReturn(notes) || pipelineReturn
-        ? await rerunFailed(this.environments, await ctx.reread(ARTIFACTS.issues), place)
-        : [];
-    for (let sent = 0; red.length > 0 && sent < MAX_CHECK_FOLLOW_UPS; sent++) {
-      const again = await ctx.launch({
-        ...sameWorkplace,
-        prompt: withEnvironment(checksStillRed(red, implementation.name), executionRules),
-        result: implementation,
-        check: asked,
-      });
-      await assertUncommitted(mounts, branch, heads);
-      value = again.resultValue as ImplementationResult;
-      corrected = value.plan?.length ? value.plan : corrected;
-      red = await this.environments.rerun(place, red);
-    }
+    return rerunChecks(this.environments, ctx, start, first, state, pipelineReturn);
+  }
+
+  private async concluded(
+    input: StepInput<typeof INPUTS>,
+    ctx: ModelStepContext,
+    start: VisitStart,
+    { value, corrected }: Followed,
+    assumed: string[],
+  ): Promise<StepResult> {
+    const { current, mounts } = start;
     const body = renderImplementation(value.implementation);
     const change = correctedPlan(input.requirements, corrected, current?.items ?? []);
     const reasons = renderSummary(value.summary, value.implementation);
     const why = change ? `${reasons.trimEnd()}\n${change.handoff}` : reasons;
     const note = await this.gitRules.write(mounts, value.gitRules);
-    const summary = withAssumptions(value.cause?.length ? `${renderCause(value.cause)}${why}` : why, asks.assumed);
+    const summary = withAssumptions(value.cause?.length ? `${renderCause(value.cause)}${why}` : why, assumed);
     const status = await worktreeStatus(mounts);
     return {
       route: { to: 'next' },

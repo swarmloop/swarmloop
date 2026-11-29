@@ -1,5 +1,5 @@
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import { setMergeRequestsDraft } from '../merge-request/merge-request-draft';
 import { parseMergeRequests } from '../merge-request/merge-request-record';

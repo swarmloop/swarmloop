@@ -7,7 +7,7 @@ import { withDecision } from '../shared/handoff';
 import type { StoredQuestion } from '../shared/question-parts';
 import { implementStart } from '../shared/look-start';
 import { isEscalated, type Escalated, type SubtaskOps } from '../shared/subtask-ops';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { InputReader } from '../contract/input-reader';
 import { ARTIFACTS } from '../contract/artifacts';
 import { applyStarterAnswer } from './starter-actions';

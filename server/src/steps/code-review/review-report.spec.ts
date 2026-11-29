@@ -1,4 +1,4 @@
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { OpenedStep } from '../step-run';
 import type { ReviewDeps, Finished } from './reviewer';
 import { opinionOf, reviewDocuments } from './code-review-record';

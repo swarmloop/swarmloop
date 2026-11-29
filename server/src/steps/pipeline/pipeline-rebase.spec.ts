@@ -4,7 +4,7 @@ import { storedState } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/run.repository';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { RunRebase } from '../run-rebase';
 import { automaticRebase } from './pipeline-rebase';
 

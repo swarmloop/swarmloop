@@ -8,7 +8,7 @@ import { root } from '../../history/run-paths';
 import type { EnvironmentService } from '../../environment/environment.service';
 import type { OpenedStep } from '../../steps/step-run';
 import type { CodeHost } from '../../integrations/code-host/code-host';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { StepResult } from '../contract/step-contract';
 import { ARTIFACTS } from '../contract/artifacts';
 import { readFailures } from './ci-host';

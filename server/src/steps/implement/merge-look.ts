@@ -9,7 +9,7 @@ import type { PlanConversation } from '../shared/plan-conversation';
 import { StartRefused } from '../shared/start-refused';
 import { mergedOf } from '../shared/subtask-status';
 import type { SubtaskOps } from '../shared/subtask-ops';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { InputReader } from '../contract/input-reader';
 import { ARTIFACTS } from '../contract/artifacts';
 import { mergeLookPrompt } from './merge-look.prompts';

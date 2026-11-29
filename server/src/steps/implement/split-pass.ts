@@ -15,7 +15,7 @@ import { refusedRoute } from '../shared/start-refused';
 import { withoutSkipped } from '../shared/subtask-question-line';
 import { skippedByEpic } from '../shared/subtask-skip-reason';
 import { mergedOf, moveNote, taskStatusOf } from '../shared/subtask-status';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { StepResult } from '../contract/step-contract';
 import { ARTIFACTS } from '../contract/artifacts';
 import { handOver, settledView } from './split-handover';

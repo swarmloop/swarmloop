@@ -6,7 +6,7 @@ import type { DocumentRepository } from '../../history/document.repository';
 import type { EventRepository } from '../../history/event.repository';
 import type { PlanChatStore } from '../../history/plan-chat.store';
 import type { DocumentDraft } from '../../history/visit';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { Issue } from '../contract/step-contract';
 import { REVIEWS } from '../contract/artifacts';
 import { plannerWait } from '../implement/implement-question';

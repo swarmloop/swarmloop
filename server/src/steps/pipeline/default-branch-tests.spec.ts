@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { git } from '../../testing/runs.spec-helpers';
 import { defaultBranchTests, testPaths, type DefaultBranchDeps } from './default-branch-tests';
 import { originProject, type Failure } from './pipeline-report';

@@ -4,7 +4,7 @@ import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-ho
 import { git } from '../../git/git';
 import { checkedRepoNames, worktreePath } from '../../git/repo-names';
 import { withWorktree } from '../../git/worktree-lock';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { StepResult } from '../contract/step-contract';
 import { ARTIFACTS } from '../contract/artifacts';
 import {

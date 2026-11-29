@@ -4,7 +4,7 @@ import type { AwakeTime } from '../../core/awake-time';
 import type { RunStop } from '../../agent/run-stop';
 import { delay } from '../../core/delay';
 import { assertNotStopped } from '../../agent/step-stopped';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { missingRuns } from './missing-pipeline';
 import { externalWork, verdictOf, waitingFor, type Seen, type Verdict } from './pipeline-report';
 import { loadSeen } from './load-seen';

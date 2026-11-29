@@ -2,7 +2,7 @@ import { settled, type Subtask } from '../../contract/subtask';
 import type { SubtaskOps, OwnEdits } from '../shared/subtask-ops';
 import { mergedOf, taskStatusOf } from '../shared/subtask-status';
 import type { RunEntity } from '../../history/entities';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { StepResult } from '../contract/step-contract';
 import { renderImplementation } from './implement-record';

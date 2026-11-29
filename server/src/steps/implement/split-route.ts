@@ -9,7 +9,7 @@ import type { VisitRepository } from '../../history/visit.repository';
 import { settled, statusLine, runWaitNote, unmetDepends, type Subtask } from '../../contract/subtask';
 import { sampleSelf } from '../../history/visit';
 import type { SubtaskOps } from '../shared/subtask-ops';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { StepResult } from '../contract/step-contract';
 import { settledRecord } from './split-handover';
 import { earliestRetry } from './subtask-retry';

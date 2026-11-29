@@ -14,7 +14,7 @@ import type { RuntimeLimit } from '../core/swarmloop-error';
 import { GitAuthError, isUsageLimit, SwarmloopError } from '../core/swarmloop-error';
 import type { StepKernel } from './step-kernel';
 import { BaseStep } from './base-step';
-import type { StepContext } from './base-step';
+import type { StepContext } from './step-core';
 import { outputDrafts } from './contract/output-writer';
 import { routeToEnd } from './contract/route';
 import type { AgentProfile, InputSpec, StepDescriptor, StepInput, StepResult } from './contract/step-contract';

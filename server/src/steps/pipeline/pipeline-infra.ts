@@ -3,7 +3,7 @@ import type { RunStop } from '../../agent/run-stop';
 import { assertNotStopped } from '../../agent/step-stopped';
 import { delay } from '../../core/delay';
 import type { CodeHost } from '../../integrations/code-host/code-host';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { StepResult } from '../contract/step-contract';
 import { finishedRuns, rerunJobs } from './ci-host';
 import { infraBlockedEnd } from './pipeline-infra-end';
