@@ -59,6 +59,12 @@ describe('impact skill rules', () => {
     expect(text).toContain('Name the capability in the return.');
     expect(text).toContain('named in `Removes` or `Behavior change`');
     expect(text).toContain('name one broken behavior');
+    expect(text).toContain(
+      'the check and the write are one atomic step (a conditional update, a transaction, a lock or a unique key). A read, then a check, then a separate write of the whole record is a return.',
+    );
+    expect(text).toContain(
+      'built from the state the system keeps and sends, never only from a one-time event. A dialog, a result or a notice that only an event opens is a return when that state can be read again.',
+    );
     expect(text).toContain('decision: return');
   });
 });
