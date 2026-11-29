@@ -4,16 +4,16 @@ import userEvent from '@testing-library/user-event';
 import { createTheme } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckCommandView } from '@contract/api';
-import { getRunLog } from '../../../../lib/endpoints';
+import { getRunLog } from '../../../../lib/endpoints/endpoints';
 import { receive } from '../../../../test/fake-socket';
 import { visitView } from '../../../../test/fixtures';
 import { QueryWrapper } from '../../../../test/query-wrapper';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
-import { statusColor } from '../../../../theme/theme';
+import { statusColor } from '../../../../lib/appearance/theme';
 import { CheckCommands } from './check-commands';
 
-vi.mock('../../../../lib/endpoints', () => ({ getRunLog: vi.fn() }));
+vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLog: vi.fn() }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake-socket')).fakeLive());
 
 const row = (overrides: Partial<CheckCommandView>): CheckCommandView => ({

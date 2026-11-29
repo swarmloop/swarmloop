@@ -459,7 +459,7 @@ export default tseslint.config(
   {
     // A card sets no size, padding, border or radius, and no number: they belong to Bubble and transcript/tokens.ts.
     // The socket selector is repeated: a later block replaces the options.
-    files: ['dashboard/features/run/transcript/*-card.tsx'],
+    files: ['dashboard/features/run/transcript/cards/*-card.tsx'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -489,7 +489,7 @@ export default tseslint.config(
     settings: {
       'import/resolver': { node: { extensions: ['.js', '.ts', '.tsx'] } },
       'boundaries/elements': [
-        ...['shell', 'runs', 'run', 'new-run', 'stats', 'backlogs', 'overview'].map((feature) => ({
+        ...['shell', 'runs', 'run', 'stats', 'backlogs', 'overview'].map((feature) => ({
           type: feature,
           pattern: `dashboard/features/${feature}/**`,
           mode: 'folder',
@@ -507,8 +507,8 @@ export default tseslint.config(
           default: 'disallow',
           rules: [
             {
-              from: ['shell', 'runs', 'run', 'new-run', 'stats', 'backlogs'],
-              allow: ['shell', 'runs', 'run', 'new-run', 'stats', 'dashboard-lib', 'dashboard-ui', 'contract'],
+              from: ['shell', 'runs', 'run', 'stats', 'backlogs'],
+              allow: ['shell', 'runs', 'run', 'stats', 'dashboard-lib', 'dashboard-ui', 'contract'],
             },
             {
               from: ['overview'],
@@ -527,7 +527,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: '^(\\.\\.?/)+(?:features/)?(shell|runs|run|new-run|stats|backlogs|overview)/',
+              regex: '^(\\.\\.?/)+(?:features/)?(shell|runs|run|stats|backlogs|overview)/',
               message: 'Import another feature through its index.ts.',
             },
             {

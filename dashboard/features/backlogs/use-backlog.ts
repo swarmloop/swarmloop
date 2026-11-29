@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
-import { getBacklog, getBacklogChat } from '../../lib/backlog-endpoints';
-import { getSession } from '../../lib/endpoints';
+import { getBacklog, getBacklogChat } from '../../lib/endpoints/backlog-endpoints';
+import { getSession } from '../../lib/endpoints/endpoints';
 import { useBacklogStamp, useOnReconnect } from '../shell';
 
 interface Loaded {

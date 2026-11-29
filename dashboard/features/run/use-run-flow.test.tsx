@@ -1,14 +1,19 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { getFlow, getRunLog, replayStep, stopRun } from '../../lib/endpoints';
+import { getFlow, getRunLog, replayStep, stopRun } from '../../lib/endpoints/endpoints';
 import { emitted, receive } from '../../test/fake-socket';
 import { flowView } from '../../test/fixtures';
 import { reviewLog } from '../../test/review-log';
 import { LiveBridgeProvider } from '../shell';
 import { useRunFlow } from './use-run-flow';
 
-vi.mock('../../lib/endpoints', () => ({ getFlow: vi.fn(), getRunLog: vi.fn(), stopRun: vi.fn(), replayStep: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({
+  getFlow: vi.fn(),
+  getRunLog: vi.fn(),
+  stopRun: vi.fn(),
+  replayStep: vi.fn(),
+}));
 vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
 
 function Probe({ runKey }: { runKey: string }) {

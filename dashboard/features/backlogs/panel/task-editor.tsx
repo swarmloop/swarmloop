@@ -12,7 +12,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { ChangeTaskBody } from '@contract/commands/backlog-actions';
-import { addBacklogTasks, changeBacklogTask } from '../../../lib/backlog-endpoints';
+import { addBacklogTasks, changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { taskSlug } from './task-slug';
 

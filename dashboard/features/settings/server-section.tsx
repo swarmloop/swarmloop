@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { ServerSetting } from '@contract/views/settings';
-import { usePhone } from '../../lib/use-phone';
+import { usePhone } from '../../lib/appearance/use-phone';
 
 /** Consecutive settings of one group, as the server lists them in the order of defaults.env. */
 function groupsOf(settings: ServerSetting[]): { name: string; settings: ServerSetting[] }[] {

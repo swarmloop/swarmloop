@@ -16,11 +16,11 @@ import RadioGroup from '@mui/material/RadioGroup';
 import TextField from '@mui/material/TextField';
 import type { RemoteEntry } from '@contract/api';
 import type { MergeMode } from '@contract/backlog/backlog';
-import { backlogPath } from '../../lib/backlog-path';
-import { createBacklog } from '../../lib/backlog-endpoints';
-import { listProjects } from '../../lib/endpoints';
-import { mergeNames } from '../../lib/names';
-import { ProjectPicker, useRemoteList } from '../new-run';
+import { backlogPath } from '../../lib/endpoints/backlog-path';
+import { createBacklog } from '../../lib/endpoints/backlog-endpoints';
+import { listProjects } from '../../lib/endpoints/endpoints';
+import { mergeNames } from '../../lib/format/names';
+import { ProjectPicker, useRemoteList } from '../run';
 
 export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: () => void }): ReactElement {
   const router = useRouter();

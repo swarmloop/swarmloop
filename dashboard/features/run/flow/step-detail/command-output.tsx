@@ -6,7 +6,7 @@ import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import type { CheckCommandView } from '@contract/api';
 import { useLiveBridge } from '../../../shell';
-import { useCommandLog } from '../../use-command-log';
+import { useCommandLog } from '../../history/use-command-log';
 
 /** A line that reports an error. */
 const ERROR_LINE = /\berror\b|\bFAIL\b|\bfailed\b|ERR!|✕|×/;

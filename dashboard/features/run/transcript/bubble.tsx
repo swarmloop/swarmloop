@@ -5,11 +5,11 @@ import Collapse from '@mui/material/Collapse';
 import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
 import { ACCENT, type Accent, BUBBLE_WIDTH, DETAIL, MOTION_MS, RADIUS, SIZE, SPACE, TINT } from './tokens';
-import { problemId } from './problem-card';
-import type { Side } from './transcript-model';
-import type { Actor } from './transcript-actors';
+import { problemId } from './cards/problem-card';
+import type { Side } from './model/model';
+import type { Actor } from './model/actors';
 import { BubbleFooter, BubbleHeader, BubbleProgress } from './bubble-parts';
-import type { Problem } from './transcript-problems';
+import type { Problem } from './model/problems';
 
 /** What the feed knows about the card it renders: who speaks, when, whether the actor repeats, and whether it failed. */
 interface BubbleItem {

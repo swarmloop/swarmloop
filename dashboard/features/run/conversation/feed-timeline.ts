@@ -1,14 +1,7 @@
 import type { FlowItem, FlowView } from '@contract/api';
 import type { PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
-import {
-  type AgentTalk,
-  type FeedEntry,
-  isTalk,
-  limitWaitSentence,
-  plainText,
-  waitsForPerson,
-} from './conversation-words';
-import { relaunchLine } from '../relaunch-words';
+import { type AgentTalk, type FeedEntry, isTalk, limitWaitSentence, plainText, waitsForPerson } from './words';
+import { relaunchLine } from '../status/relaunch-words';
 
 /** One thing the conversation shows, with the time it happened. */
 type FeedRow =

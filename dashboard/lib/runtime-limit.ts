@@ -1,4 +1,4 @@
-import { localTime } from './format';
+import { localTime } from './format/format';
 
 const NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor' };
 

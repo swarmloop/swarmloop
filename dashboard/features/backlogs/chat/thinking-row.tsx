@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { stepState } from '@contract/states/step-state';
-import { localTime } from '../../../lib/format';
+import { localTime } from '../../../lib/format/format';
 import { StepStateIcon } from '../../run';
 
 /** The planner's row while a turn works: the working icon of the state icon map, a plain line, and when the turn started. */

@@ -5,8 +5,8 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
-import { runBacklog, runBacklogTaskNow, runMilestone } from '../../../lib/backlog-endpoints';
-import type { LiveOffer } from './chat-rows';
+import { runBacklog, runBacklogTaskNow, runMilestone } from '../../../lib/endpoints/backlog-endpoints';
+import type { LiveOffer } from './rows';
 
 /**
  * The starts only the owner takes, as buttons: Run milestone for an offered milestone (and Run backlog for the first

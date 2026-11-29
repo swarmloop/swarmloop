@@ -19,9 +19,9 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { CreatedTokenView, TokenLifetime, TokenView } from '@contract/people/people';
-import { createToken, listTokens, revokeToken, useExistingToken as adoptToken } from '../../lib/endpoints';
-import { localTime } from '../../lib/format';
-import { usePhone } from '../../lib/use-phone';
+import { createToken, listTokens, revokeToken, useExistingToken as adoptToken } from '../../lib/endpoints/endpoints';
+import { localTime } from '../../lib/format/format';
+import { usePhone } from '../../lib/appearance/use-phone';
 import { Placeholders } from '../overview';
 import { ConfirmDialog } from '../shell';
 

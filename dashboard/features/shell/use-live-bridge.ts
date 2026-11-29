@@ -9,8 +9,8 @@ import type { LiveCommand, LiveEvents, LiveLog, LiveRunUsage } from '@contract/v
 import type { DoneLatelyItem } from '@contract/views/overview-done';
 import type { Part, PartCounts, RunChange, RunsPage } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
-import { applyRunChange } from './apply-run-change';
-import { applyUsage } from './apply-usage';
+import { applyRunChange } from './live/apply-run-change';
+import { applyUsage } from './live/apply-usage';
 
 interface ListView {
   part: Part;

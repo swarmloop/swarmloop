@@ -9,7 +9,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
-import { pauseBacklog, unpauseBacklog } from '../../lib/backlog-endpoints';
+import { pauseBacklog, unpauseBacklog } from '../../lib/endpoints/backlog-endpoints';
 import { AddRepositoryDialog } from './add-repository-dialog';
 import { RepositoryChip } from './repository-chip';
 

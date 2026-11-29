@@ -2,9 +2,6 @@
   "dashboard/features/run/flow/run-screen/index.tsx": {
     "Function 'RunScreen'": 44
   },
-  "dashboard/features/run/flow/run-screen/task-row.tsx": {
-    "Function 'TaskRow'": 21
-  },
   "dashboard/features/run/flow/step-detail/index.tsx": {
     "Function 'StepDetail'": 55
   },
@@ -16,13 +13,6 @@
   },
   "dashboard/features/run/transcript/bubble.tsx": {
     "Function 'Bubble'": 25
-  },
-  "dashboard/features/run/transcript/transcript-feed.tsx": {
-    "Function 'Card'": 29
-  },
-  "dashboard/features/run/transcript/transcript-model.ts": {
-    "Function 'actorOf'": 28,
-    "Method 'add'": 27
   },
   "server/src/steps/commit/commit.step.ts": {
     "Async method 'work'": 24

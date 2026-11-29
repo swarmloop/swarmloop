@@ -6,8 +6,8 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
-import { duration } from '../../../lib/format';
-import { LogTranscript } from '../log-transcript';
+import { duration } from '../../../lib/format/format';
+import { LogTranscript } from '../history/log-transcript';
 import { DETAIL } from './tokens';
 
 export interface Exchange {

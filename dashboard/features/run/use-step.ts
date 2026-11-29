@@ -2,10 +2,10 @@
 
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { getRunLog, getStep } from '../../lib/endpoints';
+import { getRunLog, getStep } from '../../lib/endpoints/endpoints';
 import { useLiveBridge } from '../shell';
-import { liveLogStep } from './phases';
-import { fileView, withFileUsage, withLog, withSamples } from './step-view';
+import { liveLogStep } from './status/phases';
+import { fileView, withFileUsage, withLog, withSamples } from './status/step-view';
 import type { LiveLog, LiveUsage } from '@contract/views/live';
 import type { StepView } from '@contract/api';
 

@@ -2,13 +2,13 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { taskStateWord } from '@contract/states/state-words';
-import { localTime } from '../../../lib/format';
-import { runBacklog, runMilestone } from '../../../lib/backlog-endpoints';
+import { localTime } from '../../../lib/format/format';
+import { runBacklog, runMilestone } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogChatView, backlogView, milestone, requirement, task } from '../../../test/backlog-fixtures';
 import { BacklogSections } from './backlog-sections';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
-vi.mock('../../../lib/backlog-endpoints', () => ({
+vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   runBacklog: vi.fn(),
   runMilestone: vi.fn(),
   mergeBacklogTask: vi.fn(),

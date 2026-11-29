@@ -6,7 +6,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
-import { sendSignInCode } from '../../../lib/endpoints';
+import { sendSignInCode } from '../../../lib/endpoints/endpoints';
 import { messageOf, type FlowDialogProps } from './flow-types';
 import { SignInDialog } from './sign-in-dialog';
 import { useSignIn } from './use-sign-in';

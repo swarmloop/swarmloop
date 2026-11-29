@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSignIn, saveIntegration, sendSignInCode, startSignIn } from '../../../lib/endpoints';
+import { getSignIn, saveIntegration, sendSignInCode, startSignIn } from '../../../lib/endpoints/endpoints';
 import { connectionCard, signInView } from '../../../test/fixtures';
 import { mediaWidth } from '../../../test/viewport';
 import { ConnectionCard } from '../connection-card';
@@ -9,7 +9,7 @@ import { FlowDialog } from './flow-dialog';
 import { RedirectFlow } from './redirect-flow';
 import { SIGN_IN_POLL_MS } from './use-sign-in';
 
-vi.mock('../../../lib/endpoints', () => ({
+vi.mock('../../../lib/endpoints/endpoints', () => ({
   saveIntegration: vi.fn(),
   startSignIn: vi.fn(),
   getSignIn: vi.fn(),

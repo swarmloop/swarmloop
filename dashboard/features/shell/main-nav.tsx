@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Box from '@mui/material/Box';
-import { usePhone } from '../../lib/use-phone';
+import { usePhone } from '../../lib/appearance/use-phone';
 
 const Items = [
   { label: 'Runs', href: '/' },

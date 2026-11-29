@@ -12,9 +12,9 @@ import Typography from '@mui/material/Typography';
 import type { TokenSignInView } from '@contract/api';
 import type { ApplicationSetupView } from '@contract/people/host-login';
 import { ApplicationForm, FirstRun, hostTexts, TokenSignIn } from '../../features/connections';
-import { getInstallUrl, getProviders } from '../../lib/endpoints';
+import { getInstallUrl, getProviders } from '../../lib/endpoints/endpoints';
 import { hostOf, installHost } from './hosts';
-import { LoginProblemAlert } from './login-problem-alert';
+import { LoginProblemAlert } from './problem-alert';
 
 /** The next step after the app is made: install it on the repositories, then log in. */
 function InstallStep(): ReactElement {

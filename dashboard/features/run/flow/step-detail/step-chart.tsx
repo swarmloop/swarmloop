@@ -4,8 +4,8 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import { DisclosureIcon } from '../../../../components/ui/disclosure-icon';
-import { SeriesChart, type SeriesLine } from '../../series';
-import { cores, memory } from '../../../../lib/format';
+import { SeriesChart, type SeriesLine } from '../../history/series';
+import { cores, memory } from '../../../../lib/format/format';
 import type { CheckCommandView, StepView } from '@contract/api';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 

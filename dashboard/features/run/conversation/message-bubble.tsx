@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
-import { localTime } from '../../../lib/format';
+import { localTime } from '../../../lib/format/format';
 import { Bubble, BubbleProvider } from '../transcript/bubble';
 
 export const PLANNER = { kind: 'agent', name: 'Planner' } as const;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SignInView } from '@contract/people/connections';
-import { getSignIn, startSignIn } from '../../../lib/endpoints';
+import { getSignIn, startSignIn } from '../../../lib/endpoints/endpoints';
 import { messageOf } from './flow-types';
 
 export const SIGN_IN_POLL_MS = 2000;

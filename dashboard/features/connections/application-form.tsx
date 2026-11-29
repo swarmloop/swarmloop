@@ -9,7 +9,7 @@ import Link from '@mui/material/Link';
 import TextField from '@mui/material/TextField';
 import type { ApplicationSetupView } from '@contract/people/host-login';
 import { ApiError } from '../../lib/api';
-import { saveApplication } from '../../lib/endpoints';
+import { saveApplication } from '../../lib/endpoints/endpoints';
 import { ConfirmDialog } from '../shell';
 import type { HostTexts } from './logos';
 
