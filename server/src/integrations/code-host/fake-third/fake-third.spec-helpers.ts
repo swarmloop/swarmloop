@@ -1,13 +1,13 @@
-import { CODE_HOST_ENV_KEYS } from '../../../config/env.schema';
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { CODE_HOST_ENV_KEYS } from '../../../config/env/env.schema';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { AbstractCodeHost, type CodeHostEnv, type HostCall } from '../abstract-code-host';
-import type { CodeHostAdapter } from '../code-host-adapter';
-import { CodeHostConnection } from '../code-host-connection';
+import type { CodeHostAdapter } from '../adapter';
+import { CodeHostConnection } from '../connection';
 import type { MergeHow, MergeMethod, MergeRequestDraft, SelectedHost } from '../code-host';
-import { remotePushRejection, type CodeHostRules } from '../host-rules';
-import { HttpOAuthProvider } from '../http-login-provider';
-import type { Endpoints } from '../login-provider';
+import { remotePushRejection, type CodeHostRules } from '../calls/host-rules';
+import { HttpOAuthProvider } from '../login/http-login-provider';
+import type { Endpoints } from '../login/provider';
 
 /** A made-up third host. It has no index module, so the registry never finds it; a spec passes it to the contract itself. */
 const NAME = 'forge';

@@ -1,11 +1,11 @@
 import type { RunEntity, StepStatEntity } from '../../history/entities';
-import { isLoopStep } from '../../core/pipeline-result';
+import { isLoopStep } from '../../core/errors/pipeline-result';
 import { readOutcome } from '../../history/run-state';
-import type { RelaunchView } from '../../contract/relaunch';
-import { awaitsRelaunch } from './relaunch';
-import type { MergeOutcome } from '../../contract/run-state';
-import { STEPS } from '../../contract/steps';
-import type { StepName } from '../../contract/steps';
+import type { RelaunchView } from '../../contract/commands/relaunch';
+import { awaitsRelaunch } from './flow/relaunch';
+import type { MergeOutcome } from '../../contract/states/run-state';
+import { STEPS } from '../../contract/steps/steps';
+import type { StepName } from '../../contract/steps/steps';
 
 export function stepStatus(
   name: string,
@@ -36,7 +36,7 @@ export function stepStatus(
   return 'idle';
 }
 
-export { latest } from '../../history/latest-document';
+export { latest } from '../../history/documents/latest-document';
 
 /** Set on a subtask only: its parent's key and its task id. */
 const parentLink = (run: RunEntity, keys: Map<number, string>): { parentKey?: string; taskId?: string } =>

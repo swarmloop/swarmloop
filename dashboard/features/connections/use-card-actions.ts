@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import type { ConnectionCard } from '@contract/connections';
-import { disconnectIntegration, testIntegration } from '../../lib/endpoints';
+import type { ConnectionCard } from '@contract/people/connections';
+import { disconnectIntegration, testIntegration } from '../../lib/endpoints/endpoints';
 import { messageOf } from './flows/flow-types';
 
 interface ActionResult {

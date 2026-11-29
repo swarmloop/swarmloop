@@ -6,11 +6,11 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
-import { RunRepository } from '../../history/run.repository';
+import type { AgentRunInput } from '../../agent/run/runner';
+import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
-import { putStamped } from '../shared/gate.spec-helpers';
+import { putStamped } from '../shared/visits/gate.spec-helpers';
 import { reply, reportReply, result, boot, seed, writeEnv } from './code-review.step.spec-helpers';
 
 describe('code-review step after an interruption', () => {

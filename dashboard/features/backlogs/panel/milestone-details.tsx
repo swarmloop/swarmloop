@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { BacklogView } from '@contract/backlog';
+import type { BacklogView } from '@contract/backlog/backlog';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { isLong } from '../../run';
 import { BacklogTaskRow } from './backlog-task-row';

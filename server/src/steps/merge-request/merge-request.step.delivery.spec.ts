@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import type { MergeRequestDraft } from '../../integrations/code-host/code-host';
 import { NOTHING_TO_MERGE } from './nothing-to-merge';

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { NotFoundException } from '@nestjs/common';
 import type { FlowView } from '../contract/api';
 import { LiveFlowRooms } from './live-flow-rooms';
-import type { RunQueriesService } from './run-queries.service';
+import type { RunQueriesService } from './run-queries/run-queries.service';
 
 type Told = Array<[string, string, unknown]>;
 

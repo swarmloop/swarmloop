@@ -1,17 +1,17 @@
-import { BacklogRepository } from '../../history/backlog.repository';
-import { RunRepository } from '../../history/run.repository';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
-import { RunQueriesService } from '../../api/run-queries.service';
-import { RunListRows } from '../../api/run-list-rows';
-import { runTaskStatus } from '../../contract/subtask';
-import type { RunState, StateReason } from '../../contract/run-state';
-import { BacklogQueries } from '../../pipeline/backlog/backlog-queries';
+import { RunQueriesService } from '../../api/run-queries/run-queries.service';
+import { RunListRows } from '../../api/run-queries/run-list-rows';
+import { runTaskStatus } from '../../contract/steps/subtask';
+import type { RunState, StateReason } from '../../contract/states/run-state';
+import { BacklogQueries } from '../../pipeline/backlog/queries';
 import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
-import { BacklogTurnState, type TaskState } from '../../pipeline/backlog/planner/turn-state';
-import { CommandService } from '../../pipeline/command.service';
+import { BacklogTurnState, type TaskState } from '../../pipeline/backlog/planner/turns/turn-state';
+import { CommandService } from '../../pipeline/commands/command.service';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { Reconciler } from '../../pipeline/reconciler';
-import { StartWaits } from '../../steps/shared/start-waits';
+import { Reconciler } from '../../pipeline/reconciler/reconciler';
+import { StartWaits } from '../../steps/shared/agent-start/start-waits';
 import { assertInvariants } from '../flow-invariants';
 import type { TestApp } from '../test-app';
 

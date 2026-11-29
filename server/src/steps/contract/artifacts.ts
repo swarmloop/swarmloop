@@ -1,24 +1,36 @@
-import { CODE_REVIEWERS, RETIRED_REVIEWERS, STEPS, type StepName, type StoredReviewer } from '../../contract/steps';
+import {
+  CODE_REVIEWERS,
+  RETIRED_REVIEWERS,
+  STEPS,
+  type StepName,
+  type StoredReviewer,
+} from '../../contract/steps/steps';
 import { REBASE_CONFLICT, REBASE_JOURNAL } from '../../git/rebase';
 import type { Issue } from './step-contract';
 import { SPLIT_ARTIFACTS } from './artifacts-split';
 import { QUESTION_ARTIFACTS } from './artifacts-questions';
-import type { CoveredRequirement, Requirement } from '../../contract/requirement-list';
-import type { KeepLine } from '../shared/keep-lines';
-import { research, type ResearchResult } from '../../agent-result/definitions/research';
-import { plan, type PlanResult } from '../../agent-result/definitions/plan';
-import { planImprove, type PlanImproveResult } from '../../agent-result/definitions/plan-improve';
-import { implementationAfterReview, type ImplementationResult } from '../../agent-result/definitions/implementation';
+import type { CoveredRequirement, Requirement } from '../../contract/documents/requirement-list';
+import type { KeepLine } from '../shared/prompts/keep-lines';
+import { research, type ResearchResult } from '../../agent-result/definitions/plan/research';
+import { plan, type PlanResult } from '../../agent-result/definitions/plan/plan';
+import { planImprove, type PlanImproveResult } from '../../agent-result/definitions/plan/improve';
+import {
+  implementationAfterReview,
+  type ImplementationResult,
+} from '../../agent-result/definitions/implementation/implementation';
 import {
   implementationImproveAfterReview,
   type ImplementationImproveResult,
-} from '../../agent-result/definitions/implementation-improve';
-import { rebaseResolution, type RebaseResolutionResult } from '../../agent-result/definitions/rebase-resolution';
+} from '../../agent-result/definitions/implementation/improve';
+import {
+  rebaseResolution,
+  type RebaseResolutionResult,
+} from '../../agent-result/definitions/implementation/rebase-resolution';
 import { reviewReport, isLegacyReport } from '../../agent-result/definitions/review-report';
 import { reviewReportCodec } from '../../agent-result/review-report-codec';
 import { reviewDefinition, reviewStoredDefinition, type ReviewResult } from '../../agent-result/definitions/review';
 import { resultArtifactCodec } from '../../agent-result/result-codec';
-import { PLAN_CHAT_KIND, readPlanChat, type PlanChatLog } from '../../contract/plan-chat';
+import { PLAN_CHAT_KIND, readPlanChat, type PlanChatLog } from '../../contract/backlog/plan-chat';
 import { pipelineRefSummary } from './pipeline-ref-summary';
 import { deliverySummary, formatDelivery, parseDelivery } from './delivery-list';
 import { summarizePipeline, summarizeRequirements, summarizeReviewResult } from './artifact-summaries';
@@ -323,14 +335,14 @@ export function reviewResultOf(reviewer: string): Artifact<ReviewResult> {
 
 /** Kinds owned outside `steps`, each with the module that owns it. */
 export const SERVICE_KINDS: Readonly<Record<string, string>> = {
-  environment: 'environment/project-environments',
-  checks_pass: 'environment/project-environments',
-  checks_skipped: 'environment/project-environments',
-  command_passes: 'environment/check-passes',
+  environment: 'environment/project/environments',
+  checks_pass: 'environment/project/environments',
+  checks_skipped: 'environment/project/environments',
+  command_passes: 'environment/checks/check-passes',
   [REBASE_JOURNAL]: 'git/rebase/journal',
-  loop_mark: 'pipeline/run-driver',
-  spend: 'pipeline/run-driver',
-  stop_cleanup: 'pipeline/stopped-cleanup',
-  epic_stopped_tasks: 'pipeline/subtask-wakes',
-  question_levels: 'pipeline/planner-chain',
+  loop_mark: 'pipeline/lifecycle/run-driver',
+  spend: 'pipeline/lifecycle/run-driver',
+  stop_cleanup: 'pipeline/commands/stopped-cleanup',
+  epic_stopped_tasks: 'pipeline/subtasks/wakes',
+  question_levels: 'pipeline/planner/chain',
 };

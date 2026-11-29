@@ -1,7 +1,7 @@
 import { spawnSync } from 'child_process';
 import { join } from 'path';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
 const SERVER_FOLDER = join(__dirname, '..', '..', '..');
 

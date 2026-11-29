@@ -1,4 +1,4 @@
-import { parsePipelineRefs } from '../pipeline/pipeline-report';
+import { parsePipelineRefs } from '../pipeline/report/report';
 import { firstLine } from './artifact';
 
 /** The summary of a pipeline_ref document: each watched ref, with the first 7 of its commit when it has one. */

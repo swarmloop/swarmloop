@@ -6,14 +6,14 @@ import { request } from 'http';
 import type { AddressInfo } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AuthService } from '../auth/auth.service';
-import { AppConfig } from '../config/env';
-import { testEnv } from '../config/env.spec-helpers';
-import { MAX_UPLOAD_BYTES } from '../contract/attachments';
+import { AuthService } from '../auth/sessions/auth.service';
+import { AppConfig } from '../config/env/env';
+import { testEnv } from '../config/env/env.spec-helpers';
+import { MAX_UPLOAD_BYTES } from '../contract/documents/attachments';
 import { Clock, SystemClock } from '../core/clock';
-import { AttachmentStore } from '../history/attachment-store';
-import { uploadsDir } from '../history/run-paths';
-import { secureHttp } from './request-guard';
+import { AttachmentStore } from '../history/files/attachment-store';
+import { uploadsDir } from '../history/files/run-paths';
+import { secureHttp } from './request/guard';
 import { UploadsController } from './uploads.controller';
 
 function post(

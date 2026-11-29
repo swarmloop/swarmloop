@@ -1,14 +1,14 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { parseSubtasks } from '../../contract/subtask';
-import { DocumentRepository } from '../../history/document.repository';
-import { CommandService } from '../../pipeline/command.service';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { parseSubtasks } from '../../contract/steps/subtask';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { CommandService } from '../../pipeline/commands/command.service';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 import type { CodeHost } from '../../integrations/code-host/code-host';
-import { renderMergeRequest } from '../merge-request/merge-request-record';
-import { RunRepository } from '../../history/run.repository';
-import { REASON } from '../../contract/run-state';
+import { renderMergeRequest } from '../merge-request/record';
+import { RunRepository } from '../../history/runs/run.repository';
+import { REASON } from '../../contract/states/run-state';
 import { writeRunState } from '../../history/run-state';
 import type { TestApp } from '../../testing/test-app';
 import {

@@ -28,6 +28,13 @@ describe('code-review skills', () => {
     expect(skill('behavior')).toContain('\n## Performance\n');
   });
 
+  it('has the code skill return a file outside its folder, a folder past the structure rules and a name that repeats its folder', () => {
+    const sentence =
+      "A new file outside the folder of its responsibility, a folder pushed past the project's structure rules, or a file name that repeats its folder is a return.";
+    expect(skill('code')).toContain(sentence);
+    expect(sentence).not.toMatch(/\d/);
+  });
+
   it('has each merged skill ask for one `sections` entry per section', () => {
     expect(skill('code')).toContain('one `sections` entry for each section, `quality` and `security`');
     expect(skill('behavior')).toContain('one `sections` entry for each section, `regressions` and `performance`');

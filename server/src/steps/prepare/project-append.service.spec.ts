@@ -1,6 +1,6 @@
 import type { RunEntity } from '../../history/entities';
-import type { BranchCheckout } from '../shared/branch-checkout';
-import type { CheckoutService } from '../shared/checkout.service';
+import type { BranchCheckout } from '../shared/git-work/branch-checkout';
+import type { CheckoutService } from '../shared/git-work/checkout.service';
 import type { PrepareStep } from './prepare.step';
 import type { RemoteRepositories } from './remote-repositories.service';
 import { ProjectAppendService } from './project-append.service';

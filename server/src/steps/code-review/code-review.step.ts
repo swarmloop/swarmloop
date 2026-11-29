@@ -1,4 +1,4 @@
-import { agentFor } from '../../config/agents';
+import { agentFor } from '../../config/agents/agents';
 import { Injectable, Optional } from '@nestjs/common';
 import type {
   AgentProfile,
@@ -10,39 +10,40 @@ import type {
 } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
 import { realpathSync } from 'fs';
-import { SwarmloopEnv } from '../../config/env';
-import { EventRepository } from '../../history/event.repository';
-import { assertInsideWork, workRoots } from '../../sandbox/allowed-path';
-import { root } from '../../history/run-paths';
-import { VisitDraft } from '../../history/visit';
-import { PipelineResult, StepOptions } from '../../core/pipeline-result';
-import { StepName } from '../../contract/steps';
+import { SwarmloopEnv } from '../../config/env/env';
+import { EventRepository } from '../../history/documents/event.repository';
+import { assertInsideWork, workRoots } from '../../sandbox/mounts/allowed-path';
+import { root } from '../../history/files/run-paths';
+import { VisitDraft } from '../../history/visits/visit';
+import { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
+import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
-import { BaseStep, StepContext, VisitLeftOpen } from '../base-step';
+import { BaseStep } from '../base-step';
+import { StepContext, VisitLeftOpen } from '../step-core';
 import { lateInput } from '../agent-step';
-import { AgentDoor } from '../shared/agent-door';
-import { StarterBriefing } from '../shared/starter-briefing';
-import { RunReport } from '../shared/run-report';
-import { OpenReviewRounds } from '../shared/open-review-rounds';
-import { CheckoutService } from '../shared/checkout.service';
+import { AgentDoor } from '../shared/agent-start/agent-door';
+import { StarterBriefing } from '../shared/starters/starter-briefing';
+import { RunReport } from '../shared/reports/run-report';
+import { OpenReviewRounds } from '../shared/review-rounds/open-review-rounds';
+import { CheckoutService } from '../shared/git-work/checkout.service';
 import { requiredDocument } from '../step';
-import { MergeMarks } from '../shared/merge-marks';
-import { writeReviewDiff } from './review-diff';
-import { approvedPlan, foreignReviewOf, storedCheckout } from './review-input';
-import { closeReview } from './review-report';
-import { reportDue, runRound } from './review-round';
-import type { ReviewDeps } from './reviewer';
-import { settleAsked } from './review-ask';
-import { ReviewPlannerAnswers } from './review-planner-answers';
-import { ReviewSettle } from './review-settle';
-import { prepareReview, type PrepareDeps } from './review-prepare';
-import { renderImplementation } from '../implement/implement-record';
-import { storedImpact } from '../shared/research-reads';
+import { MergeMarks } from '../shared/publishing/merge-marks';
+import { writeReviewDiff } from './input/review-diff';
+import { approvedPlan, foreignReviewOf, storedCheckout } from './input/review-input';
+import { closeReview } from './report/review-report';
+import { reportDue, runRound } from './round/review-round';
+import type { ReviewDeps } from './report/reviewer';
+import { settleAsked } from './round/review-ask';
+import { ReviewPlannerAnswers } from './round/review-planner-answers';
+import { ReviewSettle } from './round/review-settle';
+import { prepareReview, type PrepareDeps } from './input/review-prepare';
+import { renderImplementation } from '../implement/state/record';
+import { storedImpact } from '../shared/requirement-reads/research-reads';
 import { ARTIFACTS, REVIEW_RESULTS } from '../contract/artifacts';
-import { CODE_REVIEWERS } from '../../contract/steps';
-import { PlanChatStore } from '../../history/plan-chat.store';
-import { EpicRound } from '../shared/epic-round';
-import { refusedRoute, StartRefused } from '../shared/start-refused';
+import { CODE_REVIEWERS } from '../../contract/steps/steps';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { EpicRound } from '../shared/epics/epic-round';
+import { refusedRoute, StartRefused } from '../shared/agent-start/start-refused';
 
 const INPUTS = {
   implementationResult: { artifact: ARTIFACTS.implementationResult, need: 'optional' },

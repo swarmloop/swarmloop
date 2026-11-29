@@ -4,7 +4,7 @@ import { RepositoryChip } from './repository-chip';
 
 const reading = vi.hoisted(() => ({ state: 'pending' }));
 
-vi.mock('../../lib/backlog-endpoints', () => ({
+vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getRepositoryMain: () => Promise.resolve({ state: reading.state, url: null }),
 }));
 

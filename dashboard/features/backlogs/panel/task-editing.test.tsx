@@ -8,14 +8,14 @@ import {
   mergeBacklogTask,
   runBacklogTaskNow,
   skipBacklogTask,
-} from '../../../lib/backlog-endpoints';
+} from '../../../lib/endpoints/backlog-endpoints';
 import { backlogChatView, backlogView, milestone, task } from '../../../test/backlog-fixtures';
 import { BacklogSections } from './backlog-sections';
 import { MilestonePanel } from './milestone-panel';
 import { TaskEditorDialog } from './task-editor';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
-vi.mock('../../../lib/backlog-endpoints', () => ({
+vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   addBacklogTasks: vi.fn(),
   changeBacklogTask: vi.fn(),
   deleteBacklogTask: vi.fn(),

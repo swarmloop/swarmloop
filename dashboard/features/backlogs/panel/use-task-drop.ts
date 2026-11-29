@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
-import type { BacklogView } from '@contract/backlog';
-import { changeBacklogTask } from '../../../lib/backlog-endpoints';
+import type { BacklogView } from '@contract/backlog/backlog';
+import { changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 
 const DRAG_TYPE = 'text/task-slug';
 

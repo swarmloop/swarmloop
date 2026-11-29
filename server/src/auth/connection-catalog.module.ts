@@ -6,13 +6,13 @@ import { LinkedPagesService } from '../integrations/linked-pages/linked-pages';
 import { PastePageReader } from '../integrations/linked-pages/paste-page.reader';
 import { HistoryModule } from '../history/history.module';
 import { ProvidersModule } from '../integrations/providers.module';
-import { CliSignIn } from '../sandbox/cli-sign-in';
+import { CliSignIn } from '../sandbox/images/cli-sign-in';
 import { SandboxModule } from '../sandbox/sandbox.module';
 import { AuthModule } from './auth.module';
-import { ConnectionCatalog, CONNECTIONS } from './connection-catalog';
-import { SandboxConnectionProbe } from './connection-probe';
-import { IntegrationConnectionsController } from './integration-connections.controller';
-import { SignInSessions } from './sign-in-sessions.service';
+import { ConnectionCatalog, CONNECTIONS } from './connections/connection-catalog';
+import { SandboxConnectionProbe } from './connections/connection-probe';
+import { IntegrationConnectionsController } from './connections/integration-connections.controller';
+import { SignInSessions } from './sessions/sign-in-sessions.service';
 
 @Module({
   imports: [AuthModule, HistoryModule, ProvidersModule, SandboxModule],

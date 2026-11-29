@@ -1,4 +1,4 @@
-import { redact } from '../../config/redact';
+import { redact } from '../../config/env/redact';
 import { stringsOf, type LimitInput } from './runtime-limit';
 
 /** The model host a launch could not reach, and what the CLI said about it. */

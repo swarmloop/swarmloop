@@ -1,6 +1,6 @@
-import { STEPS } from '@contract/steps';
+import { STEPS } from '@contract/steps/steps';
 import type { FlowView } from '@contract/api';
-import { stepLabel } from '../../phases';
+import { stepLabel } from '../../status/phases';
 
 /** The merge requests that are still open: a stop or a replay leaves them as they are. */
 function openRequests(flow: FlowView): string[] {

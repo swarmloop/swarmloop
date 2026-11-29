@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, unlinkSync } from 'fs';
 import { dirname, isAbsolute, join, sep } from 'path';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RebaseHosts } from './types';
 import {
   commitIdentity,

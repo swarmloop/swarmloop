@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FlowView } from '@contract/api';
-import type { PlanChatEntry, PlanRevision } from '@contract/plan-chat';
+import type { PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
 import { flowView } from '../../../test/fixtures';
 import { feedTimeline } from './feed-timeline';
 

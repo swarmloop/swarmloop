@@ -1,10 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { StepCapabilities } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
-import { AgentCallRepository } from '../../history/agent-call.repository';
-import { runDir } from '../../history/run-paths';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { runDir } from '../../history/files/run-paths';
 import { RunEntity } from '../../history/entities';
-import { SampleDraft, sampleSelf } from '../../history/visit';
+import { SampleDraft, sampleSelf } from '../../history/visits/visit';
 import {
   FetchFailed,
   isHostOutage,
@@ -12,32 +12,27 @@ import {
   IssueNotFound,
   SwarmloopError,
   PasteNeeded,
-} from '../../core/swarmloop-error';
-import { PipelineResult, StepOptions } from '../../core/pipeline-result';
-import { ERROR_CODES } from '../../contract/error-codes';
-import type { ErrorCode } from '../../contract/error-codes';
+} from '../../core/errors/swarmloop-error';
+import { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import type { ErrorCode } from '../../contract/reasons/error-codes';
 import { waitingEnd } from '../step-error-end';
-import { StepName } from '../../contract/steps';
+import { StepName } from '../../contract/steps/steps';
 import { IssueBundle } from '../../integrations/issue-tracker/issue-bundle';
 import { IssueTracker, runKeys } from '../../integrations/issue-tracker/issue-tracker';
 import { REQUIREMENTS_SOURCE } from '../../integrations/requirements-source/requirements-source.module';
 import { RequirementsSource } from '../../integrations/requirements-source/requirements-source';
 import { ISSUE_TRACKER } from '../../integrations/issue-tracker/tokens';
-import { BaseStep, StepContext, VisitLeftOpen } from '../base-step';
+import { BaseStep } from '../base-step';
+import { StepContext, VisitLeftOpen } from '../step-core';
 import type { StepSnapshot } from '../step';
-import { isSubtask } from '../../contract/subtask';
-import { placeProjects } from './requirements-clones';
-import { readPrompt, unreadSource } from './requirements-input';
-import {
-  emptyWrite,
-  RequirementsFinish,
-  requirementsOutputs,
-  requirementsVisit,
-  stopReason,
-} from './requirements-visit';
-import { assertRepoAllowed, renderProjects, storedProjects } from '../../config/checkout-path';
-import { repositoryPick } from '../../config/repository-pick';
-import { starterOf } from '../../history/run-starter';
+import { isSubtask } from '../../contract/steps/subtask';
+import { placeProjects } from './clones';
+import { readPrompt, unreadSource } from './input';
+import { emptyWrite, RequirementsFinish, requirementsOutputs, requirementsVisit, stopReason } from './visit';
+import { assertRepoAllowed, renderProjects, storedProjects } from '../../config/agents/checkout-path';
+import { repositoryPick } from '../../config/agents/repository-pick';
+import { starterOf } from '../../history/runs/run-starter';
 import { RemoteRepositories } from '../prepare/remote-repositories.service';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, Route, StepInput, StepResult } from '../contract/step-contract';

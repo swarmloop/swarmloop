@@ -8,7 +8,7 @@ import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { signInWithToken } from '../../lib/endpoints';
+import { signInWithToken } from '../../lib/endpoints/endpoints';
 
 /**
  * Signs in with a personal access token the person makes on the host. It is not a form, so it can sit inside the

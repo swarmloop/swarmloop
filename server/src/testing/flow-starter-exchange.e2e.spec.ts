@@ -1,18 +1,18 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { parseSubtasks, type Subtask } from '../contract/subtask';
-import { readPlanChat } from '../contract/plan-chat';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
+import { parseSubtasks, type Subtask } from '../contract/steps/subtask';
+import { readPlanChat } from '../contract/backlog/plan-chat';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
-import { RunQueriesService } from '../api/run-queries.service';
-import { CommandService } from '../pipeline/command.service';
-import { SubtaskPlannerAnswer } from '../pipeline/subtask-planner-answer';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
-import { StarterBriefing } from '../steps/shared/starter-briefing';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
+import { CommandService } from '../pipeline/commands/command.service';
+import { SubtaskPlannerAnswer } from '../pipeline/subtasks/planner-answer';
+import { renderMergeRequest } from '../steps/merge-request/record';
+import { StarterBriefing } from '../steps/shared/starters/starter-briefing';
 import { InputReader } from '../steps/contract/input-reader';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { readContract } from '../steps/shared/contract-items';
+import { readContract } from '../steps/shared/planning/contract-items';
 import { createFlowHarness } from './flow-harness';
 import { save } from './runs.spec-helpers';
 

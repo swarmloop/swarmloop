@@ -1,9 +1,9 @@
-import { stoppedWords } from '../../contract/state-words';
+import { stoppedWords } from '../../contract/states/state-words';
 import 'reflect-metadata';
-import { RunQueriesService } from '../../api/run-queries.service';
-import { RunCommandsService } from '../../api/run-commands.service';
-import { REASON } from '../../contract/run-state';
-import { RunRepository } from '../../history/run.repository';
+import { RunQueriesService } from '../../api/run-queries/run-queries.service';
+import { RunCommandsService } from '../../api/run-commands/run-commands.service';
+import { REASON } from '../../contract/states/run-state';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { createFlowHarness } from '../flow-harness';
 import { storeRun } from '../store-run.spec-helpers';

@@ -2,26 +2,26 @@ import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBacklog, getBacklogChat, getRepositoryMain, listBacklogs } from '../../lib/backlog-endpoints';
-import { getSession } from '../../lib/endpoints';
+import { getBacklog, getBacklogChat, getRepositoryMain, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
+import { getSession } from '../../lib/endpoints/endpoints';
 import { backlogChatView, backlogView } from '../../test/backlog-fixtures';
 import { receive } from '../../test/fake-socket';
 import { QueryWrapper } from '../../test/query-wrapper';
 import { mediaWidth } from '../../test/viewport';
 import { LiveBridgeProvider } from '../shell';
 import { BacklogScreen } from './backlog-screen';
-import { BacklogsHome } from './backlogs-home';
+import { BacklogsHome } from './home';
 
 const replace = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
-vi.mock('../../lib/backlog-endpoints', () => ({
+vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
   listBacklogs: vi.fn(),
   createBacklog: vi.fn(),
   getRepositoryMain: vi.fn(),
 }));
-vi.mock('../../lib/endpoints', () => ({
+vi.mock('../../lib/endpoints/endpoints', () => ({
   getSession: vi.fn(),
   listProjects: vi.fn(),
   listRemote: vi.fn(),
@@ -32,8 +32,8 @@ vi.mock('../../lib/endpoints', () => ({
 vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
 vi.mock('../shell', async () => {
   const bridge = await import('../shell/use-live-bridge');
-  const { useOnReconnect } = await import('../shell/use-on-reconnect');
-  const { useCommandOutcome } = await import('../shell/use-command-outcome');
+  const { useOnReconnect } = await import('../shell/live/use-on-reconnect');
+  const { useCommandOutcome } = await import('../shell/live/use-command-outcome');
   const { ConfirmDialog } = await import('../shell/confirm-dialog');
   return {
     ConfirmDialog,

@@ -5,13 +5,13 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { DocumentRepository } from '../../history/document.repository';
-import { FlakyTestRepository } from '../../history/flaky-test.repository';
-import { RunRepository } from '../../history/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { renderMergeRequest } from '../merge-request/merge-request-record';
+import { renderMergeRequest } from '../merge-request/record';
 import { boot, call, commitAll, gitRepo, job, one, seed, shot, stampSettled } from './pipeline.step.spec-helpers';
-import { FlakyTestEntity } from '../../history/flaky-test.entity';
+import { FlakyTestEntity } from '../../history/stats/flaky-test.entity';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 

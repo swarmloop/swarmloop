@@ -1,4 +1,4 @@
-import type { RunKind } from '../contract/eta';
+import type { RunKind } from '../contract/views/eta';
 import type { Wait } from './eta.types';
 
 /** A parent run id means a subtask, an epic time means an epic parent, anything else does not split. */

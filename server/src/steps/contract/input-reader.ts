@@ -1,6 +1,6 @@
-import type { DocumentRepository } from '../../history/document.repository';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { Artifact } from './artifact';
 import type { InputNeed, InputSpec, StepInput } from './step-contract';
 

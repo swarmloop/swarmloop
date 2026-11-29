@@ -1,19 +1,19 @@
-import { waitsOnMerge } from '../contract/waits';
+import { waitsOnMerge } from '../contract/states/waits';
 import 'reflect-metadata';
-import { CODE_REVIEWERS } from '../contract/steps';
+import { CODE_REVIEWERS } from '../contract/steps/steps';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { DocumentRepository } from '../history/document.repository';
-import { CommandService } from '../pipeline/command.service';
-import { actionsFor, NEEDS_PERSON } from '../contract/run-actions';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { CommandService } from '../pipeline/commands/command.service';
+import { actionsFor, NEEDS_PERSON } from '../contract/commands/run-actions';
 import { storedState } from '../history/run-state';
-import { RunRepository } from '../history/run.repository';
-import { putStamped } from '../steps/shared/gate.spec-helpers';
+import { RunRepository } from '../history/runs/run.repository';
+import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { approvedRun, conflictingRebase, returnedTo } from './implement-flow.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
-import { VisitRepository } from '../history/visit.repository';
+import { VisitRepository } from '../history/visits/visit.repository';
 import { REBASE_CONFLICT } from '../git/rebase';
 import { git } from './runs.spec-helpers';
 

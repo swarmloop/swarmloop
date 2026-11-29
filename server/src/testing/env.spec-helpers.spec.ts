@@ -5,8 +5,8 @@ import { join } from 'path';
 import { Test } from '@nestjs/testing';
 
 import { SwarmloopConfigModule } from '../config/config.module';
-import { AppConfig } from '../config/env';
-import { freeBytes } from '../core/free-bytes';
+import { AppConfig } from '../config/env/env';
+import { freeBytes } from '../core/files/free-bytes';
 
 import { writeEnvOverrides } from './env.spec-helpers';
 

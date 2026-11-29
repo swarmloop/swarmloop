@@ -1,11 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { CommandRepository } from '../../history/command.repository';
-import { CommandService } from '../../pipeline/command.service';
-import { Reconciler } from '../../pipeline/reconciler';
-import { RunRepository } from '../../history/run.repository';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { CommandRepository } from '../../history/commands/command.repository';
+import { CommandService } from '../../pipeline/commands/command.service';
+import { Reconciler } from '../../pipeline/reconciler/reconciler';
+import { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
 import type { createFlowHarness } from '../flow-harness';
 import { git } from '../runs.spec-helpers';

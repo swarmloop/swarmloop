@@ -1,5 +1,5 @@
-import type { BacklogView } from '@contract/backlog';
-import type { BacklogChatView, BacklogMessageView } from '@contract/backlog-chat';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogChatView, BacklogMessageView } from '@contract/backlog/chat';
 
 type Milestone = BacklogView['milestones'][number];
 type Requirement = BacklogView['requirements'][number];

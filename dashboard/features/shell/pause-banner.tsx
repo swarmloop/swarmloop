@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react';
 import Alert from '@mui/material/Alert';
-import { SERVER_PAUSE_NOTE } from '@contract/server-pause';
+import { SERVER_PAUSE_NOTE } from '@contract/states/server-pause';
 import { useLiveBridge } from './use-live-bridge';
 
 /** One notice at the top while the server holds new containers for a restart. */

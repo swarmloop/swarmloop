@@ -1,5 +1,5 @@
-import type { AgentRunInput } from '../agent/agent-runner';
-import type { ContainerGate } from '../sandbox/container-gate';
+import type { AgentRunInput } from '../agent/run/runner';
+import type { ContainerGate } from '../sandbox/containers/container-gate';
 import type { FakeAgentRunner } from './test-app';
 
 /**

@@ -1,4 +1,4 @@
-import { isEffort } from '@contract/effort';
+import { isEffort } from '@contract/steps/effort';
 
 interface ListedAgent {
   runtime: string;

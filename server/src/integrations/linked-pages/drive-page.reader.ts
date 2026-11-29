@@ -1,6 +1,6 @@
 import type { IssuePage } from '../issue-tracker/issue-bundle';
 import { request } from '../http';
-import { FetchFailed, isHostOutage } from '../../core/swarmloop-error';
+import { FetchFailed, isHostOutage } from '../../core/errors/swarmloop-error';
 import { driveTarget, loadDrive } from './drive';
 import type { PageReadContext, PageReader } from './page-reader';
 

@@ -1,4 +1,4 @@
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
@@ -16,15 +16,15 @@ import type { Repository } from 'typeorm';
 
 import { DocumentEntity } from '../../history/entities';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import { VisitRepository } from '../../history/visit.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 
-import { AGENT_CONTINUE } from '../../agent/agent-runner';
+import { AGENT_CONTINUE } from '../../agent/run/runner';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -33,10 +33,10 @@ import { REBASE_CONFLICT, rebaseFeatureRepos } from '../../git/rebase';
 import { memoryJournal } from '../../git/rebase/journal.spec-helpers';
 
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import { PlanChatStore } from '../../history/plan-chat.store';
-import { sessionFileName, sessionHome } from '../../history/session-group';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
 import { storedState } from '../../history/run-state';
-import { agentStateDir } from '../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../sandbox/launch/launch';
 
 import {
   implAnswer,

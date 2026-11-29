@@ -4,8 +4,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { boot, save } from '../../testing/runs.spec-helpers';
-import { RunRepository } from '../run.repository';
-import { VisitRepository } from '../visit.repository';
+import { RunRepository } from '../runs/run.repository';
+import { VisitRepository } from '../visits/visit.repository';
 import { NoCiVisitCode1798300000000 } from './1798300000000-no-ci-visit-code';
 import { insert } from './migration-insert.spec-helpers';
 

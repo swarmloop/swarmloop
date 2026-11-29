@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { RunSummary } from '@contract/api';
-import { listRuns } from '../../lib/endpoints';
+import { listRuns } from '../../lib/endpoints/endpoints';
 import { useStatsVersion } from '../stats';
 import { useLiveBridge } from '../shell';
 

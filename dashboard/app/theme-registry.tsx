@@ -6,7 +6,7 @@ import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter';
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 import { ApiError } from '../lib/api';
-import { theme } from '../theme/theme';
+import { theme } from '../lib/appearance/theme';
 
 const RETRIES = 3;
 const RETRY_DELAY_CAP_MS = 30_000;

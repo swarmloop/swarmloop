@@ -6,9 +6,9 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import Chip from '@mui/material/Chip';
-import type { RepositoryMainView } from '@contract/repository-main';
-import type { StateTone } from '@contract/run-state';
-import { getRepositoryMain } from '../../lib/backlog-endpoints';
+import type { RepositoryMainView } from '@contract/views/repository-main';
+import type { StateTone } from '@contract/states/run-state';
+import { getRepositoryMain } from '../../lib/endpoints/backlog-endpoints';
 import { toneColor, WorkingIcon } from '../run';
 
 /** Per state of a main: what the chip says for a screen reader, its tone and icon, and a note shown after the name. */

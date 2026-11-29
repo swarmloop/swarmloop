@@ -5,17 +5,17 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { Clock } from '../core/clock';
-import { AgentCallRepository } from '../history/agent-call.repository';
-import { seedCall, seedPingCall } from '../history/agent-call.spec-helpers';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
-import { VisitRepository } from '../history/visit.repository';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedCall, seedPingCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
+import { VisitRepository } from '../history/visits/visit.repository';
 import { LiveHub } from '../live/live.hub';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { save } from '../testing/runs.spec-helpers';
 import { seededBoot } from './runs-boot.spec-helpers';
-import { RunListRows } from './run-list-rows';
-import { RunQueriesService } from './run-queries.service';
+import { RunListRows } from './run-queries/run-list-rows';
+import { RunQueriesService } from './run-queries/run-queries.service';
 import { RunUsageReader } from './run-usage';
 
 async function setup(prefix: string) {

@@ -20,6 +20,8 @@ Code that shortens text an agent or a person reads must mark the cut and point t
 
 When the repository has an `ARCHITECTURE.md`, a change that adds a second way to do something that file does once is a return: a second path for a mechanism, a new state or reason of a run, or a new kind of run. So is a change to a mechanism that leaves its section or its `Today` line untrue.
 
+A new file outside the folder of its responsibility, a folder pushed past the project's structure rules, or a file name that repeats its folder is a return.
+
 The quality decision is ok when the requested behavior is clear, the change left no unused component, file, export, import, comment, or commented-out code, and the last return of this angle is fixed. The quality decision is return only when that behavior is still broken, that leftover remains, a function is over its complexity limit as above, code was squeezed to pass a rule (joined lines, shortened names, branches moved into tables to pass a count), or new logic duplicates existing code. For the last two, name the file in the diff, and for a duplicate also the path of the existing code.
 
 ## Security

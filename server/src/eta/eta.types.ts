@@ -1,5 +1,5 @@
-import type { RunKind } from '../contract/eta';
-import type { RunState, StateReason, SubtaskStatus } from '../contract/run-state';
+import type { RunKind } from '../contract/views/eta';
+import type { RunState, StateReason, SubtaskStatus } from '../contract/states/run-state';
 
 /** A stretch the run was not working on its own. `to` is null while the stretch is open. Times are ISO 8601. */
 export interface Wait {

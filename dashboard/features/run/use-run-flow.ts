@@ -2,16 +2,16 @@
 
 import type { Dispatch, SetStateAction } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { getFlow, getRunLog } from '../../lib/endpoints';
-import { openElapsed, visitStored } from '../../lib/elapsed';
+import { getFlow, getRunLog } from '../../lib/endpoints/endpoints';
+import { openElapsed, visitStored } from '../../lib/format/elapsed';
 import { useLiveActions, useLiveBridge } from '../shell';
 import { useRunCommands } from './use-run-commands';
-import { withUsage } from './flow-usage';
-import { applyFlow, applyReviewLog, type FlowMemory } from './flow-state';
-import { pipelineStepOf, REVIEW_STEPS, type PhaseName } from '@contract/steps';
-import { reviewChipStatus } from '@contract/readable-log-review';
+import { withUsage } from './status/flow-usage';
+import { applyFlow, applyReviewLog, type FlowMemory } from './status/flow-state';
+import { pipelineStepOf, REVIEW_STEPS, type PhaseName } from '@contract/steps/steps';
+import { reviewChipStatus } from '@contract/readable-log/review';
 import type { FlowView } from '@contract/api';
-import type { LiveLog, LiveRunUsage } from '@contract/live';
+import type { LiveLog, LiveRunUsage } from '@contract/views/live';
 
 export function useRunFlow(runKey: string): {
   flow: FlowView | null;

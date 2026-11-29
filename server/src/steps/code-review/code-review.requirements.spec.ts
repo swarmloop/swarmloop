@@ -4,8 +4,8 @@ import { mkdirSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { AgentRunInput } from '../../agent/agent-runner';
-import { DocumentRepository } from '../../history/document.repository';
+import type { AgentRunInput } from '../../agent/run/runner';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { resultAnswer } from '../../testing/result-answer';
 import { ARTIFACTS } from '../contract/artifacts';
@@ -103,7 +103,7 @@ async function round(key: string, requirementsAnswers: string[], options: Option
 }
 
 async function documentRun(app: Awaited<ReturnType<typeof boot>>, key: string) {
-  const { RunRepository } = await import('../../history/run.repository');
+  const { RunRepository } = await import('../../history/runs/run.repository');
   const found = await app.get(RunRepository).findRun(key);
   if (!found) {
     throw new Error('the run is missing');

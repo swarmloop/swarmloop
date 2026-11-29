@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { originRef, promptBase } from '../base-ref';
 import { isDenied } from '../../git/commit-paths';
 import { git, gitMissing, gitRaw, gitStderr } from '../git';

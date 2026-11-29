@@ -15,8 +15,8 @@ import {
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import { runInStepScope } from '../core/step-event-scope';
-import type { StepEventDraft } from '../contract/step-events';
+import { runInStepScope } from '../core/output/step-event-scope';
+import type { StepEventDraft } from '../contract/steps/step-events';
 import { git, makeFifo } from '../testing/git-fixture';
 import type * as FsPromises from 'node:fs/promises';
 import { readFile } from 'node:fs/promises';

@@ -1,5 +1,5 @@
 import Joi from 'joi';
-import type { AddTaskBody, ChangeTaskBody } from '../../contract/backlog-actions';
+import type { AddTaskBody, ChangeTaskBody } from '../../contract/commands/backlog-actions';
 import { requiredBy } from '../required-by';
 import { defineResult } from '../result-definition';
 

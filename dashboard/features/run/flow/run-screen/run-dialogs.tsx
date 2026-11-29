@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import type { PhaseName } from '@contract/steps';
+import type { PhaseName } from '@contract/steps/steps';
 import type { FlowView } from '@contract/api';
 import { ConfirmDialog } from '../../../shell';
 import { replayBody, stopAndStartBody, stopBody } from './confirm-texts';

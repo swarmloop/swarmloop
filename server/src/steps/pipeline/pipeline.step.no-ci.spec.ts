@@ -4,14 +4,14 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { RunStop } from '../../agent/run-stop';
-import { HostUnavailable } from '../../core/swarmloop-error';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { RunStop } from '../../agent/run/stop';
+import { HostUnavailable } from '../../core/errors/swarmloop-error';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import type { PipelineRef } from '../../integrations/code-host/code-host';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { renderMergeRequest } from '../merge-request/merge-request-record';
+import { renderMergeRequest } from '../merge-request/record';
 import {
   appCheck,
   boot,

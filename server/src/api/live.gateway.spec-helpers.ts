@@ -1,8 +1,8 @@
-import type { LiveRunUsage } from '../contract/live';
-import type { DoneLatelyItem } from '../contract/overview-done';
-import type { DoneLatelyService } from './done-lately.service';
+import type { LiveRunUsage } from '../contract/views/live';
+import type { DoneLatelyItem } from '../contract/views/overview-done';
+import type { DoneLatelyService } from './done-lately/done-lately.service';
 import type { LiveGateway } from './live.gateway';
-import type { RunQueriesService } from './run-queries.service';
+import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunUsageReader } from './run-usage';
 
 /** A reader that gives no usage entries, for specs that are not about usage. */

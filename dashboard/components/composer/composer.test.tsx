@@ -2,10 +2,10 @@ import { useState, type ReactElement } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { uploadFile } from '../../lib/endpoints';
+import { uploadFile } from '../../lib/endpoints/endpoints';
 import { Composer } from './composer';
 
-vi.mock('../../lib/endpoints', () => ({ uploadFile: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
 
 function Harness({ onSend }: { onSend: (text: string, ids: string[]) => void }): ReactElement {
   const [value, setValue] = useState('');

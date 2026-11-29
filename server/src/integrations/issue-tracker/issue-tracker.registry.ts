@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { registerSecretSource } from '../../core/secret-sources';
-import { SwarmloopError } from '../../core/swarmloop-error';
-import { JiraIssueTracker } from './jira/jira-issue-tracker';
+import { registerSecretSource } from '../../core/files/secret-sources';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { JiraIssueTracker } from './jira/issue-tracker';
 import type { Connection } from '../connection';
 import { IssueTracker } from './issue-tracker';
 

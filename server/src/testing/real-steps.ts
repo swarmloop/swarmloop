@@ -1,11 +1,11 @@
 import type { Type } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
-import type { StepName } from '../contract/steps';
+import type { StepName } from '../contract/steps/steps';
 import { BranchStep } from '../steps/branch/branch.step';
 import { ChecksStep } from '../steps/checks/checks.step';
 import { CodeReviewStep } from '../steps/code-review/code-review.step';
 import { CommitStep } from '../steps/commit/commit.step';
-import { ImplementImproveStep } from '../steps/implement/implement-improve.step';
+import { ImplementImproveStep } from '../steps/implement/improve.step';
 import { ImplementStep } from '../steps/implement/implement.step';
 import { MergeRequestStep } from '../steps/merge-request/merge-request.step';
 import { PipelineStep } from '../steps/pipeline/pipeline.step';

@@ -1,5 +1,5 @@
 import { resultAnswer } from '../../testing/result-answer';
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -16,11 +16,11 @@ import type { Repository } from 'typeorm';
 
 import { DocumentEntity } from '../../history/entities';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
@@ -28,9 +28,9 @@ import { REBASE_CONFLICT } from '../../git/rebase';
 
 import { EnvironmentService } from '../../environment/environment.service';
 
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 
-import { RequiredCheckFailed } from '../../environment/project-environments';
+import { RequiredCheckFailed } from '../../environment/project/environments';
 
 import {
   implAnswer,

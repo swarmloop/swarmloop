@@ -1,11 +1,11 @@
 import type { RunEntity } from './entities';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { ERROR_CODES } from '../contract/error-codes';
-import { REASON } from '../contract/run-state';
-import { STOP_NOTE } from '../contract/run-state';
-import { stoppedWords } from '../contract/state-words';
-import { waitOrFail } from '../contract/waits';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { REASON } from '../contract/states/run-state';
+import { STOP_NOTE } from '../contract/states/run-state';
+import { stoppedWords } from '../contract/states/state-words';
+import { waitOrFail } from '../contract/states/waits';
 import {
   clearEpic,
   liveState as readLive,

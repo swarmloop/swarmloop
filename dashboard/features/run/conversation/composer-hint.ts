@@ -1,4 +1,4 @@
-import type { ComposerMode } from '@contract/plan-chat';
+import type { ComposerMode } from '@contract/backlog/plan-chat';
 
 const HINTS: Record<ComposerMode, string> = {
   plan: 'goes into the plan',

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { DocumentRepository } from '../history/document.repository';
+import type { DocumentRepository } from '../history/documents/document.repository';
 import { expectGolden, normalizeTrace, recordingDocuments } from './step-trace.spec-helpers';
 
 const SHA_A = 'a'.repeat(40);
