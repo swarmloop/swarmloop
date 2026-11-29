@@ -1,6 +1,6 @@
 import { posix } from 'path';
 import Joi from 'joi';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { originUrl } from '../git/git';
 import { committedFile } from './committed-file';
 import { hostRefusal, remoteHost } from '../sandbox/sandbox-hosts';

@@ -2,12 +2,12 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { SystemClock, Clock } from '../core/clock';
 import { codeHostAdapters } from '../integrations/code-host/code-host-adapters';
-import { AppConfig, readEnv, type HostEnvKeys } from './env';
-import { DefaultsLayout } from './defaults-layout';
-import { envSchema } from './env.schema';
-import { applySettings, envFilePath, readSettings } from './load-env';
-import { resolveRepoRoot } from './repo-root';
-import { SettingSources } from './setting-sources';
+import { AppConfig, readEnv, type HostEnvKeys } from './env/env';
+import { DefaultsLayout } from './defaults/layout';
+import { envSchema } from './env/env.schema';
+import { applySettings, envFilePath, readSettings } from './env/load-env';
+import { resolveRepoRoot } from './env/repo-root';
+import { SettingSources } from './defaults/setting-sources';
 
 @Module({})
 export class SwarmloopConfigModule {

@@ -1,10 +1,10 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
-import { SKIPPED_NOTE } from '../../../contract/run-state';
-import { DocumentRepository } from '../../../history/document.repository';
+import { SKIPPED_NOTE } from '../../../contract/states/run-state';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
-import { BacklogChatRepository } from '../../../history/backlog-chat.repository';
+import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { backlogHarness } from '../main/backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;

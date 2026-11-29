@@ -1,6 +1,6 @@
 import { mkdir, rename, writeFile } from 'fs/promises';
 import { dirname } from 'path';
-import type { SampleDraft } from '../history/visit';
+import type { SampleDraft } from '../history/visits/visit';
 import type { LiveHub } from '../live/live.hub';
 
 let nextLogTemp = 0;
@@ -13,7 +13,7 @@ export async function replaceLogFile(destination: string, body: string): Promise
   await rename(temporary, destination);
 }
 
-export { liveLogFinished, logStillOpen } from '../core/live-output';
+export { liveLogFinished, logStillOpen } from '../core/output/live-output';
 
 interface LogUsage {
   tokensIn: number;

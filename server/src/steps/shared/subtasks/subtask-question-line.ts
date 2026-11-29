@@ -1,4 +1,4 @@
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 
 const PREFIX = /^Subtask (\S+) asks: /;
 

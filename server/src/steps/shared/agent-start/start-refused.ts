@@ -1,6 +1,6 @@
-import { ERROR_CODES } from '../../../contract/error-codes';
-import { REASON } from '../../../contract/run-state';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { REASON } from '../../../contract/states/run-state';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { Route } from '../../contract/step-contract';
 import type { ChainQuestion } from '../subtasks/subtask-ops';
 

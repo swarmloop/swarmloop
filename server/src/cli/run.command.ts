@@ -1,9 +1,9 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
-import { FlowRepository } from '../history/flow.repository';
+import { FlowRepository } from '../history/documents/flow.repository';
 import { CommandService } from '../pipeline/commands/command.service';
 import { PERSON_RESUME } from '../pipeline/commands/resume-sender';
 import { PipelineService } from '../pipeline/pipeline.service';
-import { assertKey, StepOptions } from '../core/pipeline-result';
+import { assertKey, StepOptions } from '../core/errors/pipeline-result';
 import { CliPersons, isRefusal } from './person';
 
 @Command({

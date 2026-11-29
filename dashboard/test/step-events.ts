@@ -1,4 +1,4 @@
-import type { StepEvent, StepEventBody } from '@contract/step-events';
+import type { StepEvent, StepEventBody } from '@contract/steps/step-events';
 
 /** A step event of the given body. The attempt and the step are those of a first attempt of `implement`. */
 export function stepEvent(

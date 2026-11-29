@@ -1,5 +1,5 @@
-import { SwarmloopError } from '../../core/swarmloop-error';
-import { redact } from '../../config/redact';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { redact } from '../../config/env/redact';
 import { git, gitDetail, gitRaw } from '../../git/git';
 
 export interface Tree {

@@ -1,7 +1,7 @@
 import type { RunEntity } from '../../../history/entities';
-import type { AppConfig } from '../../../config/env';
-import type { Requirement } from '../../../contract/requirement-list';
-import type { Subtask } from '../../../contract/subtask';
+import type { AppConfig } from '../../../config/env/env';
+import type { Requirement } from '../../../contract/documents/requirement-list';
+import type { Subtask } from '../../../contract/steps/subtask';
 import {
   starterAnswerWithoutEscalate,
   type StarterAnswerResult,

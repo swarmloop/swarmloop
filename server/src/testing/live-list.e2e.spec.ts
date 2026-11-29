@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import type { Socket } from 'socket.io-client';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import { SubtaskPort } from '../pipeline/subtasks/port';
 import { createTestApp, type TestApp } from './test-app';

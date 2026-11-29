@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { NEEDS_PERSON } from '../../contract/run-actions';
-import { CommandRepository } from '../../history/command.repository';
-import { RunRepository } from '../../history/run.repository';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { NEEDS_PERSON } from '../../contract/commands/run-actions';
+import { CommandRepository } from '../../history/commands/command.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { save } from '../../testing/runs.spec-helpers';
 import { createTestApp } from '../../testing/test-app';

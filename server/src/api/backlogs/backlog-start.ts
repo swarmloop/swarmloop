@@ -1,6 +1,6 @@
 import type { OnModuleInit } from '@nestjs/common';
 import { Injectable } from '@nestjs/common';
-import { UserSettingRepository } from '../../history/user-setting.repository';
+import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { BacklogStartPort } from '../../pipeline/backlog/scheduling/start-port';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { RunCommandsService } from '../run-commands/run-commands.service';

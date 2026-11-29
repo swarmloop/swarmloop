@@ -3,9 +3,9 @@
 import { useRef, type ReactElement } from 'react';
 import { MarkdownBody } from '../../../../components/ui/markdown-body';
 import type { CheckCommandView, StepView } from '@contract/api';
-import type { InterruptionNote } from '@contract/interruption';
-import type { PlanRevision } from '@contract/plan-chat';
-import type { StepEvent } from '@contract/step-events';
+import type { InterruptionNote } from '@contract/states/interruption';
+import type { PlanRevision } from '@contract/backlog/plan-chat';
+import type { StepEvent } from '@contract/steps/step-events';
 import { PlanRevisionContext } from '../../conversation/revision-marks';
 import type { AgentRole } from '../../transcript/agent-card';
 import type { IssueLinks } from '../../transcript/transcript-model';

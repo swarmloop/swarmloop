@@ -7,7 +7,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import type { AgentRunInput } from '../../agent/agent-runner';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 import { putStamped } from '../shared/visits/gate.spec-helpers';

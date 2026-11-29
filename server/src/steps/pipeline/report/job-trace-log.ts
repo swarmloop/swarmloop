@@ -1,5 +1,5 @@
 import { writeFileSync } from 'fs';
-import { runLogContainerPath, runLogPath } from '../../../core/run-logs';
+import { runLogContainerPath, runLogPath } from '../../../core/output/run-logs';
 import { wholeJobTrace } from './job-trace';
 import type { Failure } from './report';
 

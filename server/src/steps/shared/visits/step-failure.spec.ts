@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { describeFailure, failureStack, newErrorId, reportFailure } from './step-failure';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { ResultInvalid } from '../questions/answer-errors';
 
 const ENV = { GITHUB_TOKEN: 'tok-value-1' };

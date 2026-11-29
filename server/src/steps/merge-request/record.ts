@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 export { remoteProject } from '../../integrations/code-host/remote-project';
 
 export interface MergeRequestLine {

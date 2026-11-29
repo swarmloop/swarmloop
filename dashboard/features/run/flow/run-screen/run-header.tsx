@@ -22,7 +22,7 @@ import { RunDelivery } from './run-delivery';
 import { RunLinks } from './run-links';
 import { RelaunchNote } from './relaunch-note';
 import type { FlowView } from '@contract/api';
-import { epicFigures } from '@contract/epic-figures';
+import { epicFigures } from '@contract/steps/epic-figures';
 
 export function RunHeader({
   flow,

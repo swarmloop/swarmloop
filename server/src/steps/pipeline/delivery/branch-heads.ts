@@ -1,5 +1,5 @@
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 
 /** Each ref with the commit its branch has on the host now, so the CI judged is the CI of the head and not of an older commit. */
 export async function atBranchHeads(

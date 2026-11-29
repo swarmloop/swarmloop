@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { CommandView } from '@contract/command';
+import type { CommandView } from '@contract/commands/command';
 import { getCommand } from '../../lib/endpoints';
 import { useOnReconnect } from './use-on-reconnect';
 import { useCommandEnds } from './use-live-bridge';

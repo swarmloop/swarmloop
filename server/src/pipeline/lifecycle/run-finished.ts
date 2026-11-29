@@ -1,4 +1,4 @@
-import { blockedOnPerson, waitsOnMerge } from '../../contract/waits';
+import { blockedOnPerson, waitsOnMerge } from '../../contract/states/waits';
 import type { RunEntity } from '../../history/entities';
 import { storedState } from '../../history/run-state';
 

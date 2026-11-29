@@ -4,8 +4,8 @@ import type { Dispatch, ReactElement, SetStateAction } from 'react';
 import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormGroup from '@mui/material/FormGroup';
-import type { PhaseName } from '@contract/steps';
-import { PHASES } from '@contract/steps';
+import type { PhaseName } from '@contract/steps/steps';
+import { PHASES } from '@contract/steps/steps';
 import { phaseLabel } from '../../../lib/phase-label';
 import { usePhone } from '../../../lib/use-phone';
 

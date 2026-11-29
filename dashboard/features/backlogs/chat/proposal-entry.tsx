@@ -3,8 +3,8 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { BacklogView } from '@contract/backlog';
-import type { BacklogMessageView } from '@contract/backlog-chat';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogMessageView } from '@contract/backlog/chat';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { isLong, MessageBubble } from '../../run';
 import type { LiveOffer } from './chat-rows';

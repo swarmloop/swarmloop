@@ -1,4 +1,4 @@
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 
 const LOG_KIND = 'log';
 

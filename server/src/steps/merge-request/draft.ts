@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import type { HttpCallDraft } from '../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import type { RunEntity } from '../../history/entities';
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { ARTIFACTS } from '../contract/artifacts';
 import { parseMergeRequests } from './record';

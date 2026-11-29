@@ -1,5 +1,5 @@
-import { runtimesNamingEffort } from '../config/agents';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { runtimesNamingEffort } from '../config/agents/agents';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import type { AgentRuntime } from '../integrations/agent-runtime/agent-runtime';
 import { RUNTIME_NAMES, runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { loadModelList } from './model-list';

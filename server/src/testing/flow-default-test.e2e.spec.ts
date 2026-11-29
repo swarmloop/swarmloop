@@ -1,19 +1,19 @@
-import { waitsOnMerge } from '../contract/waits';
+import { waitsOnMerge } from '../contract/states/waits';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
-import { DocumentRepository } from '../history/document.repository';
-import { VisitRepository } from '../history/visit.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { VisitRepository } from '../history/visits/visit.repository';
 import { storedState } from '../history/run-state';
 import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { RunRebase } from '../steps/run-rebase';
-import { RunRepository } from '../history/run.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness, useGitlabOrigin } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { BlockAgentRunner } from './result-answer';
 import { git, remember } from './runs.spec-helpers';
-import { CODE_REVIEWERS } from '../contract/steps';
+import { CODE_REVIEWERS } from '../contract/steps/steps';
 import { reviewReport } from '../agent-result/definitions/review-report';
 
 const KEY = 'PROJ-440';

@@ -1,6 +1,6 @@
 import { join } from 'path';
-import type { AppConfig } from '../config/env';
-import { resolveRepoRoot } from '../config/repo-root';
+import type { AppConfig } from '../config/env/env';
+import { resolveRepoRoot } from '../config/env/repo-root';
 import type { Clock } from '../core/clock';
 import { CodexAuthStore, codexAuthDeps } from '../integrations/agent-runtime/codex/codex-auth';
 import type { RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';

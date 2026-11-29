@@ -7,13 +7,13 @@ import { BaseStep } from '../steps/base-step';
 import type { StepContext } from '../steps/step-core';
 import type { StepCapabilities, StepResult } from '../steps/contract/step-contract';
 import type { Step, StepSnapshot } from '../steps/step';
-import type { StepName } from '../contract/steps';
-import type { StepOptions } from '../core/pipeline-result';
+import type { StepName } from '../contract/steps/steps';
+import type { StepOptions } from '../core/errors/pipeline-result';
 import type { BacklogTurnResult } from '../agent-result/definitions/backlog-turn';
-import type { AddTaskBody } from '../contract/backlog-actions';
+import type { AddTaskBody } from '../contract/commands/backlog-actions';
 import { BlockAgentRunner } from './result-answer';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
 
 export class ScriptedFakeAgentRunner {
   readonly steps: string[] = [];

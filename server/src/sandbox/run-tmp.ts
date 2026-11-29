@@ -1,7 +1,7 @@
 import { chmod, chown, mkdir, rm } from 'fs/promises';
 import { join } from 'path';
-import type { SandboxMount } from '../core/sandbox-mount';
-import { SwarmloopError } from '../core/swarmloop-error';
+import type { SandboxMount } from '../core/files/sandbox-mount';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { isStateName } from './sandbox-launch';
 
 /**

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../../core/clock';
-import { BacklogChatRepository } from '../../../../history/backlog-chat.repository';
-import type { BacklogRecord } from '../../../../history/backlog-writers';
-import { BacklogRepository } from '../../../../history/backlog.repository';
-import { RunRepository } from '../../../../history/run.repository';
+import { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
+import type { BacklogRecord } from '../../../../history/backlog/writers';
+import { BacklogRepository } from '../../../../history/backlog/backlog.repository';
+import { RunRepository } from '../../../../history/runs/run.repository';
 import { QuestionHolds } from '../../../../steps/shared/questions/question-holds';
 import { QuestionPassOn } from '../../../planner/question-pass-on';
 import type { PlannerRunCommand } from '../run-port';

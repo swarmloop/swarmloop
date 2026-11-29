@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { newestPerWorkflow } from '../check-status';
 import type { CheckAnnotation, PipelineCheck, PipelineJob } from '../code-host';
 

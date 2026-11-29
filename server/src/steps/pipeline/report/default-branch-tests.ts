@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
-import type { RunRepository } from '../../../history/run.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
 import type { RunRebase } from '../../run-rebase';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
@@ -10,7 +10,7 @@ import { fetchBranch } from '../../../git/rebase';
 import type { RebaseHosts } from '../../../git/rebase/types';
 import { checkedRepoNames, worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
-import { isHostOutage } from '../../../core/swarmloop-error';
+import { isHostOutage } from '../../../core/errors/swarmloop-error';
 import { automaticRebase } from '../delivery/rebase';
 import { originProject, type Failure } from './report';
 

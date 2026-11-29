@@ -1,8 +1,8 @@
 import type { Logger } from '@nestjs/common';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RunEntity } from '../../history/entities';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { RunRepository } from '../../history/run.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
 import type { RebaseEvent, SubtaskMergeRequest } from '../../steps/shared/subtasks/subtask-ops';
 import type { RunRebase } from '../../steps/run-rebase';

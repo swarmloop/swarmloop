@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { PassThrough } from 'stream';
-import { checkOutputPath } from '../core/check-output';
+import { checkOutputPath } from '../core/output/check-output';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../history/entities';
 import type { ProjectLaunch } from '../sandbox/sandbox-launch';

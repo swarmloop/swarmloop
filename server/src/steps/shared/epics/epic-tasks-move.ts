@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { parseSubtasks, settled, SUBTASKS_KIND } from '../../../contract/subtask';
-import { CommandRepository } from '../../../history/command.repository';
-import { DocumentRepository } from '../../../history/document.repository';
+import { parseSubtasks, settled, SUBTASKS_KIND } from '../../../contract/steps/subtask';
+import { CommandRepository } from '../../../history/commands/command.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { mainMovedNote } from '../../implement/split/rebase';
 import { RunRebase } from '../../run-rebase';

@@ -1,7 +1,7 @@
-import { isReadOnlyGit } from '@contract/git-reads';
-import type { StepEvent } from '@contract/step-events';
+import { isReadOnlyGit } from '@contract/documents/git-reads';
+import type { StepEvent } from '@contract/steps/step-events';
 import { withoutLogs } from './old-log-events';
-import type { InterruptionNote } from '@contract/interruption';
+import type { InterruptionNote } from '@contract/states/interruption';
 import { attemptOutcome, whyOf } from './attempt-outcome';
 import type { AttemptEnd } from './attempt-outcome';
 import { problemOf } from './transcript-problems';

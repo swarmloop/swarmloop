@@ -1,9 +1,9 @@
-import { usageFromLog } from '@contract/readable-log';
-import { reviewChipStatus } from '@contract/readable-log-review';
-import type { LiveUsage } from '@contract/live';
+import { usageFromLog } from '@contract/readable-log/readable-log';
+import { reviewChipStatus } from '@contract/readable-log/review';
+import type { LiveUsage } from '@contract/views/live';
 import type { StepView } from '@contract/api';
-import { stepState } from '@contract/step-state';
-import { liveVisitKey } from '@contract/visit-key';
+import { stepState } from '@contract/states/step-state';
+import { liveVisitKey } from '@contract/steps/visit-key';
 
 export function fileView(step: string, body: string): StepView {
   const done = reviewChipStatus(body);

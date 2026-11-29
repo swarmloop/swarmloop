@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { git, gitDetail, gitMissing } from '../../../git/git';
 import type { Tree } from '../../commit/git';
 

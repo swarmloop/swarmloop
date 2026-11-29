@@ -1,5 +1,5 @@
 import { basename } from 'path';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { originProject, parsePipelineRefs } from '../report/report';
 
 /** The repos whose origin project the pipeline reference names: the repos whose CI jobs a rerun covers. */

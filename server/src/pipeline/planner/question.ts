@@ -1,6 +1,6 @@
 import type { Clock } from '../../core/clock';
-import type { PlanChatEntry } from '../../contract/plan-chat';
-import type { PlanChatStore } from '../../history/plan-chat.store';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunEntity } from '../../history/entities';
 import type { OpenedStep } from '../../steps/step-run';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';

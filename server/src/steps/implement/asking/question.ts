@@ -1,12 +1,12 @@
 import { resumableChat } from '../../../agent/agent-session';
-import { agentFor } from '../../../config/agents';
-import type { SwarmloopEnv } from '../../../config/env';
+import { agentFor } from '../../../config/agents/agents';
+import type { SwarmloopEnv } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
-import type { PlanChatEntry } from '../../../contract/plan-chat';
-import { ASKS_PLANNER_WORDS, REASON } from '../../../contract/run-state';
-import { isSubtask } from '../../../contract/subtask';
+import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
+import { ASKS_PLANNER_WORDS, REASON } from '../../../contract/states/run-state';
+import { isSubtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
-import type { PlanChatStore } from '../../../history/plan-chat.store';
+import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { StepResult } from '../../contract/step-contract';
 
 /** The heading before the planner's answer in a prompt. */

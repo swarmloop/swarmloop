@@ -3,10 +3,10 @@ import { homedir } from 'os';
 import { dirname, join, resolve } from 'path';
 import type { RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';
 import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { assertLaunchAllowed, envArgs } from './sandbox-launch-guard';
-import { readDefaultSettings } from '../config/load-env';
-import { rawEnv } from '../config/process-env';
+import { readDefaultSettings } from '../config/env/load-env';
+import { rawEnv } from '../config/env/process-env';
 import { sandboxNetworkName } from './sandbox-hosts';
 import { imageName } from './image-resolver';
 import { assertTmp, sandboxMount } from './sandbox-checks';
@@ -14,7 +14,7 @@ import { CLI_ROOT, egressProxyArgs, projectImageArgs } from './sandbox-args';
 import { coreListText } from './core-slices';
 import type { SandboxLaunch } from './sandbox-types';
 
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 export type { ManifestHosts, ProjectLaunch, SandboxLaunch } from './sandbox-types';
 export { CLI_ROOT } from './sandbox-args';
 /** Test runners and JVM builds start many threads, and every thread counts. Still a ceiling against a fork bomb. */

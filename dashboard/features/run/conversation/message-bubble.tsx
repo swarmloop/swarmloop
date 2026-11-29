@@ -3,7 +3,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { PlanChatEntry } from '@contract/plan-chat';
+import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { localTime } from '../../../lib/format';
 import { Bubble, BubbleProvider } from '../transcript/bubble';

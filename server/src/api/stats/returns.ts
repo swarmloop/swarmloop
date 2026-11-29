@@ -1,6 +1,6 @@
 import type { StatsCiReturns, StatsDay, StatsReason } from '../../contract/api';
-import type { StatsRows } from '../../history/stats.repository';
-import { NON_RETURN_COUNTERS, readLoopDetail, reviewersOf } from '../../history/loop-detail';
+import type { StatsRows } from '../../history/stats/stats.repository';
+import { NON_RETURN_COUNTERS, readLoopDetail, reviewersOf } from '../../history/visits/loop-detail';
 import { localDay } from '../done-lately/local-day';
 
 /** What sent the work back: the loop counter. Returns of the checks step before it had its own counter were recorded under implement. */

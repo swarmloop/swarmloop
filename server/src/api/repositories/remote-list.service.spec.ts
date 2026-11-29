@@ -1,6 +1,6 @@
-import { testEnv } from '../../config/env.spec-helpers';
+import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import { HostUnavailable } from '../../core/swarmloop-error';
+import { HostUnavailable } from '../../core/errors/swarmloop-error';
 import type { CodeHost } from '../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import type { CommandService } from '../../pipeline/commands/command.service';

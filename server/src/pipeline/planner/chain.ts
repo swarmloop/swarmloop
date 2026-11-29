@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { Clock } from '../../core/clock';
-import type { PlanChatEntry } from '../../contract/plan-chat';
-import { parseSubtasks, SUBTASKS_KIND, CONTRACT_KIND, type Subtask } from '../../contract/subtask';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import { parseSubtasks, SUBTASKS_KIND, CONTRACT_KIND, type Subtask } from '../../contract/steps/subtask';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
-import type { PlanChatStore } from '../../history/plan-chat.store';
-import type { RunRepository } from '../../history/run.repository';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ERROR_CODES } from '../../../contract/error-codes';
-import { outsideWaitOf } from '../../../contract/waits';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { outsideWaitOf } from '../../../contract/states/waits';
 import { Clock } from '../../../core/clock';
 import type { RunEntity } from '../../../history/entities';
 import { CommandService } from '../../commands/command.service';

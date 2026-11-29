@@ -1,4 +1,4 @@
-import { stepState } from '../../../contract/step-state';
+import { stepState } from '../../../contract/states/step-state';
 
 /**
  * What a step that will run again did last, in a few words: `<how it sent the work back> → implement` for a return, else

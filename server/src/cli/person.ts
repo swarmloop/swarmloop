@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { PersonalTokens } from '../auth/personal-tokens.service';
-import { AppConfig } from '../config/env';
+import { PersonalTokens } from '../auth/tokens/personal-tokens.service';
+import { AppConfig } from '../config/env/env';
 import type { StoredAgents } from '../contract/api';
-import { UserSettingRepository } from '../history/user-setting.repository';
+import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 
 /** The person a CLI command acts for. */
 interface CliPerson {

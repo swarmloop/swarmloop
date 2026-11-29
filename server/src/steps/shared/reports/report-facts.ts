@@ -1,19 +1,19 @@
-import { CODE_REVIEWERS, type StoredReviewer } from '../../../contract/steps';
+import { CODE_REVIEWERS, type StoredReviewer } from '../../../contract/steps/steps';
 import type { Clock } from '../../../core/clock';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';
-import type { CheckCommandRepository } from '../../../history/check-command.repository';
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { FlowRepository } from '../../../history/flow.repository';
+import type { CheckCommandRepository } from '../../../history/commands/check-command.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { FlowRepository } from '../../../history/documents/flow.repository';
 import type { RunEntity } from '../../../history/entities';
-import type { RunRepository } from '../../../history/run.repository';
-import type { VisitRepository } from '../../../history/visit.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { reportExchanges, type ReportExchange } from './report-exchange';
 import { reportPath, returnCount, returnsText, type PathStep } from './report-path';
 import { epicTotal } from '../epics/epic-total';
 import { readOutcome, storedState } from '../../../history/run-state';
-import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/subtask';
+import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/steps/subtask';
 import { readStored } from './report-stored';
 import { requirementsFact } from '../requirement-reads/requirements-fact';
 

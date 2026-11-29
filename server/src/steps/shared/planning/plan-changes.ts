@@ -1,4 +1,4 @@
-import { PLAN_CHAT_KIND, readPlanChat, type PlanRevision } from '../../../contract/plan-chat';
+import { PLAN_CHAT_KIND, readPlanChat, type PlanRevision } from '../../../contract/backlog/plan-chat';
 
 /** How many lines of each kind a reviewer reads; the rest is counted. */
 const SHOWN = 3;

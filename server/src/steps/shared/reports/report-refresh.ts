@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { runActivity } from '../../../core/step-event-scope';
-import { DocumentRepository } from '../../../history/document.repository';
+import { runActivity } from '../../../core/output/step-event-scope';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { RunRepository } from '../../../history/run.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import { RunNames } from './run-names';
 import { ARTIFACTS } from '../../contract/artifacts';

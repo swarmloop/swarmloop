@@ -1,7 +1,7 @@
-import type { AppConfig, SwarmloopEnv } from '../../../config/env';
+import type { AppConfig, SwarmloopEnv } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import { request } from '../../http';
-import { isHostOutage } from '../../../core/swarmloop-error';
+import { isHostOutage } from '../../../core/errors/swarmloop-error';
 
 const KEY_IN_TEXT = /[A-Z][A-Z0-9]+-\d+/g;
 

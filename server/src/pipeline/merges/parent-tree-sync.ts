@@ -7,11 +7,11 @@ import { mergeConflicts } from '../../git/merge-tree';
 import { commitAllowed } from '../../git/rebase/hidden-worktree';
 import { status, type Tree } from '../../steps/commit/git';
 import type { RunEntity } from '../../history/entities';
-import { GitRuleRefused } from '../../core/git-rule-refused';
-import { GitRulesError } from '../../core/swarmloop-error';
+import { GitRuleRefused } from '../../core/errors/git-rule-refused';
+import { GitRulesError } from '../../core/errors/swarmloop-error';
 import type { RebasedPublisher } from '../../steps/shared/publishing/rebased-publisher';
 import { runJournal } from '../../steps/shared/publishing/rebase-journal';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 
 /** What committing the own edits of a parent left: the paths it committed, and the words of a conflict when the branch cannot take them. */
 interface TreeSync {

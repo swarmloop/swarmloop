@@ -1,4 +1,4 @@
-import type { Facts } from '../../../../history/backlog-writers';
+import type { Facts } from '../../../../history/backlog/writers';
 
 /**
  * The facts of a planner action that only the server reads: the turn's key, and the data a run command is sent again

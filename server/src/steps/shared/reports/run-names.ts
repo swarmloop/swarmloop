@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { existsSync } from 'fs';
 import type { GitChange } from '../../../agent-result/definitions/git-change';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { git } from '../../../git/git';
 import { readGitFormat, type GitFormat } from '../../../git/naming/git-format';
 import { branchName, commitMessage, mergeRequestTitle, summaryForBranch } from '../../../git/naming/git-names';
 import { formatBranchNames, parseBranchNames, storedBranch } from '../../../git/naming/stored-branch';
 import { worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
-import type { RunEntity } from '../../../history/run.entity';
-import { root } from '../../../history/run-paths';
+import type { RunEntity } from '../../../history/runs/run.entity';
+import { root } from '../../../history/files/run-paths';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Artifact } from '../../contract/artifact';
 import { StepKernel } from '../../step-kernel';

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NotFoundException } from '@nestjs/common';
-import type { CommandView } from '../../contract/command';
+import type { CommandView } from '../../contract/commands/command';
 import type { CommandService } from '../../pipeline/commands/command.service';
 import { CommandsController } from './commands.controller';
 

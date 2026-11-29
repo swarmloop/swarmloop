@@ -1,6 +1,6 @@
 import type { Type } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
-import type { StepName } from '../contract/steps';
+import type { StepName } from '../contract/steps/steps';
 import { BranchStep } from '../steps/branch/branch.step';
 import { ChecksStep } from '../steps/checks/checks.step';
 import { CodeReviewStep } from '../steps/code-review/code-review.step';

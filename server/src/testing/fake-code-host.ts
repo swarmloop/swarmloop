@@ -1,5 +1,5 @@
-import { GitRuleRefused } from '../core/git-rule-refused';
-import { FetchFailed, HostUnavailable } from '../core/swarmloop-error';
+import { GitRuleRefused } from '../core/errors/git-rule-refused';
+import { FetchFailed, HostUnavailable } from '../core/errors/swarmloop-error';
 import { HOST_RETRY_MS } from '../integrations/http';
 import type {
   MergeHow,

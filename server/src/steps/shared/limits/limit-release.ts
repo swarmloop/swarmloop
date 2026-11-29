@@ -1,12 +1,12 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { AppConfig } from '../../../config/env';
-import { agentsFor } from '../../../config/agents';
-import { ERROR_CODES } from '../../../contract/error-codes';
+import { AppConfig } from '../../../config/env/env';
+import { agentsFor } from '../../../config/agents/agents';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { Clock } from '../../../core/clock';
-import { RunRepository } from '../../../history/run.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState } from '../../../history/run-state';
-import { RuntimeCooldownRepository } from '../../../history/runtime-cooldown.repository';
-import { PersonalCredentials } from '../../../auth/personal-credentials.service';
+import { RuntimeCooldownRepository } from '../../../history/waits/runtime-cooldown.repository';
+import { PersonalCredentials } from '../../../auth/tokens/personal-credentials.service';
 import { cooldownKeys } from './limit-failover';
 
 /**

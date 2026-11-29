@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { ReadinessItem } from '@contract/readiness';
+import type { ReadinessItem } from '@contract/views/readiness';
 import { getReadiness } from '../../lib/endpoints';
 import { QueryWrapper } from '../../test/query-wrapper';
 import { ReadinessLine } from './readiness-line';

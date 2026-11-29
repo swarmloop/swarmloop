@@ -1,6 +1,6 @@
 import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
-import { Actor } from '../../auth/actor.decorator';
-import type { CommandView } from '../../contract/command';
+import { Actor } from '../../auth/guard/actor.decorator';
+import type { CommandView } from '../../contract/commands/command';
 import { CommandService } from '../../pipeline/commands/command.service';
 
 @Controller('commands')

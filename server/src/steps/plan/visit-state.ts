@@ -1,4 +1,4 @@
-import type { SandboxMount } from '../../core/sandbox-mount';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { PlanResult, planFor } from '../../agent-result/definitions/plan';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { Artifact } from '../contract/artifact';

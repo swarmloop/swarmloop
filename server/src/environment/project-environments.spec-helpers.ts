@@ -3,7 +3,7 @@ import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { PassThrough } from 'stream';
-import { testEnv } from '../config/env.spec-helpers';
+import { testEnv } from '../config/env/env.spec-helpers';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { CheckCommandEntity, RunEntity } from '../history/entities';
 import type { SandboxLaunch } from '../sandbox/sandbox-launch';

@@ -1,9 +1,9 @@
 import { parseJournal, REBASE_JOURNAL } from '../../../git/rebase';
 import { atOrPast, type JournalEntry } from '../../../git/rebase/journal';
 import type { Journal, KnownTips, RebaseJournal } from '../../../git/rebase';
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import type { RunRepository } from '../../../history/run.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
 
 function isCompletedMove(entry: JournalEntry | undefined): entry is JournalEntry {
   return entry?.checkpoint === 'completed' && !entry.ownEdits;

@@ -1,7 +1,7 @@
-import { parseSubtasks, settled, SUBTASKS_KIND } from '../../../contract/subtask';
-import type { DocumentRepository } from '../../../history/document.repository';
+import { parseSubtasks, settled, SUBTASKS_KIND } from '../../../contract/steps/subtask';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import type { RunRepository } from '../../../history/run.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
 
 /** The ISO time a task of the parent was merged or skipped, or null when it is not settled or the time is not known. */
 export async function settledAt(

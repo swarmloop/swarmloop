@@ -1,6 +1,6 @@
 import type { RunSummary } from '../../contract/api';
-import { DONE_SHOWN, type AcceptedMilestone, type DoneLatelyItem } from '../../contract/overview-done';
-import { filterRuns, nested } from '../../contract/run-list';
+import { DONE_SHOWN, type AcceptedMilestone, type DoneLatelyItem } from '../../contract/views/overview-done';
+import { filterRuns, nested } from '../../contract/views/run-list';
 
 /** When a finished run ended: its merge or its close; else its start plus its wall clock. Later activity does not move it. */
 function finishedAt(run: RunSummary): number {

@@ -4,12 +4,12 @@ import { jiraIssueKey } from '../../../integrations/issue-tracker/jira/jira-url'
 import { answered, openQuestions } from './answers';
 import { readStoredQuestions } from './question-parts';
 import { withoutSkipped } from '../subtasks/subtask-question-line';
-import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/subtask';
+import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/steps/subtask';
 import { research } from '../../../agent-result/definitions/research';
 import { storedResult } from '../../../agent-result/stored-result';
 import type { ResearchResult } from '../../../agent-result/definitions/research';
 import { plan, type PlanResult } from '../../../agent-result/definitions/plan';
-import { latest } from '../../../history/latest-document';
+import { latest } from '../../../history/documents/latest-document';
 
 /** The open questions of one kind of document, each with the answer the person already gave. */
 function questionItems(

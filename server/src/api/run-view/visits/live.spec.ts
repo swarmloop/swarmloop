@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { liveVisitKey, visitKey } from '../../../contract/visit-key';
+import { liveVisitKey, visitKey } from '../../../contract/steps/visit-key';
 import { liveVisit } from './live';
 
 describe('visit keys', () => {

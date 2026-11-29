@@ -1,4 +1,4 @@
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { briefingState, recordOf, renderDelta, renderFull } from './briefing-state';
 
 function task(id: string, extra: Partial<Subtask> = {}): Subtask {

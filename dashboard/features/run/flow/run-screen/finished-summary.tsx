@@ -6,7 +6,7 @@ import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import type { FlowView, StepView } from '@contract/api';
-import { epicFigures } from '@contract/epic-figures';
+import { epicFigures } from '@contract/steps/epic-figures';
 import { MarkdownBody } from '../../../../components/ui/markdown-body';
 import { duration, money } from '../../../../lib/format';
 import { useStep } from '../../use-step';

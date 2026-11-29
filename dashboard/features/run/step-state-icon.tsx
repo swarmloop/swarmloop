@@ -8,7 +8,7 @@ import PauseCircleOutline from '@mui/icons-material/PauseCircleOutline';
 import RadioButtonUnchecked from '@mui/icons-material/RadioButtonUnchecked';
 import SkipNext from '@mui/icons-material/SkipNext';
 import Undo from '@mui/icons-material/Undo';
-import type { StepState, StepIcon } from '@contract/step-state';
+import type { StepState, StepIcon } from '@contract/states/step-state';
 import { toneColor } from './run-state-word';
 import { WorkingIcon } from './working-icon';
 

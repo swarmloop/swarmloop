@@ -1,8 +1,8 @@
 import { checkoutSnapshot, featureHeads, worktreeSnapshot } from '../../../git/worktree-git';
 import type { PerRepo } from '../../../git/per-repo';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import type { EnvironmentService } from '../../../environment/environment.service';
-import type { StepName } from '../../../contract/steps';
+import type { StepName } from '../../../contract/steps/steps';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import type { ModelStepContext } from '../../agent-step';
 import { agentWorkplace, projectFor } from '../../shared/agent-start/agent-environment';

@@ -1,8 +1,8 @@
-import type { EventRepository } from '../../../history/event.repository';
-import { CI_WAIT_COUNTER } from '../../../history/loop-detail';
-import { ERROR_CODES } from '../../../contract/error-codes';
-import { nextTryAt } from '../../../contract/waits';
-import { isHostOutage } from '../../../core/swarmloop-error';
+import type { EventRepository } from '../../../history/documents/event.repository';
+import { CI_WAIT_COUNTER } from '../../../history/visits/loop-detail';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { nextTryAt } from '../../../contract/states/waits';
+import { isHostOutage } from '../../../core/errors/swarmloop-error';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import { ARTIFACTS } from '../../contract/artifacts';

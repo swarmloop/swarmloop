@@ -1,7 +1,7 @@
 import { Controller, Delete, ForbiddenException, Post } from '@nestjs/common';
-import { Actor } from '../../auth/actor.decorator';
-import { PeopleService } from '../../auth/people.service';
-import type { ServerState } from '../../contract/server-pause';
+import { Actor } from '../../auth/guard/actor.decorator';
+import { PeopleService } from '../../auth/people/people.service';
+import type { ServerState } from '../../contract/states/server-pause';
 import { ContainerGate } from '../../sandbox/container-gate';
 
 @Controller('server')

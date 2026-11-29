@@ -1,6 +1,6 @@
-import { CODE_HOST_ENV_KEYS } from '../../../config/env.schema';
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { CODE_HOST_ENV_KEYS } from '../../../config/env/env.schema';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { AbstractCodeHost, type CodeHostEnv, type HostCall } from '../abstract-code-host';
 import type { CodeHostAdapter } from '../code-host-adapter';
 import { CodeHostConnection } from '../code-host-connection';

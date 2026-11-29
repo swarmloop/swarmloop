@@ -12,7 +12,7 @@ import type { Repository } from 'typeorm';
 
 import { DocumentEntity, RunEntity } from '../../history/entities';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 

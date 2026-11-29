@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import type { StoredAgents } from '../contract/api';
-import type { AppConfig } from '../config/env';
-import { PersonalTokens } from '../auth/personal-tokens.service';
-import { FlowRepository } from '../history/flow.repository';
-import { UserSettingRepository } from '../history/user-setting.repository';
+import type { AppConfig } from '../config/env/env';
+import { PersonalTokens } from '../auth/tokens/personal-tokens.service';
+import { FlowRepository } from '../history/documents/flow.repository';
+import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { CommandService } from '../pipeline/commands/command.service';
 import type { PipelineService } from '../pipeline/pipeline.service';
 import { createTestApp, type TestApp } from '../testing/test-app';

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
-import * as delays from '../core/delay';
+import * as delays from '../core/runtime/delay';
 import { clearGitFaults, distrustGit, failGit } from '../testing/git-fault.spec-helpers';
 import { git } from '../testing/git-fixture';
 import { captureTree, ownsRepo, requireTree } from './worktree-tree';

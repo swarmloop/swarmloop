@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { BacklogTurnAction } from '../../../../agent-result/definitions/backlog-turn';
-import { DocumentRepository } from '../../../../history/document.repository';
+import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { storedState } from '../../../../history/run-state';
 import { ARTIFACTS } from '../../../../steps/contract/artifacts';
 import { turnResult, withPlanner } from '../planner-scenarios.spec-helpers';

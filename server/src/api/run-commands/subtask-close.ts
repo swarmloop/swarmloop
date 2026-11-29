@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { RunEntity } from '../../history/entities';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { SubtaskPort } from '../../pipeline/subtasks/port';
 import { closeRequests } from '../../steps/shared/subtasks/subtask-requests-close';

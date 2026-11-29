@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { RunEntity } from '../../history/entities';
-import { conflict, refusedAsBusy } from '../../history/command.repository';
+import { conflict, refusedAsBusy } from '../../history/commands/command.repository';
 import type { PartStart } from '../../steps/contract/artifacts-split';
 import { PartDelivery } from './part-delivery';
 

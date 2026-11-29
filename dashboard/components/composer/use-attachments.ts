@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { AttachmentRef } from '@contract/attachments';
+import type { AttachmentRef } from '@contract/documents/attachments';
 import { uploadFile } from '../../lib/endpoints';
 
 interface Attachments {

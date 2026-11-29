@@ -1,5 +1,5 @@
 import type { FlowView } from '@contract/api';
-import type { LiveRunUsage } from '@contract/live';
+import type { LiveRunUsage } from '@contract/views/live';
 
 /**
  * The run page after a usage entry. The entry of the page's own run replaces the tokens, cost and peaks of its

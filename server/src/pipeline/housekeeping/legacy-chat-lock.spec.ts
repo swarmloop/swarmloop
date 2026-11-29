@@ -1,12 +1,12 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { createTestApp } from '../../testing/test-app';
 import { save } from '../../testing/runs.spec-helpers';
-import { SERVER_INSTANCE } from '../../core/server-instance';
+import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { Reconciler } from '../reconciler/reconciler';
 
 const REASON_LINE = JSON.stringify({ code: ERROR_CODES.GIT_AUTH, message: 'the git login was refused' });

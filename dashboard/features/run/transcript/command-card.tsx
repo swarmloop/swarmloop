@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { duration } from '../../../lib/format';
 import { Bubble, Code, Detail } from './bubble';
 import { commandLine } from './transcript-problems';

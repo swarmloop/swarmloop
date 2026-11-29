@@ -8,9 +8,9 @@ import { tmpdir } from 'os';
 
 import { join } from 'path';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
@@ -18,7 +18,7 @@ import { RunRebase } from '../run-rebase';
 
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 
-import { FetchFailed, HostUnavailable } from '../../core/swarmloop-error';
+import { FetchFailed, HostUnavailable } from '../../core/errors/swarmloop-error';
 
 import { git } from '../../testing/git-fixture';
 import { shot, job, call, boot, fakeWait, seed, gitRepo, commitAll } from './pipeline.step.spec-helpers';

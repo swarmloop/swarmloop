@@ -1,6 +1,6 @@
-import type { SandboxMount } from '../../core/sandbox-mount';
-import type { Subtask } from '../../contract/subtask';
-import type { Requirement } from '../../contract/requirement-list';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { Subtask } from '../../contract/steps/subtask';
+import type { Requirement } from '../../contract/documents/requirement-list';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { PlanFields } from '../../integrations/requirements-source/requirements-record';
 import type { KeepLine } from '../shared/prompts/keep-lines';

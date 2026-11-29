@@ -1,9 +1,9 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
-import { DocumentRepository } from '../../history/document.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { RunRebase } from '../../steps/run-rebase';
-import { REASON } from '../../contract/run-state';
+import { REASON } from '../../contract/states/run-state';
 import { storedState, writeRunState } from '../../history/run-state';
 import {
   child,

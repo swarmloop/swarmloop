@@ -1,17 +1,17 @@
-import { ERROR_CODES } from '../contract/error-codes';
-import { type RunState, REASON, type StateReason } from '../contract/run-state';
-import { AUTO_RETRY_CODES, NEEDS_PERSON, TIMED_RETRY_CODES } from '../contract/run-actions';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { type RunState, REASON, type StateReason } from '../contract/states/run-state';
+import { AUTO_RETRY_CODES, NEEDS_PERSON, TIMED_RETRY_CODES } from '../contract/commands/run-actions';
 import type { AgentExchangeEntity, RunEntity, StepStatEntity } from '../history/entities';
 import { liveState, storedState, writeOpenItemState } from '../history/run-state';
 import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { isDeepStrictEqual } from 'util';
-import { DocumentRepository } from '../history/document.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
 import { readParkedConflict } from '../pipeline/commands/parked-conflict';
-import { CommandRepository } from '../history/command.repository';
-import { RunRepository } from '../history/run.repository';
-import { VisitStartRepository } from '../history/visit-start.repository';
-import type { VisitStartEntity } from '../history/visit-start.entity';
-import { LIMIT_VISIT, VisitRepository } from '../history/visit.repository';
+import { CommandRepository } from '../history/commands/command.repository';
+import { RunRepository } from '../history/runs/run.repository';
+import { VisitStartRepository } from '../history/visits/visit-start.repository';
+import type { VisitStartEntity } from '../history/visits/visit-start.entity';
+import { LIMIT_VISIT, VisitRepository } from '../history/visits/visit.repository';
 import type { TestApp } from './test-app';
 
 /**

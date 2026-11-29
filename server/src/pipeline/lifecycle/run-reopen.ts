@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { isHostOutage } from '../../core/swarmloop-error';
-import type { PipelineResult } from '../../core/pipeline-result';
-import { RunRepository } from '../../history/run.repository';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { isHostOutage } from '../../core/errors/swarmloop-error';
+import type { PipelineResult } from '../../core/errors/pipeline-result';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
-import { waitsOnMerge } from '../../contract/waits';
+import { waitsOnMerge } from '../../contract/states/waits';
 import { MergeRequestDrafts } from '../../steps/merge-request/draft';
 
 /** Gives a done run back to the flow when the planner changed its plan: plan-improve checks the plan, and the work goes on. */

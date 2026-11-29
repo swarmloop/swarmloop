@@ -1,10 +1,10 @@
 import { resumableChat } from '../../agent/agent-session';
-import { isSubtask } from '../../contract/subtask';
+import { isSubtask } from '../../contract/steps/subtask';
 import type { RunEntity } from '../../history/entities';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { PlanChatEntry } from '../../contract/plan-chat';
-import type { PlanChatStore } from '../../history/plan-chat.store';
-import type { VisitRepository } from '../../history/visit.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { completePlan, type PlanResult } from '../../agent-result/definitions/plan';

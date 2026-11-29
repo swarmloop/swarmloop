@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DoneLatelyItem } from '@contract/overview-done';
+import type { DoneLatelyItem } from '@contract/views/overview-done';
 import { getDoneLately } from '../../lib/endpoints';
 import { useLiveBridge, useOnReconnect } from '../shell';
 

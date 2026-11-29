@@ -1,6 +1,6 @@
-import { ERROR_CODES } from '../../../contract/error-codes';
-import { nextTryAt } from '../../../contract/waits';
-import { HostUnavailable } from '../../../core/swarmloop-error';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { nextTryAt } from '../../../contract/states/waits';
+import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { HOST_RETRY_MS } from '../../../integrations/http';
 import type { ModelHostOutage } from '../../../integrations/agent-runtime/runtime-outage';
 import type { Route } from '../../contract/step-contract';

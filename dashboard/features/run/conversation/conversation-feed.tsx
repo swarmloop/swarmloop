@@ -5,7 +5,7 @@ import type { Route } from 'next';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
-import type { PlanChatEntry } from '@contract/plan-chat';
+import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { Bubble, BubbleProvider } from '../transcript/bubble';
 import { useStepEvents } from '../transcript/use-step-events';

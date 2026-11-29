@@ -7,7 +7,7 @@ import { DisclosureIcon } from '../../../../components/ui/disclosure-icon';
 import { SeriesChart, type SeriesLine } from '../../series';
 import { cores, memory } from '../../../../lib/format';
 import type { CheckCommandView, StepView } from '@contract/api';
-import { NO_SAMPLES_AFTER_RESTART } from '@contract/restart-wait';
+import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 
 type Sample = StepView['visits'][number]['samples'][number];
 

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import type { StepName } from '../../contract/steps';
-import type { StartBy, StepOptions } from '../../core/pipeline-result';
+import type { StepName } from '../../contract/steps/steps';
+import type { StartBy, StepOptions } from '../../core/errors/pipeline-result';
 import type { RunEntity } from '../../history/entities';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import type { Admission } from '../../steps/shared/agent-start/agent-door';

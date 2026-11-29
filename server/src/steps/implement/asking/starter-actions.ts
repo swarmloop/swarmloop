@@ -1,5 +1,5 @@
-import type { Requirement } from '../../../contract/requirement-list';
-import type { Subtask } from '../../../contract/subtask';
+import type { Requirement } from '../../../contract/documents/requirement-list';
+import type { Subtask } from '../../../contract/steps/subtask';
 import type { StarterAnswerResult } from '../../../agent-result/definitions/starter-answer';
 import { planItemsFromTasks, withAddedTasks, withDecisions } from '../../plan/tasks';
 import { withDecision } from '../../shared/visits/handoff';

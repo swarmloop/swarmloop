@@ -1,4 +1,4 @@
-import type { Requirement } from '../../../contract/requirement-list';
+import type { Requirement } from '../../../contract/documents/requirement-list';
 import { mergeRequirements, nextRequirementId } from './requirement-coverage';
 
 /** The list with each new text added under the next id of its series. Blank texts add nothing; the list only grows. */

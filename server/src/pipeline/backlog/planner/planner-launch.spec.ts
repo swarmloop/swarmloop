@@ -2,7 +2,7 @@ import { EventEmitter } from 'events';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { PassThrough } from 'stream';
-import { root } from '../../../history/run-paths';
+import { root } from '../../../history/files/run-paths';
 import { AgentProcessRunner } from '../../../agent/agent-runner';
 import { RunStop } from '../../../agent/run-stop';
 import { modelApiHosts } from '../../../sandbox/sandbox-launch';

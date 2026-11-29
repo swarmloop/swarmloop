@@ -1,5 +1,5 @@
-import { SwarmloopError } from '../../../core/swarmloop-error';
-import type { Effort } from '../../../contract/effort';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import type { Effort } from '../../../contract/steps/effort';
 import type { LimitHit } from '../runtime-limit';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, EgressCredential, RuntimeKeys } from '../agent-runtime';

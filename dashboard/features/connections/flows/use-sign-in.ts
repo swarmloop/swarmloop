@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { SignInView } from '@contract/connections';
+import type { SignInView } from '@contract/people/connections';
 import { getSignIn, startSignIn } from '../../../lib/endpoints';
 import { messageOf } from './flow-types';
 

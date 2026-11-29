@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import type { BacklogTaskRecord, BacklogWriters } from '../../../history/backlog-writers';
+import type { BacklogTaskRecord, BacklogWriters } from '../../../history/backlog/writers';
 
 function listText(label: string, values: string[]): string {
   return `${label}: ${values.length === 0 ? 'none' : values.join(', ')}`;

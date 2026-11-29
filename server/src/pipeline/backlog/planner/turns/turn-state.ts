@@ -1,16 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import type { BacklogEventKind, MergeMode, MilestoneStatus, RequirementStatus } from '../../../../contract/backlog';
-import type { MessageAuthor } from '../../../../contract/backlog-chat';
-import { SwarmloopError } from '../../../../core/swarmloop-error';
-import { type Subtask, SUBTASKS_KIND, parseSubtasks } from '../../../../contract/subtask';
-import { BacklogChatRepository } from '../../../../history/backlog-chat.repository';
-import { BacklogRepository, type BacklogTaskRecord } from '../../../../history/backlog.repository';
-import type { BacklogEventRecord, MilestoneRecord, RequirementRecord } from '../../../../history/backlog-writers';
-import { DocumentRepository } from '../../../../history/document.repository';
-import { RunRepository } from '../../../../history/run.repository';
+import type {
+  BacklogEventKind,
+  MergeMode,
+  MilestoneStatus,
+  RequirementStatus,
+} from '../../../../contract/backlog/backlog';
+import type { MessageAuthor } from '../../../../contract/backlog/chat';
+import { SwarmloopError } from '../../../../core/errors/swarmloop-error';
+import { type Subtask, SUBTASKS_KIND, parseSubtasks } from '../../../../contract/steps/subtask';
+import { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
+import { BacklogRepository, type BacklogTaskRecord } from '../../../../history/backlog/backlog.repository';
+import type { BacklogEventRecord, MilestoneRecord, RequirementRecord } from '../../../../history/backlog/writers';
+import { DocumentRepository } from '../../../../history/documents/document.repository';
+import { RunRepository } from '../../../../history/runs/run.repository';
 import { backlogTasks } from '../../scheduling/task-readiness';
 import { taskRunState } from '../../../../steps/shared/subtasks/task-run-state';
-import type { TaskRunState } from '../../../../contract/subtask';
+import type { TaskRunState } from '../../../../contract/steps/subtask';
 import { EventFacts } from '../facts/event-facts';
 import { RunReasons } from '../facts/run-reason';
 

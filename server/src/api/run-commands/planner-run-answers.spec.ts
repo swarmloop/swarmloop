@@ -1,10 +1,10 @@
-import { BacklogRepository } from '../../history/backlog.repository';
-import { DocumentRepository } from '../../history/document.repository';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { storedState } from '../../history/run-state';
-import { REASON } from '../../contract/reason-words';
+import { REASON } from '../../contract/reasons/reason-words';
 import { RunAnswersService } from './run-answers.service';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { eventFactsOf } from '../../pipeline/backlog/planner/planner-facts.spec-helpers';
 import type { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import { save } from '../../testing/runs.spec-helpers';

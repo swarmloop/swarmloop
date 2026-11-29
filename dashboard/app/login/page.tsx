@@ -10,7 +10,7 @@ import Paper from '@mui/material/Paper';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import type { TokenSignInView } from '@contract/api';
-import type { ApplicationSetupView } from '@contract/host-login';
+import type { ApplicationSetupView } from '@contract/people/host-login';
 import { ApplicationForm, FirstRun, hostTexts, TokenSignIn } from '../../features/connections';
 import { getInstallUrl, getProviders } from '../../lib/endpoints';
 import { hostOf, installHost } from './hosts';

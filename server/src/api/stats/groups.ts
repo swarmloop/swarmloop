@@ -1,6 +1,6 @@
 import type { StatsShare } from '../../contract/api';
-import type { StatsStepRow } from '../../history/stats.repository';
-import { LIMIT_VISIT } from '../../history/visit.repository';
+import type { StatsStepRow } from '../../history/stats/stats.repository';
+import { LIMIT_VISIT } from '../../history/visits/visit.repository';
 
 /** The name of the effort share for a visit that ran at its runtime's default. */
 export const RUNTIME_DEFAULT = 'runtime default';

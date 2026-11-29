@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { REASON } from '../../../contract/reason-words';
-import { settled } from '../../../contract/subtask';
-import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog.repository';
+import { REASON } from '../../../contract/reasons/reason-words';
+import { settled } from '../../../contract/steps/subtask';
+import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../../history/entities';
-import { RunRepository } from '../../../history/run.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState } from '../../../history/run-state';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { MainRebaseSend } from './rebase-send';

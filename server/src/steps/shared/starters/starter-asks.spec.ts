@@ -1,4 +1,4 @@
-import type { PlanChatEntry } from '../../../contract/plan-chat';
+import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import { asksForStarter } from './starter-asks';
 
 function entry(key: string, at: string, extra: Partial<PlanChatEntry>): PlanChatEntry {

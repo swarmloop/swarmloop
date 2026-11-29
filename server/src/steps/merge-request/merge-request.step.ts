@@ -2,15 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
 import { RunStop } from '../../agent/run-stop';
 import { assertNotStopped } from '../../agent/step-stopped';
-import { PhaseName, StepName } from '../../contract/steps';
+import { PhaseName, StepName } from '../../contract/steps/steps';
 import { CodeHost, MergeRequestRecord } from '../../integrations/code-host/code-host';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { HttpCallDraft, NothingToMerge, SwarmloopError } from '../../core/swarmloop-error';
+import { HttpCallDraft, NothingToMerge, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RunNames } from '../shared/reports/run-names';
 import { baseBranch } from '../../git/base-ref';
 import { checkedRepoNames, worktreePath } from '../../git/repo-names';
-import { root } from '../../history/run-paths';
+import { root } from '../../history/files/run-paths';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
 import { nothingToMergeResult } from './nothing-to-merge';
@@ -27,7 +27,7 @@ import { mergeRequestTrees, type Tree } from './trees';
 import { deliveredList } from './delivery';
 import { deliveryOf, toPublish } from '../contract/delivery-list';
 import type { RunEntity } from '../../history/entities';
-import type { AttemptFacts } from '../../contract/step-events';
+import type { AttemptFacts } from '../../contract/steps/step-events';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
 
 /** The late inputs are read where the path needs them: the goldens stop at a git error before they are read. */

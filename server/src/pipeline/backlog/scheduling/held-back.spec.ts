@@ -1,4 +1,4 @@
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { heldBack } from './held-back';
 
 function task(id: string, depends: string[] = [], status: Subtask['status'] = 'waiting') {

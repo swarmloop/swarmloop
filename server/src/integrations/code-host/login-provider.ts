@@ -1,4 +1,4 @@
-import type { CodeHostLoginEnv } from '../../config/env';
+import type { CodeHostLoginEnv } from '../../config/env/env';
 
 export type ProviderName = string;
 

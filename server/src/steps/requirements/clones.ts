@@ -1,4 +1,4 @@
-import { repositoryPick } from '../../config/repository-pick';
+import { repositoryPick } from '../../config/agents/repository-pick';
 import type { StepContext } from '../step-core';
 import type { RemoteRepositories } from '../prepare/remote-repositories.service';
 

@@ -10,7 +10,7 @@ import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
 import { BacklogLabel } from '../../components/ui/backlog-label';
 import { openRunMs } from '../../lib/elapsed';
-import type { epicFigures } from '@contract/epic-figures';
+import type { epicFigures } from '@contract/steps/epic-figures';
 import { etaText } from '../../lib/eta-words';
 import { duration, money, relative, when } from '../../lib/format';
 import { RunStateIcon, runWord } from '../run';

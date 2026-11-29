@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { stepOutput } from '../core/attempt-output';
+import { stepOutput } from '../core/output/attempt-output';
 import { AttemptLog, liveLogFinished, logStillOpen, replaceLogFile } from '../agent/live-output';
 
 const liveLogBody = (root: string, key: string, step: string): string => stepOutput(root, key, step, null);

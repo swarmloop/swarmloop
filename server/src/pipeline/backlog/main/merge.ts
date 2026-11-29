@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { MergeOutcome } from '../../../contract/run-state';
-import { waitsOnMerge } from '../../../contract/waits';
-import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog.repository';
-import { DocumentRepository } from '../../../history/document.repository';
+import type { MergeOutcome } from '../../../contract/states/run-state';
+import { waitsOnMerge } from '../../../contract/states/waits';
+import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { RunRepository } from '../../../history/run.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState, readOutcome } from '../../../history/run-state';
 import { MergeLanding } from '../../../steps/shared/publishing/merge-landing';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';

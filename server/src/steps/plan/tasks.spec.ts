@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { planItemParts } from '../../contract/plan-item';
-import type { Subtask } from '../../contract/subtask';
+import { planItemParts } from '../../contract/documents/plan-item';
+import type { Subtask } from '../../contract/steps/subtask';
 import { ARTIFACTS } from '../contract/artifacts';
 import { plan } from '../../agent-result/definitions/plan';
 import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/split-fields';

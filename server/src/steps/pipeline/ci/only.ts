@@ -2,7 +2,7 @@ import { git } from '../../../git/git';
 import { checkedRepoNames, worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
 import { ARTIFACTS } from '../../contract/artifacts';
-import type { VisitRepository } from '../../../history/visit.repository';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { StepContext } from '../../step-core';
 import { originProject } from '../report/report';
 import type { Failure, Seen } from '../report/report';

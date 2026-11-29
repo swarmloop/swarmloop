@@ -1,6 +1,6 @@
-import type { SandboxMount } from '../core/sandbox-mount';
-import type { CheckCommandRepository } from '../history/check-command.repository';
-import type { DocumentRepository } from '../history/document.repository';
+import type { SandboxMount } from '../core/files/sandbox-mount';
+import type { CheckCommandRepository } from '../history/commands/check-command.repository';
+import type { DocumentRepository } from '../history/documents/document.repository';
 import type { CheckCommandEntity } from '../history/entities';
 import type { LiveHub } from '../live/live.hub';
 import { git } from '../git/git';

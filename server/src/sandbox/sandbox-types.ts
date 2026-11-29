@@ -1,5 +1,5 @@
 import type { RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 
 /** The hosts a project manifest added to `allowHosts`, and the hosts of the checkout's remotes. The guard checks them again. */
 export interface ManifestHosts {

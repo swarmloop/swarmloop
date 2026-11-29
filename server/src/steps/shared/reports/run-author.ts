@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { CommitAuthor } from '../../../git/git';
-import { LEGACY_MACHINE } from '../../../contract/people';
-import { RunRepository } from '../../../history/run.repository';
-import { starterOf } from '../../../history/run-starter';
+import { LEGACY_MACHINE } from '../../../contract/people/people';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { starterOf } from '../../../history/runs/run-starter';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 
 type AuthoredRun = Parameters<typeof starterOf>[1] & { codeHost: string };

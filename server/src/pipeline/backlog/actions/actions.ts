@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { BacklogView } from '../../../contract/backlog';
+import type { BacklogView } from '../../../contract/backlog/backlog';
 import type {
   AddItemBody,
   AddRepositoryBody,
@@ -11,9 +11,9 @@ import type {
   MoveItemBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
-} from '../../../contract/backlog-actions';
+} from '../../../contract/commands/backlog-actions';
 import { Clock } from '../../../core/clock';
-import { BacklogRepository } from '../../../history/backlog.repository';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogActionSupport, outcome, type Milestone, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
 import { BacklogRequirementActions } from './requirement-actions';

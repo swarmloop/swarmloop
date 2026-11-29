@@ -1,4 +1,4 @@
-import { tierAgents, tierOf, type Agent, type Role, type Tier } from '../../../config/agents';
+import { tierAgents, tierOf, type Agent, type Role, type Tier } from '../../../config/agents/agents';
 
 type Env = Parameters<typeof tierAgents>[0];
 type RunAgents = Parameters<typeof tierAgents>[1];

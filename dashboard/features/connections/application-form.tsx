@@ -7,7 +7,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
 import TextField from '@mui/material/TextField';
-import type { ApplicationSetupView } from '@contract/host-login';
+import type { ApplicationSetupView } from '@contract/people/host-login';
 import { ApiError } from '../../lib/api';
 import { saveApplication } from '../../lib/endpoints';
 import { ConfirmDialog } from '../shell';

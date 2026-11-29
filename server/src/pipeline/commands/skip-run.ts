@@ -1,6 +1,6 @@
-import { REASON } from '../../contract/run-state';
+import { REASON } from '../../contract/states/run-state';
 import type { RunEntity } from '../../history/entities';
-import type { RunRepository } from '../../history/run.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { closeEpicQuestions, closeSkippedQuestions, type SkippedQuestionDeps } from '../planner/skipped-questions';
 

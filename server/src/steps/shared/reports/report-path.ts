@@ -1,7 +1,7 @@
-import type { StepStatEntity } from '../../../history/step-stat.entity';
+import type { StepStatEntity } from '../../../history/stats/step-stat.entity';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Issue } from '../../contract/step-contract';
-import { STORED_REVIEWERS } from '../../../contract/steps';
+import { STORED_REVIEWERS } from '../../../contract/steps/steps';
 import { firstLine } from '../../contract/artifact';
 import { readStored } from './report-stored';
 

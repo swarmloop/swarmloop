@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
-import { Actor } from '../../auth/actor.decorator';
-import type { BacklogChatView, PostBacklogMessageBody } from '../../contract/backlog-chat';
+import { Actor } from '../../auth/guard/actor.decorator';
+import type { BacklogChatView, PostBacklogMessageBody } from '../../contract/backlog/chat';
 import { BacklogChatService } from './backlog-chat.service';
 
 @Controller('backlogs')

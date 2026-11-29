@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { RepositoryMainView } from '../../../contract/repository-main';
-import type { RunEntity } from '../../../history/run.entity';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import type { RepositoryMainView } from '../../../contract/views/repository-main';
+import type { RunEntity } from '../../../history/runs/run.entity';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { MergeGate, MergeRequestRecord, PipelineSnapshot } from '../../../integrations/code-host/code-host';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import { ciState, projectHasCi, readCi } from '../publishing/ci-reading';

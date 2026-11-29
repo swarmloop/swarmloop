@@ -1,5 +1,5 @@
 import { instantBackoff } from '../../instant-backoff.spec-helpers';
-import { FetchFailed, isHostOutage, MergeConflict, type HostUnavailable } from '../../../core/swarmloop-error';
+import { FetchFailed, isHostOutage, MergeConflict, type HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { TOKEN, mockFetch, opened, service } from './gitlab-code-host.spec-helpers';
 
 describe('gitlab host', () => {

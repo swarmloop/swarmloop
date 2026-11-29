@@ -1,5 +1,5 @@
 import type { RunStop } from './run-stop';
-import { REASON, STOP_NOTE } from '../contract/run-state';
+import { REASON, STOP_NOTE } from '../contract/states/run-state';
 
 /** Thrown where a step sees the Stop intent. The step ends stopped, not failed. */
 export class StepStopped extends Error {

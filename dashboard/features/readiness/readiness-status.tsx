@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import type { ReadinessItem } from '@contract/readiness';
+import type { ReadinessItem } from '@contract/views/readiness';
 import { usePhone } from '../../lib/use-phone';
 import { NAMES, STATUS } from './readiness-panel';
 import { useReadiness } from './use-readiness';

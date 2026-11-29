@@ -1,6 +1,6 @@
-import type { ConnectionCard, IntegrationCardsView } from '../../../contract/connections';
+import type { ConnectionCard, IntegrationCardsView } from '../../../contract/people/connections';
 import { DataSource } from 'typeorm';
-import { call, start, type Started } from '../../../auth/connection-catalog.spec-helpers';
+import { call, start, type Started } from '../../../auth/connections/connection-catalog.spec-helpers';
 import { FakeCliSandbox } from '../../../testing/fake-cli';
 import { startFakeModelApi, type FakeModelApi } from '../../../testing/fake-model-api';
 import { CodexConnection } from './codex-connection';

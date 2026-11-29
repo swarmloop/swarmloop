@@ -4,7 +4,7 @@ import { PlannerRunPort, type PlannerRunCommand } from '../../pipeline/backlog/p
 import type { QuestionPassOn } from '../../pipeline/planner/question-pass-on';
 import type { PlanChatService } from '../backlogs/plan-chat.service';
 import type { RedMainWait } from '../../pipeline/backlog/main/red-main-wait';
-import type { RunRepository } from '../../history/run.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { PlannerRunCommands } from './planner-run-commands';
 
 type Sent = { service: string; type: string; key: string; payload: unknown; options?: SubmitOptions };

@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { RunEntity } from '../../../history/run.entity';
-import { readPlanChat, PLAN_CHAT_KIND } from '../../../contract/plan-chat';
-import type { StepName } from '../../../contract/steps';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { RunEntity } from '../../../history/runs/run.entity';
+import { readPlanChat, PLAN_CHAT_KIND } from '../../../contract/backlog/plan-chat';
+import type { StepName } from '../../../contract/steps/steps';
 import { changeFingerprint } from '../../../git/change-fingerprint';
 import { git } from '../../../git/worktree-tree';
 import { mountsForRun } from '../../../sandbox/sandbox-launch';

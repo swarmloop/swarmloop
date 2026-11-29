@@ -1,5 +1,5 @@
 import type { Need } from '../../agent-result/definitions/research';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 
 /** What a stored research, plan or implement result held of the questions and needs a run's documents were rendered from. */

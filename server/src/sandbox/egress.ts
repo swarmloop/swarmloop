@@ -1,7 +1,7 @@
 import { randomInt } from 'crypto';
 import { chownSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { imageMissing, imageName } from './image-resolver';
 
 /** The internal network every sandbox lives on. It has no route out: the egress proxy is the only way. */

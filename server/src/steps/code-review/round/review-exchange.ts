@@ -1,4 +1,4 @@
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { storedReview } from '../../../agent-result/stored-review';
 import { isChecksReturn } from '../../follow-up';
 import { rejectedFindings } from '../../shared/review-rounds/rejected-findings';

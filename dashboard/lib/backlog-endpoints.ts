@@ -1,8 +1,13 @@
 import { api } from './api';
-import type { AddRepositoryBody, AddTaskBody, ChangeTaskBody, CreateBacklogBody } from '@contract/backlog-actions';
-import type { BacklogView } from '@contract/backlog';
-import type { BacklogChatView } from '@contract/backlog-chat';
-import type { RepositoryMainView } from '@contract/repository-main';
+import type {
+  AddRepositoryBody,
+  AddTaskBody,
+  ChangeTaskBody,
+  CreateBacklogBody,
+} from '@contract/commands/backlog-actions';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogChatView } from '@contract/backlog/chat';
+import type { RepositoryMainView } from '@contract/views/repository-main';
 
 const backlog = (name: string): string => `/backlogs/${encodeURIComponent(name)}`;
 const task = (name: string, slug: string): string => `${backlog(name)}/tasks/${encodeURIComponent(slug)}`;

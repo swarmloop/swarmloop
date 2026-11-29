@@ -1,16 +1,16 @@
 import { DataSource } from 'typeorm';
 import { StepKernel } from '../../steps/step-kernel';
-import type { StepName } from '../../contract/steps';
-import { STEPS } from '../../contract/steps';
-import type { PipelineResult, StepOptions } from '../../core/pipeline-result';
-import { AgentCallRepository } from '../../history/agent-call.repository';
-import { seedCall } from '../../history/agent-call.spec-helpers';
-import { DocumentRepository } from '../../history/document.repository';
-import { StepEventLog } from '../../history/step-event.log';
-import { FlowRepository } from '../../history/flow.repository';
-import { RunRepository } from '../../history/run.repository';
-import { VisitRepository } from '../../history/visit.repository';
-import { AppConfig } from '../../config/env';
+import type { StepName } from '../../contract/steps/steps';
+import { STEPS } from '../../contract/steps/steps';
+import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { StepEventLog } from '../../history/documents/step-event.log';
+import { FlowRepository } from '../../history/documents/flow.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
+import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { BaseStep } from '../../steps/base-step';
 import type { StepContext, StepEnd } from '../../steps/step-core';
@@ -22,7 +22,7 @@ import { createTestApp, type TestApp } from '../../testing/test-app';
 import { recordingDocuments, traceRun, type RecordingDocuments } from '../../testing/step-trace.spec-helpers';
 import { PipelineService } from '../pipeline.service';
 import { storedState } from '../../history/run-state';
-import { actionsFor } from '../../contract/run-actions';
+import { actionsFor } from '../../contract/commands/run-actions';
 
 export const KEY = 'PROJ-1';
 

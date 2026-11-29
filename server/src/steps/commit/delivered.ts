@@ -1,11 +1,11 @@
-import type { DocumentRepository } from '../../history/document.repository';
-import { STORED_REVIEWERS } from '../../contract/steps';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import { STORED_REVIEWERS } from '../../contract/steps/steps';
 import type { Issue } from '../contract/step-contract';
 import type { ReviewResult } from '../../agent-result/definitions/review';
 import { latestReview, reviewKinds, storedReviewers } from '../../agent-result/stored-review';
 import { issueOf } from '../shared/visits/handoff';
 import { git, gitDetail, gitMissing } from '../../git/git';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { fetchBranch } from '../../git/rebase/fetch';
 import type { RebaseHosts } from '../../git/rebase/types';
 import { withWorktree } from '../../git/worktree-lock';

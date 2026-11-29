@@ -1,10 +1,10 @@
 import type { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
-import type { VisitRepository } from '../../history/visit.repository';
+import type { VisitRepository } from '../../history/visits/visit.repository';
 import { writeRunState } from '../../history/run-state';
-import type { StateReason } from '../../contract/run-state';
-import { REASON } from '../../contract/run-state';
-import { stoppedWords } from '../../contract/state-words';
+import type { StateReason } from '../../contract/states/run-state';
+import { REASON } from '../../contract/states/run-state';
+import { stoppedWords } from '../../contract/states/state-words';
 
 /** The kill reason a Stop leaves on the visit it ends. */
 const STOP_KILL_REASON = 'stop';

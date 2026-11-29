@@ -1,8 +1,8 @@
 import { parseJournal, REBASE_JOURNAL } from '../../git/rebase';
 import { REBASE_CONFLICT } from '../../git/rebase/rebase';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { DocumentEntity, RunEntity } from '../../history/entities';
-import { latest } from '../../history/latest-document';
+import { latest } from '../../history/documents/latest-document';
 
 const PARKED_MARKERS = ['pending', 'pending-implement'];
 

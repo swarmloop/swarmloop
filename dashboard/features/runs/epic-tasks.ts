@@ -1,8 +1,8 @@
 import type { RunSummary } from '@contract/api';
-import { needsPerson } from '@contract/state-words';
-import { orderTasks, taskGroup } from '@contract/task-order';
-import { runTaskStatus } from '@contract/subtask';
-import type { SubtaskStatus } from '@contract/subtask';
+import { needsPerson } from '@contract/states/state-words';
+import { orderTasks, taskGroup } from '@contract/steps/task-order';
+import { runTaskStatus } from '@contract/steps/subtask';
+import type { SubtaskStatus } from '@contract/steps/subtask';
 import { runWord } from '../run';
 
 /** The plan status of a task run: the server's when the task is in the plan, else the one its own run's state gives it. */

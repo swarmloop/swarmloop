@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import type { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { testEnv } from '../config/env.spec-helpers';
-import type { StepName } from '../contract/steps';
+import { testEnv } from '../config/env/env.spec-helpers';
+import type { StepName } from '../contract/steps/steps';
 import { BranchStep } from './branch/branch.step';
 import { ChecksStep } from './checks/checks.step';
 import { CommitStep } from './commit/commit.step';

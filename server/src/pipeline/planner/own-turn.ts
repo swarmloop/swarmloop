@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
-import type { PlanChatEntry } from '../../contract/plan-chat';
-import { isSubtask } from '../../contract/subtask';
-import { PlanChatStore } from '../../history/plan-chat.store';
-import { RunRepository } from '../../history/run.repository';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import { isSubtask } from '../../contract/steps/subtask';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { RunRepository } from '../../history/runs/run.repository';
 import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan-reply';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { planChatTakes } from '../../steps/plan/plan.prompts';

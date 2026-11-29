@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import type { AppConfig } from '../../config/env';
+import type { AppConfig } from '../../config/env/env';
 import type { PipelineCheck } from '../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import type { RepositoryOrigins } from '../../steps/shared/git-work/repository-origins';
 import type { RunNames } from '../../steps/shared/reports/run-names';

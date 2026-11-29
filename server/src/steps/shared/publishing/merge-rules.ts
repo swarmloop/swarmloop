@@ -1,4 +1,4 @@
-import type { MergeMode } from '../../../contract/backlog';
+import type { MergeMode } from '../../../contract/backlog/backlog';
 import type { RepositoryHost } from '../git-work/repository-host';
 
 /** What the host says of a merge request, with the names of the checks that fail and that still run on its head. */

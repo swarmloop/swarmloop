@@ -1,5 +1,5 @@
-import { WAITS_FOR_YOU } from '../../contract/eta';
-import type { Subtask } from '../../contract/subtask';
+import { WAITS_FOR_YOU } from '../../contract/views/eta';
+import type { Subtask } from '../../contract/steps/subtask';
 import { emptyTable, MIN, NOW } from '../../eta/eta.spec-helpers';
 import type { RunEntity } from '../../history/entities';
 import { liveRunOf, runViewEta, taskEtas } from './run-eta';

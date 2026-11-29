@@ -6,20 +6,20 @@ import { tmpdir } from 'os';
 
 import { join } from 'path';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 
-import { DocumentRepository } from '../../history/document.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 
 import { stampStored } from '../shared/visits/gate.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 
-import * as delays from '../../core/delay';
+import * as delays from '../../core/runtime/delay';
 import { clearGitFaults, failGit } from '../../testing/git-fault.spec-helpers';
-import { FetchFailed } from '../../core/swarmloop-error';
+import { FetchFailed } from '../../core/errors/swarmloop-error';
 
 import {
   gitRepo,

@@ -1,4 +1,4 @@
-import { ERROR_CODES } from '../../../contract/error-codes';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Need } from '../../../agent-result/definitions/research';

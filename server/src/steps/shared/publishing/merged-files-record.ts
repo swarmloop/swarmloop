@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { existsSync } from 'fs';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { git } from '../../../git/git';
 import { worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
-import { DocumentRepository } from '../../../history/document.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { root } from '../../../history/run-paths';
+import { root } from '../../../history/files/run-paths';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { StepKernel } from '../../step-kernel';
 

@@ -1,9 +1,9 @@
 import type { RunEntity } from '../../history/entities';
-import type { PipelineResult } from '../../core/pipeline-result';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { PlanChatEntry } from '../../contract/plan-chat';
-import type { PlanChatStore } from '../../history/plan-chat.store';
-import type { RunRepository } from '../../history/run.repository';
+import type { PipelineResult } from '../../core/errors/pipeline-result';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { RunRepository } from '../../history/runs/run.repository';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
 import { closeSkippedQuestions } from './skipped-questions';

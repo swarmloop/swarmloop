@@ -7,7 +7,7 @@ import Typography from '@mui/material/Typography';
 import { BacklogLabel } from '../../../../components/ui/backlog-label';
 import { when } from '../../../../lib/format';
 import type { FlowView } from '@contract/api';
-import { personLabel } from '@contract/people';
+import { personLabel } from '@contract/people/people';
 
 /** The line under the state: the run key, its backlog, who started it, its projects. On a phone a chip keeps its whole label. */
 export function RunIdentity({ flow, phone }: { flow: FlowView; phone: boolean }): ReactElement {

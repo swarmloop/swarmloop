@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import type { SlowRequestRepository } from '../../history/server-stall.repository';
-import { enteredBefore } from '../../core/entered-marks';
+import type { SlowRequestRepository } from '../../history/waits/server-stall.repository';
+import { enteredBefore } from '../../core/output/entered-marks';
 import { RequestTiming } from './timing';
 
 interface Added {

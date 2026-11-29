@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { AppConfig } from '../config/env';
-import { resolveRepoRoot } from '../config/repo-root';
+import { AppConfig } from '../config/env/env';
+import { resolveRepoRoot } from '../config/env/repo-root';
 import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { modelApiHosts, sandboxUserId } from './sandbox-launch';
 import { SandboxService } from './sandbox.service';

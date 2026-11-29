@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
-import type { AppConfig } from '../../config/env';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { RunRepository } from '../../history/run.repository';
+import type { AppConfig } from '../../config/env/env';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 

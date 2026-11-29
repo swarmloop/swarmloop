@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { NotFoundException } from '@nestjs/common';
 import type { Server, Socket } from 'socket.io';
 import type { FlowView } from '../contract/api';
-import type { ClientToServerEvents, LiveRunUsage, ServerToClientEvents } from '../contract/live';
+import type { ClientToServerEvents, LiveRunUsage, ServerToClientEvents } from '../contract/views/live';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import { TASK_SECTION_KEYS, type TaskSection } from './run-queries/tasks';
 

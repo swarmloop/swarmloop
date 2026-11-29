@@ -1,5 +1,5 @@
-import type { TurnStatus } from '../../../contract/backlog-chat';
-import type { BacklogMessageRecord, BacklogTurnRecord } from '../../../history/backlog-writers';
+import type { TurnStatus } from '../../../contract/backlog/chat';
+import type { BacklogMessageRecord, BacklogTurnRecord } from '../../../history/backlog/writers';
 import { messageState, messageView } from './views';
 
 function message(author: 'person' | 'planner', turn: string | null): BacklogMessageRecord {

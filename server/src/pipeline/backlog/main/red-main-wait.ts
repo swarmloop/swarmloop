@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { REASON } from '../../../contract/reason-words';
-import { BacklogRepository } from '../../../history/backlog.repository';
+import { REASON } from '../../../contract/reasons/reason-words';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../../history/entities';
-import { RunRepository } from '../../../history/run.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { SUBTASK_ASKING_STEPS } from '../../../steps/implement/asking/question';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { readMains } from './readings';

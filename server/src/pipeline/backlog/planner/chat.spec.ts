@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { Agent } from '../../../config/agents';
-import { sessionFileName, sessionHome } from '../../../history/session-group';
+import type { Agent } from '../../../config/agents/agents';
+import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
 import { agentStateDir } from '../../../sandbox/sandbox-launch';
 import { plannerChatFor } from './chat';
 import { plannerChatKey } from './chat-key';

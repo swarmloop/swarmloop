@@ -18,9 +18,9 @@ import { tmpdir } from 'os';
 
 import { join } from 'path';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { rebaseFeatureRepos, storedBase } from '../../git/rebase';
 import { memoryJournal } from '../../git/rebase/journal.spec-helpers';

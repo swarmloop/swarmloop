@@ -1,11 +1,11 @@
-import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../../contract/error-codes';
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { RunRepository } from '../../../history/run.repository';
+import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../../contract/reasons/error-codes';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
 import type { RunEntity } from '../../../history/entities';
 import { InputReader } from '../../contract/input-reader';
 import { implementRunner } from '../../implement/split/or-fix';
 import { settledAt } from '../subtasks/subtask-settled-at';
-import { NEEDS_ANSWERS, REASON } from '../../../contract/run-state';
+import { NEEDS_ANSWERS, REASON } from '../../../contract/states/run-state';
 import { storedState } from '../../../history/run-state';
 
 /** Between passes: the parent waits for its subtasks, or a blocked subtask stopped it. */

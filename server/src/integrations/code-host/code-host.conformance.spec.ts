@@ -1,8 +1,8 @@
-import { testEnv } from '../../config/env.spec-helpers';
+import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { fakeThirdAdapter, fakeThirdScript } from './fake-third/fake-third.spec-helpers';
-import { GitRuleRefused } from '../../core/git-rule-refused';
-import { FetchFailed, isHostOutage, type HostUnavailable } from '../../core/swarmloop-error';
+import { GitRuleRefused } from '../../core/errors/git-rule-refused';
+import { FetchFailed, isHostOutage, type HostUnavailable } from '../../core/errors/swarmloop-error';
 import type { CodeHost, MergeMethod, MergeRequestDraft } from './code-host';
 import { GithubCodeHost } from './github/github-code-host';
 import { GitlabCodeHost } from './gitlab/gitlab-code-host';

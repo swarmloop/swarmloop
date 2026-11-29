@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlanChatEntry } from '@contract/plan-chat';
+import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { talkSentence, type AgentTalk } from './conversation-words';
 import { feedEntries } from './talk-entries';
 

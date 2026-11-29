@@ -1,7 +1,7 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
 import { CommandService } from '../pipeline/commands/command.service';
 import { PipelineService } from '../pipeline/pipeline.service';
-import { isStep, StepOptions } from '../core/pipeline-result';
+import { isStep, StepOptions } from '../core/errors/pipeline-result';
 import { CliPersons, isRefusal } from './person';
 import { report } from './run.command';
 

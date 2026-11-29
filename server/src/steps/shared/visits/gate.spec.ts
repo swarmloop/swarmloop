@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { git } from '../../../testing/git-fixture';
-import { countsFor } from '../../../history/gate-stamp';
-import { DocumentRepository } from '../../../history/document.repository';
+import { countsFor } from '../../../history/visits/gate-stamp';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
-import { RunRepository } from '../../../history/run.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { checkoutFingerprint, gateCounts, stampGate, worktreesFingerprint } from './gate';
 
 describe('countsFor', () => {

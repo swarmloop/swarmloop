@@ -8,7 +8,7 @@ import IconButton from '@mui/material/IconButton';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
-import type { AttachmentRef } from '@contract/attachments';
+import type { AttachmentRef } from '@contract/documents/attachments';
 import { FileChips } from './file-chips';
 import { useAttachments } from './use-attachments';
 

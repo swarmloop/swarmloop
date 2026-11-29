@@ -1,4 +1,4 @@
-import { RuntimeLimit } from '../../../core/swarmloop-error';
+import { RuntimeLimit } from '../../../core/errors/swarmloop-error';
 import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import type { RunEntity } from '../../../history/entities';
 import { credentialDatabase } from '../../../testing/credential-database.spec-helpers';

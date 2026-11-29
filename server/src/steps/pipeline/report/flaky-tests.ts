@@ -1,5 +1,5 @@
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { FlakyTestRepository } from '../../../history/flaky-test.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
 import { git } from '../../../git/git';
 import { checkedRepoNames, worktreePath } from '../../../git/repo-names';

@@ -1,5 +1,5 @@
 import type { Clock } from '../core/clock';
-import { SAMPLE_MS } from '../core/awake-time';
+import { SAMPLE_MS } from '../core/runtime/awake-time';
 import { parseDockerStatsListing } from './docker-stats';
 import type { RunningWork } from './running-work';
 

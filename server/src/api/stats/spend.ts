@@ -1,5 +1,5 @@
 import type { StatsDay, StatsShare } from '../../contract/api';
-import type { StatsStepRow } from '../../history/stats.repository';
+import type { StatsStepRow } from '../../history/stats/stats.repository';
 import { agentStep, limited, RUNTIME_DEFAULT, share, sortedShares } from './groups';
 import { localDay } from '../done-lately/local-day';
 

@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync } from 'fs';
 import { join } from 'path';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import { mountLabel } from '../prompts/skill-prompt';
 

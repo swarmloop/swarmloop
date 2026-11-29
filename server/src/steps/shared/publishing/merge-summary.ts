@@ -1,4 +1,4 @@
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { parseMergeRequestSummaries } from '../../merge-request/record';
 

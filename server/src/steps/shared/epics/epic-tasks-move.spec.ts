@@ -1,7 +1,7 @@
 import 'reflect-metadata';
-import type { Subtask } from '../../../contract/subtask';
-import type { CommandRepository } from '../../../history/command.repository';
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { Subtask } from '../../../contract/steps/subtask';
+import type { CommandRepository } from '../../../history/commands/command.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { mainMovedNote } from '../../implement/split/rebase';
 import type { RunRebase } from '../../run-rebase';

@@ -1,4 +1,4 @@
-import type { PlanChatEntry } from '@contract/plan-chat';
+import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import type { FeedEntry } from './conversation-words';
 
 /** A step as it is named in a sentence: `Implement`, `Implement improve`, `The quality reviewer`, `The subtask`. */

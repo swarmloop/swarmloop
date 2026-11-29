@@ -1,4 +1,4 @@
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { writeRunState } from '../../../history/run-state';
 import { betweenPasses, takesMain } from './epic-between-passes';

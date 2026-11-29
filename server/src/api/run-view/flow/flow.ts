@@ -1,7 +1,7 @@
-import { activeDurationMs, toDurationParts } from '../../../history/active-duration';
+import { activeDurationMs, toDurationParts } from '../../../history/runs/active-duration';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import type { CheckCommandView, FlowView } from '../../../contract/api';
-import type { RelaunchView } from '../../../contract/relaunch';
+import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { returnWords } from './return-words';
 import {
   IMPROVE_SKIPPED_NOTE,
@@ -10,13 +10,13 @@ import {
   PHASE_STEPS,
   pipelineStepOf,
   requireReviewer,
-} from '../../../contract/steps';
+} from '../../../contract/steps/steps';
 import { storedReviewers } from '../../../agent-result/stored-review';
-import { readLoopDetail } from '../../../history/loop-detail';
+import { readLoopDetail } from '../../../history/visits/loop-detail';
 import type { LoopEventEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
-import { shortLine } from '../../../contract/short-text';
-import { knownAttempts, OutputFiles } from '../../../core/attempt-output';
+import { shortLine } from '../../../contract/reasons/short-text';
+import { knownAttempts, OutputFiles } from '../../../core/output/attempt-output';
 import { chipStatus, chipAttempts, reportChip, reviewPreparing, reviewerRound } from './chips';
 import type { OpenReviewRound } from '../../../steps/shared/review-rounds/open-review-rounds';
 import { awaitsRelaunch } from './relaunch';

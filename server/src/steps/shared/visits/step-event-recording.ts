@@ -1,18 +1,18 @@
 import { Logger } from '@nestjs/common';
-import type { StepName } from '../../../contract/steps';
-import { requirementsView } from '../../../contract/requirements-view';
-import { withoutTimestamp } from '../../../contract/event-text';
-import { isStopNote } from '../../../contract/run-state';
-import type { AttemptFacts, StepEventDraft } from '../../../contract/step-events';
-import { redact } from '../../../config/redact';
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { StepEventLog } from '../../../history/step-event.log';
-import type { DocumentDraft } from '../../../history/visit';
+import type { StepName } from '../../../contract/steps/steps';
+import { requirementsView } from '../../../contract/documents/requirements-view';
+import { withoutTimestamp } from '../../../contract/reasons/event-text';
+import { isStopNote } from '../../../contract/states/run-state';
+import type { AttemptFacts, StepEventDraft } from '../../../contract/steps/step-events';
+import { redact } from '../../../config/env/redact';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { StepEventLog } from '../../../history/documents/step-event.log';
+import type { DocumentDraft } from '../../../history/visits/visit';
 import { firstLine } from '../../contract/artifact';
 import { ARTIFACTS, LOG_KIND, REVIEWS, artifactOf } from '../../contract/artifacts';
 import { summarizePlan, summarizeReview } from '../../contract/artifact-summaries';
 import type { InputSpec, Issue } from '../../contract/step-contract';
-import { recordStepEvent } from '../../../core/step-event-scope';
+import { recordStepEvent } from '../../../core/output/step-event-scope';
 
 /** The steps whose pass closes the issues they opened. */
 const RESOLVING_STEPS: StepName[] = ['code-review', 'pipeline'];

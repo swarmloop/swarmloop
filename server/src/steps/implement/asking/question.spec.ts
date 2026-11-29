@@ -1,14 +1,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { agentFor } from '../../../config/agents';
-import { testEnv } from '../../../config/env.spec-helpers';
-import { sessionFileName, sessionHome } from '../../../history/session-group';
+import { agentFor } from '../../../config/agents/agents';
+import { testEnv } from '../../../config/env/env.spec-helpers';
+import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
 import { agentStateDir } from '../../../sandbox/sandbox-launch';
 import type { RunEntity } from '../../../history/entities';
-import { PlanChatStore } from '../../../history/plan-chat.store';
+import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
-import { RunRepository } from '../../../history/run.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState } from '../../../history/run-state';
 import {
   answerFollowUp,

@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { isRunAction } from '../../../../agent-result/definitions/backlog-turn';
 import type { BacklogTurnResult } from '../../../../agent-result/definitions/backlog-turn';
-import { BacklogChatRepository } from '../../../../history/backlog-chat.repository';
-import type { BacklogTaskRecord } from '../../../../history/backlog-writers';
-import { BacklogRepository } from '../../../../history/backlog.repository';
-import type { Tie } from '../../../../history/agent-call';
-import { RunRepository } from '../../../../history/run.repository';
+import { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
+import type { BacklogTaskRecord } from '../../../../history/backlog/writers';
+import { BacklogRepository } from '../../../../history/backlog/backlog.repository';
+import type { Tie } from '../../../../history/agent-calls/agent-call';
+import { RunRepository } from '../../../../history/runs/run.repository';
 
 /** The facts of an event that name a task by its slug, and those that name a run by its key. */
 const EVENT_TASK_FACTS = ['slug', 'task'];

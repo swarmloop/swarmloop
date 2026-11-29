@@ -1,10 +1,10 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { AppConfig } from '../config/env';
-import { PersonalCredentials } from '../auth/personal-credentials.service';
-import { RunRepository } from '../history/run.repository';
-import { UserSettingRepository } from '../history/user-setting.repository';
+import { AppConfig } from '../config/env/env';
+import { PersonalCredentials } from '../auth/tokens/personal-credentials.service';
+import { RunRepository } from '../history/runs/run.repository';
+import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { LiveHub } from '../live/live.hub';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { Clock } from '../core/clock';
 import type { AgentTools } from '../integrations/agent-runtime/agent-runtime';
 import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';

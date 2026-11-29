@@ -1,7 +1,7 @@
-import { ERROR_CODES } from '../../contract/error-codes';
-import { HostUnavailable } from '../../core/swarmloop-error';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { HostUnavailable } from '../../core/errors/swarmloop-error';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import type { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import type { HopGate } from '../lifecycle/hop-gate';

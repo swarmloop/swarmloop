@@ -1,15 +1,15 @@
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { Injectable } from '@nestjs/common';
-import { GitRuleRefused } from '../../../core/git-rule-refused';
-import { GitRulesError } from '../../../core/swarmloop-error';
+import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
+import { GitRulesError } from '../../../core/errors/swarmloop-error';
 import { SWARMLOOP_FILE } from '../../../environment/environment-config';
 import { gitRefusal } from '../../../agent-result/definitions/git-refusal';
 import { commitIdentity } from '../../../git/git';
 import { withWorktree } from '../../../git/worktree-lock';
 import { mountsForStep, worktreePath } from '../../../git/repo-names';
 import type { RunEntity } from '../../../history/entities';
-import { root } from '../../../history/run-paths';
+import { root } from '../../../history/files/run-paths';
 import { gitAt, type Tree } from '../../commit/git';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { StepKernel } from '../../step-kernel';

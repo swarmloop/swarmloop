@@ -1,7 +1,7 @@
-import { ETA_MIN_MS, WAITS_FOR_YOU, etaPhase, nextTryAt } from '../contract/eta';
-import type { RunEta } from '../contract/eta';
+import { ETA_MIN_MS, WAITS_FOR_YOU, etaPhase, nextTryAt } from '../contract/views/eta';
+import type { RunEta } from '../contract/views/eta';
 import type { EtaTable, LiveRun } from './eta.types';
-import { STEPS } from '../contract/steps';
+import { STEPS } from '../contract/steps/steps';
 import { SEED_RUN_MS, seedFor } from './seed';
 import { workingMs } from './working-time';
 

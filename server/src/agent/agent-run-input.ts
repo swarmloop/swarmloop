@@ -1,7 +1,7 @@
 import type { PricedRequest } from './request-usage';
 import type { ChatUsage } from './since-recorded';
-import type { SandboxMount } from '../core/sandbox-mount';
-import type { Effort } from '../contract/effort';
+import type { SandboxMount } from '../core/files/sandbox-mount';
+import type { Effort } from '../contract/steps/effort';
 import type { AgentHelper } from '../integrations/agent-runtime/agent-runtime';
 import type { RuntimeName } from '../integrations/agent-runtime/runtime-name';
 import type { ManifestHosts, ProjectLaunch } from '../sandbox/sandbox-launch';

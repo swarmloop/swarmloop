@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Paper from '@mui/material/Paper';
-import type { PlanRevision } from '@contract/plan-chat';
+import type { PlanRevision } from '@contract/backlog/plan-chat';
 import { useStep } from '../../use-step';
 import type { CheckCommandView } from '@contract/api';
 import { commandSummary, liveCommands as withLive, visitCommands } from '../../check-commands';

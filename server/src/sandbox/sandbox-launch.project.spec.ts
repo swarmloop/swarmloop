@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { imageName } from './image-resolver';
 import { home, launch } from './sandbox-launch.spec-helpers';
 import { KEEP_PATH, sandboxArgs } from '../sandbox/sandbox-launch';

@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'fs';
 import { isAbsolute, join } from 'path';
-import type { SandboxMount } from '../../core/sandbox-mount';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 
 const SEPARATORS = /[\s\\`'"<>()[\]{},;]+/;
 const TRAILING_PUNCTUATION = /[.:!?]+$/;

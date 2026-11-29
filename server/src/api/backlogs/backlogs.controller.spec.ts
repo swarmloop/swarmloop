@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { BacklogActions } from '../../pipeline/backlog/actions/actions';
-import type { RunRepository } from '../../history/run.repository';
-import type { BacklogRepository } from '../../history/backlog.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
+import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import { BacklogsController } from './backlogs.controller';
 

@@ -7,8 +7,8 @@ import {
   REVIEW_STEPS,
   STEPS,
   STORED_REVIEW_STEPS,
-} from '@contract/steps';
-import type { PhaseName } from '@contract/steps';
+} from '@contract/steps/steps';
+import type { PhaseName } from '@contract/steps/steps';
 import { phaseLabel } from '../../lib/phase-label';
 
 export function expandReviewPhases<T extends { steps: { name: string }[] }>(phases: T[]): T[] {

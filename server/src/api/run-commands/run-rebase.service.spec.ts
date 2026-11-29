@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { RunEntity } from '../../history/entities';
-import { HostUnavailable, SwarmloopError } from '../../core/swarmloop-error';
+import { HostUnavailable, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RunRebaseService } from './run-rebase.service';
 
 const OUTAGE = new HostUnavailable('api.github.com', 'HTTP 503', '2026-11-12T15:00:00.000Z');

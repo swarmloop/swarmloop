@@ -1,5 +1,5 @@
-import type { Credentials } from '../../auth/auth.service';
-import { MAX_UPLOAD_BYTES } from '../../contract/attachments';
+import type { Credentials } from '../../auth/sessions/auth.service';
+import { MAX_UPLOAD_BYTES } from '../../contract/documents/attachments';
 
 /** The part of a request this reads: the raw bytes arrive as a stream and end up on `body`. */
 interface UploadRequest {

@@ -1,8 +1,8 @@
 import type { RunEntity } from '../../history/entities';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { PlanChatStore } from '../../history/plan-chat.store';
-import type { RunRepository } from '../../history/run.repository';
-import { latest } from '../../history/latest-document';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { RunRepository } from '../../history/runs/run.repository';
+import { latest } from '../../history/documents/latest-document';
 import { answered, openQuestions, renderAnswers } from '../../steps/shared/questions/answers';
 import { questionTask } from '../../steps/shared/subtasks/subtask-question-line';
 import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/questions/open-items';

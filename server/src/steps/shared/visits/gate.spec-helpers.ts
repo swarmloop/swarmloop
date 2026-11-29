@@ -1,9 +1,9 @@
 import type { Type } from '@nestjs/common';
-import { AppConfig } from '../../../config/env';
+import { AppConfig } from '../../../config/env/env';
 import { worktreePath } from '../../../git/repo-names';
-import { DocumentRepository } from '../../../history/document.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { root } from '../../../history/run-paths';
+import { root } from '../../../history/files/run-paths';
 import { stampGate, worktreesFingerprint } from './gate';
 
 /** Stamps the stored document `kind` for the current generation and the worktrees of `repos`, as a step that wrote it does. */

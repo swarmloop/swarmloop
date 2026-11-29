@@ -1,5 +1,5 @@
-import { AgentCallRepository } from '../../history/agent-call.repository';
-import { PasteNeeded, SwarmloopError } from '../../core/swarmloop-error';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { PasteNeeded, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { StepKernel } from '../step-kernel';
 import type { IssueBundle } from '../../integrations/issue-tracker/issue-bundle';
 import type { IssueTracker } from '../../integrations/issue-tracker/issue-tracker';

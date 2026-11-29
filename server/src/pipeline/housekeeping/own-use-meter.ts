@@ -1,9 +1,9 @@
 import { readdir } from 'fs/promises';
 import { join } from 'path';
 import { Injectable } from '@nestjs/common';
-import { AppConfig } from '../../config/env';
+import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
-import { root } from '../../history/run-paths';
+import { root } from '../../history/files/run-paths';
 import { total, treeBytes } from './disk-guard';
 
 /** Measures what swarmloop itself takes of the disk, one walk at a time, away from any request. */

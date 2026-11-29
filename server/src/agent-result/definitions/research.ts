@@ -1,6 +1,6 @@
 import Joi from 'joi';
 import { defineResult, type ResultDefinition } from '../result-definition';
-import type { Requirement } from '../../contract/requirement-list';
+import type { Requirement } from '../../contract/documents/requirement-list';
 import { starterKeys, type OutOfScope, type StarterDecision } from './starter-fields';
 
 /** A sibling task that a task needs before it can go on, and what it needs from it. */

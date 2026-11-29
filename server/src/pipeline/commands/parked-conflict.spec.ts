@@ -1,4 +1,4 @@
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import { parkedConflict, parkedConflictIn, readParkedConflict } from './parked-conflict';
 
 function journalOf(checkpoint: string, generation: number): string {

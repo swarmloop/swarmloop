@@ -1,4 +1,4 @@
-import type { Requirement } from '../../../contract/requirement-list';
+import type { Requirement } from '../../../contract/documents/requirement-list';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { readStored } from '../reports/report-stored';

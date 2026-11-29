@@ -1,4 +1,4 @@
-import { HostUnavailable } from '../../../core/swarmloop-error';
+import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { RunAuthor } from './run-author';
 
 type Row = { id: number; startedBy: string | null; parentRunId: number | null; codeHost: string };

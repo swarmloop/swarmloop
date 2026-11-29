@@ -1,4 +1,4 @@
-import type { DeliveryEntry } from '../../contract/delivery';
+import type { DeliveryEntry } from '../../contract/documents/delivery';
 import { withPublished, withRead } from '../contract/delivery-list';
 import type { Tree } from './trees';
 

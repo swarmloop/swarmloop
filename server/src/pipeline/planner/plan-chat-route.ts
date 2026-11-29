@@ -1,7 +1,7 @@
 import type { RunEntity } from '../../history/entities';
-import { STEPS, type StepName } from '../../contract/steps';
-import type { RunOutcome, RunState, StateReason } from '../../contract/run-state';
-import { blockedOnPerson, stepRuns, waitsOnMerge } from '../../contract/waits';
+import { STEPS, type StepName } from '../../contract/steps/steps';
+import type { RunOutcome, RunState, StateReason } from '../../contract/states/run-state';
+import { blockedOnPerson, stepRuns, waitsOnMerge } from '../../contract/states/waits';
 
 /** Where a person's message goes. `to-parent` is a message to a subtask that ended: its planner is the parent's. */
 export type MessageTurn = 'answer' | 'planning' | 'amend' | 'add-tasks' | 'reopen' | 'follow-up' | 'to-parent';

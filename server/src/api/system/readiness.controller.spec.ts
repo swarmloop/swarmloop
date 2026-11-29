@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-import type { ReadinessView } from '../../contract/readiness';
-import { RunRepository } from '../../history/run.repository';
+import type { ReadinessView } from '../../contract/views/readiness';
+import { RunRepository } from '../../history/runs/run.repository';
 import { ReadinessService } from '../../readiness/readiness.service';
 import { createTestApp } from '../../testing/test-app';
 import { ReadinessController } from './readiness.controller';

@@ -1,13 +1,13 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { AppConfig, type SwarmloopEnv } from '../../../../config/env';
+import { AppConfig, type SwarmloopEnv } from '../../../../config/env/env';
 import type { StoredAgents } from '../../../../contract/api';
-import { attachmentsDir, root } from '../../../../history/run-paths';
-import { sessionHome } from '../../../../history/session-group';
+import { attachmentsDir, root } from '../../../../history/files/run-paths';
+import { sessionHome } from '../../../../history/accounts/session-group';
 import { agentStateDir } from '../../../../sandbox/sandbox-launch';
 import { plannerChatKey } from '../chat-key';
 import { repositoryVisit } from '../../../../history/repository.spec-helpers';
-import { VisitRepository } from '../../../../history/visit.repository';
+import { VisitRepository } from '../../../../history/visits/visit.repository';
 import { storeRun } from '../../../../testing/store-run.spec-helpers';
 import { BacklogTurnPrompt } from './turn-prompt';
 import { plannerFacts } from '../planner-facts.spec-helpers';

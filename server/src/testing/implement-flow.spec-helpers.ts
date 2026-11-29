@@ -1,5 +1,5 @@
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import type { RunEntity } from '../history/entities';
 import { planFields, withPlan } from '../steps/plan/record';
 import type { createFlowHarness } from './flow-harness';

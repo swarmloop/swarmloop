@@ -1,18 +1,18 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import type { AgentRunResult } from '../agent/agent-result';
-import { ERROR_CODES } from '../contract/error-codes';
-import { REASON } from '../contract/run-state';
-import { CODE_REVIEWERS } from '../contract/steps';
-import { AgentCallRepository } from '../history/agent-call.repository';
-import { seedCall } from '../history/agent-call.spec-helpers';
-import { RunRepository } from '../history/run.repository';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { REASON } from '../contract/states/run-state';
+import { CODE_REVIEWERS } from '../contract/steps/steps';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { CommandService } from '../pipeline/commands/command.service';
 import { HOST_RETRY_MS } from '../integrations/http';
 import { AgentDoor } from '../steps/shared/agent-start/agent-door';
-import type { StepOptions } from '../core/pipeline-result';
+import type { StepOptions } from '../core/errors/pipeline-result';
 import { createFlowHarness } from './flow-harness';
 import { BlockAgentRunner } from './result-answer';
 

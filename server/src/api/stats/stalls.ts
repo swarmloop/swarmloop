@@ -1,5 +1,5 @@
 import type { StatsDay } from '../../contract/api';
-import type { StatsRows } from '../../history/stats.repository';
+import type { StatsRows } from '../../history/stats/stats.repository';
 import { localDay } from '../done-lately/local-day';
 
 /** Adds each server stall to the local day it started: its count by kind and its time. */

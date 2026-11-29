@@ -1,5 +1,5 @@
 import type { CodeHost } from '../../../integrations/code-host/code-host';
-import { FetchFailed, isHostOutage, type HttpCallDraft } from '../../../core/swarmloop-error';
+import { FetchFailed, isHostOutage, type HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { checkTrace, appChecks, runRows, type Failure, type RunRow, type Seen } from '../report/report';
 
 /** The runs of a red pipeline that the host can still act on. */

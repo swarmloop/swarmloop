@@ -1,9 +1,9 @@
 import { realpathSync } from 'fs';
 import { basename, dirname, join, resolve, sep } from 'path';
-import type { AppConfig } from '../config/env';
-import { SwarmloopError } from '../core/swarmloop-error';
-import { resolveRepoRoot } from '../config/repo-root';
-import { listGitProjects, resolveCheckoutPath } from '../config/checkout-path';
+import type { AppConfig } from '../config/env/env';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { resolveRepoRoot } from '../config/env/repo-root';
+import { listGitProjects, resolveCheckoutPath } from '../config/agents/checkout-path';
 
 /** The folders a sandbox may work in: the repositories the server is given and its own `worktrees/`. */
 export function workRoots(config: AppConfig): string[] {

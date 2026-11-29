@@ -1,13 +1,13 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { Clock } from '../core/clock';
-import { AgentCallRepository } from '../history/agent-call.repository';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import type { RunEntity } from '../history/entities';
-import { RunRepository } from '../history/run.repository';
-import { VisitRepository } from '../history/visit.repository';
+import { RunRepository } from '../history/runs/run.repository';
+import { VisitRepository } from '../history/visits/visit.repository';
 import { LiveHub } from '../live/live.hub';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { epicTotal } from '../steps/shared/epics/epic-total';
-import type { LiveRunUsage } from '../contract/live';
+import type { LiveRunUsage } from '../contract/views/live';
 import { usageFigures } from './run-view/flow/flow';
 import { shownRun } from './run-view/own-state';
 import { loggedUsage } from './run-queries/spend';

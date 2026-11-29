@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { TurnAnswer } from '../../../agent-result/definitions/backlog-turn';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 /** A command the planner sends to a run, as a person sends it from the run's page. */
 export type PlannerRunCommand =

@@ -1,4 +1,4 @@
-import { STORED_REVIEWERS } from '../../../contract/steps';
+import { STORED_REVIEWERS } from '../../../contract/steps/steps';
 import { ARTIFACTS, reviewResultOf } from '../../contract/artifacts';
 import { answered, openQuestions } from '../questions/answers';
 import { rejectedFindings } from '../review-rounds/rejected-findings';

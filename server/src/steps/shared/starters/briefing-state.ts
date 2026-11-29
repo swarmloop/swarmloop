@@ -1,5 +1,5 @@
-import type { Requirement } from '../../../contract/requirement-list';
-import type { Subtask } from '../../../contract/subtask';
+import type { Requirement } from '../../../contract/documents/requirement-list';
+import type { Subtask } from '../../../contract/steps/subtask';
 import type { BriefingRecord } from './briefing-record';
 import { readContract } from '../planning/contract-items';
 import { renderMerged, renderTaskMap, taskMap, type TaskMap, type TaskRuns } from '../subtasks/task-map';

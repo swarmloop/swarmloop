@@ -1,8 +1,8 @@
-import { waitsOnMerge } from '../../contract/waits';
+import { waitsOnMerge } from '../../contract/states/waits';
 import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries/run-queries.service';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { createFlowHarness } from '../flow-harness';

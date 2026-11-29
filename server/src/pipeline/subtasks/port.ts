@@ -1,7 +1,7 @@
 import { BaseTips } from '../../steps/shared/prompts/base-tips';
 import { RebasedPublisher } from '../../steps/shared/publishing/rebased-publisher';
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { AppConfig } from '../../config/env';
+import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { repoNames } from '../../git/repo-names';
 import { parseMergeRequests } from '../../steps/merge-request/record';
@@ -9,10 +9,10 @@ import { commitMessage, summaryForBranch } from '../../git/naming/git-names';
 import { storedBranch } from '../../git/naming/stored-branch';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RunEntity } from '../../history/entities';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { parseSubtasks, settled, SUBTASKS_KIND, withStatuses, type Subtask } from '../../contract/subtask';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { parseSubtasks, settled, SUBTASKS_KIND, withStatuses, type Subtask } from '../../contract/steps/subtask';
 import {
   SubtaskOps,
   type SubtaskStart,
@@ -26,13 +26,13 @@ import {
   type SubtaskMergeRequest,
 } from '../../steps/shared/subtasks/subtask-ops';
 import { disagrees } from '../../steps/shared/subtasks/subtask-status';
-import { DocumentRepository } from '../../history/document.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import type { Need } from '../../steps/shared/subtasks/needs';
 import { mergeSummaryOf } from '../../steps/shared/publishing/merge-summary';
 import type { OpenedStep } from '../../steps/step-run';
-import { REASON } from '../../contract/reason-words';
+import { REASON } from '../../contract/reasons/reason-words';
 import { DELIVERED_PREFIX } from '../../steps/commit/result';
 import { ReportRefresh } from '../../steps/shared/reports/report-refresh';
 import type { RunAuthor } from '../../steps/shared/reports/run-author';
@@ -52,9 +52,9 @@ import { SubtaskRequestCloser } from '../../steps/shared/subtasks/subtask-reques
 import type { LookStart } from '../../steps/shared/prompts/look-start';
 import { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
-import { PlanChatStore } from '../../history/plan-chat.store';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
-import type { PlanChatEntry } from '../../contract/plan-chat';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { StarterAnswerResult } from '../../agent-result/definitions/starter-answer';
 
 /** What the api layer does for the subtasks of a parent. It registers itself at init, so `pipeline` never imports `api`. */

@@ -1,7 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { Clock } from '../../core/clock';
-import { markEntered } from '../../core/entered-marks';
-import { SlowRequestRepository } from '../../history/server-stall.repository';
+import { markEntered } from '../../core/output/entered-marks';
+import { SlowRequestRepository } from '../../history/waits/server-stall.repository';
 
 const SLOW_MS = 1000;
 

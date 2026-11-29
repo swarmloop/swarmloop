@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import CloseIcon from '@mui/icons-material/Close';
-import type { AttachmentRef } from '@contract/attachments';
+import type { AttachmentRef } from '@contract/documents/attachments';
 
 /** One chip per attached file: its name and a cross that removes it. */
 export function FileChips({

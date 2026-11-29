@@ -1,10 +1,10 @@
 import { storeRun } from './store-run.spec-helpers';
 import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import type { RunEntity } from '../history/entities';
-import { DocumentRepository } from '../history/document.repository';
-import { PlanChatStore } from '../history/plan-chat.store';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
-import { RunRepository } from '../history/run.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { HopGate } from '../pipeline/lifecycle/hop-gate';
 import { PlannerChain } from '../pipeline/planner/chain';

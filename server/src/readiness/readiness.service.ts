@@ -1,11 +1,11 @@
-import { credentialFor, runtimesInUse } from '../config/agents';
+import { credentialFor, runtimesInUse } from '../config/agents/agents';
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { AppConfig } from '../config/env';
-import type { ReadinessId, ReadinessItem, ReadinessView } from '../contract/readiness';
+import { AppConfig } from '../config/env/env';
+import type { ReadinessId, ReadinessItem, ReadinessView } from '../contract/views/readiness';
 import { Clock } from '../core/clock';
-import { FetchFailed } from '../core/swarmloop-error';
+import { FetchFailed } from '../core/errors/swarmloop-error';
 import { type RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';
-import { ConnectionsService } from '../auth/connections.service';
+import { ConnectionsService } from '../auth/connections/connections.service';
 import { codeHostAdapters } from '../integrations/code-host/code-host-adapters';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { ReadinessModelCredential } from './readiness-model-credential';

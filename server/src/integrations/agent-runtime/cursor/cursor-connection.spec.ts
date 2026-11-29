@@ -1,7 +1,7 @@
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { call, start, type Started } from '../../../auth/connection-catalog.spec-helpers';
+import { call, start, type Started } from '../../../auth/connections/connection-catalog.spec-helpers';
 import { useCachedModelList } from '../../../agent/runtime-model-lists';
 import { runtimeFor } from '../agent-runtime.registry';
 import type { CursorRuntime } from './cursor.runtime';

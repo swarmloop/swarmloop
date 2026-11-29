@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { DataSource } from 'typeorm';
-import { redact } from '../config/redact';
-import type { DocumentRepository } from '../history/document.repository';
+import { redact } from '../config/env/redact';
+import type { DocumentRepository } from '../history/documents/document.repository';
 import {
   AgentExchangeEntity,
   DocumentEntity,

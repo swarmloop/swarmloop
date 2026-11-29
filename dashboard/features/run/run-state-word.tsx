@@ -15,8 +15,8 @@ import SkipNext from '@mui/icons-material/SkipNext';
 import StopCircleOutlined from '@mui/icons-material/StopCircleOutlined';
 import type { SvgIconProps } from '@mui/material/SvgIcon';
 import Tooltip from '@mui/material/Tooltip';
-import type { StateIcon, StateTone } from '@contract/run-state';
-import type { StateWord } from '@contract/state-words';
+import type { StateIcon, StateTone } from '@contract/states/run-state';
+import type { StateWord } from '@contract/states/state-words';
 import { WorkingIcon } from './working-icon';
 
 /** One color rule for every state: who acts next. */

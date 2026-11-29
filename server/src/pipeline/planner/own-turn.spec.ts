@@ -1,10 +1,10 @@
 import type { Clock } from '../../core/clock';
-import type { PlanChatEntry, PlanChatWait } from '../../contract/plan-chat';
+import type { PlanChatEntry, PlanChatWait } from '../../contract/backlog/plan-chat';
 import type { AgentRunResult } from '../../agent/agent-result';
 import { ModelHostUnavailable } from '../../steps/shared/limits/model-host-unavailable';
 import type { RunEntity } from '../../history/entities';
-import type { PlanChatStore } from '../../history/plan-chat.store';
-import type { RunRepository } from '../../history/run.repository';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { RunRepository } from '../../history/runs/run.repository';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import type { CommandService } from '../commands/command.service';
 import { PlannerOwnTurn } from './own-turn';

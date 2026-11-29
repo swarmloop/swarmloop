@@ -1,13 +1,13 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { AgentCallRepository } from '../../history/agent-call.repository';
-import { seedCall } from '../../history/agent-call.spec-helpers';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { createTestApp, type TestApp } from '../../testing/test-app';
 import { RunCommandsService } from './run-commands.service';
-import { waitOrFail } from '../../contract/waits';
+import { waitOrFail } from '../../contract/states/waits';
 import { RunQueriesService } from '../run-queries/run-queries.service';
 
 const KEY = 'PROJ-1';

@@ -1,6 +1,6 @@
-import { CODE_REVIEWERS } from '../../../contract/steps';
+import { CODE_REVIEWERS } from '../../../contract/steps/steps';
 import type { CheckCommandEntity, DocumentEntity, RunEntity } from '../../../history/entities';
-import type { StepStatEntity } from '../../../history/step-stat.entity';
+import type { StepStatEntity } from '../../../history/stats/step-stat.entity';
 import { readReportFacts, type ReportFactsDeps } from './report-facts';
 
 const RUN = { id: 1, key: 'K-1', createdAt: '2026-11-16T10:00:00.000Z', doneAt: null } as unknown as RunEntity;

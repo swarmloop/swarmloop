@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import Joi from 'joi';
 import { reviewReport } from '../../../agent-result/definitions/review-report';
-import { CODE_REVIEWERS } from '../../../contract/steps';
+import { CODE_REVIEWERS } from '../../../contract/steps/steps';
 import { defineResult } from '../../../agent-result/result-definition';
 import type { AgentProcessRunner, AgentRunInput } from '../../../agent/agent-runner';
 import { RunStop } from '../../../agent/run-stop';

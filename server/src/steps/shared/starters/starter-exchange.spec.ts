@@ -1,10 +1,10 @@
-import type { PlanChatEntry } from '../../../contract/plan-chat';
+import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import type { RunEntity } from '../../../history/entities';
-import type { PlanChatStore } from '../../../history/plan-chat.store';
+import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { ModelStepContext } from '../../model-step-context';
 import { asksForStarter } from './starter-asks';
 import { StarterExchange } from './starter-exchange';
-import { runWaitNote } from '../../../contract/subtask';
+import { runWaitNote } from '../../../contract/steps/subtask';
 
 const CLOCK = { now: () => 0, iso: () => '2026-01-01T00:00:00.000Z' };
 

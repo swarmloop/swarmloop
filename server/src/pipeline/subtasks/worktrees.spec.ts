@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
-import type { AppConfig } from '../../config/env';
+import type { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
 import * as fetchModule from '../../git/rebase/fetch';
@@ -10,7 +10,7 @@ import { git as runGit } from '../../git/git';
 import { withWorktree } from '../../git/worktree-lock';
 import { featureWorktree, git } from '../../testing/runs.spec-helpers';
 import type { BaseTips } from '../../steps/shared/prompts/base-tips';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import { REBASE_JOURNAL } from '../../git/rebase';
 import { SubtaskWorktrees } from './worktrees';
 

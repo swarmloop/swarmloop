@@ -1,16 +1,16 @@
 import { join } from 'path';
-import type { AppConfig } from '../config/env';
-import { resolveRepoRoot } from '../config/repo-root';
+import type { AppConfig } from '../config/env/env';
+import { resolveRepoRoot } from '../config/env/repo-root';
 import type { LiveHub } from '../live/live.hub';
 import type { AgentRuntime, AgentTools } from '../integrations/agent-runtime/agent-runtime';
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import { prepareRunTmp, runTmpDir } from '../sandbox/run-tmp';
 import { agentStateDir, prepareStateDir, writeHomeFiles, sandboxUserId } from '../sandbox/sandbox-launch';
 import type { AgentRunInput as BaseAgentRunInput } from './agent-run-input';
 import { syncChatMode } from './chat-mode';
-import { attachmentsDir } from '../history/run-paths';
-import { sessionHome } from '../history/session-group';
-import { RUN_LOGS_PATH, runLogMount } from '../core/run-logs';
+import { attachmentsDir } from '../history/files/run-paths';
+import { sessionHome } from '../history/accounts/session-group';
+import { RUN_LOGS_PATH, runLogMount } from '../core/output/run-logs';
 import { attachmentsMount, briefMounts, spillPrompt } from './agent-args';
 import { copySkillBriefs, SKILLS_DIR } from './skill-briefs';
 

@@ -1,8 +1,8 @@
 import type { RunEntity } from '../../../history/entities';
-import type { RunRepository } from '../../../history/run.repository';
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { storedState } from '../../../history/run-state';
-import { parseSubtasks, SUBTASKS_KIND, type Subtask } from '../../../contract/subtask';
+import { parseSubtasks, SUBTASKS_KIND, type Subtask } from '../../../contract/steps/subtask';
 
 /** Whether a run is a done subtask that its parent has not merged yet, the only run with something to wait for. */
 function awaitsMerge(run: RunEntity): boolean {

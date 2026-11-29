@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import Skeleton from '@mui/material/Skeleton';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import type { Part, PartCounts } from '@contract/run-list';
+import type { Part, PartCounts } from '@contract/views/run-list';
 
 const LABELS: { part: Part; label: string }[] = [
   { part: 'active', label: 'Active' },

@@ -8,9 +8,9 @@ import { request } from '../integrations/http';
 import { issueOf } from '../steps/shared/visits/handoff';
 import { result } from '../steps/implement/implement.step.spec-helpers';
 import { git } from '../git/git';
-import type { StepEventKind } from '../contract/step-events';
-import type { StepName } from '../contract/steps';
-import type { StepEventLog } from '../history/step-event.log';
+import type { StepEventKind } from '../contract/steps/step-events';
+import type { StepName } from '../contract/steps/steps';
+import type { StepEventLog } from '../history/documents/step-event.log';
 import { BaseStep } from '../steps/base-step';
 import { VisitLeftOpen, type StepContext } from '../steps/step-core';
 import { ARTIFACTS } from '../steps/contract/artifacts';
@@ -21,7 +21,7 @@ import { StepKernel } from '../steps/step-kernel';
 import { resultAnswer } from './result-answer';
 import { git as setupGit } from './git-fixture';
 import { goldenApp } from '../steps/shared/prompts/model-golden.spec-helpers';
-import { recordStepEvent } from '../core/step-event-scope';
+import { recordStepEvent } from '../core/output/step-event-scope';
 
 const INPUTS = { requirements: { artifact: ARTIFACTS.requirements, need: 'run' } } as const satisfies InputSpec;
 

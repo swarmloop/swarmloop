@@ -19,9 +19,9 @@ import { SwarmloopConfigModule } from '../../config/config.module';
 
 import { writeEnvOverrides } from '../../testing/env.spec-helpers';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import type { AgentRunInput, AgentRunResult } from '../../agent/agent-runner';
 

@@ -10,7 +10,7 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import Typography from '@mui/material/Typography';
 import type { SettingsBody } from '@contract/api';
-import type { SettingsView } from '@contract/settings';
+import type { SettingsView } from '@contract/views/settings';
 import { ConnectionsPage } from '../connections';
 import { Placeholders } from '../overview';
 import { getSettings, saveSettings } from '../../lib/endpoints';

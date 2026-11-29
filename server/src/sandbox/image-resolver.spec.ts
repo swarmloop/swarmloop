@@ -1,5 +1,5 @@
-import { ERROR_CODES } from '../contract/error-codes';
-import { readDefaultSettings } from '../config/load-env';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { readDefaultSettings } from '../config/env/load-env';
 import { imageMissing, imageName } from './image-resolver';
 
 describe('imageName', () => {

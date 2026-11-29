@@ -1,7 +1,7 @@
 import { constants } from 'os';
-import type { EffortFields } from '../contract/effort';
+import type { EffortFields } from '../contract/steps/effort';
 import type { ChatUsage } from './since-recorded';
-import type { SampleDraft } from '../history/visit';
+import type { SampleDraft } from '../history/visits/visit';
 import type { LimitHit } from '../integrations/agent-runtime/runtime-limit';
 import type { ModelHostOutage } from '../integrations/agent-runtime/runtime-outage';
 import type { RuntimeName } from '../integrations/agent-runtime/runtime-name';

@@ -1,5 +1,5 @@
-import type { DeliveryEntry } from '../../contract/delivery';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DeliveryEntry } from '../../contract/documents/delivery';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { parseDelivery } from '../../steps/contract/delivery-list';
 

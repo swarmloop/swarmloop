@@ -1,5 +1,5 @@
-import type { Subtask } from '../../../contract/subtask';
-import { settled } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
+import { settled } from '../../../contract/steps/subtask';
 
 /** The slugs of the unsettled tasks that depend on `slug`, directly or through other tasks, in plan order. Depends are expanded already. */
 export function heldBack(slug: string, tasks: Pick<Subtask, 'id' | 'depends' | 'status'>[]): string[] {

@@ -6,15 +6,15 @@ import { join } from 'path';
 import type { StoredAgents } from '../../contract/api';
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { writeEnvOverrides } from '../../testing/env.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
-import { DocumentRepository } from '../../history/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import type { AgentRunInput, AgentRunResult } from '../../agent/agent-runner';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { AGENT_RUNNER } from '../../agent/agent-runner';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { resultAnswer } from '../../testing/result-answer';
-import { StepEventLog } from '../../history/step-event.log';
+import { StepEventLog } from '../../history/documents/step-event.log';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

@@ -1,9 +1,9 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { SUBTASK_WAIT_CODES } from '../../contract/error-codes';
+import { SUBTASK_WAIT_CODES } from '../../contract/reasons/error-codes';
 import { storedState } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
-import { readyTasks, runWaitNote, settled, withStatuses, type Subtask } from '../../contract/subtask';
-import type { StepName } from '../../contract/steps';
+import { readyTasks, runWaitNote, settled, withStatuses, type Subtask } from '../../contract/steps/subtask';
+import type { StepName } from '../../contract/steps/steps';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { moveNote, taskStatusOf } from '../shared/subtasks/subtask-status';
 import { PlanConversation } from '../shared/planning/plan-conversation';
@@ -20,7 +20,7 @@ import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
-import type { PipelineResult, StepOptions } from '../../core/pipeline-result';
+import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import type { StepSnapshot } from '../step';
 import { StepKernel } from '../step-kernel';
 

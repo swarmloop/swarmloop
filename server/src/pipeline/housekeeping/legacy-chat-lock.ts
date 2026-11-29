@@ -1,7 +1,7 @@
-import type { StateReason } from '../../contract/run-state';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { StateReason } from '../../contract/states/run-state';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
-import type { RunRepository } from '../../history/run.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { containerName } from '../../sandbox/sandbox-launch';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 

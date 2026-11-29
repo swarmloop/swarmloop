@@ -1,5 +1,5 @@
 import type { ReviewResult } from '../../../agent-result/definitions/review';
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { reviewResultOf } from '../../contract/artifacts';
 
 /** The latest stored result of the requirements review of a run, with the id and write time of the document that holds it. */

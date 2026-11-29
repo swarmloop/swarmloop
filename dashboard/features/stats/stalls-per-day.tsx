@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import { useState } from 'react';
 import Box from '@mui/material/Box';
 import type { StatsDay } from '@contract/api';
-import { STALL_KIND_WORDS, type ServerStallKind } from '@contract/server-stall';
+import { STALL_KIND_WORDS, type ServerStallKind } from '@contract/states/server-stall';
 import { CHART, ChartCard, ChartTip, Legend, LegendItem, TipRow, roundedTop, useWidth } from './chart-parts';
 import { dayLabel, longDayLabel, ticks } from './stats-format';
 

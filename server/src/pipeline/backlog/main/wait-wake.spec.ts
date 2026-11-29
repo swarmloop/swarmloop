@@ -1,5 +1,5 @@
-import { nextTryAt } from '../../../contract/waits';
-import { REASON } from '../../../contract/reason-words';
+import { nextTryAt } from '../../../contract/states/waits';
+import { REASON } from '../../../contract/reasons/reason-words';
 import { HOST_RETRY_MS } from '../../../integrations/http';
 import { storedState } from '../../../history/run-state';
 import { storeRun } from '../../../testing/store-run.spec-helpers';

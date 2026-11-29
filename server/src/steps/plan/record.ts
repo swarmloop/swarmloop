@@ -1,5 +1,5 @@
 import type { PlanFields } from '../../integrations/requirements-source/requirements-record';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 
 /** The plan inside the requirements record, written from what the planner sent. The decision is the person's. */
 export function planFields(items: string[], name = '', overview = ''): PlanFields {

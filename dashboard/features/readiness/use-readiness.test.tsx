@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ReadinessItem } from '@contract/readiness';
+import type { ReadinessItem } from '@contract/views/readiness';
 import { ApiError } from '../../lib/api';
 import { getReadiness } from '../../lib/endpoints';
 import { QueryWrapper } from '../../test/query-wrapper';

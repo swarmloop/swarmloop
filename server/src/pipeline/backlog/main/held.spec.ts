@@ -1,10 +1,10 @@
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AppConfig } from '../../../config/env';
+import { AppConfig } from '../../../config/env/env';
 import { worktreePath } from '../../../git/repo-names';
-import { root } from '../../../history/run-paths';
-import { testEnv } from '../../../config/env.spec-helpers';
+import { root } from '../../../history/files/run-paths';
+import { testEnv } from '../../../config/env/env.spec-helpers';
 import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
 import { MainHeld } from './held';
 

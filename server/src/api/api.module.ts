@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
-import { ConnectionCatalogModule } from '../auth/connection-catalog.module';
+import { ConnectionCatalogModule } from '../auth/connections/connection-catalog.module';
 import { SwarmloopConfigModule } from '../config/config.module';
 import { HistoryModule } from '../history/history.module';
 import { LiveGateway } from './live.gateway';
@@ -31,7 +31,7 @@ import { StatsController } from './stats/stats.controller';
 import { AgentCallsController } from './agent-calls.controller';
 import { DoneLatelyController } from './done-lately/done-lately.controller';
 import { DoneLatelyService } from './done-lately/done-lately.service';
-import { AgentCallQueries } from '../history/agent-call-queries';
+import { AgentCallQueries } from '../history/agent-calls/agent-call-queries';
 import { SubtaskClose } from './run-commands/subtask-close';
 import { BacklogStart } from './backlogs/backlog-start';
 import { PlannerRunCommands } from './run-commands/planner-run-commands';

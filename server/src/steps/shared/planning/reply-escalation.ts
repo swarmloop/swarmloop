@@ -1,4 +1,4 @@
-import type { PlanChatEntry } from '../../../contract/plan-chat';
+import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 
 /**
  * The one reading of a planner's `escalate`: what whoever started the run must decide, as the pending escalation of the

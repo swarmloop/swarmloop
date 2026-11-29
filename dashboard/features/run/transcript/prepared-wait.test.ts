@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { commandEvents, stepEvent } from '../../../test/step-events';
 import { slowestBeforeAttempt } from './prepared-wait';
 

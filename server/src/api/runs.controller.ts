@@ -28,11 +28,11 @@ import {
   TicketKeysBody,
   TicketKeysView,
 } from '../contract/api';
-import { Actor } from '../auth/actor.decorator';
-import { parsePart, type RunsPage } from '../contract/run-list';
-import type { CommandInput, CommandReceipt } from '../contract/command';
-import type { StepEventPage } from '../contract/step-events';
-import { UserSettingRepository } from '../history/user-setting.repository';
+import { Actor } from '../auth/guard/actor.decorator';
+import { parsePart, type RunsPage } from '../contract/views/run-list';
+import type { CommandInput, CommandReceipt } from '../contract/commands/command';
+import type { StepEventPage } from '../contract/steps/step-events';
+import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { CommandService } from '../pipeline/commands/command.service';
 import type { ReplayPayload } from './run-commands/command-handlers';
 import { dispatchCommand } from './run-commands/run-command-dispatch';

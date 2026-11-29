@@ -1,4 +1,4 @@
-import type { PlanChatEntry, PlanChatLog } from '../../../contract/plan-chat';
+import type { PlanChatEntry, PlanChatLog } from '../../../contract/backlog/plan-chat';
 import { SUBTASK_ASKING_STEPS } from '../../implement/asking/question';
 
 /**

@@ -6,7 +6,7 @@ import { getRunLog, getStep } from '../../lib/endpoints';
 import { useLiveBridge } from '../shell';
 import { liveLogStep } from './phases';
 import { fileView, withFileUsage, withLog, withSamples } from './step-view';
-import type { LiveLog, LiveUsage } from '@contract/live';
+import type { LiveLog, LiveUsage } from '@contract/views/live';
 import type { StepView } from '@contract/api';
 
 export function useStep(

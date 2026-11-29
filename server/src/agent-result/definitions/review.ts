@@ -1,5 +1,5 @@
 import Joi from 'joi';
-import { STORED_REVIEWERS } from '../../contract/steps';
+import { STORED_REVIEWERS } from '../../contract/steps/steps';
 import { defineResult } from '../result-definition';
 import type { ResultDefinition } from '../result-definition';
 import { QUESTION } from './starter-fields';

@@ -5,7 +5,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { HostUnavailable } from '../../../core/swarmloop-error';
+import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { actionsHarness } from '../main/backlog.spec-helpers';
 
 async function withActions(body: (harness: Awaited<ReturnType<typeof actionsHarness>>) => Promise<void>) {

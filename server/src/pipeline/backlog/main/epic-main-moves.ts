@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { settled } from '../../../contract/subtask';
-import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog.repository';
-import { RunRepository } from '../../../history/run.repository';
+import { settled } from '../../../contract/steps/subtask';
+import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';

@@ -1,6 +1,6 @@
-import { readPlanChat } from '../../contract/plan-chat';
-import { LEGACY_MACHINE } from '../../contract/people';
-import type { StatsRows } from '../../history/stats.repository';
+import { readPlanChat } from '../../contract/backlog/plan-chat';
+import { LEGACY_MACHINE } from '../../contract/people/people';
+import type { StatsRows } from '../../history/stats/stats.repository';
 import { countedRunsOf } from './units';
 
 /**

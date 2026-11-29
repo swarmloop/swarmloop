@@ -1,5 +1,5 @@
-import type { PersonalCredentials } from '../auth/personal-credentials.service';
-import type { UserSettingRepository } from '../history/user-setting.repository';
+import type { PersonalCredentials } from '../auth/tokens/personal-credentials.service';
+import type { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { start } from './agent-runner.spec-helpers';
 
 /** What each runtime's CLI ends a launch with when the provider's limit is reached, with the reset it names. */

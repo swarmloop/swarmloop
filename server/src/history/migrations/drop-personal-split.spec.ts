@@ -5,7 +5,7 @@ import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { boot } from '../../testing/runs.spec-helpers';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
-import { UserSettingEntity } from '../connection-entities';
+import { UserSettingEntity } from '../accounts/connection-entities';
 import { DropPersonalSplit1795600000000 } from './1795600000000-drop-personal-split';
 
 describe('DropPersonalSplit migration', () => {

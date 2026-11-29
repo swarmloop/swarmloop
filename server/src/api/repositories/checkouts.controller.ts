@@ -1,10 +1,10 @@
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
 import type { CreateRepositoryBody, ProjectListView, RemoteListView } from '../../contract/api';
-import type { CommandAccepted } from '../../contract/command';
-import { Actor } from '../../auth/actor.decorator';
+import type { CommandAccepted } from '../../contract/commands/command';
+import { Actor } from '../../auth/guard/actor.decorator';
 import { RemoteListService } from './remote-list.service';
 import { PrepareStep } from '../../steps/prepare/prepare.step';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 
 @Controller('checkouts')
 export class CheckoutsController {

@@ -1,11 +1,11 @@
 import { rmSync } from 'fs';
 import { join } from 'path';
 import { Injectable } from '@nestjs/common';
-import { AppConfig } from '../../../../config/env';
-import type { SandboxMount } from '../../../../core/sandbox-mount';
+import { AppConfig } from '../../../../config/env/env';
+import type { SandboxMount } from '../../../../core/files/sandbox-mount';
 import { mountsForStep } from '../../../../git/repo-names';
-import type { BacklogRecord } from '../../../../history/backlog-writers';
-import { root } from '../../../../history/run-paths';
+import type { BacklogRecord } from '../../../../history/backlog/writers';
+import { root } from '../../../../history/files/run-paths';
 import { CheckoutService } from '../../../../steps/shared/git-work/checkout.service';
 
 type Checkout = { name: string; path: string };

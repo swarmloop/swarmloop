@@ -1,4 +1,4 @@
-import type { FlowRepository } from '../../../history/flow.repository';
+import type { FlowRepository } from '../../../history/documents/flow.repository';
 import { checkedRepoNames, worktreePath } from '../../../git/repo-names';
 import { withWorktrees } from '../../../git/worktree-lock';
 import type { StepContext } from '../../step-core';

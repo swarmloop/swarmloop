@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries/run-queries.service';
-import { needsPerson } from '../../contract/state-words';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { needsPerson } from '../../contract/states/state-words';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';

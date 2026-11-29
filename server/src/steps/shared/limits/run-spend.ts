@@ -1,4 +1,4 @@
-import type { AgentCallRepository } from '../../../history/agent-call.repository';
+import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { RunEntity } from '../../../history/entities';
 
 /** The cost of each of these runs, read together from the log, as the lookup `epicTotal` takes. */

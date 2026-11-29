@@ -1,4 +1,4 @@
-import type { CommandState, CommandType, CommandView } from '../../contract/command';
+import type { CommandState, CommandType, CommandView } from '../../contract/commands/command';
 import type { CommandEntity } from '../../history/entities';
 
 /** The command as its actor reads it, from the stored row. */

@@ -1,10 +1,10 @@
 import { ForbiddenException, Injectable, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../../core/clock';
-import type { BacklogView } from '../../../contract/backlog';
-import { BacklogRepository } from '../../../history/backlog.repository';
+import type { BacklogView } from '../../../contract/backlog/backlog';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { LiveHub } from '../../../live/live.hub';
-import type { BacklogWriters } from '../../../history/backlog-writers';
+import type { BacklogWriters } from '../../../history/backlog/writers';
 import type { BacklogQueries } from '../queries';
 
 export type Backlog = NonNullable<Awaited<ReturnType<BacklogRepository['findBacklog']>>>;

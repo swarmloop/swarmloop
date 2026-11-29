@@ -1,7 +1,7 @@
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
-import { COMMAND_TYPES } from '../../../contract/command';
-import { interruptionSentence } from '../../../contract/interruption';
-import { actionsFor } from '../../../contract/run-actions';
+import { COMMAND_TYPES } from '../../../contract/commands/command';
+import { interruptionSentence } from '../../../contract/states/interruption';
+import { actionsFor } from '../../../contract/commands/run-actions';
 import { stateColumns, stateOfStatus, storedState } from '../../../history/run-state';
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
 import { sentence } from './waiting';

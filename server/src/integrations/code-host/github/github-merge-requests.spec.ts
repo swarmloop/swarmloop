@@ -1,5 +1,5 @@
 import { instantBackoff } from '../../instant-backoff.spec-helpers';
-import { FetchFailed, MergeConflict } from '../../../core/swarmloop-error';
+import { FetchFailed, MergeConflict } from '../../../core/errors/swarmloop-error';
 import { TOKEN, mockFetch, opened, service } from './github-code-host.spec-helpers';
 
 describe('github merge requests', () => {

@@ -1,10 +1,10 @@
 import type { RunEntity } from '../../history/entities';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { RunRepository } from '../../history/run.repository';
-import { renderProjects, storedProjects } from '../../config/checkout-path';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
+import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
 import type { StepRegistry } from '../../steps/step.registry';
 import { joinPrompt, withInstructions } from '../../steps/plan/record';
-import type { StepName } from '../../contract/steps';
+import type { StepName } from '../../contract/steps/steps';
 
 export class RunInstructions {
   constructor(

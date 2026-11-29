@@ -1,6 +1,6 @@
 import type { Clock } from '../../../core/clock';
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
-import { FetchFailed, SwarmloopError } from '../../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
+import { FetchFailed, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { gitlabRules } from './gitlab-rules';
 import { remoteProject } from '../remote-project';
 import { gitlabAuthor } from './gitlab-author';

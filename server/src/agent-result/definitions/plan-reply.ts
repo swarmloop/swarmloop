@@ -1,7 +1,7 @@
 import Joi from 'joi';
 import { defineResult, type ResultDefinition } from '../result-definition';
 import { planKeys, STARTER_FIELDS, type PlanResult } from './plan';
-import { STEPS } from '../../contract/steps';
+import { STEPS } from '../../contract/steps/steps';
 import { keysFor, storedContractKey } from './split-fields';
 
 /** What the planner hands back to a person: a short answer, and when the plan changes, the plan itself. */

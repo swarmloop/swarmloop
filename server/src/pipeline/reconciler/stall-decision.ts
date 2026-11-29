@@ -1,4 +1,4 @@
-import { REASON, type StateReason } from '../../contract/run-state';
+import { REASON, type StateReason } from '../../contract/states/run-state';
 import { isPersonResume } from '../commands/resume-sender';
 
 /** The waits before try 1, 2 and 3 at one step, in minutes, from the run's last change. */

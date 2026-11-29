@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { PersonalCredentials } from '../auth/personal-credentials.service';
-import { missingCredential, runAgents } from '../config/agents';
-import { AppConfig } from '../config/env';
-import { UserSettingRepository } from '../history/user-setting.repository';
+import { PersonalCredentials } from '../auth/tokens/personal-credentials.service';
+import { missingCredential, runAgents } from '../config/agents/agents';
+import { AppConfig } from '../config/env/env';
+import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import type { RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';
 import { missingModelCredential, ok, worst, type Outcome } from './readiness-outcome';
 

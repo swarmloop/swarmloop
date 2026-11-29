@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { resultLine } from '../../../../contract/event-text';
-import { blockedOnPerson } from '../../../../contract/waits';
+import { resultLine } from '../../../../contract/reasons/event-text';
+import { blockedOnPerson } from '../../../../contract/states/waits';
 import type { RunEntity } from '../../../../history/entities';
 import { storedState } from '../../../../history/run-state';
-import { StepEventLog } from '../../../../history/step-event.log';
+import { StepEventLog } from '../../../../history/documents/step-event.log';
 
 /** Why a failed run or a run that waits for a person stands still, in the words the planner reads. */
 @Injectable()

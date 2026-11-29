@@ -1,7 +1,7 @@
 import { withCommand } from '../../environment/check-failures';
 import { rebaseResolution } from '../../agent-result/definitions/rebase-resolution';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { markedTail } from '../../core/run-logs';
+import { markedTail } from '../../core/output/run-logs';
 import {
   hostConflictPrompt,
   implementImproveFollowUp,

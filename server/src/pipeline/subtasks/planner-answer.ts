@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Clock } from '../../core/clock';
-import type { PlanChatEntry } from '../../contract/plan-chat';
-import type { PlanChatStore } from '../../history/plan-chat.store';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { LookStart } from '../../steps/shared/prompts/look-start';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RunEntity } from '../../history/entities';
-import type { Subtask } from '../../contract/subtask';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { Subtask } from '../../contract/steps/subtask';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import { openQuestions, unanswered } from '../../steps/shared/questions/answers';
 import { renderQuestions } from '../../steps/research/record';
 import { SUBTASK_ASKING_STEPS } from '../../steps/implement/asking/question';

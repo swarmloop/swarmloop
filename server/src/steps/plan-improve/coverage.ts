@@ -1,4 +1,4 @@
-import type { CoveredRequirement, Requirement } from '../../contract/requirement-list';
+import type { CoveredRequirement, Requirement } from '../../contract/documents/requirement-list';
 import type { PlanImproveResult } from '../../agent-result/definitions/plan-improve';
 import { coverageUnits } from '../plan/coverage';
 import { isSplit } from '../plan/tasks';

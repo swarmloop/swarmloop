@@ -1,4 +1,4 @@
-import type { SwarmloopEnv } from '../../config/env';
+import type { SwarmloopEnv } from '../../config/env/env';
 import { atlassianFlow, testAtlassianSite } from '../atlassian-site';
 import type { Connection } from '../connection';
 import { jiraEnvFields } from '../issue-tracker/jira/jira-ticket-keys';

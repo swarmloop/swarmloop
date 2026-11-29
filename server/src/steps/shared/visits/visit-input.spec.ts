@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { DocumentRepository } from '../../../history/document.repository';
-import { PLAN_CHAT_KIND, type PlanChatEntry } from '../../../contract/plan-chat';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import { PLAN_CHAT_KIND, type PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { withPlan } from '../../plan/record';

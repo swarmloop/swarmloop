@@ -1,4 +1,4 @@
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 
 export type ActorKind = 'server' | 'agent' | 'person' | 'pipeline' | 'git';
 export interface Actor {

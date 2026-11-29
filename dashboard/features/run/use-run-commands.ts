@@ -8,11 +8,11 @@ import {
   stopRun as stopEndpoint,
 } from '../../lib/endpoints';
 import { openElapsed } from '../../lib/elapsed';
-import { REASON } from '@contract/run-state';
-import { stoppedWords } from '@contract/state-words';
+import { REASON } from '@contract/states/run-state';
+import { stoppedWords } from '@contract/states/state-words';
 import { inState } from '../../lib/run-actions';
 import type { FlowMemory } from './flow-state';
-import type { PhaseName } from '@contract/steps';
+import type { PhaseName } from '@contract/steps/steps';
 import type { FlowView, ReplayBody } from '@contract/api';
 
 /** What the commands read and write of the run screen's state. */

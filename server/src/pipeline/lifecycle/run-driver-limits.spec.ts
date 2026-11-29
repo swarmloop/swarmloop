@@ -1,10 +1,10 @@
-import { AgentCallRepository } from '../../history/agent-call.repository';
-import { seedCall } from '../../history/agent-call.spec-helpers';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { StepStatEntity } from '../../history/entities';
-import { RunRepository } from '../../history/run.repository';
-import { DocumentRepository } from '../../history/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { storedState } from '../../history/run-state';
-import { VisitRepository } from '../../history/visit.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { createTestApp } from '../../testing/test-app';
 import { save } from '../../testing/runs.spec-helpers';
 import { installScripts, KEY } from './run-driver.spec-helpers';

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { HaltedRuns } from '../core/halted-runs';
+import { HaltedRuns } from '../core/errors/halted-runs';
 
 /** Runs the user asked to stop. A crash retry checks this before starting again. */
 @Injectable()

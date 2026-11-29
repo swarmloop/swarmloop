@@ -1,5 +1,5 @@
 import { existsSync } from 'fs';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { originRef } from '../../../git/base-ref';
 import { commitIdentity, git, gitDetail, type CommitAuthor } from '../../../git/git';
 import { fingerprintOf, unmergedPaths, type RebaseStop } from '../../../git/rebase';

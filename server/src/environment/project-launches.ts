@@ -1,7 +1,7 @@
 import { join } from 'path';
-import type { SwarmloopEnv } from '../config/env';
-import { resolveRepoRoot } from '../config/repo-root';
-import { startCommandSpan } from '../core/step-event-scope';
+import type { SwarmloopEnv } from '../config/env/env';
+import { resolveRepoRoot } from '../config/env/repo-root';
+import { startCommandSpan } from '../core/output/step-event-scope';
 import type { RuntimeName } from '../integrations/agent-runtime/agent-runtime';
 import { CliBundles } from '../sandbox/cli-bundle';
 import type { ProjectLaunch } from '../sandbox/sandbox-launch';

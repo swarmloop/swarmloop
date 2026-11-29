@@ -1,6 +1,6 @@
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
-import { requirementsView, runTitle } from '../../contract/requirements-view';
+import { requirementsView, runTitle } from '../../contract/documents/requirements-view';
 
 type TitledRun = Pick<RunEntity, 'id'> & Partial<Pick<RunEntity, 'title'>>;
 

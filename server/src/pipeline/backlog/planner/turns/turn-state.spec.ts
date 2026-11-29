@@ -1,6 +1,6 @@
 import { storeRun } from '../../../../testing/store-run.spec-helpers';
 import { writeRunState, type RunStateChange } from '../../../../history/run-state';
-import { SUBTASKS_KIND } from '../../../../contract/subtask';
+import { SUBTASKS_KIND } from '../../../../contract/steps/subtask';
 import { plannerFacts } from '../planner-facts.spec-helpers';
 import { BacklogTurnState } from './turn-state';
 

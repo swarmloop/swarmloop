@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
-import { DocumentRepository } from '../../../history/document.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { TestApp } from '../../../testing/test-app';
 import { reviewResultOf } from '../../contract/artifacts';
-import { parseSubtasks } from '../../../contract/subtask';
+import { parseSubtasks } from '../../../contract/steps/subtask';
 import { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { gapOf, gapTaken } from './review-gaps';
 import { KEY, pass, seedParent, task, tasksOf, world } from '../split-implement.spec-helpers';

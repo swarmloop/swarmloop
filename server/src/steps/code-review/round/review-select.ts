@@ -2,9 +2,9 @@ import { reviewStoredDefinition } from '../../../agent-result/definitions/review
 import type { ReviewResult } from '../../../agent-result/definitions/review';
 import { readResultFromOutput } from '../../../agent-result/read-result';
 import { latestReview } from '../../../agent-result/stored-review';
-import { stepOutput } from '../../../core/attempt-output';
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { DocumentDraft } from '../../../history/visit';
+import { stepOutput } from '../../../core/output/attempt-output';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { DocumentDraft } from '../../../history/visits/visit';
 import { opinionOf, reviewDocuments } from '../report/record';
 import type { Opinion } from '../report/record';
 import { REVIEWERS } from '../report/reviewer';

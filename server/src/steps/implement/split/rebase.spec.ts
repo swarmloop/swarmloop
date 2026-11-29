@@ -1,4 +1,4 @@
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import type { RebaseEvent, SubtaskOps } from '../../shared/subtasks/subtask-ops';

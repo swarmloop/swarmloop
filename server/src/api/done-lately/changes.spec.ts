@@ -1,4 +1,4 @@
-import type { DoneLatelyItem } from '../../contract/overview-done';
+import type { DoneLatelyItem } from '../../contract/views/overview-done';
 import { DoneLatelyChanges } from './changes';
 
 const item = (key: string) => ({ key, title: key }) as unknown as DoneLatelyItem;

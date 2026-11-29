@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import type { FlowItem } from '../../../contract/api';
-import { BacklogRepository } from '../../../history/backlog.repository';
-import { CheckoutRepository } from '../../../history/checkout.repository';
-import { DocumentRepository } from '../../../history/document.repository';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { CheckoutRepository } from '../../../history/accounts/checkout.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
-import { latest } from '../../../history/latest-document';
-import { RunRepository } from '../../../history/run.repository';
+import { latest } from '../../../history/documents/latest-document';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { OPEN_ITEM_KINDS, openItems } from './open-items';
 import type { PassedOn } from './question-parts';

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SettingsView } from '@contract/settings';
+import type { SettingsView } from '@contract/views/settings';
 import { ApiError } from '../../lib/api';
 import { getSettings, saveSettings } from '../../lib/endpoints';
 import { mediaWidth } from '../../test/viewport';

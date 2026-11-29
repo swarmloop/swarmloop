@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Put } from '@nestjs/common';
-import { Actor } from '../../auth/actor.decorator';
-import { requirePerson } from '../../auth/connection-catalog';
-import type { SettingsView } from '../../contract/settings';
+import { Actor } from '../../auth/guard/actor.decorator';
+import { requirePerson } from '../../auth/connections/connection-catalog';
+import type { SettingsView } from '../../contract/views/settings';
 import { SettingsService } from './settings.service';
 
 @Controller('settings')

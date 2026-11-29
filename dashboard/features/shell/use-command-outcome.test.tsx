@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CommandView } from '@contract/command';
+import type { CommandView } from '@contract/commands/command';
 import { getCommand } from '../../lib/endpoints';
 import { receive, resetFakeSocket } from '../../test/fake-socket';
 import { useCommandOutcome } from './use-command-outcome';

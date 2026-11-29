@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { getStepEvents } from '../../../lib/endpoints';
 import { useLiveBridge, useOnReconnect } from '../../shell';
 

@@ -10,7 +10,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import LinearProgress from '@mui/material/LinearProgress';
 import Link from '@mui/material/Link';
-import type { SignInView } from '@contract/connections';
+import type { SignInView } from '@contract/people/connections';
 import { useFullScreenDialog } from '../../../lib/use-phone';
 import type { FlowDialogProps } from './flow-types';
 

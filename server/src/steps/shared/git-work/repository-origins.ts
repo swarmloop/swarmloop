@@ -1,11 +1,11 @@
 import { existsSync } from 'fs';
 import { join, sep } from 'path';
 import { Injectable } from '@nestjs/common';
-import { CHECKOUT_NAME, resolveCheckoutPath, resolveCheckoutsRoot } from '../../../config/checkout-path';
-import { AppConfig } from '../../../config/env';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { CHECKOUT_NAME, resolveCheckoutPath, resolveCheckoutsRoot } from '../../../config/agents/checkout-path';
+import { AppConfig } from '../../../config/env/env';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { originUrl } from '../../../git/git';
-import { root } from '../../../history/run-paths';
+import { root } from '../../../history/files/run-paths';
 import { remoteProject } from '../../../integrations/code-host/remote-project';
 
 interface RepositoryOrigin {

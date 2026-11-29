@@ -1,7 +1,7 @@
-import { DocumentRepository } from '../../../history/document.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
-import { RunRepository } from '../../../history/run.repository';
-import type { Subtask } from '../../../contract/subtask';
+import { RunRepository } from '../../../history/runs/run.repository';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { StarterBriefing } from './starter-briefing';
 
 function task(id: string, extra: Partial<Subtask> = {}): Subtask {

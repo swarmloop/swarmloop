@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { chmod, mkdir, readFile, rename, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 const TOKEN_URL = 'https://auth.openai.com/oauth/token';
 /** OpenAI's public client id for the Codex CLI. */

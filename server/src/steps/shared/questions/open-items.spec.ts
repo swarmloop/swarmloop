@@ -1,5 +1,5 @@
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { questionFor } from '../../implement/split/questions';
 import { renderQuestions } from '../../research/record';
 import { openItems } from './open-items';

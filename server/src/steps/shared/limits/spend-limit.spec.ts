@@ -1,10 +1,10 @@
 import { DataSource } from 'typeorm';
-import { AppConfig, type SwarmloopEnv } from '../../../config/env';
-import { testEnv } from '../../../config/env.spec-helpers';
-import { AgentCallRepository } from '../../../history/agent-call.repository';
-import { seedCall, seedPingCall } from '../../../history/agent-call.spec-helpers';
-import { DocumentRepository } from '../../../history/document.repository';
-import { RunRepository } from '../../../history/run.repository';
+import { AppConfig, type SwarmloopEnv } from '../../../config/env/env';
+import { testEnv } from '../../../config/env/env.spec-helpers';
+import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
+import { seedCall, seedPingCall } from '../../../history/agent-calls/agent-call.spec-helpers';
+import { DocumentRepository } from '../../../history/documents/document.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { storedState } from '../../../history/run-state';
 import { save } from '../../../testing/runs.spec-helpers';

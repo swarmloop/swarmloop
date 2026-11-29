@@ -1,6 +1,6 @@
 import type { RunSummary } from '@contract/api';
-import { stateWord } from '@contract/state-words';
-import type { StateWord } from '@contract/state-words';
+import { stateWord } from '@contract/states/state-words';
+import type { StateWord } from '@contract/states/state-words';
 import { when } from '../../lib/format';
 
 /** The state word of a run, the same one the list and the run page show. */

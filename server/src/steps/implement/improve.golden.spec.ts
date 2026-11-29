@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { EnvironmentService } from '../../environment/environment.service';
 import { goldenRun } from './implement.golden.spec-helpers';
 import { resultAnswer } from '../../testing/result-answer';

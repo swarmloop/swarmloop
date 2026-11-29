@@ -1,4 +1,4 @@
-import { HostUnavailable } from '../../../core/swarmloop-error';
+import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import type { CodeHost, PipelineCheck, PipelineRef, PipelineSnapshot } from '../../../integrations/code-host/code-host';
 import { ciState, projectHasCi, readCi } from './ci-reading';
 

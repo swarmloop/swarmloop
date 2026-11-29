@@ -1,5 +1,5 @@
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { readCi } from '../../shared/publishing/ci-reading';
 import type { Seen } from '../report/report';
 

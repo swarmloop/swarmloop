@@ -1,20 +1,20 @@
 import { existsSync, statSync } from 'fs';
 import { join } from 'path';
 import { liveLogFinished, logStillOpen } from '../../../agent/live-output';
-import type { OutputFiles } from '../../../core/attempt-output';
-import { runFileName } from '../../../core/run-files';
+import type { OutputFiles } from '../../../core/output/attempt-output';
+import { runFileName } from '../../../core/files/run-files';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { launchCount } from '../../../agent/agent-launches';
-import { isReviewStep, pipelineStepOf, requireReviewer } from '../../../contract/steps';
-import { reviewLogDecision } from '../../../contract/readable-log-review';
+import { isReviewStep, pipelineStepOf, requireReviewer } from '../../../contract/steps/steps';
+import { reviewLogDecision } from '../../../contract/readable-log/review';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';
-import { LIMIT_VISIT } from '../../../history/visit.repository';
-import type { RelaunchView } from '../../../contract/relaunch';
+import { LIMIT_VISIT } from '../../../history/visits/visit.repository';
+import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { stepStatus, latest } from '../status';
 import type { FlowView } from '../../../contract/api';
 import { REVIEW_KINDS } from '../run-view.types';
 import type { OpenReviewRound } from '../../../steps/shared/review-rounds/open-review-rounds';
-import { wordList } from '../../../core/word-list';
+import { wordList } from '../../../core/runtime/word-list';
 
 /** The log of one reviewer or the report, only when it was written since the open round began. */
 export function roundLog(outputs: OutputFiles, run: RunEntity, name: string): string {

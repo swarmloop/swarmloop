@@ -41,18 +41,18 @@
       "allowFiles": [
         "server/src/history/run-state.ts",
         "server/src/history/migrations/",
-        "server/src/history/run.entity.ts",
-        "server/src/history/conditional-write.ts",
-        "server/src/history/command.repository.ts",
-        "server/src/history/accepted-command.ts"
+        "server/src/history/runs/run.entity.ts",
+        "server/src/history/runs/conditional-write.ts",
+        "server/src/history/commands/command.repository.ts",
+        "server/src/history/commands/accepted-command.ts"
       ],
       "reasons": {
         "server/src/history/run-state.ts": "the one door through which a run's state changes",
         "server/src/history/migrations/": "a migration rewrites stored rows, not a run's change",
-        "server/src/history/run.entity.ts": "declares the columns",
-        "server/src/history/conditional-write.ts": "writes the columns its caller changed, which come from run-state.ts",
-        "server/src/history/command.repository.ts": "a command's own state column, not a run's",
-        "server/src/history/accepted-command.ts": "a command's own state column, not a run's"
+        "server/src/history/runs/run.entity.ts": "declares the columns",
+        "server/src/history/runs/conditional-write.ts": "writes the columns its caller changed, which come from run-state.ts",
+        "server/src/history/commands/command.repository.ts": "a command's own state column, not a run's",
+        "server/src/history/commands/accepted-command.ts": "a command's own state column, not a run's"
       },
       "allowLine": "\\bstate(Reason)?: true\\b",
       "pattern": "\\bstateReason\\b|\\bSET\\s+state\\b|\\bstate\\s*=\\s*[?'\"]|\\b(runs?|runTable|RunEntity)\\b.*[{,]\\s*state\\s*[:,}]|^\\s*state\\s*[:,]|\\.set\\(\\{\\s*\\.\\.\\.[A-Za-z_]\\w*\\s*[,}]"
@@ -167,7 +167,7 @@
     },
     {
       "include": "server/src/",
-      "allowFiles": ["server/src/core/free-bytes.ts"],
+      "allowFiles": ["server/src/core/files/free-bytes.ts"],
       "pattern": "bsize"
     },
     {
@@ -201,7 +201,7 @@
     },
     {
       "include": "server/src/",
-      "exclude": "^server/src/integrations/code-host/[^/]+/|^server/src/config/env\\.schema\\.ts$|^server/src/history/migrations/|^server/src/testing/|\\.spec(-helpers)?\\.ts$",
+      "exclude": "^server/src/integrations/code-host/[^/]+/|^server/src/config/env/env\\.schema\\.ts$|^server/src/history/migrations/|^server/src/testing/|\\.spec(-helpers)?\\.ts$",
       "pattern": "[Gg][Ii][Tt][Hh][Uu][Bb]|[Gg][Ii][Tt][Ll][Aa][Bb]|[Bb][Ii][Tt][Bb][Uu][Cc][Kk][Ee][Tt]"
     },
     {

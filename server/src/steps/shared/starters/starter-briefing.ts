@@ -1,7 +1,7 @@
-import { CONTRACT_KIND, isSubtask, parseSubtasks, SUBTASKS_KIND, type Subtask } from '../../../contract/subtask';
-import type { DocumentRepository } from '../../../history/document.repository';
+import { CONTRACT_KIND, isSubtask, parseSubtasks, SUBTASKS_KIND, type Subtask } from '../../../contract/steps/subtask';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import type { RunRepository } from '../../../history/run.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
 import { taskRunState } from '../subtasks/task-run-state';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { BriefingRecords, type BriefingRecord } from './briefing-record';

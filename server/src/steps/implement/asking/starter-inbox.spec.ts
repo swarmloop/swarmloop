@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import type { StarterAnswerResult } from '../../../agent-result/definitions/starter-answer';
 import { readContract } from '../../shared/planning/contract-items';
 import type { StepContext } from '../../step-core';

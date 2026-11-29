@@ -1,4 +1,4 @@
-import type { FlowRepository } from '../history/flow.repository';
+import type { FlowRepository } from '../history/documents/flow.repository';
 import type { CommandService } from '../pipeline/commands/command.service';
 import type { PipelineService } from '../pipeline/pipeline.service';
 import type { CliPersons } from './person';

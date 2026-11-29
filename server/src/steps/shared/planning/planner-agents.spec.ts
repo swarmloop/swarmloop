@@ -1,5 +1,5 @@
-import { agentFor, tierAgents, type Agent } from '../../../config/agents';
-import { testEnv } from '../../../config/env.spec-helpers';
+import { agentFor, tierAgents, type Agent } from '../../../config/agents/agents';
+import { testEnv } from '../../../config/env/env.spec-helpers';
 import { appendAgents, plannerAgentsSection } from './planner-agents';
 
 const env = testEnv({

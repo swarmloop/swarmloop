@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { BacklogTurnAction, OfferRun, RunAction } from '../../../agent-result/definitions/backlog-turn';
-import type { ChangeTaskBody } from '../../../contract/backlog-actions';
-import type { BacklogRecord } from '../../../history/backlog-writers';
-import { BacklogRepository } from '../../../history/backlog.repository';
+import type { ChangeTaskBody } from '../../../contract/commands/backlog-actions';
+import type { BacklogRecord } from '../../../history/backlog/writers';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogActionSupport, type PlannerContext } from '../actions/action-support';
 import { BacklogActions } from '../actions/actions';
 import type { PlannerRunCommand } from './run-port';

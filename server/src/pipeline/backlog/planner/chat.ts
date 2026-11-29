@@ -1,6 +1,6 @@
 import { resumableChat } from '../../../agent/agent-session';
-import type { Agent } from '../../../config/agents';
-import type { AgentCallRepository } from '../../../history/agent-call.repository';
+import type { Agent } from '../../../config/agents/agents';
+import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { modelContextTokens } from '../../../steps/shared/prompts/model-context';
 import { plannerChatKey } from './chat-key';
 

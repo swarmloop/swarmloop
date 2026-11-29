@@ -8,7 +8,7 @@ import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
-import type { BacklogView } from '@contract/backlog';
+import type { BacklogView } from '@contract/backlog/backlog';
 import { pauseBacklog, unpauseBacklog } from '../../lib/backlog-endpoints';
 import { AddRepositoryDialog } from './add-repository-dialog';
 import { RepositoryChip } from './repository-chip';

@@ -1,5 +1,5 @@
-import type { Requirement } from '../../../contract/requirement-list';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { Requirement } from '../../../contract/documents/requirement-list';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import type { ResultDefinition } from '../../../agent-result/result-definition';
 import { resultFollowUp } from '../../../agent-result/result-follow-up';
 import type { ModelStepContext } from '../../model-step-context';

@@ -1,5 +1,5 @@
-import type { AppConfig } from '../config/env';
-import { readDefaultSettings } from '../config/load-env';
+import type { AppConfig } from '../config/env/env';
+import { readDefaultSettings } from '../config/env/load-env';
 import type { CpuSlice } from './sandbox-types';
 import type { SandboxLaunch } from './sandbox-launch';
 import type { DockerRunner } from './run-containers';

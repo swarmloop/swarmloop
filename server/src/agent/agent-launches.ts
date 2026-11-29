@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'fs';
 import { appendFile, mkdir, readFile } from 'fs/promises';
 import { dirname, join } from 'path';
-import { stepOutput } from '../core/attempt-output';
-import { runFileName } from '../core/run-files';
+import { stepOutput } from '../core/output/attempt-output';
+import { runFileName } from '../core/files/run-files';
 
 /** One line per process. The first line also keeps launches already visible in the log. */
 export async function recordLaunch(outputFile: string, runKey: string, step: string): Promise<void> {

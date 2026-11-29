@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { CommandAccepted, CommandReceipt, CommandType } from '../../contract/command';
+import type { CommandAccepted, CommandReceipt, CommandType } from '../../contract/commands/command';
 import type { CommandService, SubmitOptions } from '../../pipeline/commands/command.service';
 
 /** Every mutating route goes through here: accept the command, wait for its handler, add the receipt. */

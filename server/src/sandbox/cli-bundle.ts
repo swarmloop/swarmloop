@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { CLI_ROOT } from '../sandbox/sandbox-launch';
 import type { DockerRunner } from './sandbox.service';
 

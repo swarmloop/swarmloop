@@ -1,0 +1,136 @@
+import { ERROR_CODES } from '../reasons/error-codes';
+import { NEEDS_ANSWERS, REASON, type StateReason, type WaitOn } from '../reasons/reason-words';
+import type { RunState } from './run-state';
+
+/** What ends a wait: the one thing its wake rule looks at. */
+type WaitEnd =
+  | 'cooldown'
+  | 'time'
+  | 'docker'
+  | 'disk'
+  | 'connection'
+  | 'spend'
+  | 'place'
+  | 'planner'
+  | 'input'
+  | 'main'
+  | 'children'
+  | 'merge'
+  | 'person';
+
+interface Wait {
+  on: WaitOn;
+  end: WaitEnd;
+}
+
+const PERSON: Wait = { on: 'person', end: 'person' };
+const MERGE: Wait = { on: 'merge', end: 'merge' };
+
+/** Every wait of a run, by the code of its reason. A code with no row here ends the run failed. */
+export const WAITS: Readonly<Record<string, Wait>> = {
+  // Outside swarmloop. cooldown: an agent of the run's role is free again (the cooldowns).
+  [ERROR_CODES.RUNTIME_LIMIT]: { on: 'outside', end: 'cooldown' },
+  // time: the retryAt its reason names.
+  [ERROR_CODES.HOST_UNAVAILABLE]: { on: 'outside', end: 'time' },
+  [ERROR_CODES.CI_NOT_STARTED]: { on: 'outside', end: 'time' },
+  // docker: docker answers.
+  [ERROR_CODES.DOCKER_UNAVAILABLE]: { on: 'outside', end: 'docker' },
+  // disk: free disk is at least MIN_FREE_GB.
+  [ERROR_CODES.DISK_LOW]: { on: 'outside', end: 'disk' },
+  // connection: the starter's connection is ok.
+  [ERROR_CODES.GIT_AUTH]: { on: 'outside', end: 'connection' },
+  // An agent start that waits for a free place or for the server's pause, and a run that waits for its turn.
+  [REASON.agentPlace]: { on: 'place', end: 'place' },
+  [REASON.serverPause]: { on: 'place', end: 'place' },
+  [REASON.queued]: { on: 'place', end: 'place' },
+  [REASON.asksPlanner]: { on: 'planner', end: 'planner' },
+  [REASON.sameInput]: { on: 'planner', end: 'input' },
+  [REASON.waitsForMain]: { on: 'run', end: 'main' },
+  // A run that waits for the runs of its parts.
+  [ERROR_CODES.SUBTASKS_RUNNING]: { on: 'run', end: 'children' },
+  [ERROR_CODES.SUBTASK_WAITING]: { on: 'run', end: 'children' },
+  // A run whose work is done and whose merge requests wait to be merged.
+  [REASON.readyToMerge]: MERGE,
+  [REASON.mergeWatchUnavailable]: MERGE,
+  [REASON.mergeWatchStopped]: MERGE,
+  // A person: the run goes on when they act. The limits (rule 18) are waits on a person too.
+  [ERROR_CODES.SUBTASK_BLOCKED]: PERSON,
+  [ERROR_CODES.GIT_RULES]: PERSON,
+  [ERROR_CODES.REBASE_CONFLICT]: PERSON,
+  [ERROR_CODES.PARENT_TREE_CONFLICT]: PERSON,
+  [ERROR_CODES.BRANCH_IN_USE]: PERSON,
+  [ERROR_CODES.BRANCH_DIVERGED]: PERSON,
+  [ERROR_CODES.PIPELINE_UNFIXED]: PERSON,
+  [ERROR_CODES.CI_NOT_RUN]: PERSON,
+  [ERROR_CODES.TEST_FLAKY]: PERSON,
+  [REASON.ciLogUnavailable]: PERSON,
+  [REASON.ciTimeout]: PERSON,
+  [REASON.stalled]: PERSON,
+  [REASON.returned]: PERSON,
+  [NEEDS_ANSWERS]: PERSON,
+  [REASON.loopLimit]: PERSON,
+  [REASON.didNotFit]: PERSON,
+  [ERROR_CODES.SPEND_LIMIT]: { on: 'person', end: 'spend' },
+};
+
+/** The row of a code, or null when it has none. */
+export function waitOf(code: unknown): Wait | null {
+  return typeof code === 'string' && Object.hasOwn(WAITS, code) ? WAITS[code] : null;
+}
+
+/** The one choice of a run or step that cannot go on for `code`: a wait when the table has a row for it, a failure otherwise. */
+export function waitOrFail(code: string): { status: 'waiting'; wait: Wait } | { status: 'failed'; wait: null } {
+  const wait = waitOf(code);
+  return wait ? { status: 'waiting', wait } : { status: 'failed', wait: null };
+}
+
+interface OutsideWaitRead {
+  code: string;
+  message: string;
+  retryAt: string | null;
+}
+
+function outsideEntryOf(code: unknown): Wait | null {
+  const wait = waitOf(code);
+  return wait?.on === 'outside' ? wait : null;
+}
+
+/**
+ * The next try of an outside wait: the next boundary of a fixed grid of `everyMs` after `now`. It is fixed for the
+ * whole try, so a pass inside it computes the same time and writes nothing new.
+ */
+export function nextTryAt(now: number, everyMs: number): string {
+  return new Date(Math.floor(now / everyMs) * everyMs + everyMs).toISOString();
+}
+
+/** Reads a thrown error or a stored error record as an outside wait with its next try, or null when it is none. */
+export function outsideWaitOf(error: unknown): OutsideWaitRead | null {
+  if (typeof error !== 'object' || error === null) return null;
+  const { code, message, retryAt, resumesAt } = error as Record<string, unknown>;
+  if (outsideEntryOf(code) === null || typeof message !== 'string') return null;
+  const next = typeof retryAt === 'string' ? retryAt : typeof resumesAt === 'string' ? resumesAt : null;
+  return { code: code as string, message, retryAt: next };
+}
+
+/** The outside row of a waiting run's reason. */
+export function outsideWaitOfRun(status: string, code: string | null | undefined): Wait | null {
+  return status === 'waiting' ? outsideEntryOf(code) : null;
+}
+
+/** Whether a run is ready to merge: its work is done and it waits on the merge of its merge requests. */
+export function waitsOnMerge(state: RunState, reason: StateReason | null | undefined): boolean {
+  return state === 'waiting' && reason?.on === 'merge';
+}
+
+/** The waits on a person that no stop of the run caused: an answer to a question, a return, a run that went quiet. */
+const OPEN_WAITS: readonly string[] = [NEEDS_ANSWERS, REASON.returned, REASON.stalled];
+
+/** Whether a run waits for a person to clear what stopped it: a limit, a conflict or a rule, not an answer. */
+export function blockedOnPerson(state: RunState, reason: StateReason | null | undefined): boolean {
+  return state === 'waiting' && reason?.on === 'person' && !OPEN_WAITS.includes(reason.code);
+}
+
+/** Whether a step of the run is going: the run works, or its agent start waits for a free place or the server's pause. A run queued for its turn has no step going yet. */
+export function stepRuns(state: RunState, reason: StateReason | null | undefined): boolean {
+  return state === 'working' || (state === 'waiting' && reason?.on === 'place' && reason.code !== REASON.queued);
+}

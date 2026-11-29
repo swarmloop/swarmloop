@@ -1,5 +1,5 @@
-import type { StartBy, StepOptions } from '../../../core/pipeline-result';
-import type { StepName } from '../../../contract/steps';
+import type { StartBy, StepOptions } from '../../../core/errors/pipeline-result';
+import type { StepName } from '../../../contract/steps/steps';
 
 /** Who starts a visit of the planner, and for a visit that runs inside a step, which one and with what prompt. */
 export interface LookStart {

@@ -10,7 +10,7 @@ import Paper from '@mui/material/Paper';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { TokenSignInView } from '@contract/api';
-import type { ApplicationSetupView } from '@contract/host-login';
+import type { ApplicationSetupView } from '@contract/people/host-login';
 import { getManifest, getOwner } from '../../lib/endpoints';
 import { ApplicationForm } from './application-form';
 import { HOST_TEXTS } from './logos';

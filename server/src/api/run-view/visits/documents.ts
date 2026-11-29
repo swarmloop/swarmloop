@@ -1,7 +1,7 @@
 import type { DocumentEntity } from '../../../history/entities';
 import type { DecisionView, FlowView, TaskEntry } from '../../../contract/api';
-import type { RunEta } from '../../../contract/eta';
-import { readInterruption, type InterruptionNote } from '../../../contract/interruption';
+import type { RunEta } from '../../../contract/views/eta';
+import { readInterruption, type InterruptionNote } from '../../../contract/states/interruption';
 import {
   parseSubtasks,
   runWaitNote,
@@ -9,8 +9,8 @@ import {
   shownTaskState,
   splitLine,
   unmetDepends,
-} from '../../../contract/subtask';
-import { STEPS, type StepName } from '../../../contract/steps';
+} from '../../../contract/steps/subtask';
+import { STEPS, type StepName } from '../../../contract/steps/steps';
 import { readPlan } from '../../../steps/plan/record';
 import { readContract } from '../../../steps/shared/planning/contract-items';
 import { composedReturn, handoffText } from '../../../steps/shared/visits/handoff';

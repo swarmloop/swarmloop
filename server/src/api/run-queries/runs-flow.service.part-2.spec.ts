@@ -10,10 +10,10 @@ import { tmpdir } from 'os';
 
 import { join } from 'path';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { AgentCallRepository } from '../../history/agent-call.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 
 import { RunQueriesService } from './run-queries.service';
 

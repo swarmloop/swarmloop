@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
-import { StepName } from '../../contract/steps';
+import { StepName } from '../../contract/steps/steps';
 import { OpenedStep } from '../../steps/step-run';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { baseBranch } from '../../git/base-ref';
 import { originUrl } from '../../git/git';
 import { commitResult, deliveredResult, undeliveredResult } from './result';

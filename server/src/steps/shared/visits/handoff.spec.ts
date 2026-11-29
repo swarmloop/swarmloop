@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { CODE_REVIEWERS } from '../../../contract/steps';
-import type { DocumentRepository } from '../../../history/document.repository';
+import { CODE_REVIEWERS } from '../../../contract/steps/steps';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import {
   composedReturn,
   handoffSection,

@@ -9,7 +9,7 @@ import { historyView } from '../../../test/fixtures';
 import { QueryWrapper } from '../../../test/query-wrapper';
 import { commandEvents, stepEvent } from '../../../test/step-events';
 import { overflowing, narrowViewport } from '../../../test/viewport';
-import { interruptionSentence } from '@contract/interruption';
+import { interruptionSentence } from '@contract/states/interruption';
 import { localTime } from '../../../lib/format';
 import { TranscriptFeed } from './transcript-feed';
 import { issueLinks } from './transcript-model';

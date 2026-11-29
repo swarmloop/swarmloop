@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RepositoryOwner } from '@contract/api';
-import type { CommandView } from '@contract/command';
+import type { CommandView } from '@contract/commands/command';
 import { createRepository, getCommand } from '../../../lib/endpoints';
 import { receive } from '../../../test/fake-socket';
 import { LiveBridgeProvider } from '../../shell';

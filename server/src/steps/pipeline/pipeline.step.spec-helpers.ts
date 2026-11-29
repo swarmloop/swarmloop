@@ -13,18 +13,18 @@ import { writeEnvOverrides } from '../../testing/env.spec-helpers';
 import { git } from '../../testing/git-fixture';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 
-import { AppConfig } from '../../config/env';
+import { AppConfig } from '../../config/env/env';
 
 import { Clock } from '../../core/clock';
 
-import * as delays from '../../core/delay';
+import * as delays from '../../core/runtime/delay';
 
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
 import { stampStored } from '../shared/visits/gate.spec-helpers';
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { PipelineModule } from '../../pipeline/pipeline.module';
 
@@ -33,7 +33,7 @@ import type { PipelineCheck, PipelineRef, PipelineJob, PipelineSnapshot } from '
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 
-import { type HttpCallDraft } from '../../core/swarmloop-error';
+import { type HttpCallDraft } from '../../core/errors/swarmloop-error';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 export const TOKEN = 'super-secret-token';

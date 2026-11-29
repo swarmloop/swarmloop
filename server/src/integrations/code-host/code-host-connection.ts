@@ -1,6 +1,6 @@
 import type { Endpoints, ProviderName } from './login-provider';
-import { GitAuthError } from '../../core/swarmloop-error';
-import type { ConnectionFlow } from '../../contract/connections';
+import { GitAuthError } from '../../core/errors/swarmloop-error';
+import type { ConnectionFlow } from '../../contract/people/connections';
 import type { Connection, ConnectionOwnStore, ConnectionProbe, ConnectionTestResult } from '../connection';
 
 /** What a connection card needs of the store of connections. */

@@ -1,6 +1,6 @@
 import type { RemoteRepository, RepositoryOwner } from '../../contract/api';
 import type { Clock } from '../../core/clock';
-import { FetchFailed, type HttpCallDraft } from '../../core/swarmloop-error';
+import { FetchFailed, type HttpCallDraft } from '../../core/errors/swarmloop-error';
 import { AbstractMergeRequests } from './abstract-merge-requests';
 import type { CodeHostEnv, HostCall } from './host-calls';
 import { providerMessage } from './provider-message';

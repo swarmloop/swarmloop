@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { markedTail } from '../core/run-logs';
+import { markedTail } from '../core/output/run-logs';
 import { reviewContinue, reviewResume } from './code-review/code-review.prompts';
 import { REVIEW_DIFF_PATH, REVIEW_DIFF_READ } from './code-review/input/review-diff';
 import { withAttachments } from './shared/prompts/attachments-section';

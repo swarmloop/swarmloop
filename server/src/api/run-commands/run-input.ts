@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { isProjectName, storedProjects } from '../../config/checkout-path';
-import { repositoryPick } from '../../config/repository-pick';
-import { assertKey, normalizePhases } from '../../core/pipeline-result';
-import type { PhaseName } from '../../contract/steps';
+import { isProjectName, storedProjects } from '../../config/agents/checkout-path';
+import { repositoryPick } from '../../config/agents/repository-pick';
+import { assertKey, normalizePhases } from '../../core/errors/pipeline-result';
+import type { PhaseName } from '../../contract/steps/steps';
 
 /** The phases a request names, or the defaults. A bad name is a 400. */
 export function phaseNames(input?: string[]): PhaseName[] {

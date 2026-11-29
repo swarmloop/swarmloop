@@ -1,5 +1,5 @@
-import { SwarmloopError } from '../core/swarmloop-error';
-import type { SandboxMount } from '../core/sandbox-mount';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import { captureTree } from '../git/worktree-tree';
 import { readEnvironmentConfig } from './environment-config';
 import type { EnvironmentConfig } from './manifest-types';

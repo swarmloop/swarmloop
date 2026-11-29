@@ -1,5 +1,5 @@
 import type { FlowView } from '../../../contract/api';
-import type { RunEntity } from '../../../history/run.entity';
+import type { RunEntity } from '../../../history/runs/run.entity';
 import { withRestartWait } from './restart-wait';
 
 const since = '2026-11-14T22:46:00.000Z';

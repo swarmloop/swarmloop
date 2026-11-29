@@ -1,4 +1,4 @@
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { commandLine } from './transcript-problems';
 
 /** The server command that took longest in the `gapMs` before the attempt's first event: what the run waited for between two steps. */

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { taskStateWord } from '@contract/state-words';
+import { taskStateWord } from '@contract/states/state-words';
 import { localTime } from '../../../lib/format';
 import { runBacklog, runMilestone } from '../../../lib/backlog-endpoints';
 import { backlogChatView, backlogView, milestone, requirement, task } from '../../../test/backlog-fixtures';

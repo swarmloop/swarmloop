@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { plannerCore } from '../shared/planning/planner-core';
 import { skillPrompt, skillSection } from '../shared/prompts/skill-prompt';
-import type { Subtask } from '../../contract/subtask';
+import type { Subtask } from '../../contract/steps/subtask';
 import { planAnswersStep, planChatFollowUp, planChatTakes, subtaskAsks } from './plan.prompts';
 
 const raw = readFileSync(join(__dirname, '../../../../skills/plan/SKILL.md'), 'utf8');

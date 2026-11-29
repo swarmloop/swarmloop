@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../../auth/auth.module';
-import { ConnectionsService } from '../../auth/connections.service';
-import { AppConfig } from '../../config/env';
+import { ConnectionsService } from '../../auth/connections/connections.service';
+import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { CodeHostRegistry } from './code-host.registry';
 

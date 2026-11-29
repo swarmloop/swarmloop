@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { RunSummary } from '../../contract/api';
-import { filterRuns, nested, type Part, type RunsPage } from '../../contract/run-list';
+import { filterRuns, nested, type Part, type RunsPage } from '../../contract/views/run-list';
 
 /** Top-level runs a `done` or `all` page holds. */
 const PAGE_SIZE = 20;

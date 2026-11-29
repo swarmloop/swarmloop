@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import { repositoryPick } from '../../config/repository-pick';
-import { isHostOutage } from '../../core/swarmloop-error';
+import { repositoryPick } from '../../config/agents/repository-pick';
+import { isHostOutage } from '../../core/errors/swarmloop-error';
 import type { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
 
 /**

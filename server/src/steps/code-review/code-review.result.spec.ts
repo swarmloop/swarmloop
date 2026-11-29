@@ -6,7 +6,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/agent-runner';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { resultAnswer, reviewLog } from '../../testing/result-answer';
 import { reviewDocuments, opinionOf } from './report/record';

@@ -1,12 +1,12 @@
-import { waitsOnMerge } from '../../contract/waits';
+import { waitsOnMerge } from '../../contract/states/waits';
 import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries/run-queries.service';
-import { ERROR_CODES } from '../../contract/error-codes';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { HOST_RETRY_MS } from '../../integrations/http';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
-import { REASON } from '../../contract/run-state';
-import { RunRepository } from '../../history/run.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { REASON } from '../../contract/states/run-state';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { storedState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';

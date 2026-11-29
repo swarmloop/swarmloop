@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { PlanRevision } from '@contract/plan-chat';
+import type { PlanRevision } from '@contract/backlog/plan-chat';
 
 /** The latest plan change, for the plan checklist wherever it is drawn. Null draws it plain. */
 export const PlanRevisionContext = createContext<PlanRevision | null>(null);

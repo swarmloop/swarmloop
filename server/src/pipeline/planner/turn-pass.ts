@@ -1,10 +1,10 @@
-import type { PipelineResult, StepOptions } from '../../core/pipeline-result';
-import { ERROR_CODES } from '../../contract/error-codes';
-import type { HostUnavailable } from '../../core/swarmloop-error';
-import { isHostOutage } from '../../core/swarmloop-error';
-import { REASON } from '../../contract/run-state';
-import type { StepName } from '../../contract/steps';
-import type { RunRepository } from '../../history/run.repository';
+import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import type { HostUnavailable } from '../../core/errors/swarmloop-error';
+import { isHostOutage } from '../../core/errors/swarmloop-error';
+import { REASON } from '../../contract/states/run-state';
+import type { StepName } from '../../contract/steps/steps';
+import type { RunRepository } from '../../history/runs/run.repository';
 import type { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import type { ChainRefusal } from '../../steps/shared/agent-start/start-refused';
 import type { HopGate } from '../lifecycle/hop-gate';

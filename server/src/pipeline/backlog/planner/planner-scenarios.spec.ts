@@ -1,5 +1,5 @@
-import { REASON, SKIPPED_NOTE } from '../../../contract/run-state';
-import { DocumentRepository } from '../../../history/document.repository';
+import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';

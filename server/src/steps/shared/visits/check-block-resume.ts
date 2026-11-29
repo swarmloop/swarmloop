@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
-import type { StepName } from '../../../contract/steps';
+import type { StepName } from '../../../contract/steps/steps';
 
 /** What the run view says of a block from a required check that failed again on unchanged files. */
 export const CHECK_BLOCK_SENTENCE =

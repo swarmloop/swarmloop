@@ -1,5 +1,5 @@
 import type { AgentRuntime } from '../integrations/agent-runtime/agent-runtime';
-import type { UserSettingRepository } from '../history/user-setting.repository';
+import type { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { PaidUseWatch } from './paid-use-watch';
 

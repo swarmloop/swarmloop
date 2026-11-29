@@ -1,12 +1,12 @@
 import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries/run-queries.service';
 import { RunRebaseService } from '../../api/run-commands/run-rebase.service';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { waitOrFail } from '../../contract/waits';
-import { etaPhase } from '../../contract/eta';
-import { parseSubtasks } from '../../contract/subtask';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { waitOrFail } from '../../contract/states/waits';
+import { etaPhase } from '../../contract/views/eta';
+import { parseSubtasks } from '../../contract/steps/subtask';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { SubtaskOps } from '../../steps/shared/subtasks/subtask-ops';

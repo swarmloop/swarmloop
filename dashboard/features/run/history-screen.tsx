@@ -26,7 +26,7 @@ import { LOG_CHUNK } from './use-visit-log';
 import { LogTranscript } from './log-transcript';
 import { DocumentBody } from './transcript/document-detail';
 import type { HistoryView } from '@contract/api';
-import { visitKey } from '@contract/visit-key';
+import { visitKey } from '@contract/steps/visit-key';
 
 export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
   const [view, setView] = useState<HistoryView | null>(null);

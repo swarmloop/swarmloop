@@ -11,7 +11,7 @@ import { stepView, visitView } from '../../../../test/fixtures';
 import { commandEvents, stepEvent } from '../../../../test/step-events';
 import { statusColor } from '../../../../theme/theme';
 import { localTime } from '../../../../lib/format';
-import { restartWaitSentence, NO_SAMPLES_AFTER_RESTART } from '@contract/restart-wait';
+import { restartWaitSentence, NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { StepDetail } from './index';
 
 const input = stepEvent(1, {

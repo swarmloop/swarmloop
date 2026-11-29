@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import type { DoneLatelyItem } from '../../contract/overview-done';
+import type { DoneLatelyItem } from '../../contract/views/overview-done';
 import { DoneLatelyService } from './done-lately.service';
 
 @Controller('overview')

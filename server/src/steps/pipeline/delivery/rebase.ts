@@ -1,13 +1,13 @@
 import { ConflictException } from '@nestjs/common';
-import type { RunRepository } from '../../../history/run.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
 import type { RunRebase } from '../../run-rebase';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { writeRunState } from '../../../history/run-state';
-import { isHostOutage } from '../../../core/swarmloop-error';
+import { isHostOutage } from '../../../core/errors/swarmloop-error';
 import { PERSON_ACTION } from '../../contract/route';
-import { ERROR_CODES } from '../../../contract/error-codes';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { subtasksWait } from './subtasks-wait';
 
 /** What runs once the visit that asked for an automatic rebase is closed: the rebase itself, and the waits and blocks it can end in. */

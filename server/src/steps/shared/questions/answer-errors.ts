@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { AgentRunResult } from '../../../agent/agent-runner';
 
 /** The answer of an agent was not accepted after the follow-ups. It holds every error of the last answer. */

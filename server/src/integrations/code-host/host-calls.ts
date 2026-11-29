@@ -1,14 +1,14 @@
-import type { CodeHostServerEnv } from '../../config/env';
+import type { CodeHostServerEnv } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
-import { GitRuleRefused } from '../../core/git-rule-refused';
+import { GitRuleRefused } from '../../core/errors/git-rule-refused';
 import {
   FetchFailed,
   HostUnavailable,
   isHostOutage,
   SwarmloopError,
   type HttpCallDraft,
-} from '../../core/swarmloop-error';
-import { nextTryAt } from '../../contract/waits';
+} from '../../core/errors/swarmloop-error';
+import { nextTryAt } from '../../contract/states/waits';
 import { HOST_RETRY_MS, request } from '../http';
 import { configuredHost } from './provider-message';
 import { remoteProject } from './remote-project';

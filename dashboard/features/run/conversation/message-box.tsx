@@ -6,7 +6,7 @@ import Link from 'next/link';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
-import type { ComposerMode } from '@contract/plan-chat';
+import type { ComposerMode } from '@contract/backlog/plan-chat';
 import { Composer } from '../../../components/composer/composer';
 import { sendPlanChat } from '../../../lib/endpoints';
 import { NewRunDialog } from '../../new-run';

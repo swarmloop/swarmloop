@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { AddTaskBody } from '../../../contract/backlog-actions';
-import { settled } from '../../../contract/subtask';
+import type { AddTaskBody } from '../../../contract/commands/backlog-actions';
+import { settled } from '../../../contract/steps/subtask';
 import { isRunAction } from '../../../agent-result/definitions/backlog-turn';
 import type { BacklogTurnAction, OfferRun, RunAction } from '../../../agent-result/definitions/backlog-turn';
-import type { BacklogRecord, BacklogTaskRecord, BacklogWriters } from '../../../history/backlog-writers';
-import { BacklogRepository } from '../../../history/backlog.repository';
-import { RunRepository } from '../../../history/run.repository';
+import type { BacklogRecord, BacklogTaskRecord, BacklogWriters } from '../../../history/backlog/writers';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 
 /** The newest events the rules read, among them the recorded run-needs-person ends that repeatRefusal counts. */
 const EVENT_WINDOW = 1000;

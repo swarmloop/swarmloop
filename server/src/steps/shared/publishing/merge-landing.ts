@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { RunEntity } from '../../../history/entities';
-import { FetchFailed, MergeConflict, SwarmloopError } from '../../../core/swarmloop-error';
+import { FetchFailed, MergeConflict, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { decideMerge, type MergeFacts, type MergeTarget } from './merge-rules';
 import { MergedFilesRecord } from './merged-files-record';
 import { RepositoryHost } from '../git-work/repository-host';

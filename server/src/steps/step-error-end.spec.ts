@@ -1,8 +1,8 @@
-import { REASON, STOP_NOTE } from '../contract/run-state';
+import { REASON, STOP_NOTE } from '../contract/states/run-state';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { ChecksStopped } from '../environment/check-pool';
 import { ContainerDropped } from '../sandbox/container-gate';
-import { stoppedWords } from '../contract/state-words';
+import { stoppedWords } from '../contract/states/state-words';
 import { StepStopped } from '../agent/step-stopped';
 import { errorEnd, stoppedEndReason } from './step-error-end';
 

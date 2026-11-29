@@ -1,8 +1,8 @@
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { requiredTreeFingerprint, worktreeFingerprint } from '../../../git/worktree-git';
-import { countsFor } from '../../../history/gate-stamp';
+import { countsFor } from '../../../history/visits/gate-stamp';
 
 function mountsOf(hostPaths: string[]): SandboxMount[] {
   return [...hostPaths].sort().map((hostPath) => ({ hostPath, containerPath: '/work' }));

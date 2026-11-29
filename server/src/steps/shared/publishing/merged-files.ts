@@ -1,4 +1,4 @@
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 
 /** The files a merged task's run recorded as changed by its merge, or none when it recorded none. */

@@ -1,8 +1,8 @@
 import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
-import { redact } from '../../config/redact';
-import { testEnv } from '../../config/env.spec-helpers';
-import { registerSecretSource } from '../../core/secret-sources';
+import { redact } from '../../config/env/redact';
+import { testEnv } from '../../config/env/env.spec-helpers';
+import { registerSecretSource } from '../../core/files/secret-sources';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { AppFlow, AppSource } from './login-provider';
 import type { CodeHostAdapter } from './code-host-adapter';

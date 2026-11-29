@@ -1,6 +1,6 @@
 import { emptyResult } from '../../../testing/result-answer';
-import { ERROR_CODES } from '../../../contract/error-codes';
-import { HostUnavailable, isHostOutage } from '../../../core/swarmloop-error';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { HostUnavailable, isHostOutage } from '../../../core/errors/swarmloop-error';
 import { HOST_VISIT, ModelHostUnavailable, hostRoute, isModelOutage } from './model-host-unavailable';
 
 const FINISHED = '2026-11-25T10:00:00.000Z';

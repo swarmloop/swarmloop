@@ -1,9 +1,9 @@
-import { stepOutput } from '../../../core/attempt-output';
+import { stepOutput } from '../../../core/output/attempt-output';
 import type { HistoryView, LaunchView, VisitView } from '../../../contract/api';
 import type { LoopEventEntity } from '../../../history/entities';
-import { readLoopDetail } from '../../../history/loop-detail';
-import type { LiveSample } from '../../../contract/live';
-import { liveVisitKey } from '../../../contract/visit-key';
+import { readLoopDetail } from '../../../history/visits/loop-detail';
+import type { LiveSample } from '../../../contract/views/live';
+import { liveVisitKey } from '../../../contract/steps/visit-key';
 import { textSize } from '../../run-queries/log';
 
 export function liveVisit(

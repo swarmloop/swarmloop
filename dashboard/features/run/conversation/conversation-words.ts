@@ -1,8 +1,8 @@
 import type { FlowView } from '@contract/api';
-import { ERROR_CODES } from '@contract/error-codes';
-import { REASON } from '@contract/run-state';
-import { blockedOnPerson } from '@contract/waits';
-import type { PlanChatEntry } from '@contract/plan-chat';
+import { ERROR_CODES } from '@contract/reasons/error-codes';
+import { REASON } from '@contract/states/run-state';
+import { blockedOnPerson } from '@contract/states/waits';
+import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { localTime } from '../../../lib/format';
 
 /** Talk between agents, as one sentence for a person: who asked whom what, and what came back. */

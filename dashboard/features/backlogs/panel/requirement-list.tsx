@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { BacklogView } from '@contract/backlog';
+import type { BacklogView } from '@contract/backlog/backlog';
 
 type Requirement = BacklogView['requirements'][number];
 type Task = BacklogView['tasks'][number];

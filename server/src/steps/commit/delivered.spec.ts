@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RebaseHosts } from '../../git/rebase/types';
 import { copyMainWithOrigin, git } from '../../testing/git-fixture';
 import { NOT_DELIVERED, unchangedOutcome } from './delivered';

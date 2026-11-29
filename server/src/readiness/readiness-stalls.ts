@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { STALL_KIND_WORDS, type ServerStallKind } from '../contract/server-stall';
+import { STALL_KIND_WORDS, type ServerStallKind } from '../contract/states/server-stall';
 import { Clock } from '../core/clock';
-import { ServerStallRepository } from '../history/server-stall.repository';
+import { ServerStallRepository } from '../history/waits/server-stall.repository';
 import type { Outcome } from './readiness-outcome';
 
 const HOUR_MS = 3_600_000;

@@ -1,9 +1,9 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import type { BacklogEventKind } from '../../contract/backlog';
+import type { BacklogEventKind } from '../../contract/backlog/backlog';
 import { join } from 'path';
-import { DocumentRepository } from '../../history/document.repository';
-import { PlanChatStore } from '../../history/plan-chat.store';
-import { RunRepository } from '../../history/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { RunRepository } from '../../history/runs/run.repository';
 import { copyMainWithOrigin, git } from '../../testing/git-fixture';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { askedQuestion } from '../../steps/implement/split/questions';

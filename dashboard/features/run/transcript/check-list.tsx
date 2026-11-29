@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
-import type { AttemptCheck } from '@contract/step-events';
+import type { AttemptCheck } from '@contract/steps/step-events';
 import { duration } from '../../../lib/format';
 import { SPACE } from './tokens';
 

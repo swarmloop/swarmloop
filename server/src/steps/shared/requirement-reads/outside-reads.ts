@@ -1,4 +1,4 @@
-import { RUN_LOGS_PATH } from '../../../core/run-logs';
+import { RUN_LOGS_PATH } from '../../../core/output/run-logs';
 
 /** A path outside the working directories that a prompt asks its agent to read. */
 export interface OutsideRead {

@@ -1,4 +1,4 @@
-import type { PlanRevision } from '../../../contract/plan-chat';
+import type { PlanRevision } from '../../../contract/backlog/plan-chat';
 
 interface RevisionInput {
   /** The plan items before and after the change. */

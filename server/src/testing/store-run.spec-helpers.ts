@@ -1,6 +1,6 @@
-import type { RunRepository } from '../history/run.repository';
+import type { RunRepository } from '../history/runs/run.repository';
 import type { RunEntity } from '../history/entities';
-import { adoptRow, changedColumns, wasRead } from '../history/run-read';
+import { adoptRow, changedColumns, wasRead } from '../history/runs/run-read';
 
 /** Test-only way to store a run copy and make it the stored row. Returns the same object. */
 export async function storeRun(runs: RunRepository, run: RunEntity): Promise<RunEntity> {

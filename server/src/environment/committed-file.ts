@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { git, gitDetail } from '../git/git';
 
 /** The text of a file at a revision, or null when the revision has no such file. */

@@ -2,10 +2,10 @@ import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
-import { REASON, type MergeOutcome } from '../../contract/run-state';
-import { actionsFor } from '../../contract/run-actions';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { REASON, type MergeOutcome } from '../../contract/states/run-state';
+import { actionsFor } from '../../contract/commands/run-actions';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import {
   child,

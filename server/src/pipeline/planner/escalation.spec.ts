@@ -1,7 +1,7 @@
-import type { PlanChatEntry } from '../../contract/plan-chat';
-import { DocumentRepository } from '../../history/document.repository';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { closeEscalation, escalateToPerson, escalationLine, isAsked } from './escalation';
 
 describe('an escalated question for the person', () => {
