@@ -12,6 +12,7 @@ import { Clock } from '../core/clock';
 import { delay } from '../core/delay';
 import { isHostOutage } from '../core/swarmloop-error';
 import { isStep } from '../core/pipeline-result';
+import { stopEnd } from './stop-end';
 import { recordStepEvent, runInStepScope } from '../core/step-event-scope';
 import type { CommandEntity, RunEntity, StepStatEntity } from '../history/entities';
 import { figuresOf } from '../history/agent-call';
@@ -86,11 +87,10 @@ export class RunSettler {
     for (const [repo, entry] of open) {
       if ((await fingerprintOf(entry.path)) === entry.fingerprint) continue;
       await this.runs.release(run, {
-        status: 'blocked',
-        reason: {
-          code: ERROR_CODES.REBASE_CONFLICT,
-          message: `${repo} rebase blocked: the files changed since the journal was written`,
-        },
+        ...stopEnd(
+          ERROR_CODES.REBASE_CONFLICT,
+          `${repo} rebase blocked: the files changed since the journal was written`,
+        ),
         stepStartedAt: null,
       });
       return true;
@@ -111,8 +111,7 @@ export class RunSettler {
       }
       const message = error instanceof Error ? error.message : 'rebase failed';
       await this.runs.release((await this.runs.findRun(run.key)) ?? run, {
-        status: 'blocked',
-        reason: { code: ERROR_CODES.REBASE_CONFLICT, message },
+        ...stopEnd(ERROR_CODES.REBASE_CONFLICT, message),
         stepStartedAt: null,
       });
     }
@@ -131,8 +130,7 @@ export class RunSettler {
       const block = workspaceBlock(error);
       if (!block) throw error;
       await this.runs.release(run, {
-        status: 'blocked',
-        reason: { code: block.code, message: block.message },
+        ...stopEnd(block.code, block.message),
         stepStartedAt: null,
       });
       return true;

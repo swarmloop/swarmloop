@@ -137,7 +137,7 @@ describe('RunDriver before a step', () => {
     expect(execute).not.toHaveBeenCalled();
     expect(result.exitCode).toBe(1);
     const run = await freshRun(world);
-    expect(run).toMatchObject({ status: 'blocked', currentStep: 'implement' });
+    expect(run).toMatchObject({ status: 'failed', currentStep: 'implement' });
     expect(JSON.parse(run.stateReason ?? '{}').code).toBe('WORKSPACE_LOST');
   });
 

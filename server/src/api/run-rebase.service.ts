@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { isHostOutage } from '../core/swarmloop-error';
 import { RunRef } from '../contract/api';
 import { RunRepository } from '../history/run.repository';
+import { storedState } from '../history/run-state';
 import { WorkspaceGuard } from '../pipeline/workspace-guard';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { RunRebase } from '../steps/run-rebase';
@@ -40,7 +41,7 @@ export class RunRebaseService {
     const next = await this.rebaseOrConflict(key, byParent, main !== undefined, keepsWait, hostConflict);
     // An epic whose rebase conflicted moves none: the end of its resolution round moves them.
     if (run?.split && next !== 'resolve') await this.tasksMove.move(run);
-    if (next === 'stay') return { key, status: keepsWait ? 'waiting' : 'blocked' };
+    if (next === 'stay') return { key, status: await this.stayedState(key) };
     // A parent's or main's rebase of an idle task is the machine's start; a person's rebase keeps the default.
     const machine = byParent || main !== undefined;
     if (next === 'resume') return this.commands.resume(key, undefined, machine ? MACHINE : undefined);
@@ -48,6 +49,12 @@ export class RunRebaseService {
       key,
       await (machine ? this.pipeline.startDetached(key, { startBy: MACHINE.by }) : this.pipeline.startDetached(key)),
     );
+  }
+
+  /** The state a run that stays as it is reads: what it waits on, or how it ended. */
+  private async stayedState(key: string): Promise<string> {
+    const run = await this.runs.findRun(key);
+    return run ? storedState(run).state : 'waiting';
   }
 
   /** A person who asks for a Rebase while the host is down gets the plain reason; the automatic callers get the outage itself. */

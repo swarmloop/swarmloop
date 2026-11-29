@@ -8,7 +8,6 @@ import { StepStopped } from '../agent/step-stopped';
 import type { RunEntity } from '../history/entities';
 import { closeStopped } from './stop-close';
 import { RunGuards } from './run-guards';
-import { SpendLimit } from '../steps/shared/spend-limit';
 import { RunLifecycle } from './run-lifecycle';
 import { RunSettler } from './run-settler';
 import { SubtaskEnd } from './subtask-end';
@@ -16,10 +15,13 @@ import { RunDriver } from './run-driver';
 import { RunSubtaskCommandsService } from '../api/run-subtask-commands.service';
 import { RunCommandsService } from '../api/run-commands.service';
 import { SUBTASK_WAIT_CODES } from '../contract/error-codes';
-import { writeRunState } from '../history/run-state';
+import { storedState, writeRunState } from '../history/run-state';
+import { stoppedWords } from '../contract/state-words';
 
-function storedCode(run: Pick<RunEntity, 'stateReason'>): string | undefined {
-  return (JSON.parse(run.stateReason ?? '{}') as { code?: string }).code;
+/** The end a run was stored with: its status, the code of its reason and who stopped it. */
+function storedEnd(run: Pick<RunEntity, 'status' | 'stateReason'>): string {
+  const reason = JSON.parse(run.stateReason ?? '{}') as { code?: string; by?: string };
+  return `${run.status}:${reason.code}:${reason.by ?? ''}`;
 }
 
 /** A run the way the table of stored states has it, with the code its status was written with. */
@@ -40,7 +42,7 @@ function releasing(run: RunEntity): {
   return {
     findRun: jest.fn().mockResolvedValue(run),
     release: jest.fn(
-      async (_run: RunEntity, change: { status: 'blocked'; reason?: { code: string; message: string } }) => {
+      async (_run: RunEntity, change: { status: string; reason?: { code: string; message: string } }) => {
         writeRunState(released, { status: change.status, reason: change.reason });
         return released;
       },
@@ -63,7 +65,7 @@ const noChat = {
 
 const WRITERS: [string, () => Promise<string | undefined>, string][] = [
   [
-    'RunSettler for a workspace it cannot bring back',
+    'RunSettler for a workspace it cannot bring back waits by its code',
     async () => {
       const run = storedRun('failed', 'x');
       run.generation = 1;
@@ -89,10 +91,9 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         { pending: jest.fn().mockResolvedValue([]) } as never,
       );
       await settler.settleRebase(run);
-      expect(run.status).toBe('blocked');
-      return storedCode(run);
+      return storedEnd(run);
     },
-    ERROR_CODES.DISK_LOW,
+    `waiting:${ERROR_CODES.DISK_LOW}:`,
   ],
   [
     'RunLifecycle.stop of a run that waits for an outage',
@@ -115,11 +116,11 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         nothing,
         nothing,
       );
-      await lifecycle.stop('KEY-1');
-      expect(run.status).toBe('blocked');
-      return storedCode(run);
+      await lifecycle.stop('KEY-1', 'octocat');
+      expect(storedState(run).reason?.message).toBe(stoppedWords('octocat'));
+      return storedEnd(run);
     },
-    REASON.stopped,
+    `stopped:${REASON.stopped}:octocat`,
   ],
   [
     'RunCommandsService.stop of a parent that waits between passes',
@@ -142,11 +143,10 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         nothing,
         nothing,
       );
-      await commands.stop('KEY-1');
-      expect(run.status).toBe('blocked');
-      return storedCode(run);
+      await commands.stop('KEY-1', 'octocat');
+      return storedEnd(run);
     },
-    REASON.stopped,
+    `stopped:${REASON.stopped}:octocat`,
   ],
   [
     'RunSubtaskCommandsService.skipTask for a running task',
@@ -180,10 +180,9 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         noChat,
       );
       await commands.skipTask(parent.key, 'a');
-      expect(child.status).toBe('blocked');
-      return storedCode(child);
+      return storedEnd(child);
     },
-    REASON.skipped,
+    `done:${REASON.skipped}:`,
   ],
   [
     'SubtaskEnd.close',
@@ -193,10 +192,9 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
       const port = { stop: jest.fn(), closeMergeRequests: jest.fn() };
       const end = new SubtaskEnd(releasing(child) as never, noDocuments, noChat, port, logger);
       await end.close({} as RunEntity, child, 'skipped by its epic: x');
-      expect(child.status).toBe('blocked');
-      return storedCode(child);
+      return storedEnd(child);
     },
-    REASON.skipped,
+    `done:${REASON.skipped}:`,
   ],
   ...(['done', 'checks'] as const).map((step): [string, () => Promise<string | undefined>, string] => [
     `RunDriver.execute of the step ${step} that has no service`,
@@ -217,59 +215,34 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         nothing,
       );
       await driver.execute(step, run.key, {});
-      expect(run.status).toBe('blocked');
-      return storedCode(run);
+      return storedEnd(run);
     },
-    step === 'checks' ? REASON.loopLimit : REASON.blocked,
+    step === 'checks' ? `waiting:${REASON.loopLimit}:` : `failed:${ERROR_CODES.STEP_FAILED}:`,
   ]),
   [
     'closeStopped',
     async () => {
       const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'implement' } as RunEntity;
-      await closeStopped({ finalize: jest.fn().mockResolvedValue(null) } as never, new FakeClock(), run);
-      expect(run.status).toBe('blocked');
-      return storedCode(run);
+      await closeStopped({ finalize: jest.fn().mockResolvedValue(null) } as never, new FakeClock(), run, 'octocat');
+      expect(storedState(run).reason?.message).toBe(stoppedWords('octocat'));
+      return storedEnd(run);
     },
-    REASON.stopped,
+    `stopped:${REASON.stopped}:octocat`,
   ],
   [
     'RunGuards.block',
     async () => {
-      const release = jest.fn();
-      const guards = new RunGuards(
-        null as never,
-        null as never,
-        new SpendLimit({ release } as never, null as never, null as never, null as never),
-        null as never,
-        null as never,
-      );
-      await guards.block({} as RunEntity, 'implement', ERROR_CODES.SPEND_LIMIT, 'over');
-      const change = release.mock.calls[0]?.[1] as { status: string; reason: { code: string } };
-      expect(change.status).toBe('blocked');
-      return change.reason.code;
+      const run = storedRun('running', 'x');
+      const guards = new RunGuards(releasing(run) as never, null as never, null as never, null as never, null as never);
+      await guards.block(run, 'implement', ERROR_CODES.SPEND_LIMIT, 'over');
+      return storedEnd(run);
     },
-    ERROR_CODES.SPEND_LIMIT,
+    `waiting:${ERROR_CODES.SPEND_LIMIT}:`,
   ],
 ];
 
 const SRC = join(__dirname, '..');
 const FORMS = [/status: 'blocked'/, /to: 'block'/, /outcome: 'blocked'/, /blockedEnd\(/, /settle\([^)]*'blocked'/];
-
-/** Product files that write a blocked status, each walked above or already passing its own code. */
-const WRITER_FILES = [
-  'pipeline/run-driver.ts',
-  'pipeline/run-guards.ts',
-  'pipeline/run-lifecycle.ts',
-  'pipeline/run-settler.ts',
-  'pipeline/stop-close.ts',
-  'pipeline/skip-run.ts',
-  'api/run-commands.service.ts',
-  'api/run-subtask-commands.service.ts',
-];
-
-const NOT_WRITERS: Record<string, string> = {
-  'api/run-rebase.service.ts': "returns { status: 'blocked' } as a response, it stores nothing",
-};
 
 function productFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -279,24 +252,23 @@ function productFiles(dir: string): string[] {
   });
 }
 
-describe('every writer of a blocked status in pipeline and api', () => {
+describe('the stored ends in pipeline and api', () => {
   it('keeps a Stop note on the StepStopped message', () => {
     expect(new StepStopped().message).toBe(STOP_NOTE);
   });
 
-  it.each(WRITERS)('stores a code: %s', async (_name, write, expected) => {
+  it.each(WRITERS)('stores its end: %s', async (_name, write, expected) => {
     await expect(write()).resolves.toBe(expected);
   });
 
-  it('lists every product file that writes a blocked status', () => {
-    const known = new Set([...WRITER_FILES, ...Object.keys(NOT_WRITERS)]);
-    const unlisted = productFiles(SRC)
+  it('has no product file that writes a blocked status', () => {
+    const writers = productFiles(SRC)
       .map((path) => relative(SRC, path))
       .filter((path) => path.startsWith('pipeline/') || path.startsWith('api/'))
       .filter((path) => {
         const text = readFileSync(join(SRC, path), 'utf8');
-        return FORMS.some((form) => form.test(text)) && !known.has(path);
+        return FORMS.some((form) => form.test(text));
       });
-    expect(unlisted).toEqual([]);
+    expect(writers).toEqual([]);
   });
 });

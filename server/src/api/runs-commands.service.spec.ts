@@ -252,10 +252,10 @@ describe('runs api', () => {
     const app = await seededBoot(root, pipeline);
     try {
       await save(app.get(RunRepository), 'proj-9', 'implement-improve', 'running');
-      const result = await app.get(RunCommandsService).stop('proj-9');
+      const result = await app.get(RunCommandsService).stop('proj-9', 'octocat');
       expect(result).toEqual({ key: 'proj-9', status: 'stopped' });
       expect(httpStatus(result)).toBe(200);
-      expect(pipeline.stop).toHaveBeenCalledWith('proj-9');
+      expect(pipeline.stop).toHaveBeenCalledWith('proj-9', 'octocat');
       expect(pipeline.startDetached).not.toHaveBeenCalled();
     } finally {
       await app.close();

@@ -72,7 +72,7 @@ export async function retrying(visits: VisitRepository, opened: OpenedStep): Pro
   if (opened.previousStep !== 'code-review') {
     return false;
   }
-  if (['failed', 'running', 'blocked'].includes(opened.previousStatus)) {
+  if (['failed', 'running', 'blocked', 'stopped'].includes(opened.previousStatus)) {
     return true;
   }
   if (opened.previousStatus !== 'waiting') {

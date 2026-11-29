@@ -290,7 +290,7 @@ describe('requirements step', () => {
     }
   });
 
-  it('blocks a step that is not implemented', async () => {
+  it('fails a step that is not implemented', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-later-'));
     const app = await boot(root, 'http://127.0.0.1:9', 'direct', jest.fn(), jest.fn());
     const runs = app.get(RunRepository);
@@ -314,9 +314,9 @@ describe('requirements step', () => {
       expect(result.exitCode).toBe(1);
       expect(result.message).toContain('not implemented');
       const run = await app.get(RunRepository).findRun('PROJ-4');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('failed');
       expect(run?.currentStep).toBe('done');
-      expect(storedState(run!).reason?.code).toBe('BLOCKED');
+      expect(storedState(run!).reason?.code).toBe('STEP_FAILED');
     } finally {
       await app.close();
     }

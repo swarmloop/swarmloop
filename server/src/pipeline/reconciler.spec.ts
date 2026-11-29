@@ -161,7 +161,7 @@ describe('reconciler waits and automatic tries', () => {
 
     it('never resumes a stopped run', async () => {
       const world = await boot();
-      await park(world, 'blocked', 'STOPPED');
+      await park(world, 'stopped', 'STOPPED');
       world.clock.advance(600_000);
 
       await world.app.get(Reconciler).resumeOutsideWaits();
@@ -184,7 +184,7 @@ describe('reconciler waits and automatic tries', () => {
 
         expect(accepted).toEqual([]);
         expect(await reasonOf(world)).toMatchObject({ code: 'STOPPED' });
-        expect(await world.app.get(RunRepository).findRun(KEY)).toMatchObject({ status: 'blocked' });
+        expect(await world.app.get(RunRepository).findRun(KEY)).toMatchObject({ status: 'stopped' });
       },
     );
   });
@@ -283,7 +283,7 @@ describe('reconciler waits and automatic tries', () => {
 
     it('never resumes a stopped run', async () => {
       const world = await boot({ dockerAnswers: jest.fn().mockResolvedValue(true) });
-      await park(world, 'blocked', 'STOPPED');
+      await park(world, 'stopped', 'STOPPED');
 
       await world.app.get(Reconciler).resumeOutsideWaits();
 
@@ -302,7 +302,7 @@ describe('reconciler waits and automatic tries', () => {
 
       expect(accepted).toEqual([]);
       expect(await reasonOf(world)).toMatchObject({ code: 'STOPPED' });
-      expect(await world.app.get(RunRepository).findRun(KEY)).toMatchObject({ status: 'blocked' });
+      expect(await world.app.get(RunRepository).findRun(KEY)).toMatchObject({ status: 'stopped' });
     });
   });
 
@@ -325,7 +325,7 @@ describe('reconciler waits and automatic tries', () => {
     it('never resumes a stopped run', async () => {
       const world = await boot();
       world.app.get(DiskGuard).useFreeBytes(async () => 500 * GB);
-      await park(world, 'blocked', 'STOPPED');
+      await park(world, 'stopped', 'STOPPED');
 
       await world.app.get(Reconciler).resumeOutsideWaits();
 
