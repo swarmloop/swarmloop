@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
-import { ConnectionCatalogModule } from '../auth/connections/connection-catalog.module';
+import { ConnectionCatalogModule } from '../auth/connection-catalog.module';
 import { SwarmloopConfigModule } from '../config/config.module';
 import { HistoryModule } from '../history/history.module';
 import { LiveGateway } from './live.gateway';

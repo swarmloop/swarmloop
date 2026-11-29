@@ -15,7 +15,7 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { AuthService } from '../sessions/auth.service';
 import { CONNECTIONS } from './connection-catalog';
-import { ConnectionCatalogModule } from './connection-catalog.module';
+import { ConnectionCatalogModule } from '../connection-catalog.module';
 
 /** The settings the server needs to start, with the given ones replacing the defaults. */
 function envFile(root: string, overrides: Record<string, string>): string {

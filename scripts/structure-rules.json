@@ -201,7 +201,7 @@
     },
     {
       "include": "server/src/",
-      "exclude": "^server/src/integrations/code-host/[^/]+/|^server/src/config/env/env\\.schema\\.ts$|^server/src/history/migrations/|^server/src/testing/|\\.spec(-helpers)?\\.ts$",
+      "exclude": "^server/src/integrations/code-host/(github|gitlab|fake-third)/|^server/src/config/env/env\\.schema\\.ts$|^server/src/history/migrations/|^server/src/testing/|\\.spec(-helpers)?\\.ts$",
       "pattern": "[Gg][Ii][Tt][Hh][Uu][Bb]|[Gg][Ii][Tt][Ll][Aa][Bb]|[Bb][Ii][Tt][Bb][Uu][Cc][Kk][Ee][Tt]"
     },
     {
@@ -364,5 +364,13 @@
       "file": "compose.override.yml",
       "pattern": "data[^\\n]*:/app/dashboard"
     }
-  ]
+  ],
+  "folders": {
+    "max": 12,
+    "min": 3,
+    "roots": ["server/src", "dashboard"],
+    "units": ["^dashboard/app/", "^server/src/steps/[^/]+$", "^server/src/integrations/[^/]+/[^/]+$"],
+    "exempt": "server/src/history/migrations",
+    "grabBag": ["utils", "helpers", "misc", "common"]
+  }
 }
