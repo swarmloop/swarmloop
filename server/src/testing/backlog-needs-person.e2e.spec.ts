@@ -1,17 +1,17 @@
 import 'reflect-metadata';
 import { join } from 'path';
-import { BacklogChatService } from '../api/backlog-chat.service';
-import { BacklogRepository } from '../history/backlog.repository';
-import { RunRepository } from '../history/run.repository';
+import { BacklogChatService } from '../api/backlogs/backlog-chat.service';
+import { BacklogRepository } from '../history/backlog/backlog.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
-import { BacklogQueries } from '../pipeline/backlog/backlog-queries';
+import { BacklogQueries } from '../pipeline/backlog/queries';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness } from './flow-harness';
 import { DEFAULT_RESEARCH, BlockAgentRunner } from './result-answer';
-import { DocumentRepository } from '../history/document.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
 import { git, remember } from './runs.spec-helpers';
 
 const KEY = 'b03';

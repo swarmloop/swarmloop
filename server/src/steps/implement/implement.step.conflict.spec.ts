@@ -6,18 +6,18 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { isAbsolute, join } from 'path';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 import { fingerprintOf, REBASE_CONFLICT } from '../../git/rebase';
-import { DocumentRepository } from '../../history/document.repository';
-import { PlanChatStore } from '../../history/plan-chat.store';
-import { RunRepository } from '../../history/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { FlowRepository } from '../../history/flow.repository';
-import { hostConflictMarker } from '../shared/host-conflict-marker';
-import { ownConflictMarker } from './own-conflict-marker';
-import { runJournal } from '../shared/rebase-journal';
-import { SubtaskOps } from '../shared/subtask-ops';
+import { FlowRepository } from '../../history/documents/flow.repository';
+import { hostConflictMarker } from '../shared/git-work/host-conflict-marker';
+import { ownConflictMarker } from './conflicts/own-conflict-marker';
+import { runJournal } from '../shared/publishing/rebase-journal';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import {
   boot,
   conflictedTree,

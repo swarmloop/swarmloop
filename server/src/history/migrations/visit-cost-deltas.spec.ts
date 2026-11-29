@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { GuardedDataSource } from '../guarded-data-source';
+import { GuardedDataSource } from '../database/guarded-data-source';
 import { historyDatabaseOptions } from '../history.module';
 import { VisitCostDeltas1797000000001 } from './1797000000001-visit-cost-deltas';
 import { migrations } from './index';

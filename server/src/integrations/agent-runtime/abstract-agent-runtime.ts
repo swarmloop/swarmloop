@@ -1,5 +1,5 @@
-import type { Effort } from '../../contract/effort';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import type { Effort } from '../../contract/steps/effort';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type {
   AgentPrintInput,
   AgentRuntime,

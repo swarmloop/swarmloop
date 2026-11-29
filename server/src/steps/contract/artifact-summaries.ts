@@ -1,6 +1,6 @@
 import type { ReviewResult } from '../../agent-result/definitions/review';
 import { legacyReview } from '../../agent-result/legacy/review';
-import { requirementsView } from '../../contract/requirements-view';
+import { requirementsView } from '../../contract/documents/requirements-view';
 import { firstLine, listSummary } from './artifact';
 
 /** The title of the requirements, or the first line of a body that is not a requirements record. */

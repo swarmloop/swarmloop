@@ -1,7 +1,7 @@
 import 'reflect-metadata';
-import { parseSubtasks } from '../contract/subtask';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
+import { parseSubtasks } from '../contract/steps/subtask';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
 import { gapEpic, missing } from './gap-epic.spec-helpers';
 

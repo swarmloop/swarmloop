@@ -2,10 +2,10 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { saveApplication } from '../../lib/endpoints';
+import { saveApplication } from '../../lib/endpoints/endpoints';
 import { ApplicationForm } from './application-form';
 
-vi.mock('../../lib/endpoints', () => ({ saveApplication: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({ saveApplication: vi.fn() }));
 
 const setup = {
   provider: 'gitlab',

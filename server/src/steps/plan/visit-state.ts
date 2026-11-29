@@ -1,0 +1,38 @@
+import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { PlanResult, planFor } from '../../agent-result/definitions/plan/plan';
+import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
+import type { Artifact } from '../contract/artifact';
+import type { ARTIFACTS } from '../contract/artifacts';
+import type { StarterExchange } from '../shared/starters/starter-exchange';
+import type { splitLimits } from './tasks';
+
+type Value<A> = A extends Artifact<infer T> ? T : never;
+
+/** What an earlier step and the person left for the plan: open questions, their answers and the last results. */
+export interface PlanReads {
+  questions: string;
+  answers: string;
+  researched: Value<typeof ARTIFACTS.researchResult> | null;
+  planned: Value<typeof ARTIFACTS.planResult> | null;
+}
+
+/** What one plan visit is built from: the repos, the prompt sections, the chat it resumes and the split limits. */
+export interface PlanVisit {
+  names: string[];
+  mounts: SandboxMount[];
+  impact: string | null;
+  sections: { heading: string; body: string }[];
+  session: { runtime: RuntimeName; chat: { chatId: string | null } | null; received: string | null; goesOn: boolean };
+  limits: ReturnType<typeof splitLimits>;
+  added: string | null;
+  list: Value<typeof ARTIFACTS.requirementList> | null;
+  subtask: boolean;
+  asked: ReturnType<typeof planFor>;
+}
+
+/** The answer of the first launch and what the later checks need from it. */
+export interface PlanLaunch {
+  result: PlanResult;
+  check: (value: unknown) => string[];
+  exchange: StarterExchange;
+}

@@ -1,17 +1,17 @@
-import type { Effort } from './effort';
-import type { RunEta } from './eta';
-import type { MergeOutcome, RunAction, RunOutcome, RunState, StateReason } from './run-state';
-import type { InterruptionNote } from './interruption';
-import type { TaskEntry } from './task-entry';
-import type { SubtaskStatus } from './subtask';
-import type { RunBacklog } from './backlog';
-import type { Role } from './people';
-import type { ConversationView } from './plan-chat';
-import type { RelaunchView } from './relaunch';
-import type { DeliveryView } from './delivery';
+import type { Effort } from './steps/effort';
+import type { RunEta } from './views/eta';
+import type { MergeOutcome, RunAction, RunOutcome, RunState, StateReason } from './states/run-state';
+import type { InterruptionNote } from './states/interruption';
+import type { TaskEntry } from './steps/task-entry';
+import type { SubtaskStatus } from './steps/subtask';
+import type { RunBacklog } from './backlog/backlog';
+import type { Role } from './people/people';
+import type { ConversationView } from './backlog/plan-chat';
+import type { RelaunchView } from './commands/relaunch';
+import type { DeliveryView } from './documents/delivery';
 
-export type { SettingsBody, StoredAgents } from './settings';
-export type { ConnectionView, ConnectionsView, TokenSignInView, ProvidersView } from './host-login';
+export type { SettingsBody, StoredAgents } from './views/settings';
+export type { ConnectionView, ConnectionsView, TokenSignInView, ProvidersView } from './people/host-login';
 export type {
   RunOutcome,
   StatsCiReturns,
@@ -22,8 +22,8 @@ export type {
   StatsTotals,
   StatsUnit,
   StatsView,
-} from './stats';
-export type { TaskEntry } from './task-entry';
+} from './views/stats';
+export type { TaskEntry } from './steps/task-entry';
 export type {
   TicketKeysBody,
   TicketKeysView,
@@ -34,7 +34,7 @@ export type {
   AddProjectBody,
   SkipTaskBody,
   RemovedRunView,
-} from './api-bodies';
+} from './documents/api-bodies';
 
 export interface RunSummary {
   key: string;

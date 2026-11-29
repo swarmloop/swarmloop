@@ -1,8 +1,8 @@
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { GitRuleRefused } from '../core/git-rule-refused';
+import { GitRuleRefused } from '../core/errors/git-rule-refused';
 import { git } from './git-fixture';
-import { FakeBacklogHost } from './fake-backlog-host';
+import { FakeBacklogHost } from './fakes/fake-backlog-host';
 import { createFlowHarness } from './flow-harness';
 
 const TEMPLATE = '.gitlab/merge_request_templates/Default.md';

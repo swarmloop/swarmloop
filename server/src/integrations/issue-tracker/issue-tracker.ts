@@ -1,5 +1,5 @@
 import type { Connection } from '../connection';
-import type { HttpCallDraft } from '../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import type { IssueBundle } from './issue-bundle';
 
 export interface IssueTracker {

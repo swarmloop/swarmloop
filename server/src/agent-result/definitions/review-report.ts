@@ -1,6 +1,6 @@
 import Joi from 'joi';
-import { CODE_REVIEWERS, STORED_REVIEWERS } from '../../contract/steps';
-import type { StoredReviewer } from '../../contract/steps';
+import { CODE_REVIEWERS, STORED_REVIEWERS } from '../../contract/steps/steps';
+import type { StoredReviewer } from '../../contract/steps/steps';
 import { defineResult } from '../result-definition';
 
 /** The place a person should read and why. */

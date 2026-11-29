@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import type { Clock } from '../../core/clock';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { originRef, promptBase } from '../base-ref';
 import type { RebaseHosts } from './types';
-import { redact } from '../../config/redact';
+import { redact } from '../../config/env/redact';
 import { git, GIT_LIMITS, gitDetail, originUrl } from '../git';
 import { withGitHostRetries } from '../host-retry';
 import { cloneSource } from './clone-index';

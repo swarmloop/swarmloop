@@ -1,13 +1,13 @@
-import { waitsOnMerge } from '../contract/waits';
+import { waitsOnMerge } from '../contract/states/waits';
 import 'reflect-metadata';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { ERROR_CODES } from '../contract/error-codes';
-import { checkRun, fromSwarmloop } from '../environment/environment-config';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { checkRun, fromSwarmloop } from '../environment/project/config';
 import { EnvironmentService } from '../environment/environment.service';
-import { DocumentRepository } from '../history/document.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
 import { storedState } from '../history/run-state';
-import { RunRepository } from '../history/run.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { BlockAgentRunner } from './result-answer';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';

@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { RunRepository } from '../../history/run.repository';
-import { DocumentRepository } from '../../history/document.repository';
-import type { AgentRunInput } from '../../agent/agent-runner';
+import { RunRepository } from '../../history/runs/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import type { AgentRunInput } from '../../agent/run/runner';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { implAnswer, result, bootOnce, seed } from './implement.step.spec-helpers';
 

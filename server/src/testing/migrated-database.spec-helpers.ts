@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { copyFileSync, existsSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
-import { GuardedDataSource } from '../history/guarded-data-source';
+import { GuardedDataSource } from '../history/database/guarded-data-source';
 import { historyDatabaseOptions } from '../history/history.module';
 
 /** Builds a history database under `directory` with every migration applied and returns its path. */

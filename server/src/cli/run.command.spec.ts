@@ -1,7 +1,7 @@
-import type { FlowRepository } from '../history/flow.repository';
-import type { CommandService } from '../pipeline/command.service';
+import type { FlowRepository } from '../history/documents/flow.repository';
+import type { CommandService } from '../pipeline/commands/command.service';
 import type { PipelineService } from '../pipeline/pipeline.service';
-import type { CliPersons } from './cli-person';
+import type { CliPersons } from './person';
 import { RunCommand } from './run.command';
 
 describe('RunCommand', () => {

@@ -1,24 +1,24 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
-import { AppConfig } from '../../../config/env';
-import { AttachmentStore } from '../../../history/attachment-store';
-import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog.repository';
-import { CheckCommandRepository } from '../../../history/check-command.repository';
-import { DocumentRepository } from '../../../history/document.repository';
-import { PlanChatStore } from '../../../history/plan-chat.store';
-import { RunRepository } from '../../../history/run.repository';
-import type { StepEvent } from '../../../contract/step-events';
+import { AppConfig } from '../../../config/env/env';
+import { AttachmentStore } from '../../../history/files/attachment-store';
+import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { CheckCommandRepository } from '../../../history/commands/check-command.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
+import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import { RunRepository } from '../../../history/runs/run.repository';
+import type { StepEvent } from '../../../contract/steps/step-events';
 import { writeRunState } from '../../../history/run-state';
-import { StepEventLog } from '../../../history/step-event.log';
-import { VisitRepository } from '../../../history/visit.repository';
+import { StepEventLog } from '../../../history/documents/step-event.log';
+import { VisitRepository } from '../../../history/visits/visit.repository';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
-import { RepositoryHost } from '../../../steps/shared/repository-host';
-import type { RunNames } from '../../../steps/shared/run-names';
-import type { RepositoryOrigins } from '../../../steps/shared/repository-origins';
-import { FakeBacklogHost, pipelineOf } from '../../../testing/fake-backlog-host';
-import { EventFacts } from './event-facts';
+import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
+import type { RunNames } from '../../../steps/shared/reports/run-names';
+import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
+import { FakeBacklogHost, pipelineOf } from '../../../testing/fakes/fake-backlog-host';
+import { EventFacts } from './facts/event-facts';
 import { plannerDatabase } from './planner.spec-helpers';
-import { RunFacts } from './run-facts';
-import { RunReasons } from './run-reason';
+import { RunFacts } from './facts/run-facts';
+import { RunReasons } from './facts/run-reason';
 
 /** The facts of a turn's events, read from the real repositories of `app` and the code host `host`. */
 export function eventFactsOf(app: { get<T>(token: new (...args: never[]) => T): T }, host: RepositoryHost): EventFacts {

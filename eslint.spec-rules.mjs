@@ -19,12 +19,12 @@ export const RUN_STATE_WRITE = {
   message: 'Write the state of a run through history/run-state.ts (writeRunState, claim, release or finalize).',
 };
 
-// Git runs on a checkout through the runners that trust it: git.ts, worktree-tree.ts and sandbox/project-git.ts.
+// Git runs on a checkout through the runners that trust it: git.ts, worktree-tree.ts and sandbox/mounts/project-git.ts.
 export const GIT_PROCESS = {
   // Any call that takes 'git' first: execFile, spawn, or a promisified alias such as run('git', ...).
   selector: "CallExpression[arguments.0.value='git']",
   message:
-    'Run git through server/src/git/git.ts, worktree-tree.ts or sandbox/project-git.ts, which trust the checkout.',
+    'Run git through server/src/git/git.ts, worktree-tree.ts or sandbox/mounts/project-git.ts, which trust the checkout.',
 };
 
 const TIMER_MODULE = '/^(node:)?timers\\/promises$/';
@@ -66,11 +66,11 @@ const PROCESS_SYNTAX = [
 // Specs that keep a real process on purpose, one line each with its reason.
 export const PROCESS_EXCEPTIONS = [
   // Proves the lock between two real processes, which a fake cannot show.
-  'server/src/pipeline/worktree-lock.spec.ts',
+  'server/src/pipeline/subtasks/worktree-lock.spec.ts',
   // Runs the real hook script as a child process.
-  'server/src/integrations/agent-runtime/claude/claude-hook.spec.ts',
+  'server/src/integrations/agent-runtime/claude/hook.spec.ts',
   // Proves what a real child process reads from stdin.
-  'server/src/sandbox/sandbox-stdin.spec.ts',
+  'server/src/sandbox/launch/stdin.spec.ts',
   // Proves the conditional write against a second real process on the same database file.
   'server/src/testing/faults/concurrent-run-change.spec.ts',
 ];

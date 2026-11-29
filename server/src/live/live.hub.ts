@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import { Injectable } from '@nestjs/common';
-import type { LiveBacklog } from '../contract/backlog-chat';
-import { LiveCommand, LiveEvents, LiveLog, LiveSample, LiveUsage } from '../contract/live';
+import type { LiveBacklog } from '../contract/backlog/chat';
+import { LiveCommand, LiveEvents, LiveLog, LiveSample, LiveUsage } from '../contract/views/live';
 
 interface LivePeaks {
   cpuPeak: number;

@@ -1,9 +1,9 @@
-import { REASON, STOP_NOTE } from '../contract/run-state';
+import { REASON, STOP_NOTE } from '../contract/states/run-state';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import { ChecksStopped } from '../environment/check-pool';
-import { ContainerDropped } from '../sandbox/container-gate';
-import { stoppedWords } from '../contract/state-words';
-import { StepStopped } from '../agent/step-stopped';
+import { ChecksStopped } from '../environment/checks/check-pool';
+import { ContainerDropped } from '../sandbox/containers/container-gate';
+import { stoppedWords } from '../contract/states/state-words';
+import { StepStopped } from '../agent/run/step-stopped';
 import { errorEnd, stoppedEndReason } from './step-error-end';
 
 describe('errorEnd', () => {

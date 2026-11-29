@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { FetchFailed } from '../core/swarmloop-error';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
-import { REPORT_END, REPORT_START } from '../steps/shared/report-markers';
+import { FetchFailed } from '../core/errors/swarmloop-error';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
+import { REPORT_END, REPORT_START } from '../steps/shared/reports/report-markers';
 import { createFlowHarness } from './flow-harness';
 import { git } from './runs.spec-helpers';
 

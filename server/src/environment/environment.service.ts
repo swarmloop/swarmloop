@@ -1,19 +1,19 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { AppConfig } from '../config/env';
+import { AppConfig } from '../config/env/env';
 import { Clock } from '../core/clock';
-import { HaltedRuns } from '../core/halted-runs';
+import { HaltedRuns } from '../core/errors/halted-runs';
 import { basename } from 'path';
 import { git } from '../git/git';
 import type { RunEntity } from '../history/entities';
-import type { SandboxMount } from '../core/sandbox-mount';
-import { checkRun, readEnvironmentConfig } from './environment-config';
-import { SwarmloopError } from '../core/swarmloop-error';
-import { CheckCommandRepository } from '../history/check-command.repository';
-import { DocumentRepository } from '../history/document.repository';
+import type { SandboxMount } from '../core/files/sandbox-mount';
+import { checkRun, readEnvironmentConfig } from './project/config';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { CheckCommandRepository } from '../history/commands/check-command.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
 import { LiveHub } from '../live/live.hub';
 import { SandboxService } from '../sandbox/sandbox.service';
-import type { EnvironmentInput, FailedCommand } from './environment-types';
-import { ProjectEnvironments } from './project-environments';
+import type { EnvironmentInput, FailedCommand } from './project/types';
+import { ProjectEnvironments } from './project/environments';
 
 @Injectable()
 export class EnvironmentService extends ProjectEnvironments {

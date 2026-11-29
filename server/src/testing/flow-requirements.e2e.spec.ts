@@ -1,8 +1,8 @@
 import 'reflect-metadata';
-import { CODE_REVIEWERS } from '../contract/steps';
-import { DocumentRepository } from '../history/document.repository';
-import { StepEventLog } from '../history/step-event.log';
-import { RunRepository } from '../history/run.repository';
+import { CODE_REVIEWERS } from '../contract/steps/steps';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { StepEventLog } from '../history/documents/step-event.log';
+import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
 import { BlockAgentRunner } from './result-answer';
 import { remember } from './runs.spec-helpers';

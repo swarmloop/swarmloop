@@ -1,10 +1,10 @@
-import { taskRunState } from '../../steps/shared/task-run-state';
+import { taskRunState } from '../../steps/shared/subtasks/task-run-state';
 import { join } from 'path';
-import { BacklogChatService } from '../../api/backlog-chat.service';
-import { runTaskStatus } from '../../contract/subtask';
-import { REASON } from '../../contract/reason-words';
-import { BacklogRepository } from '../../history/backlog.repository';
-import { RunRepository } from '../../history/run.repository';
+import { BacklogChatService } from '../../api/backlogs/backlog-chat.service';
+import { runTaskStatus } from '../../contract/steps/subtask';
+import { REASON } from '../../contract/reasons/reason-words';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
 import { remoteProject } from '../../integrations/code-host/remote-project';
 import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';

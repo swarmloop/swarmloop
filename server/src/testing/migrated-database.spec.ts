@@ -5,7 +5,7 @@ import { join } from 'path';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { SwarmloopConfigModule } from '../config/config.module';
-import type { GuardedDataSource } from '../history/guarded-data-source';
+import type { GuardedDataSource } from '../history/database/guarded-data-source';
 import { HistoryModule } from '../history/history.module';
 import { migrations } from '../history/migrations';
 import { writeEnvOverrides } from './env.spec-helpers';

@@ -1,4 +1,4 @@
 export * from './api';
-export * from './live';
-export * from './step-events';
-export * from './steps';
+export * from './views/live';
+export * from './steps/step-events';
+export * from './steps/steps';

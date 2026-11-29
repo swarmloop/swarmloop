@@ -1,5 +1,5 @@
-import { milestoneWork } from '@contract/milestone-work';
-import type { BacklogView } from '@contract/backlog';
+import { milestoneWork } from '@contract/steps/milestone-work';
+import type { BacklogView } from '@contract/backlog/backlog';
 
 /** How far the active milestone is, like `M3 · 4/7`: its settled tasks (merged or skipped) over all its tasks; empty when no milestone is active. */
 export function progressLine(view: BacklogView): string {

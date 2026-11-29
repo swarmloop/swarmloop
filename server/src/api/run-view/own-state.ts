@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../history/entities';
-import type { CommandRepository } from '../../history/command.repository';
+import type { CommandRepository } from '../../history/commands/command.repository';
 import type { RunSummary } from '../../contract/api';
 import { liveState } from '../../history/run-state';
 

@@ -1,9 +1,9 @@
 import { remoteProject } from './remote-project';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { CodeHost, SelectedHost } from './code-host';
 import type { AbstractCodeHost, CodeHostEnv } from './abstract-code-host';
-import type { CodeHostAdapter } from './code-host-adapter';
-import { codeHostAdapters } from './code-host-adapters';
+import type { CodeHostAdapter } from './adapter';
+import { codeHostAdapters } from './adapters';
 
 export interface RunHostEntry {
   readonly adapter: CodeHostAdapter;

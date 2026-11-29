@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { DoneLately, NeedsYou, NowSection, OverviewFooter, OverviewNumbers } from '../features/overview';
 import { ReadinessLine } from '../features/readiness';
 import { useLiveBridge } from '../features/shell';
-import { usePhone } from '../lib/use-phone';
+import { usePhone } from '../lib/appearance/use-phone';
 import { HOSTS } from './login/hosts';
 
 /** The app bar (64 px) and the main area's vertical padding (24 px twice). */

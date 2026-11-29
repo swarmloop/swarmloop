@@ -1,5 +1,5 @@
-import type { StepName } from '../../contract/steps';
-import { waitOf, waitOrFail } from '../../contract/waits';
+import type { StepName } from '../../contract/steps/steps';
+import { waitOf, waitOrFail } from '../../contract/states/waits';
 import type { Route } from './step-contract';
 
 /** What a person does with a run that waits on them. */

@@ -1,4 +1,4 @@
-import type { ConnectionFlow, ConnectionFlowField } from '../contract/connections';
+import type { ConnectionFlow, ConnectionFlowField } from '../contract/people/connections';
 import type { ConnectionProbe, ConnectionTestResult } from './connection';
 
 const TOKEN_PAGE = 'https://id.atlassian.com/manage-profile/security/api-tokens';

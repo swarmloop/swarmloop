@@ -1,14 +1,14 @@
-import { testEnv } from '../../config/env.spec-helpers';
+import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { fakeThirdAdapter, fakeThirdScript } from './fake-third/fake-third.spec-helpers';
-import { GitRuleRefused } from '../../core/git-rule-refused';
-import { FetchFailed, isHostOutage, type HostUnavailable } from '../../core/swarmloop-error';
+import { GitRuleRefused } from '../../core/errors/git-rule-refused';
+import { FetchFailed, isHostOutage, type HostUnavailable } from '../../core/errors/swarmloop-error';
 import type { CodeHost, MergeMethod, MergeRequestDraft } from './code-host';
-import { GithubCodeHost } from './github/github-code-host';
-import { GitlabCodeHost } from './gitlab/gitlab-code-host';
+import { GithubCodeHost } from './github/code-host';
+import { GitlabCodeHost } from './gitlab/code-host';
 import { instantBackoff } from '../instant-backoff.spec-helpers';
-import { mockFetch as githubFetch, service as githubService } from './github/github-code-host.spec-helpers';
-import { mockFetch as gitlabFetch, service as gitlabService } from './gitlab/gitlab-code-host.spec-helpers';
+import { mockFetch as githubFetch, service as githubService } from './github/code-host.spec-helpers';
+import { mockFetch as gitlabFetch, service as gitlabService } from './gitlab/code-host.spec-helpers';
 
 /** The check runs and commit statuses of a commit that has none. */
 const QUIET = [{ check_runs: [] }, { statuses: [] }];

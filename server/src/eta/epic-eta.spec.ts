@@ -1,5 +1,5 @@
-import { WAITS_FOR_YOU } from '../contract/eta';
-import type { SubtaskStatus } from '../contract/run-state';
+import { WAITS_FOR_YOU } from '../contract/views/eta';
+import type { SubtaskStatus } from '../contract/states/run-state';
 import type { EtaTable, TaskInput } from './eta.types';
 import { emptyTable, liveRun, MIN, NOW } from './eta.spec-helpers';
 import { epicEta } from './epic-eta';

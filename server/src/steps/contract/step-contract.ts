@@ -1,14 +1,14 @@
-import type { Agent } from '../../config/agents';
-import type { EffortFields } from '../../contract/effort';
-import type { LimitState } from '../../contract/run-state';
-import type { AttemptFacts } from '../../contract/step-events';
-import type { StepName } from '../../contract/steps';
-import type { ErrorCategory } from '../../core/swarmloop-error';
-import type { PipelineResult } from '../../core/pipeline-result';
-import type { VisitDraft } from '../../history/visit';
+import type { Agent } from '../../config/agents/agents';
+import type { EffortFields } from '../../contract/steps/effort';
+import type { LimitState } from '../../contract/states/run-state';
+import type { AttemptFacts } from '../../contract/steps/step-events';
+import type { StepName } from '../../contract/steps/steps';
+import type { ErrorCategory } from '../../core/errors/swarmloop-error';
+import type { PipelineResult } from '../../core/errors/pipeline-result';
+import type { VisitDraft } from '../../history/visits/visit';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { AgentTools } from '../../integrations/agent-runtime/agent-runtime';
-import type { FailedCommand } from '../../environment/environment-types';
+import type { FailedCommand } from '../../environment/project/types';
 import type { Artifact } from './artifact';
 
 export type InputNeed = 'start' | 'run' | 'optional';

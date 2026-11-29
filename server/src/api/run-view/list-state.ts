@@ -1,7 +1,13 @@
 import type { RunEntity } from '../../history/entities';
 import type { RunSummary } from '../../contract/api';
-import { parseSubtasks, shownTaskState, SUBTASKS_KIND, type Subtask, type SubtaskStatus } from '../../contract/subtask';
-import type { DocumentRepository } from '../../history/document.repository';
+import {
+  parseSubtasks,
+  shownTaskState,
+  SUBTASKS_KIND,
+  type Subtask,
+  type SubtaskStatus,
+} from '../../contract/steps/subtask';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { OwnState } from './own-state';
 
 type ListState = Pick<RunSummary, 'state' | 'stateReason' | 'outcome' | 'task' | 'taskCounts'>;

@@ -1,7 +1,7 @@
 import { startCatalog } from '../atlassian.spec-helpers';
 import type { CatalogApp } from '../atlassian.spec-helpers';
-import { startFakeAtlassian } from '../../testing/fake-atlassian';
-import type { FakeAtlassian } from '../../testing/fake-atlassian';
+import { startFakeAtlassian } from '../../testing/fakes/fake-atlassian';
+import type { FakeAtlassian } from '../../testing/fakes/fake-atlassian';
 import { confluenceConnection } from './confluence-connection';
 
 const TOKEN = 'atl-token-4321';

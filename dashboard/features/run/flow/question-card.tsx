@@ -4,8 +4,8 @@ import Typography from '@mui/material/Typography';
 import type { FlowItem } from '@contract/api';
 import { FoldedText } from '../../../components/ui/folded-text';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
-import { when } from '../../../lib/format';
-import { askerName } from '../conversation/talk-entries';
+import { when } from '../../../lib/format/format';
+import { askerName } from '../conversation/entries/talk-entries';
 
 /** A question for the person: what is decided first, each side on the point in dispute, the whole text folded. The folded part is block flow, which a line clamp counts. */
 export function QuestionCard({ item }: { item: Pick<FlowItem, 'label' | 'parts'> }): ReactElement {

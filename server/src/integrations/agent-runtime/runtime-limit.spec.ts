@@ -1,4 +1,4 @@
-import { CLAUDE_LIMITS } from './claude/claude-limit';
+import { CLAUDE_LIMITS } from './claude/limit';
 import { classifyLimit, resetsAt, resetsIn } from './runtime-limit';
 
 const NOW = Date.parse('2026-11-08T18:42:00Z');

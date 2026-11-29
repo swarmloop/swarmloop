@@ -45,14 +45,14 @@
         "package.json",
         "package-lock.json",
         "dashboard/app",
-        "server/src/pipeline/worktree-lock.spec.ts",
-        "server/src/integrations/agent-runtime/claude/claude-hook.spec.ts",
-        "server/src/sandbox/sandbox-stdin.spec.ts",
+        "server/src/pipeline/subtasks/worktree-lock.spec.ts",
+        "server/src/integrations/agent-runtime/claude/hook.spec.ts",
+        "server/src/sandbox/launch/stdin.spec.ts",
         "server/src/testing/faults/concurrent-run-change.spec.ts"
       ]
     },
     {
-      "run": "node --test scripts/check-structure.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs && node scripts/check-structure.mjs",
+      "run": "node --test scripts/check-structure.test.mjs scripts/folder-structure.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs && node scripts/check-structure.mjs",
       "name": "structure"
     },
     {

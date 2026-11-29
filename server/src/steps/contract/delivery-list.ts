@@ -1,5 +1,5 @@
-import type { DeliveryEntry, DeliveryState } from '../../contract/delivery';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import type { DeliveryEntry, DeliveryState } from '../../contract/documents/delivery';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 
 const STATES: readonly DeliveryState[] = ['publishing', 'published', 'read'];
 

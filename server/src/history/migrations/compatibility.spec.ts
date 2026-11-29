@@ -16,7 +16,7 @@ import {
   StepEventEntity,
   StepStatEntity,
 } from '../entities';
-import { UserSettingEntity } from '../connection-entities';
+import { UserSettingEntity } from '../accounts/connection-entities';
 import { historyDatabaseOptions } from '../history.module';
 
 async function withDataSource<T>(options: DataSourceOptions, use: (dataSource: DataSource) => Promise<T>): Promise<T> {

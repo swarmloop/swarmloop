@@ -1,4 +1,4 @@
-import { HostUnavailable, RuntimeLimit } from '../../core/swarmloop-error';
+import { HostUnavailable, RuntimeLimit } from '../../core/errors/swarmloop-error';
 import { tryNote } from './try-note';
 
 describe('tryNote', () => {

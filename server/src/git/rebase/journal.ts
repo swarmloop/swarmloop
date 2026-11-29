@@ -1,8 +1,8 @@
-import { ERROR_CODES } from '../../contract/error-codes';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { git } from '../git';
 import { worktreeFingerprint } from '../worktree-git';
-import { isBeforeBranch } from './before-branch';
+import { isBeforeBranch } from './carry/before-branch';
 
 /** The journal of a rebase: written before the first change and updated at each checkpoint. */
 export const REBASE_JOURNAL = 'rebase_journal';

@@ -1,4 +1,4 @@
-import { STEPS } from '../contract/steps';
+import { STEPS } from '../contract/steps/steps';
 
 /** The time a whole run takes while the server has no history. */
 export const SEED_RUN_MS = 80 * 60_000;

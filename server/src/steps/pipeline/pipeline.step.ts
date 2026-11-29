@@ -1,20 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
 import { RunRebase } from '../run-rebase';
-import { RunStop } from '../../agent/run-stop';
-import { missingPipeline, missingRuns } from './missing-pipeline';
-import { backToReview, staleGates } from './stale-gates';
-import { type SwarmloopEnv } from '../../config/env';
+import { RunStop } from '../../agent/run/stop';
+import { missingPipeline, missingRuns } from './ci/missing-pipeline';
+import { backToReview, staleGates } from './delivery/stale-gates';
+import { type SwarmloopEnv } from '../../config/env/env';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { FlakyTestRepository } from '../../history/flaky-test.repository';
-import { EventRepository } from '../../history/event.repository';
-import { root } from '../../history/run-paths';
-import { AwakeTime } from '../../core/awake-time';
-import type { StepName } from '../../contract/steps';
+import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
+import { EventRepository } from '../../history/documents/event.repository';
+import { root } from '../../history/files/run-paths';
+import { AwakeTime } from '../../core/runtime/awake-time';
+import type { StepName } from '../../contract/steps/steps';
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
-import { SwarmloopError } from '../../core/swarmloop-error';
-import { assertNotStopped } from '../../agent/step-stopped';
-import { BaseStep, type StepContext } from '../base-step';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { assertNotStopped } from '../../agent/run/step-stopped';
+import { BaseStep } from '../base-step';
+import type { StepContext } from '../step-core';
 import {
   ciResult,
   classify,
@@ -32,20 +33,20 @@ import {
   type Verdict,
   type InfraCode,
   type Seen,
-} from './pipeline-report';
+} from './report/report';
 import { ARTIFACTS } from '../contract/artifacts';
 import { deliveryOf, stillPublishing } from '../contract/delivery-list';
-import { mergeRequestDetails, parseMergeRequests } from '../merge-request/merge-request-record';
-import { cancelRunning } from './cancel-running';
-import { loadSeen } from './load-seen';
-import { atBranchHeads } from './branch-heads';
-import { flakyOnPass } from './flaky-tests';
-import { finish } from './pipeline-result';
-import { infraRoute } from './pipeline-infra';
-import { watchCi } from './pipeline-watch';
-import { dropNoCi, noCiLines, noCiReason, withNoCiCode, type CiScope } from './pipeline-no-ci';
-import { hasDraft, markReady } from './pipeline-draft';
-import { red, report, type RedDeps } from './pipeline-red';
+import { mergeRequestDetails, parseMergeRequests } from '../merge-request/record';
+import { cancelRunning } from './delivery/cancel-running';
+import { loadSeen } from './delivery/load-seen';
+import { atBranchHeads } from './delivery/branch-heads';
+import { flakyOnPass } from './report/flaky-tests';
+import { finish } from './report/result';
+import { infraRoute } from './ci/infra';
+import { watchCi } from './ci/watch';
+import { dropNoCi, noCiLines, noCiReason, withNoCiCode, type CiScope } from './ci/no-ci';
+import { hasDraft, markReady } from './delivery/draft';
+import { red, report, type RedDeps } from './report/red';
 import { EnvironmentService } from '../../environment/environment.service';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
 

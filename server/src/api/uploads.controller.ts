@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Post, Query } from '@nestjs/common';
-import type { UploadView } from '../contract/attachments';
-import { AttachmentStore } from '../history/attachment-store';
+import type { UploadView } from '../contract/documents/attachments';
+import { AttachmentStore } from '../history/files/attachment-store';
 
 @Controller()
 export class UploadsController {

@@ -1,11 +1,11 @@
-import { SwarmloopError } from '../../../core/swarmloop-error';
-import type { Effort } from '../../../contract/effort';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import type { Effort } from '../../../contract/steps/effort';
 import type { LimitHit } from '../runtime-limit';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, EgressCredential, RuntimeKeys } from '../agent-runtime';
-import { CodexConnection } from './codex-connection';
-import { CODEX_LIMITS } from './codex-limit';
-import { CODEX_OUTAGES } from './codex-outage';
+import { CodexConnection } from './connection';
+import { CODEX_LIMITS } from './limit';
+import { CODEX_OUTAGES } from './outage';
 
 export const CODEX_KEY_PLACEHOLDER = 'sk-swarmloop-egress-placeholder';
 

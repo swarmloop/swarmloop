@@ -1,10 +1,10 @@
 import { instantBackoff } from '../instant-backoff.spec-helpers';
-import { testEnv } from '../../config/env.spec-helpers';
+import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import { FetchFailed, HostUnavailable, NothingToMerge } from '../../core/swarmloop-error';
-import { GithubCodeHost } from './github/github-code-host';
-import { githubRules } from './github/github-rules';
-import { gitlabRules } from './gitlab/gitlab-rules';
+import { FetchFailed, HostUnavailable, NothingToMerge } from '../../core/errors/swarmloop-error';
+import { GithubCodeHost } from './github/code-host';
+import { githubRules } from './github/rules';
+import { gitlabRules } from './gitlab/rules';
 
 interface Answer {
   status: number;

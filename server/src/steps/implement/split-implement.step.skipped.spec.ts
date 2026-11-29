@@ -1,15 +1,15 @@
 import 'reflect-metadata';
-import { RunSubtaskCommandsService } from '../../api/run-subtask-commands.service';
-import { REASON, SKIPPED_NOTE } from '../../contract/run-state';
-import { actionsFor } from '../../contract/run-actions';
-import { RunRepository } from '../../history/run.repository';
+import { RunSubtaskCommandsService } from '../../api/run-commands/run-subtask-commands.service';
+import { REASON, SKIPPED_NOTE } from '../../contract/states/run-state';
+import { actionsFor } from '../../contract/commands/run-actions';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { renderQuestions } from '../research/research-record';
-import { answered, renderAnswers } from '../shared/answers';
-import { PlanChatStore } from '../../history/plan-chat.store';
-import { skippedByEpic } from '../shared/subtask-skip-reason';
-import { questionFor } from './split-questions';
-import { DocumentRepository } from '../../history/document.repository';
+import { renderQuestions } from '../research/record';
+import { answered, renderAnswers } from '../shared/questions/answers';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { skippedByEpic } from '../shared/subtasks/subtask-skip-reason';
+import { questionFor } from './split/questions';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import type { TestApp } from '../../testing/test-app';
 import {

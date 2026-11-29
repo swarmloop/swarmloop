@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ReadinessItem } from '@contract/readiness';
+import type { ReadinessItem } from '@contract/views/readiness';
 import { ApiError } from '../../lib/api';
-import { getReadiness } from '../../lib/endpoints';
+import { getReadiness } from '../../lib/endpoints/endpoints';
 import { QueryWrapper } from '../../test/query-wrapper';
 import { ReadinessProvider, useReadiness } from './use-readiness';
 
-vi.mock('../../lib/endpoints', () => ({ getReadiness: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn() }));
 
 const item = (id: ReadinessItem['id'], status: ReadinessItem['status']): ReadinessItem => ({
   id,

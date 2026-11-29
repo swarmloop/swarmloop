@@ -229,7 +229,7 @@ export default tseslint.config(
           patterns: [
             {
               regex:
-                '^(?!.*integrations/(agent-runtime/agent-runtime[.]registry|code-host/code-host-adapters|issue-tracker/issue-tracker[.]registry|requirements-source/requirements-source[.]registry)$).*integrations/',
+                '^(?!.*integrations/(agent-runtime/agent-runtime[.]registry|code-host/adapters|issue-tracker/issue-tracker[.]registry|requirements-source/requirements-source[.]registry)$).*integrations/',
               message: 'Config may import only registries that list allowed names.',
             },
           ],
@@ -239,13 +239,30 @@ export default tseslint.config(
   },
   {
     // The contract is compiled by the dashboard too, so it may import only its own files.
-    files: ['server/src/contract/**/*.ts'],
+    files: ['server/src/contract/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             { regex: '^(?!\\./)', message: 'server/src/contract may import only its own files through ./ paths.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // A file in a contract subfolder reaches a sibling file of its own folder, or another file or subfolder of the contract as ../<name>.
+    files: ['server/src/contract/*/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!\\./|\\.\\./[^./]+(/|$))',
+              message: 'server/src/contract may import only its own files through ./ paths.',
+            },
           ],
         },
       ],
@@ -270,7 +287,7 @@ export default tseslint.config(
   },
   {
     // The git runners: the one place that starts git on a checkout. The other selectors are repeated.
-    files: ['server/src/git/git.ts', 'server/src/git/worktree-tree.ts', 'server/src/sandbox/project-git.ts'],
+    files: ['server/src/git/git.ts', 'server/src/git/worktree-tree.ts', 'server/src/sandbox/mounts/project-git.ts'],
     rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE] },
   },
   {
@@ -284,43 +301,43 @@ export default tseslint.config(
     // The files that may call the document repository. Each reason is the whole case for the exception.
     files: [
       'server/src/steps/contract/**/*.ts', // the input reader is where a declared input is read
-      'server/src/steps/base-step.ts', // the step context writes outside the visit and records the handoff
+      'server/src/steps/step-core.ts', // the step core stores documents outside the visit and records the handoff
       'server/src/steps/agent-step.ts', // reads the instructions a person gave the step
       'server/src/steps/step.ts', // checks the stored plan and the required kind before a step starts
       'server/src/steps/run-rebase.ts', // a rebase of a stopped run has no visit to write through
-      'server/src/steps/shared/current-plan.ts', // reads the newest plan result of the run
-      'server/src/steps/shared/amendment.ts', // reads the plan chat revisions written after the latest implement visit
-      'server/src/steps/shared/stored-answer-errors.ts', // reads the validation errors attached to the agent's latest failed visit
-      'server/src/steps/shared/handoff.ts', // reads and merges the handoff document
-      'server/src/steps/shared/visit-input.ts', // reads the stored handoff, answers, returns, findings and plan chat a visit's input is made of
-      'server/src/steps/shared/requirements-review.ts', // reads the newest requirements review result and its document id, which names the review for a gap task
-      'server/src/steps/shared/merge-summary.ts', // reads the summary a merged task's merge request wrote, for the parent's prompts
-      'server/src/steps/shared/merged-files.ts', // reads the files a merged task changed, for the parent's prompts
-      'server/src/steps/shared/merge-marks.ts', // reads the stored review, handoff, merged files and plan of a merged task, for the planner that looks at it
-      'server/src/steps/shared/starter-briefing.ts', // reads the parent's tasks, contract and requirements, and its children's results, for a subtask's prompts
-      'server/src/steps/shared/briefing-record.ts', // keeps what each chat of a subtask was told as a document of the run, between its visits
-      'server/src/steps/shared/subtask-settled-at.ts', // reads the parent's task list, to say when a task was settled
-      'server/src/steps/shared/epic-tasks-move.ts', // reads the parent's task list, to move each open task outside any visit: a Rebase or the end of a round has no visit to read through
-      'server/src/steps/shared/rebased-publisher.ts', // records the refs it pushed for the implement step
+      'server/src/steps/shared/planning/current-plan.ts', // reads the newest plan result of the run
+      'server/src/steps/shared/planning/amendment.ts', // reads the plan chat revisions written after the latest implement visit
+      'server/src/steps/shared/questions/stored-answer-errors.ts', // reads the validation errors attached to the agent's latest failed visit
+      'server/src/steps/shared/visits/handoff.ts', // reads and merges the handoff document
+      'server/src/steps/shared/visits/visit-input.ts', // reads the stored handoff, answers, returns, findings and plan chat a visit's input is made of
+      'server/src/steps/shared/requirement-reads/requirements-review.ts', // reads the newest requirements review result and its document id, which names the review for a gap task
+      'server/src/steps/shared/publishing/merge-summary.ts', // reads the summary a merged task's merge request wrote, for the parent's prompts
+      'server/src/steps/shared/publishing/merged-files.ts', // reads the files a merged task changed, for the parent's prompts
+      'server/src/steps/shared/publishing/merge-marks.ts', // reads the stored review, handoff, merged files and plan of a merged task, for the planner that looks at it
+      'server/src/steps/shared/starters/starter-briefing.ts', // reads the parent's tasks, contract and requirements, and its children's results, for a subtask's prompts
+      'server/src/steps/shared/starters/briefing-record.ts', // keeps what each chat of a subtask was told as a document of the run, between its visits
+      'server/src/steps/shared/subtasks/subtask-settled-at.ts', // reads the parent's task list, to say when a task was settled
+      'server/src/steps/shared/epics/epic-tasks-move.ts', // reads the parent's task list, to move each open task outside any visit: a Rebase or the end of a round has no visit to read through
+      'server/src/steps/shared/publishing/rebased-publisher.ts', // records the refs it pushed for the implement step
       'server/src/steps/prepare/project-append.service.ts', // adds a project to a run between its visits
-      'server/src/steps/commit/commit-delivered.ts', // reads the stored reviews an unchanged tree is judged from
-      'server/src/steps/code-review/review-input.ts', // reads the run's repos and records the ones it detaches
-      'server/src/steps/code-review/review-round.ts', // reads the stored reviews a round continues from
-      'server/src/steps/code-review/review-ask.ts', // reads the questions it asked and the answers a person gave
-      'server/src/steps/code-review/review-exchange.ts', // reads the stored reviews and results an exchange is made from
-      'server/src/steps/code-review/review-select.ts', // reads the stored reviews a round continues from
-      'server/src/steps/code-review/review-report.ts', // reads the handoff the report is written from
-      'server/src/steps/shared/report-facts.ts', // reads the stored documents and visits a report is rendered from
-      'server/src/steps/shared/run-report.ts', // reads the stored parts of the report the merge request shows
-      'server/src/steps/shared/merged-files-record.ts', // stores the files of a merge as a document of the run that merged, after its queue's pass and outside any visit
-      'server/src/steps/shared/rebase-journal.ts', // keeps the rebase journal as a document of the run
-      'server/src/steps/shared/run-names.ts', // reads the stored plan and implement changes, and stores the branch names of the run
-      'server/src/steps/shared/git-refusal.ts', // the answer to a host refusal is stored and read outside any visit: it happens inside the push or the open of another step
-      'server/src/steps/shared/report-refresh.ts', // a step end refreshes the merge request report of a run with no visit of its own to write through
-      'server/src/steps/shared/plan-conversation.ts', // a planner visit outside the plan step reads the repos of the run it mounts
-      'server/src/steps/shared/spend-limit.ts', // a start over a limit is stopped before any visit: the spend document is written with the block
-      'server/src/steps/shared/agent-door.ts', // a start over a limit while a step holds the run writes the spend document, and the same-input digest reads the run's documents
-      'server/src/steps/merge-request/merge-request-draft.ts', // a Rebase or Replay turns the merge requests back into drafts with no visit to write through
+      'server/src/steps/commit/delivered.ts', // reads the stored reviews an unchanged tree is judged from
+      'server/src/steps/code-review/input/review-input.ts', // reads the run's repos and records the ones it detaches
+      'server/src/steps/code-review/round/review-round.ts', // reads the stored reviews a round continues from
+      'server/src/steps/code-review/round/review-ask.ts', // reads the questions it asked and the answers a person gave
+      'server/src/steps/code-review/round/review-exchange.ts', // reads the stored reviews and results an exchange is made from
+      'server/src/steps/code-review/round/review-select.ts', // reads the stored reviews a round continues from
+      'server/src/steps/code-review/report/review-report.ts', // reads the handoff the report is written from
+      'server/src/steps/shared/reports/report-facts.ts', // reads the stored documents and visits a report is rendered from
+      'server/src/steps/shared/reports/run-report.ts', // reads the stored parts of the report the merge request shows
+      'server/src/steps/shared/publishing/merged-files-record.ts', // stores the files of a merge as a document of the run that merged, after its queue's pass and outside any visit
+      'server/src/steps/shared/publishing/rebase-journal.ts', // keeps the rebase journal as a document of the run
+      'server/src/steps/shared/reports/run-names.ts', // reads the stored plan and implement changes, and stores the branch names of the run
+      'server/src/steps/shared/git-work/git-refusal.ts', // the answer to a host refusal is stored and read outside any visit: it happens inside the push or the open of another step
+      'server/src/steps/shared/reports/report-refresh.ts', // a step end refreshes the merge request report of a run with no visit of its own to write through
+      'server/src/steps/shared/planning/plan-conversation.ts', // a planner visit outside the plan step reads the repos of the run it mounts
+      'server/src/steps/shared/limits/spend-limit.ts', // a start over a limit is stopped before any visit: the spend document is written with the block
+      'server/src/steps/shared/agent-start/agent-door.ts', // a start over a limit while a step holds the run writes the spend document, and the same-input digest reads the run's documents
+      'server/src/steps/merge-request/draft.ts', // a Rebase or Replay turns the merge requests back into drafts with no visit to write through
     ],
     ignores: ['**/*.spec.ts', '**/*.spec-helpers.ts'],
     rules: { 'no-restricted-syntax': ['error', ...STEP_SYNTAX] },
@@ -357,7 +374,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: `(^\\.\\./|/steps/)(?!${folder}/)[^/]+/[^/]+\\.step$`,
+              regex: `(^(\\.\\./)+|/steps/)(?!${folder}/)[^/]+/[^/]+\\.step$`,
               message: 'Share behavior between steps through a service in steps/shared, not another step class.',
             },
           ],
@@ -442,7 +459,7 @@ export default tseslint.config(
   {
     // A card sets no size, padding, border or radius, and no number: they belong to Bubble and transcript/tokens.ts.
     // The socket selector is repeated: a later block replaces the options.
-    files: ['dashboard/features/run/transcript/*-card.tsx'],
+    files: ['dashboard/features/run/transcript/cards/*-card.tsx'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -472,7 +489,7 @@ export default tseslint.config(
     settings: {
       'import/resolver': { node: { extensions: ['.js', '.ts', '.tsx'] } },
       'boundaries/elements': [
-        ...['shell', 'runs', 'run', 'new-run', 'stats', 'backlogs', 'overview'].map((feature) => ({
+        ...['shell', 'runs', 'run', 'stats', 'backlogs', 'overview'].map((feature) => ({
           type: feature,
           pattern: `dashboard/features/${feature}/**`,
           mode: 'folder',
@@ -490,8 +507,8 @@ export default tseslint.config(
           default: 'disallow',
           rules: [
             {
-              from: ['shell', 'runs', 'run', 'new-run', 'stats', 'backlogs'],
-              allow: ['shell', 'runs', 'run', 'new-run', 'stats', 'dashboard-lib', 'dashboard-ui', 'contract'],
+              from: ['shell', 'runs', 'run', 'stats', 'backlogs'],
+              allow: ['shell', 'runs', 'run', 'stats', 'dashboard-lib', 'dashboard-ui', 'contract'],
             },
             {
               from: ['overview'],
@@ -510,7 +527,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: '^(\\.\\.?/)+(?:features/)?(shell|runs|run|new-run|stats|backlogs|overview)/',
+              regex: '^(\\.\\.?/)+(?:features/)?(shell|runs|run|stats|backlogs|overview)/',
               message: 'Import another feature through its index.ts.',
             },
             {
@@ -532,7 +549,7 @@ export default tseslint.config(
   },
   {
     // The loader finds the code-host adapters by folder, so it requires them by path, not by a static import.
-    files: ['server/src/integrations/code-host/code-host-adapters.ts'],
+    files: ['server/src/integrations/code-host/adapters.ts'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {

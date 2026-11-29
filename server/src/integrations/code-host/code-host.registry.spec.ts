@@ -1,4 +1,4 @@
-import { testEnv } from '../../config/env.spec-helpers';
+import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { assignCodeHost, CodeHostRegistry } from './code-host.registry';
 

@@ -1,4 +1,4 @@
-import { RunRepository } from '../history/run.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { createTestApp, type TestApp } from '../testing/test-app';
 import { save } from '../testing/runs.spec-helpers';
 

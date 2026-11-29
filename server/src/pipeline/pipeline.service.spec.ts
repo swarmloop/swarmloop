@@ -8,25 +8,25 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { SwarmloopConfigModule } from '../config/config.module';
 import { writeEnvOverrides } from '../testing/env.spec-helpers';
-import { AgentCallRepository } from '../history/agent-call.repository';
-import { seedCall } from '../history/agent-call.spec-helpers';
-import { RunRepository } from '../history/run.repository';
-import { VisitRepository } from '../history/visit.repository';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { RunRepository } from '../history/runs/run.repository';
+import { VisitRepository } from '../history/visits/visit.repository';
 import { writeRunState } from '../history/run-state';
-import { DocumentRepository } from '../history/document.repository';
-import { AGENT_RUNNER } from '../agent/agent-runner';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { AGENT_RUNNER } from '../agent/run/runner';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { CodeReviewStep } from '../steps/code-review/code-review.step';
 import { PipelineStep } from '../steps/pipeline/pipeline.step';
-import { withPlan } from '../steps/plan/plan-record';
+import { withPlan } from '../steps/plan/record';
 import { RunHosts } from '../integrations/code-host/run-hosts';
-import { FetchFailed } from '../core/swarmloop-error';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { FetchFailed } from '../core/errors/swarmloop-error';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { PipelineModule } from './pipeline.module';
-import { CommandService } from './command.service';
+import { CommandService } from './commands/command.service';
 import { PipelineService } from './pipeline.service';
-import { PlannerOwnTurn } from './planner-own-turn';
-import { PlannerTurns } from './planner-turns';
+import { PlannerOwnTurn } from './planner/own-turn';
+import { PlannerTurns } from './planner/turns';
 
 describe('pipeline service', () => {
   it('continues Resume requested by the shared automatic rebase action without starting a second runner', async () => {

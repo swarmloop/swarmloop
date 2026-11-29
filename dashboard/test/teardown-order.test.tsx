@@ -2,9 +2,9 @@ import Box from '@mui/material/Box';
 import { render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getOwner } from '../lib/endpoints';
+import { getOwner } from '../lib/endpoints/endpoints';
 
-vi.mock('../lib/endpoints', () => ({ getOwner: vi.fn() }));
+vi.mock('../lib/endpoints/endpoints', () => ({ getOwner: vi.fn() }));
 
 let answeredAtUnmount: Promise<{ owner: string; others: string[] }> | undefined;
 

@@ -1,13 +1,13 @@
 import 'reflect-metadata';
-import type { AuthService } from '../auth/auth.service';
-import type { LiveRunUsage } from '../contract/live';
+import type { AuthService } from '../auth/sessions/auth.service';
+import type { LiveRunUsage } from '../contract/views/live';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { LiveHub } from '../live/live.hub';
-import { ContainerGate } from '../sandbox/container-gate';
+import { ContainerGate } from '../sandbox/containers/container-gate';
 import { LiveGateway } from './live.gateway';
 import { clientOf, noDone, rowsOf, runsOf, serverOf, usageOf } from './live.gateway.spec-helpers';
-import type { RunListRows } from './run-list-rows';
-import type { RunQueriesService } from './run-queries.service';
+import type { RunListRows } from './run-queries/run-list-rows';
+import type { RunQueriesService } from './run-queries/run-queries.service';
 
 /** What a gateway builds and sends for a scenario: the flows it built, and what each room and every socket got. */
 async function scenario(act: (hub: LiveHub) => void, options: { entries?: LiveRunUsage[]; watched?: string[] } = {}) {

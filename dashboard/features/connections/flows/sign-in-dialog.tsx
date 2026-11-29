@@ -10,8 +10,8 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import LinearProgress from '@mui/material/LinearProgress';
 import Link from '@mui/material/Link';
-import type { SignInView } from '@contract/connections';
-import { useFullScreenDialog } from '../../../lib/use-phone';
+import type { SignInView } from '@contract/people/connections';
+import { useFullScreenDialog } from '../../../lib/appearance/use-phone';
 import type { FlowDialogProps } from './flow-types';
 
 /** The frame the two sign-in dialogs share: progress while waiting, the link, the provider's message, and the end. */

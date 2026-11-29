@@ -1,14 +1,14 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { RunQueriesService } from '../api/run-queries.service';
-import { RunRebaseService } from '../api/run-rebase.service';
-import { REASON } from '../contract/run-state';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
+import { RunRebaseService } from '../api/run-commands/run-rebase.service';
+import { REASON } from '../contract/states/run-state';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
-import { VisitRepository } from '../history/visit.repository';
+import { VisitRepository } from '../history/visits/visit.repository';
 import { PipelineService } from '../pipeline/pipeline.service';
-import { installScripts, type Script } from '../pipeline/run-driver.spec-helpers';
+import { installScripts, type Script } from '../pipeline/lifecycle/run-driver.spec-helpers';
 import { RunRebase } from '../steps/run-rebase';
 import {
   child,
