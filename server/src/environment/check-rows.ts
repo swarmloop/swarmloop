@@ -5,7 +5,8 @@ import type { CheckCommandEntity } from '../history/entities';
 import type { LiveHub } from '../live/live.hub';
 import { git } from '../git/git';
 import { checkNames } from './check-names';
-import { checkRun, type CheckEntry } from './environment-config';
+import { checkRun } from './environment-config';
+import type { CheckEntry } from './manifest-types';
 import { readPasses, type CommandPass, type VisitStart } from './check-passes';
 import type { EnvironmentInput, EnvironmentRecord, FailedCommand, PreparedEnvironment } from './environment-types';
 

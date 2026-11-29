@@ -3,11 +3,11 @@ import type { RunEntity } from '../history/entities';
 import type { DocumentRepository } from '../history/document.repository';
 import type { RunRepository } from '../history/run.repository';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { renderQuestions } from '../steps/research/research-record';
-import { openQuestions } from '../steps/shared/answers';
-import type { QuestionHolds } from '../steps/shared/question-holds';
-import { askPerson, type PersonAsk } from '../steps/shared/person-questions';
-import { askedParts, readAnsweredQuestions, readStoredQuestions } from '../steps/shared/question-parts';
+import { renderQuestions } from '../steps/research/record';
+import { openQuestions } from '../steps/shared/questions/answers';
+import type { QuestionHolds } from '../steps/shared/questions/question-holds';
+import { askPerson, type PersonAsk } from '../steps/shared/questions/person-questions';
+import { askedParts, readAnsweredQuestions, readStoredQuestions } from '../steps/shared/questions/question-parts';
 
 /** The question for the person that a planner's escalation makes: one line, built the same way to write and to match. */
 export function escalationLine(escalation: PlanChatEntry): string {

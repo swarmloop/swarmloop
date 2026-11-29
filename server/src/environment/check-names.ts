@@ -1,4 +1,5 @@
-import { checkRun, type CheckEntry } from './environment-config';
+import { checkRun } from './environment-config';
+import type { CheckEntry } from './manifest-types';
 
 const MAX_NAME = 24;
 const MAX_WORDS = 3;

@@ -7,7 +7,7 @@ import { PlanChatStore } from '../history/plan-chat.store';
 import { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
 import { PlannerTurns } from '../pipeline/planner-turns';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { createFlowHarness } from './flow-harness';
 import { remember } from './runs.spec-helpers';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';

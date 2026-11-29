@@ -12,7 +12,7 @@ import { rebaseFeatureRepos } from '../git/rebase';
 import { CommandService } from '../pipeline/command.service';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
-import { hostConflictMarker } from '../steps/shared/host-conflict-marker';
+import { hostConflictMarker } from '../steps/shared/git-work/host-conflict-marker';
 import { RunRebaseService } from './run-rebase.service';
 import { CommandHandlers } from './command-handlers';
 import { seededBoot } from './runs-boot.spec-helpers';

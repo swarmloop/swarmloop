@@ -1,28 +1,15 @@
 import { createContext, type ReactElement, type ReactNode, useContext, useState } from 'react';
-import AccountTree from '@mui/icons-material/AccountTree';
-import CallSplit from '@mui/icons-material/CallSplit';
-import Dns from '@mui/icons-material/Dns';
-import ErrorOutline from '@mui/icons-material/ErrorOutline';
-import Person from '@mui/icons-material/Person';
-import SmartToy from '@mui/icons-material/SmartToy';
-import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Collapse from '@mui/material/Collapse';
-import LinearProgress from '@mui/material/LinearProgress';
-import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
-import { clock } from '../../../lib/format';
 import { ACCENT, type Accent, BUBBLE_WIDTH, DETAIL, MOTION_MS, RADIUS, SIZE, SPACE, TINT } from './tokens';
 import { problemId } from './problem-card';
-import type { Actor, ActorKind, Side } from './transcript-model';
+import type { Side } from './transcript-model';
+import type { Actor } from './transcript-actors';
+import { BubbleFooter, BubbleHeader, BubbleProgress } from './bubble-parts';
 import type { Problem } from './transcript-problems';
-
-const ICONS = { server: Dns, agent: SmartToy, person: Person, pipeline: AccountTree, git: CallSplit } satisfies Record<
-  ActorKind,
-  typeof Dns
->;
 
 /** What the feed knows about the card it renders: who speaks, when, whether the actor repeats, and whether it failed. */
 interface BubbleItem {
@@ -164,7 +151,6 @@ export function Bubble({
   const { width, ms } = useBubbleLayout();
   const phone = width === BUBBLE_WIDTH.phone;
   const lane = side === 'right' ? 'right' : 'left';
-  const Icon = ICONS[actor.kind];
   const accent = ACCENT[problem ? 'problem' : type];
   const shown = problem ? problem.cause : title;
   return (
@@ -213,70 +199,16 @@ export function Bubble({
         },
       })}
     >
-      {running ? (
-        <LinearProgress
-          variant={ms === 0 ? 'determinate' : 'indeterminate'}
-          value={100}
-          sx={{ position: 'absolute', top: 0, left: 0, right: 0, height: SIZE.progress }}
-        />
-      ) : null}
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: SPACE.part,
-          minWidth: 0,
-          color: problem ? 'error.main' : undefined,
-        }}
-      >
-        {grouped ? null : (
-          <>
-            <Avatar
-              sx={{
-                width: SIZE.avatar,
-                height: SIZE.avatar,
-                bgcolor: 'background.default',
-                color: 'text.secondary',
-                '& svg': { fontSize: SIZE.avatarIcon },
-              }}
-            >
-              <Icon aria-hidden />
-            </Avatar>
-            <Typography variant="subtitle2" noWrap>
-              {actor.name}
-            </Typography>
-          </>
-        )}
-        {problem ? (
-          <>
-            <ErrorOutline fontSize="small" aria-hidden />
-            <Typography variant="subtitle2" component="span">
-              Error
-            </Typography>
-          </>
-        ) : null}
-        <Tooltip title={shown}>
-          <Typography
-            variant="body2"
-            noWrap
-            sx={{ flex: '1 1 auto', minWidth: 0, color: problem ? 'inherit' : 'text.secondary' }}
-          >
-            {shown}
-          </Typography>
-        </Tooltip>
-        {phone ? (
-          <Typography variant="caption" color="text.secondary">
-            {side === 'right' ? 'Input' : 'Step'}
-          </Typography>
-        ) : null}
-        {time ? (
-          <Tooltip title={time}>
-            <Typography variant="caption" color="text.secondary" component="time" dateTime={time}>
-              {clock(time)}
-            </Typography>
-          </Tooltip>
-        ) : null}
-      </Box>
+      {running ? <BubbleProgress ms={ms} /> : null}
+      <BubbleHeader
+        side={side}
+        actor={actor}
+        grouped={grouped}
+        problem={problem}
+        shown={shown}
+        phone={phone}
+        time={time}
+      />
       <Typography
         data-testid="card-main"
         variant="body2"
@@ -285,27 +217,7 @@ export function Bubble({
       >
         {children}
       </Typography>
-      {meta || problem ? (
-        <Tooltip
-          title={
-            <>
-              {problem ? `${problem.action} · id ${eventId}` : null} {meta}
-            </>
-          }
-        >
-          <Typography
-            data-testid="card-meta"
-            variant="caption"
-            color="text.secondary"
-            component="div"
-            noWrap
-            sx={{ display: 'flex', gap: SPACE.part, overflow: 'hidden', whiteSpace: 'nowrap' }}
-          >
-            {problem ? <span>{`${problem.action} · id ${eventId}`}</span> : null}
-            {meta ? <span>{meta}</span> : null}
-          </Typography>
-        </Tooltip>
-      ) : null}
+      <BubbleFooter meta={meta} problem={problem} eventId={eventId} />
       {detail ? (
         <Detail label={detailLabel} lines={detailLines}>
           {detail}

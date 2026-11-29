@@ -20,7 +20,7 @@ import type { RunWaitEntity } from '../history/run-wait.entity';
 import { RunWaitLog } from '../history/run-wait.log';
 import { LiveHub } from '../live/live.hub';
 import { PipelineService } from '../pipeline/pipeline.service';
-import { epicTotal } from '../steps/shared/epic-total';
+import { epicTotal } from '../steps/shared/epics/epic-total';
 import { runName } from './run-view/flow';
 import { listPlans, listStates } from './run-view/list-state';
 import { mergeWaits } from './run-view/merge-wait';

@@ -1,5 +1,5 @@
 import type { RebaseHosts } from '../git/rebase/types';
-import { RebasedPublisher } from '../steps/shared/rebased-publisher';
+import { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'fs';
 import { join, relative, sep } from 'path';
 import { ConflictException, Injectable } from '@nestjs/common';
@@ -16,10 +16,10 @@ import type { RunEntity } from '../history/entities';
 import { root } from '../history/run-paths';
 import { RunRepository } from '../history/run.repository';
 import { assertRepoAllowed, resolveCheckoutPath } from '../config/checkout-path';
-import { originProject, parsePipelineRefs } from '../steps/pipeline/pipeline-report';
+import { originProject, parsePipelineRefs } from '../steps/pipeline/report/report';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { BranchCheckout } from '../steps/shared/branch-checkout';
-import { CheckoutService, leftoverOnly } from '../steps/shared/checkout.service';
+import { BranchCheckout } from '../steps/shared/git-work/branch-checkout';
+import { CheckoutService, leftoverOnly } from '../steps/shared/git-work/checkout.service';
 
 /**
  * The kind of the documents that hold the environment record of a repo, with its setup result. It repeats

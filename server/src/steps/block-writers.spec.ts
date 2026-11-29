@@ -8,19 +8,19 @@ import { ChecksStopped } from '../environment/check-pool';
 import { ContainerDropped } from '../sandbox/container-gate';
 import type { RunEntity } from '../history/entities';
 import { repositoryVisit } from '../history/repository.spec-helpers';
-import { refusedRoute, StartRefused } from './shared/start-refused';
+import { refusedRoute, StartRefused } from './shared/agent-start/start-refused';
 import type { StepName } from '../contract/steps';
 import type { OpenedStep } from './step-run';
 import { closeStep } from './step-run';
 import { errorEnd } from './step-error-end';
-import { checkRepeatedBlock } from './implement/implement-record';
-import { retryUnchangedPipeline } from './implement/implement-pipeline-return';
-import { stopEnd } from './pipeline/pipeline-result';
+import { checkRepeatedBlock } from './implement/state/record';
+import { retryUnchangedPipeline } from './implement/returns/pipeline-return';
+import { stopEnd } from './pipeline/report/result';
 import { routeToEnd } from './contract/route';
-import { flakyBlock } from './pipeline/pipeline-red';
+import { flakyBlock } from './pipeline/report/red';
 import type { StepResult } from './contract/step-contract';
-import type { StepContext } from './base-step';
-import { automaticRebase } from './pipeline/pipeline-rebase';
+import type { StepContext } from './step-core';
+import { automaticRebase } from './pipeline/delivery/rebase';
 import { storedState, writeRunState } from '../history/run-state';
 
 interface StoredEnd {

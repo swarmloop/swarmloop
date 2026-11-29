@@ -18,13 +18,13 @@ import { DocumentRepository } from '../../history/document.repository';
 import { FlowRepository } from '../../history/flow.repository';
 import { RunRepository } from '../../history/run.repository';
 import { VisitRepository } from '../../history/visit.repository';
-import { RunNames } from '../shared/run-names';
-import { RebasedPublisher } from '../shared/rebased-publisher';
+import { RunNames } from '../shared/reports/run-names';
+import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { featureWorktree } from '../../testing/runs.spec-helpers';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
-import { CommitPublish } from './commit-publish';
+import { CommitPublish } from './publish';
 import { CommitStep } from './commit.step';
 
 const KEY = 'PROJ-100';

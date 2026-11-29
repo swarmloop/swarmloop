@@ -3,7 +3,7 @@ import { HostUnavailable } from '../core/swarmloop-error';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
-import type { AgentDoor } from '../steps/shared/agent-door';
+import type { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import type { HopGate } from './hop-gate';
 import { PlannerTurnPass } from './planner-turn-pass';
 import type { PlannerTurns } from './planner-turns';

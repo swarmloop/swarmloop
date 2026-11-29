@@ -7,7 +7,7 @@ import { storedState } from '../history/run-state';
 import type { PipelineResult } from '../core/pipeline-result';
 import type { VisitDraft } from '../history/visit';
 import { SandboxService } from '../sandbox/sandbox.service';
-import { AgentLauncher } from '../steps/shared/agent-launcher';
+import { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { StepStopped } from '../agent/step-stopped';
 import { RunDriver } from './run-driver';
 import { RunLifecycle } from './run-lifecycle';

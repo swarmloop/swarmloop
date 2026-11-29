@@ -1,6 +1,6 @@
 import { planImprove } from '../../agent-result/definitions/plan-improve';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { LINKED_CONTEXT, TASK_SCOPE } from '../shared/requirements-brief';
+import { LINKED_CONTEXT, TASK_SCOPE } from '../shared/requirement-reads/requirements-brief';
 
 export function planImproveFollowUp(resultText: string): string {
   return [

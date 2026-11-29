@@ -17,7 +17,7 @@ import {
 import { CommandService } from './command.service';
 import { drive, installScripts } from './run-driver.spec-helpers';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { textDocument } from '../steps/shared/handoff';
+import { textDocument } from '../steps/shared/visits/handoff';
 
 describe('run driver blocks', () => {
   it('blocks a review return loop at MAX_RETURNS with LOOP_LIMIT and offers Resume', async () => {

@@ -1,31 +1,21 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import type { Route } from 'next';
-import Link from 'next/link';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import { usePhone } from '../../../../lib/use-phone';
 import { useDocumentTitle } from '../../../../lib/document-title';
 import { useRunFlow } from '../../use-run-flow';
-import { NewRunDialog } from '../../../new-run';
-import { expandReviewPhases, replaySelection } from '../../phases';
-import { PHASES, pipelineStepOf } from '@contract/steps';
+import { expandReviewPhases } from '../../phases';
 import { FlowBoard } from '../flow-board';
-import { skipTask } from '../../../../lib/endpoints';
 import { GitAuthBanner } from '../git-auth-banner';
 import { LimitBanner } from '../limit-banner';
-import type { PlanRevision } from '@contract/plan-chat';
 import { ConversationColumn } from '../../conversation/conversation-column';
 import { useWideConversation } from '../../conversation/use-wide-conversation';
 import { latestRevision } from '../../conversation/revision-marks';
-import { FinishedSummary } from './finished-summary';
 import { RunDialogs } from './run-dialogs';
 import { RunHeader } from './run-header';
-import { StepWindow } from './step-window';
-import { TaskLayers } from './task-layers';
+import { MissingFlow, ParentLink, ReplayDialog, StepPane, replayFacts, taskLayers } from './run-screen-parts';
 
 export function RunScreen({ runKey }: { runKey: string }): ReactElement {
   const {
@@ -55,45 +45,15 @@ export function RunScreen({ runKey }: { runKey: string }): ReactElement {
   useDocumentTitle(flow?.title ?? null);
 
   if (!flow) {
-    return error ? (
-      <Box>
-        <Typography color="error">{`The run could not be loaded: ${error}`}</Typography>
-        <Button onClick={reload} sx={{ mt: 1 }}>
-          Retry
-        </Button>
-      </Box>
-    ) : (
-      <Box aria-label="Loading the run">
-        <Skeleton variant="text" width={320} height={40} />
-        <Skeleton variant="rounded" height={120} sx={{ mt: 1 }} />
-      </Box>
-    );
+    return <MissingFlow error={error} reload={reload} />;
   }
 
   const phases = expandReviewPhases(flow.phases);
   const chip = phases.flatMap((phase) => phase.steps).find((step) => step.name === selected);
-  const runningElsewhere =
-    flow.status === 'running' && replay !== null && pipelineStepOf(flow.currentStep) !== pipelineStepOf(replay);
-  const launches = flow.launches ?? [];
-  const original = launches.find((launch) => launch.fromStep === null)?.phases ?? [...PHASES];
-  const latest = launches.at(-1)?.phases ?? original;
-  const choice = replay ? replaySelection(original, latest, replay) : null;
+  const { runningElsewhere, choice } = replayFacts(flow, replay);
   const revision = latestRevision(flow.conversation?.revisions);
-  const layers = (planRevision: PlanRevision | null): ReactElement | null =>
-    flow.tasks?.length ? (
-      <TaskLayers
-        tasks={flow.tasks}
-        now={now}
-        revision={planRevision}
-        epic={flow.epic}
-        ownUsd={flow.metrics.usd}
-        mergeQueue={flow.mergeQueue}
-        decisions={flow.decisions}
-        onSkip={(taskId) => skipTask(flow.key, taskId)}
-      />
-    ) : null;
   const planWindow = selected === 'plan';
-  const tasks = layers(planWindow ? revision : null);
+  const tasks = taskLayers(flow, now, planWindow ? revision : null);
   const summary = flow.status === 'done' && selected === null;
   const chooseStep = (name: string): void => {
     setWide(false);
@@ -101,11 +61,7 @@ export function RunScreen({ runKey }: { runKey: string }): ReactElement {
   };
   return (
     <Box sx={{ minWidth: 0 }}>
-      {flow.parentKey ? (
-        <Typography variant="body2" sx={{ mb: 1 }}>
-          Subtask of <Link href={`/runs/${encodeURIComponent(flow.parentKey)}` as Route}>{flow.parentKey}</Link>
-        </Typography>
-      ) : null}
+      {flow.parentKey ? <ParentLink parentKey={flow.parentKey} /> : null}
       <LimitBanner flow={flow} />
       <GitAuthBanner flow={flow} />
       <RunHeader
@@ -135,40 +91,28 @@ export function RunScreen({ runKey }: { runKey: string }): ReactElement {
         sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, alignItems: 'flex-start' }}
       >
         {wide && sideBySide ? null : (
-          <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
-            {summary ? <FinishedSummary flow={flow} tasks={tasks} /> : null}
-            {selected ? (
-              <StepWindow
-                flow={flow}
-                step={selected}
-                attempts={chip?.attempts ?? 0}
-                restartedAt={chip?.restartedAt}
-                now={now}
-                planRevision={planWindow ? revision : undefined}
-                onReplay={setReplay}
-                onResume={resumeRun}
-              />
-            ) : null}
-          </Box>
+          <StepPane
+            flow={flow}
+            tasks={tasks}
+            summary={summary}
+            selected={selected}
+            chip={chip}
+            now={now}
+            planRevision={planWindow ? revision : undefined}
+            onReplay={setReplay}
+            onResume={resumeRun}
+          />
         )}
         <ConversationColumn flow={flow} onResume={resumeRun} onChange={applyWaiting} wide={wide} onWide={setWide} />
       </Box>
-      <NewRunDialog
-        key={replay ?? 'closed'}
-        open={replay !== null && pending === null}
-        title={replay ?? 'New run'}
-        selected={choice?.selected}
-        locked={choice?.locked}
-        lockedProjects={flow.projects ?? []}
-        runKey={flow.key}
-        onProjects={(projects) => setFlow((current) => (current ? { ...current, projects } : current))}
-        onClose={() => setReplay(null)}
-        onSubmit={(prompt, phases, attachments) => {
-          if (replay) {
-            setPending({ prompt, phases, attachments });
-          }
-          return Promise.resolve(replay ? 'hold' : undefined);
-        }}
+      <ReplayDialog
+        flow={flow}
+        replay={replay}
+        pending={pending}
+        choice={choice}
+        setFlow={setFlow}
+        setReplay={setReplay}
+        setPending={setPending}
       />
       <RunDialogs
         flow={flow}

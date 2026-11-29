@@ -16,7 +16,7 @@ import { MoreThan, type Repository } from 'typeorm';
 
 import { AgentExchangeEntity, DocumentEntity, LoopEventEntity } from '../../history/entities';
 
-import { putStamped } from '../shared/gate.spec-helpers';
+import { putStamped } from '../shared/visits/gate.spec-helpers';
 import { RunRepository } from '../../history/run.repository';
 
 import { DocumentRepository } from '../../history/document.repository';
@@ -32,7 +32,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { REPORT_CONTINUE, reviewContinue } from './code-review.prompts';
 
 import { ARTIFACTS } from '../contract/artifacts';
-import { selectReviewers } from './review-select';
+import { selectReviewers } from './round/review-select';
 import { answerFor, reply, reportReply, result, boot, seed, writeEnv } from './code-review.step.spec-helpers';
 import { storedState } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-call.repository';

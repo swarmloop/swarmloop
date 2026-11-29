@@ -9,7 +9,7 @@ import { blockedOnPerson, stepRuns } from '../contract/waits';
 import type { VisitRepository } from '../history/visit.repository';
 import type { CommandService } from './command.service';
 import type { StartGate } from './start-gate';
-import { betweenPasses } from '../steps/shared/epic-between-passes';
+import { betweenPasses } from '../steps/shared/epics/epic-between-passes';
 
 /** The document of an epic that lists, one task key a line, the tasks its Stop stopped. Empty once a Resume used it. */
 const EPIC_STOPPED_TASKS = 'epic_stopped_tasks';

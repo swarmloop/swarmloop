@@ -5,17 +5,18 @@ import { OpenedStep } from '../../steps/step-run';
 import { SwarmloopError } from '../../core/swarmloop-error';
 import { baseBranch } from '../../git/base-ref';
 import { originUrl } from '../../git/git';
-import { commitResult, deliveredResult, undeliveredResult } from './commit-result';
-import { unchangedOutcome, type BranchOnOrigin } from './commit-delivered';
-import { gitAt, status, Tree } from './commit-git';
+import { commitResult, deliveredResult, undeliveredResult } from './result';
+import { unchangedOutcome, type BranchOnOrigin } from './delivered';
+import { gitAt, status, Tree } from './git';
 import { checkedRepoNames } from '../../git/repo-names';
 import { RunStop } from '../../agent/run-stop';
 import { assertNotStopped } from '../../agent/step-stopped';
-import { RunNames } from '../shared/run-names';
-import { RebasedPublisher } from '../shared/rebased-publisher';
-import { CommitPublish } from './commit-publish';
-import { deliveryEntries } from './commit-delivery';
-import { BaseStep, StepContext } from '../base-step';
+import { RunNames } from '../shared/reports/run-names';
+import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
+import { CommitPublish } from './publish';
+import { deliveryEntries } from './delivery';
+import { BaseStep } from '../base-step';
+import { StepContext } from '../step-core';
 import { allowedPaths, parsePaths, PlannedPath, renderPaths } from '../../git/commit-paths';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
@@ -75,19 +76,9 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     const planned = again ? parsePaths(stored ?? '') : await this.plan(trees, []);
     const rerun = planned.length === 0 && (await this.reader.newer(key, ARTIFACTS.ciRerun, ARTIFACTS.commit));
     if (!rerun && planned.length === 0) {
-      if (!(await this.hasWork(trees, named))) {
-        return this.unchanged(ctx, trees, branch, named);
-      }
-      if (!(await this.somethingToPush(trees, branch, named))) {
-        if (await this.publishedHead(trees, branch)) {
-          await this.publisher.rememberRefs(opened.run, trees, branch, (body) =>
-            ctx.write(ARTIFACTS.pipelineRef, body),
-          );
-          await this.publisher.stampRefs(opened.run, trees);
-          await this.recordDelivery(ctx, trees, named);
-          return commitResult('ok', `${opened.startedAt} commit done\n${label}`);
-        }
-        return this.unchanged(ctx, trees, branch, named);
+      const nothing = await this.nothingToPublish(ctx, trees, { branch, named, label });
+      if (nothing) {
+        return nothing;
       }
     }
     assertNotStopped(this.runStop, key);
@@ -114,24 +105,53 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
       const line = listed ? `${opened.startedAt} ${CI_SKIPPED}\n${listed}` : `${opened.startedAt} ${CI_SKIPPED}`;
       return commitResult('ok', line, listed ? `${listed}\n` : undefined);
     }
-    // An answered refusal may have renamed the branch while it was pushed.
-    const pushedBranch = await this.runNames.branchOf(opened.run, names);
-    const pushedLabel = [...new Set(names.map(pushedBranch))].join(', ');
-    const recorded = await this.publisher.rememberRefs(opened.run, trees, pushedBranch, (body) =>
-      ctx.write(ARTIFACTS.pipelineRef, body),
-    );
-    if (recorded) {
-      await this.publisher.stampRefs(opened.run, trees);
-      const skip = await ctx.reread(ARTIFACTS.ciSkip);
-      if (skip?.trim()) {
-        await ctx.write(ARTIFACTS.ciSkip, '');
-      }
-    }
+    const pushedLabel = await this.recordPushed(ctx, trees, names);
     await this.recordDelivery(ctx, trees, named);
     const line = listed
       ? `${opened.startedAt} commit done\n${pushedLabel}\n${listed}`
       : `${opened.startedAt} commit done\n${pushedLabel}`;
     return commitResult('ok', line, listed ? `${listed}\n` : recordedHeads);
+  }
+
+  /** The result of a pass with nothing to commit or push, or null when there is work left. */
+  private async nothingToPublish(
+    ctx: StepContext,
+    trees: Tree[],
+    where: { branch: (repo: string) => string; named: string | null; label: string },
+  ): Promise<StepResult | null> {
+    const { opened } = ctx;
+    const { branch, named, label } = where;
+    if (!(await this.hasWork(trees, named))) {
+      return this.unchanged(ctx, trees, branch, named);
+    }
+    if (await this.somethingToPush(trees, branch, named)) {
+      return null;
+    }
+    if (!(await this.publishedHead(trees, branch))) {
+      return this.unchanged(ctx, trees, branch, named);
+    }
+    await this.publisher.rememberRefs(opened.run, trees, branch, (body) => ctx.write(ARTIFACTS.pipelineRef, body));
+    await this.publisher.stampRefs(opened.run, trees);
+    await this.recordDelivery(ctx, trees, named);
+    return commitResult('ok', `${opened.startedAt} commit done\n${label}`);
+  }
+
+  /** Remembers the refs of a published branch, clears an earlier CI skip, and returns the branch label of the push. */
+  private async recordPushed(ctx: StepContext, trees: Tree[], names: string[]): Promise<string> {
+    const { run } = ctx.opened;
+    // An answered refusal may have renamed the branch while it was pushed.
+    const pushedBranch = await this.runNames.branchOf(run, names);
+    const recorded = await this.publisher.rememberRefs(run, trees, pushedBranch, (body) =>
+      ctx.write(ARTIFACTS.pipelineRef, body),
+    );
+    if (recorded) {
+      await this.publisher.stampRefs(run, trees);
+      const skip = await ctx.reread(ARTIFACTS.ciSkip);
+      if (skip?.trim()) {
+        await ctx.write(ARTIFACTS.ciSkip, '');
+      }
+    }
+    return [...new Set(names.map(pushedBranch))].join(', ');
   }
 
   /** The delivery list of this pass: each repository with work of its own is publishing, the rest were only read. */

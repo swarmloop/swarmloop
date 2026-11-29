@@ -12,8 +12,8 @@ import type { Subtask } from '../contract/subtask';
 import { NEEDS_ANSWERS } from '../contract/run-state';
 import { writeRunState } from '../history/run-state';
 import { SubtaskPort } from '../pipeline/subtask-port';
-import { renderQuestions } from '../steps/research/research-record';
-import { questionFor } from '../steps/implement/split-questions';
+import { renderQuestions } from '../steps/research/record';
+import { questionFor } from '../steps/implement/split/questions';
 
 describe('a part of a slug run', () => {
   const task: Subtask = {

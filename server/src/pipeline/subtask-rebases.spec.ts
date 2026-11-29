@@ -4,7 +4,7 @@ import type { RunEntity } from '../history/entities';
 import type { DocumentRepository } from '../history/document.repository';
 import type { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
-import type { RebaseEvent, SubtaskMergeRequest } from '../steps/shared/subtask-ops';
+import type { RebaseEvent, SubtaskMergeRequest } from '../steps/shared/subtasks/subtask-ops';
 import type { RunRebase } from '../steps/run-rebase';
 import type { CommandService } from './command.service';
 import { SubtaskRebases } from './subtask-rebases';

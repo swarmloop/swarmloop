@@ -7,7 +7,7 @@ import { BranchStep } from './branch/branch.step';
 import { ChecksStep } from './checks/checks.step';
 import { CommitStep } from './commit/commit.step';
 import { CodeReviewStep } from './code-review/code-review.step';
-import { ImplementImproveStep } from './implement/implement-improve.step';
+import { ImplementImproveStep } from './implement/improve.step';
 import { ImplementStep } from './implement/implement.step';
 import { MergeRequestStep } from './merge-request/merge-request.step';
 import { PlanImproveStep } from './plan-improve/plan-improve.step';

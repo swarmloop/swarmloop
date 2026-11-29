@@ -4,7 +4,7 @@ import { BacklogChatRepository } from '../../../history/backlog-chat.repository'
 import type { BacklogRecord } from '../../../history/backlog-writers';
 import { BacklogRepository } from '../../../history/backlog.repository';
 import { RunRepository } from '../../../history/run.repository';
-import { QuestionHolds } from '../../../steps/shared/question-holds';
+import { QuestionHolds } from '../../../steps/shared/questions/question-holds';
 import { QuestionPassOn } from '../../question-pass-on';
 import type { PlannerRunCommand } from './planner-run-port';
 

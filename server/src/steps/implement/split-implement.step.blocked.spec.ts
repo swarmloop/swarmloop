@@ -4,15 +4,15 @@ import { DocumentRepository } from '../../history/document.repository';
 import { FetchFailed } from '../../core/swarmloop-error';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 import type { CodeHost } from '../../integrations/code-host/code-host';
-import { SubtaskOps } from '../shared/subtask-ops';
-import { moveNote } from '../shared/subtask-status';
-import { renderMergeRequest } from '../merge-request/merge-request-record';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
+import { moveNote } from '../shared/subtasks/subtask-status';
+import { renderMergeRequest } from '../merge-request/record';
 import { RunRepository } from '../../history/run.repository';
 import { writeRunState } from '../../history/run-state';
 import { ERROR_CODES } from '../../contract/error-codes';
 import { COMMAND_TYPES } from '../../contract/command';
 import { actionsFor } from '../../contract/run-actions';
-import { REBASED_PREFIX } from './split-rebase';
+import { REBASED_PREFIX } from './split/rebase';
 import type { TestApp } from '../../testing/test-app';
 import {
   child,

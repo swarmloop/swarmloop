@@ -2,23 +2,14 @@ import { chmodSync, chownSync, existsSync, mkdirSync, readdirSync, realpathSync,
 import { homedir } from 'os';
 import { dirname, join, resolve } from 'path';
 import type { RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';
-import { RUNTIME_NAMES, runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
+import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { SwarmloopError } from '../core/swarmloop-error';
+import { assertLaunchAllowed, envArgs } from './sandbox-launch-guard';
 import { readDefaultSettings } from '../config/load-env';
 import { rawEnv } from '../config/process-env';
-import { EGRESS_API, isLeaseIp } from './egress';
-import {
-  hostName,
-  hostRefusal,
-  isLocalHost,
-  matchesHost,
-  MODEL_HOSTS,
-  REGISTRIES,
-  SETUP_DOWNLOADS,
-  sandboxNetworkName,
-} from './sandbox-hosts';
+import { sandboxNetworkName } from './sandbox-hosts';
 import { imageName } from './image-resolver';
-import { assertDaemonPath, assertMount, assertProject, assertTmp, sandboxMount } from './sandbox-checks';
+import { assertTmp, sandboxMount } from './sandbox-checks';
 import { CLI_ROOT, egressProxyArgs, projectImageArgs } from './sandbox-args';
 import { coreListText } from './core-slices';
 import type { SandboxLaunch } from './sandbox-types';
@@ -41,13 +32,6 @@ const SANDBOX_CPU_SHARES = 256;
 
 /** A check gets four times the weight of an agent, so on cores they share the check gets four times the CPU time. */
 const CHECK_CPU_SHARES = 1024;
-
-const MODEL_ENV = new Set(RUNTIME_NAMES.flatMap((name) => runtimeFor(name).credentialNames));
-/** Settings a CLI behind the egress proxy may get on top of its placeholder key. */
-const EGRESS_ENV: Record<string, (value: string) => boolean> = {
-  ANTHROPIC_BASE_URL: (value) => value === EGRESS_API,
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: (value) => value === '1',
-};
 
 export function modelApiHosts(runtime: RuntimeName): string[] {
   return [...runtimeFor(runtime).apiHosts];
@@ -218,41 +202,42 @@ function tmpArgs(launch: SandboxLaunch, home: string): string[] {
   return ['--mount', sandboxMount(launch.tmp)];
 }
 
-export function sandboxArgs(launch: SandboxLaunch, home = homedir(), engine = sandboxEngine()): string[] {
-  if (launch.userId <= 0) {
-    throw new SwarmloopError('sandbox user is root');
-  }
-  if (launch.mounts.length === 0) {
-    throw new SwarmloopError('sandbox mount is missing');
-  }
-  const manifest = launch.manifestHosts;
-  for (const host of manifest?.hosts ?? []) {
-    const reason = hostRefusal(host, launch.project?.shell !== undefined ? 'setup' : 'agent', manifest?.origins ?? []);
-    if (reason) {
-      throw new SwarmloopError(`${host} ${reason}`);
-    }
-  }
-  for (const host of launch.allowHosts) {
-    const name = hostName(host);
-    const known = REGISTRIES.has(name) || SETUP_DOWNLOADS.has(name) || (manifest?.hosts ?? []).includes(name);
-    if (!isLocalHost(name) && !known && ![...MODEL_HOSTS].some((rule) => matchesHost(rule, name))) {
-      throw new SwarmloopError(`${name} is a production host`);
-    }
-  }
-  if (launch.egress && !isLeaseIp(launch.egress.ip)) {
-    throw new SwarmloopError('sandbox address is not allowed');
-  }
-  for (const mount of launch.mounts) {
-    assertMount(mount, home, launch.workRoots, launch.emptyWork);
-  }
-  const state = launch.stateDaemonPath ?? launch.statePath;
+/** The `--mount` or `--tmpfs` arg that gives the container its home. */
+function homeArgs(launch: SandboxLaunch, state: string | undefined): string[] {
   if (state) {
-    assertDaemonPath(state, home);
+    return ['--mount', `type=bind,src=${state},dst=/home/sandbox,readonly=false`];
   }
+  return ['--tmpfs', `/home/sandbox:rw,nosuid,nodev,size=64m,uid=${launch.userId},gid=${launch.userId},mode=700`];
+}
+
+/** The args from the working directory on: the image and what it runs. */
+function commandArgs(launch: SandboxLaunch): string[] {
   const project = launch.project;
-  if (project) {
-    assertProject(project, launch.command, home);
+  const workdir = launch.mounts[0]?.containerPath ?? '/work';
+  if (project?.shell !== undefined) {
+    return ['--workdir', workdir, '--entrypoint', 'sh', project.image, '-c', project.shell];
   }
+  if (project) {
+    const [command, ...rest] = launch.command;
+    return [
+      '--workdir',
+      workdir,
+      '--entrypoint',
+      'sh',
+      project.image,
+      '-c',
+      KEEP_PATH,
+      'sh',
+      `${CLI_ROOT}/bin/${command ?? ''}`,
+      ...rest,
+    ];
+  }
+  return ['--workdir', workdir, agentImage(launch.runtime), ...launch.command];
+}
+
+export function sandboxArgs(launch: SandboxLaunch, home = homedir(), engine = sandboxEngine()): string[] {
+  assertLaunchAllowed(launch, home);
+  const state = launch.stateDaemonPath ?? launch.statePath;
   const network = sandboxNetworkName(launch.allowHosts);
   const args = ['run', '--rm'];
   const runtime = sandboxEngine(engine);
@@ -274,7 +259,7 @@ export function sandboxArgs(launch: SandboxLaunch, home = homedir(), engine = sa
     '--security-opt',
     'no-new-privileges',
     '--pids-limit',
-    project ? PROJECT_PIDS : SANDBOX_PIDS,
+    launch.project ? PROJECT_PIDS : SANDBOX_PIDS,
     '--cpu-shares',
     String(cpuShares(launch)),
     ...coreArgs(launch),
@@ -284,40 +269,13 @@ export function sandboxArgs(launch: SandboxLaunch, home = homedir(), engine = sa
   if (launch.memoryCapBytes !== undefined) {
     args.push('--memory', `${launch.memoryCapBytes}b`);
   }
-  if (state) {
-    args.push('--mount', `type=bind,src=${state},dst=/home/sandbox,readonly=false`);
-  } else {
-    args.push('--tmpfs', `/home/sandbox:rw,nosuid,nodev,size=64m,uid=${launch.userId},gid=${launch.userId},mode=700`);
-  }
+  args.push(...homeArgs(launch, state));
   projectImageArgs(args, launch);
   egressProxyArgs(args, launch, network);
-  for (const item of launch.env ?? []) {
-    const proxied = launch.egress !== undefined && EGRESS_ENV[item.name]?.(item.value) === true;
-    if ((!MODEL_ENV.has(item.name) && !proxied) || item.value === '' || /[\r\n\0]/.test(item.value)) {
-      throw new SwarmloopError('sandbox env is not allowed');
-    }
-    args.push('--env', `${item.name}=${item.value}`);
-  }
-  for (const name of launch.unsetEnv ?? []) {
-    if (!/^[A-Z_][A-Z0-9_]*$/.test(name)) {
-      throw new SwarmloopError('sandbox env is not allowed');
-    }
-    args.push('--env', `${name}=`);
-  }
+  args.push(...envArgs(launch));
   for (const mount of launch.mounts) {
     args.push('--mount', sandboxMount(mount));
   }
-  const workdir = launch.mounts[0]?.containerPath ?? '/work';
-  if (project?.shell !== undefined) {
-    args.push('--workdir', workdir, '--entrypoint', 'sh', project.image, '-c', project.shell);
-    return args;
-  }
-  if (project) {
-    const [command, ...rest] = launch.command;
-    args.push('--workdir', workdir, '--entrypoint', 'sh', project.image, '-c', KEEP_PATH, 'sh');
-    args.push(`${CLI_ROOT}/bin/${command ?? ''}`, ...rest);
-    return args;
-  }
-  args.push('--workdir', workdir, agentImage(launch.runtime), ...launch.command);
+  args.push(...commandArgs(launch));
   return args;
 }

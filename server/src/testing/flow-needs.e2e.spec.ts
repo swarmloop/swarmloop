@@ -1,4 +1,4 @@
-import { handoffText } from '../steps/shared/handoff';
+import { handoffText } from '../steps/shared/visits/handoff';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { ERROR_CODES } from '../contract/error-codes';
@@ -14,7 +14,7 @@ import { CommandService } from '../pipeline/command.service';
 import { startByOf } from '../pipeline/resume-sender';
 import { SubtaskPlannerAnswer } from '../pipeline/subtask-planner-answer';
 import { SubtaskPort } from '../pipeline/subtask-port';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { save } from './runs.spec-helpers';

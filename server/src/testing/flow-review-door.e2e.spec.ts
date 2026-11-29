@@ -11,7 +11,7 @@ import { storedState } from '../history/run-state';
 import { Reconciler } from '../pipeline/reconciler';
 import { CommandService } from '../pipeline/command.service';
 import { HOST_RETRY_MS } from '../integrations/http';
-import { AgentDoor } from '../steps/shared/agent-door';
+import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import type { StepOptions } from '../core/pipeline-result';
 import { createFlowHarness } from './flow-harness';
 import { BlockAgentRunner } from './result-answer';

@@ -1,10 +1,10 @@
-import { BaseTips } from '../steps/shared/base-tips';
-import { RebasedPublisher } from '../steps/shared/rebased-publisher';
+import { BaseTips } from '../steps/shared/prompts/base-tips';
+import { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AppConfig } from '../config/env';
 import { Clock } from '../core/clock';
 import { repoNames } from '../git/repo-names';
-import { parseMergeRequests } from '../steps/merge-request/merge-request-record';
+import { parseMergeRequests } from '../steps/merge-request/record';
 import { commitMessage, summaryForBranch } from '../git/naming/git-names';
 import { storedBranch } from '../git/naming/stored-branch';
 import { ARTIFACTS } from '../steps/contract/artifacts';
@@ -24,19 +24,19 @@ import {
   type Delivery,
   type Escalated,
   type SubtaskMergeRequest,
-} from '../steps/shared/subtask-ops';
-import { disagrees } from '../steps/shared/subtask-status';
+} from '../steps/shared/subtasks/subtask-ops';
+import { disagrees } from '../steps/shared/subtasks/subtask-status';
 import { DocumentRepository } from '../history/document.repository';
 import { VisitRepository } from '../history/visit.repository';
-import { AgentDoor } from '../steps/shared/agent-door';
-import type { Need } from '../steps/shared/needs';
-import { mergeSummaryOf } from '../steps/shared/merge-summary';
+import { AgentDoor } from '../steps/shared/agent-start/agent-door';
+import type { Need } from '../steps/shared/subtasks/needs';
+import { mergeSummaryOf } from '../steps/shared/publishing/merge-summary';
 import type { OpenedStep } from '../steps/step-run';
 import { REASON } from '../contract/reason-words';
-import { DELIVERED_PREFIX } from '../steps/commit/commit-result';
-import { ReportRefresh } from '../steps/shared/report-refresh';
-import type { RunAuthor } from '../steps/shared/run-author';
-import type { RunNames } from '../steps/shared/run-names';
+import { DELIVERED_PREFIX } from '../steps/commit/result';
+import { ReportRefresh } from '../steps/shared/reports/report-refresh';
+import type { RunAuthor } from '../steps/shared/reports/run-author';
+import type { RunNames } from '../steps/shared/reports/run-names';
 import { RunRebase } from '../steps/run-rebase';
 import { CommandService } from './command.service';
 import { StartGate } from './start-gate';
@@ -48,12 +48,12 @@ import { SubtaskAsks } from './subtask-asks';
 import { PlannerChain } from './planner-chain';
 import { SubtaskMergeRecord } from './subtask-merge-record';
 import { SubtaskRebases } from './subtask-rebases';
-import { SubtaskRequestCloser } from '../steps/shared/subtask-requests-close';
-import type { LookStart } from '../steps/shared/look-start';
-import { PlanConversation } from '../steps/shared/plan-conversation';
-import { QuestionHolds } from '../steps/shared/question-holds';
+import { SubtaskRequestCloser } from '../steps/shared/subtasks/subtask-requests-close';
+import type { LookStart } from '../steps/shared/prompts/look-start';
+import { PlanConversation } from '../steps/shared/planning/plan-conversation';
+import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { PlanChatStore } from '../history/plan-chat.store';
-import type { PlanChange, StarterPlan } from '../steps/implement/starter-actions';
+import type { PlanChange, StarterPlan } from '../steps/implement/asking/starter-actions';
 import type { PlanChatEntry } from '../contract/plan-chat';
 import type { StarterAnswerResult } from '../agent-result/definitions/starter-answer';
 

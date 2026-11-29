@@ -23,7 +23,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 
 import { RunRepository } from '../../history/run.repository';
 
-import { stampStored } from '../shared/gate.spec-helpers';
+import { stampStored } from '../shared/visits/gate.spec-helpers';
 import { DocumentRepository } from '../../history/document.repository';
 
 import { PipelineModule } from '../../pipeline/pipeline.module';

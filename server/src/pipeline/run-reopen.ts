@@ -5,7 +5,7 @@ import type { PipelineResult } from '../core/pipeline-result';
 import { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
 import { waitsOnMerge } from '../contract/waits';
-import { MergeRequestDrafts } from '../steps/merge-request/merge-request-draft';
+import { MergeRequestDrafts } from '../steps/merge-request/draft';
 
 /** Gives a done run back to the flow when the planner changed its plan: plan-improve checks the plan, and the work goes on. */
 @Injectable()

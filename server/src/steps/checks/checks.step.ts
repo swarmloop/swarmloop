@@ -9,13 +9,14 @@ import { EventRepository } from '../../history/event.repository';
 import { captureTree } from '../../git/worktree-tree';
 import { root } from '../../history/run-paths';
 import type { SampleDraft } from '../../history/visit';
-import { BaseStep, StepContext } from '../base-step';
+import { BaseStep } from '../base-step';
+import { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
-import { failedCommands } from '../implement/failed-commands';
-import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/implement-record';
-import { issueOf } from '../shared/handoff';
-import { originProject } from '../pipeline/pipeline-report';
+import { failedCommands } from '../implement/returns/failed-commands';
+import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/state/record';
+import { issueOf } from '../shared/visits/handoff';
+import { originProject } from '../pipeline/report/report';
 import { StepKernel } from '../step-kernel';
 
 const INPUTS = {

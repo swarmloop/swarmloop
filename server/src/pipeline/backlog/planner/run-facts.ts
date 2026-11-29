@@ -10,7 +10,7 @@ import { RunRepository } from '../../../history/run.repository';
 import { root } from '../../../history/run-paths';
 import { VisitRepository } from '../../../history/visit.repository';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
-import { failedJobs } from '../../../steps/pipeline/failed-jobs';
+import { failedJobs } from '../../../steps/pipeline/report/failed-jobs';
 
 /** One whole text of a run with the words that say what it is. */
 export interface LabelledText {

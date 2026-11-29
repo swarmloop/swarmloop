@@ -3,7 +3,7 @@ import type { RunEntity } from '../history/entities';
 import { RunRepository } from '../history/run.repository';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { SubtaskPort } from '../pipeline/subtask-port';
-import { closeRequests } from '../steps/shared/subtask-requests-close';
+import { closeRequests } from '../steps/shared/subtasks/subtask-requests-close';
 
 /** Closes the open merge requests of the subtasks of a parent. */
 @Injectable()

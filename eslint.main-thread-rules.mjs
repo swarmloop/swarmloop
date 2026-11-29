@@ -88,6 +88,7 @@ export const SYNC_DIRECTORY_ALLOWLIST = {
   'server/src/sandbox/sandbox-launch.ts': 'prepares the state folder of one launch in a sync function',
   'server/src/steps/prepare/prepare.step.ts': 'lists the project files while preparing in a sync function',
   'server/src/steps/research/research.step.ts': 'lists the project files while researching in a sync function',
-  'server/src/steps/shared/checkout.service.ts': 'removes and lists a checkout in a sync function',
-  'server/src/steps/shared/skill-prompt.ts': 'reads the skill folders while it builds a prompt in a sync function',
+  'server/src/steps/shared/git-work/checkout.service.ts': 'removes and lists a checkout in a sync function',
+  'server/src/steps/shared/prompts/skill-prompt.ts':
+    'reads the skill folders while it builds a prompt in a sync function',
 };

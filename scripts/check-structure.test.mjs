@@ -217,7 +217,7 @@ test('forbidOutside lets only the checks step call the server checks, and a spec
   const files = {
     'server/src/steps/checks/checks.step.ts': 'await this.environments.check(place);\n',
     'server/src/steps/implement/implement.step.ts': 'await this.environments.check(place);\n',
-    'server/src/steps/implement/implement-improve.step.ts': 'this.environments.check(place)\n',
+    'server/src/steps/implement/improve.step.ts': 'this.environments.check(place)\n',
     'server/src/steps/implement/implement.step.spec.ts':
       "jest.spyOn(environments, 'check');\nenvironments.check(place);\n",
     'server/src/environment/project-environments.ts': 'environments.check(input);\n',
@@ -228,14 +228,14 @@ test('forbidOutside lets only the checks step call the server checks, and a spec
 
   assert.equal(violations.length, 2);
   assert.match(violations[0], /^server\/src\/steps\/implement\/implement\.step\.ts:1:/);
-  assert.match(violations[1], /^server\/src\/steps\/implement\/implement-improve\.step\.ts:1:/);
+  assert.match(violations[1], /^server\/src\/steps\/implement\/improve\.step\.ts:1:/);
 });
 
 test("forbidOutside reports a use of the agent launcher outside the door and the backlog planner's turn runner, and lets them and a spec keep it", () => {
   const use = "import { AgentLauncher } from './agent-launcher';\n";
   const files = {
     'server/src/steps/research/research.step.ts': use,
-    'server/src/steps/shared/agent-door.ts': use,
+    'server/src/steps/shared/agent-start/agent-door.ts': use,
     'server/src/pipeline/backlog/planner/turn-runner.ts': use,
     'server/src/steps/research/research.step.spec.ts': use,
   };
@@ -465,8 +465,7 @@ test('agent answer rules report each prose read in its directory', () => {
 
 test('agent answer rules report a label regex whatever the variable is called', () => {
   const cases = {
-    'server/src/steps/commit/commit-delivered.ts':
-      'const MET = /^\\W*(?:\\d+\\.\\s*)?met:\\s*.*\\(([^()]+)\\)\\s*$/gim;\n',
+    'server/src/steps/commit/delivered.ts': 'const MET = /^\\W*(?:\\d+\\.\\s*)?met:\\s*.*\\(([^()]+)\\)\\s*$/gim;\n',
     'server/src/steps/x/decision.ts': 'const result = /^decision:\\s*(ok|return)/m.exec(answer);\n',
     'server/src/pipeline/job.ts': 'const job = /^job:\\s*(.+)$/m.exec(body)?.[1];\n',
   };
@@ -488,9 +487,10 @@ test('agent answer rules let the registry read the labels of its own pipeline_lo
 
 test('agent answer rules let the allowed files keep the same lines', () => {
   const cases = {
-    'server/src/steps/shared/agent-launcher.ts': 'const text = result.responseText;\n',
-    'server/src/steps/shared/model-visit.ts': 'const text = agent.responseText;\n',
-    'server/src/steps/shared/answers.ts': 'const label = /^answer:/m.exec(body);\nconst list = items(body);\n',
+    'server/src/steps/shared/agent-start/agent-launcher.ts': 'const text = result.responseText;\n',
+    'server/src/steps/shared/prompts/model-visit.ts': 'const text = agent.responseText;\n',
+    'server/src/steps/shared/questions/answers.ts':
+      'const label = /^answer:/m.exec(body);\nconst list = items(body);\n',
   };
 
   for (const [file, text] of Object.entries(cases)) {
@@ -607,7 +607,7 @@ test('only the epic main door decides which epic takes main', () => {
 
   assert.equal(check({ 'server/src/steps/checks/checks.step.ts': text }).length, 1);
   for (const door of [
-    'server/src/steps/shared/epic-between-passes.ts',
+    'server/src/steps/shared/epics/epic-between-passes.ts',
     'server/src/steps/run-rebase.ts',
     'server/src/pipeline/backlog/epic-main-moves.ts',
     'server/src/steps/run-rebase.spec.ts',
@@ -620,31 +620,34 @@ test('a code host is reached only through the door of the run person', () => {
   const byName = 'const host = (await this.hosts.forRun(run.startedBy)).byName(run.codeHost);\n';
   const token = 'const scoped = host.withToken(token);\n';
 
-  assert.equal(check({ 'server/src/steps/implement/split-merge.ts': byName }).length, 1);
+  assert.equal(check({ 'server/src/steps/implement/split/merge.ts': byName }).length, 1);
   assert.equal(check({ 'server/src/pipeline/run-driver.ts': token }).length, 1);
   for (const allowed of [
     'server/src/integrations/code-host/code-host.registry.ts',
     'server/src/steps/prepare/remote-repositories.service.ts',
-    'server/src/steps/shared/repository-host.ts',
-    'server/src/steps/shared/rebased-publisher.ts',
+    'server/src/steps/shared/git-work/repository-host.ts',
+    'server/src/steps/shared/publishing/rebased-publisher.ts',
     'server/src/readiness/readiness.service.ts',
     'server/src/testing/flow-harness.ts',
-    'server/src/steps/implement/split-rebase.spec.ts',
+    'server/src/steps/implement/split/rebase.spec.ts',
   ]) {
     assert.deepEqual(check({ [allowed]: byName + token }), [], allowed);
   }
-  assert.deepEqual(check({ 'server/src/steps/shared/call-context.ts': 'await this.starts.forRun(run.id);\n' }), []);
+  assert.deepEqual(
+    check({ 'server/src/steps/shared/agent-start/call-context.ts': 'await this.starts.forRun(run.id);\n' }),
+    [],
+  );
 });
 
 test('only the code host folder builds a host from an adapter with the server env', () => {
   const lookup = 'const host = codeHostAdapter(run.codeHost)!.create(this.config.env, this.clock);\n';
   const each = 'const hosts = codeHostAdapters().map((adapter) => adapter.create(env, clock));\n';
 
-  assert.equal(check({ 'server/src/steps/merge-request/merge-request-draft.ts': lookup }).length, 1);
+  assert.equal(check({ 'server/src/steps/merge-request/draft.ts': lookup }).length, 1);
   assert.equal(check({ 'server/src/pipeline/merge-watch.ts': each }).length, 1);
   for (const allowed of [
     'server/src/integrations/code-host/code-host.registry.ts',
-    'server/src/steps/merge-request/merge-request-draft.spec.ts',
+    'server/src/steps/merge-request/draft.spec.ts',
   ]) {
     assert.deepEqual(check({ [allowed]: lookup + each }), [], allowed);
   }
@@ -670,8 +673,8 @@ test('only start-waits records the wait of an agent start', () => {
   const text = 'await this.facts.recordStartWait(run, wait);\n';
 
   assert.equal(check({ 'server/src/steps/implement/implement.step.ts': text }).length, 1);
-  assert.deepEqual(check({ 'server/src/steps/shared/start-waits.ts': text }), []);
-  assert.deepEqual(check({ 'server/src/steps/shared/start-waits.spec.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/steps/shared/agent-start/start-waits.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/steps/shared/agent-start/start-waits.spec.ts': text }), []);
 });
 
 test('only history writes a run row', () => {
@@ -691,7 +694,7 @@ test('forbidOutside reports an outside-wait test outside the table and lets mode
   ];
   const files = {
     'server/src/pipeline/x.ts': lines.join('\n') + '\n',
-    'server/src/steps/shared/model-host-unavailable.ts': lines[0] + '\n',
+    'server/src/steps/shared/limits/model-host-unavailable.ts': lines[0] + '\n',
     'server/src/pipeline/x.spec.ts': lines.join('\n') + '\n',
   };
   const root = makeRoot(files);

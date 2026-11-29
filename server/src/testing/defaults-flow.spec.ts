@@ -7,7 +7,7 @@ import { parseSubtasks } from '../contract/subtask';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { VisitRepository } from '../history/visit.repository';
-import { readPlan } from '../steps/plan/plan-record';
+import { readPlan } from '../steps/plan/record';
 import { shippedDefaults } from '../config/env.schema.spec-helpers';
 import { OUTSIDE_APP_CONFIG, SplitPlanAgent, expectedEnv } from './defaults-flow.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';

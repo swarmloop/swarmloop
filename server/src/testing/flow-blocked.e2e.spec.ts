@@ -10,7 +10,7 @@ import { DocumentRepository } from '../history/document.repository';
 import { CommandService } from '../pipeline/command.service';
 import { RunRepository } from '../history/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { installScripts } from '../pipeline/run-driver.spec-helpers';

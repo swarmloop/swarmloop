@@ -6,7 +6,7 @@ import { storedState } from '../history/run-state';
 import { WorkspaceGuard } from '../pipeline/workspace-guard';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { RunRebase } from '../steps/run-rebase';
-import { EpicTasksMove } from '../steps/shared/epic-tasks-move';
+import { EpicTasksMove } from '../steps/shared/epics/epic-tasks-move';
 import { RunCommandsService } from './run-commands.service';
 
 type RebaseNext = 'resume' | 'start' | 'stay' | 'resolve';

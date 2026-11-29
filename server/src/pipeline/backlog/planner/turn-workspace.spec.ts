@@ -5,7 +5,7 @@ import { AppConfig } from '../../../config/env';
 import { testEnv } from '../../../config/env.spec-helpers';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
-import { CheckoutService } from '../../../steps/shared/checkout.service';
+import { CheckoutService } from '../../../steps/shared/git-work/checkout.service';
 import type { StepKernel } from '../../../steps/step-kernel';
 import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
 import { BacklogTurnWorkspace } from './turn-workspace';

@@ -1,8 +1,8 @@
 import type { DocumentEntity, RunEntity } from '../../history/entities';
-import { renderQuestions } from '../../steps/research/research-record';
+import { renderQuestions } from '../../steps/research/record';
 import { storedState, writeOpenItemState } from '../../history/run-state';
 import { resumeState } from './flow-waiting';
-import { openItems } from '../../steps/shared/open-items';
+import { openItems } from '../../steps/shared/questions/open-items';
 
 describe('open questions of the run view', () => {
   const run = { currentStep: 'research' } as RunEntity;

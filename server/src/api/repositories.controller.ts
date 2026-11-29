@@ -5,7 +5,7 @@ import { AppConfig } from '../config/env';
 import type { RepositoryMainView } from '../contract/repository-main';
 import { CHECKOUT_NAME } from '../core/checkout-name';
 import { FetchFailed, isHostOutage, SwarmloopError } from '../core/swarmloop-error';
-import { RepositoryHost } from '../steps/shared/repository-host';
+import { RepositoryHost } from '../steps/shared/git-work/repository-host';
 
 @Controller('repositories')
 export class RepositoriesController {

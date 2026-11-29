@@ -14,10 +14,10 @@ import { RunRepository } from '../../history/run.repository';
 import { storedState } from '../../history/run-state';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { FlowRepository } from '../../history/flow.repository';
-import { hostConflictMarker } from '../shared/host-conflict-marker';
-import { ownConflictMarker } from './own-conflict-marker';
-import { runJournal } from '../shared/rebase-journal';
-import { SubtaskOps } from '../shared/subtask-ops';
+import { hostConflictMarker } from '../shared/git-work/host-conflict-marker';
+import { ownConflictMarker } from './conflicts/own-conflict-marker';
+import { runJournal } from '../shared/publishing/rebase-journal';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import {
   boot,
   conflictedTree,

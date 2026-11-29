@@ -3,7 +3,7 @@ import { DocumentRepository } from '../history/document.repository';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { RunRepository } from '../history/run.repository';
 import type { PlanChatEntry } from '../contract/plan-chat';
-import type { PlanConversation } from '../steps/shared/plan-conversation';
+import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import { askPlanner, readPersonAnswer } from './planner-question';
 
 const AT = '2026-01-01T00:00:00.000Z';

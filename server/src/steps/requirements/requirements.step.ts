@@ -23,18 +23,13 @@ import { IssueTracker, runKeys } from '../../integrations/issue-tracker/issue-tr
 import { REQUIREMENTS_SOURCE } from '../../integrations/requirements-source/requirements-source.module';
 import { RequirementsSource } from '../../integrations/requirements-source/requirements-source';
 import { ISSUE_TRACKER } from '../../integrations/issue-tracker/tokens';
-import { BaseStep, StepContext, VisitLeftOpen } from '../base-step';
+import { BaseStep } from '../base-step';
+import { StepContext, VisitLeftOpen } from '../step-core';
 import type { StepSnapshot } from '../step';
 import { isSubtask } from '../../contract/subtask';
-import { placeProjects } from './requirements-clones';
-import { readPrompt, unreadSource } from './requirements-input';
-import {
-  emptyWrite,
-  RequirementsFinish,
-  requirementsOutputs,
-  requirementsVisit,
-  stopReason,
-} from './requirements-visit';
+import { placeProjects } from './clones';
+import { readPrompt, unreadSource } from './input';
+import { emptyWrite, RequirementsFinish, requirementsOutputs, requirementsVisit, stopReason } from './visit';
 import { assertRepoAllowed, renderProjects, storedProjects } from '../../config/checkout-path';
 import { repositoryPick } from '../../config/repository-pick';
 import { starterOf } from '../../history/run-starter';

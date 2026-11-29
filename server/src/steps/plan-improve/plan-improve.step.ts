@@ -14,16 +14,16 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import { SwarmloopError } from '../../core/swarmloop-error';
 import { withAddedRepos } from '../follow-up';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
-import { planAmended } from '../shared/amendment';
-import { projectRules } from '../shared/project-rules';
-import { AgentDoor } from '../shared/agent-door';
+import { planAmended } from '../shared/planning/amendment';
+import { projectRules } from '../shared/git-work/project-rules';
+import { AgentDoor } from '../shared/agent-start/agent-door';
 import { PlanChatStore } from '../../history/plan-chat.store';
-import { appendImpact, withHandoff, withImpact } from '../shared/handoff';
-import { PLAN_EXECUTION_RULE, skillPrompt } from '../shared/skill-prompt';
-import { appendAgents, plannerAgentsSection } from '../shared/planner-agents';
+import { appendImpact, withHandoff, withImpact } from '../shared/visits/handoff';
+import { PLAN_EXECUTION_RULE, skillPrompt } from '../shared/prompts/skill-prompt';
+import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { storedPlan } from '../step';
-import { renderSummary, withPlan } from '../plan/plan-record';
+import { renderSummary, withPlan } from '../plan/record';
 import {
   buildGraph,
   isSplit,
@@ -32,7 +32,7 @@ import {
   splitOutputs,
   taskErrors,
   type TaskLimits,
-} from '../plan/plan-tasks';
+} from '../plan/tasks';
 import { splitFacts } from '../plan/task-depth';
 import { mergeTasks, planImproveContinue, planImproveFollowUp } from './plan-improve.prompts';
 import {
@@ -41,15 +41,16 @@ import {
   type PlanImproveResult,
 } from '../../agent-result/definitions/plan-improve';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { currentPlan } from '../shared/current-plan';
-import { renderKeep } from '../shared/keep-lines';
-import { storedImpact } from '../shared/research-reads';
+import { currentPlan } from '../shared/planning/current-plan';
+import { renderKeep } from '../shared/prompts/keep-lines';
+import { storedImpact } from '../shared/requirement-reads/research-reads';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { Requirement } from '../../contract/requirement-list';
-import { correctCoverage, gapLines, requirementsSection } from '../shared/coverage-correction';
-import { coverageOf, mergeRequirements, type CoverageUnit } from '../shared/requirement-coverage';
-import { improveUnits, mergedList } from './plan-improve-coverage';
-import { addedTasksErrors, keepStored } from './plan-improve-tasks';
+import { correctCoverage, gapLines, requirementsSection } from '../shared/planning/coverage-correction';
+import { coverageOf, mergeRequirements, type CoverageUnit } from '../shared/requirement-reads/requirement-coverage';
+import { improveUnits, mergedList } from './coverage';
+import { addedTasksErrors, keepStored } from './tasks';
+import type { ImproveStart } from './visit-state';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -107,8 +108,42 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
   }
 
   protected async produce(input: StepInput<typeof INPUTS>, ctx: ModelStepContext): Promise<StepResult> {
+    const start = await this.startOf(ctx);
+    const { tasks, contract, limits, list } = start;
+    const asked = planImproveFor(limits.maySplit);
+    const prompts = await this.promptsOf(input, ctx, start, asked);
+    const check = (raw: unknown): string[] =>
+      improveErrors(completePlanImprove(raw as Partial<PlanImproveResult>), limits, list, { tasks, contract });
+    const agentResult = await ctx.launch({
+      prompt: prompts.first,
+      briefFor: prompts.briefFor,
+      mounts: start.mounts,
+      continuePrompt: planImproveContinue(),
+      result: asked,
+      check,
+    });
+    const answered = completePlanImprove(agentResult.resultValue as Partial<PlanImproveResult>);
+    const stored = (await ctx.reread(ARTIFACTS.requirementCoverage)) ?? [];
+    const coverage = list
+      ? await correctCoverage(
+          ctx,
+          {
+            mounts: start.mounts,
+            result: asked,
+            check,
+            continuePrompt: planImproveContinue(),
+            read: (raw) => completePlanImprove(raw as Partial<PlanImproveResult>),
+            listOf: (result) => mergedList(mergedList(list, answered), result),
+            unitsOf: (result) => improveUnits(result, stored),
+          },
+          answered,
+        )
+      : null;
+    return this.done(input, ctx, start, { coverage, value: coverage?.value ?? answered, agent: agentResult.agent });
+  }
+
+  private async startOf(ctx: ModelStepContext): Promise<ImproveStart> {
     const { key } = ctx.opened.run;
-    const { requirements } = input;
     const plan = await currentPlan(this.documents, key);
     if (!plan) {
       throw new SwarmloopError('plan is missing');
@@ -124,23 +159,23 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const limits = (await planAmended(this.documents, this.visits, ctx.opened.run))
       ? { ...base, maySplit: false }
       : base;
-    const maySplit = limits.maySplit;
-    const tasks = maySplit ? ((await ctx.reread(ARTIFACTS.subtasks)) ?? []) : [];
+    const tasks = limits.maySplit ? ((await ctx.reread(ARTIFACTS.subtasks)) ?? []) : [];
     const contract = tasks.length > 0 ? ((await ctx.reread(ARTIFACTS.contract)) ?? '') : '';
     const keep = tasks.length > 0 ? ((await ctx.reread(ARTIFACTS.keep)) ?? []) : [];
-    // A plan over the limit is merged once; a merge that still does not fit goes back to the agent like any other error.
-    const oversized = tasks.length > limits.maxTasks;
-    const splitSections =
-      tasks.length > 0
-        ? [
-            { heading: 'Contract', body: contract },
-            { heading: 'Tasks', body: JSON.stringify(tasks, null, 2) },
-            ...(keep.length > 0 ? [{ heading: 'Keep', body: renderKeep(keep) }] : []),
-            ...(oversized ? [{ heading: 'Merge', body: mergeTasks(tasks.length, limits.maxTasks) }] : []),
-          ]
-        : [];
-    const asked = planImproveFor(maySplit);
     const list = await ctx.reread(ARTIFACTS.requirementList);
+    return { plan, names, mounts, prior, runtime, continued, impact, limits, tasks, contract, keep, list };
+  }
+
+  /** The first prompt of the visit and the full prompt for another runtime, both ending with the added repos. */
+  private async promptsOf(
+    input: StepInput<typeof INPUTS>,
+    ctx: ModelStepContext,
+    start: ImproveStart,
+    asked: ReturnType<typeof planImproveFor>,
+  ): Promise<{ first: string; briefFor: (target: string) => string }> {
+    const { names, mounts, prior, impact, limits, list, continued, runtime } = start;
+    const { maySplit } = limits;
+    const splitSections = splitSectionsOf(start);
     const fullFor = (target: string, received: string | null, resumed = false): string =>
       [
         skillPrompt(
@@ -150,7 +185,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
           withImpact(
             withHandoff(
               [
-                { heading: 'Plan', body: JSON.stringify(plan, null, 2) },
+                { heading: 'Plan', body: JSON.stringify(start.plan, null, 2) },
                 ...splitSections,
                 ...(list && !resumed ? [requirementsSection(list)] : []),
                 plannerAgentsSection(this.config.env, ctx.opened.run, maySplit),
@@ -176,34 +211,21 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
             maySplit,
           )
         : fullFor(runtime, received, Boolean(continued?.chatId));
-    const check = (raw: unknown): string[] =>
-      improveErrors(completePlanImprove(raw as Partial<PlanImproveResult>), limits, list, { tasks, contract });
-    const agentResult = await ctx.launch({
-      prompt: finish(chosen),
-      briefFor: (other) => finish(fullFor(other, null)),
-      mounts,
-      continuePrompt: planImproveContinue(),
-      result: asked,
-      check,
-    });
-    const answered = completePlanImprove(agentResult.resultValue as Partial<PlanImproveResult>);
-    const stored = (await ctx.reread(ARTIFACTS.requirementCoverage)) ?? [];
-    const coverage = list
-      ? await correctCoverage(
-          ctx,
-          {
-            mounts,
-            result: asked,
-            check,
-            continuePrompt: planImproveContinue(),
-            read: (raw) => completePlanImprove(raw as Partial<PlanImproveResult>),
-            listOf: (result) => mergedList(mergedList(list, answered), result),
-            unitsOf: (result) => improveUnits(result, stored),
-          },
-          answered,
-        )
-      : null;
-    const value = coverage?.value ?? answered;
+    return { first: finish(chosen), briefFor: (other) => finish(fullFor(other, null)) };
+  }
+
+  private async done(
+    input: StepInput<typeof INPUTS>,
+    ctx: ModelStepContext,
+    start: ImproveStart,
+    answer: {
+      coverage: Awaited<ReturnType<typeof correctCoverage<PlanImproveResult>>> | null;
+      value: PlanImproveResult;
+      agent: Awaited<ReturnType<ModelStepContext['launch']>>['agent'];
+    },
+  ): Promise<StepResult> {
+    const { plan, tasks, list } = start;
+    const { coverage, value } = answer;
     // A split answer is written back as tasks. A plan answer turns a split back into one plan, and an empty one keeps it.
     const graph = isSplit(value) ? keepStored(tasks, buildGraph(value)) : null;
     const items = graph ? planItemsFromTasks(graph.tasks) : value.plan;
@@ -211,13 +233,13 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const route = this.epicRoute(
       ctx.opened.run,
       !!graph,
-      (agentResult.agent ?? this.profile(this.config.env, ctx.opened.run)).effort,
+      (answer.agent ?? this.profile(this.config.env, ctx.opened.run)).effort,
     );
     return {
       route: await this.takingMessage(route, ctx.opened.run),
       summary: `${ctx.opened.startedAt} plan-improve done\n${next.items.join('\n')}`,
       outputs: [
-        { artifact: ARTIFACTS.requirements, value: withPlan(requirements, next) },
+        { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, next) },
         { artifact: ARTIFACTS.planImproveResult, value },
         ...(tasks.length > 0 || graph ? splitOutputs(graph) : []),
         ...(coverage ? coverageOutputs(coverage.list, coverage.units, list ?? []) : []),
@@ -278,5 +300,17 @@ function coverageOutputs(list: Requirement[], units: CoverageUnit[], stored: Req
   return [
     ...(JSON.stringify(list) === JSON.stringify(stored) ? [] : [{ artifact: ARTIFACTS.requirementList, value: list }]),
     { artifact: ARTIFACTS.requirementCoverage, value: coverageOf(list, units) },
+  ];
+}
+
+/** The contract and the started tasks, what to keep, and a merge once when the plan has more tasks than the limit. */
+function splitSectionsOf({ tasks, contract, keep, limits }: ImproveStart): { heading: string; body: string }[] {
+  if (tasks.length === 0) return [];
+  return [
+    { heading: 'Contract', body: contract },
+    { heading: 'Tasks', body: JSON.stringify(tasks, null, 2) },
+    ...(keep.length > 0 ? [{ heading: 'Keep', body: renderKeep(keep) }] : []),
+    // A plan over the limit is merged once; a merge that still does not fit goes back to the agent like any other error.
+    ...(tasks.length > limits.maxTasks ? [{ heading: 'Merge', body: mergeTasks(tasks.length, limits.maxTasks) }] : []),
   ];
 }

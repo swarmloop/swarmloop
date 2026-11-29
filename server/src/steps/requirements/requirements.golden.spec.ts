@@ -7,7 +7,7 @@ import { ISSUE_TRACKER } from '../../integrations/issue-tracker/tokens';
 import { REQUIREMENTS_SOURCE } from '../../integrations/requirements-source/requirements-source.module';
 import type { RequirementsSource } from '../../integrations/requirements-source/requirements-source';
 import { expectGolden } from '../../testing/step-trace.spec-helpers';
-import { goldenApp } from '../shared/model-golden.spec-helpers';
+import { goldenApp } from '../shared/prompts/model-golden.spec-helpers';
 import { RemoteRepositories } from '../prepare/remote-repositories.service';
 import { RequirementsStep } from './requirements.step';
 

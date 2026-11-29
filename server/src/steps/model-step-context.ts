@@ -4,9 +4,9 @@ import type { SandboxMount } from '../core/sandbox-mount';
 import type { RuntimeName } from '../integrations/agent-runtime/runtime-name';
 import type { ManifestHosts, ProjectLaunch } from '../sandbox/sandbox-launch';
 import type { OpenedStep } from './step-run';
-import type { StepContext } from './base-step';
-import type { CallContextHints } from './shared/agent-launch-request';
-import type { LaunchResult } from './shared/result-exchange';
+import type { StepContext } from './step-core';
+import type { CallContextHints } from './shared/agent-start/agent-launch-request';
+import type { LaunchResult } from './shared/visits/result-exchange';
 
 export interface ModelStepContext {
   opened: OpenedStep;

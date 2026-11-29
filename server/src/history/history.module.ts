@@ -36,7 +36,7 @@ import { VisitStartRepository } from './visit-start.repository';
 import { AgentCallRepository } from './agent-call.repository';
 import { OpenItemRules } from './open-item-rules';
 import { RunOpenItems } from './run-open-items';
-import { OpenItemFacts } from '../steps/shared/open-item-facts';
+import { OpenItemFacts } from '../steps/shared/questions/open-item-facts';
 import { EtaHistoryRepository } from './eta-history.repository';
 
 /**

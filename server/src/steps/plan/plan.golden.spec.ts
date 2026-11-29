@@ -3,7 +3,7 @@ import { StepKernel } from '../step-kernel';
 import { result } from '../implement/implement.step.spec-helpers';
 import { resultAnswer } from '../../testing/result-answer';
 import { expectGolden } from '../../testing/step-trace.spec-helpers';
-import { goldenApp } from '../shared/model-golden.spec-helpers';
+import { goldenApp } from '../shared/prompts/model-golden.spec-helpers';
 import { PlanStep } from './plan.step';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

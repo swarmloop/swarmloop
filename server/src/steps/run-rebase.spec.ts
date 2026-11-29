@@ -15,15 +15,15 @@ jest.mock('../git/repo-names', () => ({
   mountsForStep: () => [],
 }));
 jest.mock('../git/git', () => ({ git: async () => 'same-head' }));
-jest.mock('./shared/rebase-journal', () => ({ runJournal: () => ({}) }));
-jest.mock('./shared/base-tips', () => ({
+jest.mock('./shared/publishing/rebase-journal', () => ({ runJournal: () => ({}) }));
+jest.mock('./shared/prompts/base-tips', () => ({
   BaseTips: class {
     known = async () => ({});
     recordMoved = async () => undefined;
   },
 }));
-jest.mock('./shared/gate', () => ({
-  ...jest.requireActual('./shared/gate'),
+jest.mock('./shared/visits/gate', () => ({
+  ...jest.requireActual('./shared/visits/gate'),
   worktreesFingerprint: async () => 'moved-tree',
 }));
 

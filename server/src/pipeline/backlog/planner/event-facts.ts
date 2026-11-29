@@ -4,9 +4,9 @@ import { BacklogRepository } from '../../../history/backlog.repository';
 import type { BacklogEventRecord, Facts } from '../../../history/backlog-writers';
 import { DocumentRepository } from '../../../history/document.repository';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
-import { MergeMarks } from '../../../steps/shared/merge-marks';
-import { readStoredQuestions } from '../../../steps/shared/question-parts';
-import { RepositoryHost } from '../../../steps/shared/repository-host';
+import { MergeMarks } from '../../../steps/shared/publishing/merge-marks';
+import { readStoredQuestions } from '../../../steps/shared/questions/question-parts';
+import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { RunFacts, type LabelledText } from './run-facts';
 
 /** The lines of a failing job's log that the planner reads, the last ones. */

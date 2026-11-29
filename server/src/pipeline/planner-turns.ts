@@ -6,16 +6,16 @@ import { PlanChatStore } from '../history/plan-chat.store';
 import { RunRepository } from '../history/run.repository';
 import { Clock } from '../core/clock';
 import type { PlanChatEntry } from '../contract/plan-chat';
-import { PlanConversation } from '../steps/shared/plan-conversation';
+import { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import { isSubtask } from '../contract/subtask';
 import { REASON } from '../contract/run-state';
-import { asksParentReason } from '../steps/shared/starter-exchange';
+import { asksParentReason } from '../steps/shared/starters/starter-exchange';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { readPlan } from '../steps/plan/plan-record';
+import { readPlan } from '../steps/plan/record';
 import { messageTurn } from './plan-chat-route';
 import { closeEscalation, escalateToPerson, escalationLine, isAsked, releaseAsked } from './escalation';
-import type { QuestionHolds } from '../steps/shared/question-holds';
-import { answered, renderAnswers } from '../steps/shared/answers';
+import type { QuestionHolds } from '../steps/shared/questions/question-holds';
+import { answered, renderAnswers } from '../steps/shared/questions/answers';
 import { askPlanner, readPersonAnswer } from './planner-question';
 
 /** One thing the planner is asked: a person's message now, other kinds later. */

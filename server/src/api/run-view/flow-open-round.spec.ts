@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../history/entities';
-import type { OpenReviewRound } from '../../steps/shared/open-review-rounds';
+import type { OpenReviewRound } from '../../steps/shared/review-rounds/open-review-rounds';
 import { phases } from './flow';
 
 const ANGLES = ['requirements', 'code', 'behavior'];

@@ -17,7 +17,7 @@ import { CommandService } from '../pipeline/command.service';
 import { DocumentRepository } from '../history/document.repository';
 import { PlanChatStore } from '../history/plan-chat.store';
 import { RunRepository } from '../history/run.repository';
-import { skillSection } from '../steps/shared/skill-prompt';
+import { skillSection } from '../steps/shared/prompts/skill-prompt';
 import { createFlowHarness } from './flow-harness';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { remember } from './runs.spec-helpers';

@@ -3,8 +3,8 @@ import type { Clock } from '../core/clock';
 import type { RunEntity } from '../history/entities';
 import type { DocumentRepository } from '../history/document.repository';
 import type { RunRepository } from '../history/run.repository';
-import { settledAt } from '../steps/shared/subtask-settled-at';
-import type { ReportRefresh } from '../steps/shared/report-refresh';
+import { settledAt } from '../steps/shared/subtasks/subtask-settled-at';
+import type { ReportRefresh } from '../steps/shared/reports/report-refresh';
 
 /** What the parent writes down when it merged the requests of a subtask run: the outcome and its report. */
 export class SubtaskMergeRecord {

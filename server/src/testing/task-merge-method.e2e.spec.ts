@@ -11,7 +11,7 @@ import { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { branchName, summaryForBranch } from '../git/naming/git-names';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { EventFacts } from '../pipeline/backlog/planner/event-facts';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness } from './flow-harness';

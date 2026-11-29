@@ -21,7 +21,7 @@ import { CommandService } from './command.service';
 import { Reconciler } from './reconciler';
 import { installScripts } from './run-driver.spec-helpers';
 import { ERROR_CODES } from '../contract/error-codes';
-import { refusalQuestion, sameInput } from '../steps/shared/same-input';
+import { refusalQuestion, sameInput } from '../steps/shared/visits/same-input';
 import { StartGate } from './start-gate';
 
 const KEY = 'PROJ-81';

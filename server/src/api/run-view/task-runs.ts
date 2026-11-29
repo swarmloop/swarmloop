@@ -3,7 +3,7 @@ import type { DocumentEntity, RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/run.repository';
 import type { VisitRepository } from '../../history/visit.repository';
 import type { PipelineService } from '../../pipeline/pipeline.service';
-import { spendLookup } from '../../steps/shared/run-spend';
+import { spendLookup } from '../../steps/shared/limits/run-spend';
 import type { TaskEntry } from '../../contract/api';
 import { blockedOnPerson, waitsOnMerge } from '../../contract/waits';
 import { parsePaths } from '../../git/commit-paths';

@@ -1,5 +1,5 @@
-import { skillPrompt } from './shared/skill-prompt';
-import { LINKED_CONTEXT, requirementsBrief, TASK_SCOPE } from './shared/requirements-brief';
+import { skillPrompt } from './shared/prompts/skill-prompt';
+import { LINKED_CONTEXT, requirementsBrief, TASK_SCOPE } from './shared/requirement-reads/requirements-brief';
 
 describe('requirements brief', () => {
   const record = {

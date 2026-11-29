@@ -2,11 +2,11 @@ import 'reflect-metadata';
 import { RunQueriesService } from '../api/run-queries.service';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
-import { handoffText } from '../steps/shared/handoff';
-import { SubtaskOps } from '../steps/shared/subtask-ops';
+import { handoffText } from '../steps/shared/visits/handoff';
+import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
 import { createFlowHarness } from './flow-harness';
 import { BlockAgentRunner, DEFAULT_RESEARCH } from './result-answer';
-import { withPlan } from '../steps/plan/plan-record';
+import { withPlan } from '../steps/plan/record';
 import { approvedRun } from './implement-flow.spec-helpers';
 import { remember } from './runs.spec-helpers';
 

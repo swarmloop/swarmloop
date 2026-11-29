@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { parseSubtasks } from '../../contract/subtask';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
-import { SubtaskOps } from '../../steps/shared/subtask-ops';
+import { SubtaskOps } from '../../steps/shared/subtasks/subtask-ops';
 import { createFlowHarness } from '../flow-harness';
 import { epicMerges } from './epic-merge.spec-helpers';
 import { assertSettled, settle } from './settle.spec-helpers';

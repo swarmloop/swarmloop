@@ -3,7 +3,7 @@ import { storeRun } from './store-run.spec-helpers';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { VisitRepository } from '../history/visit.repository';
-import { stampGate, worktreesFingerprint } from '../steps/shared/gate';
+import { stampGate, worktreesFingerprint } from '../steps/shared/visits/gate';
 import { createFlowHarness } from './flow-harness';
 import { clearGitFaults, failGit } from './git-fault.spec-helpers';
 import { BlockAgentRunner } from './result-answer';

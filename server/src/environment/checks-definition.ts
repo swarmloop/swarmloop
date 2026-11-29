@@ -1,7 +1,8 @@
 import { SwarmloopError } from '../core/swarmloop-error';
 import type { SandboxMount } from '../core/sandbox-mount';
 import { captureTree } from '../git/worktree-tree';
-import { readEnvironmentConfig, type EnvironmentConfig } from './environment-config';
+import { readEnvironmentConfig } from './environment-config';
+import type { EnvironmentConfig } from './manifest-types';
 import type { EnvironmentRecord } from './environment-types';
 
 /** What the image is resolved from: a config and the git revision its Dockerfile and context are read at. */

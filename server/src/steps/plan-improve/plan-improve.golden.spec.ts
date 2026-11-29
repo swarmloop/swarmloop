@@ -4,8 +4,8 @@ import { result } from '../implement/implement.step.spec-helpers';
 import { resultAnswer } from '../../testing/result-answer';
 import { expectGolden } from '../../testing/step-trace.spec-helpers';
 import type { Subtask } from '../../contract/subtask';
-import { withPlan } from '../plan/plan-record';
-import { goldenApp } from '../shared/model-golden.spec-helpers';
+import { withPlan } from '../plan/record';
+import { goldenApp } from '../shared/prompts/model-golden.spec-helpers';
 import { PlanImproveStep } from './plan-improve.step';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

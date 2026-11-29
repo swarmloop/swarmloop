@@ -1,4 +1,4 @@
-import type { AnsweredQuestion, PassedOn, StoredQuestion } from '../shared/question-parts';
+import type { AnsweredQuestion, PassedOn, StoredQuestion } from '../shared/questions/question-parts';
 import { artifact, firstLine, jsonArrayCodec, listSummary, type Artifact } from './artifact';
 
 /** The kinds of a question's way to a person and back; `ARTIFACTS` spreads them. */

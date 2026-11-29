@@ -3,7 +3,7 @@ import type { CheckCommandEntity, RunEntity } from '../history/entities';
 import type { SampleDraft } from '../history/visit';
 import type { RuntimeName } from '../integrations/agent-runtime/agent-runtime';
 import type { ProjectLaunch } from '../sandbox/sandbox-launch';
-import type { EnvironmentConfig } from './environment-config';
+import type { EnvironmentConfig } from './manifest-types';
 
 /** A project check command that failed: the repository it runs in, the command and the tail of its output. */
 export interface FailedCommand {

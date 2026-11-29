@@ -19,7 +19,7 @@ import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed } from '../../environment/project-environments';
 
 import { ARTIFACTS } from '../contract/artifacts';
-import { handoffText, issueOf } from '../shared/handoff';
+import { handoffText, issueOf } from '../shared/visits/handoff';
 import { DataSource } from 'typeorm';
 import { StepStatEntity } from '../../history/entities';
 import type { FailedCommand } from '../../environment/environment-types';

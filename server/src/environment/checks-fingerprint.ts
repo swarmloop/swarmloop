@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import type { SandboxMount } from '../core/sandbox-mount';
-import type { CheckEntry } from './environment-config';
+import type { CheckEntry } from './manifest-types';
 import { checkoutSnapshot } from '../git/worktree-git';
 
 /** What the fingerprint reads of a prepared environment. */

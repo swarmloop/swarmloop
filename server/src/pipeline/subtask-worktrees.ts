@@ -9,13 +9,13 @@ import { git, type CommitAuthor } from '../git/git';
 import { mergeConflicts } from '../git/merge-tree';
 import { worktreePath } from '../git/repo-names';
 import { root } from '../history/run-paths';
-import { originProject } from '../steps/pipeline/pipeline-report';
+import { originProject } from '../steps/pipeline/report/report';
 import type { RunEntity } from '../history/entities';
 import type { DocumentRepository } from '../history/document.repository';
-import type { BaseTips } from '../steps/shared/base-tips';
-import type { RebasedPublisher } from '../steps/shared/rebased-publisher';
-import type { OwnEdits } from '../steps/shared/subtask-ops';
-import { status, type Tree } from '../steps/commit/commit-git';
+import type { BaseTips } from '../steps/shared/prompts/base-tips';
+import type { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
+import type { OwnEdits } from '../steps/shared/subtasks/subtask-ops';
+import { status, type Tree } from '../steps/commit/git';
 import { ParentTreeSync } from './parent-tree-sync';
 
 /** The git side of the subtask operations: what the worktrees of a parent and its subtask runs hold against the feature branch on origin. */

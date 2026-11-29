@@ -15,9 +15,9 @@ import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
 import { errorEnd } from '../steps/step-error-end';
-import { checkRepeatedBlock } from '../steps/implement/implement-record';
-import { stopEnd } from '../steps/pipeline/pipeline-result';
-import { flakyBlock } from '../steps/pipeline/pipeline-red';
+import { checkRepeatedBlock } from '../steps/implement/state/record';
+import { stopEnd } from '../steps/pipeline/report/result';
+import { flakyBlock } from '../steps/pipeline/report/red';
 import type { StepResult } from '../steps/contract/step-contract';
 import type { OpenedStep } from '../steps/step-run';
 

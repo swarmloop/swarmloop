@@ -1,24 +1,24 @@
 import type { RunEntity } from '../history/entities';
 import type { DocumentRepository } from '../history/document.repository';
-import type { LookStart } from '../steps/shared/look-start';
-import type { PlanConversation } from '../steps/shared/plan-conversation';
+import type { LookStart } from '../steps/shared/prompts/look-start';
+import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import type { OpenedStep } from '../steps/step-run';
 import type { Subtask } from '../contract/subtask';
 import { createHash } from 'node:crypto';
 import type { CommandService } from './command.service';
 import type { StartGate } from './start-gate';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { mergeHandoff } from '../steps/shared/handoff';
-import { storedNeeds, type Need } from '../steps/shared/needs';
+import { mergeHandoff } from '../steps/shared/visits/handoff';
+import { storedNeeds, type Need } from '../steps/shared/subtasks/needs';
 import { storedAsks } from './stored-research';
 import { SubtaskPlannerAnswer } from './subtask-planner-answer';
 import type { RunRepository } from '../history/run.repository';
 import type { PlanChatStore } from '../history/plan-chat.store';
-import type { PlanChange, StarterPlan } from '../steps/implement/starter-actions';
+import type { PlanChange, StarterPlan } from '../steps/implement/asking/starter-actions';
 import type { StarterAnswerResult } from '../agent-result/definitions/starter-answer';
-import { isEscalated, type Delivery, type Escalated, type SubtaskStart } from '../steps/shared/subtask-ops';
-import type { PlannerLine } from '../steps/shared/question-parts';
-import { buildRevision } from '../steps/shared/plan-revision';
+import { isEscalated, type Delivery, type Escalated, type SubtaskStart } from '../steps/shared/subtasks/subtask-ops';
+import type { PlannerLine } from '../steps/shared/questions/question-parts';
+import { buildRevision } from '../steps/shared/planning/plan-revision';
 
 /** The asks of subtask runs and the answers they get, as the port hands them to the implement pass. */
 export class SubtaskAsks {

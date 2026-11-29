@@ -12,7 +12,7 @@ import { Clock } from '../core/clock';
 import { etaPhase } from '../contract/eta';
 import { runTaskStatus } from '../contract/subtask';
 import { waitOf, waitOrFail } from '../contract/waits';
-import { taskRunState } from '../steps/shared/task-run-state';
+import { taskRunState } from '../steps/shared/subtasks/task-run-state';
 import { ERROR_CODES } from '../contract/error-codes';
 import { REASON, type RunOutcome, type RunState } from '../contract/run-state';
 import { NEEDS_PERSON } from '../contract/run-actions';
@@ -24,7 +24,7 @@ import { backlogHarness } from '../pipeline/backlog/backlog.spec-helpers';
 import { MergeWatch } from '../pipeline/merge-watch';
 import { RunRetention } from '../pipeline/run-retention';
 import { EventRepository } from '../history/event.repository';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { seededBoot } from '../api/runs-boot.spec-helpers';
 
 /** What each reader of a run's state says about one run. */

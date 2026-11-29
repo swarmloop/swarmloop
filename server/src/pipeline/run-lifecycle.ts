@@ -15,7 +15,7 @@ import type { PipelineResult, StepOptions } from '../core/pipeline-result';
 import { assertKey, isStep } from '../core/pipeline-result';
 import { storedState, writeRunState } from '../history/run-state';
 import { TIMED_RETRY_CODES } from '../contract/run-actions';
-import { reportFailure } from '../steps/shared/step-failure';
+import { reportFailure } from '../steps/shared/visits/step-failure';
 import { flagError } from './flag-error';
 import { STOP_CLEANUP } from './stopped-cleanup';
 import { closeStopped, stepElapsed, stoppedReason } from './stop-close';

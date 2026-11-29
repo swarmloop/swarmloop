@@ -6,7 +6,7 @@ import { DocumentRepository } from '../../history/document.repository';
 import { CommandService } from '../../pipeline/command.service';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 import type { CodeHost } from '../../integrations/code-host/code-host';
-import { renderMergeRequest } from '../merge-request/merge-request-record';
+import { renderMergeRequest } from '../merge-request/record';
 import { RunRepository } from '../../history/run.repository';
 import { REASON } from '../../contract/run-state';
 import { writeRunState } from '../../history/run-state';

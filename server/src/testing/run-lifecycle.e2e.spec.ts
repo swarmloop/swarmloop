@@ -11,11 +11,12 @@ import { DocumentRepository } from '../history/document.repository';
 import { sessionHome } from '../history/session-group';
 import { RunRepository } from '../history/run.repository';
 import { REQUIREMENTS_INPUT, lateInput } from '../steps/agent-step';
-import { BaseStep, type StepContext } from '../steps/base-step';
+import { BaseStep } from '../steps/base-step';
+import type { StepContext } from '../steps/step-core';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import type { InputSpec, Issue, StepResult } from '../steps/contract/step-contract';
-import { AgentLauncher } from '../steps/shared/agent-launcher';
-import { issueOf } from '../steps/shared/handoff';
+import { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
+import { issueOf } from '../steps/shared/visits/handoff';
 import { StepKernel } from '../steps/step-kernel';
 import { createTestApp } from './test-app';
 

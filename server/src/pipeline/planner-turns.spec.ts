@@ -4,8 +4,8 @@ import type { DocumentRepository } from '../history/document.repository';
 import type { PlanChatEntry } from '../contract/plan-chat';
 import type { PlanChatStore } from '../history/plan-chat.store';
 import type { RunRepository } from '../history/run.repository';
-import type { PlanConversation } from '../steps/shared/plan-conversation';
-import { asksForStarter } from '../steps/shared/starter-asks';
+import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
+import { asksForStarter } from '../steps/shared/starters/starter-asks';
 import { closeSkippedQuestions } from './skipped-questions';
 import { PlannerTurns, type PlannerTurn } from './planner-turns';
 

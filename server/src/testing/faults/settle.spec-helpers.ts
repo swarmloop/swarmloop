@@ -11,7 +11,7 @@ import { BacklogTurnState, type TaskState } from '../../pipeline/backlog/planner
 import { CommandService } from '../../pipeline/command.service';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { Reconciler } from '../../pipeline/reconciler';
-import { StartWaits } from '../../steps/shared/start-waits';
+import { StartWaits } from '../../steps/shared/agent-start/start-waits';
 import { assertInvariants } from '../flow-invariants';
 import type { TestApp } from '../test-app';
 

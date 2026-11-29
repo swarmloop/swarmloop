@@ -12,7 +12,7 @@ import { BacklogRepository } from '../history/backlog.repository';
 import { CheckoutRepository } from '../history/checkout.repository';
 import { DocumentRepository } from '../history/document.repository';
 import { PipelineService } from '../pipeline/pipeline.service';
-import type { RepositoryHost } from '../steps/shared/repository-host';
+import type { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { QuestionPassOn } from '../pipeline/question-pass-on';
 import { PlannerRunPort } from '../pipeline/backlog/planner/planner-run-port';
 import { PlannerTurns } from '../pipeline/planner-turns';

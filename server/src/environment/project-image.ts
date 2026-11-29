@@ -8,7 +8,7 @@ import { SwarmloopError } from '../core/swarmloop-error';
 import { git, GIT_LIMITS, gitDetail } from '../git/git';
 import { git as unrecordedGit } from '../git/worktree-tree';
 import type { DockerRunner } from '../sandbox/sandbox.service';
-import type { EnvironmentConfig } from './environment-config';
+import type { EnvironmentConfig } from './manifest-types';
 
 const run = promisify(execFile);
 /** A pull or a build takes longer than the 30 s that quick docker calls get. */

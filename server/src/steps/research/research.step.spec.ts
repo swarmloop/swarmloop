@@ -1,4 +1,4 @@
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 import { EventEmitter } from 'events';
 import { Test } from '@nestjs/testing';

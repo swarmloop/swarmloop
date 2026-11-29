@@ -9,8 +9,8 @@ import { RunEntity } from '../history/entities';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
-import { BranchCheckout } from '../steps/shared/branch-checkout';
-import { CheckoutService } from '../steps/shared/checkout.service';
+import { BranchCheckout } from '../steps/shared/git-work/branch-checkout';
+import { CheckoutService } from '../steps/shared/git-work/checkout.service';
 import { boot, commitFile, git, repoWithMain, seedRequirements } from '../steps/prepare/prepare.step.spec-helpers';
 
 export const DAY_MS = 86_400_000;

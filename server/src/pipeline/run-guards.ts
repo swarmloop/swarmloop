@@ -3,7 +3,7 @@ import type { StepName } from '../contract/steps';
 import { DocumentRepository } from '../history/document.repository';
 import type { RunEntity } from '../history/entities';
 import { RunRepository } from '../history/run.repository';
-import { SpendLimit } from '../steps/shared/spend-limit';
+import { SpendLimit } from '../steps/shared/limits/spend-limit';
 import { DiskGuard } from './disk-guard';
 import { WorkspaceGuard, workspaceBlock } from './workspace-guard';
 

@@ -2,16 +2,16 @@ import { createHash } from 'node:crypto';
 import type { Clock } from '../core/clock';
 import type { PlanChatEntry } from '../contract/plan-chat';
 import type { PlanChatStore } from '../history/plan-chat.store';
-import type { LookStart } from '../steps/shared/look-start';
-import type { PlanConversation } from '../steps/shared/plan-conversation';
+import type { LookStart } from '../steps/shared/prompts/look-start';
+import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import type { RunEntity } from '../history/entities';
 import type { Subtask } from '../contract/subtask';
 import type { DocumentRepository } from '../history/document.repository';
-import { openQuestions, unanswered } from '../steps/shared/answers';
-import { renderQuestions } from '../steps/research/research-record';
-import { SUBTASK_ASKING_STEPS } from '../steps/implement/implement-question';
-import { asksForStarter } from '../steps/shared/starter-asks';
+import { openQuestions, unanswered } from '../steps/shared/questions/answers';
+import { renderQuestions } from '../steps/research/record';
+import { SUBTASK_ASKING_STEPS } from '../steps/implement/asking/question';
+import { asksForStarter } from '../steps/shared/starters/starter-asks';
 import { storedAsks } from './stored-research';
 import { subtaskAsks } from '../steps/plan/plan.prompts';
 import { starterAnswer, type StarterAnswerResult } from '../agent-result/definitions/starter-answer';
@@ -20,16 +20,16 @@ import {
   decisionErrors,
   type StarterPlan,
   type StarterState,
-} from '../steps/implement/starter-actions';
-import { handBackErrors } from '../steps/shared/hand-back';
-import { renderNeeds } from '../steps/shared/needs';
-import { askPerson, partsOfOpen } from '../steps/shared/person-questions';
-import { readAnsweredQuestions, readStoredQuestions, type PlannerLine } from '../steps/shared/question-parts';
-import { askedQuestion } from '../steps/implement/split-questions';
-import { isEscalated, type Delivery, type Escalated } from '../steps/shared/subtask-ops';
+} from '../steps/implement/asking/starter-actions';
+import { handBackErrors } from '../steps/shared/visits/hand-back';
+import { renderNeeds } from '../steps/shared/subtasks/needs';
+import { askPerson, partsOfOpen } from '../steps/shared/questions/person-questions';
+import { readAnsweredQuestions, readStoredQuestions, type PlannerLine } from '../steps/shared/questions/question-parts';
+import { askedQuestion } from '../steps/implement/split/questions';
+import { isEscalated, type Delivery, type Escalated } from '../steps/shared/subtasks/subtask-ops';
 import type { OpenedStep } from '../steps/step-run';
 import type { CommandService } from './command.service';
-import { reviewAnswerKey } from '../steps/shared/review-answer-key';
+import { reviewAnswerKey } from '../steps/shared/review-rounds/review-answer-key';
 import type { StartGate } from './start-gate';
 import { PartDelivery } from './part-delivery';
 

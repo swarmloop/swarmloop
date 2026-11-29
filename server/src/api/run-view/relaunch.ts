@@ -6,7 +6,7 @@ import type { DocumentEntity, FlowEntity, RunEntity, StepStatEntity } from '../.
 import type { FlowRepository } from '../../history/flow.repository';
 import type { VisitRepository } from '../../history/visit.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
-import { handoffSection } from '../../steps/shared/handoff';
+import { handoffSection } from '../../steps/shared/visits/handoff';
 
 /** The flow rows a relaunch is read from. */
 type RebaseRow = Pick<FlowEntity, 'phases' | 'fromStep' | 'createdAt'>;

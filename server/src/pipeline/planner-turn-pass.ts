@@ -5,8 +5,8 @@ import { isHostOutage } from '../core/swarmloop-error';
 import { REASON } from '../contract/run-state';
 import type { StepName } from '../contract/steps';
 import type { RunRepository } from '../history/run.repository';
-import type { AgentDoor } from '../steps/shared/agent-door';
-import type { ChainRefusal } from '../steps/shared/start-refused';
+import type { AgentDoor } from '../steps/shared/agent-start/agent-door';
+import type { ChainRefusal } from '../steps/shared/agent-start/start-refused';
 import type { HopGate } from './hop-gate';
 import type { PlannerTurns } from './planner-turns';
 

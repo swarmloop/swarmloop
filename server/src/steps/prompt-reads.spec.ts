@@ -2,11 +2,11 @@ import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { markedTail } from '../core/run-logs';
 import { reviewContinue, reviewResume } from './code-review/code-review.prompts';
-import { REVIEW_DIFF_PATH, REVIEW_DIFF_READ } from './code-review/review-diff';
-import { withAttachments } from './shared/attachments-section';
-import { alsoReadLine, skillFileReads, withLogReads, withOutsideReads } from './shared/outside-reads';
-import { unallowedReads } from './shared/outside-reads.spec-helpers';
-import { skillPrompt, workingDirectoryBlock } from './shared/skill-prompt';
+import { REVIEW_DIFF_PATH, REVIEW_DIFF_READ } from './code-review/input/review-diff';
+import { withAttachments } from './shared/prompts/attachments-section';
+import { alsoReadLine, skillFileReads, withLogReads, withOutsideReads } from './shared/requirement-reads/outside-reads';
+import { unallowedReads } from './shared/requirement-reads/outside-reads.spec-helpers';
+import { skillPrompt, workingDirectoryBlock } from './shared/prompts/skill-prompt';
 
 const GOLDEN = join(__dirname, '../testing/golden');
 const BASE = '/work/brief/skills/implement/project-base.md';
