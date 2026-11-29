@@ -5,7 +5,7 @@ import { SwarmloopError } from '../core/swarmloop-error';
 import type { DockerRunner } from '../sandbox/sandbox.service';
 import { commitFiles, makeRepo, runGit } from '../git/git-repo.spec-helpers';
 import { clearGitFaults, distrustGit } from '../testing/git-fault.spec-helpers';
-import type { EnvironmentConfig } from './environment-config';
+import type { EnvironmentConfig } from './manifest-types';
 import { DEFAULT_PATH, ImageBuildFailed, imagePath, resolveProjectImage } from './project-image';
 
 import type * as GitFault from '../testing/git-fault.spec-helpers';

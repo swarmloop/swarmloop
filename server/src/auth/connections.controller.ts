@@ -28,6 +28,10 @@ import type { AppFlow, LoginProvider, ManifestForm, ProviderName } from '../inte
 
 const HOSTS: readonly ProviderName[] = codeHostAdapters().map((adapter) => adapter.name);
 
+function selectionOf(health: { selection: string | null } | null): 'selected' | 'all' | null {
+  return health?.selection === 'selected' || health?.selection === 'all' ? health.selection : null;
+}
+
 /** The Connections page: what each host is set up with, and the signed-in person's own connection to it. */
 @Controller('connections')
 export class ConnectionsController {
@@ -135,9 +139,22 @@ export class ConnectionsController {
     return misses.map((repo) => `${repo.owner}/${repo.name}`);
   }
 
-  private async view(host: ProviderName, actor: string | null): Promise<ConnectionView> {
+  /** The stored app of the host as the dashboard shows it, or null when none is set up. */
+  private appView(host: ProviderName, appLabel: string): ConnectionView['app'] {
     const stored = this.apps.find(host);
     const credentials = this.apps.credentials(host);
+    if (!credentials) {
+      return null;
+    }
+    return {
+      name: stored?.slug || `OAuth ${appLabel.toLowerCase()}`,
+      clientId: credentials.clientId,
+      madeBy: stored?.madeBy === FIRST_RUN_MAKER ? null : (stored?.madeBy ?? null),
+      settingsUrl: this.settingsUrl(host, stored?.slug),
+    };
+  }
+
+  private async view(host: ProviderName, actor: string | null): Promise<ConnectionView> {
     const health = actor ? await this.connections.health(host, actor) : null;
     const { appLabel, installs } = this.connections.endpoints(host);
     const repositories = installs && health ? await this.connections.repositories(actor as string).catch(() => []) : [];
@@ -145,18 +162,11 @@ export class ConnectionsController {
       host,
       appLabel,
       installs,
-      app: credentials
-        ? {
-            name: stored?.slug || `OAuth ${appLabel.toLowerCase()}`,
-            clientId: credentials.clientId,
-            madeBy: stored?.madeBy === FIRST_RUN_MAKER ? null : (stored?.madeBy ?? null),
-            settingsUrl: this.settingsUrl(host, stored?.slug),
-          }
-        : null,
+      app: this.appView(host, appLabel),
       account: health?.login ?? null,
       repositories,
       unreachable: installs && health ? await this.unreachable(host, repositories) : [],
-      selection: health?.selection === 'selected' ? 'selected' : health?.selection === 'all' ? 'all' : null,
+      selection: selectionOf(health),
       health: health && { status: health.status, expiresAt: health.expiresAt, refreshedAt: health.refreshedAt },
       ...(await this.replaceView(host, actor, installs)),
     };

@@ -37,6 +37,20 @@ import { containerSampler } from '../sandbox/container-sampler';
 
 type LaunchInput = BaseAgentRunInput & { tools: AgentTools };
 
+/** How the process ended: the exit code the result reports and the line the log ends with. */
+function exitOutcome(
+  finishedByResult: boolean,
+  killReason: KillReason | null,
+  exitCode: AgentRunResult['exitCode'],
+): { code: AgentRunResult['exitCode']; ending: string } {
+  const code = finishedByResult ? 0 : killReason ? 1 : exitCode;
+  const ending =
+    finishedByResult || !killReason
+      ? `process exited ${finishedByResult ? 0 : exitCode}`
+      : `process killed: ${String(killReason)}`;
+  return { code, ending };
+}
+
 /** One agent launch: spawn the process, stream it, guard its limits, log it, keep its session and return its result. */
 export class AgentLaunch {
   constructor(
@@ -277,11 +291,8 @@ export class AgentLaunch {
       });
       meter.flush(buffer);
       const end = tail.ending(runtime, buffer, this.clock.now(), paidUse.endedOn(finalKillReason));
-      const ending =
-        finishedByResult || !killReason
-          ? `process exited ${finishedByResult ? 0 : exitCode}`
-          : `process killed: ${String(killReason)}`;
-      const output = log.finish(ending);
+      const exit = exitOutcome(finishedByResult, killReason, exitCode);
+      const output = log.finish(exit.ending);
       await log.close();
       return {
         responseText: meter.answer(),
@@ -291,7 +302,7 @@ export class AgentLaunch {
         usd: priced.usd,
         reported: meter.reported(),
         killReason: finalKillReason,
-        exitCode: finishedByResult ? 0 : killReason ? 1 : exitCode,
+        exitCode: exit.code,
         ...endedBySignal(exitCode, finishedByResult || killReason !== null, process),
         output,
         resumed,

@@ -153,6 +153,64 @@ async function seedAdmin(people: PeopleService, login: string, seed = true): Pro
   if (seed) await people.seen(login);
 }
 
+/** Fills the step registry: scripted steps first, then the real ones this app is set to run. */
+function wireSteps(
+  module: TestingModule,
+  steps: Map<StepName, Step>,
+  options: TestAppOptions,
+  root: string,
+  codeHost: FakeCodeHost,
+): void {
+  for (const name of STEPS) {
+    if (name === 'done') continue;
+    steps.set(name, new ScriptedStep(name, module.get(StepKernel), module.get(AGENT_RUNNER), codeHost));
+  }
+
+  for (const name of options.realSteps ?? []) steps.set(name, realStep(module, name));
+
+  // Research, plan and plan-improve are always the real steps, answered in blocks.
+  for (const [name, real] of [
+    ['research', module.get(ResearchStep)],
+    ['plan', module.get(PlanStep)],
+    ['plan-improve', module.get(PlanImproveStep)],
+  ] as const) {
+    steps.set(name, seededStep(real, module, root));
+  }
+
+  wireImplement(module, steps, options.realImplement ?? 'all');
+
+  if (options.realReview ?? true) {
+    steps.set('code-review', module.get(CodeReviewStep));
+  }
+
+  if (options.realHost) {
+    steps.set('merge-request', module.get(MergeRequestStep));
+    steps.set('pipeline', module.get(PipelineStep));
+  }
+}
+
+/** The implement steps: real for every run, real for split parents only, or scripted. */
+function wireImplement(module: TestingModule, steps: Map<StepName, Step>, realImplement: boolean | 'all'): void {
+  if (realImplement === 'all') {
+    steps.set('implement', module.get(ImplementStep));
+    steps.set('implement-improve', module.get(ImplementImproveStep));
+  } else if (realImplement) {
+    // Only a split run takes the real step, so the runs of its subtasks go through the scripted one.
+    const real = module.get(ImplementStep);
+    const scripted = steps.get('implement') as Step;
+    const runs = module.get(RunRepository);
+    steps.set(
+      'implement',
+      Object.create(scripted, {
+        execute: {
+          value: async (key: string, stepOptions: StepOptions, snapshot?: StepSnapshot) =>
+            ((await runs.findRun(key))?.split ? real : scripted).execute(key, stepOptions, snapshot),
+        },
+      }) as Step,
+    );
+  }
+}
+
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const ownsRoot = options.ownsRoot ?? options.root === undefined;
   const root = options.root ?? (await mkdtemp(join(tmpdir(), 'swarmloop-test-app-')));
@@ -230,49 +288,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     })
     .compile();
 
-  for (const name of STEPS) {
-    if (name === 'done') continue;
-    steps.set(name, new ScriptedStep(name, module.get(StepKernel), module.get(AGENT_RUNNER), codeHost));
-  }
-
-  for (const name of options.realSteps ?? []) steps.set(name, realStep(module, name));
-
-  // Research, plan and plan-improve are always the real steps, answered in blocks.
-  for (const [name, real] of [
-    ['research', module.get(ResearchStep)],
-    ['plan', module.get(PlanStep)],
-    ['plan-improve', module.get(PlanImproveStep)],
-  ] as const) {
-    steps.set(name, seededStep(real, module, root));
-  }
-
-  if ((options.realImplement ?? 'all') === 'all') {
-    steps.set('implement', module.get(ImplementStep));
-    steps.set('implement-improve', module.get(ImplementImproveStep));
-  } else if (options.realImplement) {
-    // Only a split run takes the real step, so the runs of its subtasks go through the scripted one.
-    const real = module.get(ImplementStep);
-    const scripted = steps.get('implement') as Step;
-    const runs = module.get(RunRepository);
-    steps.set(
-      'implement',
-      Object.create(scripted, {
-        execute: {
-          value: async (key: string, stepOptions: StepOptions, snapshot?: StepSnapshot) =>
-            ((await runs.findRun(key))?.split ? real : scripted).execute(key, stepOptions, snapshot),
-        },
-      }) as Step,
-    );
-  }
-
-  if (options.realReview ?? true) {
-    steps.set('code-review', module.get(CodeReviewStep));
-  }
-
-  if (options.realHost) {
-    steps.set('merge-request', module.get(MergeRequestStep));
-    steps.set('pipeline', module.get(PipelineStep));
-  }
+  wireSteps(module, steps, options, root, codeHost);
 
   const app = nestApplication(module, options.socket);
   try {
