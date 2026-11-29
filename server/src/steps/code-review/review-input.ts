@@ -80,8 +80,8 @@ export async function retrying(visits: VisitRepository, opened: OpenedStep): Pro
     return false;
   }
   // The run waited for a provider limit or a model host: the reviewers that answered keep their answers, the others run again.
-  const waitCode = opened.prior ? storedState(opened.prior).reason?.code : undefined;
   const held = opened.prior ? storedState(opened.prior) : null;
+  const waitCode = held?.reason?.code;
   if (
     waitCode === ERROR_CODES.RUNTIME_LIMIT ||
     waitCode === ERROR_CODES.HOST_UNAVAILABLE ||

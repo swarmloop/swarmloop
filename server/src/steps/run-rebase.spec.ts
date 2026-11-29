@@ -40,10 +40,9 @@ const ROWS: {
   { state: 'waiting', status: 'waiting' },
   { state: 'working', status: 'running' },
   { state: 'waiting', status: 'waiting', code: 'RUNTIME_LIMIT' },
-  { state: 'stopped', status: 'blocked', code: REASON.stopped },
+  { state: 'stopped', status: 'stopped', code: REASON.stopped },
   { state: 'stopped', status: 'failed', code: REASON.stopped },
-  { state: 'waiting', status: 'blocked', code: REASON.ciNotRun },
-  { state: 'failed', status: 'blocked' },
+  { state: 'waiting', status: 'waiting', code: REASON.ciNotRun },
   { state: 'failed', status: 'failed' },
   { state: 'waiting', status: 'done' },
   { state: 'done', status: 'done', merge: { closed: { repo: 'demo', by: null, at: '2026-11-11' } } },
@@ -93,12 +92,12 @@ function runOf(row: (typeof ROWS)[number]): RunEntity {
 
 describe('run rebase', () => {
   it.each([
-    ['a blocked subtask the parent moves', { parentRunId: 7 }, true, PAST_GUARD],
+    ['a subtask waiting on a person the parent moves', { parentRunId: 7 }, true, PAST_GUARD],
     ['a working subtask the parent moves', { parentRunId: 7 }, true, PAST_GUARD],
-    ['a blocked subtask a person moves', { parentRunId: 7 }, false, 'f36-1 is waiting'],
-    ['a blocked run that is no subtask', { parentRunId: null }, true, 'f36-1 is waiting'],
+    ['a subtask waiting on a person a person moves', { parentRunId: 7 }, false, 'f36-1 is waiting'],
+    ['a run waiting on a person that is no subtask', { parentRunId: null }, true, 'f36-1 is waiting'],
   ])('takes %s only as the parent sends it', async (name, link, byParent, outcome) => {
-    const run = { ...runOf({ state: 'waiting', status: 'blocked', code: SUBTASK_BLOCKED }), ...link };
+    const run = { ...runOf({ state: 'waiting', status: 'waiting', code: SUBTASK_BLOCKED }), ...link };
     if (name.includes('working')) writeRunState(run, { status: 'running', currentStep: 'implement' });
 
     await expect(rebaseOf(run).rebase('f36-1', false, byParent)).rejects.toThrow(outcome);
@@ -126,10 +125,10 @@ describe('run rebase', () => {
       false,
       'f36-1 is waiting',
     ],
-    ['a blocked run that is not split', { split: false }, SUBTASK_BLOCKED, true, 'f36-1 is waiting'],
+    ['a run waiting on a person that is not split', { split: false }, SUBTASK_BLOCKED, true, 'f36-1 is waiting'],
     ['a split epic blocked for another reason', { split: true }, REASON.ciNotRun, true, 'f36-1 is waiting'],
   ])('takes a main move of %s', async (_name, link, code, byMain, outcome) => {
-    const run = { ...runOf({ state: 'waiting', status: 'blocked', code }), ...link };
+    const run = { ...runOf({ state: 'waiting', status: 'waiting', code }), ...link };
     await expect(rebaseOf(run).rebase('f36-1', false, false, byMain)).rejects.toThrow(outcome);
   });
 
@@ -139,18 +138,18 @@ describe('run rebase', () => {
   });
 
   it('rebases a stopped run, which Rebase is offered to', async () => {
-    const run = runOf({ state: 'stopped', status: 'blocked', code: REASON.stopped });
+    const run = runOf({ state: 'stopped', status: 'stopped', code: REASON.stopped });
     await expect(rebaseOf(run).rebase('f36-1')).rejects.toThrow(PAST_GUARD);
   });
 
   it('lets an outage of the host through when the merge request goes back to draft', async () => {
-    const run = runOf({ state: 'stopped', status: 'blocked', code: REASON.stopped });
+    const run = runOf({ state: 'stopped', status: 'stopped', code: REASON.stopped });
     const outage = new HostUnavailable('api.github.com', 'HTTP 503', '2026-11-12T15:00:00.000Z');
     await expect(rebaseOf(run, () => Promise.reject(outage)).rebase('f36-1')).rejects.toBe(outage);
   });
 
   it('turns any other error of the draft call into a conflict', async () => {
-    const run = runOf({ state: 'stopped', status: 'blocked', code: REASON.stopped });
+    const run = runOf({ state: 'stopped', status: 'stopped', code: REASON.stopped });
     const refused = () => Promise.reject(new SwarmloopError('draft refused'));
     await expect(rebaseOf(run, refused).rebase('f36-1')).rejects.toThrow(
       new ConflictException('draft refused').message,

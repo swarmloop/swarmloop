@@ -32,7 +32,7 @@ import {
 
 async function block(app: TestApp, id: string): Promise<void> {
   const run = await child(app, id);
-  writeRunState(run, { status: 'blocked', reason: { code: 'BLOCKED', message: 'x' } });
+  writeRunState(run, { status: 'waiting', reason: { code: 'LOOP_LIMIT', message: 'x' } });
   await storeRun(app.app.get(RunRepository), run);
 }
 

@@ -53,7 +53,7 @@ async function end(app: TestApp, id: string, status: 'done' | 'blocked', iid = 0
     writeRunState(run, { status: 'done', currentStep: 'done' });
   } else {
     writeRunState(run, {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: 'research',
       reason: { code: 'LOOP_LIMIT', message: 'checks ran 3 times (MAX_RETURNS); Resume starts another round' },
     });

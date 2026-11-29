@@ -16,6 +16,7 @@ import type { OpenedStep } from './step-run';
 import { closeStep } from './step-run';
 import { errorEnd } from './step-error-end';
 import { checkRepeatedBlock } from './implement/implement-record';
+import { retryUnchangedPipeline } from './implement/implement-pipeline-return';
 import { stopEnd } from './pipeline/pipeline-result';
 import { routeToEnd } from './contract/route';
 import { flakyBlock } from './pipeline/pipeline-red';
@@ -146,6 +147,26 @@ const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
     'refusedRoute for a limit waits on a person',
     () => afterRoute({ route: refusedRoute(StartRefused.limit('over')), summary: 'over', outputs: [] }, 'implement'),
     { state: 'waiting', code: ERROR_CODES.SPEND_LIMIT, on: 'person' },
+  ],
+  [
+    'retryUnchangedPipeline for a failure that repeats waits on a person',
+    async () => {
+      const outcome = await retryUnchangedPipeline(
+        {
+          ctx: { opened: { ...OPENED, run: { id: 1 } } },
+          events: { page: async () => ({ events: [], next: null }) },
+          step: 'implement',
+          issues: [{ id: 'job', title: 'test' }],
+          unfixed: new Set(['job']),
+        } as never,
+        {} as never,
+      );
+      if (!('stop' in outcome)) throw new Error('the step did not stop');
+      expect(outcome.stop.route).toMatchObject({ to: 'wait', code: ERROR_CODES.PIPELINE_UNFIXED });
+      expect(outcome.stop.summary).toContain('A person fixes it and presses Resume');
+      return afterRoute(outcome.stop, 'implement');
+    },
+    onPerson(ERROR_CODES.PIPELINE_UNFIXED),
   ],
   ['flakyBlock', () => afterRoute(flakyBlock(OPENED, 'a test'), 'pipeline'), onPerson(ERROR_CODES.TEST_FLAKY)],
   [
