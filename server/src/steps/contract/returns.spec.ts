@@ -1,4 +1,4 @@
-import { STEPS } from '../../contract/steps';
+import { STEPS } from '../../contract/steps/steps';
 import { assertRoute, JUMPS, RETURNS } from './returns';
 
 const issues = [{ id: 'a-1', source: 'a', title: 't', body: 'b' }];

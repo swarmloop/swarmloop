@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '..');
 /** The folders that hold the dashboard's own source. */
-const SOURCE_DIRS = ['app', 'components', 'features', 'lib', 'theme'];
+const SOURCE_DIRS = ['app', 'components', 'features', 'lib'];
 /** Paths of the GitHub and GitLab APIs. The dashboard talks only to the swarmloop API. */
 const HOST_API = /\/user\/repos|\/user\/orgs|\/api\/v4|api\.github\.com\/|gitlab\.com\/api/;
 

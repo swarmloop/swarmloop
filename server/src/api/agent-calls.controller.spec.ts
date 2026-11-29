@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { AgentCallQueries } from '../history/agent-call-queries';
-import { at, seedCall, seedPing } from '../history/agent-call-queries.spec-helpers';
-import { AgentCallRepository } from '../history/agent-call.repository';
+import { AgentCallQueries } from '../history/agent-calls/agent-call-queries';
+import { at, seedCall, seedPing } from '../history/agent-calls/agent-call-queries.spec-helpers';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { AgentCallsController } from './agent-calls.controller';
 

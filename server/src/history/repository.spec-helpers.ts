@@ -4,15 +4,15 @@ import { Test } from '@nestjs/testing';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AppConfig } from '../config/env';
-import { testEnv } from '../config/env.spec-helpers';
+import { AppConfig } from '../config/env/env';
+import { testEnv } from '../config/env/env.spec-helpers';
 import { Clock } from '../core/clock';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { HistoryModule } from './history.module';
 import { LiveModule } from '../live/live.module';
 import { seedMigratedDatabase } from '../testing/migrated-database.spec-helpers';
-import type { VisitDraft } from './visit';
-import { AgentCallRepository } from './agent-call.repository';
+import type { VisitDraft } from './visits/visit';
+import { AgentCallRepository } from './agent-calls/agent-call.repository';
 
 export async function repositoryDatabase() {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-repository-'));

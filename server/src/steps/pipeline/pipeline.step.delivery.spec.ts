@@ -4,8 +4,8 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import type { PipelineRef } from '../../integrations/code-host/code-host';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { boot, call, one, seed, shot } from './pipeline.step.spec-helpers';

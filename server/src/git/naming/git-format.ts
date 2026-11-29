@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'fs';
 import { join, sep } from 'path';
-import { fromSwarmloop, SWARMLOOP_FILE } from '../../environment/environment-config';
+import { fromSwarmloop, SWARMLOOP_FILE } from '../../environment/project/config';
 
 /** Conventional Commits, the format that commitlint and commitizen enforce. */
 const CONVENTIONAL = '{type}[({scope})]: {subject}';

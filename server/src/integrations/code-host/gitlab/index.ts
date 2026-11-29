@@ -1,9 +1,9 @@
-import type { CodeHostAdapter } from '../code-host-adapter';
-import { HttpOAuthProvider } from '../http-login-provider';
-import { GitlabCodeHost } from './gitlab-code-host';
-import { gitlabConnection } from './gitlab-connection';
-import { GITLAB_APP_LABEL, gitlabApplicationsPage, gitlabEndpoints, gitlabTokenPage } from './gitlab-login';
-import { gitlabRules } from './gitlab-rules';
+import type { CodeHostAdapter } from '../adapter';
+import { HttpOAuthProvider } from '../login/http-login-provider';
+import { GitlabCodeHost } from './code-host';
+import { gitlabConnection } from './connection';
+import { GITLAB_APP_LABEL, gitlabApplicationsPage, gitlabEndpoints, gitlabTokenPage } from './login';
+import { gitlabRules } from './rules';
 
 export const adapter: CodeHostAdapter = {
   name: gitlabRules.name,

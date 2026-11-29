@@ -6,15 +6,15 @@ import { tmpdir } from 'os';
 
 import { join } from 'path';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import { StepEventLog } from '../../history/step-event.log';
+import { StepEventLog } from '../../history/documents/step-event.log';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
-import * as delays from '../../core/delay';
+import * as delays from '../../core/runtime/delay';
 import type { PipelineSnapshot } from '../../integrations/code-host/code-host';
 
 import { shot, job, call, boot, fakeWait, seed } from './pipeline.step.spec-helpers';

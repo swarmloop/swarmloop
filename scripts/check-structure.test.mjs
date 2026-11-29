@@ -13,7 +13,11 @@ const oldImage = ['swarmloop', 'nest'].join('-');
 const folder = ['node', 'modules'].join('_');
 const oldNested = ['swarmloop', 'nested'].join('-');
 
-const rules = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'structure-rules.json'), 'utf8'));
+const realRules = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'structure-rules.json'), 'utf8'),
+);
+// The path rules are tried on small made-up trees; the folder rule has its own tests and one wiring test below.
+const { folders, ...rules } = realRules;
 
 function makeRoot(files) {
   const root = mkdtempSync(join(tmpdir(), 'structure-'));
@@ -163,8 +167,8 @@ test('forbidOutside reports an image name outside the resolver and lets the reso
   const name = ['swarmloop', 'agent', 'claude'].join('-');
   const files = {
     'server/src/sandbox/foo.ts': `const image = '${name}';\n`,
-    'server/src/sandbox/image-resolver.ts': `const image = '${name}';\n`,
-    'server/src/sandbox/image-resolver.spec.ts': `const image = '${name}';\n`,
+    'server/src/sandbox/images/image-resolver.ts': `const image = '${name}';\n`,
+    'server/src/sandbox/images/image-resolver.spec.ts': `const image = '${name}';\n`,
     'server/src/agent/foo.spec.ts': `mkdtemp(join(tmpdir(), '${name}-'));\n`,
     'docker-compose.yml': `image: ${name}\n`,
   };
@@ -181,9 +185,9 @@ test('forbidOutside reports a step, an environment or an agent file that reads R
     'server/src/steps/plan/plan.step.ts': 'const model = env.MODEL_PLAN;\n',
     'server/src/steps/shared/launch.ts': 'const runtime = this.config.env.RUNTIME;\n',
     'server/src/steps/plan/plan.spec-helpers.ts': "const lines = ['RUNTIME=cursor', 'MODEL_PLAN=m'];\n",
-    'server/src/environment/project-environments.ts': 'const runtime = this.config.env.RUNTIME;\n',
+    'server/src/environment/project/environments.ts': 'const runtime = this.config.env.RUNTIME;\n',
     'server/src/agent/spend.ts': 'const model = env.MODEL_PLAN;\n',
-    'server/src/config/agents.ts': 'const model = env.MODEL_PLAN;\n',
+    'server/src/config/agents/agents.ts': 'const model = env.MODEL_PLAN;\n',
   };
   const root = makeRoot(files);
 
@@ -192,7 +196,7 @@ test('forbidOutside reports a step, an environment or an agent file that reads R
   assert.equal(violations.length, 4);
   assert.match(violations[0], /^server\/src\/steps\/plan\/plan\.step\.ts:1:/);
   assert.match(violations[1], /^server\/src\/steps\/shared\/launch\.ts:1:/);
-  assert.match(violations[2], /^server\/src\/environment\/project-environments\.ts:1:/);
+  assert.match(violations[2], /^server\/src\/environment\/project\/environments\.ts:1:/);
   assert.match(violations[3], /^server\/src\/agent\/spend\.ts:1:/);
 });
 
@@ -200,9 +204,9 @@ test('forbidOutside reports code that writes a log document and lets a spec and 
   const files = {
     'server/src/steps/shared/model-visit.ts': "documents: [{ kind: 'log', fileName: '', body }],\n",
     'server/src/steps/shared/limit-failover.ts': "documents: [{ kind: ARTIFACTS.log.kind, fileName: '', body }],\n",
-    'server/src/api/run-view/live.ts': "documents: [{ kind: 'log', attempt: 1, body }],\n",
-    'server/src/api/runs-flow.service.spec.ts': "documents: [{ kind: 'log', fileName: '', body }],\n",
-    'server/src/api/run-queries-log.ts': "document.kind === 'log'\n",
+    'server/src/api/run-view/visits/live.ts': "documents: [{ kind: 'log', attempt: 1, body }],\n",
+    'server/src/api/run-queries/runs-flow.service.spec.ts': "documents: [{ kind: 'log', fileName: '', body }],\n",
+    'server/src/api/run-queries/log.ts': "document.kind === 'log'\n",
   };
   const root = makeRoot(files);
 
@@ -217,10 +221,10 @@ test('forbidOutside lets only the checks step call the server checks, and a spec
   const files = {
     'server/src/steps/checks/checks.step.ts': 'await this.environments.check(place);\n',
     'server/src/steps/implement/implement.step.ts': 'await this.environments.check(place);\n',
-    'server/src/steps/implement/implement-improve.step.ts': 'this.environments.check(place)\n',
+    'server/src/steps/implement/improve.step.ts': 'this.environments.check(place)\n',
     'server/src/steps/implement/implement.step.spec.ts':
       "jest.spyOn(environments, 'check');\nenvironments.check(place);\n",
-    'server/src/environment/project-environments.ts': 'environments.check(input);\n',
+    'server/src/environment/project/environments.ts': 'environments.check(input);\n',
   };
   const root = makeRoot(files);
 
@@ -228,15 +232,15 @@ test('forbidOutside lets only the checks step call the server checks, and a spec
 
   assert.equal(violations.length, 2);
   assert.match(violations[0], /^server\/src\/steps\/implement\/implement\.step\.ts:1:/);
-  assert.match(violations[1], /^server\/src\/steps\/implement\/implement-improve\.step\.ts:1:/);
+  assert.match(violations[1], /^server\/src\/steps\/implement\/improve\.step\.ts:1:/);
 });
 
 test("forbidOutside reports a use of the agent launcher outside the door and the backlog planner's turn runner, and lets them and a spec keep it", () => {
   const use = "import { AgentLauncher } from './agent-launcher';\n";
   const files = {
     'server/src/steps/research/research.step.ts': use,
-    'server/src/steps/shared/agent-door.ts': use,
-    'server/src/pipeline/backlog/planner/turn-runner.ts': use,
+    'server/src/steps/shared/agent-start/agent-door.ts': use,
+    'server/src/pipeline/backlog/planner/turns/turn-runner.ts': use,
     'server/src/steps/research/research.step.spec.ts': use,
   };
   const root = makeRoot(files);
@@ -251,7 +255,7 @@ test('forbidOutside reports a state derived outside the run state module and let
   const files = {
     'server/src/history/run-state.ts': 'function deriveState(run) {}\n',
     'server/src/history/run-state.spec.ts': "describe('deriveState', () => {});\n",
-    'server/src/api/run-view/flow-waiting.ts': 'const { state } = deriveState(run, facts);\n',
+    'server/src/api/run-view/flow/waiting.ts': 'const { state } = deriveState(run, facts);\n',
     'server/src/pipeline/foo.spec.ts': 'expect(deriveState(run).state).toBe(x);\n',
     'server/src/pipeline/bar.ts': 'const { state } = storedState(run);\n',
   };
@@ -260,7 +264,7 @@ test('forbidOutside reports a state derived outside the run state module and let
   const violations = findViolations({ root, rules, files: Object.keys(files) });
 
   assert.equal(violations.length, 2);
-  assert.match(violations[0], /^server\/src\/api\/run-view\/flow-waiting\.ts:1:/);
+  assert.match(violations[0], /^server\/src\/api\/run-view\/flow\/waiting\.ts:1:/);
   assert.match(violations[1], /^server\/src\/pipeline\/foo\.spec\.ts:1:/);
 });
 
@@ -268,9 +272,9 @@ test('forbidOutside reports a block code or an error document read in the three 
   const files = {
     'server/src/history/run-state.ts':
       'const code = blockCode(step, error);\nconst stored = readReason(run.stateReason);\n',
-    'server/src/pipeline/command.service.ts':
+    'server/src/pipeline/commands/command.service.ts':
       "const documents = await latestDocuments([run.id], [...KINDS, 'error']);\n",
-    'server/src/api/run-view/flow-waiting.ts': "const residual = latest(current, 'error') ?? null;\n",
+    'server/src/api/run-view/flow/waiting.ts': "const residual = latest(current, 'error') ?? null;\n",
     'server/src/steps/step-error-end.ts': 'const code = blockCode(step, error);\n',
   };
   const root = makeRoot(files);
@@ -279,14 +283,14 @@ test('forbidOutside reports a block code or an error document read in the three 
 
   assert.equal(violations.length, 2);
   assert.match(violations[0], /^server\/src\/history\/run-state\.ts:1:/);
-  assert.match(violations[1], /^server\/src\/pipeline\/command\.service\.ts:1:/);
+  assert.match(violations[1], /^server\/src\/pipeline\/commands\/command\.service\.ts:1:/);
 });
 
 test('forbidOutside reports a write of the state columns outside the run state module and lets that module, a migration, a column declaration and a spec be', () => {
   const files = {
     'server/src/history/run-state.ts': 'run.stateReason = JSON.stringify(reason);\n',
     'server/src/history/migrations/1797700000000-run-state-filled.ts': 'UPDATE runs SET state_reason = ?, state = ?\n',
-    'server/src/history/run.entity.ts': "@Column({ name: 'state_reason', type: 'text', nullable: true })\n",
+    'server/src/history/runs/run.entity.ts': "@Column({ name: 'state_reason', type: 'text', nullable: true })\n",
     'server/src/history/run-state.spec.ts': 'run.stateReason = null;\n',
     'server/src/steps/shared/run-facts.ts': '.set({ state: derived.state, stateReason: derived.reason })\n',
     'server/src/steps/shared/refresh.ts': 'run.stateReason = JSON.stringify(reason);\n',
@@ -315,9 +319,9 @@ test('forbidOutside reports a write of a run row that names the state in any for
   const passing = {
     'server/src/history/run-state.ts': '.set({ state: derived.state, stateReason: derived.reason })\n',
     'server/src/history/migrations/1797700000000-run-state-filled.ts': "UPDATE runs SET state = 'idle'\n",
-    'server/src/history/run.entity.ts': 'stateReason!: string | null;\n',
-    'server/src/history/conditional-write.ts': '.set({ ...changed, ...extra })\n',
-    'server/src/history/command.repository.ts': "{ state: 'executing', updatedAt: now }\n",
+    'server/src/history/runs/run.entity.ts': 'stateReason!: string | null;\n',
+    'server/src/history/runs/conditional-write.ts': '.set({ ...changed, ...extra })\n',
+    'server/src/history/commands/command.repository.ts': "{ state: 'executing', updatedAt: now }\n",
     'server/src/history/changed.ts': '.set({ ...changedColumns(run), updatedAt: at })\n',
     'server/src/history/select.ts': 'select: { id: true, state: true, stateReason: true },\n',
     'server/src/history/read.ts': 'const { state } = storedState(run);\n',
@@ -339,7 +343,7 @@ test('forbidOutside keeps the old phase name in the migration and nowhere else',
   const files = {
     'server/src/history/migrations/1795000000000-checks-step.ts': `name === '${old}'\n`,
     'server/src/history/migrations/checks-step.spec.ts': `['${old}']\n`,
-    'server/src/contract/steps.ts': `${old}: ['prepare'],\n`,
+    'server/src/contract/steps/steps.ts': `${old}: ['prepare'],\n`,
     'dashboard/features/run/phases.ts': `${old}: 'planning',\n`,
   };
   const root = makeRoot(files);
@@ -347,13 +351,13 @@ test('forbidOutside keeps the old phase name in the migration and nowhere else',
   const violations = findViolations({ root, rules, files: Object.keys(files) });
 
   assert.equal(violations.length, 2);
-  assert.match(violations[0], /^server\/src\/contract\/steps\.ts:1:/);
+  assert.match(violations[0], /^server\/src\/contract\/steps\/steps\.ts:1:/);
   assert.match(violations[1], /^dashboard\/features\/run\/phases\.ts:1:/);
 });
 
 test('forbidOutside reports the block size outside free-bytes.ts and lets that file keep it', () => {
   const line = `const bytes = stats.bavail * stats.${['b', 'size'].join('')};\n`;
-  const files = { 'server/src/x.ts': line, 'server/src/core/free-bytes.ts': line };
+  const files = { 'server/src/x.ts': line, 'server/src/core/files/free-bytes.ts': line };
   const root = makeRoot(files);
 
   const violations = findViolations({ root, rules, files: Object.keys(files) });
@@ -416,8 +420,8 @@ test('forbidOutside reports a host name in the login page and lets the host map 
 test('forbidOutside reports a host name in the server outside the places that may keep it', () => {
   const line = `const host = '${['git', 'lab'].join('')}';\n`;
   const allowed = [
-    'server/src/integrations/code-host/some-host/index.ts',
-    'server/src/config/env.schema.ts',
+    'server/src/integrations/code-host/github/index.ts',
+    'server/src/config/env/env.schema.ts',
     'server/src/history/migrations/1-x.ts',
     'server/src/testing/x.ts',
     'server/src/steps/x/x.spec.ts',
@@ -432,6 +436,7 @@ test('forbidOutside reports a host name in the server outside the places that ma
     assert.deepEqual(check({ [file]: line }), [], file);
   }
   assert.equal(check({ 'server/src/steps/x/x.step.ts': `// ${['BIT', 'BUCKET'].join('')}\n` }).length, 1);
+  assert.equal(check({ 'server/src/integrations/code-host/calls/x.ts': line }).length, 1);
 });
 
 function check(files) {
@@ -465,8 +470,7 @@ test('agent answer rules report each prose read in its directory', () => {
 
 test('agent answer rules report a label regex whatever the variable is called', () => {
   const cases = {
-    'server/src/steps/commit/commit-delivered.ts':
-      'const MET = /^\\W*(?:\\d+\\.\\s*)?met:\\s*.*\\(([^()]+)\\)\\s*$/gim;\n',
+    'server/src/steps/commit/delivered.ts': 'const MET = /^\\W*(?:\\d+\\.\\s*)?met:\\s*.*\\(([^()]+)\\)\\s*$/gim;\n',
     'server/src/steps/x/decision.ts': 'const result = /^decision:\\s*(ok|return)/m.exec(answer);\n',
     'server/src/pipeline/job.ts': 'const job = /^job:\\s*(.+)$/m.exec(body)?.[1];\n',
   };
@@ -488,9 +492,10 @@ test('agent answer rules let the registry read the labels of its own pipeline_lo
 
 test('agent answer rules let the allowed files keep the same lines', () => {
   const cases = {
-    'server/src/steps/shared/agent-launcher.ts': 'const text = result.responseText;\n',
-    'server/src/steps/shared/model-visit.ts': 'const text = agent.responseText;\n',
-    'server/src/steps/shared/answers.ts': 'const label = /^answer:/m.exec(body);\nconst list = items(body);\n',
+    'server/src/steps/shared/agent-start/agent-launcher.ts': 'const text = result.responseText;\n',
+    'server/src/steps/shared/prompts/model-visit.ts': 'const text = agent.responseText;\n',
+    'server/src/steps/shared/questions/answers.ts':
+      'const label = /^answer:/m.exec(body);\nconst list = items(body);\n',
   };
 
   for (const [file, text] of Object.entries(cases)) {
@@ -504,7 +509,7 @@ test('agent answer rules skip spec files and files outside the three directories
       'server/src/steps/x/x.step.spec.ts': "const body = section(answer, 'plan');\n",
       'server/src/steps/x/x.spec-helpers.ts': 'const text = run.responseText;\n',
       'server/src/agent-result/read.ts': "const raw = stepOutput(root, key, 'plan', attempt);\n",
-      'server/src/contract/readable-log.ts': 'const list = items(body);\n',
+      'server/src/contract/readable-log/readable-log.ts': 'const list = items(body);\n',
     }),
     [],
   );
@@ -545,7 +550,7 @@ test('forbidOutside reports a second state-to-icon table in the dashboard and le
   const table = ['const LOOK: Record<Subtask', 'Status, typeof Play', 'Icon> = {};\n'].join('');
   const files = {
     'dashboard/features/run/flow/run-screen/task-look.ts': table,
-    'dashboard/features/run/run-state-word.tsx': table,
+    'dashboard/features/run/status/state-word.tsx': table,
     'dashboard/features/run/flow/run-screen/counts.ts': 'const n: Partial<Record<SubtaskStatus, number>> = {};\n',
   };
   const root = makeRoot(files);
@@ -568,38 +573,38 @@ test('only the naming module builds branch names, commit messages and titles', (
 
 test('forbidOutside reports a resume accepted or a run started outside the start gate, and lets the gate, a route and a spec be', () => {
   const files = {
-    'server/src/pipeline/subtask-port.ts': "await this.commands.accept('resume', run.key, {}, { idempotencyKey });\n",
-    'server/src/pipeline/reconciler-resumes.ts': 'await this.pipeline.startDetached(run.key);\n',
-    'server/src/pipeline/start-gate.ts': "await this.commands.accept('resume', run.key, payload, options);\n",
-    'server/src/api/run-commands.service.ts':
+    'server/src/pipeline/subtasks/port.ts': "await this.commands.accept('resume', run.key, {}, { idempotencyKey });\n",
+    'server/src/pipeline/reconciler/resumes.ts': 'await this.pipeline.startDetached(run.key);\n',
+    'server/src/pipeline/commands/start-gate.ts': "await this.commands.accept('resume', run.key, payload, options);\n",
+    'server/src/api/run-commands/run-commands.service.ts':
       "await this.commands.submit('resume', key, payload);\nthis.pipeline.startDetached(key);\n",
-    'server/src/pipeline/subtask-port.spec.ts':
+    'server/src/pipeline/subtasks/port.spec.ts':
       "expect(accept).toHaveBeenCalledWith('resume', 'child');\nport.startDetached(key);\n",
-    'server/src/pipeline/subtask-rebases.ts': "await this.commands.accept('rebase', run.key, {});\n",
+    'server/src/pipeline/subtasks/rebases.ts': "await this.commands.accept('rebase', run.key, {});\n",
   };
   const root = makeRoot(files);
 
   const violations = findViolations({ root, rules, files: Object.keys(files) });
 
   assert.equal(violations.length, 2);
-  assert.match(violations[0], /^server\/src\/pipeline\/subtask-port\.ts:1:/);
-  assert.match(violations[1], /^server\/src\/pipeline\/reconciler-resumes\.ts:1:/);
+  assert.match(violations[0], /^server\/src\/pipeline\/subtasks\/port\.ts:1:/);
+  assert.match(violations[1], /^server\/src\/pipeline\/reconciler\/resumes\.ts:1:/);
 });
 
 test('forbidOutside reports a command type passed in a variable outside the start gate, and lets the planner own turn be', () => {
   const text = 'await this.commands.submit(act.command, key, payload, options);\n';
 
-  assert.equal(check({ 'server/src/pipeline/reconciler-resumes.ts': text }).length, 1);
-  assert.deepEqual(check({ 'server/src/pipeline/planner-own-turn.ts': text }), []);
-  assert.deepEqual(check({ 'server/src/pipeline/reconciler-resumes.spec.ts': text }), []);
+  assert.equal(check({ 'server/src/pipeline/reconciler/resumes.ts': text }).length, 1);
+  assert.deepEqual(check({ 'server/src/pipeline/planner/own-turn.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/pipeline/reconciler/resumes.spec.ts': text }), []);
 });
 
 test('only subtask-rebases sends a part its move as its parent', () => {
   const text = 'await this.rebase(part, { byParent: true });\n';
 
-  assert.equal(check({ 'server/src/pipeline/run-driver.ts': text }).length, 1);
-  assert.deepEqual(check({ 'server/src/pipeline/subtask-rebases.ts': text }), []);
-  assert.deepEqual(check({ 'server/src/pipeline/subtask-rebases.spec.ts': text }), []);
+  assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': text }).length, 1);
+  assert.deepEqual(check({ 'server/src/pipeline/subtasks/rebases.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/pipeline/subtasks/rebases.spec.ts': text }), []);
 });
 
 test('only the epic main door decides which epic takes main', () => {
@@ -607,9 +612,9 @@ test('only the epic main door decides which epic takes main', () => {
 
   assert.equal(check({ 'server/src/steps/checks/checks.step.ts': text }).length, 1);
   for (const door of [
-    'server/src/steps/shared/epic-between-passes.ts',
+    'server/src/steps/shared/epics/epic-between-passes.ts',
     'server/src/steps/run-rebase.ts',
-    'server/src/pipeline/backlog/epic-main-moves.ts',
+    'server/src/pipeline/backlog/main/epic-main-moves.ts',
     'server/src/steps/run-rebase.spec.ts',
   ]) {
     assert.deepEqual(check({ [door]: text }), [], door);
@@ -620,31 +625,34 @@ test('a code host is reached only through the door of the run person', () => {
   const byName = 'const host = (await this.hosts.forRun(run.startedBy)).byName(run.codeHost);\n';
   const token = 'const scoped = host.withToken(token);\n';
 
-  assert.equal(check({ 'server/src/steps/implement/split-merge.ts': byName }).length, 1);
-  assert.equal(check({ 'server/src/pipeline/run-driver.ts': token }).length, 1);
+  assert.equal(check({ 'server/src/steps/implement/split/merge.ts': byName }).length, 1);
+  assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': token }).length, 1);
   for (const allowed of [
     'server/src/integrations/code-host/code-host.registry.ts',
     'server/src/steps/prepare/remote-repositories.service.ts',
-    'server/src/steps/shared/repository-host.ts',
-    'server/src/steps/shared/rebased-publisher.ts',
+    'server/src/steps/shared/git-work/repository-host.ts',
+    'server/src/steps/shared/publishing/rebased-publisher.ts',
     'server/src/readiness/readiness.service.ts',
     'server/src/testing/flow-harness.ts',
-    'server/src/steps/implement/split-rebase.spec.ts',
+    'server/src/steps/implement/split/rebase.spec.ts',
   ]) {
     assert.deepEqual(check({ [allowed]: byName + token }), [], allowed);
   }
-  assert.deepEqual(check({ 'server/src/steps/shared/call-context.ts': 'await this.starts.forRun(run.id);\n' }), []);
+  assert.deepEqual(
+    check({ 'server/src/steps/shared/agent-start/call-context.ts': 'await this.starts.forRun(run.id);\n' }),
+    [],
+  );
 });
 
 test('only the code host folder builds a host from an adapter with the server env', () => {
   const lookup = 'const host = codeHostAdapter(run.codeHost)!.create(this.config.env, this.clock);\n';
   const each = 'const hosts = codeHostAdapters().map((adapter) => adapter.create(env, clock));\n';
 
-  assert.equal(check({ 'server/src/steps/merge-request/merge-request-draft.ts': lookup }).length, 1);
-  assert.equal(check({ 'server/src/pipeline/merge-watch.ts': each }).length, 1);
+  assert.equal(check({ 'server/src/steps/merge-request/draft.ts': lookup }).length, 1);
+  assert.equal(check({ 'server/src/pipeline/merges/merge-watch.ts': each }).length, 1);
   for (const allowed of [
     'server/src/integrations/code-host/code-host.registry.ts',
-    'server/src/steps/merge-request/merge-request-draft.spec.ts',
+    'server/src/steps/merge-request/draft.spec.ts',
   ]) {
     assert.deepEqual(check({ [allowed]: lookup + each }), [], allowed);
   }
@@ -655,11 +663,11 @@ test('only the own-change files say what a move carries', () => {
   const onto = "await git(['-C', path, 'rebase', '--onto', base, old]);\n";
   const mergeBase = "await git(['merge-base', 'HEAD', tip]);\n";
 
-  assert.equal(check({ 'server/src/pipeline/run-driver.ts': onto }).length, 1);
-  assert.equal(check({ 'server/src/pipeline/run-driver.ts': mergeBase }).length, 1);
+  assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': onto }).length, 1);
+  assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': mergeBase }).length, 1);
   for (const door of [
-    'server/src/git/rebase/own-change.ts',
-    'server/src/pipeline/parent-tree-sync.ts',
+    'server/src/git/rebase/carry/own-change.ts',
+    'server/src/pipeline/merges/parent-tree-sync.ts',
     'server/src/pipeline/parent-tree-sync.spec.ts',
   ]) {
     assert.deepEqual(check({ [door]: onto + mergeBase }), [], door);
@@ -670,8 +678,8 @@ test('only start-waits records the wait of an agent start', () => {
   const text = 'await this.facts.recordStartWait(run, wait);\n';
 
   assert.equal(check({ 'server/src/steps/implement/implement.step.ts': text }).length, 1);
-  assert.deepEqual(check({ 'server/src/steps/shared/start-waits.ts': text }), []);
-  assert.deepEqual(check({ 'server/src/steps/shared/start-waits.spec.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/steps/shared/agent-start/start-waits.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/steps/shared/agent-start/start-waits.spec.ts': text }), []);
 });
 
 test('only history writes a run row', () => {
@@ -679,7 +687,7 @@ test('only history writes a run row', () => {
 
   assert.equal(check({ 'server/src/pipeline/run-writer.ts': text }).length, 1);
   assert.equal(check({ 'server/src/pipeline/run-writer.ts': 'await runs.saveRun(run);\n' }).length, 1);
-  assert.deepEqual(check({ 'server/src/history/run.repository.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/history/runs/run.repository.ts': text }), []);
   assert.deepEqual(check({ 'server/src/pipeline/run-writer.spec.ts': text }), []);
 });
 
@@ -691,7 +699,7 @@ test('forbidOutside reports an outside-wait test outside the table and lets mode
   ];
   const files = {
     'server/src/pipeline/x.ts': lines.join('\n') + '\n',
-    'server/src/steps/shared/model-host-unavailable.ts': lines[0] + '\n',
+    'server/src/steps/shared/limits/model-host-unavailable.ts': lines[0] + '\n',
     'server/src/pipeline/x.spec.ts': lines.join('\n') + '\n',
   };
   const root = makeRoot(files);
@@ -700,4 +708,13 @@ test('forbidOutside reports an outside-wait test outside the table and lets mode
 
   assert.equal(violations.length, 3);
   for (const line of violations) assert.match(line, /^server\/src\/pipeline\/x\.ts:\d:/);
+});
+
+test('findViolations reports a folder that holds a 13th product file', () => {
+  const files = Array.from({ length: 13 }, (_, index) => `server/src/pipeline/file-${index}.ts`);
+  const root = makeRoot(Object.fromEntries(files.map((file) => [file, ''])));
+
+  assert.deepEqual(findViolations({ root, rules: { ...rules, folders }, files }), [
+    'server/src/pipeline: 13 product files, at most 12',
+  ]);
 });

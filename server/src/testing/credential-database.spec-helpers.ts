@@ -1,13 +1,13 @@
 import { storeRun } from './store-run.spec-helpers';
-import { PersonalCredentials } from '../auth/personal-credentials.service';
-import { SecretBox } from '../auth/secret-box';
-import { AppConfig } from '../config/env';
-import { testEnv } from '../config/env.spec-helpers';
-import { IntegrationSecretRepository } from '../history/integration-secret.repository';
+import { PersonalCredentials } from '../auth/tokens/personal-credentials.service';
+import { SecretBox } from '../auth/tokens/secret-box';
+import { AppConfig } from '../config/env/env';
+import { testEnv } from '../config/env/env.spec-helpers';
+import { IntegrationSecretRepository } from '../history/accounts/integration-secret.repository';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
-import { RunRepository } from '../history/run.repository';
-import { RuntimeCooldownRepository } from '../history/runtime-cooldown.repository';
-import { fakeConnection } from './fake-connection';
+import { RunRepository } from '../history/runs/run.repository';
+import { RuntimeCooldownRepository } from '../history/waits/runtime-cooldown.repository';
+import { fakeConnection } from './fakes/fake-connection';
 
 const claude = fakeConnection({ id: 'claude', fields: ['ANTHROPIC_API_KEY'] });
 

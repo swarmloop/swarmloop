@@ -1,8 +1,8 @@
-import { waitsOnMerge } from '../../contract/waits';
+import { waitsOnMerge } from '../../contract/states/waits';
 import 'reflect-metadata';
-import { CheckCommandRepository } from '../../history/check-command.repository';
-import { RunRepository } from '../../history/run.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { CheckCommandRepository } from '../../history/commands/check-command.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { storedState } from '../../history/run-state';
 import { createFlowHarness } from '../flow-harness';
 import { approvedRun } from '../implement-flow.spec-helpers';

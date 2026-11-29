@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-import { PlanChatService } from '../../api/plan-chat.service';
-import { BacklogChatRepository } from '../../history/backlog-chat.repository';
+import { PlanChatService } from '../../api/backlogs/plan-chat.service';
+import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
 import { resultAnswer } from '../result-answer';
 import { BACKLOG, bootPlanner, LIMIT, PAST_THE_LIMIT, type PlannerBoot } from './planner-faults.spec-helpers';

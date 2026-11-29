@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import type { FlowView } from '@contract/api';
-import type { PlanRevision } from '@contract/plan-chat';
-import { isReviewStep, pipelineStepOf } from '@contract/steps';
+import type { PlanRevision } from '@contract/backlog/plan-chat';
+import { isReviewStep, pipelineStepOf } from '@contract/steps/steps';
 import { resumeLabel, resumeTip } from '../../../../lib/ci-infra';
 import { StepDetail } from '../step-detail';
 

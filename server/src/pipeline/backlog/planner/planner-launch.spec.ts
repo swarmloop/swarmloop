@@ -2,11 +2,11 @@ import { EventEmitter } from 'events';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { PassThrough } from 'stream';
-import { root } from '../../../history/run-paths';
-import { AgentProcessRunner } from '../../../agent/agent-runner';
-import { RunStop } from '../../../agent/run-stop';
-import { modelApiHosts } from '../../../sandbox/sandbox-launch';
-import type { SandboxLaunch } from '../../../sandbox/sandbox-launch';
+import { root } from '../../../history/files/run-paths';
+import { AgentProcessRunner } from '../../../agent/run/runner';
+import { RunStop } from '../../../agent/run/stop';
+import { modelApiHosts } from '../../../sandbox/launch/launch';
+import type { SandboxLaunch } from '../../../sandbox/launch/launch';
 import { resultAnswer } from '../../../testing/result-answer';
 import { plannerTurnsHarness } from './planner-turns.spec-helpers';
 

@@ -9,8 +9,8 @@ import IconButton from '@mui/material/IconButton';
 import ListItemText from '@mui/material/ListItemText';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
-import { effortsOfList, isEffort, type Effort, type EffortOrigin } from '@contract/effort';
-import type { SettingsView } from '@contract/settings';
+import { effortsOfList, isEffort, type Effort, type EffortOrigin } from '@contract/steps/effort';
+import type { SettingsView } from '@contract/views/settings';
 import { agentOf, entryOf } from './agent-entry';
 
 type Runtimes = SettingsView['runtimes'];

@@ -1,14 +1,14 @@
 import { OWN_CONFLICT_LEAD } from '../steps/implement/implement.prompts';
 import { NO_STEP_RUNS, PERSON_WORDS } from '../steps/plan/plan.prompts';
-import { CODE_REVIEWERS } from '../contract/steps';
+import { CODE_REVIEWERS } from '../contract/steps/steps';
 import { REVIEW_SECTIONS } from '../agent-result/definitions/review';
-import type { AgentRunResult } from '../agent/agent-result';
-import type { KillReason } from '../agent/limits';
+import type { AgentRunResult } from '../agent/run/result';
+import type { KillReason } from '../agent/limits/limits';
 import type { LimitHit } from '../integrations/agent-runtime/runtime-limit';
 import type { ModelHostOutage } from '../integrations/agent-runtime/runtime-outage';
 import { mkdirSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
-import { sessionHome } from '../history/session-group';
+import { sessionHome } from '../history/accounts/session-group';
 
 /** A result for a launch that never started. */
 export function emptyResult(killReason: KillReason, exitCode: number, calls: number, now: string): AgentRunResult {

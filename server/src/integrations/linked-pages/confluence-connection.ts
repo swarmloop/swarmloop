@@ -1,7 +1,7 @@
-import type { SwarmloopEnv } from '../../config/env';
+import type { SwarmloopEnv } from '../../config/env/env';
 import { atlassianFlow, testAtlassianSite } from '../atlassian-site';
 import type { Connection } from '../connection';
-import { jiraEnvFields } from '../issue-tracker/jira/jira-ticket-keys';
+import { jiraEnvFields } from '../issue-tracker/jira/ticket-keys';
 
 /** Confluence on the Connections page. The server's Jira values read its pages today, so they are its default. */
 export const confluenceConnection: Connection = {

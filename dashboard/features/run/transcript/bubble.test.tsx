@@ -8,17 +8,17 @@ import { QueryWrapper } from '../../../test/query-wrapper';
 import { commandEvents, stepEvent } from '../../../test/step-events';
 import { BacklogChat } from '../../backlogs';
 import { LiveBridgeProvider } from '../../shell';
-import { ConversationFeed } from '../conversation/conversation-feed';
+import { ConversationFeed } from '../conversation/feed';
 import { BUBBLE_WIDTH } from './tokens';
-import { TranscriptFeed } from './transcript-feed';
+import { TranscriptFeed } from './feed';
 
-vi.mock('../../../lib/endpoints', () => ({
+vi.mock('../../../lib/endpoints/endpoints', () => ({
   getHistory: vi.fn(),
   getStepEvents: vi.fn(),
   resumeRun: vi.fn(),
   uploadFile: vi.fn(),
 }));
-vi.mock('../../../lib/backlog-endpoints', () => ({
+vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   sendBacklogMessage: vi.fn(),
   resumeBacklogTurn: vi.fn(),
   runMilestone: vi.fn(),

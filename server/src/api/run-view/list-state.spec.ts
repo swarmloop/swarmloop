@@ -1,6 +1,6 @@
 import type { DocumentEntity, RunEntity } from '../../history/entities';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { SUBTASKS_KIND } from '../../contract/subtask';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { startWaitColumns, stateOfStatus, writeOpenItemState } from '../../history/run-state';
 import { listPlans, listStates } from './list-state';
 import { ownStates } from './own-state';

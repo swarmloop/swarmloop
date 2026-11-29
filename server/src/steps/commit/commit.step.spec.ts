@@ -4,11 +4,11 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'f
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { RunRepository } from '../../history/run.repository';
-import { VisitRepository } from '../../history/visit.repository';
-import { FlowRepository } from '../../history/flow.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
+import { FlowRepository } from '../../history/documents/flow.repository';
 import { CI_SKIPPED } from './commit.step';
 import { featureWorktree } from '../../testing/runs.spec-helpers';
 import { boot, featureTree, git, hostPush, seed } from './commit.step.spec-helpers';

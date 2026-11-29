@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 
 export function appendProjectNames(current: string[], incoming: string[]): { projects: string[]; added: string[] } {
   for (const name of current) {

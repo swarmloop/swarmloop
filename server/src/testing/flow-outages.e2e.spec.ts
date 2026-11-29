@@ -1,9 +1,9 @@
-import { waitsOnMerge } from '../contract/waits';
+import { waitsOnMerge } from '../contract/states/waits';
 import 'reflect-metadata';
-import { ERROR_CODES } from '../contract/error-codes';
-import { DocumentRepository } from '../history/document.repository';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { DocumentRepository } from '../history/documents/document.repository';
 import { storedState } from '../history/run-state';
-import { RunRepository } from '../history/run.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { HOST_RETRY_MS } from '../integrations/http';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';

@@ -1,6 +1,6 @@
-import type { BacklogEventKind } from '../../../contract/backlog';
-import { BacklogChatRepository } from '../../../history/backlog-chat.repository';
-import { BacklogRepository } from '../../../history/backlog.repository';
+import type { BacklogEventKind } from '../../../contract/backlog/backlog';
+import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 
 /** An in-memory database with the backlog and chat repositories and a fake clock, for the planner's specs. */

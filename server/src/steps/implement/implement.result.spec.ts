@@ -1,13 +1,13 @@
 import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import type { AgentRunInput } from '../../agent/agent-runner';
-import { RunRepository } from '../../history/run.repository';
-import { DocumentRepository } from '../../history/document.repository';
+import type { AgentRunInput } from '../../agent/run/runner';
+import { RunRepository } from '../../history/runs/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
 import { resultAnswer } from '../../testing/result-answer';
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import { bootOnce, implAnswer, result, seed } from './implement.step.spec-helpers';
 
 const once = bootOnce();

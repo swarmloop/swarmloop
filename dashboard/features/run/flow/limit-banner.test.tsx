@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { localTime } from '../../../lib/format';
+import { localTime } from '../../../lib/format/format';
 import { flowView } from '../../../test/fixtures';
 import { LimitBanner } from './limit-banner';
 

@@ -1,8 +1,8 @@
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { originRef, promptBase } from '../base-ref';
 import { git, gitDetail, gitMissing, gitStderr, type CommitAuthor, type CommitIdentity } from '../git';
 import type { RebaseHosts, RebaseStop } from './types';
-import { hasOwnChange } from './own-change';
+import { hasOwnChange } from './carry/own-change';
 import { squashRefFor, type RebaseJournal } from './journal';
 import { cloneArgs, cloneAuthor, cloneSource, cloneUnmerged, indexDirty } from './clone-index';
 import { landConflict, resetHard } from './conflict';

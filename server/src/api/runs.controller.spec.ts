@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import { BadRequestException } from '@nestjs/common';
-import type { CommandService } from '../pipeline/command.service';
-import type { RunCommandsService } from './run-commands.service';
-import type { RunQueriesService } from './run-queries.service';
+import type { CommandService } from '../pipeline/commands/command.service';
+import type { RunCommandsService } from './run-commands/run-commands.service';
+import type { RunQueriesService } from './run-queries/run-queries.service';
 import { httpStatus, RunsController } from './runs.controller';
-import type { UserSettingRepository } from '../history/user-setting.repository';
+import type { UserSettingRepository } from '../history/accounts/user-setting.repository';
 
 function controllerWith(runs: object = {}, commands: object = {}, settings: object = {}): RunsController {
   return new RunsController(

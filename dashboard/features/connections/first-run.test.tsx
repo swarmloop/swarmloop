@@ -1,10 +1,10 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getManifest, getOwner } from '../../lib/endpoints';
+import { getManifest, getOwner } from '../../lib/endpoints/endpoints';
 import { FirstRun } from './first-run';
 
-vi.mock('../../lib/endpoints', () => ({
+vi.mock('../../lib/endpoints/endpoints', () => ({
   getManifest: vi.fn(),
   getOwner: vi.fn(),
   saveApplication: vi.fn(),

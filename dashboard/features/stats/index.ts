@@ -1,2 +1,2 @@
-export { StatsSection } from './stats-section';
+export { StatsSection } from './section';
 export { useStatsVersion } from './use-stats-version';

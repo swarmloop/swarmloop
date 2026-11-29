@@ -3,8 +3,8 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import { runInStepScope } from '../core/step-event-scope';
-import type { StepEventDraft } from '../contract/step-events';
+import { runInStepScope } from '../core/output/step-event-scope';
+import type { StepEventDraft } from '../contract/steps/step-events';
 import { authorArgs, git, gitDetail, gitRaw, withSafeDirectory } from './git';
 
 describe('git errors', () => {

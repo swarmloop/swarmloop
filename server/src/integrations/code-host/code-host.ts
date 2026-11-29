@@ -1,5 +1,5 @@
 import type { RemoteRepository, RepositoryOwner } from '../../contract/api';
-import type { HttpCallDraft } from '../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 
 /** How a request may merge: its commits squashed into one, rebased onto the target, or joined by a merge commit. */
 export type MergeMethod = 'squash' | 'rebase' | 'merge';

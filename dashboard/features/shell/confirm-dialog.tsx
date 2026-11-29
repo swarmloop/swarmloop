@@ -8,7 +8,7 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import Typography from '@mui/material/Typography';
-import { useFullScreenDialog } from '../../lib/use-phone';
+import { useFullScreenDialog } from '../../lib/appearance/use-phone';
 
 /** The one confirm for every dangerous action: the same size, layout, focus, keys, progress and error handling. */
 export function ConfirmDialog({

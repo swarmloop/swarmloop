@@ -1,5 +1,5 @@
-import type { StepName } from '../../contract/steps';
-import { PHASE_STEPS, PHASES as CONTRACT_PHASES, REVIEW_STEPS, STORED_REVIEWERS } from '../../contract/steps';
+import type { StepName } from '../../contract/steps/steps';
+import { PHASE_STEPS, PHASES as CONTRACT_PHASES, REVIEW_STEPS, STORED_REVIEWERS } from '../../contract/steps/steps';
 
 /** The phases of the flow board: the contract's phases, with the reviewers as the steps of code review. */
 export const PHASES: { phase: string; steps: readonly string[] }[] = CONTRACT_PHASES.map((phase) => ({

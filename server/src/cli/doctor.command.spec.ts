@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { ReadinessItem } from '../contract/readiness';
+import type { ReadinessItem } from '../contract/views/readiness';
 import type { ReadinessService } from '../readiness/readiness.service';
 import { DoctorCommand } from './doctor.command';
 

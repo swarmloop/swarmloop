@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { duration } from '../../../../lib/format';
+import { duration } from '../../../../lib/format/format';
 import { visitView } from '../../../../test/fixtures';
 import { QueryWrapper } from '../../../../test/query-wrapper';
 import { expectNoRawJson } from '../../../../test/raw-json';

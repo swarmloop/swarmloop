@@ -2,7 +2,7 @@ import { ARTIFACTS } from './artifacts';
 import { InputReader } from './input-reader';
 import { outputDrafts } from './output-writer';
 import { routeToEnd } from './route';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type {
   AgentProfile,
   ArtifactValue,

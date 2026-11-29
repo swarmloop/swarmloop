@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import type { EtaTable, FinishedRunInput } from '../eta/eta.types';
 import { stepNumbers } from '../eta/step-numbers';
-import { EtaHistoryRepository } from '../history/eta-history.repository';
-import { RunWaitLog } from '../history/run-wait.log';
+import { EtaHistoryRepository } from '../history/stats/eta-history.repository';
+import { RunWaitLog } from '../history/waits/run-wait.log';
 
 /** How many finished runs of each kind the step numbers are read from. */
 const RUNS_PER_KIND = 200;

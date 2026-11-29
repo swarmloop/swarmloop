@@ -5,8 +5,8 @@ import type {
   CallTotalsBy,
   CallTotalsView,
   KeepWarmView,
-} from '../contract/agent-calls';
-import { AgentCallQueries } from '../history/agent-call-queries';
+} from '../contract/views/agent-calls';
+import { AgentCallQueries } from '../history/agent-calls/agent-call-queries';
 
 const TOTALS_BY: readonly CallTotalsBy[] = ['task', 'epic', 'step', 'level', 'backlog'];
 const DEFAULT_TTL_MINUTES = 60;

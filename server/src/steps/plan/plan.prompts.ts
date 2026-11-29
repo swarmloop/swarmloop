@@ -1,9 +1,9 @@
-import type { Subtask } from '../../contract/subtask';
-import { plan } from '../../agent-result/definitions/plan';
-import { starterAnswer } from '../../agent-result/definitions/starter-answer';
+import type { Subtask } from '../../contract/steps/subtask';
+import { plan } from '../../agent-result/definitions/plan/plan';
+import { starterAnswer } from '../../agent-result/definitions/starter/answer';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { LINKED_CONTEXT, TASK_SCOPE } from '../shared/requirements-brief';
-import { skillSection } from '../shared/skill-prompt';
+import { LINKED_CONTEXT, TASK_SCOPE } from '../shared/requirement-reads/requirements-brief';
+import { skillSection } from '../shared/prompts/skill-prompt';
 
 /** The prompt that finishes an interrupted plan in the same chat, which already holds the plan result prompt. */
 export function planContinue(): string {

@@ -1,9 +1,9 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import type { BacklogTurnAction } from '../../../agent-result/definitions/backlog-turn';
-import { HostUnavailable } from '../../../core/swarmloop-error';
+import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { NoFailedTurn } from './backlog-planner';
 import { writeRunState } from '../../../history/run-state';
-import { DocumentRepository } from '../../../history/document.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { plannerTurnsHarness } from './planner-turns.spec-helpers';
 import { turnResult } from './planner-scenarios.spec-helpers';

@@ -1,10 +1,10 @@
 import { storeRun } from './store-run.spec-helpers';
-import type { Subtask } from '../contract/subtask';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
+import type { Subtask } from '../contract/steps/subtask';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
-import { CommandService } from '../pipeline/command.service';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { CommandService } from '../pipeline/commands/command.service';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { ARTIFACTS, reviewResultOf } from '../steps/contract/artifacts';
 import type { ReviewResult } from '../agent-result/definitions/review';
 import type { createFlowHarness } from './flow-harness';

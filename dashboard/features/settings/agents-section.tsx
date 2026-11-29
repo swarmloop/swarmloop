@@ -7,7 +7,7 @@ import Paper from '@mui/material/Paper';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import type { SettingsBody, StoredAgents } from '@contract/api';
-import type { SettingsView } from '@contract/settings';
+import type { SettingsView } from '@contract/views/settings';
 import { agentOf, entryOf } from './agent-entry';
 import { AgentList } from './agent-list';
 

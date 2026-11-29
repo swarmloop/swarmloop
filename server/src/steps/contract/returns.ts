@@ -1,5 +1,5 @@
-import type { StepName } from '../../contract/steps';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import type { StepName } from '../../contract/steps/steps';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { Route } from './step-contract';
 
 /** The steps a step may send work back to. */

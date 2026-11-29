@@ -1,12 +1,12 @@
-import { SwarmloopError } from '../../../core/swarmloop-error';
-import type { Effort } from '../../../contract/effort';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import type { Effort } from '../../../contract/steps/effort';
 import type { LimitHit } from '../runtime-limit';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, RuntimeKeys } from '../agent-runtime';
-import { CursorConnection } from './cursor-connection';
-import { CURSOR_LIMITS } from './cursor-limit';
-import { CURSOR_OUTAGES } from './cursor-outage';
-import { effortsOf, idWithEffort, parseModelIds } from './cursor-models';
+import { CursorConnection } from './connection';
+import { CURSOR_LIMITS } from './limit';
+import { CURSOR_OUTAGES } from './outage';
+import { effortsOf, idWithEffort, parseModelIds } from './models';
 
 export class CursorRuntime extends AbstractAgentRuntime {
   readonly name = 'cursor' as const;

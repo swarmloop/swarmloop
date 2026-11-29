@@ -3,9 +3,9 @@
 import { type ReactElement, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { BacklogChatView } from '@contract/backlog-chat';
+import type { BacklogChatView } from '@contract/backlog/chat';
 import { Composer } from '../../../components/composer/composer';
-import { sendBacklogMessage } from '../../../lib/backlog-endpoints';
+import { sendBacklogMessage } from '../../../lib/endpoints/backlog-endpoints';
 
 /** The message box of a backlog's planner. Only the owner writes; anyone else is told who does. */
 export function BacklogMessageBox({

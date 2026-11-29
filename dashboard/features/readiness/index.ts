@@ -1,3 +1,3 @@
-export { ReadinessLine } from './readiness-line';
+export { ReadinessLine } from './line';
 export { ReadinessProvider, useReadiness } from './use-readiness';
-export { ReadinessStatus } from './readiness-status';
+export { ReadinessStatus } from './status';

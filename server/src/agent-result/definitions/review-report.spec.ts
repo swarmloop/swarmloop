@@ -1,4 +1,4 @@
-import { CODE_REVIEWERS } from '../../contract/steps';
+import { CODE_REVIEWERS } from '../../contract/steps/steps';
 import { readResult } from '../read-result';
 import { block } from '../result.spec-helpers';
 import { reviewReportCodec } from '../review-report-codec';

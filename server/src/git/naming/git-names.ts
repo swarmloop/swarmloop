@@ -1,6 +1,6 @@
 import cyrillicToTranslit from 'cyrillic-to-translit-js';
-import type { GitChange } from '../../agent-result/definitions/git-change';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import type { GitChange } from '../../agent-result/definitions/implementation/git-change';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { renderTemplate, type NameValues } from './name-template';
 
 const KEBAB_LIMIT = 48;
