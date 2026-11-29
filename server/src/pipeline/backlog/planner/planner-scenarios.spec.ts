@@ -387,4 +387,27 @@ describe('planner scenarios: scripted turn results', () => {
         ['which one?', SKIPPED_NOTE],
       ]);
     }));
+
+  it("plans an empty repository's environment task first, then its setup, then the features, each depending on the one before", () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('The repository has no environment: it gets one first, then its setup, then the features.', {
+          action: 'addTasks',
+          tasks: [
+            task('environment', { files: ['.swarmloop.json', '.swarmloop/Dockerfile'] }),
+            task('setup', { depends: ['environment'] }),
+            task('feature', { depends: ['setup'] }),
+          ],
+        }),
+      );
+      const records = await harness.tasks(backlogId);
+      expect(records.map((record) => [record.slug, record.depends])).toEqual([
+        ['environment', []],
+        ['setup', ['environment']],
+        ['feature', ['setup']],
+      ]);
+    }));
 });
