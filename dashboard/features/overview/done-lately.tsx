@@ -56,7 +56,7 @@ function DoneLine({ item }: { item: DoneLatelyItem }): ReactElement {
           {money(item.usd)}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {loaded ? returnsWords(returns, item.run.state === 'done' || item.run.state === 'merged') : ''}
+          {loaded ? returnsWords(returns, item.run.state === 'done') : ''}
         </Typography>
       </Box>
       {request ? (

@@ -1,7 +1,7 @@
 import type { DocumentEntity } from '../../history/entities';
 import type { FlowItem } from '../../contract/api';
 import type { PlanChatEntry } from '../../contract/plan-chat';
-import type { RunState } from '../../contract/run-state';
+import type { RunOutcome, RunState, StateReason } from '../../contract/run-state';
 import { conversationView } from './conversation';
 
 const entry = (key: string, at: string, role: PlanChatEntry['role'] = 'person'): PlanChatEntry => ({
@@ -12,10 +12,14 @@ const entry = (key: string, at: string, role: PlanChatEntry['role'] = 'person'):
   state: 'taken',
 });
 
+const READY = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
+
 const view = (
   place: { step: string; split?: boolean },
   state: RunState,
   extra: {
+    reason?: StateReason;
+    outcome?: RunOutcome;
     documents?: DocumentEntity[];
     parentKey?: string;
     items?: FlowItem[];
@@ -27,6 +31,8 @@ const view = (
     run: { currentStep: place.step, workspace: null },
     split: place.split ?? false,
     state,
+    reason: extra.reason,
+    outcome: extra.outcome,
     parentKey: extra.parentKey,
     items: extra.items ?? [],
     log: { entries: extra.entries ?? [], revisions: [] },
@@ -36,13 +42,13 @@ const view = (
 
 describe('conversationView', () => {
   it('maps the place of a run to the mode of the message box', () => {
-    expect(view({ step: 'plan' }, 'running').composer).toBe('plan');
-    expect(view({ step: 'implement' }, 'running').composer).toBe('amend');
-    expect(view({ step: 'implement', split: true }, 'running').composer).toBe('add-tasks');
-    expect(view({ step: 'done' }, 'done').composer).toBe('reopen');
+    expect(view({ step: 'plan' }, 'working').composer).toBe('plan');
+    expect(view({ step: 'implement' }, 'working').composer).toBe('amend');
+    expect(view({ step: 'implement', split: true }, 'working').composer).toBe('add-tasks');
+    expect(view({ step: 'done' }, 'waiting', { reason: READY }).composer).toBe('reopen');
     expect(view({ step: 'implement' }, 'stopped').composer).toBe('reopen');
-    expect(view({ step: 'done' }, 'merged').composer).toBe('follow-up');
-    expect(view({ step: 'done' }, 'closed').composer).toBe('follow-up');
+    expect(view({ step: 'done' }, 'done', { outcome: 'merged' }).composer).toBe('follow-up');
+    expect(view({ step: 'done' }, 'done', { outcome: 'closed' }).composer).toBe('follow-up');
   });
 
   it('shows a message that answers open questions as a message to the plan', () => {
@@ -58,11 +64,11 @@ describe('conversationView', () => {
   });
 
   it("goes to the task's planner on a subtask and to the epic's planner once it merged", () => {
-    const shown = view({ step: 'implement' }, 'running', { parentKey: 'epic-1' });
+    const shown = view({ step: 'implement' }, 'working', { parentKey: 'epic-1' });
     expect(shown.composer).toBe('subtask');
     expect(shown.parentKey).toBe('epic-1');
-    expect(view({ step: 'done' }, 'merged', { parentKey: 'epic-1' }).composer).toBe('epic');
-    expect(view({ step: 'implement' }, 'running')).not.toHaveProperty('parentKey');
+    expect(view({ step: 'done' }, 'done', { outcome: 'merged', parentKey: 'epic-1' }).composer).toBe('epic');
+    expect(view({ step: 'implement' }, 'working')).not.toHaveProperty('parentKey');
   });
 
   it('lists the entries in the order of their time and says when the planner replies', () => {
@@ -70,10 +76,10 @@ describe('conversationView', () => {
       entry('second', '2026-01-01T00:00:02.000Z', 'planner'),
       entry('first', '2026-01-01T00:00:01.000Z'),
     ];
-    const shown = view({ step: 'plan' }, 'running', { entries, replying: true });
+    const shown = view({ step: 'plan' }, 'working', { entries, replying: true });
     expect(shown.entries.map((item) => item.key)).toEqual(['first', 'second']);
     expect(shown.replying).toBe(true);
-    expect(view({ step: 'plan' }, 'running').replying).toBe(false);
+    expect(view({ step: 'plan' }, 'working').replying).toBe(false);
   });
 
   it('gives each question the time it was asked', () => {

@@ -43,7 +43,7 @@
     "currentStep": "prepare",
     "runtime": "cursor",
     "spentUsd": 30,
-    "status": "blocked"
+    "status": "waiting"
   },
   "visits": [
     {

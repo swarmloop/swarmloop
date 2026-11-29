@@ -16,12 +16,12 @@ function delivery() {
   return { deliveries: new PartDelivery(documents as never), bodies };
 }
 
-const busy = () => conflict('RUN_BUSY', 'epic-a is already running', child, 'running');
+const busy = () => conflict('RUN_BUSY', 'epic-a is already running', child, 'working');
 
 describe('refusedAsBusy', () => {
   it('is true for the refusal of a held run only', () => {
     expect(refusedAsBusy(busy())).toBe(true);
-    expect(refusedAsBusy(conflict('REVISION_CONFLICT', 'moved', child, 'running'))).toBe(false);
+    expect(refusedAsBusy(conflict('REVISION_CONFLICT', 'moved', child, 'working'))).toBe(false);
     expect(refusedAsBusy(new ConflictException('skipped'))).toBe(false);
     expect(refusedAsBusy(new Error('RUN_BUSY'))).toBe(false);
   });
@@ -70,7 +70,7 @@ describe('PartDelivery', () => {
   });
 
   it.each([
-    ['another refusal', () => conflict('REVISION_CONFLICT', 'moved', child, 'running')],
+    ['another refusal', () => conflict('REVISION_CONFLICT', 'moved', child, 'working')],
     ['any other error', () => new Error('disk full')],
   ])('rethrows %s and stores nothing', async (_name, error) => {
     const { deliveries, bodies } = delivery();

@@ -1,10 +1,11 @@
 import type { Logger } from '@nestjs/common';
-import { TIMED_RETRY_CODES } from '../contract/run-state';
+import { TIMED_RETRY_CODES } from '../contract/run-actions';
 import { isSubtask } from '../contract/subtask';
 import type { RunEntity } from '../history/entities';
 import type { DocumentRepository } from '../history/document.repository';
 import type { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
+import { blockedOnPerson, stepRuns } from '../contract/waits';
 import type { VisitRepository } from '../history/visit.repository';
 import type { CommandService } from './command.service';
 import type { StartGate } from './start-gate';
@@ -16,7 +17,7 @@ const EPIC_STOPPED_TASKS = 'epic_stopped_tasks';
 /** A Stop reaches a task that runs, or that waits for a timed retry. Any other task stays as it is, so it is not recorded. */
 function stopReaches(run: RunEntity): boolean {
   const { state, reason } = storedState(run);
-  return state === 'running' || (state === 'waiting' && TIMED_RETRY_CODES.includes(reason?.code ?? ''));
+  return stepRuns(state, reason) || (state === 'waiting' && TIMED_RETRY_CODES.includes(reason?.code ?? ''));
 }
 
 const keysOf = (body: string | null | undefined): string[] =>
@@ -56,21 +57,21 @@ export class SubtaskWakes {
     await this.documents.putDocument(parent, EPIC_STOPPED_TASKS, '');
   }
 
-  async stop(run: RunEntity): Promise<void> {
-    await this.commands.submit('stop', run.key, {});
+  async stop(run: RunEntity, by?: string): Promise<void> {
+    await this.commands.submit('stop', run.key, {}, { actor: by });
   }
 
   /**
    * Stops every subtask of the parent that is still going. The tasks it is about to stop are recorded first, with
    * those an earlier Stop recorded, so the person's Resume of the epic reaches exactly them.
    */
-  async stopAll(parent: RunEntity): Promise<void> {
-    const children = (await this.runs.children(parent)).filter((child) => storedState(child).state !== 'skipped');
+  async stopAll(parent: RunEntity, by?: string): Promise<void> {
+    const children = (await this.runs.children(parent)).filter((child) => storedState(child).outcome !== 'skipped');
     const going = children.filter(stopReaches).map((child) => child.key);
     const known = keysOf((await this.documents.latestBody(parent.key, EPIC_STOPPED_TASKS)) ?? '');
     const keys = [...new Set([...known, ...going])];
     if (keys.length > known.length) await this.documents.putDocument(parent, EPIC_STOPPED_TASKS, keys.join('\n'));
-    for (const child of children) await this.stop(child);
+    for (const child of children) await this.stop(child, by);
   }
 
   /** Stops every subtask of the parent and removes its run and worktrees. */
@@ -93,10 +94,12 @@ export class SubtaskWakes {
     }
   }
 
-  /** The key of the wake-up for a subtask that is `blocked` or `failed` and is about to leave that state; null for any other run. */
+  /** The key of the wake-up for a subtask that waits on a person or has failed and is about to leave that state; null for any other run. */
   async leavingKey(key: string): Promise<string | null> {
     const run = await this.runs.findRun(key);
-    if (!run || !isSubtask(run) || !['blocked', 'failed'].includes(storedState(run).state)) return null;
+    if (!run || !isSubtask(run)) return null;
+    const { state, reason } = storedState(run);
+    if (state !== 'failed' && !blockedOnPerson(state, reason)) return null;
     return `subtask-left-${run.key}-${(await this.visits.listStats(run.id)).length}`;
   }
 

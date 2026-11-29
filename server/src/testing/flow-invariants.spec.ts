@@ -38,10 +38,10 @@ interface Case {
 const cases: Case[] = [
   { name: 'a done run', status: 'done', visitStatus: 'done', broken: false },
   { name: 'a run that waits on a host with its next try', status: 'waiting', reason: hostDown, broken: false },
-  { name: 'a run blocked on the loop limit', status: 'blocked', reason: loopLimit, broken: false },
+  { name: 'a run blocked on the loop limit', status: 'failed', reason: loopLimit, broken: false },
   {
     name: 'a blocked run with a code that is not on the list',
-    status: 'blocked',
+    status: 'failed',
     reason: { code: 'MYSTERY', message: 'blocked' },
     broken: true,
   },
@@ -106,8 +106,10 @@ describe('assertInvariants', () => {
 
     it('throws when the stored state differs from what the row and its open items say', async () => {
       const run = await askingRun();
-      await app.app.get(DataSource).query(`UPDATE runs SET state = 'idle', state_reason = NULL WHERE id = ?`, [run.id]);
-      await expect(assertInvariants(app)).rejects.toThrow(`${run.key} stores idle`);
+      await app.app
+        .get(DataSource)
+        .query(`UPDATE runs SET state = 'waiting', state_reason = NULL WHERE id = ?`, [run.id]);
+      await expect(assertInvariants(app)).rejects.toThrow(`${run.key} stores waiting`);
     });
   });
 
@@ -264,13 +266,13 @@ describe('assertInvariants', () => {
 
     it('throws for a run blocked REBASE_CONFLICT on a conflict parked for implement', async () => {
       const run = await seed({
-        status: 'blocked',
+        status: 'waiting',
         reason: conflictBlock,
         marker: 'pending-implement\n',
         checkpoint: 'conflict',
       });
       await expect(assertInvariants(app)).rejects.toThrow(
-        `${run.key} is blocked on a rebase conflict that implement or a planner holds`,
+        `${run.key} is waiting on a rebase conflict that implement or a planner holds`,
       );
     });
 
@@ -292,13 +294,13 @@ describe('assertInvariants', () => {
     });
 
     it('passes for the block of a recreated worktree, whose journal is at applying', async () => {
-      await seed({ status: 'blocked', reason: conflictBlock, checkpoint: 'applying' });
+      await seed({ status: 'waiting', reason: conflictBlock, checkpoint: 'applying' });
       await expect(assertInvariants(app)).resolves.toBeUndefined();
     });
 
     it('passes for a task blocked under its own code with a parked conflict', async () => {
       await seed({
-        status: 'blocked',
+        status: 'waiting',
         reason: { code: ERROR_CODES.PIPELINE_UNFIXED, message: 'the pipeline stays red; Resume tries again' },
         marker: 'pending-implement\n',
         checkpoint: 'conflict',

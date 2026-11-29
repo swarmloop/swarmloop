@@ -11,8 +11,8 @@ const phases: FlowView['phases'] = [
 function run(over: Partial<RunEntity>): RunEntity {
   return {
     status: 'running',
-    state: 'recovering',
-    stateReason: JSON.stringify({ message: since }),
+    state: 'working',
+    stateReason: JSON.stringify({ code: 'RECOVERING', message: since }),
     currentStep: 'implement',
     ...over,
   } as RunEntity;
@@ -29,7 +29,12 @@ describe('withRestartWait', () => {
   });
 
   it('keeps the chips of a run whose reason has no time', () => {
-    expect(withRestartWait(phases, run({ stateReason: JSON.stringify({ message: 'docker is silent' }) }))).toBe(phases);
+    expect(
+      withRestartWait(
+        phases,
+        run({ stateReason: JSON.stringify({ code: 'RECOVERING', message: 'docker is silent' }) }),
+      ),
+    ).toBe(phases);
   });
 
   it('keeps the chips of a run that is not running', () => {

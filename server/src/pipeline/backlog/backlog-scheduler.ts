@@ -6,7 +6,8 @@ import { Clock } from '../../core/clock';
 import { BacklogRepository, type BacklogTaskRecord } from '../../history/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog-chat.repository';
 import { RunRepository } from '../../history/run.repository';
-import { storedState } from '../../history/run-state';
+import { taskRunState } from '../../steps/shared/task-run-state';
+import type { TaskRunState } from '../../contract/subtask';
 import { RepositoryHost } from '../../steps/shared/repository-host';
 import { BacklogEvents } from './backlog-events';
 import { BacklogMerge } from './backlog-merge';
@@ -27,7 +28,6 @@ import {
   repositoriesOf,
   type BacklogTask,
   type MainReading,
-  type RunFacts,
 } from './task-readiness';
 
 /** One backlog in a pass: its tasks as read now, and the records as they are stored. */
@@ -170,11 +170,10 @@ export class BacklogScheduler implements OnModuleDestroy {
     const id = backlog.id as number;
     const [stored, milestones] = [await this.backlogs.tasks(id), await this.backlogs.milestones(id)];
     const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
-    const facts = new Map<string, RunFacts>();
+    const facts = new Map<string, TaskRunState>();
     for (const record of stored) {
       const run = record.runKey === null ? null : await this.runs.findRun(record.runKey);
-      if (record.runKey !== null && run)
-        facts.set(record.runKey, { state: storedState(run).state, currentStep: run.currentStep });
+      if (record.runKey !== null && run) facts.set(record.runKey, taskRunState(run));
     }
     const unread = stored.some((record) => record.status === 'merged') ? await this.chat.unhandledMergedSlugs(id) : [];
     const tasks = backlogTasks(stored, active, facts, new Set(unread));

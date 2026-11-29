@@ -1,3 +1,4 @@
+import { waitsOnMerge } from '../../contract/waits';
 import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries.service';
 import { DocumentRepository } from '../../history/document.repository';
@@ -47,8 +48,13 @@ describe('two commands for one run submitted at once', () => {
     await settle(flow.app);
 
     const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
-    expect(storedState(run).state).toBe('done');
-    expect((await flow.app.app.get(RunQueriesService).flow(KEY)).state).toBe('done');
+    expect(waitsOnMerge(storedState(run).state, storedState(run).reason)).toBe(true);
+    expect(
+      waitsOnMerge(
+        (await flow.app.app.get(RunQueriesService).flow(KEY)).state,
+        (await flow.app.app.get(RunQueriesService).flow(KEY)).stateReason,
+      ),
+    ).toBe(true);
     await assertSettled(flow.app);
   });
 
@@ -59,7 +65,7 @@ describe('two commands for one run submitted at once', () => {
     await settle(flow.app);
 
     const state = storedState((await flow.app.app.get(RunRepository).findRun(KEY))!).state;
-    expect(['stopped', 'done']).toContain(state);
+    expect(['stopped', 'waiting']).toContain(state);
     await assertSettled(flow.app);
   });
 });

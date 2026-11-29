@@ -1,10 +1,11 @@
+import { waitsOnMerge } from '../contract/waits';
 import 'reflect-metadata';
 import { CODE_REVIEWERS } from '../contract/steps';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { DocumentRepository } from '../history/document.repository';
 import { CommandService } from '../pipeline/command.service';
-import { actionsFor, NEEDS_PERSON } from '../contract/run-state';
+import { actionsFor, NEEDS_PERSON } from '../contract/run-actions';
 import { storedState } from '../history/run-state';
 import { RunRepository } from '../history/run.repository';
 import { putStamped } from '../steps/shared/gate.spec-helpers';
@@ -63,7 +64,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
 
     await flow.app.pipeline.runThrough(KEY);
     await tick();
-    expect((await stateNow()).state).toBe('done');
+    expect(waitsOnMerge((await stateNow()).state, (await stateNow()).reason)).toBe(true);
     expect(await request()).toMatchObject({ iid: 1, draft: false });
   });
 
@@ -86,7 +87,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
     await flow.app.pipeline.runThrough(KEY);
     await tick();
 
-    expect((await stateNow()).state).toBe('done');
+    expect(waitsOnMerge((await stateNow()).state, (await stateNow()).reason)).toBe(true);
     expect((await find()).currentStep).toBe('done');
   });
 
@@ -98,7 +99,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
     await flow.app.pipeline.runThrough(KEY);
     await tick();
 
-    expect((await stateNow()).state).toBe('done');
+    expect(waitsOnMerge((await stateNow()).state, (await stateNow()).reason)).toBe(true);
     expect(flow.host.opened).toBe(0);
   });
 
@@ -113,7 +114,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
 
     await flow.app.pipeline.runThrough(KEY);
     const { state, reason } = await stateNow();
-    expect(state).toBe('blocked');
+    expect(state).toBe('waiting');
     expect(reason?.message).toContain('merge request is closed');
     expect(actionsFor(state, reason?.code ?? null)).toContain(NEEDS_PERSON[reason?.code ?? '']);
     expect(flow.host.merged.size).toBe(0);

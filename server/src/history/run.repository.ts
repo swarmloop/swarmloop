@@ -8,7 +8,7 @@ import { randomUUID } from 'crypto';
 import { Clock } from '../core/clock';
 import { SERVER_INSTANCE } from '../core/server-instance';
 import { adoptRow, changedColumns, readValue } from './run-read';
-import { claimedColumns, storedState, stateColumns, titleColumns, unseenStartWait } from './run-state';
+import { claimedColumns, stampWaitSince, storedState, stateColumns, titleColumns, unseenStartWait } from './run-state';
 import { claimedRow, waitingRow } from './run-new-rows';
 import { conditionalUpdate } from './conditional-write';
 import { KeyedQueue } from './keyed-queue';
@@ -161,6 +161,7 @@ export class RunRepository {
         throw gone();
       }
       apply(run);
+      stampWaitSince(run, this.clock.iso());
       const changed = changedColumns(run);
       seen.columns = Object.keys(changed);
       const extra = quiet ? {} : { updatedAt: this.clock.iso() };
@@ -283,7 +284,7 @@ export class RunRepository {
     const attempt = run.activeAttempt;
     Object.assign(
       run,
-      stateColumns(run, { ...state, activeAttempt: null }),
+      stateColumns(run, { ...state, activeAttempt: null, at: this.clock.iso() }),
       stepStartedAt === undefined ? {} : { stepStartedAt },
     );
     await transaction(this.dataSource, async (manager) => {

@@ -1,9 +1,11 @@
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
+import { REASON } from '../../contract/reason-words';
 import { projectHasCi } from '../shared/ci-reading';
+import type { StepResult } from '../contract/step-contract';
 import type { Seen } from './pipeline-report';
 
-/** What a run that no project has CI for says first; the pipeline log of such a run starts with it. */
-export const NO_CI_PREFIX = 'CI skipped: no CI on';
+/** What a run that no project has CI for says first; the words of `noCiReason`. */
+const NO_CI_PREFIX = 'CI skipped: no CI on';
 
 /** What the step waits for: the records and what was seen of them, and the projects left out of the wait. */
 export interface CiScope {
@@ -37,4 +39,9 @@ export function noCiReason(dropped: string[]): string {
 /** One line for each project left out of a run that still waited for the others. */
 export function noCiLines(dropped: string[]): string {
   return dropped.map((project) => `no CI: ${project}\n`).join('');
+}
+
+/** A step end where no CI ran for the change: the visit says so by its code, which the epic reads. */
+export function withNoCiCode(result: StepResult): StepResult {
+  return { ...result, visit: { ...result.visit, code: REASON.noCi } };
 }

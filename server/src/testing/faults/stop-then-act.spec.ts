@@ -1,3 +1,4 @@
+import { waitsOnMerge } from '../../contract/waits';
 import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries.service';
 import { PlanChatService } from '../../api/plan-chat.service';
@@ -114,7 +115,7 @@ describe('a person’s Stop, then an action of a person on the stopped run', () 
     await submit('rebase');
     await settle(flow.app);
 
-    expect(storedState(await find()).state).toBe('done');
+    expect(waitsOnMerge(storedState(await find()).state, storedState(await find()).reason)).toBe(true);
     await assertSettled(flow.app);
   });
 

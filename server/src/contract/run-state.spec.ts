@@ -1,18 +1,14 @@
 import { ERROR_CODES } from './error-codes';
-import {
-  actionsFor,
-  AUTO_RETRY_CODES,
-  NEEDS_ANSWERS,
-  NEEDS_PERSON,
-  needsPerson,
-  REASON,
-  RUN_STATES,
-  STATE_WORDS,
-  stateWord,
-  taskStateWord,
-  TIMED_RETRY_CODES,
-} from './run-state';
-import { REASON_WORDS } from './reason-words';
+import { NEEDS_ANSWERS, REASON, RUN_STATES } from './run-state';
+import { actionsFor, AUTO_RETRY_CODES, NEEDS_PERSON, TIMED_RETRY_CODES } from './run-actions';
+import { needsPerson, OUTCOME_WORDS, STATE_WORDS, stateWord, stoppedWords, taskStateWord } from './state-words';
+import { WAITS } from './waits';
+
+describe('RUN_STATES', () => {
+  it('is exactly the five states, in order', () => {
+    expect(RUN_STATES).toEqual(['working', 'waiting', 'stopped', 'done', 'failed']);
+  });
+});
 
 describe('actionsFor a block that a person can fix', () => {
   it.each([
@@ -24,7 +20,7 @@ describe('actionsFor a block that a person can fix', () => {
     ERROR_CODES.TEST_FLAKY,
     ERROR_CODES.GIT_RULES,
   ])('offers Resume after %s', (code) => {
-    expect(actionsFor('blocked', code)).toEqual(['resume', 'replay']);
+    expect(actionsFor('waiting', code)).toEqual(['resume', 'replay']);
   });
 });
 
@@ -55,7 +51,7 @@ describe('WAITS_FOR_MAIN, a run that waits for a green main', () => {
 
 describe('actionsFor a parent whose own edits conflict with a merged task', () => {
   it('offers Resume after PARENT_TREE_CONFLICT', () => {
-    expect(actionsFor('blocked', ERROR_CODES.PARENT_TREE_CONFLICT)).toEqual(['resume', 'replay']);
+    expect(actionsFor('waiting', ERROR_CODES.PARENT_TREE_CONFLICT)).toEqual(['resume', 'replay']);
   });
 });
 
@@ -76,16 +72,17 @@ describe('actionsFor the codes with a next try or a limit', () => {
   it.each([ERROR_CODES.SPEND_LIMIT, ERROR_CODES.PIPELINE_UNFIXED, REASON.loopLimit])(
     'offers Resume after a block on %s',
     (code) => {
-      expect(actionsFor('blocked', code)).toEqual(['resume', 'replay']);
+      expect(actionsFor('waiting', code)).toEqual(['resume', 'replay']);
     },
   );
 });
 
 describe('actionsFor codes that did not change', () => {
-  it('keeps a blocked docker, a missing image and an unknown resource as they were', () => {
-    expect(actionsFor('blocked', ERROR_CODES.DOCKER_UNAVAILABLE)).toEqual(['resume', 'replay']);
-    expect(actionsFor('blocked', ERROR_CODES.IMAGE_MISSING)).toEqual(['resume', 'replay']);
-    expect(actionsFor('blocked', ERROR_CODES.RESOURCE_UNKNOWN)).toEqual(['replay']);
+  it('keeps a missing image, a lost workspace and an unknown resource resumable by a person: they end failed', () => {
+    for (const code of [ERROR_CODES.IMAGE_MISSING, ERROR_CODES.WORKSPACE_LOST, ERROR_CODES.RESOURCE_UNKNOWN]) {
+      expect(WAITS).not.toHaveProperty(code);
+      expect(actionsFor('failed', code)).toEqual(['resume', 'replay', 'rebase']);
+    }
   });
 
   it('lets a person say a usage limit is over: it is a timed wait', () => {
@@ -99,6 +96,37 @@ describe('actionsFor codes that did not change', () => {
     expect(actionsFor('waiting', 'NEEDS_ANSWERS')).toEqual(['answer', 'replay', 'rebase']);
     expect(actionsFor('failed', ERROR_CODES.STEP_FAILED)).toEqual(['resume', 'replay', 'rebase']);
   });
+
+  it('keeps Resume and Replay on a wait for the money limit, the one a person resumes past MAX_RUN_USD', () => {
+    expect(WAITS[ERROR_CODES.SPEND_LIMIT]).toEqual({ on: 'person', end: 'spend' });
+    expect(actionsFor('waiting', ERROR_CODES.SPEND_LIMIT)).toEqual(['resume', 'replay']);
+  });
+
+  it('offers a stopped run Resume, Replay and Rebase, and a working run Stop', () => {
+    expect(actionsFor('stopped', REASON.stopped)).toEqual(['resume', 'replay', 'rebase']);
+    expect(actionsFor('working')).toEqual(['stop', 'replay']);
+    expect(actionsFor('working', REASON.stopping)).toEqual(['stop']);
+    expect(actionsFor('working', REASON.recovering)).toEqual([]);
+  });
+
+  it('offers a run that waits for a place Stop and Replay while it starts, and none while it is queued', () => {
+    expect(actionsFor('waiting', REASON.agentPlace)).toEqual(['stop', 'replay']);
+    expect(actionsFor('waiting', REASON.serverPause)).toEqual(['stop', 'replay']);
+    expect(actionsFor('waiting', REASON.queued)).toEqual([]);
+  });
+
+  it('offers a run that waits on its merge what a ready run offered, and a done run by its outcome', () => {
+    expect(actionsFor('waiting', REASON.readyToMerge)).toEqual(['replay', 'rebase']);
+    expect(actionsFor('waiting', REASON.mergeWatchStopped)).toEqual(['replay', 'rebase']);
+    expect(actionsFor('done', null, { outcome: 'merged' })).toEqual([]);
+    expect(actionsFor('done', REASON.skipped, { outcome: 'skipped' })).toEqual([]);
+    expect(actionsFor('done', null, { outcome: 'closed' })).toEqual(['replay']);
+  });
+
+  it('offers an idle or returned run Resume, Replay and Rebase', () => {
+    expect(actionsFor('waiting', null)).toEqual(['resume', 'replay', 'rebase']);
+    expect(actionsFor('waiting', REASON.returned)).toEqual(['resume', 'replay', 'rebase']);
+  });
 });
 
 describe('the sweep of every reason code', () => {
@@ -108,6 +136,10 @@ describe('the sweep of every reason code', () => {
     REASON.recovering,
     REASON.mergeWatchUnavailable,
     REASON.mergeWatchStopped,
+    REASON.readyToMerge,
+    REASON.queued,
+    REASON.stopping,
+    REASON.noCi,
     REASON.skipped,
     ERROR_CODES.RUN_BUSY,
     ERROR_CODES.REVISION_CONFLICT,
@@ -130,7 +162,7 @@ describe('the sweep of every reason code', () => {
 
 describe('actionsFor a skipped task', () => {
   it('offers no Resume, Replay or Rebase', () => {
-    expect(actionsFor('skipped', REASON.skipped)).toEqual([]);
+    expect(actionsFor('done', REASON.skipped, { outcome: 'skipped' })).toEqual([]);
   });
 });
 
@@ -153,22 +185,24 @@ describe('stateWord', () => {
     expect(word(state).word).not.toMatch(/^waiting$/i);
   });
 
-  it.each([...Object.values(ERROR_CODES), ...Object.values(REASON), NEEDS_ANSWERS])(
-    'has an entry for the reason %s and reads a word in every state',
-    (code) => {
-      expect(Object.keys(REASON_WORDS)).toContain(code);
-      for (const state of RUN_STATES) {
-        const view = word(state, { code });
-        expect(view.word).not.toMatch(/^(waiting|implement|plan|research|code review)$/i);
-        // A blocked git-rule run reads its own person word: the task names it.
-        expect(view.tone === 'person').toBe(view.word === 'Waiting for you' || view.word === GIT_RULES_WORD);
-      }
-    },
-  );
+  it.each([...Object.keys(WAITS)])('reads a word for the wait %s that is never a bare step name', (code) => {
+    const view = word('waiting', { code });
+    expect(view.word).not.toMatch(/^(waiting|implement|plan|research|code review)$/i);
+    expect(view.tone === 'person').toBe(view.word === 'Waiting for you' || view.word === GIT_RULES_WORD);
+  });
 
-  it('has an entry for exactly the known reason codes, none left to a default', () => {
-    const known = new Set<string>([...Object.values(ERROR_CODES), ...Object.values(REASON), NEEDS_ANSWERS]);
-    expect(Object.keys(REASON_WORDS).sort()).toEqual([...known].sort());
+  it('gives every wait a row that names what it waits on and what ends it', () => {
+    for (const wait of Object.values(WAITS)) {
+      expect(['run', 'planner', 'person', 'merge', 'outside', 'place']).toContain(wait.on);
+      expect(wait.end).toBeTruthy();
+    }
+    expect(WAITS[REASON.agentPlace]).toMatchObject({ on: 'place' });
+    expect(WAITS[REASON.serverPause]).toMatchObject({ on: 'place' });
+    expect(WAITS[REASON.asksPlanner]).toEqual({ on: 'planner', end: 'planner' });
+    expect(WAITS[REASON.sameInput]).toMatchObject({ end: 'input' });
+    expect(WAITS[REASON.waitsForMain]).toMatchObject({ end: 'main' });
+    expect(WAITS[ERROR_CODES.SUBTASKS_RUNNING]).toEqual({ on: 'run', end: 'children' });
+    expect(WAITS[ERROR_CODES.DISK_LOW]).toEqual({ on: 'outside', end: 'disk' });
   });
 
   it('reads Retrying at <time> for a host or docker that is down', () => {
@@ -193,9 +227,9 @@ describe('stateWord', () => {
   it('reads the words of a running run whose agent waits for a free place, and offers Stop', () => {
     const message = 'Waiting for a free agent place (4 of 4 busy)';
     const reason = { code: REASON.agentPlace, message };
-    expect(word('running', reason)).toMatchObject({ word: message, tone: 'working' });
-    expect(needsPerson('running', reason)).toBe(false);
-    expect(actionsFor('running', reason.code)).toContain('stop');
+    expect(word('waiting', reason)).toMatchObject({ word: message, tone: 'working' });
+    expect(needsPerson('waiting', reason)).toBe(false);
+    expect(actionsFor('waiting', reason.code)).toContain('stop');
   });
 
   it('reads the words of a running run whose agent start waits for the server pause', () => {
@@ -203,36 +237,58 @@ describe('stateWord', () => {
       code: REASON.serverPause,
       message: 'The server is about to restart; this step starts right after it.',
     };
-    expect(word('running', reason)).toMatchObject({ word: reason.message, tone: 'working', icon: 'queued' });
+    expect(word('waiting', reason)).toMatchObject({ word: reason.message, tone: 'working', icon: 'queued' });
   });
 
   it.each([ERROR_CODES.SPEND_LIMIT, REASON.loopLimit, ERROR_CODES.PIPELINE_UNFIXED])(
-    'reads Blocked with the reason in the tip for %s',
+    'reads Waiting for you with the reason in the tip for the limit or stop %s',
     (code) => {
-      expect(word('blocked', { code, message: 'the reason' })).toMatchObject({
-        word: 'Blocked',
-        tone: 'error',
+      expect(word('waiting', { code, message: 'the reason' })).toMatchObject({
+        word: 'Waiting for you',
+        tone: 'person',
         tip: 'the reason',
       });
     },
   );
 
-  it('reads a blocked git-rule run as waiting for a person, with the host message as the tip', () => {
+  it('reads Failed with the error in the tip for a step that could not go on', () => {
+    expect(word('failed', { code: ERROR_CODES.STEP_FAILED, message: 'the error' })).toMatchObject({
+      word: 'Failed',
+      tone: 'error',
+      tip: 'the error',
+    });
+  });
+
+  it('reads Stopped with who stopped it and what starts it again, never Failed', () => {
+    const message = stoppedWords('ann');
+    expect(message).toContain('ann');
+    expect(message).toContain("Only a person's Resume starts it again");
+    expect(message).toContain('Commits, pushes and merge requests stay');
+    expect(stoppedWords()).toContain('a person');
+    expect(word('stopped', { code: REASON.stopped, message })).toMatchObject({
+      word: 'Stopped',
+      tone: 'neutral',
+      tip: message,
+    });
+  });
+
+  it('reads a git-rule run as waiting for a person, with the host message as the tip', () => {
     const reason = { code: ERROR_CODES.GIT_RULES, message: 'title must start with a ticket refuses feat: add x' };
-    expect(word('blocked', reason)).toEqual({
+    expect(word('waiting', reason)).toEqual({
       word: GIT_RULES_WORD,
       tone: 'person',
       icon: 'person',
       tip: reason.message,
     });
-    expect(needsPerson('blocked', reason)).toBe(true);
-    expect(actionsFor('blocked', ERROR_CODES.GIT_RULES)).toEqual(['resume', 'replay']);
+    expect(needsPerson('waiting', reason)).toBe(true);
+    expect(actionsFor('waiting', ERROR_CODES.GIT_RULES)).toEqual(['resume', 'replay']);
     expect(NEEDS_PERSON[ERROR_CODES.GIT_RULES]).toBe('resume');
   });
 
   it('reads Waiting for you in the person tone, and only that', () => {
     expect(word('waiting', { code: NEEDS_ANSWERS })).toMatchObject({ word: 'Waiting for you', tone: 'person' });
     expect(RUN_STATES.filter((state) => STATE_WORDS[state].tone === 'person')).toEqual(['waiting']);
+    expect(word('waiting', null).tone).toBe('working');
   });
 
   it('says who merged and when in the tip of a merged run', () => {
@@ -242,35 +298,35 @@ describe('stateWord', () => {
         b: { sha: 'y', by: 'ann', at: '2026-01-01T10:00:00Z', url: null },
       },
     };
-    expect(word('done', null, { merge })).toMatchObject({
+    expect(word('done', null, { merge, outcome: 'merged' })).toMatchObject({
       word: 'Merged',
       tone: 'done',
       tip: 'Merged by ann, T(2026-01-01T10:00:00Z)',
     });
   });
 
-  it('reads Ready to merge, Queued for a subtask and Closed for a done run', () => {
-    expect(word('done').word).toBe('Ready to merge');
-    expect(word('done', null, { subtask: true, mergeWait: 'CI runs' })).toMatchObject({
+  it('reads Ready to merge, Queued for a subtask and Closed for a run that waits on its merge or is done', () => {
+    const ready = { code: REASON.readyToMerge, message: 'Ready to merge', on: 'merge' as const };
+    expect(word('waiting', ready).word).toBe('Ready to merge');
+    expect(word('waiting', ready, { subtask: true, mergeWait: 'CI runs' })).toMatchObject({
       word: 'Queued to merge into the epic',
       tip: 'CI runs',
     });
     const merge = { closed: { repo: 'r', by: 'bo', at: '2026-01-01T09:00:00Z' } };
-    expect(word('done', null, { merge })).toMatchObject({
+    expect(word('done', null, { merge, outcome: 'closed' })).toMatchObject({
       word: 'Closed',
       tone: 'neutral',
       tip: 'Closed by bo, T(2026-01-01T09:00:00Z)',
     });
   });
 
-  it('gives only the states the server moves on by itself the working tone', () => {
-    expect(RUN_STATES.filter((state) => STATE_WORDS[state].tone === 'working')).toEqual([
-      'idle',
-      'queued',
-      'running',
-      'stopping',
-      'recovering',
-    ]);
+  it('says in plain words how a done run ended: merged, closed or skipped', () => {
+    expect(Object.values(OUTCOME_WORDS).map((shape) => shape.word)).toEqual(['Merged', 'Closed', 'Skipped']);
+    expect(word('done', null, { outcome: 'skipped' })).toMatchObject({ word: 'Skipped', tone: 'neutral' });
+  });
+
+  it('gives only the working state the working tone among the states', () => {
+    expect(RUN_STATES.filter((state) => STATE_WORDS[state].tone === 'working')).toEqual(['working']);
   });
 });
 
@@ -278,7 +334,7 @@ describe('taskStateWord', () => {
   const time = (iso: string): string => `T(${iso})`;
 
   it('gives a task with a running run the word of that run', () => {
-    const view = taskStateWord({ status: 'running', run: { state: 'running' } }, time);
+    const view = taskStateWord({ status: 'running', run: { state: 'working' } }, time);
 
     expect(view).toMatchObject({ word: 'Working', tone: 'working', icon: 'working' });
   });
@@ -315,9 +371,13 @@ describe('taskStateWord', () => {
 describe('needsPerson', () => {
   const reason = (code: string) => ({ code, message: 'why' });
 
-  it('is true for a wait that only a person ends, with a code or none', () => {
-    expect(needsPerson('waiting', null)).toBe(true);
-    expect(needsPerson('waiting', undefined)).toBe(true);
+  it('is false for a run that is idle: the server starts it', () => {
+    expect(needsPerson('waiting', null)).toBe(false);
+    expect(needsPerson('waiting', undefined)).toBe(false);
+    expect(needsPerson('waiting', reason(REASON.returned))).toBe(false);
+  });
+
+  it('is true for a wait that only a person ends', () => {
     expect(needsPerson('waiting', reason(NEEDS_ANSWERS))).toBe(true);
     expect(needsPerson('waiting', reason(ERROR_CODES.GIT_AUTH))).toBe(true);
     expect(needsPerson('waiting', reason(REASON.stalled))).toBe(true);
@@ -336,17 +396,21 @@ describe('needsPerson', () => {
   });
 });
 
-describe('actionsFor a blocked rebase conflict', () => {
+describe('actionsFor a rebase conflict that waits on a person', () => {
   it('offers only Replay without the parked-conflict fact', () => {
-    expect(actionsFor('blocked', ERROR_CODES.REBASE_CONFLICT)).toEqual(['replay']);
-    expect(actionsFor('blocked', ERROR_CODES.REBASE_CONFLICT, { parkedConflict: false })).toEqual(['replay']);
+    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT)).toEqual(['replay']);
+    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT, { parkedConflict: false })).toEqual(['replay']);
   });
 
   it('offers Resume and Replay when the conflict is parked for implement', () => {
-    expect(actionsFor('blocked', ERROR_CODES.REBASE_CONFLICT, { parkedConflict: true })).toEqual(['resume', 'replay']);
+    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT, { parkedConflict: true })).toEqual(['resume', 'replay']);
   });
 
-  it('ignores the fact for a block of another code', () => {
-    expect(actionsFor('blocked', ERROR_CODES.GIT_AUTH, { parkedConflict: true })).toEqual(['replay']);
+  it('ignores the fact for a wait of another code', () => {
+    expect(actionsFor('waiting', ERROR_CODES.GIT_AUTH, { parkedConflict: true })).toEqual([
+      'resume',
+      'replay',
+      'rebase',
+    ]);
   });
 });

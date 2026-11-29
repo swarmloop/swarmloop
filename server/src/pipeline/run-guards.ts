@@ -23,9 +23,9 @@ export class RunGuards {
     return (await this.limit.overLimit(run)) === null;
   }
 
-  /** Releases the run blocked on a step, with the reason a person reads. */
-  block(run: RunEntity, step: StepName, code: string, message: string): Promise<void> {
-    return this.limit.block(run, step, code, message);
+  /** Releases the run on a step, waiting on a person or failed by the table of waits, with the reason a person reads. */
+  async block(run: RunEntity, step: StepName, code: string, message: string): Promise<void> {
+    await this.limit.block(run, step, code, message);
   }
 
   /**

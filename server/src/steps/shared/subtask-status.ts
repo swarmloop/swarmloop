@@ -1,5 +1,6 @@
 import { storedState, readOutcome } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
+import { blockedOnPerson } from '../../contract/waits';
 import { settled, type Subtask, type SubtaskStatus } from '../../contract/subtask';
 import type { TaskMove } from './subtask-ops';
 
@@ -10,10 +11,10 @@ import type { TaskMove } from './subtask-ops';
  */
 export function taskStatusOf(task: Subtask, child: RunEntity, move: TaskMove | null = null): SubtaskStatus {
   if (move?.kind === 'moving') return 'running';
-  const { state } = storedState(child);
-  if (state === 'merged') return 'merged';
-  if (child.status === 'done') return 'green';
-  if (state === 'blocked' || state === 'failed') return 'blocked';
+  const { state, reason, outcome } = storedState(child);
+  if (outcome === 'merged') return 'merged';
+  if (child.status === 'done' && outcome !== 'skipped') return 'green';
+  if (blockedOnPerson(state, reason) || state === 'failed') return 'blocked';
   const launched = child.status !== 'waiting' || child.currentStep !== 'requirements';
   return task.status === 'running' || launched ? 'running' : 'waiting';
 }

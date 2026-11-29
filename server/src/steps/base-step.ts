@@ -44,14 +44,14 @@ import type { StepKernel } from './step-kernel';
 import { gateCounts } from './shared/gate';
 
 export interface StepEnd {
-  outcome: 'ok' | 'failed' | 'blocked' | 'waiting';
+  outcome: 'ok' | 'failed' | 'stopped' | 'waiting';
   exitCode: number;
   line: string;
   status?: string;
   moveTo?: StepName;
   /** Body of this step's handoff section. Recorded inside the close, so a failure there is not a failed visit. */
   handoff?: string;
-  /** Why a blocked run is blocked, when the step knows. Otherwise the step's own code: LOOP_LIMIT for a loop step, else BLOCKED. */
+  /** The code of a wait (a row of WAITS) or of a failure that names one. */
   code?: string;
   /** The usage limit a run waits for, with `code` `RUNTIME_LIMIT`. */
   limit?: LimitState;
@@ -381,7 +381,7 @@ export abstract class BaseStep<S extends InputSpec = InputSpec> extends StepCore
     const ended = await ctx.end({
       ...routeToEnd(result.route, result.exitCode),
       line: result.summary,
-      code: result.route.to === 'block' || result.route.to === 'wait' ? result.route.code : undefined,
+      code: result.route.to === 'wait' || result.route.to === 'fail' ? result.route.code : undefined,
       limit: result.route.to === 'wait' ? result.route.limit : undefined,
       retryAt: result.route.to === 'wait' ? result.route.retryAt : undefined,
       issues: result.route.to === 'return' ? result.route.issues : undefined,

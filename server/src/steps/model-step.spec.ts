@@ -477,6 +477,8 @@ describe('agent step during a passing outage', () => {
     expect(ended.status).toBe('waiting');
     expect(JSON.parse(ended.stateReason ?? '{}')).toEqual({
       code: 'HOST_UNAVAILABLE',
+      since: expect.any(String),
+      on: 'outside',
       message: `api.github.com did not answer: HTTP 503; next try at ${retryAt}`,
       retryAt,
     });
@@ -491,6 +493,8 @@ describe('agent step during a passing outage', () => {
     expect(ended.status).toBe('waiting');
     expect(JSON.parse(ended.stateReason ?? '{}')).toEqual({
       code: 'HOST_UNAVAILABLE',
+      since: expect.any(String),
+      on: 'outside',
       message: thrown.message,
       retryAt: thrown.retryAt,
     });
@@ -504,6 +508,8 @@ describe('agent step during a passing outage', () => {
     expect(ended.status).toBe('waiting');
     expect(JSON.parse(ended.stateReason ?? '{}')).toEqual({
       code: 'DOCKER_UNAVAILABLE',
+      since: expect.any(String),
+      on: 'outside',
       message: `docker did not answer; next try at ${ended.retryAt}`,
       retryAt: ended.retryAt,
     });
@@ -563,7 +569,7 @@ describe('agent step whose start the door refused', () => {
 
   it('blocks the run on the limit and stores a waiting visit when the door refused for a limit', async () => {
     const ended = await refusedRun(StartRefused.limit('PROJ-33 is over the spend limit. research was not started'));
-    expect(ended.status).toBe('blocked');
+    expect(ended.status).toBe('waiting');
     expect(ended.reason?.code).toBe(ERROR_CODES.SPEND_LIMIT);
     expect(ended.visits).toEqual(['waiting']);
   });

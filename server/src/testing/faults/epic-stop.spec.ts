@@ -1,7 +1,8 @@
+import { stoppedWords } from '../../contract/state-words';
 import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries.service';
 import { RunCommandsService } from '../../api/run-commands.service';
-import { REASON, STOP_NOTE } from '../../contract/run-state';
+import { REASON } from '../../contract/run-state';
 import { RunRepository } from '../../history/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { createFlowHarness } from '../flow-harness';
@@ -44,16 +45,17 @@ describe('a person’s Stop of an epic while its subtasks run', () => {
   it('leaves the epic and each part stopped with Resume, and Resume takes them on again', async () => {
     await runningEpic();
 
-    await commands().stop(KEY);
+    await commands().stop(KEY, 'octocat');
     await settle(flow.app);
 
     for (const key of [KEY, `${KEY}-a`, `${KEY}-b`]) {
       expect((await state(key)).state).toBe('stopped');
       expect((await state(key)).reason?.code).toBe(REASON.stopped);
-      expect((await state(key)).reason?.message).toBe(STOP_NOTE);
+      expect((await state(key)).reason?.message).toBe(stoppedWords('octocat'));
+      expect((await state(key)).reason?.by).toBe('octocat');
       expect(await actions(key)).toContain('resume');
     }
-    expect((await state(`${KEY}-c`)).state).toBe('idle');
+    expect((await state(`${KEY}-c`)).state).toBe('waiting');
     await assertSettled(flow.app);
 
     await commands().resume(KEY);

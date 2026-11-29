@@ -18,7 +18,8 @@ import { Reconciler } from '../../pipeline/reconciler';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
 import { createTestApp, type TestApp } from '../../testing/test-app';
 import { NO_CI_NOTE } from './split-pass';
-import { noCiReason } from '../pipeline/pipeline-no-ci';
+import { VisitRepository } from '../../history/visit.repository';
+import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { git } from '../../testing/runs.spec-helpers';
 import { SubtaskOps } from '../shared/subtask-ops';
 import {
@@ -51,6 +52,12 @@ async function recordMerge(app: TestApp, id: string): Promise<void> {
     merge: { merged: { demo: { sha: 'abc', by: null, at: '2026-11-19T00:07:10.000Z', url: null } } },
   });
   await storeRun(app.app.get(RunRepository), run);
+}
+
+/** The pipeline visit of a subtask that ended for no CI: it says so by its code. */
+async function noCiVisit(app: TestApp, id: string, status: string): Promise<void> {
+  const visit = { ...repositoryVisit(), step: 'pipeline', status, code: 'NO_CI', document: null };
+  await app.app.get(VisitRepository).finishVisit(await child(app, id), visit);
 }
 
 describe('split implement', () => {
@@ -177,9 +184,7 @@ describe('split implement', () => {
     await seedParent(app, [task('a')]);
     await pass(app);
     await finish(app, 'a');
-    await app.app
-      .get(DocumentRepository)
-      .putDocument(await child(app, 'a'), 'pipeline_log', 'result: none\nnothing started\nproject: demo\n');
+    await noCiVisit(app, 'a', 'done');
 
     await pass(app);
 
@@ -192,8 +197,7 @@ describe('split implement', () => {
     await seedParent(app, [task('a')]);
     await pass(app);
     await finish(app, 'a');
-    const skipped = noCiReason(['group/demo']);
-    await app.app.get(DocumentRepository).putDocument(await child(app, 'a'), 'pipeline_log', skipped);
+    await noCiVisit(app, 'a', 'skipped');
 
     await pass(app);
 
@@ -222,14 +226,14 @@ describe('split implement', () => {
     await seedParent(app, [task('a'), task('b', ['a'])]);
     await pass(app);
     const failed = await child(app, 'a');
-    writeRunState(failed, { status: 'blocked', reason: { code: 'BLOCKED', message: 'review kept returning' } });
+    writeRunState(failed, { status: 'failed', reason: { code: 'BLOCKED', message: 'review kept returning' } });
     await storeRun(app.app.get(RunRepository), failed);
 
     await pass(app);
 
     const blocked = await parentState(app);
-    expect(blocked.state).toBe('blocked');
-    expect(blocked.reason).toMatchObject({ code: ERROR_CODES.SUBTASK_BLOCKED });
+    expect(blocked.state).toBe('waiting');
+    expect(blocked.reason).toMatchObject({ code: ERROR_CODES.SUBTASK_BLOCKED, on: 'person' });
     expect(blocked.reason?.message).toContain('subtask a');
 
     await app.app.get(CommandService).submit('skip', KEY, { taskId: 'a' });
@@ -366,7 +370,7 @@ describe('split implement', () => {
       .get(DocumentRepository)
       .putDocument(part, ARTIFACTS.partStart.kind, ARTIFACTS.partStart.format(start));
     const accept = jest.spyOn(app.app.get(CommandService), 'accept');
-    accept.mockRejectedValueOnce(conflict('RUN_BUSY', `${part.key} is already running`, part, 'running'));
+    accept.mockRejectedValueOnce(conflict('RUN_BUSY', `${part.key} is already running`, part, 'working'));
 
     await pass(app);
 
@@ -447,7 +451,7 @@ describe('split implement', () => {
     await seedParent(app, [task('a')]);
     await pass(app);
     const failed = await child(app, 'a');
-    writeRunState(failed, { status: 'blocked', reason: { code: 'BLOCKED', message: 'x' } });
+    writeRunState(failed, { status: 'failed', reason: { code: 'BLOCKED', message: 'x' } });
     await storeRun(app.app.get(RunRepository), failed);
     await pass(app);
     expect((await parentState(app)).reason?.code).toBe(ERROR_CODES.SUBTASK_BLOCKED);
@@ -628,7 +632,7 @@ describe('split merge', () => {
     await pass(app);
 
     const state = await parentState(app);
-    expect(state.state).toBe('blocked');
+    expect(state.state).toBe('waiting');
     expect(state.reason).toMatchObject({ code: ERROR_CODES.SUBTASK_BLOCKED });
     expect(state.reason?.message).toContain('At least 1 approving review is required');
     expect(built.rebased).toEqual([]);
@@ -648,7 +652,7 @@ describe('split merge', () => {
     await pass(app);
 
     const state = await parentState(app);
-    expect(state.state).toBe('blocked');
+    expect(state.state).toBe('waiting');
     expect(state.reason?.message).toContain('subtask a was not merged: checks failing: test');
     expect(built.host.merges).toEqual([]);
     expect(await statuses(app)).toEqual({ a: 'green', b: 'green' });

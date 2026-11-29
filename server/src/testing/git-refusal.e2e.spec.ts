@@ -2,7 +2,8 @@ import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { actionsFor, NEEDS_PERSON, stateWord } from '../contract/run-state';
+import { actionsFor, NEEDS_PERSON } from '../contract/run-actions';
+import { stateWord } from '../contract/state-words';
 import { ERROR_CODES } from '../contract/error-codes';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
@@ -131,7 +132,7 @@ describe('a host refusal of a name', () => {
     await commitOne();
     const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
     const { state, reason } = storedState(run);
-    expect(state).toBe('blocked');
+    expect(state).toBe('waiting');
     expect(reason?.code).toBe(ERROR_CODES.GIT_RULES);
     expect(reason?.message).toMatch(
       /^! \[remote rejected\].*\(pre-receive hook declined\) refuses feat\(PROJ-630\): Ship the field\. put the rule into \.swarmloop\.json$/,

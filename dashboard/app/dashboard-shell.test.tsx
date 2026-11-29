@@ -161,7 +161,8 @@ describe('Shell', () => {
         key: `m-${n}`,
         name: `Merged ${n}`,
         title: `Merged ${n}`,
-        state: 'merged' as const,
+        state: 'done' as const,
+        outcome: 'merged' as const,
       })),
     ];
 
@@ -211,7 +212,14 @@ describe('Shell', () => {
     });
 
     describe('keeps the chosen part when it leaves the list page', () => {
-      const merged = { ...runSummary(), key: 'm-0', name: 'Merged 0', title: 'Merged 0', state: 'merged' as const };
+      const merged = {
+        ...runSummary(),
+        key: 'm-0',
+        name: 'Merged 0',
+        title: 'Merged 0',
+        state: 'done' as const,
+        outcome: 'merged' as const,
+      };
       const showing = (show: string) =>
         vi
           .mocked(useSearchParams)

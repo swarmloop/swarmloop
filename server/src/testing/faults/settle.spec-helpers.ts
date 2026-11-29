@@ -79,7 +79,7 @@ export async function assertSettled(app: TestApp): Promise<void> {
     const row = rows.get(run.key);
     if (row) broken.push(...sameState('the list row', run.key, stored, row));
     else broken.push(`${run.key}: the run list has no row`);
-    const expected = runTaskStatus({ state: stored.state, currentStep: run.currentStep });
+    const expected = runTaskStatus({ ...stored, stateReason: stored.reason, currentStep: run.currentStep });
     for (const { shown, planner } of taskStatus.get(run.key) ?? []) {
       if (shown !== expected) broken.push(`${run.key}: the backlog shows its task ${shown}, its run gives ${expected}`);
       if (planner !== expected)

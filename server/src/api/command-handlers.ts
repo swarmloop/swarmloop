@@ -71,7 +71,7 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
       await this.files.claim(key, replay.attachments);
       return this.runs.replay(key, replay.step, replay.prompt, replay.phases, replayStarter(replay));
     });
-    on('stop', (key) => this.runs.stop(key));
+    on('stop', (key, _payload, context) => this.runs.stop(key, context.actor ?? undefined));
     on('remove', (key) => this.runs.remove(key));
     on('skip', (key, payload) => this.taskCommands.skipTask(key, (payload.taskId as string | undefined) ?? ''));
     on('projects', (key, payload) => this.runs.addProject(key, (payload as AddProjectBody).name ?? ''));

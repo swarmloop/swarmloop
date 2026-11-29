@@ -113,12 +113,13 @@ describe('one limit on agents for the whole server', () => {
       const waiting = flow.launched.find((key) => gate.agentWait(key).steps.length > 0) as string;
       await app.app.get(StartWaits).settled();
       const listed = (await app.app.get(RunQueriesService).list()).runs.find((run) => run.key === waiting);
-      expect(listed?.state).toBe('running');
+      expect(listed?.state).toBe('waiting');
       expect(listed?.stateReason?.message).toBe('Waiting for a free agent place (4 of 4 busy)');
       const stored = await app.app.get(RunRepository).findRun(waiting);
       expect(JSON.parse(stored?.stateReason ?? 'null')).toEqual({
         code: 'AGENT_PLACE',
         message: 'Waiting for a free agent place (4 of 4 busy)',
+        on: 'place',
       });
 
       while (gate.agentWait(waiting).running === 0) {

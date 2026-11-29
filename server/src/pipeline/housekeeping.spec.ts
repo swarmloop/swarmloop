@@ -169,7 +169,7 @@ describe('Housekeeping schedule', () => {
     world = await makeWorld('PROJ-5');
     await ageRun(world.app, 'PROJ-5', 'done', 0);
     const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
-    await table.update({ key: 'PROJ-5' }, { state: 'merged' });
+    await table.update({ key: 'PROJ-5' }, { state: 'done', mergeOutcome: JSON.stringify({ merged: {} }) });
     const apply = jest.spyOn(world.app.get(RunRetention), 'apply');
     const housekeeping = world.app.get(Housekeeping);
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });

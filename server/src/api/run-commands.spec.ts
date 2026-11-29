@@ -7,6 +7,7 @@ import { VisitRepository } from '../history/visit.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import { createTestApp, type TestApp } from '../testing/test-app';
 import { RunCommandsService } from './run-commands.service';
+import { waitOrFail } from '../contract/waits';
 import { RunQueriesService } from './run-queries.service';
 
 const KEY = 'PROJ-1';
@@ -14,7 +15,7 @@ const KEY = 'PROJ-1';
 async function block(app: TestApp, step: string, code: string, message: string, spentUsd = 0): Promise<void> {
   const runs = app.app.get(RunRepository);
   const run = await runs.begin(KEY, step);
-  writeRunState(run, { status: 'blocked', currentStep: step, reason: { code, message } });
+  writeRunState(run, { status: waitOrFail(code).status, currentStep: step, reason: { code, message } });
   await storeRun(runs, run);
   if (spentUsd > 0) await seedCall(app.app.get(AgentCallRepository), { runKey: KEY, step, usd: spentUsd });
 }

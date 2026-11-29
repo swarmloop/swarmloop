@@ -2,8 +2,10 @@ import type { RunEntity } from './entities';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../contract/error-codes';
-import { actionsFor, REASON } from '../contract/run-state';
-import type { RunAction, RunState } from '../contract/run-state';
+import { REASON } from '../contract/run-state';
+import { STOP_NOTE } from '../contract/run-state';
+import { stoppedWords } from '../contract/state-words';
+import { waitOrFail } from '../contract/waits';
 import {
   clearEpic,
   liveState as readLive,
@@ -48,12 +50,12 @@ function goldenRuns(): { status: string; currentStep: string }[] {
   return [...found.values()];
 }
 
-const STATE_OF_STATUS: Record<string, RunState> = {
-  waiting: 'idle',
-  running: 'running',
+/** The state a row with no reason and no merge outcome gets: a done run with no outcome waits on its merge. */
+const STATE_OF_STATUS: Record<string, string> = {
+  waiting: 'waiting',
+  running: 'working',
   failed: 'failed',
-  blocked: 'blocked',
-  done: 'done',
+  done: 'waiting',
 };
 
 /** The state columns of a row once its writer has stored the state of these open-item facts. */
@@ -90,7 +92,7 @@ describe('deriveState', () => {
     }
   });
 
-  it('shows a run that waits for a provider limit as waiting, with its reason and when it goes on', () => {
+  it('shows a run that waits for a provider limit as waiting on something outside, with its reason and when it goes on', () => {
     const limit = { runtime: 'claude', resumesAt: '2026-11-08T21:51:00.000Z' };
     const stateReason = JSON.stringify({
       code: ERROR_CODES.RUNTIME_LIMIT,
@@ -99,100 +101,126 @@ describe('deriveState', () => {
     });
     expect(storedState({ status: 'waiting', stateReason })).toEqual({
       state: 'waiting',
-      reason: { code: ERROR_CODES.RUNTIME_LIMIT, message: 'Claude hit its usage limit.', limit },
+      reason: { code: ERROR_CODES.RUNTIME_LIMIT, message: 'Claude hit its usage limit.', on: 'outside', limit },
+      outcome: null,
     });
   });
 
-  it('keeps waiting after ok idle, and a person needed waiting', () => {
-    expect(storedState({ status: 'waiting' })).toEqual({ state: 'idle', reason: null });
-    expect(storedState({ status: 'waiting', ...columnsOf({ status: 'waiting' }, { needsAnswers: true }) }).state).toBe(
-      'waiting',
-    );
+  it('keeps an idle run waiting on a person with no reason, and a run with open questions waiting', () => {
+    expect(storedState({ status: 'waiting' })).toEqual({ state: 'waiting', reason: null, outcome: null });
+    expect(
+      storedState({ status: 'waiting', ...columnsOf({ status: 'waiting' }, { needsAnswers: true }) }),
+    ).toMatchObject({
+      state: 'waiting',
+      reason: { code: 'NEEDS_ANSWERS', on: 'person' },
+    });
   });
 
-  it('keeps the stored STALLED reason on a waiting run, not idle', () => {
+  it('keeps the stored STALLED reason on a waiting run, waiting on a person', () => {
     const run = { status: 'waiting', currentStep: 'implement', stateReason: null } as RunEntity;
     writeRunState(run, { status: 'waiting', reason: { code: REASON.stalled, message: 'Stalled' } });
     expect(run.state).toBe('waiting');
-    expect(storedState(run).reason).toEqual({ code: 'STALLED', message: 'Stalled' });
+    expect(storedState(run).reason).toEqual({ code: 'STALLED', message: 'Stalled', on: 'person' });
   });
 
-  it('keeps a stored SAME_INPUT reason on a waiting run with its message', () => {
+  it('keeps a stored SAME_INPUT reason on a waiting run with its message, waiting on the planner', () => {
     const reason = {
       code: REASON.sameInput,
       message: 'Not started again: same input as visit 2; asked the planner of this run',
     };
     expect(storedState({ status: 'waiting', stateReason: JSON.stringify(reason) })).toEqual({
       state: 'waiting',
-      reason,
+      reason: { ...reason, on: 'planner' },
+      outcome: null,
     });
   });
 
-  it('calls a return to implement idle with the reason RETURNED', () => {
+  it('calls a return to implement waiting with the reason RETURNED', () => {
     expect(storedState({ ...implementReturned, ...columnsOf(implementReturned, {}) })).toEqual({
-      state: 'idle',
-      reason: { code: REASON.returned, message: 'returned to implement' },
+      state: 'waiting',
+      reason: { code: REASON.returned, message: 'returned to implement', on: 'person' },
+      outcome: null,
     });
   });
 
   it('derives queued, stopping and stopped from the facts and the stored Stop', () => {
-    expect(liveState({ status: 'waiting' }, { queued: true }).state).toBe('queued');
-    expect(liveState({ status: 'running' }, { stopping: true }).state).toBe('stopping');
-    const stopped = JSON.stringify({ code: REASON.stopped, message: 'stopped' });
+    expect(liveState({ status: 'waiting' }, { queued: true })).toMatchObject({
+      state: 'waiting',
+      reason: { code: REASON.queued, on: 'place' },
+    });
+    expect(liveState({ status: 'running' }, { stopping: true })).toMatchObject({
+      state: 'working',
+      reason: { code: REASON.stopping },
+    });
+    const stopped = JSON.stringify({ code: REASON.stopped, message: 'stopped', by: 'ann' });
     expect(storedState({ status: 'failed', stateReason: stopped }).state).toBe('stopped');
+    expect(storedState({ status: 'stopped', stateReason: stopped }).state).toBe('stopped');
     expect(storedState({ status: 'failed' }).state).toBe('failed');
+  });
+
+  it('says who stopped a run and what starts it again, from any status that stores the stop', () => {
+    const stored = JSON.stringify({ code: REASON.stopped, message: STOP_NOTE, by: 'ann' });
+    for (const status of ['failed', 'stopped']) {
+      const { reason } = storedState({ status, stateReason: stored });
+      expect(reason).toMatchObject({ code: REASON.stopped, by: 'ann', message: stoppedWords('ann') });
+    }
+    expect(
+      storedState({ status: 'failed', stateReason: JSON.stringify({ code: REASON.stopped, message: 'x' }) }).reason
+        ?.message,
+    ).toBe(stoppedWords());
   });
 
   it('gives a running run the live words of an agent that waits for a place, and Stop wins over them', () => {
     const message = 'Waiting for a free agent place (4 of 4 busy)';
     const wait = { code: REASON.agentPlace, message };
     const columns = startWaitColumns(wait);
-    expect(columns).toEqual({ state: 'running', stateReason: JSON.stringify(wait) });
-    expect(storedState({ status: 'running', ...columns })).toEqual({ state: 'running', reason: wait });
-    expect(liveState({ status: 'running', ...columns }, { stopping: true })).toEqual({
-      state: 'stopping',
-      reason: null,
+    expect(columns).toEqual({ state: 'waiting', stateReason: JSON.stringify({ on: 'place', ...wait }) });
+    expect(storedState({ status: 'running', ...columns })).toEqual({
+      state: 'waiting',
+      reason: { ...wait, on: 'place' },
+      outcome: null,
     });
-    expect(startWaitColumns(null)).toEqual({ state: 'running', stateReason: null });
+    expect(liveState({ status: 'running', state: 'working', stateReason: null }, { stopping: true })).toMatchObject({
+      state: 'working',
+      reason: { code: REASON.stopping },
+    });
+    expect(startWaitColumns(null)).toEqual({ state: 'working', stateReason: null });
   });
 
   it('gives only the start wait columns the row does not show yet', () => {
     const wait = startWaitColumns({ code: REASON.agentPlace, message: 'Waiting for a free agent place (4 of 4 busy)' });
     const none = startWaitColumns(null);
-    expect(unseenStartWait(none, wait)).toEqual({ stateReason: wait.stateReason });
-    expect(unseenStartWait(wait, none)).toEqual({ stateReason: null });
-    expect(unseenStartWait({ state: 'idle', stateReason: null }, none)).toEqual({ state: 'running' });
+    expect(unseenStartWait(none, wait)).toEqual({ state: 'waiting', stateReason: wait.stateReason });
+    expect(unseenStartWait(wait, none)).toEqual({ state: 'working', stateReason: null });
+    expect(unseenStartWait({ state: 'waiting', stateReason: null }, none)).toEqual({ state: 'working' });
     expect(unseenStartWait(wait, wait)).toEqual({});
   });
-});
 
-describe('actionsFor', () => {
-  const table: [RunState, string | null, RunAction[]][] = [
-    ['idle', null, ['resume', 'replay', 'rebase']],
-    ['idle', REASON.returned, ['resume', 'replay', 'rebase']],
-    ['queued', null, []],
-    ['running', null, ['stop', 'replay']],
-    ['waiting', null, ['answer', 'replay', 'rebase']],
-    ['waiting', ERROR_CODES.RUNTIME_LIMIT, ['resume', 'replay', 'rebase']],
-    ['stopping', null, ['stop']],
-    ['stopped', REASON.stopped, ['resume', 'replay', 'rebase']],
-    ['recovering', null, []],
-    ['failed', null, ['resume', 'replay', 'rebase']],
-    ['done', null, ['replay', 'rebase']],
-    ['merged', null, []],
-    ['closed', null, ['replay']],
-    ['blocked', REASON.checkFailed, ['resume', 'replay']],
-    ['blocked', REASON.didNotFit, ['resume', 'replay']],
-    ['blocked', REASON.loopLimit, ['resume', 'replay']],
-    ['blocked', REASON.ciLogUnavailable, ['resume', 'replay']],
-    ['blocked', REASON.ciNotRun, ['resume', 'replay']],
-    ['blocked', REASON.ciTimeout, ['resume', 'replay']],
-    ['blocked', REASON.blocked, ['replay']],
-    ['blocked', null, ['replay']],
-  ];
-
-  it.each(table)('allows for %s with reason %s: %j', (state, code, actions) => {
-    expect(actionsFor(state, code)).toEqual(actions);
+  it('reads every row a writer stores as one of the five states, with what it waits on or how it ended', () => {
+    const view = (status: string, code?: string, mergeOutcome?: string) => {
+      const derived = rowState({ status, stateReason: code ? reasonOf(code) : null, mergeOutcome });
+      return { state: derived.state, on: derived.reason?.on, outcome: derived.outcome };
+    };
+    expect(view('running')).toEqual({ state: 'working', on: undefined, outcome: null });
+    expect(view('running', REASON.agentPlace)).toEqual({ state: 'waiting', on: 'place', outcome: null });
+    expect(view('running', REASON.serverPause)).toEqual({ state: 'waiting', on: 'place', outcome: null });
+    expect(view('waiting', ERROR_CODES.DISK_LOW)).toEqual({ state: 'waiting', on: 'outside', outcome: null });
+    expect(view('failed', ERROR_CODES.STEP_FAILED)).toEqual({ state: 'failed', on: undefined, outcome: null });
+    expect(view('failed', REASON.checkFailed)).toEqual({ state: 'failed', on: undefined, outcome: null });
+    expect(view('stopped', REASON.stopped)).toMatchObject({ state: 'stopped' });
+    expect(view('failed', ERROR_CODES.STEP_FAILED)).toMatchObject({ state: 'failed' });
+    expect(view('failed', REASON.stopped)).toMatchObject({ state: 'stopped' });
+    expect(view('done', REASON.skipped)).toEqual({ state: 'done', on: undefined, outcome: 'skipped' });
+    expect(view('done')).toEqual({ state: 'waiting', on: 'merge', outcome: null });
+    expect(view('done', undefined, JSON.stringify({ merged: {} }))).toEqual({
+      state: 'done',
+      on: undefined,
+      outcome: 'merged',
+    });
+    expect(view('done', undefined, JSON.stringify({ closed: { repo: 'r', by: null, at: 'a' } }))).toMatchObject({
+      state: 'done',
+      outcome: 'closed',
+    });
   });
 });
 
@@ -201,30 +229,33 @@ describe('deriveState of a done run', () => {
   const closed = JSON.stringify({ closed: { repo: 'acme/demo', by: 'grace', at: '2026-05-02T08:00:00Z' } });
   const note = JSON.stringify({ code: REASON.mergeWatchUnavailable, message: 'cannot read' });
 
-  it('is done while the merge request waits, merged or closed once the outcome is stored', () => {
-    expect(storedState({ status: 'done' }).state).toBe('done');
-    expect(storedState({ status: 'done', mergeOutcome: merged }).state).toBe('merged');
-    expect(storedState({ status: 'done', mergeOutcome: closed }).state).toBe('closed');
+  it('waits on its merge while the merge request waits, done as merged or closed once the outcome is stored', () => {
+    expect(storedState({ status: 'done' })).toMatchObject({ state: 'waiting', reason: { on: 'merge' }, outcome: null });
+    expect(storedState({ status: 'done', mergeOutcome: merged })).toMatchObject({ state: 'done', outcome: 'merged' });
+    expect(storedState({ status: 'done', mergeOutcome: closed })).toMatchObject({ state: 'done', outcome: 'closed' });
   });
 
-  it('shows the stored note of a done run', () => {
-    expect(storedState({ status: 'done', stateReason: note }).reason?.code).toBe(REASON.mergeWatchUnavailable);
+  it('shows the stored note of a run that waits on its merge', () => {
+    expect(storedState({ status: 'done', stateReason: note }).reason).toMatchObject({
+      code: REASON.mergeWatchUnavailable,
+      on: 'merge',
+    });
   });
 
   it('writes the outcome with the state, keeps it while done, and clears it when the run leaves done', () => {
     const outcome = { closed: { repo: 'acme/demo', by: null, at: '2026-05-02T08:00:00Z' } };
     const row = { currentStep: 'done', ownerInstance: null, activeAttempt: null, mergeOutcome: null, doneAt: null };
     const settled = stateColumns(row, { status: 'done', merge: outcome, doneAt: '2026-05-01T00:00:00Z' });
-    expect(settled).toMatchObject({ state: 'closed', doneAt: '2026-05-01T00:00:00Z' });
+    expect(settled).toMatchObject({ state: 'done', doneAt: '2026-05-01T00:00:00Z' });
     expect(JSON.parse(settled.mergeOutcome!)).toEqual(outcome);
 
     expect(stateColumns({ ...row, ...settled }, { status: 'done' })).toMatchObject({
-      state: 'closed',
+      state: 'done',
       mergeOutcome: settled.mergeOutcome,
       doneAt: settled.doneAt,
     });
     expect(stateColumns({ ...row, ...settled }, { status: 'running' })).toMatchObject({
-      state: 'running',
+      state: 'working',
       mergeOutcome: null,
       doneAt: null,
     });
@@ -239,21 +270,30 @@ describe('writeRunState', () => {
       ownerPid: 7,
       ownerInstance: 'a',
       activeAttempt: 'b',
-      state: 'running',
+      state: 'working',
       stateReason: null,
     };
 
-    writeRunState(run, { status: 'blocked', reason: { code: REASON.checkFailed, message: 'again' } });
+    writeRunState(run, { status: 'failed', reason: { code: REASON.checkFailed, message: 'again' } });
 
     expect(run).toMatchObject({
-      status: 'blocked',
+      status: 'failed',
       currentStep: 'implement',
       ownerPid: null,
       ownerInstance: 'a',
       activeAttempt: 'b',
-      state: 'blocked',
+      state: 'failed',
       stateReason: JSON.stringify({ code: 'CHECK_FAILED', message: 'again' }),
     });
+  });
+
+  it('accepts the status stopped, with the stopped words of the person who stopped it', () => {
+    const run = { status: 'running', currentStep: 'implement', ownerInstance: 'a', activeAttempt: 'b' } as RunEntity;
+
+    writeRunState(run, { status: 'stopped', reason: { code: REASON.stopped, message: 'x', by: 'ann' } });
+
+    expect(run).toMatchObject({ status: 'stopped', state: 'stopped', ownerPid: null });
+    expect(storedState(run).reason).toMatchObject({ by: 'ann', message: stoppedWords('ann') });
   });
 
   it('keeps the step unless the change names one', () => {
@@ -274,17 +314,17 @@ describe('deriveState of a split run between passes', () => {
     });
   });
 
-  it('keeps SUBTASK_BLOCKED for a blocked run', () => {
-    expect(rowState({ status: 'blocked', stateReason: reason(ERROR_CODES.SUBTASK_BLOCKED) })).toMatchObject({
-      state: 'blocked',
-      reason: { code: ERROR_CODES.SUBTASK_BLOCKED },
+  it('keeps SUBTASK_BLOCKED for a run that waits on a person', () => {
+    expect(storedState({ ...writtenColumns('waiting', ERROR_CODES.SUBTASK_BLOCKED) })).toMatchObject({
+      state: 'waiting',
+      reason: { code: ERROR_CODES.SUBTASK_BLOCKED, on: 'person' },
     });
   });
 
-  it('keeps PARENT_TREE_CONFLICT for a blocked run', () => {
-    expect(rowState({ status: 'blocked', stateReason: reason(ERROR_CODES.PARENT_TREE_CONFLICT) })).toMatchObject({
-      state: 'blocked',
-      reason: { code: ERROR_CODES.PARENT_TREE_CONFLICT },
+  it('keeps PARENT_TREE_CONFLICT for a run that waits on a person', () => {
+    expect(storedState({ ...writtenColumns('waiting', ERROR_CODES.PARENT_TREE_CONFLICT) })).toMatchObject({
+      state: 'waiting',
+      reason: { code: ERROR_CODES.PARENT_TREE_CONFLICT, on: 'person' },
     });
   });
 });
@@ -298,7 +338,8 @@ describe('deriveState of a run with a next try', () => {
     (code) => {
       expect(storedState({ status: 'waiting', stateReason: stored(code) })).toEqual({
         state: 'waiting',
-        reason: { code, message: 'did not answer', retryAt },
+        reason: { code, message: 'did not answer', on: 'outside', retryAt },
+        outcome: null,
       });
     },
   );
@@ -308,6 +349,7 @@ describe('deriveState of a run with a next try', () => {
     expect(storedState({ status: 'waiting', stateReason: withIt }).reason).toEqual({
       code: ERROR_CODES.HOST_UNAVAILABLE,
       message: 'down',
+      on: 'outside',
       retryAt,
       refusedStart: true,
     });
@@ -333,25 +375,65 @@ describe('deriveState of a run with a next try', () => {
   });
 });
 
-describe('deriveState of a block that a person must clear', () => {
-  const stored = (code: string) => JSON.stringify({ code, message: 'stopped' });
+describe('deriveState of a stop that a person must clear', () => {
+  it.each([REASON.loopLimit, ERROR_CODES.SPEND_LIMIT, ERROR_CODES.PIPELINE_UNFIXED])(
+    'keeps the stored %s as a wait on a person',
+    (code) => {
+      expect(storedState({ ...writtenColumns('waiting', code) })).toMatchObject({
+        state: 'waiting',
+        reason: { code, on: 'person' },
+      });
+    },
+  );
 
-  it.each([REASON.loopLimit, ERROR_CODES.SPEND_LIMIT, ERROR_CODES.PIPELINE_UNFIXED])('keeps the stored %s', (code) => {
-    expect(rowState({ status: 'blocked', stateReason: stored(code) })).toMatchObject({
-      state: 'blocked',
-      reason: { code },
-    });
-  });
+  it.each([ERROR_CODES.PIPELINE_UNFIXED, ERROR_CODES.SPEND_LIMIT])(
+    'keeps %s as the wait of a run at implement that a review, checks or pipeline sent back',
+    (code) => {
+      const returned = { currentStep: 'implement', ownerInstance: null, activeAttempt: null, attemptsPipeline: 1 };
+      const columns = stateColumns(returned, { status: 'waiting', reason: { code, message: 'm' } });
 
-  it('keeps a stored RESOURCE_UNKNOWN and reads a blocked DOCKER_UNAVAILABLE as before', () => {
-    expect(rowState({ status: 'blocked', stateReason: stored(ERROR_CODES.RESOURCE_UNKNOWN) })).toMatchObject({
-      state: 'blocked',
+      expect(storedState({ ...returned, ...columns })).toMatchObject({
+        state: 'waiting',
+        reason: { code, message: 'm', on: 'person' },
+      });
+    },
+  );
+
+  it('keeps a stored RESOURCE_UNKNOWN as failed, and reads a stored DOCKER_UNAVAILABLE as a wait on something outside', () => {
+    expect(storedState({ ...writtenColumns('failed', ERROR_CODES.RESOURCE_UNKNOWN) })).toMatchObject({
+      state: 'failed',
       reason: { code: ERROR_CODES.RESOURCE_UNKNOWN },
     });
-    expect(rowState({ status: 'blocked', stateReason: stored(ERROR_CODES.DOCKER_UNAVAILABLE) })).toMatchObject({
-      state: 'blocked',
-      reason: { code: ERROR_CODES.DOCKER_UNAVAILABLE },
+    expect(storedState({ ...writtenColumns('waiting', ERROR_CODES.DOCKER_UNAVAILABLE) })).toMatchObject({
+      state: 'waiting',
+      reason: { code: ERROR_CODES.DOCKER_UNAVAILABLE, on: 'outside' },
     });
+  });
+});
+
+describe('the wait record', () => {
+  const retryAt = '2026-11-12T14:05:00.000Z';
+  const wait = { code: ERROR_CODES.HOST_UNAVAILABLE, message: 'host is down', retryAt };
+  const row = () => ({ ...writtenColumns('running'), stateReason: null as string | null }) as RunEntity;
+  const record = (run: RunEntity) => JSON.parse(run.stateReason ?? 'null') as Record<string, unknown>;
+
+  it('stores what the wait waits on, its next try and since when a run starts waiting', () => {
+    const run = row();
+    writeRunState(run, { status: 'waiting', reason: wait, at: '2026-11-12T14:00:00.000Z' });
+    expect(record(run)).toMatchObject({ ...wait, on: 'outside', since: '2026-11-12T14:00:00.000Z' });
+  });
+
+  it('keeps since while the code stays and sets it again when the code changes', () => {
+    const run = row();
+    writeRunState(run, { status: 'waiting', reason: wait, at: '2026-11-12T14:00:00.000Z' });
+    writeRunState(run, { status: 'waiting', reason: { ...wait, retryAt: 'later' }, at: '2026-11-12T15:00:00.000Z' });
+    expect(record(run)).toMatchObject({ retryAt: 'later', since: '2026-11-12T14:00:00.000Z' });
+    writeRunState(run, {
+      status: 'waiting',
+      reason: { code: ERROR_CODES.DOCKER_UNAVAILABLE, message: 'docker is down' },
+      at: '2026-11-12T16:00:00.000Z',
+    });
+    expect(record(run)).toMatchObject({ code: ERROR_CODES.DOCKER_UNAVAILABLE, since: '2026-11-12T16:00:00.000Z' });
   });
 });
 
@@ -366,9 +448,9 @@ describe('the epic mark', () => {
 });
 
 describe('deriveState of a skipped task', () => {
-  it.each(['failed', 'blocked', 'waiting', 'running'])('is skipped whatever the status (%s)', (status) => {
+  it.each(['failed', 'waiting', 'running'])('is skipped whatever the status (%s)', (status) => {
     const stateReason = JSON.stringify({ code: REASON.skipped, message: 'this task was skipped' });
-    expect(storedState({ status, stateReason }).state).toBe('skipped');
+    expect(storedState({ status, stateReason })).toMatchObject({ state: 'done', outcome: 'skipped' });
   });
 });
 
@@ -383,31 +465,44 @@ describe('storedState', () => {
     const run = { status: 'waiting', state: 'waiting', stateReason: reasonOf('NEEDS_ANSWERS', 'waiting for a person') };
     expect(storedState(run)).toEqual({
       state: 'waiting',
-      reason: { code: 'NEEDS_ANSWERS', message: 'waiting for a person' },
+      reason: { code: 'NEEDS_ANSWERS', message: 'waiting for a person', on: 'person' },
+      outcome: null,
     });
   });
 
-  it('reads a null state as idle with no reason', () => {
-    expect(storedState({ status: 'waiting', state: null, stateReason: null })).toEqual({ state: 'idle', reason: null });
-    expect(storedState({ status: 'blocked', state: null, stateReason: null })).toEqual({ state: 'idle', reason: null });
+  it('reads a null state as waiting on a person with no reason', () => {
+    const idle = { state: 'waiting', reason: null, outcome: null };
+    expect(storedState({ status: 'waiting', state: null, stateReason: null })).toEqual(idle);
+  });
+
+  it('gives the outcome of a done run from its merge outcome or from the skip reason, and none to any other run', () => {
+    const closed = JSON.stringify({ closed: { repo: 'r', by: null, at: 'a' } });
+    expect(storedState({ status: 'done', state: 'done', mergeOutcome: closed }).outcome).toBe('closed');
+    expect(storedState({ status: 'done', state: 'done', stateReason: reasonOf(REASON.skipped) }).outcome).toBe(
+      'skipped',
+    );
+    expect(storedState({ status: 'failed', state: 'failed', mergeOutcome: closed }).outcome).toBeNull();
   });
 });
 
 describe('liveState', () => {
-  const waiting = { status: 'waiting', state: 'idle', stateReason: null };
-  const running = { status: 'running', state: 'running', stateReason: null };
+  const waiting = { status: 'waiting', state: 'waiting', stateReason: null };
+  const running = { status: 'running', state: 'working', stateReason: null };
 
   it('equals the stored state without live facts', () => {
     expect(liveState(waiting, {})).toEqual(storedState(waiting));
     expect(liveState(running, {})).toEqual(storedState(running));
   });
 
-  it('shows a run with a command in flight as queued', () => {
-    expect(liveState(waiting, { queued: true })).toEqual({ state: 'queued', reason: null });
+  it('shows a run with a command in flight as waiting on a place, queued', () => {
+    expect(liveState(waiting, { queued: true })).toMatchObject({ state: 'waiting', reason: { code: REASON.queued } });
   });
 
-  it('shows a running run with a stop in flight as stopping', () => {
-    expect(liveState(running, { stopping: true })).toEqual({ state: 'stopping', reason: null });
+  it('shows a working run with a stop in flight as working, with the reason that the stop is in flight', () => {
+    expect(liveState(running, { stopping: true })).toMatchObject({
+      state: 'working',
+      reason: { code: REASON.stopping },
+    });
   });
 
   it('shows the words of an agent that waits for a place', () => {
@@ -443,12 +538,12 @@ describe('writeOpenItemState from the facts of a row', () => {
 
   it('clears the open questions once they are gone', () => {
     const run = { status: 'waiting', stateReason: reasonOf('NEEDS_ANSWERS') };
-    expect(read(columnsOf(run, facts))).toEqual({ state: 'idle', code: null });
+    expect(read(columnsOf(run, facts))).toEqual({ state: 'waiting', code: null });
   });
 
   it('marks a run that went back to implement as returned', () => {
     expect(read(columnsOf({ status: 'waiting', currentStep: 'implement', attemptsPipeline: 1 }, facts))).toEqual({
-      state: 'idle',
+      state: 'waiting',
       code: REASON.returned,
     });
   });
@@ -461,54 +556,51 @@ describe('writeOpenItemState from the facts of a row', () => {
     });
   });
 
-  it('keeps the code a blocked row stores', () => {
-    expect(read(writtenColumns('blocked', ERROR_CODES.GIT_RULES))).toEqual({
-      state: 'blocked',
+  it('keeps the code a waiting row stores', () => {
+    expect(read(writtenColumns('waiting', ERROR_CODES.GIT_RULES))).toEqual({
+      state: 'waiting',
       code: ERROR_CODES.GIT_RULES,
     });
   });
 
   it('keeps a stored code that is not on the kept list over the loop limit a step gives alone', () => {
-    expect(read(writtenColumns('blocked', ERROR_CODES.DISK_LOW))).toEqual({
-      state: 'blocked',
+    expect(read(writtenColumns('waiting', ERROR_CODES.DISK_LOW))).toEqual({
+      state: 'waiting',
       code: ERROR_CODES.DISK_LOW,
     });
   });
 
   it('keeps a stored code on the kept list over the code of the error text', () => {
-    expect(read(writtenColumns('blocked', ERROR_CODES.SPEND_LIMIT))).toEqual({
-      state: 'blocked',
+    expect(read(writtenColumns('waiting', ERROR_CODES.SPEND_LIMIT))).toEqual({
+      state: 'waiting',
       code: ERROR_CODES.SPEND_LIMIT,
     });
   });
 
   it('keeps a stored stopped reason', () => {
-    expect(read(writtenColumns('blocked', REASON.stopped))).toEqual({
+    expect(read(writtenColumns('stopped', REASON.stopped))).toEqual({
       state: 'stopped',
       code: REASON.stopped,
     });
   });
 
-  describe('blocked code precedence', () => {
-    const stored = (code: string | undefined) => {
-      const { state, reason } = storedState(writtenColumns('blocked', code));
+  describe('code precedence', () => {
+    const stored = (code: string) => {
+      const status = code === REASON.stopped ? 'stopped' : waitOrFail(code).status;
+      const { state, reason } = storedState(writtenColumns(status, code));
       return { state, code: reason?.code };
     };
 
     it.each([
       [REASON.stopped, 'stopped'],
-      [ERROR_CODES.RESOURCE_UNKNOWN, 'blocked'],
-      [ERROR_CODES.INPUT_MISSING, 'blocked'],
-      [ERROR_CODES.SUBTASK_BLOCKED, 'blocked'],
-      [ERROR_CODES.PARENT_TREE_CONFLICT, 'blocked'],
-      [REASON.loopLimit, 'blocked'],
-      [ERROR_CODES.PIPELINE_UNFIXED, 'blocked'],
+      [ERROR_CODES.RESOURCE_UNKNOWN, 'failed'],
+      [ERROR_CODES.INPUT_MISSING, 'failed'],
+      [ERROR_CODES.SUBTASK_BLOCKED, 'waiting'],
+      [ERROR_CODES.PARENT_TREE_CONFLICT, 'waiting'],
+      [REASON.loopLimit, 'waiting'],
+      [ERROR_CODES.PIPELINE_UNFIXED, 'waiting'],
     ])('keeps a stored %s over the code of the error text', (code, state) => {
       expect(stored(code)).toEqual({ state, code });
-    });
-
-    it('reads plain BLOCKED with no stored code and no code in the error text', () => {
-      expect(stored(undefined)).toEqual({ state: 'blocked', code: REASON.blocked });
     });
   });
 });
@@ -522,15 +614,16 @@ describe('writeOpenItemState', () => {
   const none = { needsAnswers: false, asksPlanner: false };
 
   it.each([
-    [{ ...none, needsAnswers: true }, 'waiting', 'NEEDS_ANSWERS'],
-    [{ ...none, asksPlanner: true }, 'waiting', REASON.asksPlanner],
-    [none, 'idle', null],
-  ])('sets the state of a waiting run from the facts %j', (facts, state, code) => {
+    [{ ...none, needsAnswers: true }, 'NEEDS_ANSWERS', 'person'],
+    [{ ...none, asksPlanner: true }, REASON.asksPlanner, 'planner'],
+    [none, null, undefined],
+  ])('sets the state of a waiting run from the facts %j', (facts, code, on) => {
     const run = row('waiting');
     writeOpenItemState(run, facts);
     expect(storedState(run)).toEqual({
-      state,
-      reason: code ? { code, message: expect.any(String) as string } : null,
+      state: 'waiting',
+      reason: code ? { code, message: expect.any(String) as string, on } : null,
+      outcome: null,
     });
   });
 
@@ -540,27 +633,30 @@ describe('writeOpenItemState', () => {
     expect(storedState(run).reason?.code).toBe(REASON.returned);
   });
 
-  it.each(['running', 'done', 'failed'])('leaves a %s row with a stored state as its writer wrote it', (status) => {
-    const reason = JSON.stringify({ code: 'KEPT', message: 'kept' });
-    const run = row(status, 'running', reason);
-    writeOpenItemState(run, { ...none, needsAnswers: true });
-    expect(run).toEqual(row(status, 'running', reason));
-  });
+  it.each(['running', 'done', 'failed', 'stopped'])(
+    'leaves a %s row with a stored state as its writer wrote it',
+    (status) => {
+      const reason = JSON.stringify({ code: 'KEPT', message: 'kept' });
+      const run = row(status, 'working', reason);
+      writeOpenItemState(run, { ...none, needsAnswers: true });
+      expect(run).toEqual(row(status, 'working', reason));
+    },
+  );
 
   it('leaves a waiting row with a reason of its own as its writer wrote it', () => {
     const reason = JSON.stringify({ code: ERROR_CODES.PIPELINE_UNFIXED, message: 'failed twice' });
-    const run = row('waiting', 'idle', reason);
+    const run = row('waiting', 'waiting', reason);
     writeOpenItemState(run, none);
-    expect(run).toEqual(row('waiting', 'idle', reason));
+    expect(run).toEqual(row('waiting', 'waiting', reason));
   });
 
   it('fills a running row that has no state', () => {
     const run = row('running');
     writeOpenItemState(run, none);
-    expect(run.state).toBe('running');
+    expect(run.state).toBe('working');
   });
 
   it('keeps WRITTEN_WHOLE to the statuses whose writers store the whole state', () => {
-    expect(WRITTEN_WHOLE).toEqual(['running', 'done', 'failed']);
+    expect(WRITTEN_WHOLE).toEqual(['running', 'done', 'failed', 'stopped']);
   });
 });

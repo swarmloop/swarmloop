@@ -4,6 +4,7 @@ import { RunStop } from '../agent/run-stop';
 import type { RunEntity } from '../history/entities';
 import { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
+import { waitsOnMerge } from '../contract/waits';
 import { DocumentRepository } from '../history/document.repository';
 import { VisitRepository } from '../history/visit.repository';
 import { SandboxService } from '../sandbox/sandbox.service';
@@ -118,8 +119,8 @@ export class PipelineService implements OnApplicationBootstrap {
     return this.driver.drive(saved.step, key, options);
   }
 
-  stop(key: string): Promise<PipelineResult> {
-    return this.lifecycle.stop(key);
+  stop(key: string, by?: string): Promise<PipelineResult> {
+    return this.lifecycle.stop(key, by);
   }
 
   async replay(key: string, name: string, prompt: string, start?: SubtaskStart): Promise<PipelineResult> {
@@ -153,7 +154,8 @@ export class PipelineService implements OnApplicationBootstrap {
   takeMessages(key: string, outage?: string): void {
     this.turns.background(async () => {
       const run = await this.runs.findRun(key);
-      if (run && storedState(run).state !== 'done') {
+      const held = run ? storedState(run) : null;
+      if (run && held && !waitsOnMerge(held.state, held.reason)) {
         // A start that is in flight takes the message at its next hop, as a held run does.
         await this.ownTurn.take(key, () => this.lifecycle.busy(key), outage);
         return;

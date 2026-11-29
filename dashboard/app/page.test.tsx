@@ -96,12 +96,14 @@ describe('HomePage run line', () => {
       ...overrides,
     });
     const runs = [
-      run('working', { state: 'running', status: 'running' }),
+      run('working', { state: 'working', status: 'running' }),
       run('idle-1', { state: 'waiting', status: 'waiting' }),
       run('idle-2', { state: 'waiting', status: 'waiting' }),
       run('failed', { state: 'failed', status: 'failed' }),
-      ...Array.from({ length: 190 }, (_, n) => run(`merged-${n}`, { state: 'merged', status: 'done' })),
-      run('epic', { state: 'merged', status: 'done' }),
+      ...Array.from({ length: 190 }, (_, n) =>
+        run(`merged-${n}`, { state: 'done', outcome: 'merged', status: 'done' }),
+      ),
+      run('epic', { state: 'done', outcome: 'merged', status: 'done' }),
       run('epic-task', { state: 'waiting', status: 'waiting', parentKey: 'epic' }),
     ];
     vi.mocked(listRuns).mockImplementation(listRunsFrom(runs));

@@ -502,7 +502,7 @@ describe('plan step', () => {
       const result = await app.get(PipelineService).step('plan', 'PROJ-44');
       const run = await app.get(RunRepository).findRun('PROJ-44');
       expect(result.exitCode).toBe(1);
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('failed');
       expect(JSON.parse(run?.stateReason ?? '{}').code).toBe('IMAGE_MISSING');
       expect([run?.attemptsReview, run?.attemptsPipeline, run?.agentCalls]).toEqual([0, 0, 0]);
       expect(agent).not.toHaveBeenCalled();

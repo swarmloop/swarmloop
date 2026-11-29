@@ -1,5 +1,12 @@
+import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../history/entities';
 import { repositoryVisit } from '../history/repository.spec-helpers';
+import { storedState } from '../history/run-state';
+import { stoppedReason } from '../pipeline/stop-close';
+import { StepStopped } from '../agent/step-stopped';
+import { ChecksStopped } from '../environment/check-pool';
+import { ContainerDropped } from '../sandbox/container-gate';
+import { errorEnd } from './step-error-end';
 import { closeStep } from './step-run';
 
 describe('closeStep', () => {
@@ -19,7 +26,7 @@ describe('closeStep', () => {
       visits: { finalize, finishVisit } as never,
       flows: { activePhases: jest.fn().mockResolvedValue(['planning']) } as never,
       root: '/tmp',
-      clock: {} as never,
+      clock: new FakeClock(),
       run,
       attemptId: 'attempt-1',
       previousStep: 'research',
@@ -35,5 +42,33 @@ describe('closeStep', () => {
     expect(change).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledWith('K-1');
     expect(result).toEqual({ exitCode: 0, message: 'research done' });
+  });
+
+  it.each([
+    ['StepStopped', new StepStopped()],
+    ['ChecksStopped', new ChecksStopped()],
+    ['ContainerDropped', new ContainerDropped()],
+  ])('keeps who stopped the run when %s ends the step late', async (_name, error) => {
+    const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'implement' } as RunEntity;
+    const stored = { ...run, status: 'stopped', state: 'stopped', stateReason: JSON.stringify(stoppedReason('L')) };
+    const end = errorEnd(error, '10:00', new FakeClock(), { RECONCILE_MS: 1000 });
+    await closeStep({
+      runs: { change: jest.fn(), notify: jest.fn(), findRun: jest.fn().mockResolvedValue(stored) } as never,
+      visits: { finalize: jest.fn().mockResolvedValue(null) } as never,
+      flows: { activePhases: jest.fn().mockResolvedValue(['implementation']) } as never,
+      root: '/tmp',
+      clock: new FakeClock(),
+      run,
+      attemptId: 'attempt-1',
+      previousStep: 'implement',
+      previousStatus: 'running',
+      step: 'implement',
+      outcome: 'stopped',
+      visit: repositoryVisit(),
+      line: end?.line ?? '',
+      exitCode: 1,
+      code: end?.code,
+    });
+    expect(storedState(run)).toMatchObject({ state: 'stopped', reason: stoppedReason('L') });
   });
 });

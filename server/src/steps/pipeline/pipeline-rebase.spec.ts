@@ -40,8 +40,10 @@ describe('automatic rebase', () => {
     const { run, ended } = await afterClose(new ConflictException('merge failed'));
 
     const { state, reason } = storedState(run);
-    expect(state).toBe('blocked');
+    expect(state).toBe('waiting');
     expect(reason?.code).toBe(ERROR_CODES.REBASE_CONFLICT);
+    expect(reason?.on).toBe('person');
+    expect(reason?.message).toContain('press Resume');
     expect(ended.exitCode).toBe(1);
   });
 });

@@ -10,6 +10,7 @@ import { RunRepository } from '../../history/run.repository';
 import { storedState } from '../../history/run-state';
 
 import { DocumentRepository } from '../../history/document.repository';
+import { VisitRepository } from '../../history/visit.repository';
 
 import { stampStored } from '../shared/gate.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -72,7 +73,7 @@ describe('pipeline step', () => {
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
       const run = await runs.findRun('PROJ-309');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('waiting');
       expect(run?.currentStep).toBe('pipeline');
       expect(run?.attemptsPipeline).toBe(0);
       const log = (await documents.latestBody('PROJ-309', 'pipeline_log')) ?? '';
@@ -174,6 +175,8 @@ describe('pipeline step', () => {
       expect(after?.currentStep).toBe('done');
       expect(after?.status).toBe('done');
       expect(await app.get(DocumentRepository).latestBody('PROJ-307', 'pipeline_log')).toContain('result: none');
+      const stats = (await app.get(VisitRepository).listStats(after!.id)).filter((stat) => stat.step === 'pipeline');
+      expect(stats.map((stat) => [stat.status, stat.reasonCode])).toEqual([['done', 'NO_CI']]);
       expect(clock.now()).toBe(started);
     } finally {
       restore('TICK_MS', previousTick);

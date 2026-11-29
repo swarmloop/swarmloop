@@ -55,6 +55,7 @@ export async function insertVisit(
       status: visit.status,
       exitCode: visit.exitCode,
       killReason: visit.killReason,
+      reasonCode: visit.code ?? null,
       tokensIn: visit.tokensIn,
       tokensOut: visit.tokensOut,
       usd: visit.usd,

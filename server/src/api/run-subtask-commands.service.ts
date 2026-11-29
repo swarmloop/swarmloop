@@ -85,7 +85,7 @@ export class RunSubtaskCommandsService {
     }
   }
 
-  /** Stops the run of a skipped task, closes its questions and ends it for good. `blocked` keeps a restart from relaunching it. */
+  /** Stops the run of a skipped task, closes its questions and ends it for good. `done` keeps a restart from relaunching it. */
   private async close(child: RunEntity): Promise<void> {
     await skipRun(
       { runs: this.runs, documents: this.documents, chat: this.chat },

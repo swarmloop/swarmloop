@@ -1,4 +1,4 @@
-import type { RunState, StateReason } from './run-state';
+import type { RunOutcome, RunState, StateReason } from './run-state';
 import type { SubtaskStatus } from './subtask';
 
 /** `green` merges a task on green; `ok` waits for the owner. */
@@ -68,7 +68,7 @@ export interface BacklogTaskView {
   note: string;
   runKey: string | null;
   /** The run's own state from its row; null when the task has no run or the server does not know its key. */
-  run: { state: RunState; stateReason: StateReason | null } | null;
+  run: { state: RunState; stateReason: StateReason | null; outcome: RunOutcome | null } | null;
   /** True while the task is green and waits for the owner's OK to merge. */
   waitsForOk: boolean;
   repositories: string[];

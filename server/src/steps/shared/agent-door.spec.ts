@@ -9,7 +9,7 @@ import { seededBoot } from '../../api/runs-boot.spec-helpers';
 import { RunStop } from '../../agent/run-stop';
 import { StepStopped } from '../../agent/step-stopped';
 import { ERROR_CODES } from '../../contract/error-codes';
-import { REASON } from '../../contract/run-state';
+import { REASON, STOP_NOTE } from '../../contract/run-state';
 import { ARTIFACTS } from '../contract/artifacts';
 import { AgentCallRepository } from '../../history/agent-call.repository';
 import { seedCall } from '../../history/agent-call.spec-helpers';
@@ -257,6 +257,21 @@ describe('AgentDoor', () => {
     });
   });
 
+  it('reads a run a person stopped as stopped, and a run that waits on a person as not', async () => {
+    const { app, run, runs, door } = await setup();
+    try {
+      writeRunState(run, { status: 'stopped', reason: { code: REASON.stopped, message: STOP_NOTE } });
+      await storeRun(runs, run);
+      expect(await door.stopped(run)).toBe(true);
+
+      writeRunState(run, { status: 'waiting', reason: { code: ERROR_CODES.SPEND_LIMIT, message: 'over' } });
+      await storeRun(runs, run);
+      expect(await door.stopped(run)).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuses an outside start when the limit is reached on the launch run while a step holds the run', async () => {
     const { app, run, runs, door, launched, refusals, request, start } = await setup({ MAX_RUN_USD: '25' });
     try {
@@ -270,7 +285,7 @@ describe('AgentDoor', () => {
       expect((refused as StartRefused).kind).toBe('limit');
       expect(refusals).toEqual([(refused as StartRefused).message]);
       expect((refused as StartRefused).reasonCode).toBe(ERROR_CODES.SPEND_LIMIT);
-      expect(refusedRoute(refused as StartRefused)).toMatchObject({ to: 'block', code: ERROR_CODES.SPEND_LIMIT });
+      expect(refusedRoute(refused as StartRefused)).toMatchObject({ to: 'wait', code: ERROR_CODES.SPEND_LIMIT });
       expect(launched).toEqual([]);
       expect(await app.get(DocumentRepository).latestBody(run.key, 'spend')).toContain('over the spend limit');
     } finally {

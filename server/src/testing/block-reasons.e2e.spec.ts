@@ -1,3 +1,4 @@
+import { waitOf } from '../contract/waits';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { mkdtemp } from 'fs/promises';
@@ -10,25 +11,28 @@ import { seededBoot } from '../api/runs-boot.spec-helpers';
 import { ERROR_CODES } from '../contract/error-codes';
 import { REASON } from '../contract/run-state';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import { ownBlockCode } from '../core/pipeline-result';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
 import { errorEnd } from '../steps/step-error-end';
 import { checkRepeatedBlock } from '../steps/implement/implement-record';
-import { blockedEnd } from '../steps/pipeline/pipeline-result';
+import { stopEnd } from '../steps/pipeline/pipeline-result';
 import { flakyBlock } from '../steps/pipeline/pipeline-red';
+import type { StepResult } from '../steps/contract/step-contract';
 import type { OpenedStep } from '../steps/step-run';
 
-/** A block as its writer ends it: the step, the code and the text it gives. */
+/** A stop as its writer ends it: the step, the code and the text it gives. */
 interface Block {
   step: string;
   code: string;
   text: string;
 }
 
-function routed(step: string, result: { route: { to: string; reason?: string; code?: string } }): Block {
-  return { step, code: result.route.code ?? '', text: result.route.reason ?? '' };
+function routed(step: string, result: StepResult): Block {
+  const { route } = result;
+  if (route.to === 'wait') return { step, code: route.code ?? '', text: route.reason };
+  if (route.to === 'fail') return { step, code: route.code ?? '', text: route.error.message };
+  throw new Error(`${route.to} is not a stop`);
 }
 
 function stopped(): Block {
@@ -50,11 +54,11 @@ const WRITERS: [string, () => Block][] = [
         checkRepeatedBlock('10:00', 'implement-improve', new Error('repo: npm test failed again on unchanged files')),
       ),
   ],
-  [REASON.ciLogUnavailable, () => routed('pipeline', blockedEnd('a failed job has no log', REASON.ciLogUnavailable))],
-  [REASON.ciNotRun, () => routed('pipeline', blockedEnd('CI did not run lint', ERROR_CODES.CI_NOT_RUN))],
-  [REASON.ciTimeout, () => routed('pipeline', blockedEnd('lint timed out', REASON.ciTimeout))],
+  [REASON.ciLogUnavailable, () => routed('pipeline', stopEnd('a failed job has no log', REASON.ciLogUnavailable))],
+  [REASON.ciNotRun, () => routed('pipeline', stopEnd('CI did not run lint', ERROR_CODES.CI_NOT_RUN))],
+  [REASON.ciTimeout, () => routed('pipeline', stopEnd('lint timed out', REASON.ciTimeout))],
   [ERROR_CODES.TEST_FLAKY, () => routed('pipeline', flakyBlock({ startedAt: '10:00' } as OpenedStep, 'a test'))],
-  [REASON.loopLimit, () => ({ step: 'code-review', code: ownBlockCode('code-review'), text: 'blocked' })],
+  [REASON.loopLimit, () => routed('code-review', stopEnd('the loop limit', REASON.loopLimit))],
 ];
 
 let app: INestApplicationContext;
@@ -73,7 +77,11 @@ async function view(key: string) {
   return { state: flow.state, sentence: flow.sentence, actions: flow.actions };
 }
 
-describe('a block says why by its code, not by its text', () => {
+function storedStatus(code: string): 'stopped' | 'waiting' | 'failed' {
+  return code === REASON.stopped ? 'stopped' : waitOf(code) ? 'waiting' : 'failed';
+}
+
+describe('a stop says why by its code, not by its text', () => {
   it.each(WRITERS)(
     'keeps the state, the sentence and the actions of %s when its error is reworded',
     async (code, writer) => {
@@ -83,7 +91,7 @@ describe('a block says why by its code, not by its text', () => {
       const runs = app.get(RunRepository);
       const run = await runs.begin(key, block.step);
       writeRunState(run, {
-        status: 'blocked',
+        status: storedStatus(code),
         currentStep: block.step,
         reason: { code: block.code, message: block.text },
       });
@@ -97,7 +105,7 @@ describe('a block says why by its code, not by its text', () => {
       const after = await view(key);
 
       expect(after).toEqual(before);
-      expect(after.state).toBe(code === REASON.stopped ? 'stopped' : 'blocked');
+      expect(after.state).toBe(storedStatus(code));
       expect(after.actions.includes('resume')).toBe(true);
     },
   );

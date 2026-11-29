@@ -6,7 +6,7 @@ import type { RunSummary } from '@contract/api';
 import { epicFigures } from '@contract/epic-figures';
 import { ERROR_CODES } from '@contract/error-codes';
 import { duration, localTime, money } from '../../lib/format';
-import { runSummary } from '../../test/fixtures';
+import { READY_TO_MERGE, runSummary } from '../../test/fixtures';
 import { fakeIntersectionObserver } from '../../test/intersection-observer';
 import { mediaWidth } from '../../test/viewport';
 import { RunList } from './run-list';
@@ -51,12 +51,19 @@ describe('RunList', () => {
   });
 
   it('labels a done run Ready to merge, Merged with who, when and the commit, or Closed', () => {
-    const done = { ...runSummary(), status: 'done', currentStep: 'done', state: 'done' as const };
+    const done = {
+      ...runSummary(),
+      status: 'done',
+      currentStep: 'done',
+      state: 'waiting' as const,
+      stateReason: READY_TO_MERGE,
+    };
     const merged = {
       ...done,
       key: 'run-2',
       name: 'Merged run',
-      state: 'merged' as const,
+      state: 'done' as const,
+      outcome: 'merged' as const,
       merge: {
         merged: {
           'acme/demo': {
@@ -72,7 +79,8 @@ describe('RunList', () => {
       ...done,
       key: 'run-3',
       name: 'Closed run',
-      state: 'closed' as const,
+      state: 'done' as const,
+      outcome: 'closed' as const,
       merge: { closed: { repo: 'acme/demo', by: 'grace', at: '2026-05-02T08:00:00.000Z' } },
     };
     const open = { ...done, key: 'run-4', name: 'Open run' };
@@ -93,7 +101,8 @@ describe('RunList', () => {
       ...runSummary(),
       status: 'done',
       currentStep: 'done',
-      state: 'done' as const,
+      state: 'waiting' as const,
+      stateReason: READY_TO_MERGE,
       parentKey: 'run-0',
       taskId: 'a',
       mergeWait: 'waiting for b, which is blocked',
@@ -112,7 +121,8 @@ describe('RunList', () => {
     const merged = {
       ...runSummary(),
       status: 'done',
-      state: 'merged' as const,
+      state: 'done' as const,
+      outcome: 'merged' as const,
       parentKey: 'run-0',
       merge: { merged: { 'acme/demo': { sha: 'abcdef123', by: null, at: '2026-05-01T10:00:00.000Z', url: null } } },
     };
@@ -273,7 +283,11 @@ describe('RunList', () => {
     });
 
     it('marks a waiting subtask', () => {
-      const waiting = { ...child, state: 'waiting' as const };
+      const waiting = {
+        ...child,
+        state: 'waiting' as const,
+        stateReason: { code: 'NEEDS_ANSWERS', message: 'Open questions', on: 'person' as const },
+      };
       list({ visible: [parent, waiting] });
 
       expect(screen.getByRole('img', { name: /^Waiting for you/ })).toBeInTheDocument();
@@ -324,7 +338,7 @@ describe('RunList', () => {
 
     it('gives a parent waiting for its subtasks and a working subtask the working color, with no color on implement', () => {
       const [, , , , subtasks] = STATE_RUNS;
-      const working = listRun({ key: 'w-1', name: 'Working subtask', parentKey: 'gone', state: 'running' });
+      const working = listRun({ key: 'w-1', name: 'Working subtask', parentKey: 'gone', state: 'working' });
       renderList([subtasks.run, working]);
 
       expect(color(icon(/^Waiting for subtasks/))).toBe(color(icon(/^Working/)));
@@ -369,8 +383,15 @@ describe('RunList', () => {
 
     it('counts the step a working run is in on line 2, and no step of a run that does not work', () => {
       const stepStartedAt = new Date(NOW - 5 * 60_000).toISOString();
-      const working = listRun({ key: 'w-1', name: 'Working run', state: 'running', status: 'running', stepStartedAt });
-      const waiting = listRun({ key: 'w-2', name: 'Waiting run', state: 'waiting', status: 'waiting', stepStartedAt });
+      const working = listRun({ key: 'w-1', name: 'Working run', state: 'working', status: 'running', stepStartedAt });
+      const waiting = listRun({
+        key: 'w-2',
+        name: 'Waiting run',
+        state: 'waiting',
+        stateReason: { code: 'NEEDS_ANSWERS', message: 'Open questions', on: 'person' as const },
+        status: 'waiting',
+        stepStartedAt,
+      });
       renderList([working, waiting]);
 
       const line = (word: string) => screen.getByText(word, { selector: 'span' }).parentElement;
@@ -568,7 +589,7 @@ describe('RunList', () => {
       renderList(epic);
 
       const color = (name: string) => getComputedStyle(screen.getByText(name)).color;
-      expect(color('Task C')).toBe(getComputedStyle(group().getByRole('img', { name: /^Blocked/ })).color);
+      expect(color('Task C')).toBe(getComputedStyle(group().getByRole('img', { name: /^Failed/ })).color);
       expect(color('Task B')).not.toBe(color('Task C'));
     });
 
@@ -623,7 +644,7 @@ describe('RunList', () => {
     const doneIn = (ms: number) => ({ leftMs: ms, doneAt: new Date(NOW + ms).toISOString() });
 
     it('adds the time left after the step and counts it down as the clock moves', () => {
-      const run = listRun({ key: 'eta-1', state: 'running', currentStep: 'code-review', eta: doneIn(25 * MIN) });
+      const run = listRun({ key: 'eta-1', state: 'working', currentStep: 'code-review', eta: doneIn(25 * MIN) });
       renderList([run], { now: NOW });
       expect(line('Working')).toHaveTextContent(/^Working · code review · ~25m left · /);
 
@@ -634,7 +655,7 @@ describe('RunList', () => {
 
     it('says in the tooltip when it should be done and that it is a rough estimate', async () => {
       const user = userEvent.setup({ delay: null });
-      renderList([listRun({ key: 'eta-2', state: 'running', eta: doneIn(25 * MIN) })], { now: NOW });
+      renderList([listRun({ key: 'eta-2', state: 'working', eta: doneIn(25 * MIN) })], { now: NOW });
 
       await user.hover(screen.getByText('~25m left'));
 
