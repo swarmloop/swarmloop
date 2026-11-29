@@ -107,7 +107,7 @@ describe('BacklogEvents', () => {
       await h.seedTask(id, 'a', { runKey: 'a-1' });
       await h.seedDoneRun('a-1', []);
       await h.moveRun('a-1', {
-        status: 'blocked',
+        status: 'waiting',
         reason: { code: 'GIT_RULES', message: 'the branch name was refused' },
       });
 
@@ -115,7 +115,7 @@ describe('BacklogEvents', () => {
       await h.tick();
 
       expect(await events(h, id, 'run-needs-person')).toMatchObject([
-        { facts: { slug: 'a', runKey: 'a-1', state: 'blocked', reason: 'the branch name was refused' } },
+        { facts: { slug: 'a', runKey: 'a-1', state: 'waiting', reason: 'the branch name was refused' } },
       ]);
     }));
 
@@ -157,14 +157,14 @@ describe('BacklogEvents', () => {
         const id = (await h.seedBacklog('one')).id as number;
         await h.seedTask(id, 'a', { runKey: 'a-1' });
         await seedEnded(h, 'a-1', {
-          status: 'blocked',
+          status: 'waiting',
           currentStep: 'implement',
           reason: { code: 'SUBTASK_BLOCKED', message: 'a part is blocked' },
         });
         const epic = (await h.runs.findRun('a-1')) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
         await h.seedDoneRun('p-1', []);
         const heads = await seedEnded(h, 'p-2', {
-          status: 'blocked',
+          status: 'waiting',
           currentStep: 'code-review',
           reason: { code: 'GIT_RULES', message: 'refused' },
         });
@@ -195,7 +195,7 @@ describe('BacklogEvents', () => {
         const id = (await h.seedBacklog('one')).id as number;
         await h.seedTask(id, 'a', { runKey: 'a-1' });
         await seedEnded(h, 'a-1', {
-          status: 'blocked',
+          status: 'waiting',
           currentStep: 'plan',
           reason: { code: 'GIT_RULES', message: 'refused' },
         });

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { MergeOutcome } from '../../contract/run-state';
+import { waitsOnMerge } from '../../contract/waits';
 import { BacklogRepository, type BacklogTaskRecord } from '../../history/backlog.repository';
 import { DocumentRepository } from '../../history/document.repository';
 import type { RunEntity } from '../../history/entities';
@@ -84,10 +85,10 @@ export class BacklogMerge {
     const run = await this.runs.findRun(task.runKey as string);
     if (!run) return;
     try {
-      const { state } = storedState(run);
-      if (state === 'merged') await this.adopt(task, run, readOutcome(run.mergeOutcome));
-      else if (state === 'closed') await this.save(task, { note: CLOSED_NOTE });
-      else if (state !== 'done') await this.save(task, { note: '' });
+      const { state, reason, outcome } = storedState(run);
+      if (outcome === 'merged') await this.adopt(task, run, readOutcome(run.mergeOutcome));
+      else if (outcome === 'closed') await this.save(task, { note: CLOSED_NOTE });
+      else if (!waitsOnMerge(state, reason)) await this.save(task, { note: '' });
       else await this.merge(backlog, task, run, mains, held);
     } catch (error) {
       await this.save(task, { note: tryNote(error) });

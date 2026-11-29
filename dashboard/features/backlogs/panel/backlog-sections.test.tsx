@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { taskStateWord } from '@contract/run-state';
+import { taskStateWord } from '@contract/state-words';
 import { localTime } from '../../../lib/format';
 import { runBacklog, runMilestone } from '../../../lib/backlog-endpoints';
 import { backlogChatView, backlogView, milestone, requirement, task } from '../../../test/backlog-fixtures';
@@ -110,15 +110,19 @@ describe('BacklogSections', () => {
   });
 
   it('marks a task whose run waits for answers with the run word and keeps the link to the run', async () => {
-    const run = { state: 'waiting' as const, stateReason: { code: 'NEEDS_ANSWERS', message: 'Open questions' } };
+    const run = {
+      state: 'waiting' as const,
+      stateReason: { code: 'NEEDS_ANSWERS', message: 'Open questions' },
+      outcome: null,
+    };
     await inProposed(task({ title: 'Asks', milestone: 4, runKey: 'run-1', run }));
 
     expect(screen.getByText('Waiting for you')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open run Asks' })).toHaveAttribute('href', '/runs/run-1');
   });
 
-  it("shows the run's own word for a task whose run is blocked", async () => {
-    const run = { state: 'blocked' as const, stateReason: { code: 'loop-limit', message: 'Looped' } };
+  it("shows the run's own word for a task whose run failed", async () => {
+    const run = { state: 'failed' as const, stateReason: { code: 'loop-limit', message: 'Looped' }, outcome: null };
     const { word } = taskStateWord({ status: 'running', run }, localTime);
     const today = taskStateWord({ status: 'running' }, localTime).word;
     await inProposed(task({ title: 'Stuck', milestone: 4, runKey: 'run-1', run }));
@@ -128,7 +132,7 @@ describe('BacklogSections', () => {
   });
 
   it("keeps today's word for a task whose run is working", async () => {
-    const run = { state: 'running' as const, stateReason: null };
+    const run = { state: 'working' as const, stateReason: null, outcome: null };
     const { word } = taskStateWord({ status: 'running' }, localTime);
     await inProposed(task({ title: 'Busy', milestone: 4, runKey: 'run-1', run }));
 

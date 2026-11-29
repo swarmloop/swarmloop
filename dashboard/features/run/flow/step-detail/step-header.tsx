@@ -132,7 +132,7 @@ export function StepHeader({
       <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
           <Typography>{stepLabel(step)}</Typography>
-          {!step.startsWith('code-review-') && (runStatus === 'failed' || runStatus === 'blocked') ? (
+          {!step.startsWith('code-review-') && runStatus === 'failed' ? (
             <Typography sx={{ fontSize: 12, color: statusColor(runStatus) }}>{runStatus}</Typography>
           ) : null}
           {replay ? (

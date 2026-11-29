@@ -1,3 +1,4 @@
+import { waitsOnMerge } from '../../contract/waits';
 import 'reflect-metadata';
 import { CheckCommandRepository } from '../../history/check-command.repository';
 import { RunRepository } from '../../history/run.repository';
@@ -18,8 +19,10 @@ async function visitsOf(app: TestApp, key: string): Promise<[string, string, str
 }
 
 /** The state the run settled in. */
+/** What the run is settled at: `ready` when its work is done and it waits on its merge. */
 async function settledAt(app: TestApp): Promise<string> {
-  return storedState((await app.app.get(RunRepository).findRun(KEY))!).state;
+  const { state, reason } = storedState((await app.app.get(RunRepository).findRun(KEY))!);
+  return waitsOnMerge(state, reason) ? 'ready' : state;
 }
 
 describe('a server restart inside a step: the new process takes the run over through the reconciler', () => {
@@ -43,7 +46,7 @@ describe('a server restart inside a step: the new process takes the run over thr
       expect((await visitsOf(flow.app, KEY))[0]).toEqual(['implement', 'failed', 'process died']);
       expect(flow.app.blocks.steps.filter((step) => step === 'implement')).toHaveLength(1);
       expect((await flow.app.app.get(RunRepository).findRun(KEY))!.activeAttempt).toBeNull();
-      expect(await settledAt(flow.app)).toBe('done');
+      expect(await settledAt(flow.app)).toBe('ready');
       await assertSettled(flow.app);
     });
   });
@@ -77,8 +80,8 @@ describe('a server restart inside a step: the new process takes the run over thr
       const stored = await flow.app.app.get(CheckCommandRepository).list(begun.id);
       expect(stored.map((row) => row.status)).toEqual(['interrupted']);
       expect((await visitsOf(flow.app, KEY))[0]).toEqual(['checks', 'failed', 'process died']);
-      expect(storedState((await flow.app.app.get(RunRepository).findRun(KEY))!).state).not.toBe('recovering');
-      expect(await settledAt(flow.app)).toBe('done');
+      expect(storedState((await flow.app.app.get(RunRepository).findRun(KEY))!).reason?.code).not.toBe('RECOVERING');
+      expect(await settledAt(flow.app)).toBe('ready');
       await assertSettled(flow.app);
     });
   });
@@ -102,7 +105,7 @@ describe('a server restart inside a step: the new process takes the run over thr
 
       expect((await visitsOf(flow.app, KEY))[0]).toEqual(['commit', 'failed', 'process died']);
       expect((await flow.app.app.get(RunRepository).findRun(KEY))!.activeAttempt).toBeNull();
-      expect(await settledAt(flow.app)).toBe('done');
+      expect(await settledAt(flow.app)).toBe('ready');
       await assertSettled(flow.app);
     });
 
@@ -115,7 +118,7 @@ describe('a server restart inside a step: the new process takes the run over thr
 
       expect((await visitsOf(flow.app, KEY))[0]).toEqual(['merge-request', 'failed', 'process died']);
       expect(flow.host.opened).toBe(1);
-      expect(await settledAt(flow.app)).toBe('done');
+      expect(await settledAt(flow.app)).toBe('ready');
       await assertSettled(flow.app);
     });
   });

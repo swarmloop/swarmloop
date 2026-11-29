@@ -22,7 +22,7 @@ async function blockedAtChecks(root: string) {
   const documents = app.get(DocumentRepository);
   const run = await save(runs, 'proj-checks', 'checks', 'blocked');
   await documents.putDocument(run, 'issues', '- npm test failed\n');
-  writeRunState(run, { status: 'blocked', reason: { code: REASON.checkFailed, message: 'blocked' } });
+  writeRunState(run, { status: 'failed', reason: { code: REASON.checkFailed, message: 'blocked' } });
   await storeRun(runs, run);
   runs.notify('proj-checks');
   return { app, pipeline, runs, documents };

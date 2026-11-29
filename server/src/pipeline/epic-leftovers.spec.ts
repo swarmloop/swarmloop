@@ -2,7 +2,8 @@ import 'reflect-metadata';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
-import { actionsFor, type MergeOutcome } from '../contract/run-state';
+import { REASON, type MergeOutcome } from '../contract/run-state';
+import { actionsFor } from '../contract/run-actions';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
@@ -68,23 +69,23 @@ describe('EpicLeftovers', () => {
 
     const a = await child(app, 'a');
     const b = await child(app, 'b');
-    expect([storedState(a).state, storedState(a).reason?.message, a.workspace]).toEqual([
+    expect([storedState(a).outcome, storedState(a).reason?.message, a.workspace]).toEqual([
       'skipped',
       'skipped by its epic: nothing left to do',
       'removed',
     ]);
-    expect([storedState(b).state, storedState(b).reason?.message, b.workspace]).toEqual([
+    expect([storedState(b).outcome, storedState(b).reason?.message, b.workspace]).toEqual([
       'skipped',
       'skipped by its epic: nothing left to do',
       'removed',
     ]);
-    expect(actionsFor('skipped')).toEqual([]);
+    expect(actionsFor('done', REASON.skipped, { outcome: 'skipped' })).toEqual([]);
     expect(host.closed).toEqual([1, 2]);
     for (const id of ['a', 'b']) {
       expect(folders(`${KEY}-${id}`).map((folder) => existsSync(folder))).toEqual([false, false, false]);
     }
     const c = await child(app, 'c');
-    expect([storedState(c).state, c.workspace]).toEqual(['merged', null]);
+    expect([storedState(c).outcome, c.workspace]).toEqual(['merged', null]);
     expect(folders(`${KEY}-c`).map((folder) => existsSync(folder))).toEqual([true, true, true]);
   });
 
@@ -105,7 +106,7 @@ describe('EpicLeftovers', () => {
 
     expect([storedState(await child(app, 'a')).state, host.closed]).toEqual([before, [2]]);
     await pass();
-    expect([storedState(await child(app, 'a')).state, host.closed]).toEqual(['skipped', [2, 1]]);
+    expect([storedState(await child(app, 'a')).outcome, host.closed]).toEqual(['skipped', [2, 1]]);
   });
 
   it('says the epic was closed when it ended without a merge', async () => {

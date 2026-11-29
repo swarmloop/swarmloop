@@ -1,3 +1,4 @@
+import { waitsOnMerge } from '../contract/waits';
 import 'reflect-metadata';
 import { ERROR_CODES } from '../contract/error-codes';
 import { DocumentRepository } from '../history/document.repository';
@@ -65,7 +66,7 @@ describe('a code host that fails for a while is waited for, and the real merge-r
       expect(flow.host.merged.size).toBe(0);
 
       await tickFor(2);
-      expect((await stateNow()).state).toBe('done');
+      expect(waitsOnMerge((await stateNow()).state, (await stateNow()).reason)).toBe(true);
       const opened = await flow.host.findMergeRequest({
         project: 'group/demo',
         source: `feature/${KEY}-ship-the-field`,
@@ -80,7 +81,7 @@ describe('a code host that fails for a while is waited for, and the real merge-r
       await waitsWhileHostIsDown('pipeline', status);
 
       await tickFor(2);
-      expect((await stateNow()).state).toBe('done');
+      expect(waitsOnMerge((await stateNow()).state, (await stateNow()).reason)).toBe(true);
     },
   );
 
@@ -103,7 +104,7 @@ describe('a code host that fails for a while is waited for, and the real merge-r
       expect((await find()).currentStep).toBe('merge-request');
 
       await tickFor(late);
-      expect((await stateNow()).state).toBe('done');
+      expect(waitsOnMerge((await stateNow()).state, (await stateNow()).reason)).toBe(true);
     },
   );
 
@@ -123,6 +124,6 @@ describe('a code host that fails for a while is waited for, and the real merge-r
     flow.host.ci.pass(fixed);
     await flow.app.pipeline.step('pipeline', KEY);
     await assertInvariants(flow.app);
-    expect((await stateNow()).state).toBe('done');
+    expect(waitsOnMerge((await stateNow()).state, (await stateNow()).reason)).toBe(true);
   });
 });

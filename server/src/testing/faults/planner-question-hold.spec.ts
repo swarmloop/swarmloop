@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries.service';
-import { needsPerson } from '../../contract/run-state';
+import { needsPerson } from '../../contract/state-words';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { storedState } from '../../history/run-state';

@@ -96,7 +96,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
       expect(await notes(id)).toContain(NOTE);
     }
     // A subtask blocked for another reason is moved and stays blocked.
-    expect((await stateOf(childKey('c'))).state).toBe('blocked');
+    expect((await stateOf(childKey('c'))).state).toBe('waiting');
     // The machine started b again at its checks; they pass on the new tree and fail on the old one.
     const visits = flow.app.app.get(VisitRepository);
     const before = (await visits.listStats((await runs().findRun(childKey('b')))!.id)).length;
@@ -314,7 +314,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
       expect(isIn(treeOf(id), tip)).toBe(true);
       expect((await notes(id)).includes(NOTE)).toBe(options.note);
     }
-    expect(seen.states).toContain('running');
+    expect(seen.states).toContain('working');
     expect(seen.states).not.toContain('blocked');
     expect(seen.states).not.toContain('failed');
     expect(betweenPasses((await runs().findRun(KEY))!)).toBe(true);
@@ -366,7 +366,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
     await settleAll();
 
     await expectResolved(head, seen, { moved: ['a'], note: false });
-    expect((await stateOf(childKey('b'))).state).toBe('blocked');
+    expect((await stateOf(childKey('b'))).state).toBe('failed');
     expect(sent.every((command) => ['rebase', 'resume'].includes(command.type))).toBe(true);
     await assertInvariants(flow.app);
   });
@@ -381,7 +381,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
       await flow.app.app.get(RunRebase).rebase(KEY, false, false, true);
       const parent = (await runs().findRun(KEY))!;
       writeRunState(parent, {
-        status: 'blocked',
+        status: 'waiting',
         currentStep: 'implement',
         reason: {
           code: ERROR_CODES.REBASE_CONFLICT,
@@ -455,7 +455,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
     await seedEpic([task('a')]);
     const parent = (await runs().findRun(KEY))!;
     writeRunState(parent, {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: 'implement',
       reason: { code: ERROR_CODES.REBASE_CONFLICT, message: 'demo was recreated during a rebase' },
     });
@@ -471,7 +471,9 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
     const view = await flow.app.app.get(RunQueriesService).flow(KEY);
 
     expect(view.actions).toEqual(['replay']);
-    expect(view.sentence).toBe('This run is blocked. Another return is not available.');
+    expect(view.sentence).toBe(
+      'This run waits for a person. Fix the cause the reason names, then Replay runs the step again.',
+    );
     await assertInvariants(flow.app);
   });
 });

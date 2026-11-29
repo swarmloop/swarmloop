@@ -1,6 +1,7 @@
 import type { FlowView } from '@contract/api';
 import { ERROR_CODES } from '@contract/error-codes';
 import { REASON } from '@contract/run-state';
+import { blockedOnPerson } from '@contract/waits';
 import type { PlanChatEntry } from '@contract/plan-chat';
 import { localTime } from '../../../lib/format';
 
@@ -71,15 +72,15 @@ export function limitWaitSentence(flow: FlowView): string | null {
 }
 
 /**
- * True when only a person ends the wait: a failed or blocked run, or a waiting run stopped on git access, a stall, or a
- * usage limit with no time it ends. A run that waits on its own work is not one.
+ * True when only a person ends the wait: a failed or stopped run, a run that waits on a person, or a waiting run held on
+ * git access, a stall, or a usage limit with no time it ends. A run that waits on its own work is not one.
  */
 export function waitsForPerson(flow: FlowView): boolean {
-  if (flow.status === 'failed' || flow.status === 'blocked') {
+  if (flow.state === 'failed' || flow.state === 'stopped' || blockedOnPerson(flow.state, flow.stateReason)) {
     return true;
   }
   const reason = flow.stateReason;
-  if (flow.status !== 'waiting' || !reason) {
+  if (flow.state !== 'waiting' || !reason) {
     return false;
   }
   return (

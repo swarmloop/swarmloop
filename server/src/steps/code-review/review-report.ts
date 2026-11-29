@@ -279,7 +279,7 @@ export function closeReview(
     line,
     moveTo,
     ...(route.to === 'wait' ? { code: route.code, limit: route.limit, retryAt: route.retryAt } : {}),
-    ...(route.to === 'block' ? { code: route.code } : {}),
+    ...(route.to === 'fail' ? { code: route.code } : {}),
     visit: {
       step: 'code-review',
       runtime: call?.runtime ?? null,

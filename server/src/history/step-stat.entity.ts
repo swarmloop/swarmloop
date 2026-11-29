@@ -57,6 +57,10 @@ export class StepStatEntity {
   @Column({ name: 'kill_reason', type: 'text', nullable: true })
   killReason!: string | null;
 
+  /** The code of why the step ended as it did, when its end has one: a wait, a stop or a failure. Null for any other visit. */
+  @Column({ name: 'reason_code', type: 'text', nullable: true })
+  reasonCode!: string | null;
+
   /** JSON map of project to the content tree a checks visit ran on. Null for any other visit. */
   @Column({ name: 'checked_commits', type: 'text', nullable: true })
   checkedCommits!: string | null;

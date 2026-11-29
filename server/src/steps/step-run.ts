@@ -1,16 +1,18 @@
-import type { LimitState } from '../contract/run-state';
+import type { LimitState, StateReason } from '../contract/run-state';
 import type { RunEntity } from '../history/entities';
 import type { FlowRepository } from '../history/flow.repository';
-import { writeRunState } from '../history/run-state';
+import { storedState, writeRunState } from '../history/run-state';
 import type { RunRepository } from '../history/run.repository';
 import type { VisitRepository } from '../history/visit.repository';
 import type { VisitDraft } from '../history/visit';
 import { barrier } from '../core/barrier';
 import type { PipelineResult } from '../core/pipeline-result';
-import { ownBlockCode, settle } from '../core/pipeline-result';
+import { settle } from '../core/pipeline-result';
 import type { StepName } from '../contract/steps';
 import type { Clock } from '../core/clock';
+import { ERROR_CODES } from '../contract/error-codes';
 import { ARTIFACTS } from './contract/artifacts';
+import { stoppedEndReason } from './step-error-end';
 
 export interface OpenedStep {
   run: RunEntity;
@@ -51,6 +53,27 @@ export async function preparedMs(visits: VisitRepository, runId: number, started
   return previous ? Math.max(0, Date.parse(startedAt) - Date.parse(previous.finishedAt)) : null;
 }
 
+/** The wait record of a waiting end, the stop of a stopped end, or the failure of a failed end that names its code. */
+function reasonOf(
+  status: string,
+  input: Pick<Parameters<typeof closeStep>[0], 'step' | 'code' | 'limit' | 'retryAt'>,
+  text: string,
+  stopped: StateReason | null,
+): StateReason | undefined {
+  if (status === 'stopped') return stoppedEndReason(stopped, text);
+  if (status === 'failed') {
+    return { code: input.code ?? ERROR_CODES.STEP_FAILED, message: `${input.step} step failed: ${text}` };
+  }
+  if (!input.code) return undefined;
+  if (status !== 'waiting') return undefined;
+  return {
+    code: input.code,
+    message: text,
+    ...(input.limit ? { limit: input.limit } : {}),
+    ...(input.retryAt ? { retryAt: input.retryAt } : {}),
+  };
+}
+
 export async function closeStep(input: {
   runs: RunRepository;
   visits: VisitRepository;
@@ -62,7 +85,7 @@ export async function closeStep(input: {
   previousStep: string;
   previousStatus: string;
   step: StepName;
-  outcome: 'ok' | 'failed' | 'blocked' | 'waiting';
+  outcome: 'ok' | 'failed' | 'stopped' | 'waiting';
   visit: VisitDraft;
   line: string;
   exitCode: number;
@@ -73,7 +96,7 @@ export async function closeStep(input: {
 }): Promise<PipelineResult> {
   const phases = await input.flows.activePhases(input.run.id);
   const settled = settle(input.previousStep, input.previousStatus, input.step, input.outcome, input.moveTo, phases);
-  if (input.outcome === 'failed' || input.outcome === 'blocked') {
+  if (input.outcome === 'failed') {
     const docs = input.visit.documents ?? (input.visit.document ? [input.visit.document] : []);
     if (!docs.some((document) => document.kind === ARTIFACTS.error.kind)) {
       docs.push({ kind: ARTIFACTS.error.kind, fileName: '', body: `${failureText(input.line)}\n` });
@@ -81,23 +104,14 @@ export async function closeStep(input: {
     input.visit.documents = docs;
     input.visit.document = null;
   }
-  const code =
-    settled.status === 'blocked'
-      ? (input.code ?? ownBlockCode(settled.currentStep))
-      : settled.status === 'waiting'
-        ? input.code
-        : null;
+  const text = failureText(input.line);
+  // A Stop stored the run's reason with who stopped it: the step's late end keeps it.
+  const stored = settled.status === 'stopped' ? await input.runs.findRun(input.run.key) : null;
   writeRunState(input.run, {
     status: settled.status,
     currentStep: settled.currentStep,
-    reason: code
-      ? {
-          code,
-          message: failureText(input.line),
-          ...(input.limit ? { limit: input.limit } : {}),
-          ...(input.retryAt ? { retryAt: input.retryAt } : {}),
-        }
-      : undefined,
+    reason: reasonOf(settled.status, input, text, stored ? storedState(stored).reason : null),
+    at: input.clock.iso(),
   });
   await barrier('before-finalize');
   await input.visits.finalize(input.attemptId, input.run, input.visit);

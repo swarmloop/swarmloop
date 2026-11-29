@@ -5,7 +5,7 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { StepResult } from '../contract/step-contract';
 import type { OpenedStep } from '../step-run';
 import { readNotes } from './ci-host';
-import { blockedEnd } from './pipeline-result';
+import { stopEnd } from './pipeline-result';
 import { report } from './pipeline-red';
 import { renderInfra, type InfraCode, type RunRow, type Seen } from './pipeline-report';
 
@@ -32,17 +32,13 @@ interface InfraEnd {
   startTimeoutMs: number;
 }
 
-/** The run blocks and asks a person: the notes of the host, what was tried and the issue for the handoff. */
+/** The run waits for a person: the notes of the host, what was tried and the issue for the handoff. */
 export async function infraBlockedEnd(input: InfraEnd): Promise<StepResult> {
   const { opened, calls, host, code, seen, unstarted, finished, reruns, errors } = input;
   const notes = await readNotes(host, unstarted.length > 0 ? unstarted : finished, calls);
   const tried = triedLine(unstarted.length > 0, reruns, notes, input.startTimeoutMs);
   const body = `${renderInfra(code, seen, notes)}${tried}${errors.map((error) => `rerun: ${error}\n`).join('')}`;
-  const result = blockedEnd(
-    report(opened, code === 'CI_TIMEOUT' ? 'CI timed out' : 'CI did not run', body),
-    code,
-    body,
-  );
+  const result = stopEnd(report(opened, code === 'CI_TIMEOUT' ? 'CI timed out' : 'CI did not run', body), code, body);
   const issue = issueOf(CI_INFRA_SOURCE, code, body);
   return { ...result, outputs: [...result.outputs, { artifact: ARTIFACTS.issues, value: [issue] }] };
 }

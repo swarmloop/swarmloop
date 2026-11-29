@@ -1,3 +1,4 @@
+import { ERROR_CODES } from '../contract/error-codes';
 import 'reflect-metadata';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { BadRequestException, ConflictException } from '@nestjs/common';
@@ -23,6 +24,16 @@ import { httpStatus } from './runs.controller';
 import { save, visit } from '../testing/runs.spec-helpers';
 import { seededBoot } from './runs-boot.spec-helpers';
 import type { Subtask } from '../contract/subtask';
+
+/** A run that waits on a rebase conflict the agent does not hold: a person's Replay is all it offers. */
+async function waitsOnConflict(runs: RunRepository, key: string, step: string): Promise<void> {
+  const run = await save(runs, key, step, 'blocked');
+  writeRunState(run, {
+    status: 'waiting',
+    reason: { code: ERROR_CODES.REBASE_CONFLICT, message: 'the rebase stopped at a conflict' },
+  });
+  await storeRun(runs, run);
+}
 
 describe('runs api', () => {
   it('lists runs newest first and draws a return edge', async () => {
@@ -147,7 +158,7 @@ describe('runs api', () => {
       const repository = app.get(RunRepository);
       const saved = await save(repository, 'proj-14', 'implement', 'blocked');
       saved.split = true;
-      writeRunState(saved, { status: 'blocked', reason: { code: REASON.stopped, message: 'Stopped.' } });
+      writeRunState(saved, { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped.' } });
       await storeRun(repository, saved);
       const before = (await repository.findRun('proj-14'))?.generation;
       await expect(
@@ -173,7 +184,7 @@ describe('runs api', () => {
     try {
       const repository = app.get(RunRepository);
       const saved = await save(repository, 'proj-15', 'implement', 'blocked');
-      writeRunState(saved, { status: 'blocked', reason: { code: REASON.stopped, message: 'Stopped.' } });
+      writeRunState(saved, { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped.' } });
       await storeRun(repository, saved);
       const start = { by: 'person', level: null } as const;
       await app.get(RunCommandsService).replay('proj-15', 'implement', 'Try again', undefined, start);
@@ -241,21 +252,21 @@ describe('runs api', () => {
     const app = await seededBoot(root, pipeline);
     try {
       await save(app.get(RunRepository), 'proj-9', 'implement-improve', 'running');
-      const result = await app.get(RunCommandsService).stop('proj-9');
+      const result = await app.get(RunCommandsService).stop('proj-9', 'octocat');
       expect(result).toEqual({ key: 'proj-9', status: 'stopped' });
       expect(httpStatus(result)).toBe(200);
-      expect(pipeline.stop).toHaveBeenCalledWith('proj-9');
+      expect(pipeline.stop).toHaveBeenCalledWith('proj-9', 'octocat');
       expect(pipeline.startDetached).not.toHaveBeenCalled();
     } finally {
       await app.close();
     }
   });
 
-  it('does not resume a blocked prepare', async () => {
+  it('does not resume a run that waits on a rebase conflict Resume cannot continue', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-blocked-'));
     const app = await seededBoot(root);
     try {
-      await save(app.get(RunRepository), 'proj-4', 'prepare', 'blocked');
+      await waitsOnConflict(app.get(RunRepository), 'proj-4', 'prepare');
       await expect(app.get(RunCommandsService).resume('proj-4')).rejects.toBeInstanceOf(ConflictException);
     } finally {
       await app.close();
@@ -272,7 +283,7 @@ describe('runs api', () => {
     try {
       const runs = app.get(RunRepository);
       const run = await save(runs, 'proj-loop', 'code-review', 'blocked');
-      writeRunState(run, { status: 'blocked', reason: { code: REASON.loopLimit, message: 'blocked' } });
+      writeRunState(run, { status: 'waiting', reason: { code: REASON.loopLimit, message: 'blocked' } });
       await storeRun(runs, run);
       const flow = await app.get(RunQueriesService).flow('proj-loop');
       expect(flow.resume).toBe('ready');
@@ -295,7 +306,7 @@ describe('runs api', () => {
       const documents = app.get(DocumentRepository);
       const run = await save(runs, 'proj-fit', 'code-review', 'blocked');
       await documents.putDocument(run, 'error', 'code-review does not fit\n');
-      writeRunState(run, { status: 'blocked', reason: { code: REASON.didNotFit, message: 'blocked' } });
+      writeRunState(run, { status: 'waiting', reason: { code: REASON.didNotFit, message: 'blocked' } });
       await storeRun(runs, run);
       const flow = await app.get(RunQueriesService).flow('proj-fit');
       expect(flow.resume).toBe('ready');
@@ -320,14 +331,14 @@ describe('runs api', () => {
       const run = await save(runs, 'proj-check', 'implement-improve', 'blocked');
       await documents.putDocument(run, 'issues', '- the unit test for the field fails\n');
       await documents.putDocument(run, 'error', 'repo: npm test failed again on unchanged files after a relaunch\n');
-      writeRunState(run, { status: 'blocked', reason: { code: REASON.checkFailed, message: 'blocked' } });
+      writeRunState(run, { status: 'failed', reason: { code: REASON.checkFailed, message: 'blocked' } });
       await storeRun(runs, run);
       runs.notify('proj-check');
       const flow = await app.get(RunQueriesService).flow('proj-check');
       expect(flow.resume).toBe('ready');
-      expect(flow.state).toBe('blocked');
+      expect(flow.state).toBe('failed');
       expect(flow.stateReason?.code).toBe('CHECK_FAILED');
-      expect(flow.actions).toEqual(['resume', 'replay']);
+      expect(flow.actions).toEqual(['resume', 'replay', 'rebase']);
       expect(flow.sentence).toContain('Resume returns to implementation with the stored notes');
       await expect(app.get(RunCommandsService).resume('proj-check')).resolves.toEqual({
         key: 'proj-check',
@@ -345,7 +356,7 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-actions-'));
     const app = await seededBoot(root);
     try {
-      await save(app.get(RunRepository), 'proj-prepare', 'prepare', 'blocked');
+      await waitsOnConflict(app.get(RunRepository), 'proj-prepare', 'prepare');
       const flow = await app.get(RunQueriesService).flow('proj-prepare');
       expect(flow.resume).toBe('blocked');
       expect(flow.actions).toEqual(['replay']);
@@ -702,7 +713,7 @@ describe('runs api', () => {
         app.get(CommandService).register('stop', async (key) => ({ key, status: 'stopped' }));
         await app.get(RunSubtaskCommandsService).skipTask('proj-skip', 'a');
 
-        expect(storedState((await runs.findRun('proj-skip-a'))!).state).toBe('skipped');
+        expect(storedState((await runs.findRun('proj-skip-a'))!)).toMatchObject({ state: 'done', outcome: 'skipped' });
         expect(storedState((await runs.findRun('proj-skip-a'))!).reason?.code).toBe(REASON.skipped);
         const commands = app.get(CommandService);
         for (const type of ['resume', 'replay', 'rebase'] as const) {

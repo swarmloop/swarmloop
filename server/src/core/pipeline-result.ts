@@ -1,5 +1,4 @@
 import type { PhaseName, StepName } from '../contract/steps';
-import { REASON } from '../contract/run-state';
 import { PHASES, PHASE_STEPS, STEPS } from '../contract/steps';
 
 export interface PipelineResult {
@@ -75,11 +74,6 @@ export function isLoopStep(step: string): boolean {
   return LOOP_STEPS.includes(step as StepName);
 }
 
-/** The code of a block that names none: the loop limit at a loop step, else a plain block. */
-export function ownBlockCode(step: string): string {
-  return isLoopStep(step) ? REASON.loopLimit : REASON.blocked;
-}
-
 /** Auto hops skip a looping step once it already used MAX_RETURNS visits. The current visit always finishes. */
 export function autoContinues(
   finished: StepName,
@@ -152,7 +146,7 @@ export function settle(
   previousStep: string,
   previousStatus: string,
   step: StepName,
-  outcome: 'ok' | 'failed' | 'blocked' | 'waiting',
+  outcome: 'ok' | 'failed' | 'stopped' | 'waiting',
   moveTo?: StepName,
   phases?: readonly PhaseName[],
 ): { currentStep: string; status: string } {
@@ -170,8 +164,8 @@ export function settle(
   if (outcome === 'waiting') {
     return { currentStep: step, status: 'waiting' };
   }
-  if (outcome === 'blocked') {
-    return { currentStep: step, status: 'blocked' };
+  if (outcome === 'stopped') {
+    return { currentStep: step, status: 'stopped' };
   }
   return { currentStep: step, status: 'failed' };
 }
@@ -222,9 +216,10 @@ export interface StepOptions {
 /** Keep the output already on disk when the process dies. */
 /** A finished success is done. Waiting is only a real pause for a person. */
 export function visitStatus(
-  outcome: 'ok' | 'failed' | 'blocked' | 'waiting',
-): 'done' | 'failed' | 'blocked' | 'waiting' {
-  return outcome === 'ok' ? 'done' : outcome;
+  outcome: 'ok' | 'failed' | 'stopped' | 'waiting',
+): 'done' | 'failed' | 'killed' | 'waiting' {
+  if (outcome === 'ok') return 'done';
+  return outcome === 'stopped' ? 'killed' : outcome;
 }
 
 /** Only the run recorded `running` on this step continues the agent process that outlived a server restart. */

@@ -47,7 +47,7 @@ describe('VisitRepository', () => {
     }
   });
 
-  it('reads the latest visit of each run with its id, kill reason, attempt and end time', async () => {
+  it('reads the latest visit of each run with its id, kill reason, reason code, attempt and end time', async () => {
     const db = await repositoryDatabase();
     try {
       const visits = db.app.get(VisitRepository);
@@ -56,7 +56,11 @@ describe('VisitRepository', () => {
       const second = await runs.begin('run-latest-2', 'code-review');
       const attempt = first.activeAttempt;
       await visits.finishVisit(first, { ...repositoryVisit(), killReason: 'timeout' });
-      const last = (await visits.finalize(attempt, first, { ...repositoryVisit(), killReason: 'process died' }))!;
+      const last = (await visits.finalize(attempt, first, {
+        ...repositoryVisit(),
+        killReason: 'process died',
+        code: 'SPEND_LIMIT',
+      }))!;
       const other = await visits.finishVisit(second, repositoryVisit());
 
       const latest = await visits.latestVisits([first.id, second.id]);
@@ -64,10 +68,11 @@ describe('VisitRepository', () => {
       expect(latest.get(first.id)).toMatchObject({
         id: last.id,
         killReason: 'process died',
+        reasonCode: 'SPEND_LIMIT',
         attemptId: attempt,
         finishedAt: last.finishedAt,
       });
-      expect(latest.get(second.id)).toMatchObject({ id: other.id });
+      expect(latest.get(second.id)).toMatchObject({ id: other.id, reasonCode: null });
       expect(await visits.latestVisits([])).toEqual(new Map());
     } finally {
       await db.close();

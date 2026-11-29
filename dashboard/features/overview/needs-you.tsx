@@ -7,7 +7,8 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
-import { NEEDS_ANSWERS, needsPerson } from '@contract/run-state';
+import { NEEDS_ANSWERS } from '@contract/run-state';
+import { needsPerson } from '@contract/state-words';
 import { nested } from '@contract/run-list';
 import { backlogPath } from '../../lib/backlog-path';
 import { useBacklogs } from '../backlogs';
@@ -46,7 +47,7 @@ export function NeedsYou(): ReactElement | null {
   const cards: Card[] = [
     ...tops.filter(isQuestion).map((run) => runCard(run, 'Answer')),
     ...tops
-      .filter((run) => !isQuestion(run) && (waits(run) || run.state === 'failed' || run.state === 'blocked'))
+      .filter((run) => !isQuestion(run) && (waits(run) || run.state === 'failed'))
       .map((run) => runCard(run, 'Resume')),
     ...backlogs.flatMap((backlog) =>
       backlog.milestones

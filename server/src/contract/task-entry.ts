@@ -1,6 +1,6 @@
 import type { RunEta } from './eta';
 import type { InterruptionNote } from './interruption';
-import type { RunState, StateReason } from './run-state';
+import type { RunOutcome, RunState, StateReason } from './run-state';
 import type { SubtaskStatus } from './subtask';
 
 /** One task of a split plan, as the run page shows it. */
@@ -24,6 +24,8 @@ export interface TaskEntry {
     key: string;
     state: RunState;
     stateReason?: StateReason | null;
+    /** How a done run ended. Null in every other state. */
+    outcome?: RunOutcome | null;
     currentStep: string;
     usd: number;
     durationMs: number;

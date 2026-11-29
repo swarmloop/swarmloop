@@ -190,7 +190,7 @@
     "currentStep": "checks",
     "runtime": "cursor",
     "spentUsd": 0,
-    "status": "blocked"
+    "status": "waiting"
   },
   "visits": [
     {

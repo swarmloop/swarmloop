@@ -15,7 +15,7 @@ const task: TaskEntry = {
   proof: '',
   depends: [],
   status: 'running',
-  run: { key: 'run-1-t1', state: 'running', currentStep: 'implement', usd: 0, durationMs: 0 },
+  run: { key: 'run-1-t1', state: 'working', currentStep: 'implement', usd: 0, durationMs: 0 },
 };
 
 function renderThemed(children: React.ReactNode) {

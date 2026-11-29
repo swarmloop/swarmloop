@@ -100,7 +100,8 @@ describe('RunsController', () => {
   it('sets 200 when a run is stopped', async () => {
     const commands = answering({ key: 'proj-9', status: 'stopped' });
     const response = { status: jest.fn() };
-    const result = await controllerWith({}, commands).stop('proj-9', response);
+    const result = await controllerWith({}, commands).stop('proj-9', response, 'octocat');
+    expect(commands.submit).toHaveBeenCalledWith('stop', 'proj-9', {}, expect.objectContaining({ actor: 'octocat' }));
     expect(result).toEqual({ key: 'proj-9', status: 'stopped', commandId: 'c-1', revision: 4, state: 'idle' });
     expect(response.status).toHaveBeenCalledWith(200);
   });

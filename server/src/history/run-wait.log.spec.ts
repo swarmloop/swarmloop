@@ -4,6 +4,7 @@ import { repositoryDatabase } from './repository.spec-helpers';
 import { RunEntity } from './run.entity';
 import { RunRepository } from './run.repository';
 import { RunWaitLog } from './run-wait.log';
+import { stateColumns } from './run-state';
 
 async function setup() {
   const db = await repositoryDatabase();
@@ -12,8 +13,9 @@ async function setup() {
   const log = new RunWaitLog(dataSource, db.clock, hub);
   const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
   const move = async (status: string, code?: string, extra: object = {}) => {
-    const stateReason = code ? JSON.stringify({ code, message: code, ...extra }) : null;
-    await dataSource.getRepository(RunEntity).update({ key: run.key }, { status, state: status, stateReason });
+    const reason = code ? { code, message: code, ...extra } : undefined;
+    const { state, stateReason } = stateColumns(run, { status, reason });
+    await dataSource.getRepository(RunEntity).update({ key: run.key }, { status, state, stateReason });
     hub.changed(run.key);
     await log.settled();
   };
@@ -26,7 +28,7 @@ describe('RunWaitLog', () => {
     const { db, log, move, stretches } = await setup();
     try {
       const opened = db.clock.iso();
-      await move('blocked', 'NEEDS_ANSWERS');
+      await move('waiting', 'NEEDS_ANSWERS');
       expect(await stretches()).toMatchObject([
         { kind: 'person', code: 'NEEDS_ANSWERS', startedAt: opened, endedAt: null },
       ]);
@@ -58,7 +60,7 @@ describe('RunWaitLog', () => {
   it('closes a stretch of another code before it opens the next one', async () => {
     const { db, log, move, stretches } = await setup();
     try {
-      await move('blocked', 'NEEDS_ANSWERS');
+      await move('waiting', 'NEEDS_ANSWERS');
       db.clock.advance(1000);
       await move('waiting', 'HOST_UNAVAILABLE', { retryAt: '2026-01-01T05:00:00.000Z' });
       expect(await stretches()).toMatchObject([
@@ -76,7 +78,7 @@ describe('RunWaitLog', () => {
     try {
       const finished: string[] = [];
       log.onFinished((key) => finished.push(key));
-      await move('blocked', 'NEEDS_ANSWERS');
+      await move('waiting', 'NEEDS_ANSWERS');
       db.clock.advance(1000);
       await move('done');
       expect((await stretches())[0].endedAt).toBe(db.clock.iso());
@@ -91,7 +93,7 @@ describe('RunWaitLog', () => {
     const { db, hub, log, move, run, dataSource } = await setup();
     try {
       const notices: string[] = [];
-      await move('blocked', 'NEEDS_ANSWERS');
+      await move('waiting', 'NEEDS_ANSWERS');
       const before = await dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id });
       hub.onChanged((key) => notices.push(key));
       hub.changed(run.key);
@@ -109,7 +111,7 @@ describe('RunWaitLog', () => {
     try {
       await dataSource
         .getRepository(RunEntity)
-        .update({ key: run.key }, { status: 'blocked', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
+        .update({ key: run.key }, { status: 'waiting', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
       hub.changed(run.key);
       expect(await stretches()).toEqual([]);
       await log.settled();
@@ -125,7 +127,7 @@ describe('RunWaitLog', () => {
     try {
       await dataSource
         .getRepository(RunEntity)
-        .update({ key: run.key }, { status: 'blocked', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
+        .update({ key: run.key }, { status: 'waiting', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
       const fresh = new RunWaitLog(dataSource, db.clock);
       fresh.onApplicationBootstrap();
       await fresh.settled();
@@ -138,7 +140,7 @@ describe('RunWaitLog', () => {
   it("leaves none of a run's stretches when the run is removed", async () => {
     const { db, log, move, run, stretches } = await setup();
     try {
-      await move('blocked', 'NEEDS_ANSWERS');
+      await move('waiting', 'NEEDS_ANSWERS');
       expect(await stretches()).toHaveLength(1);
       await db.app.get(RunRepository).remove(run);
       expect(await stretches()).toEqual([]);

@@ -43,7 +43,7 @@ import { flakyOnPass } from './flaky-tests';
 import { finish } from './pipeline-result';
 import { infraRoute } from './pipeline-infra';
 import { watchCi } from './pipeline-watch';
-import { dropNoCi, noCiLines, noCiReason, type CiScope } from './pipeline-no-ci';
+import { dropNoCi, noCiLines, noCiReason, withNoCiCode, type CiScope } from './pipeline-no-ci';
 import { hasDraft, markReady } from './pipeline-draft';
 import { red, report, type RedDeps } from './pipeline-red';
 import { EnvironmentService } from '../../environment/environment.service';
@@ -280,7 +280,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
         return handedOver;
       }
       const body = `${renderNone(seen)}${noCiLog}`;
-      return finish('ok', report(opened, 'nothing started', body), 'done', body);
+      return withNoCiCode(finish('ok', report(opened, 'nothing started', body), 'done', body));
     }
     const warnings = seen.flatMap((item) =>
       item.jobs
@@ -324,7 +324,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     }
     await markReady(ctx, this.registry);
     const reason = noCiReason(dropped);
-    return finish('ok', report(ctx.opened, reason), 'skipped', reason);
+    return withNoCiCode(finish('ok', report(ctx.opened, reason), 'skipped', reason));
   }
 
   /** The wait ended with no run left to cancel: a check that never showed up is dropped, one that never ended is red. */

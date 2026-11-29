@@ -18,7 +18,7 @@ const task = (id: string, extra: Partial<TaskEntry> = {}): TaskEntry => ({
   proof: `${id}.spec.ts passes`,
   depends: [],
   status: 'merged',
-  run: { key: `run-1-${id}`, state: 'merged', currentStep: 'done', usd: 1.5, durationMs: 65000 },
+  run: { key: `run-1-${id}`, state: 'done', outcome: 'merged', currentStep: 'done', usd: 1.5, durationMs: 65000 },
   ...extra,
 });
 const tasks: TaskEntry[] = [
@@ -27,7 +27,7 @@ const tasks: TaskEntry[] = [
   task('t3', {
     depends: ['t1'],
     status: 'running',
-    run: { key: 'run-1-t3', state: 'running', currentStep: 'code-review', usd: 0.25, durationMs: 5000 },
+    run: { key: 'run-1-t3', state: 'working', currentStep: 'code-review', usd: 0.25, durationMs: 5000 },
   }),
   task('t4', { depends: ['t1', 't2'] }),
   task('t5', { status: 'blocked', run: undefined }),
@@ -83,7 +83,7 @@ describe('TaskLayers', () => {
       status: 'running',
       run: {
         key: 'run-1-t3',
-        state: 'running',
+        state: 'working',
         currentStep: 'checks',
         usd: 0,
         durationMs: 0,
@@ -141,19 +141,20 @@ describe('TaskLayers', () => {
   });
 
   it('shows the f54 shape: running, waiting, then one folded line for merged and skipped, with real waits', async () => {
-    const run = (id: string, state: RunState, step: string) => ({
+    const run = (id: string, state: RunState, step: string, outcome?: 'merged' | 'skipped') => ({
       key: `run-1-${id}`,
       state,
+      outcome,
       currentStep: step,
       usd: 1,
       durationMs: 3_600_000,
     });
     const settled = (id: string, status: SubtaskStatus) =>
-      task(id, { status, run: run(id, status === 'merged' ? 'merged' : 'skipped', 'done') });
+      task(id, { status, run: run(id, 'done', 'done', status === 'merged' ? 'merged' : 'skipped') });
     const f54 = [
       ...['m1', 'm2', 'm3', 'm4', 'm5', 'm6'].map((id) => settled(id, 'merged')),
       settled('s1', 'skipped'),
-      ...['r1', 'r2', 'r3'].map((id) => task(id, { status: 'running', run: run(id, 'running', 'implement') })),
+      ...['r1', 'r2', 'r3'].map((id) => task(id, { status: 'running', run: run(id, 'working', 'implement') })),
       task('w1', { depends: ['m1', 'r1'], status: 'waiting', waitsFor: ['Title r1'], run: undefined }),
       task('w2', { depends: ['r2', 'r3'], status: 'waiting', waitsFor: ['Title r2', 'Title r3'], run: undefined }),
       task('w3', { depends: ['m2'], status: 'waiting', waitsFor: [], run: undefined }),
@@ -218,7 +219,7 @@ describe('TaskLayers', () => {
       status: 'running',
       run: {
         key: 'run-1-t3',
-        state: 'running',
+        state: 'working',
         currentStep: 'implement',
         usd: 0.25,
         durationMs: 5000,
@@ -240,7 +241,7 @@ describe('TaskLayers', () => {
       status: 'running',
       run: {
         key: 'run-1-t3',
-        state: 'running',
+        state: 'working',
         currentStep: 'implement',
         usd: 0.25,
         durationMs: 5000,
@@ -269,7 +270,7 @@ describe('TaskLayers', () => {
       status: 'blocked',
       run: {
         key: 'run-1-t5',
-        state: 'blocked',
+        state: 'failed',
         currentStep: 'implement',
         usd: 1,
         durationMs: 1000,
@@ -368,8 +369,15 @@ describe('TaskLayers', () => {
       title: 'Epic parent',
       taskCounts: { merged: 1, running: 2 },
     };
-    const subtask = (id: string, index: number, status: SubtaskStatus, state: RunState) => ({
+    const subtask = (
+      id: string,
+      index: number,
+      status: SubtaskStatus,
+      state: RunState,
+      outcome: RunSummary['outcome'] = null,
+    ) => ({
       ...runSummary(),
+      outcome,
       key: `e-1-${id}`,
       name: `Task ${id}`,
       title: `Task ${id}`,
@@ -378,9 +386,9 @@ describe('TaskLayers', () => {
       state,
       task: { index, status },
     });
-    const merged = subtask('A', 0, 'merged', 'merged');
-    const second = subtask('B', 1, 'running', 'running');
-    const third = subtask('C', 2, 'running', 'running');
+    const merged = subtask('A', 0, 'merged', 'done', 'merged');
+    const second = subtask('B', 1, 'running', 'working');
+    const third = subtask('C', 2, 'running', 'working');
     const titles = () => screen.getAllByText(/^Task [ABC]$/).map((node) => node.textContent);
     renderRunList([parent, merged, second, third]);
     await userEvent
@@ -426,7 +434,7 @@ describe('TaskLayers', () => {
       task: { index, status: 'running' as SubtaskStatus },
     });
     const subtasks = [
-      subtask('A', 0, 'running'),
+      subtask('A', 0, 'working'),
       subtask('B', 1, 'waiting', { code: 'RUNTIME_LIMIT', message: 'Usage limit' }),
       subtask('C', 2, 'waiting', { code: 'NEEDS_ANSWERS', message: 'Questions are open' }),
     ];

@@ -22,7 +22,7 @@ describe('visitStatus', () => {
     expect(visitStatus('ok')).toBe('done');
     expect(visitStatus('waiting')).toBe('waiting');
     expect(visitStatus('failed')).toBe('failed');
-    expect(visitStatus('blocked')).toBe('blocked');
+    expect(visitStatus('stopped')).toBe('killed');
   });
 });
 

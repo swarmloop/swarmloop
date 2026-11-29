@@ -127,7 +127,6 @@ export function statusColor(status: string): string {
     case 'waiting':
       return 'warning.main';
     case 'failed':
-    case 'blocked':
       return 'error.main';
     case 'returned':
       return 'var(--chart-returns)';

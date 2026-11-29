@@ -1,3 +1,4 @@
+import { waitsOnMerge } from '../contract/waits';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
@@ -84,7 +85,7 @@ describe('a CI failure in a test only the default branch has is fixed by a rebas
     await flow.app.pipeline.runThrough(KEY);
     await tick();
 
-    expect(storedState(await find()).state).toBe('done');
+    expect(waitsOnMerge(storedState(await find()).state, storedState(await find()).reason)).toBe(true);
     expect(git(flow.tree, ['cat-file', '-e', `HEAD:${TEST_FILE}`])).toBe('');
     expect((await find()).attemptsPipeline).toBe(0);
     expect(await steps()).not.toContain('implement');
@@ -142,7 +143,7 @@ describe('a whole run from requirements to done with every agent step answering 
     }
 
     const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
-    expect(storedState(run).state).toBe('done');
+    expect(waitsOnMerge(storedState(run).state, storedState(run).reason)).toBe(true);
     expect(blocks.steps).toEqual(
       expect.arrayContaining([
         'research',

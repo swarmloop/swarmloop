@@ -74,7 +74,7 @@ describe('pipeline step on a run that did not run', () => {
       expect(pauses()).toEqual([60_000, 300_000]);
       expect(trace).not.toHaveBeenCalled();
       const run = await app.get(RunRepository).findRun('PROJ-400');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('waiting');
       expect(run?.currentStep).toBe('pipeline');
       expect(run?.attemptsPipeline).toBe(0);
       const documents = app.get(DocumentRepository);
@@ -159,7 +159,7 @@ describe('pipeline step on a run that did not run', () => {
       ]);
       const body = await app.get(DocumentRepository).latestBody(key, 'pipeline_log');
       expect(body).toContain('CI_TIMEOUT: job-1 timed out');
-      expect((await app.get(RunRepository).findRun(key))?.status).toBe('blocked');
+      expect((await app.get(RunRepository).findRun(key))?.status).toBe('waiting');
     } finally {
       await app.close();
     }
@@ -197,7 +197,7 @@ describe('pipeline step on a run that did not run', () => {
       await seed(app, 'PROJ-403');
       await app.get(PipelineService).step('pipeline', 'PROJ-403');
       expect(rerunFailedJobs.mock.calls).toEqual([['group/demo', 9]]);
-      expect((await app.get(RunRepository).findRun('PROJ-403'))?.status).toBe('blocked');
+      expect((await app.get(RunRepository).findRun('PROJ-403'))?.status).toBe('waiting');
       const body = await app.get(DocumentRepository).latestBody('PROJ-403', 'pipeline_log');
       expect(body).toContain('CI_NOT_RUN: CI did not run server-test, dashboard-test, autofix');
       expect(body).toContain('rerun: group/demo: github pipeline failed: HTTP 403');

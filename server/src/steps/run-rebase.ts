@@ -19,11 +19,12 @@ import { mountsForStep, repoNames, worktreePath } from '../git/repo-names';
 import { ARTIFACTS } from './contract/artifacts';
 import { ERROR_CODES } from '../contract/error-codes';
 import { storedState, writeRunState } from '../history/run-state';
+import { blockedOnPerson, stepRuns } from '../contract/waits';
 import { MergeRequestDrafts } from './merge-request/merge-request-draft';
 import { runJournal } from './shared/rebase-journal';
 import type { RebaseJournal } from '../git/rebase';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
-import { actionsFor } from '../contract/run-state';
+import { actionsFor } from '../contract/run-actions';
 import { takesMain } from './shared/epic-between-passes';
 import { RebasedPublisher } from './shared/rebased-publisher';
 import type { RebaseStop } from '../git/rebase/types';
@@ -173,16 +174,22 @@ export class RunRebase {
   /** A subtask its parent moves stays as it is when it waits on a question or a sibling, or is blocked for a reason a check does not clear. */
   private staysAfterMove(run: RunEntity, byParent: boolean, keepsWait: boolean): boolean {
     const { state, reason } = storedState(run);
-    return byParent && (keepsWait || (state === 'blocked' && reason?.code !== ERROR_CODES.CHECK_FAILED));
+    const stuck = blockedOnPerson(state, reason) || state === 'failed';
+    return byParent && (keepsWait || (stuck && reason?.code !== ERROR_CODES.CHECK_FAILED));
   }
 
   /** A Rebase is for the states `actionsFor` offers it in, and for a blocked, working or waiting subtask when its parent sends it. */
   private async assertOffered(run: RunEntity, byParent: boolean, byMain: boolean, keepsWait: boolean): Promise<void> {
-    const { state, reason } = storedState(run);
+    const { state, reason, outcome } = storedState(run);
     const parentMay =
-      byParent && isSubtask(run) && (state === 'blocked' || state === 'running' || (keepsWait && state === 'waiting'));
+      byParent &&
+      isSubtask(run) &&
+      (blockedOnPerson(state, reason) ||
+        state === 'failed' ||
+        stepRuns(state, reason) ||
+        (keepsWait && state === 'waiting'));
     const mainMay = byMain && (await this.takesMain(run));
-    if (!parentMay && !mainMay && !actionsFor(state, reason?.code ?? null).includes('rebase')) {
+    if (!parentMay && !mainMay && !actionsFor(state, reason?.code ?? null, { outcome }).includes('rebase')) {
       throw new ConflictException(`${run.key} is ${state}`);
     }
   }

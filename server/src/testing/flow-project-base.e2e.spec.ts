@@ -1,3 +1,4 @@
+import { waitsOnMerge } from '../contract/waits';
 import 'reflect-metadata';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
@@ -108,7 +109,7 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
     expect(codes).not.toContain(ERROR_CODES.CI_NOT_RUN);
     expect(flow.host.nudged).toEqual([]);
     const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
-    expect(storedState(run).state).toBe('done');
+    expect(waitsOnMerge(storedState(run).state, storedState(run).reason)).toBe(true);
     expect(await documents().latestBody(KEY, 'pipeline_log')).toContain('result: pass');
     expect(flow.host.ci.snapshot(readmeSha, FEATURE)).toBeNull();
 

@@ -89,7 +89,7 @@ describe('EpicMainMoves', () => {
     withHarness(async (h) => {
       const { key } = await epicBetweenPasses(h);
       await h.moveRun(key, {
-        status: 'blocked',
+        status: 'waiting',
         currentStep: 'implement',
         reason: { code: 'SUBTASK_BLOCKED', message: 'a subtask is blocked' },
       });
