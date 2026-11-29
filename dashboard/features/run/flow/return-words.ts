@@ -1,5 +1,5 @@
 import type { FlowView } from '@contract/api';
-import { phaseLabel } from '../../../lib/phase-label';
+import { phaseLabel } from '../../../lib/format/phase-label';
 
 type ReturnEdge = FlowView['returns'][number];
 

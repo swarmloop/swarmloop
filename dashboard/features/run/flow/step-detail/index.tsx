@@ -6,12 +6,12 @@ import type { PlanRevision } from '@contract/backlog/plan-chat';
 import { useStep } from '../../use-step';
 import type { CheckCommandView } from '@contract/api';
 import { commandSummary, liveCommands as withLive, visitCommands } from '../../check-commands';
-import { useVisitLog } from '../../use-visit-log';
+import { useVisitLog } from '../../history/use-visit-log';
 import { StepDocuments } from './step-documents';
 import { StepHeader } from './step-header';
 import { StepNotice } from './step-notice';
-import { EventsError, LoadEarlier, StepLoadError, StepLoading } from './step-detail-parts';
-import { documentsOf, slowestPreparedOf, useStepEvidence, visitFacts } from './step-detail-data';
+import { EventsError, LoadEarlier, StepLoadError, StepLoading } from './parts';
+import { documentsOf, slowestPreparedOf, useStepEvidence, visitFacts } from './data';
 
 export function StepDetail({
   runKey,

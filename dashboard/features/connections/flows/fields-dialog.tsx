@@ -11,8 +11,8 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Link from '@mui/material/Link';
 import TextField from '@mui/material/TextField';
-import { saveIntegration } from '../../../lib/endpoints';
-import { useFullScreenDialog } from '../../../lib/use-phone';
+import { saveIntegration } from '../../../lib/endpoints/endpoints';
+import { useFullScreenDialog } from '../../../lib/appearance/use-phone';
 import { messageOf, type FlowDialogProps } from './flow-types';
 
 /** One input per field of the flow; the server tests the values before it stores them. */

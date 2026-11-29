@@ -9,10 +9,10 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import type { RemoteEntry } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
-import { addBacklogRepository } from '../../lib/backlog-endpoints';
-import { listProjects } from '../../lib/endpoints';
-import { mergeNames } from '../../lib/names';
-import { ProjectPicker, useRemoteList } from '../new-run';
+import { addBacklogRepository } from '../../lib/endpoints/backlog-endpoints';
+import { listProjects } from '../../lib/endpoints/endpoints';
+import { mergeNames } from '../../lib/format/names';
+import { ProjectPicker, useRemoteList } from '../run';
 
 interface AddRepositoryDialogProps {
   open: boolean;

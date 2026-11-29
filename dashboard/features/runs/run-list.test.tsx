@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import { epicFigures } from '@contract/steps/epic-figures';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
-import { duration, localTime, money } from '../../lib/format';
+import { duration, localTime, money } from '../../lib/format/format';
 import { READY_TO_MERGE, runSummary } from '../../test/fixtures';
 import { fakeIntersectionObserver } from '../../test/intersection-observer';
 import { mediaWidth } from '../../test/viewport';

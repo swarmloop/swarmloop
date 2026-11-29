@@ -3,17 +3,17 @@ import { useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
-import { listRuns } from '../../lib/endpoints';
+import { listRuns } from '../../lib/endpoints/endpoints';
 import { fakeIntersectionObserver } from '../../test/intersection-observer';
 import { runSummary } from '../../test/fixtures';
 import { listRunsFrom } from '../../test/runs-page';
 import { LiveBridgeProvider, useLiveActions } from '../shell';
-import { LoadMoreRow } from './load-more-row';
-import { RunColumn } from './run-column';
+import { LoadMoreRow } from './rows/load-more-row';
+import { RunColumn } from './rows/run-column';
 import { useRuns } from './use-runs';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn(), useRouter: vi.fn(), useSearchParams: vi.fn() }));
-vi.mock('../../lib/endpoints', () => ({ listRuns: vi.fn(), removeRun: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({ listRuns: vi.fn(), removeRun: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
 
 const intersection = fakeIntersectionObserver();

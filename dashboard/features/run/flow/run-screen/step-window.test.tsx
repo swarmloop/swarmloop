@@ -2,13 +2,17 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRunLog, getStep, getStepEvents } from '../../../../lib/endpoints';
+import { getRunLog, getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider } from '../../../shell';
 import { QueryWrapper } from '../../../../test/query-wrapper';
 import { flowView, stepView, visitView } from '../../../../test/fixtures';
 import { StepWindow } from './step-window';
 
-vi.mock('../../../../lib/endpoints', () => ({ getStep: vi.fn(), getStepEvents: vi.fn(), getRunLog: vi.fn() }));
+vi.mock('../../../../lib/endpoints/endpoints', () => ({
+  getStep: vi.fn(),
+  getStepEvents: vi.fn(),
+  getRunLog: vi.fn(),
+}));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake-socket')).fakeLive());
 
 function Wrapper({ children }: { children: ReactNode }) {

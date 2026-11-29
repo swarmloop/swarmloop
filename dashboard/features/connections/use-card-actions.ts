@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { ConnectionCard } from '@contract/people/connections';
-import { disconnectIntegration, testIntegration } from '../../lib/endpoints';
+import { disconnectIntegration, testIntegration } from '../../lib/endpoints/endpoints';
 import { messageOf } from './flows/flow-types';
 
 interface ActionResult {

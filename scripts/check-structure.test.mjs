@@ -545,7 +545,7 @@ test('forbidOutside reports a second state-to-icon table in the dashboard and le
   const table = ['const LOOK: Record<Subtask', 'Status, typeof Play', 'Icon> = {};\n'].join('');
   const files = {
     'dashboard/features/run/flow/run-screen/task-look.ts': table,
-    'dashboard/features/run/run-state-word.tsx': table,
+    'dashboard/features/run/status/state-word.tsx': table,
     'dashboard/features/run/flow/run-screen/counts.ts': 'const n: Partial<Record<SubtaskStatus, number>> = {};\n',
   };
   const root = makeRoot(files);

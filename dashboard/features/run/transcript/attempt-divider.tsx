@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { SIZE, SPACE } from './tokens';
-import type { AttemptGroup } from './transcript-model';
+import type { AttemptGroup } from './model/model';
 
 /**
  * A thin rule with the attempt on it as a plain caption: why it ran, with which model, and how it ended. It sticks under

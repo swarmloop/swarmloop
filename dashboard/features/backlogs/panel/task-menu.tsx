@@ -12,7 +12,7 @@ import {
   deleteBacklogTask,
   runBacklogTaskNow,
   skipBacklogTask,
-} from '../../../lib/backlog-endpoints';
+} from '../../../lib/endpoints/backlog-endpoints';
 import { ConfirmDialog } from '../../shell';
 import { TaskEditorDialog, openMilestones } from './task-editor';
 

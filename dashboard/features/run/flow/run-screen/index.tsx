@@ -3,19 +3,19 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { usePhone } from '../../../../lib/use-phone';
-import { useDocumentTitle } from '../../../../lib/document-title';
+import { usePhone } from '../../../../lib/appearance/use-phone';
+import { useDocumentTitle } from '../../../../lib/appearance/document-title';
 import { useRunFlow } from '../../use-run-flow';
-import { expandReviewPhases } from '../../phases';
-import { FlowBoard } from '../flow-board';
+import { expandReviewPhases } from '../../status/phases';
+import { FlowBoard } from '../board';
 import { GitAuthBanner } from '../git-auth-banner';
 import { LimitBanner } from '../limit-banner';
-import { ConversationColumn } from '../../conversation/conversation-column';
-import { useWideConversation } from '../../conversation/use-wide-conversation';
-import { latestRevision } from '../../conversation/revision-marks';
+import { ConversationColumn } from '../../conversation/column';
+import { useWideConversation } from '../../conversation/layout/use-wide-conversation';
+import { latestRevision } from '../../conversation/entries/revision-marks';
 import { RunDialogs } from './run-dialogs';
-import { RunHeader } from './run-header';
-import { MissingFlow, ParentLink, ReplayDialog, StepPane, replayFacts, taskLayers } from './run-screen-parts';
+import { RunHeader } from './header/run-header';
+import { MissingFlow, ParentLink, ReplayDialog, StepPane, replayFacts, taskLayers } from './parts';
 
 export function RunScreen({ runKey }: { runKey: string }): ReactElement {
   const {

@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { receive } from '../../../../test/fake-socket';
 import { QueryWrapper } from '../../../../test/query-wrapper';
-import { getRunLog, getStep, getStepEvents } from '../../../../lib/endpoints';
+import { getRunLog, getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
 import type { CheckCommandView } from '@contract/api';
 import { stepView, visitView } from '../../../../test/fixtures';
 import { commandEvents, stepEvent } from '../../../../test/step-events';
-import { statusColor } from '../../../../theme/theme';
-import { localTime } from '../../../../lib/format';
+import { statusColor } from '../../../../lib/appearance/theme';
+import { localTime } from '../../../../lib/format/format';
 import { restartWaitSentence, NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { StepDetail } from './index';
 
@@ -22,7 +22,11 @@ const input = stepEvent(1, {
   summary: 'absent',
 });
 
-vi.mock('../../../../lib/endpoints', () => ({ getStep: vi.fn(), getStepEvents: vi.fn(), getRunLog: vi.fn() }));
+vi.mock('../../../../lib/endpoints/endpoints', () => ({
+  getStep: vi.fn(),
+  getStepEvents: vi.fn(),
+  getRunLog: vi.fn(),
+}));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake-socket')).fakeLive());
 
 function detail(overrides: Partial<ComponentProps<typeof StepDetail>> = {}) {

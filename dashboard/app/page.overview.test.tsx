@@ -4,8 +4,8 @@ import { useRouter } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
-import { listBacklogs } from '../lib/backlog-endpoints';
-import { getDoneLately, getFlow, getReadiness, getStats, listRuns } from '../lib/endpoints';
+import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
+import { getDoneLately, getFlow, getReadiness, getStats, listRuns } from '../lib/endpoints/endpoints';
 import { activeMilestoneBacklog } from '../test/backlog-fixtures';
 import { receive } from '../test/fake-socket';
 import { statsView } from '../test/fixtures';
@@ -14,14 +14,14 @@ import { QueryWrapper } from '../test/query-wrapper';
 import { listRunsFrom, runsPage } from '../test/runs-page';
 import HomePage from './page';
 
-vi.mock('../lib/endpoints', () => ({
+vi.mock('../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
   getStats: vi.fn(),
   listRuns: vi.fn(),
   getFlow: vi.fn(),
   getDoneLately: vi.fn(),
 }));
-vi.mock('../lib/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
 vi.mock('next/navigation', () => ({ useRouter: vi.fn() }));
 

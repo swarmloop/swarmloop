@@ -5,7 +5,7 @@ import { createContext, useContext, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReadinessItem, ReadinessView } from '@contract/views/readiness';
 import { ApiError } from '../../lib/api';
-import { getReadiness } from '../../lib/endpoints';
+import { getReadiness } from '../../lib/endpoints/endpoints';
 
 interface Readiness {
   items: ReadinessItem[];

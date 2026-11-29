@@ -8,8 +8,8 @@ import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
 import type { ComposerMode } from '@contract/backlog/plan-chat';
 import { Composer } from '../../../components/composer/composer';
-import { sendPlanChat } from '../../../lib/endpoints';
-import { NewRunDialog } from '../../new-run';
+import { sendPlanChat } from '../../../lib/endpoints/endpoints';
+import { NewRunDialog } from '../new-run';
 import { composerHint } from './composer-hint';
 
 /** The line a follow-up run starts with: what run it follows and where to read it. */

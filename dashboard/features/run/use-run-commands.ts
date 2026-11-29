@@ -6,12 +6,12 @@ import {
   replayStep,
   resumeRun as resumeEndpoint,
   stopRun as stopEndpoint,
-} from '../../lib/endpoints';
-import { openElapsed } from '../../lib/elapsed';
+} from '../../lib/endpoints/endpoints';
+import { openElapsed } from '../../lib/format/elapsed';
 import { REASON } from '@contract/states/run-state';
 import { stoppedWords } from '@contract/states/state-words';
 import { inState } from '../../lib/run-actions';
-import type { FlowMemory } from './flow-state';
+import type { FlowMemory } from './status/flow-state';
 import type { PhaseName } from '@contract/steps/steps';
 import type { FlowView, ReplayBody } from '@contract/api';
 

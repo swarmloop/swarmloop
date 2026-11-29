@@ -10,11 +10,11 @@ import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { clock } from '../../../lib/format';
+import { clock } from '../../../lib/format/format';
 import { SIZE, SPACE } from './tokens';
-import type { Actor, ActorKind } from './transcript-actors';
-import type { Side } from './transcript-model';
-import type { Problem } from './transcript-problems';
+import type { Actor, ActorKind } from './model/actors';
+import type { Side } from './model/model';
+import type { Problem } from './model/problems';
 
 const ICONS = { server: Dns, agent: SmartToy, person: Person, pipeline: AccountTree, git: CallSplit } satisfies Record<
   ActorKind,

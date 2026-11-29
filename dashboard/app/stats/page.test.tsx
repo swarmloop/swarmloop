@@ -2,14 +2,14 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { useRouter } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Shell } from '../../features/shell';
-import { getStats } from '../../lib/endpoints';
+import { getStats } from '../../lib/endpoints/endpoints';
 import { receive } from '../../test/fake-socket';
 import { runSummary, statsView } from '../../test/fixtures';
 import { QueryWrapper } from '../../test/query-wrapper';
 import { runsPage } from '../../test/runs-page';
 import StatsPage from './page';
 
-vi.mock('../../lib/endpoints', () => ({ getReadiness: vi.fn(), getStats: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn(), getStats: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
 vi.mock('next/navigation', () => ({ useRouter: vi.fn() }));
 

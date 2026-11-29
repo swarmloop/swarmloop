@@ -9,9 +9,9 @@ import {
   runBacklogTaskNow,
   runMilestone,
   sendBacklogMessage,
-} from '../../../lib/backlog-endpoints';
-import { uploadFile } from '../../../lib/endpoints';
-import { localTime } from '../../../lib/format';
+} from '../../../lib/endpoints/backlog-endpoints';
+import { uploadFile } from '../../../lib/endpoints/endpoints';
+import { localTime } from '../../../lib/format/format';
 import {
   backlogChatView,
   backlogView,
@@ -22,14 +22,14 @@ import {
 } from '../../../test/backlog-fixtures';
 import { BacklogChat } from './backlog-chat';
 
-vi.mock('../../../lib/backlog-endpoints', () => ({
+vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   sendBacklogMessage: vi.fn(),
   resumeBacklogTurn: vi.fn(),
   runMilestone: vi.fn(),
   runBacklog: vi.fn(),
   runBacklogTaskNow: vi.fn(),
 }));
-vi.mock('../../../lib/endpoints', () => ({ uploadFile: vi.fn() }));
+vi.mock('../../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
 
 const onView = vi.fn();
 const onChat = vi.fn();
