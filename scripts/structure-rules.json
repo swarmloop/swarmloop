@@ -60,8 +60,8 @@
     {
       "include": [
         "server/src/history/run-state.ts",
-        "server/src/api/run-view/flow-waiting.ts",
-        "server/src/pipeline/command.service.ts"
+        "server/src/api/run-view/flow/waiting.ts",
+        "server/src/pipeline/commands/command.service.ts"
       ],
       "allowLine": "latest\\(current, 'error'\\)|A required check failed again on unchanged files\\.",
       "pattern": "\\bblockCode\\b|\\bdidNotFit\\(|\\bisStopNote\\b|does not fit|failed again on unchanged|\\.latestBody\\(|'error'|ARTIFACTS\\.error"
@@ -71,10 +71,10 @@
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
         "server/src/steps/shared/agent-start/agent-door.ts",
-        "server/src/pipeline/backlog/planner/turn-runner.ts",
+        "server/src/pipeline/backlog/planner/turns/turn-runner.ts",
         "server/src/steps/shared/agent-start/agent-launcher.ts",
         "server/src/pipeline/pipeline.module.ts",
-        "server/src/pipeline/run-settler.ts"
+        "server/src/pipeline/lifecycle/run-settler.ts"
       ],
       "pattern": "\\bAgentLauncher\\b"
     },
@@ -82,22 +82,22 @@
       "include": "server/src/",
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
-        "server/src/pipeline/start-gate.ts",
+        "server/src/pipeline/commands/start-gate.ts",
         "server/src/api/",
         "server/src/cli/",
         "server/src/pipeline/pipeline.service.ts",
-        "server/src/pipeline/run-lifecycle.ts",
-        "server/src/pipeline/planner-own-turn.ts"
+        "server/src/pipeline/lifecycle/run-lifecycle.ts",
+        "server/src/pipeline/planner/own-turn.ts"
       ],
       "reasons": {
-        "server/src/pipeline/planner-own-turn.ts": "sends through CommandService and StartGate as a person's start (PERSON_RESUME)"
+        "server/src/pipeline/planner/own-turn.ts": "sends through CommandService and StartGate as a person's start (PERSON_RESUME)"
       },
       "pattern": "\\b(accept|submit)\\(\\s*'resume'|\\bstartDetached\\(|\\bcommands\\.(accept|submit)\\(\\s*[A-Za-z_$][\\w$.]*\\s*,"
     },
     {
       "include": "server/src/",
       "exclude": "\\.spec(-helpers)?\\.ts$",
-      "allowFiles": ["server/src/pipeline/subtask-rebases.ts"],
+      "allowFiles": ["server/src/pipeline/subtasks/rebases.ts"],
       "pattern": "byParent:\\s*true"
     },
     {
@@ -106,7 +106,7 @@
       "allowFiles": [
         "server/src/steps/shared/epics/epic-between-passes.ts",
         "server/src/steps/run-rebase.ts",
-        "server/src/pipeline/backlog/epic-main-moves.ts"
+        "server/src/pipeline/backlog/main/epic-main-moves.ts"
       ],
       "pattern": "\\btakesMain\\b"
     },
@@ -144,7 +144,7 @@
     {
       "include": "server/src/",
       "exclude": "\\.spec(-helpers)?\\.ts$",
-      "allowFiles": ["server/src/git/rebase/own-change.ts", "server/src/pipeline/parent-tree-sync.ts"],
+      "allowFiles": ["server/src/git/rebase/own-change.ts", "server/src/pipeline/merges/parent-tree-sync.ts"],
       "pattern": "'merge-base',\\s*'HEAD'|'--onto'"
     },
     {
@@ -185,7 +185,7 @@
     {
       "include": "server/src/",
       "exclude": "\\.spec\\.ts$",
-      "allowFiles": ["server/src/api/run-view/live.ts"],
+      "allowFiles": ["server/src/api/run-view/visits/live.ts"],
       "pattern": "kind: 'log'|ARTIFACTS\\.log\\b"
     },
     {
@@ -266,14 +266,14 @@
         "server/src/steps/shared/agent-start/agent-result.ts",
         "server/src/steps/shared/visits/result-exchange.ts",
         "server/src/steps/code-review/round/review-select.ts",
-        "server/src/api/run-view/live.ts",
-        "server/src/api/run-queries-log.ts",
-        "server/src/api/run-queries-history.ts",
-        "server/src/api/run-view/visit-parts.ts",
-        "server/src/api/run-view/flow.ts",
-        "server/src/api/run-view/chips.ts",
-        "server/src/api/run-view/reviewer-steps.ts",
-        "server/src/pipeline/run-settler.ts",
+        "server/src/api/run-view/visits/live.ts",
+        "server/src/api/run-queries/log.ts",
+        "server/src/api/run-queries/history.ts",
+        "server/src/api/run-view/visits/visit-parts.ts",
+        "server/src/api/run-view/flow/flow.ts",
+        "server/src/api/run-view/flow/chips.ts",
+        "server/src/api/run-view/visits/reviewer-steps.ts",
+        "server/src/pipeline/lifecycle/run-settler.ts",
         "server/src/steps/shared/agent-start/agent-door.ts"
       ],
       "pattern": "\\.responseText\\b|\\bstepOutput\\("

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { RunQueriesService } from '../api/run-queries.service';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { restartWaitSentence } from '../contract/restart-wait';
 import { ERROR_CODES } from '../contract/error-codes';
 import { storedState, writeRunState } from '../history/run-state';
@@ -8,7 +8,7 @@ import { CheckCommandRepository } from '../history/check-command.repository';
 import { CommandRepository } from '../history/command.repository';
 import { VisitRepository } from '../history/visit.repository';
 import { RunRepository } from '../history/run.repository';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { createFlowHarness } from './flow-harness';
 import { holdRelaunches } from './relaunch-hold.spec-helpers';
 import { assertInvariants } from './flow-invariants';

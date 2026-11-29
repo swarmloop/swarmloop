@@ -12,8 +12,8 @@ import { createFlowHarness, useGitlabOrigin } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { git, remember } from './runs.spec-helpers';
-import { PlanChatService } from '../api/plan-chat.service';
-import { PlannerTurns } from '../pipeline/planner-turns';
+import { PlanChatService } from '../api/backlogs/plan-chat.service';
+import { PlannerTurns } from '../pipeline/planner/turns';
 import { writeRunState } from '../history/run-state';
 
 const KEY = 'PROJ-700';

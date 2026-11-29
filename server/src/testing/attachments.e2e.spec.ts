@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AgentLaunchPrep } from '../agent/agent-launch-prep';
-import { PlanChatService } from '../api/plan-chat.service';
+import { PlanChatService } from '../api/backlogs/plan-chat.service';
 import { RunsController } from '../api/runs.controller';
 import { AppConfig } from '../config/env';
 import { testEnv } from '../config/env.spec-helpers';

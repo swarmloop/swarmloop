@@ -6,9 +6,9 @@ import { PlanChatStore } from '../history/plan-chat.store';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
-import { HopGate } from '../pipeline/hop-gate';
-import { PlannerChain } from '../pipeline/planner-chain';
-import type { SubtaskPort } from '../pipeline/subtask-port';
+import { HopGate } from '../pipeline/lifecycle/hop-gate';
+import { PlannerChain } from '../pipeline/planner/chain';
+import type { SubtaskPort } from '../pipeline/subtasks/port';
 import { mayAsk } from '../steps/implement/asking/question';
 import { holdServices, seedBacklogTask } from '../steps/shared/questions/question-holds.spec-helpers';
 

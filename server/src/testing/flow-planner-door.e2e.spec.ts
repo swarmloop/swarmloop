@@ -6,7 +6,7 @@ import { DocumentRepository } from '../history/document.repository';
 import { PlanChatStore } from '../history/plan-chat.store';
 import { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
-import { SubtaskPort } from '../pipeline/subtask-port';
+import { SubtaskPort } from '../pipeline/subtasks/port';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';

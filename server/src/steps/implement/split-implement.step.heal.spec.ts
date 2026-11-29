@@ -3,7 +3,7 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { ERROR_CODES } from '../../contract/error-codes';
 import { parseSubtasks } from '../../contract/subtask';
 import { DocumentRepository } from '../../history/document.repository';
-import { CommandService } from '../../pipeline/command.service';
+import { CommandService } from '../../pipeline/commands/command.service';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 import type { CodeHost } from '../../integrations/code-host/code-host';
 import { renderMergeRequest } from '../merge-request/record';

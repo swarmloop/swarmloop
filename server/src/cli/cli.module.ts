@@ -3,7 +3,7 @@ import { AuthModule } from '../auth/auth.module';
 import { SandboxModule } from '../sandbox/sandbox.module';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { ReadinessModule } from '../readiness/readiness.module';
-import { CliPersons } from './cli-person';
+import { CliPersons } from './person';
 import { DoctorCommand } from './doctor.command';
 import { FetchCommand } from './fetch.command';
 import { ModelListsBootstrap } from '../pipeline/model-lists.bootstrap';

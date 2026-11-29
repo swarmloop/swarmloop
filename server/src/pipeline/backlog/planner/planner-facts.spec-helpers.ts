@@ -15,10 +15,10 @@ import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import type { RunNames } from '../../../steps/shared/reports/run-names';
 import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
 import { FakeBacklogHost, pipelineOf } from '../../../testing/fake-backlog-host';
-import { EventFacts } from './event-facts';
+import { EventFacts } from './facts/event-facts';
 import { plannerDatabase } from './planner.spec-helpers';
-import { RunFacts } from './run-facts';
-import { RunReasons } from './run-reason';
+import { RunFacts } from './facts/run-facts';
+import { RunReasons } from './facts/run-reason';
 
 /** The facts of a turn's events, read from the real repositories of `app` and the code host `host`. */
 export function eventFactsOf(app: { get<T>(token: new (...args: never[]) => T): T }, host: RepositoryHost): EventFacts {

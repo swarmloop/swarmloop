@@ -1,0 +1,558 @@
+import 'reflect-metadata';
+import { storeRun } from '../../testing/store-run.spec-helpers';
+import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { mkdtemp } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import type { Repository } from 'typeorm';
+import { CommandRepository } from '../../history/command.repository';
+import { CommandEntity } from '../../history/entities';
+import { DocumentRepository } from '../../history/document.repository';
+import { RunRepository } from '../../history/run.repository';
+import { REASON } from '../../contract/run-state';
+import { writeRunState } from '../../history/run-state';
+import { save } from '../../testing/runs.spec-helpers';
+import { seededBoot } from '../../api/runs-boot.spec-helpers';
+import { CommandService } from './command.service';
+import { RunStop } from '../../agent/run-stop';
+import { PersonalCredentials } from '../../auth/personal-credentials.service';
+import { missingCredential } from '../../config/agents';
+import type { StoredAgents } from '../../contract/api';
+import { HostUnavailable } from '../../core/swarmloop-error';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
+import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
+import { fakeConnection } from '../../testing/fake-connection';
+
+async function app(name: string, env: Record<string, string> = {}) {
+  return seededBoot(await mkdtemp(join(tmpdir(), `swarmloop-command-${name}-`)), undefined, undefined, env);
+}
+
+const started = { key: 'proj-1', status: 'started' };
+
+describe('CommandService', () => {
+  it('finds the newest command of a run by the start of its idempotency key, whatever characters the key holds', async () => {
+    const testApp = await app('prefix');
+    try {
+      const run = await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      commands.register('resume', async () => started);
+      for (const idempotencyKey of ['epic-main-my_repo@100%-a', 'epic-main-myXrepo@100%-b']) {
+        await commands.submit('resume', 'proj-1', {}, { idempotencyKey });
+      }
+
+      const found = await commands.latestByKeyPrefix(run.id, 'epic-main-my_repo@100%');
+
+      expect(found?.idempotencyKey).toBe('epic-main-my_repo@100%-a');
+      expect(await commands.latestByKeyPrefix(run.id, 'epic-main-other')).toBeNull();
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('gives one command for two Resume calls with one idempotency key', async () => {
+    const testApp = await app('idem');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const ran: unknown[][] = [];
+      commands.register('resume', async (...call) => {
+        ran.push(call);
+        return started;
+      });
+      const options = { idempotencyKey: 'once' };
+
+      const [first, second] = await Promise.all([
+        commands.submit('resume', 'proj-1', { prompt: 'go' }, options),
+        commands.submit('resume', 'proj-1', { prompt: 'go' }, options),
+      ]);
+      const again = await commands.submit('resume', 'proj-1', { prompt: 'go' }, options);
+
+      expect(ran).toHaveLength(1);
+      expect(second.receipt.commandId).toBe(first.receipt.commandId);
+      expect(again.receipt.commandId).toBe(first.receipt.commandId);
+      expect(again.value).toEqual(started);
+      const stored = testApp.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity));
+      expect(await stored.count()).toBe(1);
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it.each([
+    [
+      'a code host outage stores its message, code and retryAt',
+      new HostUnavailable('GitLab', 'timeout', '2026-11-26T10:00:00.000Z'),
+    ],
+    ['any other failure stores only its message', new Error('boom')],
+  ])('a failed command: %s', async (_name, error) => {
+    const testApp = await app('failed-store');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      commands.register('resume', jest.fn().mockRejectedValue(error));
+      const submitted = commands.submit('resume', 'proj-1', {}, { idempotencyKey: 'failing' });
+      await expect(submitted).rejects.toBe(error);
+      await commands.idle();
+      const stored = await testApp
+        .get(CommandRepository)
+        .latestByKeyPrefix((await testApp.get(RunRepository).findRun('proj-1'))?.id as number, 'failing');
+      const expected = error instanceof HostUnavailable ? { code: error.code, retryAt: error.retryAt } : {};
+      expect(JSON.parse(stored?.result ?? 'null')).toEqual({ error: { message: error.message, ...expected } });
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('answers 422 for the same key with another payload', async () => {
+    const testApp = await app('payload');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      commands.register('resume', jest.fn().mockResolvedValue(started));
+      await commands.submit('resume', 'proj-1', { prompt: 'go' }, { idempotencyKey: 'once' });
+
+      const refused = commands.submit('resume', 'proj-1', { prompt: 'another' }, { idempotencyKey: 'once' });
+
+      await expect(refused).rejects.toBeInstanceOf(UnprocessableEntityException);
+      await expect(refused).rejects.toMatchObject({ status: 422 });
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('lets one of the API and the CLI write the run when both start at once', async () => {
+    const testApp = await app('writer');
+    try {
+      const runs = testApp.get(RunRepository);
+      await save(runs, 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const claims: string[] = [];
+      const take = async (): Promise<{ exitCode: number; message: string }> => {
+        const claimed = await runs.claim('proj-1', 'implement');
+        claims.push(claimed.activeAttempt ?? '');
+        return { exitCode: 0, message: 'proj-1 started' };
+      };
+      commands.register('resume', async () => {
+        await take();
+        return started;
+      });
+
+      const settled = await Promise.allSettled([
+        commands.submit('resume', 'proj-1', {}),
+        commands.inProcess('resume', 'proj-1', {}, take),
+      ]);
+
+      expect(claims).toHaveLength(1);
+      expect(settled.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+      const row = await runs.findRun('proj-1');
+      expect(row?.activeAttempt).toBe(claims[0]);
+      expect(row?.state).toBe('working');
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('refuses a start while a writer holds the run, with the code and the state', async () => {
+    const testApp = await app('busy');
+    try {
+      const runs = testApp.get(RunRepository);
+      await save(runs, 'proj-1', 'implement', 'waiting');
+      await runs.claim('proj-1', 'implement');
+      const commands = testApp.get(CommandService);
+      commands.register('resume', jest.fn());
+
+      const refused = commands.submit('resume', 'proj-1', {});
+
+      await expect(refused).rejects.toBeInstanceOf(ConflictException);
+      await expect(refused).rejects.toMatchObject({
+        response: { code: 'RUN_BUSY', state: 'working', message: 'proj-1 is already running' },
+      });
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('refuses a command that expects another revision, with the code and the state', async () => {
+    const testApp = await app('revision');
+    try {
+      const run = await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      commands.register('resume', jest.fn().mockResolvedValue(started));
+
+      const refused = commands.submit('resume', 'proj-1', {}, { expectedRevision: run.revision + 5 });
+
+      await expect(refused).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'REVISION_CONFLICT', state: 'waiting' },
+      });
+      const accepted = await commands.submit('resume', 'proj-1', {}, { expectedRevision: run.revision });
+      expect(accepted.receipt.revision).toBeGreaterThan(run.revision);
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('refuses Resume on a block whose reason allows only Replay, and accepts it for a repeated check', async () => {
+    const testApp = await app('blocked');
+    try {
+      const runs = testApp.get(RunRepository);
+      const commands = testApp.get(CommandService);
+      commands.register('resume', jest.fn().mockResolvedValue(started));
+      const conflict = await save(runs, 'proj-1', 'prepare', 'blocked');
+      writeRunState(conflict, {
+        status: 'waiting',
+        reason: { code: 'REBASE_CONFLICT', message: 'the rebase stopped at a conflict' },
+      });
+      await storeRun(runs, conflict);
+
+      await expect(commands.submit('resume', 'proj-1', {})).rejects.toMatchObject({
+        status: 409,
+        response: { message: 'run is blocked' },
+      });
+
+      const run = await save(runs, 'proj-2', 'implement-improve', 'blocked');
+      writeRunState(run, {
+        status: 'failed',
+        reason: { code: REASON.checkFailed, message: 'a required check failed again' },
+      });
+      await storeRun(runs, run);
+      await testApp
+        .get(DocumentRepository)
+        .putDocument(run, 'error', 'repo: npm test failed again on unchanged files after a relaunch\n');
+      const resumed = await commands.submit('resume', 'proj-2', {});
+      expect(resumed.value).toEqual(started);
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('accepts Resume of a REBASE_CONFLICT block parked for implement and refuses a recreated worktree', async () => {
+    const testApp = await app('parked');
+    try {
+      const runs = testApp.get(RunRepository);
+      const documents = testApp.get(DocumentRepository);
+      const commands = testApp.get(CommandService);
+      commands.register('resume', jest.fn().mockResolvedValue(started));
+      const block = async (key: string, marker: string | null, checkpoint: string) => {
+        const run = await save(runs, key, 'implement', 'blocked');
+        writeRunState(run, {
+          status: 'waiting',
+          reason: { code: 'REBASE_CONFLICT', message: 'app conflicts with main' },
+        });
+        await storeRun(runs, run);
+        if (marker) await documents.putDocument(run, 'rebase_conflict', marker);
+        const entry = { app: { path: '/w', branch: 'b', checkpoint, generation: run.generation } };
+        await documents.putDocument(run, 'rebase_journal', JSON.stringify(entry));
+      };
+      await block('proj-1', 'pending-implement\n', 'conflict');
+      await block('proj-2', null, 'applying');
+
+      expect((await commands.submit('resume', 'proj-1', {})).value).toEqual(started);
+      await expect(commands.submit('resume', 'proj-2', {})).rejects.toMatchObject({
+        status: 409,
+        response: { message: 'run is blocked' },
+      });
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('lets the CLI run a block that Resume cannot continue', async () => {
+    const testApp = await app('cli-blocked');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'prepare', 'blocked');
+      const ran: string[] = [];
+      const run = async () => {
+        ran.push('proj-1');
+        return { exitCode: 0, message: 'proj-1 started' };
+      };
+
+      const result = await testApp.get(CommandService).inProcess('resume', 'proj-1', {}, run);
+
+      expect(ran).toEqual(['proj-1']);
+      expect(result).toEqual({ exitCode: 0, message: 'proj-1 started' });
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('runs a command that was accepted before a crash once after a restart on the same database', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-command-crash-'));
+    const first = await seededBoot(root);
+    let acceptedId = '';
+    try {
+      await save(first.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const accepted = await first
+        .get(CommandRepository)
+        .accept({ type: 'resume', key: 'proj-1', payload: { prompt: 'go' }, admit: () => undefined });
+      acceptedId = accepted.command.id;
+    } finally {
+      await first.close();
+    }
+    const second = await seededBoot(root);
+    try {
+      const commands = second.get(CommandService);
+      const ran: unknown[][] = [];
+      commands.register('resume', async (...call) => {
+        ran.push(call);
+        return started;
+      });
+
+      await commands.recover();
+      await commands.idle();
+      await commands.recover();
+      await commands.idle();
+
+      expect(ran).toEqual([['proj-1', { prompt: 'go' }, { commandId: acceptedId, actor: null }]]);
+      expect((await second.get(CommandRepository).find(acceptedId))?.state).toBe('succeeded');
+    } finally {
+      await second.close();
+    }
+  });
+
+  it('marks a command that was executing at a crash failed with server restarted', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-command-lost-'));
+    const first = await seededBoot(root);
+    let lostId = '';
+    try {
+      await save(first.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const repository = first.get(CommandRepository);
+      const accepted = await repository.accept({ type: 'resume', key: 'proj-1', payload: {}, admit: () => undefined });
+      lostId = accepted.command.id;
+      await repository.start(lostId);
+    } finally {
+      await first.close();
+    }
+    const second = await seededBoot(root);
+    try {
+      const commands = second.get(CommandService);
+      const handler = jest.fn();
+      commands.register('resume', handler);
+
+      await commands.recover();
+      await commands.idle();
+
+      const stored = await second.get(CommandRepository).find(lostId);
+      expect(stored?.state).toBe('failed');
+      expect(stored?.result).toContain('server restarted');
+      expect(handler).not.toHaveBeenCalled();
+    } finally {
+      await second.close();
+    }
+  });
+
+  it('runs again a Rebase that was executing at a crash, since a rebase can be repeated', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-command-rebase-'));
+    const first = await seededBoot(root);
+    let rebaseId = '';
+    try {
+      await save(first.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const repository = first.get(CommandRepository);
+      const accepted = await repository.accept({ type: 'rebase', key: 'proj-1', payload: {}, admit: () => undefined });
+      rebaseId = accepted.command.id;
+      await repository.start(rebaseId);
+    } finally {
+      await first.close();
+    }
+    const second = await seededBoot(root);
+    try {
+      const commands = second.get(CommandService);
+      const ran: string[] = [];
+      commands.register('rebase', (key: string) => {
+        ran.push(key);
+        return Promise.resolve({ key, status: 'started' });
+      });
+
+      await commands.recover();
+      await commands.idle();
+
+      expect(ran).toEqual(['proj-1']);
+      expect((await second.get(CommandRepository).find(rebaseId))?.state).toBe('succeeded');
+    } finally {
+      await second.close();
+    }
+  });
+
+  it('ends a stored accepted command of a type that has no handler failed with its reason', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-command-removed-'));
+    const first = await seededBoot(root);
+    let removedId = '';
+    try {
+      await save(first.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const accepted = await first
+        .get(CommandRepository)
+        .accept({ type: 'chat' as never, key: 'proj-1', payload: {}, admit: () => undefined });
+      removedId = accepted.command.id;
+    } finally {
+      await first.close();
+    }
+    const second = await seededBoot(root);
+    try {
+      const commands = second.get(CommandService);
+
+      await commands.recover();
+      await commands.idle();
+
+      const stored = await second.get(CommandRepository).find(removedId);
+      expect(stored?.state).toBe('failed');
+      expect(stored?.result).toContain('chat has no handler');
+    } finally {
+      await second.close();
+    }
+  });
+
+  it('keeps a Stop that was executing at a crash: the run is halted and the Stop runs again', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-command-stop-'));
+    const first = await seededBoot(root);
+    let stopId = '';
+    try {
+      await save(first.get(RunRepository), 'proj-1', 'implement', 'running');
+      const repository = first.get(CommandRepository);
+      stopId = (await repository.accept({ type: 'stop', key: 'proj-1', payload: {}, admit: () => undefined })).command
+        .id;
+      await repository.start(stopId);
+    } finally {
+      await first.close();
+    }
+    const second = await seededBoot(root);
+    try {
+      const commands = second.get(CommandService);
+      const ran: unknown[][] = [];
+      commands.register('stop', async (...call) => {
+        ran.push(call);
+        return { key: 'proj-1', status: 'stopped' };
+      });
+
+      await commands.recover();
+      expect(second.get(RunStop).halted('proj-1')).toBe(true);
+      await commands.idle();
+
+      expect(ran).toHaveLength(1);
+      expect((await second.get(CommandRepository).find(stopId))?.state).toBe('succeeded');
+    } finally {
+      await second.close();
+    }
+  });
+
+  it('creates the run of a start command in the same transaction and says so to the handler', async () => {
+    const testApp = await app('create', FAKE_MODEL_KEY);
+    try {
+      const commands = testApp.get(CommandService);
+      const handler = jest.fn().mockResolvedValue(started);
+      commands.register('start', handler);
+
+      const result = await commands.submit('start', 'proj-1', { key: 'proj-1' }, { create: { targetPath: null } });
+
+      expect(handler).toHaveBeenCalledWith('proj-1', { key: 'proj-1', created: true }, expect.any(Object));
+      expect((await testApp.get(RunRepository).findRun('proj-1'))?.revision).toBe(result.receipt.revision);
+      expect(result.receipt.revision).toBe(1);
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('stores the person of a submit and null for a submit without one', async () => {
+    const testApp = await app('actor');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      commands.register('answer', async () => started);
+      const byPerson = await commands.submit('answer', 'proj-1', { answers: [] }, { actor: 'ann' });
+      const byPlanner = await commands.submit('answer', 'proj-1', { answers: [] });
+      expect((await testApp.get(CommandRepository).find(byPerson.receipt.commandId))?.actor).toBe('ann');
+      expect((await testApp.get(CommandRepository).find(byPlanner.receipt.commandId))?.actor).toBeNull();
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('supersedes the commands waiting for a run when a Stop is accepted', async () => {
+    const testApp = await app('stop');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const repository = testApp.get(CommandRepository);
+      const waiting = await repository.accept({ type: 'resume', key: 'proj-1', payload: {}, admit: () => undefined });
+
+      await repository.accept({ type: 'stop', key: 'proj-1', payload: {}, admit: () => undefined });
+
+      expect((await repository.find(waiting.command.id))?.state).toBe('superseded');
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  describe('a new run and the credentials of its agents', () => {
+    const claudeAgents = { main: { plan: [{ runtime: 'claude', model: 'opus' }] } };
+    const claude = fakeConnection({ id: 'claude', fields: ['ANTHROPIC_API_KEY'], envName: 'ANTHROPIC_API_KEY' });
+
+    async function start(
+      testApp: Awaited<ReturnType<typeof app>>,
+      create: { targetPath: null; startedBy?: string | null; agents?: StoredAgents },
+      key = 'proj-1',
+    ) {
+      const commands = testApp.get(CommandService);
+      commands.register('start', jest.fn().mockResolvedValue(started));
+      return commands.submit('start', key, { key }, { create });
+    }
+
+    it('accepts a starter with their own Claude connection', async () => {
+      const testApp = await app('own');
+      try {
+        await testApp.get(PersonalCredentials).store(claude, 'ann', { ANTHROPIC_API_KEY: 'sk-ant-ann-1234' }, null);
+        await start(testApp, { targetPath: null, startedBy: 'ann', agents: claudeAgents });
+        expect(await testApp.get(RunRepository).findRun('proj-1')).not.toBeNull();
+      } finally {
+        await testApp.close();
+      }
+    });
+
+    it('accepts agents that name a level before the model list of their runtime is loaded', async () => {
+      const testApp = await app('level', FAKE_MODEL_KEY);
+      try {
+        const cursor = fakeConnection({ id: 'cursor', fields: ['CURSOR_API_KEY'] });
+        await testApp.get(PersonalCredentials).store(cursor, 'ann', { CURSOR_API_KEY: 'crsr-ann-1234' }, null);
+        const levels = { main: { plan: [{ runtime: 'cursor', model: 'grok-4.7', effort: 'high' }] } };
+        expect(runtimeFor('cursor').listLoaded()).toBe(false);
+        await start(testApp, { targetPath: null, startedBy: 'ann', agents: levels });
+        expect(await testApp.get(RunRepository).findRun('proj-1')).not.toBeNull();
+      } finally {
+        await testApp.close();
+      }
+    });
+
+    it('refuses a starter without one, names the runtime with the link and stores no run', async () => {
+      const testApp = await app('none');
+      try {
+        const refused = start(testApp, { targetPath: null, startedBy: 'bob', agents: claudeAgents });
+        await expect(refused).rejects.toMatchObject({ status: 422 });
+        await expect(refused).rejects.toThrow(missingCredential('claude'));
+        expect(await testApp.get(RunRepository).findRun('proj-1')).toBeNull();
+        expect(await testApp.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity)).count()).toBe(0);
+      } finally {
+        await testApp.close();
+      }
+    });
+
+    it('accepts a start with env keys only', async () => {
+      const testApp = await app('env', FAKE_MODEL_KEY);
+      try {
+        await start(testApp, { targetPath: null, startedBy: 'bob' });
+        expect(await testApp.get(RunRepository).findRun('proj-1')).not.toBeNull();
+      } finally {
+        await testApp.close();
+      }
+    });
+
+    it('does not refuse a replay of a run that already exists', async () => {
+      const testApp = await app('replay');
+      try {
+        await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+        await start(testApp, { targetPath: null, startedBy: 'bob', agents: claudeAgents });
+        expect(await testApp.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity)).count()).toBe(1);
+      } finally {
+        await testApp.close();
+      }
+    });
+  });
+});

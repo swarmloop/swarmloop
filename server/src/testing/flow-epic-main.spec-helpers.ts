@@ -11,7 +11,7 @@ import { BacklogRepository } from '../history/backlog.repository';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { agentStateDir } from '../sandbox/sandbox-launch';
 import { handoffText } from '../steps/shared/visits/handoff';
 import type { checkDocker } from './check-docker.spec-helpers';

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { returns } from '../../api/run-view/flow';
+import { returns } from '../../api/run-view/flow/flow';
 import { ChecksStopped } from '../../environment/check-pool';
 import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project-environments';

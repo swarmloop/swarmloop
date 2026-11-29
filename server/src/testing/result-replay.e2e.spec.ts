@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { createFlowHarness } from './flow-harness';

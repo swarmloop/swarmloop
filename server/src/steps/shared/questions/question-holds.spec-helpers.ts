@@ -4,7 +4,7 @@ import { BacklogRepository } from '../../../history/backlog.repository';
 import { CheckoutRepository } from '../../../history/checkout.repository';
 import { DocumentRepository } from '../../../history/document.repository';
 import { RunRepository } from '../../../history/run.repository';
-import { QuestionPassOn } from '../../../pipeline/question-pass-on';
+import { QuestionPassOn } from '../../../pipeline/planner/question-pass-on';
 import { QuestionHolds } from './question-holds';
 
 /** The hold rule and the pass-on service over the repositories of a spec's database. */

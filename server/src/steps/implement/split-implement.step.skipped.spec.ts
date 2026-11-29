@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { RunSubtaskCommandsService } from '../../api/run-subtask-commands.service';
+import { RunSubtaskCommandsService } from '../../api/run-commands/run-subtask-commands.service';
 import { REASON, SKIPPED_NOTE } from '../../contract/run-state';
 import { actionsFor } from '../../contract/run-actions';
 import { RunRepository } from '../../history/run.repository';

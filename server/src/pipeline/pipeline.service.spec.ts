@@ -23,10 +23,10 @@ import { RunHosts } from '../integrations/code-host/run-hosts';
 import { FetchFailed } from '../core/swarmloop-error';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { PipelineModule } from './pipeline.module';
-import { CommandService } from './command.service';
+import { CommandService } from './commands/command.service';
 import { PipelineService } from './pipeline.service';
-import { PlannerOwnTurn } from './planner-own-turn';
-import { PlannerTurns } from './planner-turns';
+import { PlannerOwnTurn } from './planner/own-turn';
+import { PlannerTurns } from './planner/turns';
 
 describe('pipeline service', () => {
   it('continues Resume requested by the shared automatic rebase action without starting a second runner', async () => {

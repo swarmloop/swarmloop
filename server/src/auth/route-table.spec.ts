@@ -3,7 +3,7 @@ import { PATH_METADATA } from '@nestjs/common/constants';
 import { APP_GUARD } from '@nestjs/core';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { SettingsController } from '../api/settings.controller';
+import { SettingsController } from '../api/system/settings.controller';
 import { ApplicationController } from './application.controller';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
@@ -31,7 +31,9 @@ describe('the route table', () => {
   let controllers: Controller[] = [];
 
   beforeAll(async () => {
-    const files = readdirSync(apiDir).filter((file) => file.endsWith('.controller.ts'));
+    const files = readdirSync(apiDir, { recursive: true, encoding: 'utf8' }).filter((file) =>
+      file.endsWith('.controller.ts'),
+    );
     const modules = await Promise.all(
       files.map((file) => import(join(apiDir, file)) as Promise<Record<string, Controller>>),
     );

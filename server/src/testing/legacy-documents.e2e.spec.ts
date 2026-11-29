@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { RunQueriesService } from '../api/run-queries.service';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { handoffText } from '../steps/shared/visits/handoff';

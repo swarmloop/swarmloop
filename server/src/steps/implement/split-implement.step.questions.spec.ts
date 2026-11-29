@@ -9,12 +9,12 @@ import { AppConfig } from '../../config/env';
 import { conflict } from '../../history/command.repository';
 import { VisitRepository } from '../../history/visit.repository';
 import { agentStateDir } from '../../sandbox/sandbox-launch';
-import { RunQueriesService } from '../../api/run-queries.service';
+import { RunQueriesService } from '../../api/run-queries/run-queries.service';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
-import { CommandService } from '../../pipeline/command.service';
-import { SubtaskPort } from '../../pipeline/subtask-port';
+import { CommandService } from '../../pipeline/commands/command.service';
+import { SubtaskPort } from '../../pipeline/subtasks/port';
 import { type TestApp } from '../../testing/test-app';
 
 import { KEY, child, finish, pass, seedParent, task, tasksOf, work, world } from './split-implement.spec-helpers';

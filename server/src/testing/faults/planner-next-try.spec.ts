@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { PlanChatService } from '../../api/plan-chat.service';
+import { PlanChatService } from '../../api/backlogs/plan-chat.service';
 import { BacklogChatRepository } from '../../history/backlog-chat.repository';
 import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
 import { resultAnswer } from '../result-answer';

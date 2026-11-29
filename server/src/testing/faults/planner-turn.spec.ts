@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { BacklogChatRepository } from '../../history/backlog-chat.repository';
 import { BacklogRepository } from '../../history/backlog.repository';
 import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
-import { TurnTakes } from '../../pipeline/backlog/planner/turn-takes';
+import { TurnTakes } from '../../pipeline/backlog/planner/turns/turn-takes';
 import {
   BACKLOG,
   bootPlanner,

@@ -3,7 +3,7 @@ import { storeRun } from '../testing/store-run.spec-helpers';
 import { DataSource } from 'typeorm';
 import type { StoredAgents } from '../contract/api';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { RunRepository } from '../history/run.repository';
 import { UserSettingRepository } from '../history/user-setting.repository';
 import { createTestApp, type TestApp } from '../testing/test-app';

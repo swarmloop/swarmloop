@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-import { RunQueriesService } from '../../api/run-queries.service';
-import { RunRebaseService } from '../../api/run-rebase.service';
+import { RunQueriesService } from '../../api/run-queries/run-queries.service';
+import { RunRebaseService } from '../../api/run-commands/run-rebase.service';
 import { ERROR_CODES } from '../../contract/error-codes';
 import { waitOrFail } from '../../contract/waits';
 import { etaPhase } from '../../contract/eta';
@@ -8,7 +8,7 @@ import { parseSubtasks } from '../../contract/subtask';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
-import { CommandService } from '../../pipeline/command.service';
+import { CommandService } from '../../pipeline/commands/command.service';
 import { SubtaskOps } from '../../steps/shared/subtasks/subtask-ops';
 import { createFlowHarness } from '../flow-harness';
 import { storeRun } from '../store-run.spec-helpers';

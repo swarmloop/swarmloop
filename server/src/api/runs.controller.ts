@@ -1,4 +1,4 @@
-import { PERSON_RESUME } from '../pipeline/resume-sender';
+import { PERSON_RESUME } from '../pipeline/commands/resume-sender';
 import {
   BadRequestException,
   Body,
@@ -33,11 +33,11 @@ import { parsePart, type RunsPage } from '../contract/run-list';
 import type { CommandInput, CommandReceipt } from '../contract/command';
 import type { StepEventPage } from '../contract/step-events';
 import { UserSettingRepository } from '../history/user-setting.repository';
-import { CommandService } from '../pipeline/command.service';
-import type { ReplayPayload } from './command-handlers';
-import { dispatchCommand } from './run-command-dispatch';
-import { RunCommandsService } from './run-commands.service';
-import { RunQueriesService } from './run-queries.service';
+import { CommandService } from '../pipeline/commands/command.service';
+import type { ReplayPayload } from './run-commands/command-handlers';
+import { dispatchCommand } from './run-commands/run-command-dispatch';
+import { RunCommandsService } from './run-commands/run-commands.service';
+import { RunQueriesService } from './run-queries/run-queries.service';
 
 /** A started run is accepted; anything else the run answers with is OK. */
 export function httpStatus(result: RunRef): number {

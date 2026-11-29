@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { join } from 'path';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { parseSubtasks, type Subtask } from '../contract/subtask';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
@@ -9,7 +9,7 @@ import { writeRunState } from '../history/run-state';
 import { ContainerGate } from '../sandbox/container-gate';
 import { StartWaits } from '../steps/shared/agent-start/start-waits';
 import { renderMergeRequest } from '../steps/merge-request/record';
-import { RunQueriesService } from '../api/run-queries.service';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { planFields, withPlan } from '../steps/plan/record';
 import { git, save } from './runs.spec-helpers';
 import { createFlowHarness } from './flow-harness';
