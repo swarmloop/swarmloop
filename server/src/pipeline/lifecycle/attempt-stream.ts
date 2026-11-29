@@ -21,6 +21,8 @@ interface StreamedRequests {
   subject: CallSubject;
   agent: Pick<AgentLaunchRequest, 'runtime' | 'model' | 'effort'>;
   requests: PricedRequest[];
+  /** The CLI's final usage was among them: the rows that count them hold its figures. */
+  final: boolean;
 }
 
 /**
@@ -47,7 +49,8 @@ export class AttemptStream {
           : (agentFor(this.config.env, run, step) ?? agentFor(this.config.env, run, run.currentStep));
       if (!agent) continue;
       const prices = await loadPriceTable(root(this.config), agent.runtime, this.clock.now());
-      found.push({ subject: { key: run.key, step, run }, agent, requests: requestsOfStream(raw, prices, agent.model) });
+      const streamed = requestsOfStream(raw, prices, agent.model, agent.runtime);
+      found.push({ subject: { key: run.key, step, run }, agent, ...streamed });
     }
     return found;
   }

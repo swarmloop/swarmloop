@@ -1,4 +1,4 @@
-import { readStreamLine, takeAnswer, usageFromStream } from './stream';
+import { readStreamLine, takeAnswer } from './stream';
 import { addGuessedLine, emptyUsageGuess } from './guess';
 
 describe('stream usage', () => {
@@ -31,13 +31,6 @@ describe('stream usage', () => {
     }
     expect(guess.tokensOut).toBe(6);
     expect(guess.tokensIn).toBe(16);
-    expect(usageFromStream(lines.join('\n'))).toEqual({
-      input: 10,
-      output: 2,
-      cacheRead: 0,
-      cacheWrite: 0,
-      reportedUsd: null,
-    });
   });
 
   it('keeps the finished assistant message and ignores the joined result', () => {
@@ -128,17 +121,6 @@ describe('stream usage', () => {
       cacheRead: 40,
       reportedUsd: null,
     });
-    const second = JSON.stringify({
-      type: 'turn.completed',
-      usage: { input_tokens: 20, cached_input_tokens: 0, output_tokens: 5 },
-    });
-    expect(usageFromStream(`${turn}\n${second}`)).toEqual({
-      input: 80,
-      output: 15,
-      cacheRead: 40,
-      cacheWrite: 0,
-      reportedUsd: null,
-    });
     expect(readStreamLine(JSON.stringify({ type: 'result', result: 'ok' }))).toMatchObject({
       stops: true,
       addUsage: false,
@@ -148,84 +130,7 @@ describe('stream usage', () => {
   });
 });
 
-describe("a visit's own usage", () => {
-  const claudeResult = (extra: Record<string, unknown>): string =>
-    JSON.stringify({
-      type: 'result',
-      total_cost_usd: 6,
-      usage: { input_tokens: 40, cache_read_input_tokens: 300, output_tokens: 90 },
-      ...extra,
-    });
-
-  it('sums the usage since the last result over the models of the line', () => {
-    const piece = readStreamLine(
-      claudeResult({
-        model_usage_since_last_result: {
-          big: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4, costUSD: 0.5 },
-          small: {
-            inputTokens: 10,
-            outputTokens: 20,
-            cacheReadInputTokens: 30,
-            cacheCreationInputTokens: 40,
-            costUSD: 0.25,
-          },
-        },
-      }),
-    );
-    expect(piece?.own).toEqual({ input: 11, output: 22, cacheRead: 33, cacheWrite: 44, usd: 0.75 });
-  });
-
-  it('has no own usage when the line does not carry it', () => {
-    expect(readStreamLine(claudeResult({}))?.own).toBeNull();
-    expect(readStreamLine(claudeResult({ model_usage_since_last_result: {} }))?.own).toBeNull();
-  });
-
-  it('counts the own usage of each visit and not the session totals', () => {
-    const own = {
-      m: { inputTokens: 5, outputTokens: 7, cacheReadInputTokens: 11, cacheCreationInputTokens: 0, costUSD: 1.5 },
-    };
-    expect(usageFromStream(claudeResult({ model_usage_since_last_result: own }))).toEqual({
-      input: 5,
-      output: 7,
-      cacheRead: 11,
-      cacheWrite: 0,
-      reportedUsd: 1.5,
-    });
-  });
-
-  it('takes a session total against the recorded total of the chat', () => {
-    const prior = { usd: 4, tokensIn: 200, tokensOut: 50 };
-    const usage = usageFromStream(claudeResult({}), prior);
-    expect((usage?.input ?? 0) + (usage?.cacheRead ?? 0)).toBe(140);
-    expect(usage).toMatchObject({ output: 40, reportedUsd: 2 });
-  });
-
-  it('takes a second result line of one log against the first', () => {
-    const second = JSON.stringify({
-      type: 'result',
-      total_cost_usd: 8,
-      usage: { input_tokens: 50, cache_read_input_tokens: 350, output_tokens: 100 },
-    });
-    const usage = usageFromStream(`${claudeResult({})}\n${second}`);
-    expect((usage?.input ?? 0) + (usage?.cacheRead ?? 0)).toBe(400);
-    expect(usage).toMatchObject({ output: 100, reportedUsd: 8 });
-  });
-
-  it("takes a result line after an own-part line against that line's session totals", () => {
-    const own = {
-      m: { inputTokens: 5, outputTokens: 7, cacheReadInputTokens: 11, cacheCreationInputTokens: 0, costUSD: 1.5 },
-    };
-    const second = JSON.stringify({
-      type: 'result',
-      total_cost_usd: 8,
-      usage: { input_tokens: 100, cache_read_input_tokens: 300, output_tokens: 100 },
-    });
-    const usage = usageFromStream(`${claudeResult({ model_usage_since_last_result: own })}\n${second}`);
-    // The first line is its own part, 16 prompt tokens. The second is 400 against the 340 the first reported: 60.
-    expect((usage?.input ?? 0) + (usage?.cacheRead ?? 0)).toBe(76);
-    expect(usage).toMatchObject({ output: 17, reportedUsd: 3.5 });
-  });
-
+describe('a model request', () => {
   it('reads one request from a Claude assistant message with its id, model and helper link', () => {
     const piece = readStreamLine(
       JSON.stringify({

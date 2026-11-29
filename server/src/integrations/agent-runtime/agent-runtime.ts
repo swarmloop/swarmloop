@@ -3,6 +3,7 @@ import type { Effort } from '../../contract/steps/effort';
 import type { LimitHit, LimitInput } from './runtime-limit';
 import type { ModelHostOutage } from './runtime-outage';
 import type { RuntimeName } from './runtime-name';
+import type { FinalUsage } from './runtime-usage';
 
 export type { RuntimeName };
 
@@ -92,6 +93,11 @@ export interface AgentRuntime {
   classifyLimit(input: LimitInput): LimitHit | null;
   /** The limit one stream line says the launch has passed into paid use past the plan's limit, or null. */
   paidUseLimit(line: string): LimitHit | null;
+  /**
+   * The launch's usage that one stream line reports as final, since the previous line that did, or null for a line that
+   * reports none. The lines before it only give the live figures; the CLI's final usage replaces them.
+   */
+  finalUsage(line: string): FinalUsage | null;
   /**
    * The model host the launch could not reach after the CLI's own retries, or null. An answer, an answer without a result block, a
    * usage limit, an auth or billing error give null.
