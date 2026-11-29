@@ -78,6 +78,14 @@ describe('the plan skill, Decide what you hold', () => {
   });
 });
 
+describe('the plan skill and the architecture files', () => {
+  it('lists a mechanism file only for an item that changes a rule or a design, and names no Today line', () => {
+    expect(raw).toContain("lists that mechanism's architecture file in its files");
+    expect(raw).toContain('touches no architecture file');
+    expect(raw).not.toMatch(/`Today`/);
+  });
+});
+
 describe('the planner prompts that carry the rule', () => {
   const task = { id: 'a', title: 'A', description: 'Do a', status: 'waiting', depends: [] } as unknown as Subtask;
   const notCarried = ['The look after a merge', 'A fact checked by its quote'];

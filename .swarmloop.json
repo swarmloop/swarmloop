@@ -52,7 +52,7 @@
       ]
     },
     {
-      "run": "node --test scripts/check-structure.test.mjs scripts/folder-structure.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs && node scripts/check-structure.mjs",
+      "run": "node --test scripts/architecture-files.test.mjs scripts/check-structure.test.mjs scripts/folder-structure.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs && node scripts/check-structure.mjs",
       "name": "structure"
     },
     {

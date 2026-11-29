@@ -4,9 +4,9 @@ swarmloop runs coding agents through a fixed flow: requirements, research, plan,
 
 ## Architecture
 
-- `ARCHITECTURE.md` is the model of swarmloop: its concepts, the states of a run and one rule per mechanism, then every process with where the code stands. Read its Part 1, and the section of every process your change touches, before you plan or write code.
-- A change that adds a second way to do something `ARCHITECTURE.md` does once is wrong: a second path for a mechanism, a new state or reason of a run, a new kind of run. Change the one path; when it cannot take the case, change the design and its section.
-- A change to a mechanism updates its section, and its `Today` line, in the same change. A `Today` line that no longer matches the code is a defect.
+- `ARCHITECTURE.md` is the core of swarmloop: its concepts, the states of a run, one rule per mechanism and the map of the code, with an index of its processes, one file each under `architecture/`. Read its Part 1, and the file of every process your change touches, before you plan or write code.
+- A change that adds a second way to do something `ARCHITECTURE.md` does once is wrong: a second path for a mechanism, a new state or reason of a run, a new kind of run. Change the one path; when it cannot take the case, change the design and its file.
+- A change that changes a rule or the design of a mechanism updates that mechanism's file in the same change; a change that carries out a rule as written touches no architecture file. A task names the architecture files it changes in its files, as any other file.
 
 ## Product code
 
