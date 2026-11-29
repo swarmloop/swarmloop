@@ -3,8 +3,8 @@ import { join } from 'path';
 import { planItemParts } from '../../contract/documents/plan-item';
 import type { Subtask } from '../../contract/steps/subtask';
 import { ARTIFACTS } from '../contract/artifacts';
-import { plan } from '../../agent-result/definitions/plan';
-import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/split-fields';
+import { plan } from '../../agent-result/definitions/plan/plan';
+import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/plan/split-fields';
 import { readResult } from '../../agent-result/read-result';
 import {
   addTasksCheck,

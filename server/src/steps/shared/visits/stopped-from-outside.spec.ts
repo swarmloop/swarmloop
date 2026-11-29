@@ -1,5 +1,5 @@
-import type { AgentRunResult } from '../../../agent/agent-runner';
-import { stoppedFromOutside } from '../../../agent/agent-result';
+import type { AgentRunResult } from '../../../agent/run/runner';
+import { stoppedFromOutside } from '../../../agent/run/result';
 import { AgentStoppedFromOutside } from './stopped-from-outside';
 import { isModelOutage } from '../limits/model-host-unavailable';
 

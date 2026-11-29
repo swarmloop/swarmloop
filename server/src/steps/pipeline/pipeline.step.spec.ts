@@ -22,7 +22,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 
 import { RunRebase } from '../run-rebase';
 
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 

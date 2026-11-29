@@ -2,10 +2,10 @@ import type { AgentHelper } from '../../../integrations/agent-runtime/agent-runt
 import { mkdirSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import type { BacklogTurnResult } from '../../../agent-result/definitions/backlog-turn';
-import type { AgentRunResult } from '../../../agent/agent-result';
-import type { PricedRequest } from '../../../agent/request-usage';
+import type { AgentRunResult } from '../../../agent/run/result';
+import type { PricedRequest } from '../../../agent/stream/request-usage';
 import { sessionHome } from '../../../history/accounts/session-group';
-import { RunStop } from '../../../agent/run-stop';
+import { RunStop } from '../../../agent/run/stop';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { LiveBacklog } from '../../../contract/backlog/chat';

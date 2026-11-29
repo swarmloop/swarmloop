@@ -6,7 +6,7 @@ import { LinkedPagesService } from '../../integrations/linked-pages/linked-pages
 import { PastePageReader } from '../../integrations/linked-pages/paste-page.reader';
 import { HistoryModule } from '../../history/history.module';
 import { ProvidersModule } from '../../integrations/providers.module';
-import { CliSignIn } from '../../sandbox/cli-sign-in';
+import { CliSignIn } from '../../sandbox/images/cli-sign-in';
 import { SandboxModule } from '../../sandbox/sandbox.module';
 import { AuthModule } from '../auth.module';
 import { ConnectionCatalog, CONNECTIONS } from './connection-catalog';

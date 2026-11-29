@@ -8,7 +8,7 @@ import { isEffort, raisesEffort, type Effort } from '../../contract/steps/effort
 import { isSubtask, type Subtask } from '../../contract/steps/subtask';
 import { clearEpic, markEpic } from '../../history/run-state';
 import { root } from '../../history/files/run-paths';
-import { resumableChat } from '../../agent/agent-session';
+import { resumableChat } from '../../agent/run/session';
 import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -39,7 +39,7 @@ import {
   completePlanImprove,
   planImproveFor,
   type PlanImproveResult,
-} from '../../agent-result/definitions/plan-improve';
+} from '../../agent-result/definitions/plan/improve';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { currentPlan } from '../shared/planning/current-plan';
 import { renderKeep } from '../shared/prompts/keep-lines';

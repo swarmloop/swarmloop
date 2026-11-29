@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { fakeConnection } from '../../testing/fake-connection';
+import { fakeConnection } from '../../testing/fakes/fake-connection';
 import { PersonalCredentials } from './personal-credentials.service';
 import { PersonalTokens } from './personal-tokens.service';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';

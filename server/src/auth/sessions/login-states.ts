@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { Clock } from '../../core/clock';
-import type { ProviderName } from '../../integrations/code-host/login-provider';
+import type { ProviderName } from '../../integrations/code-host/login/provider';
 
 const TTL_MS = 10 * 60 * 1000;
 /** Logins in flight at most: the login route is public, so the map must not grow with the calls. */

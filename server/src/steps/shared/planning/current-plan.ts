@@ -1,6 +1,6 @@
 import type { PlanFields } from '../../../integrations/requirements-source/requirements-record';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
-import type { SplitFields } from '../../../agent-result/definitions/split-fields';
+import type { SplitFields } from '../../../agent-result/definitions/plan/split-fields';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { planItemsFromTasks } from '../../plan/tasks';
 import { planFields, readPlan } from '../../plan/record';

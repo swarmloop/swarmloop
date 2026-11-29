@@ -1,4 +1,4 @@
-import { resumableChat } from '../../../agent/agent-session';
+import { resumableChat } from '../../../agent/run/session';
 import { agentFor } from '../../../config/agents/agents';
 import type { SwarmloopEnv } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';

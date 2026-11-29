@@ -46,8 +46,8 @@
         "package-lock.json",
         "dashboard/app",
         "server/src/pipeline/subtasks/worktree-lock.spec.ts",
-        "server/src/integrations/agent-runtime/claude/claude-hook.spec.ts",
-        "server/src/sandbox/sandbox-stdin.spec.ts",
+        "server/src/integrations/agent-runtime/claude/hook.spec.ts",
+        "server/src/sandbox/launch/stdin.spec.ts",
         "server/src/testing/faults/concurrent-run-change.spec.ts"
       ]
     },

@@ -11,7 +11,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
-import { ContainerGate } from '../sandbox/container-gate';
+import { ContainerGate } from '../sandbox/containers/container-gate';
 import { seedFinished } from '../api/done-lately/done-lately.spec-helpers';
 import { connect, fakeBatchTimer, HeldList, newSocket, open, pass } from './live-clients.spec-helpers';
 import { remember } from './runs.spec-helpers';

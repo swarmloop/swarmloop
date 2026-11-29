@@ -5,8 +5,8 @@ import { listGitProjects, resolveCheckoutPath } from '../../config/agents/checko
 import { git, GIT_LIMITS } from '../../git/git';
 import { root } from '../../history/files/run-paths';
 import { remoteProject } from '../../integrations/code-host/remote-project';
-import { codeHostAdapters, codeHostBaseUrl } from '../../integrations/code-host/code-host-adapters';
-import type { ProviderName, RepoRef } from '../../integrations/code-host/login-provider';
+import { codeHostAdapters, codeHostBaseUrl } from '../../integrations/code-host/adapters';
+import type { ProviderName, RepoRef } from '../../integrations/code-host/login/provider';
 
 /** How long the origins read from the checkouts are reused, so a page load or a login does not rescan them. */
 const CACHE_MS = 30_000;

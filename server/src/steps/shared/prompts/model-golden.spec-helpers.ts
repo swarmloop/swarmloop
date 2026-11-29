@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { AGENT_RUNNER } from '../../../agent/agent-runner';
+import { AGENT_RUNNER } from '../../../agent/run/runner';
 import { AgentDoor } from '../agent-start/agent-door';
 import { SwarmloopConfigModule } from '../../../config/config.module';
 import { AppConfig } from '../../../config/env/env';

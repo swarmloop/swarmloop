@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import type { AgentRunResult } from '../agent/agent-result';
+import type { AgentRunResult } from '../agent/run/result';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { REASON } from '../contract/states/run-state';
 import { CODE_REVIEWERS } from '../contract/steps/steps';

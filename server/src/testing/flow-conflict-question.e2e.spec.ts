@@ -11,7 +11,7 @@ import { storedState } from '../history/run-state';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/commands/command.service';
 import { RunRebase } from '../steps/run-rebase';
-import { agentStateDir } from '../sandbox/sandbox-launch';
+import { agentStateDir } from '../sandbox/launch/launch';
 import { sessionFileName, sessionHome } from '../history/accounts/session-group';
 import { SubtaskPort } from '../pipeline/subtasks/port';
 import { DocumentRepository } from '../history/documents/document.repository';

@@ -1,14 +1,14 @@
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { AgentProcessRunner, AgentRunInput } from '../../../agent/agent-runner';
-import { RunStop } from '../../../agent/run-stop';
+import type { AgentProcessRunner, AgentRunInput } from '../../../agent/run/runner';
+import { RunStop } from '../../../agent/run/stop';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { StateReason } from '../../../contract/states/run-state';
 import type { RunEntity } from '../../../history/entities';
-import { ContainerGate } from '../../../sandbox/container-gate';
-import type { AgentHold } from '../../../sandbox/container-gate';
+import { ContainerGate } from '../../../sandbox/containers/container-gate';
+import type { AgentHold } from '../../../sandbox/containers/container-gate';
 import { emptyResult } from '../../../testing/result-answer';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { AgentLauncher } from './agent-launcher';

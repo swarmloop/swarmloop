@@ -1,5 +1,5 @@
-import type { AgentRunResult } from '../../../agent/agent-result';
-import { StepStopped } from '../../../agent/step-stopped';
+import type { AgentRunResult } from '../../../agent/run/result';
+import { StepStopped } from '../../../agent/run/step-stopped';
 import { redact } from '../../../config/env/redact';
 import type { CallEnd } from '../../../history/agent-calls/agent-call';
 

@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { sessionHome } from '../../../../history/accounts/session-group';
-import { agentStateDir } from '../../../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../../../sandbox/launch/launch';
 import { allTasks, hasBriefFile } from './turn-lines';
 import { plannerChatKey } from '../chat-key';
 import type { TurnState } from './turn-state';

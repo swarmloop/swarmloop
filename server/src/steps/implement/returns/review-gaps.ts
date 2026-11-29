@@ -4,7 +4,7 @@ import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { RequirementMark } from '../../../agent-result/definitions/review';
-import type { SplitTask } from '../../../agent-result/definitions/split-fields';
+import type { SplitTask } from '../../../agent-result/definitions/plan/split-fields';
 import { latestRequirementsReview } from '../../shared/requirement-reads/requirements-review';
 import { newestReturn } from '../../shared/visits/handoff';
 import { readContract } from '../../shared/planning/contract-items';

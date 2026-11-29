@@ -5,7 +5,7 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { isSubtask } from '../../contract/steps/subtask';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../history/runs/run.repository';
-import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan-reply';
+import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { planChatTakes } from '../../steps/plan/plan.prompts';
 import { PlanConversation } from '../../steps/shared/planning/plan-conversation';

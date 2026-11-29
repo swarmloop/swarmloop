@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, resolve, sep } from 'path';
 import { rawEnv } from '../config/env/process-env';
 import { startCommandSpan } from '../core/output/step-event-scope';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
-import { pushRejectionOfAnyHost } from '../integrations/code-host/code-host-rules';
+import { pushRejectionOfAnyHost } from '../integrations/code-host/rules';
 
 /** What a git call may take. Calls made between steps pass one of these; a call that passes nothing keeps `DEFAULT`. */
 export const GIT_LIMITS = {

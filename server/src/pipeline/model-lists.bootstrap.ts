@@ -1,8 +1,8 @@
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
-import { sandboxModelLister } from '../agent/model-list';
-import { warmModelLists } from '../agent/runtime-model-lists';
+import { sandboxModelLister } from '../agent/models/model-list';
+import { warmModelLists } from '../agent/models/runtime-model-lists';
 import { credentialFor } from '../config/agents/agents';
 import { AppConfig } from '../config/env/env';
 import { resolveRepoRoot } from '../config/env/repo-root';

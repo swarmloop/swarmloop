@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
-import type { ImplementationResult } from '../../../agent-result/definitions/implementation';
+import type { ImplementationResult } from '../../../agent-result/definitions/implementation/implementation';
 import type { StarterExchange } from '../../shared/starters/starter-exchange';
 import { implementErrors } from './asks';
 

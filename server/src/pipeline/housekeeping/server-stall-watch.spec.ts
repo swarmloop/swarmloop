@@ -1,8 +1,8 @@
 import { SystemClock } from '../../core/clock';
 import { markEntered } from '../../core/output/entered-marks';
 import type { ServerStallDraft, ServerStallRepository } from '../../history/waits/server-stall.repository';
-import type { DockerMachine } from '../../sandbox/docker-machine';
-import { RunningWork } from '../../sandbox/running-work';
+import type { DockerMachine } from '../../sandbox/containers/docker-machine';
+import { RunningWork } from '../../sandbox/containers/running-work';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import { ServerStallWatch } from './server-stall-watch';
 import type { TickSource } from './tick-worker';

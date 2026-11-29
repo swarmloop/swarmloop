@@ -1,6 +1,6 @@
 import { BadGatewayException, Injectable } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
-import type { Grant, Identity, LoginProvider } from '../../integrations/code-host/login-provider';
+import type { Grant, Identity, LoginProvider } from '../../integrations/code-host/login/provider';
 import { decide, parseAllow } from '../guard/allow-list';
 import { AuthService, type Credentials } from './auth.service';
 import { CheckoutRepos } from '../connections/checkout-repos';

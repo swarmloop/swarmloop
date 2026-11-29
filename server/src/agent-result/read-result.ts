@@ -1,5 +1,5 @@
 import { parseResultBlock } from '../contract/documents/result-block';
-import { readStreamLine, takeAnswer } from '../agent/stream';
+import { readStreamLine, takeAnswer } from '../agent/stream/stream';
 import type { ResultDefinition } from './result-definition';
 
 type ResultRead = { ok: true; value: unknown } | { ok: false; errors: string[] };

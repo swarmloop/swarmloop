@@ -1,4 +1,4 @@
-import { codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
+import { codeHostAdapters } from '../../integrations/code-host/adapters';
 import { knownSecrets } from '../../core/files/secret-sources';
 
 const MASK = '***';

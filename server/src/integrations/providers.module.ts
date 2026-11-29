@@ -5,9 +5,9 @@ import { CodeHostModule } from './code-host/code-host.module';
 import { IssueTrackerModule } from './issue-tracker/issue-tracker.module';
 import { RequirementsSourceModule } from './requirements-source/requirements-source.module';
 import { SandboxModule } from '../sandbox/sandbox.module';
-import { AGENT_RUNNER, AgentProcessRunner } from '../agent/agent-runner';
+import { AGENT_RUNNER, AgentProcessRunner } from '../agent/run/runner';
 import { RuntimeSecrets } from './agent-runtime/runtime-secrets';
-import { RunStop } from '../agent/run-stop';
+import { RunStop } from '../agent/run/stop';
 import { ServiceContextService } from '../integrations/service-context';
 
 @Module({

@@ -1,6 +1,6 @@
 import type { Clock } from '../../core/clock';
 import type { PlanChatEntry, PlanChatWait } from '../../contract/backlog/plan-chat';
-import type { AgentRunResult } from '../../agent/agent-result';
+import type { AgentRunResult } from '../../agent/run/result';
 import { ModelHostUnavailable } from '../../steps/shared/limits/model-host-unavailable';
 import type { RunEntity } from '../../history/entities';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';

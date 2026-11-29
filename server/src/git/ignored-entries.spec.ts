@@ -1,4 +1,4 @@
-import { makeRepo, writeFiles } from './git-repo.spec-helpers';
+import { makeRepo, writeFiles } from './repo.spec-helpers';
 import { ignoredDirectories } from './ignored-entries';
 
 describe('ignored entries', () => {

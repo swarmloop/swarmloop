@@ -15,7 +15,7 @@ import { SubtaskPlannerAnswer } from './planner-answer';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
-import type { StarterAnswerResult } from '../../agent-result/definitions/starter-answer';
+import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
 import { isEscalated, type Delivery, type Escalated, type SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
 import type { PlannerLine } from '../../steps/shared/questions/question-parts';
 import { buildRevision } from '../../steps/shared/planning/plan-revision';

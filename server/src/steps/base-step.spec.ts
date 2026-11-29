@@ -12,7 +12,7 @@ import { EventRepository } from '../history/documents/event.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import type { VisitDraft } from '../history/visits/visit';
-import { AGENT_RUNNER } from '../agent/agent-runner';
+import { AGENT_RUNNER } from '../agent/run/runner';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { StepName } from '../contract/steps/steps';
 import { PASTE_READER } from '../integrations/linked-pages/paste-page.reader';

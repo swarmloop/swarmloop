@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { existsSync } from 'fs';
-import type { GitChange } from '../../../agent-result/definitions/git-change';
+import type { GitChange } from '../../../agent-result/definitions/implementation/git-change';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { git } from '../../../git/git';
 import { readGitFormat, type GitFormat } from '../../../git/naming/git-format';

@@ -6,9 +6,9 @@ import type { StateReason } from '../contract/states/run-state';
 import { stoppedWords } from '../contract/states/state-words';
 import { nextTryAt, outsideWaitOf } from '../contract/states/waits';
 import { GitAuthError, GitRulesError, isHostOutage, SwarmloopError } from '../core/errors/swarmloop-error';
-import { ChecksStopped } from '../environment/check-pool';
-import { ContainerDropped } from '../sandbox/container-gate';
-import { StepStopped } from '../agent/step-stopped';
+import { ChecksStopped } from '../environment/checks/check-pool';
+import { ContainerDropped } from '../sandbox/containers/container-gate';
+import { StepStopped } from '../agent/run/step-stopped';
 
 /** How a step that threw ends: stopped, waiting or failed with a code, as the error says. */
 interface ErrorEnd {

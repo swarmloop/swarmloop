@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { AgentRunResult } from '../../agent/agent-result';
+import type { AgentRunResult } from '../../agent/run/result';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { nextTryAt } from '../../contract/states/waits';
 import { HostUnavailable } from '../../core/errors/swarmloop-error';

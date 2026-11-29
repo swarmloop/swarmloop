@@ -1,5 +1,5 @@
 // remove after runs started before f52 are gone
-import type { Need } from '../definitions/research';
+import type { Need } from '../definitions/plan/research';
 import { legacyItems, legacySection } from './prose-lines';
 
 /** The `needs:` section of an answer: one `- <id>: <what>` line per sibling task. A line of another shape is dropped. */

@@ -163,8 +163,8 @@ test('forbidOutside reports an image name outside the resolver and lets the reso
   const name = ['swarmloop', 'agent', 'claude'].join('-');
   const files = {
     'server/src/sandbox/foo.ts': `const image = '${name}';\n`,
-    'server/src/sandbox/image-resolver.ts': `const image = '${name}';\n`,
-    'server/src/sandbox/image-resolver.spec.ts': `const image = '${name}';\n`,
+    'server/src/sandbox/images/image-resolver.ts': `const image = '${name}';\n`,
+    'server/src/sandbox/images/image-resolver.spec.ts': `const image = '${name}';\n`,
     'server/src/agent/foo.spec.ts': `mkdtemp(join(tmpdir(), '${name}-'));\n`,
     'docker-compose.yml': `image: ${name}\n`,
   };
@@ -181,7 +181,7 @@ test('forbidOutside reports a step, an environment or an agent file that reads R
     'server/src/steps/plan/plan.step.ts': 'const model = env.MODEL_PLAN;\n',
     'server/src/steps/shared/launch.ts': 'const runtime = this.config.env.RUNTIME;\n',
     'server/src/steps/plan/plan.spec-helpers.ts': "const lines = ['RUNTIME=cursor', 'MODEL_PLAN=m'];\n",
-    'server/src/environment/project-environments.ts': 'const runtime = this.config.env.RUNTIME;\n',
+    'server/src/environment/project/environments.ts': 'const runtime = this.config.env.RUNTIME;\n',
     'server/src/agent/spend.ts': 'const model = env.MODEL_PLAN;\n',
     'server/src/config/agents/agents.ts': 'const model = env.MODEL_PLAN;\n',
   };
@@ -192,7 +192,7 @@ test('forbidOutside reports a step, an environment or an agent file that reads R
   assert.equal(violations.length, 4);
   assert.match(violations[0], /^server\/src\/steps\/plan\/plan\.step\.ts:1:/);
   assert.match(violations[1], /^server\/src\/steps\/shared\/launch\.ts:1:/);
-  assert.match(violations[2], /^server\/src\/environment\/project-environments\.ts:1:/);
+  assert.match(violations[2], /^server\/src\/environment\/project\/environments\.ts:1:/);
   assert.match(violations[3], /^server\/src\/agent\/spend\.ts:1:/);
 });
 
@@ -220,7 +220,7 @@ test('forbidOutside lets only the checks step call the server checks, and a spec
     'server/src/steps/implement/improve.step.ts': 'this.environments.check(place)\n',
     'server/src/steps/implement/implement.step.spec.ts':
       "jest.spyOn(environments, 'check');\nenvironments.check(place);\n",
-    'server/src/environment/project-environments.ts': 'environments.check(input);\n',
+    'server/src/environment/project/environments.ts': 'environments.check(input);\n',
   };
   const root = makeRoot(files);
 
@@ -661,7 +661,7 @@ test('only the own-change files say what a move carries', () => {
   assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': onto }).length, 1);
   assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': mergeBase }).length, 1);
   for (const door of [
-    'server/src/git/rebase/own-change.ts',
+    'server/src/git/rebase/carry/own-change.ts',
     'server/src/pipeline/merges/parent-tree-sync.ts',
     'server/src/pipeline/parent-tree-sync.spec.ts',
   ]) {

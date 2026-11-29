@@ -2,13 +2,13 @@ import 'reflect-metadata';
 import type { AppConfig } from '../../config/env/env';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { storedState } from '../../history/run-state';
 import type { PipelineResult } from '../../core/errors/pipeline-result';
 import type { VisitDraft } from '../../history/visits/visit';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { AgentLauncher } from '../../steps/shared/agent-start/agent-launcher';
-import { StepStopped } from '../../agent/step-stopped';
+import { StepStopped } from '../../agent/run/step-stopped';
 import { RunDriver } from './run-driver';
 import { RunLifecycle } from './run-lifecycle';
 

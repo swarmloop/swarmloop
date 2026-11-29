@@ -1,11 +1,11 @@
 import type { PerRepo } from '../../../git/per-repo';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
-import type { ImplementationResult } from '../../../agent-result/definitions/implementation';
+import type { ImplementationResult } from '../../../agent-result/definitions/implementation/implementation';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import type { PlanFields } from '../../../integrations/requirements-source/requirements-record';
 import type { StarterExchange } from '../../shared/starters/starter-exchange';
 import type { openWorkplace } from './workplace';
-import type { resumableChat } from '../../../agent/agent-session';
+import type { resumableChat } from '../../../agent/run/session';
 import type { readAnswer } from '../asking/question';
 import type { Ask } from '../visit-prompt';
 

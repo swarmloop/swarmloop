@@ -7,9 +7,9 @@ import { GitAuthError, SwarmloopError } from '../../core/errors/swarmloop-error'
 import { ConnectionEntity } from '../../history/accounts/connection-entities';
 import { request } from '../../integrations/http';
 import { HostAppsService } from '../oauth/host-apps.service';
-import { codeHostAdapter, codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
-import { codeHostLabel } from '../../integrations/code-host/code-host-rules';
-import type { Endpoints, Grant, ProviderName } from '../../integrations/code-host/login-provider';
+import { codeHostAdapter, codeHostAdapters } from '../../integrations/code-host/adapters';
+import { codeHostLabel } from '../../integrations/code-host/rules';
+import type { Endpoints, Grant, ProviderName } from '../../integrations/code-host/login/provider';
 import { SecretBox } from '../tokens/secret-box';
 
 /** A token is refreshed this long before it ends. */

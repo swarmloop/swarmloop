@@ -1,4 +1,4 @@
-import type { AgentRunInput, AgentRunResult } from '../agent/agent-runner';
+import type { AgentRunInput, AgentRunResult } from '../agent/run/runner';
 import { optionalLimit, splitList, type SwarmloopEnv } from '../config/env/env';
 import { shippedDefaults, validateSettings } from '../config/env/env.schema.spec-helpers';
 import { result } from '../steps/plan/plan.step.spec-helpers';

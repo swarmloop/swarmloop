@@ -15,7 +15,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { LiveHub } from '../../live/live.hub';
 import { CommandService } from '../../pipeline/commands/command.service';
-import { ContainerGate } from '../../sandbox/container-gate';
+import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { visit } from '../../testing/runs.spec-helpers';
 import { LiveGateway } from '../live.gateway';
 import { noDone } from '../live.gateway.spec-helpers';

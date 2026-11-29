@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { overSpend } from '../../../agent/limits';
+import { overSpend } from '../../../agent/limits/limits';
 import { AppConfig } from '../../../config/env/env';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { waitOrFail } from '../../../contract/states/waits';

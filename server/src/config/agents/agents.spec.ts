@@ -306,10 +306,7 @@ describe('the models env knows', () => {
 });
 
 describe('agents with an effort', () => {
-  const recorded = readFileSync(
-    join(__dirname, '../../integrations/agent-runtime/cursor/cursor-models.recorded.txt'),
-    'utf8',
-  );
+  const recorded = readFileSync(join(__dirname, '../../integrations/agent-runtime/cursor/models.recorded.txt'), 'utf8');
   beforeEach(() => runtimeFor('cursor').useModelList(recorded));
   afterEach(() => runtimeFor('cursor').useModelList(''));
 

@@ -25,7 +25,7 @@ import type { MergedFilesRecord } from '../../../steps/shared/publishing/merged-
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
 import type { RunNames } from '../../../steps/shared/reports/run-names';
-import { FakeBacklogHost, pipelineOf } from '../../../testing/fake-backlog-host';
+import { FakeBacklogHost, pipelineOf } from '../../../testing/fakes/fake-backlog-host';
 import type { CommandService } from '../../commands/command.service';
 import { BacklogActionSupport } from '../actions/action-support';
 import { BacklogActions } from '../actions/actions';

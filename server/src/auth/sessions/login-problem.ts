@@ -1,5 +1,5 @@
 import { BadGatewayException, BadRequestException, NotFoundException } from '@nestjs/common';
-import { AppRejectedError } from '../../integrations/code-host/app-rejected-error';
+import { AppRejectedError } from '../../integrations/code-host/login/app-rejected-error';
 
 type ProblemCode = 'refused' | 'expired' | 'host' | 'app';
 type ProblemValues = Partial<Record<'host' | 'account' | 'reason', string>>;

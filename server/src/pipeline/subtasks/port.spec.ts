@@ -11,7 +11,7 @@ import { conflict } from '../../history/commands/command.repository';
 import type { RunEntity } from '../../history/entities';
 import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
 import type { VisitDraft } from '../../history/visits/visit';
-import { agentStateDir } from '../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../sandbox/launch/launch';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { git } from '../../testing/git-fixture';
 import { renderMergeRequest } from '../../steps/merge-request/record';

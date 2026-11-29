@@ -20,9 +20,9 @@ import { RunRepository } from '../../history/runs/run.repository';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
 
-import type { AgentRunResult } from '../../agent/agent-runner';
+import type { AgentRunResult } from '../../agent/run/runner';
 
-import { AGENT_RUNNER } from '../../agent/agent-runner';
+import { AGENT_RUNNER } from '../../agent/run/runner';
 
 import type { ReviewReportResult } from '../../agent-result/definitions/review-report';
 import { CODE_REVIEWERS } from '../../contract/steps/steps';

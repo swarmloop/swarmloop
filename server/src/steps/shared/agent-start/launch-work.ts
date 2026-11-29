@@ -1,6 +1,6 @@
-import { loopHint } from '../../../agent/agent-session';
-import type { LoopDetector } from '../../../agent/loop-detector';
-import type { AgentRunInput } from '../../../agent/agent-runner';
+import { loopHint } from '../../../agent/run/session';
+import type { LoopDetector } from '../../../agent/limits/loop-detector';
+import type { AgentRunInput } from '../../../agent/run/runner';
 import type { AgentWork } from '../../../contract/readable-log/readable-log';
 import type { StepEventBody } from '../../../contract/steps/step-events';
 import { recordStepEvent } from '../../../core/output/step-event-scope';

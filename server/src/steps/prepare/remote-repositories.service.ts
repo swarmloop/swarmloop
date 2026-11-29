@@ -10,7 +10,7 @@ import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error'
 import { git, gitDetail } from '../../git/git';
 import { withGitHostRetries } from '../../git/host-retry';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
-import { codeHostAdapter, codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
+import { codeHostAdapter, codeHostAdapters } from '../../integrations/code-host/adapters';
 import { CodeHostRegistry, type CodeHostName } from '../../integrations/code-host/code-host.registry';
 import type { CodeHost } from '../../integrations/code-host/code-host';
 import type { RunHosts } from '../../integrations/code-host/run-hosts';

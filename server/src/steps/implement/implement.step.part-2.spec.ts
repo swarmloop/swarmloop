@@ -22,9 +22,9 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 
 import { VisitRepository } from '../../history/visits/visit.repository';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 
-import { AGENT_CONTINUE } from '../../agent/agent-runner';
+import { AGENT_CONTINUE } from '../../agent/run/runner';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -36,7 +36,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
 import { storedState } from '../../history/run-state';
-import { agentStateDir } from '../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../sandbox/launch/launch';
 
 import {
   implAnswer,

@@ -1,6 +1,6 @@
 import { existsSync, realpathSync, statSync } from 'fs';
 import type { AppConfig } from '../../config/env/env';
-import type { RunStop } from '../../agent/run-stop';
+import type { RunStop } from '../../agent/run/stop';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity, StepStatEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/runs/run.repository';
@@ -26,7 +26,7 @@ import { stopEnd } from '../commands/stop-end';
 import { isSubtask } from '../../contract/steps/subtask';
 import type { StepName } from '../../contract/steps/steps';
 import { STEPS } from '../../contract/steps/steps';
-import { assertInsideWork, workRoots } from '../../sandbox/allowed-path';
+import { assertInsideWork, workRoots } from '../../sandbox/mounts/allowed-path';
 import { flagError } from '../commands/flag-error';
 import { storedState, writeRunState } from '../../history/run-state';
 import type { RunGuards } from './run-guards';

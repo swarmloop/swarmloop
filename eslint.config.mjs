@@ -229,7 +229,7 @@ export default tseslint.config(
           patterns: [
             {
               regex:
-                '^(?!.*integrations/(agent-runtime/agent-runtime[.]registry|code-host/code-host-adapters|issue-tracker/issue-tracker[.]registry|requirements-source/requirements-source[.]registry)$).*integrations/',
+                '^(?!.*integrations/(agent-runtime/agent-runtime[.]registry|code-host/adapters|issue-tracker/issue-tracker[.]registry|requirements-source/requirements-source[.]registry)$).*integrations/',
               message: 'Config may import only registries that list allowed names.',
             },
           ],
@@ -287,7 +287,7 @@ export default tseslint.config(
   },
   {
     // The git runners: the one place that starts git on a checkout. The other selectors are repeated.
-    files: ['server/src/git/git.ts', 'server/src/git/worktree-tree.ts', 'server/src/sandbox/project-git.ts'],
+    files: ['server/src/git/git.ts', 'server/src/git/worktree-tree.ts', 'server/src/sandbox/mounts/project-git.ts'],
     rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE] },
   },
   {
@@ -549,7 +549,7 @@ export default tseslint.config(
   },
   {
     // The loader finds the code-host adapters by folder, so it requires them by path, not by a static import.
-    files: ['server/src/integrations/code-host/code-host-adapters.ts'],
+    files: ['server/src/integrations/code-host/adapters.ts'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {

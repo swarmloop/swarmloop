@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { StepKernel } from '../step-kernel';
 import { writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
@@ -13,7 +13,7 @@ import { writeEnvOverrides } from '../../testing/env.spec-helpers';
 import { AppConfig } from '../../config/env/env';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { Clock } from '../../core/clock';
-import { runGit } from '../../git/git-repo.spec-helpers';
+import { runGit } from '../../git/repo.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { RunRepository } from '../../history/runs/run.repository';

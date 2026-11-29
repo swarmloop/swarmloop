@@ -1,7 +1,10 @@
-import { implementation, type ImplementationResult } from '../../../agent-result/definitions/implementation';
+import {
+  implementation,
+  type ImplementationResult,
+} from '../../../agent-result/definitions/implementation/implementation';
 import { assertUncommitted } from '../../../git/worktree-git';
 import type { EnvironmentService } from '../../../environment/environment.service';
-import { withEnvironment } from '../../../environment/environment-note';
+import { withEnvironment } from '../../../environment/project/note';
 import type { ModelStepContext } from '../../agent-step';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { rerunFailed } from './failed-commands';

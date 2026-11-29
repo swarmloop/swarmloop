@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import type { PipelineCheck } from '../../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
-import { FakeBacklogHost, pipelineOf } from '../../../testing/fake-backlog-host';
+import { FakeBacklogHost, pipelineOf } from '../../../testing/fakes/fake-backlog-host';
 import { RepositoryHost } from './repository-host';
 import type { RepositoryOrigins } from './repository-origins';
 import type { RunNames } from '../reports/run-names';

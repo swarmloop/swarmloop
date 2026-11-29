@@ -4,7 +4,7 @@ import { registerSecretSource } from '../../core/files/secret-sources';
 import { isLoopback } from '../guard/bind-check';
 import { PeopleService } from '../people/people.service';
 import { PersonalTokens } from '../tokens/personal-tokens.service';
-import type { LoginProvider } from '../../integrations/code-host/login-provider';
+import type { LoginProvider } from '../../integrations/code-host/login/provider';
 import { SessionService, sessionIdOf } from './session.service';
 
 export const OAUTH_PROVIDERS = 'OAUTH_PROVIDERS';

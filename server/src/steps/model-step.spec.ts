@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
-import { RunStop } from '../agent/run-stop';
+import { RunStop } from '../agent/run/stop';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
-import type { AgentRunInput, AgentRunResult } from '../agent/agent-runner';
+import type { AgentRunInput, AgentRunResult } from '../agent/run/runner';
 import { AgentLauncher } from './shared/agent-start/agent-launcher';
 import type { AgentDoor } from './shared/agent-start/agent-door';
 import { StartRefused } from './shared/agent-start/start-refused';

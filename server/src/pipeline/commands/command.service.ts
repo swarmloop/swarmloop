@@ -25,7 +25,7 @@ import { barrier } from '../../core/runtime/barrier';
 import { assertKey } from '../../core/errors/pipeline-result';
 import type { PipelineResult } from '../../core/errors/pipeline-result';
 import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { CommandOutcomes } from './command-outcomes';
 import { commandView } from './command-view';
 import { LiveHub } from '../../live/live.hub';

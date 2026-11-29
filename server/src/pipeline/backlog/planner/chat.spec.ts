@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { Agent } from '../../../config/agents/agents';
 import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
-import { agentStateDir } from '../../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../../sandbox/launch/launch';
 import { plannerChatFor } from './chat';
 import { plannerChatKey } from './chat-key';
 

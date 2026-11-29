@@ -24,7 +24,7 @@ import { readDefaultSettings } from '../config/env/load-env';
 import { rawEnv } from '../config/env/process-env';
 import { allowedOrigins, originAllowed } from '../live/origins';
 import { AuthService } from '../auth/sessions/auth.service';
-import { ContainerGate } from '../sandbox/container-gate';
+import { ContainerGate } from '../sandbox/containers/container-gate';
 import { isAllowedHost } from './request/allowed-hosts';
 import { RunUsageReader } from './run-usage';
 

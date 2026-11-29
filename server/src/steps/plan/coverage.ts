@@ -1,4 +1,4 @@
-import type { SplitFields } from '../../agent-result/definitions/split-fields';
+import type { SplitFields } from '../../agent-result/definitions/plan/split-fields';
 import type { CoverageUnit } from '../shared/requirement-reads/requirement-coverage';
 import { isSplit, planItemsFromTasks } from './tasks';
 

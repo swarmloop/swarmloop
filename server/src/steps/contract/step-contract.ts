@@ -8,7 +8,7 @@ import type { PipelineResult } from '../../core/errors/pipeline-result';
 import type { VisitDraft } from '../../history/visits/visit';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { AgentTools } from '../../integrations/agent-runtime/agent-runtime';
-import type { FailedCommand } from '../../environment/environment-types';
+import type { FailedCommand } from '../../environment/project/types';
 import type { Artifact } from './artifact';
 
 export type InputNeed = 'start' | 'run' | 'optional';

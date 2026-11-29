@@ -10,7 +10,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { storedState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { createFlowHarness } from '../flow-harness';
 import { approvedRun } from '../implement-flow.spec-helpers';
 import { BlockAgentRunner } from '../result-answer';

@@ -11,12 +11,12 @@ import type {
   PromptCache,
   RuntimeKeys,
 } from '../agent-runtime';
-import { ClaudeConnection } from './claude-connection';
+import { ClaudeConnection } from './connection';
 import type { LimitHit } from '../runtime-limit';
-import { CLAUDE_LIMITS } from './claude-limit';
-import { claudePaidUse } from './claude-paid-use';
-import { CLAUDE_OUTAGES } from './claude-outage';
-import { DENY_BACKGROUND_HOOK, DENY_BACKGROUND_SCRIPT } from './claude-hook';
+import { CLAUDE_LIMITS } from './limit';
+import { claudePaidUse } from './paid-use';
+import { CLAUDE_OUTAGES } from './outage';
+import { DENY_BACKGROUND_HOOK, DENY_BACKGROUND_SCRIPT } from './hook';
 
 export const CLAUDE_KEY_PLACEHOLDER = 'sk-ant-api03-swarmloop-egress-placeholder';
 export const CLAUDE_OAUTH_PLACEHOLDER = 'sk-ant-oat01-swarmloop-egress-placeholder';

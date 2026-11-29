@@ -15,14 +15,14 @@ import { writeRunState } from '../../history/run-state';
 import { save } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../../api/runs-boot.spec-helpers';
 import { CommandService } from './command.service';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { missingCredential } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { HostUnavailable } from '../../core/errors/swarmloop-error';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
-import { fakeConnection } from '../../testing/fake-connection';
+import { fakeConnection } from '../../testing/fakes/fake-connection';
 
 async function app(name: string, env: Record<string, string> = {}) {
   return seededBoot(await mkdtemp(join(tmpdir(), `swarmloop-command-${name}-`)), undefined, undefined, env);

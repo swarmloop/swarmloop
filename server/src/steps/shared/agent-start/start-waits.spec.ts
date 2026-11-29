@@ -1,8 +1,8 @@
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { StateReason } from '../../../contract/states/run-state';
-import { ContainerGate } from '../../../sandbox/container-gate';
-import type { AgentHold } from '../../../sandbox/container-gate';
+import { ContainerGate } from '../../../sandbox/containers/container-gate';
+import type { AgentHold } from '../../../sandbox/containers/container-gate';
 import { StartWaits } from './start-waits';
 
 const PLACE = 'Waiting for a free agent place (1 of 1 busy)';

@@ -2,7 +2,7 @@ import { REASON, STOP_NOTE } from '../../contract/states/run-state';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { StepStopped } from '../../agent/step-stopped';
+import { StepStopped } from '../../agent/run/step-stopped';
 import type { RunEntity } from '../../history/entities';
 import { closeStopped } from '../commands/stop-close';
 import { SpendLimit } from '../../steps/shared/limits/spend-limit';

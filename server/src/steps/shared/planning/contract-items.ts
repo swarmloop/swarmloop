@@ -1,4 +1,4 @@
-import type { ContractItem } from '../../../agent-result/definitions/split-fields';
+import type { ContractItem } from '../../../agent-result/definitions/plan/split-fields';
 
 /** One line of the contract's `decisions:` log. `task` is empty for a line the server wrote, `at` is null when none was written. */
 interface ContractDecision {

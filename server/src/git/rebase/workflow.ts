@@ -1,7 +1,7 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RebaseHosts } from './types';
 import { redact } from '../../config/env/redact';
-import { codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
+import { codeHostAdapters } from '../../integrations/code-host/adapters';
 import { git, gitDetail, gitRaw, gitStderr } from '../git';
 
 /** Full git stderr for a rebase failure, with every host token removed. A captured rebase stderr wins over a later command. */

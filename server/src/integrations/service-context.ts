@@ -5,7 +5,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { root } from '../history/files/run-paths';
 import type { RunEntity } from '../history/entities';
 import { RunRepository } from '../history/runs/run.repository';
-import { codeHostLabel } from './code-host/code-host-rules';
+import { codeHostLabel } from './code-host/rules';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { IssueBundle } from '../integrations/issue-tracker/issue-bundle';
 import { IssueTracker, runKeys } from '../integrations/issue-tracker/issue-tracker';

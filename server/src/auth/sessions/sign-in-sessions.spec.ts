@@ -1,9 +1,9 @@
 import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { IntegrationCardsView, SignInView } from '../../contract/people/connections';
-import { ClaudeConnection } from '../../integrations/agent-runtime/claude/claude-connection';
-import { FakeCliSandbox } from '../../testing/fake-cli';
-import { startFakeModelApi, type FakeModelApi } from '../../testing/fake-model-api';
+import { ClaudeConnection } from '../../integrations/agent-runtime/claude/connection';
+import { FakeCliSandbox } from '../../testing/fakes/fake-cli';
+import { startFakeModelApi, type FakeModelApi } from '../../testing/fakes/fake-model-api';
 import { call, start, type Started } from '../connections/connection-catalog.spec-helpers';
 
 const TOKEN = 'sk-ant-oat01-good-token-1234';

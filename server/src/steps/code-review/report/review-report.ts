@@ -3,7 +3,7 @@ import type { EffortFields } from '../../../contract/steps/effort';
 import { agentFor } from '../../../config/agents/agents';
 import { mkdirSync, writeFileSync } from 'fs';
 import { basename, join } from 'path';
-import type { AgentRunResult } from '../../../agent/agent-result';
+import type { AgentRunResult } from '../../../agent/run/result';
 import type { SwarmloopEnv } from '../../../config/env/env';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { DocumentDraft } from '../../../history/visits/visit';
@@ -39,7 +39,7 @@ import { storedReview } from '../../../agent-result/stored-review';
 import { LABELS } from '../../shared/review-rounds/reviewer-labels';
 import { ResultInvalid } from '../../shared/questions/answer-errors';
 import { StartRefused } from '../../shared/agent-start/start-refused';
-import { StepStopped } from '../../../agent/step-stopped';
+import { StepStopped } from '../../../agent/run/step-stopped';
 import { answerErrorsDocument } from '../../shared/questions/stored-answer-errors';
 
 /** The agent that wrote the report, as the code-review visit stores it, with the rows of its calls. */

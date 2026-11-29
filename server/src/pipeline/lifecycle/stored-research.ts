@@ -1,4 +1,4 @@
-import type { Need } from '../../agent-result/definitions/research';
+import type { Need } from '../../agent-result/definitions/plan/research';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 

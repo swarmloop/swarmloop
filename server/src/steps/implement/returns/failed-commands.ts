@@ -1,4 +1,4 @@
-import type { EnvironmentInput, FailedCommand } from '../../../environment/environment-types';
+import type { EnvironmentInput, FailedCommand } from '../../../environment/project/types';
 import type { EnvironmentService } from '../../../environment/environment.service';
 import type { Issue } from '../../contract/step-contract';
 

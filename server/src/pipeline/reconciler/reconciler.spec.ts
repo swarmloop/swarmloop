@@ -12,7 +12,7 @@ import { attemptOutputPath } from '../../core/output/attempt-output';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall, seedPingCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { storedState, writeRunState } from '../../history/run-state';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { interruptionSentence, readInterruption } from '../../contract/states/interruption';
 import { DocumentRepository } from '../../history/documents/document.repository';

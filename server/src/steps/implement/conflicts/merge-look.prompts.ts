@@ -1,5 +1,5 @@
 import type { Subtask } from '../../../contract/steps/subtask';
-import { starterAnswerWithoutEscalate } from '../../../agent-result/definitions/starter-answer';
+import { starterAnswerWithoutEscalate } from '../../../agent-result/definitions/starter/answer';
 import { resultPromptFor } from '../../../agent-result/result-prompt';
 import { STARTER_ACTIONS, taskLines } from '../../plan/plan.prompts';
 import { skillSection } from '../../shared/prompts/skill-prompt';

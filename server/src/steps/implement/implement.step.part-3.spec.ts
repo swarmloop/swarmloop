@@ -9,20 +9,20 @@ import { RunRepository } from '../../history/runs/run.repository';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 
-import { buildAgentArgs } from '../../agent/agent-args';
+import { buildAgentArgs } from '../../agent/launch/args';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
 import { EnvironmentService } from '../../environment/environment.service';
-import { RequiredCheckFailed } from '../../environment/project-environments';
+import { RequiredCheckFailed } from '../../environment/project/environments';
 
 import { ARTIFACTS } from '../contract/artifacts';
 import { handoffText, issueOf } from '../shared/visits/handoff';
 import { DataSource } from 'typeorm';
 import { StepStatEntity } from '../../history/entities';
-import type { FailedCommand } from '../../environment/environment-types';
+import type { FailedCommand } from '../../environment/project/types';
 import * as delays from '../../core/runtime/delay';
 import { clearGitFaults, failGit } from '../../testing/git-fault.spec-helpers';
 import { implAnswer, reply, result, bootOnce, seed, git } from './implement.step.spec-helpers';

@@ -9,7 +9,7 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { storedState, writeRunState, type RunStateChange } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
-import { ContainerGate } from '../../sandbox/container-gate';
+import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { createTestApp } from '../../testing/test-app';
 import type { TestApp } from '../../testing/test-app';
 import { save } from '../../testing/runs.spec-helpers';

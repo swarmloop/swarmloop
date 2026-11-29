@@ -1,13 +1,13 @@
 import type { PlanRevision } from '../../contract/backlog/plan-chat';
 import { isChecksReturn, isPipelineReturn } from '../follow-up';
 import { handoffText, reviewReturn } from '../shared/visits/handoff';
-import type { FailedCommand } from '../../environment/environment-types';
+import type { FailedCommand } from '../../environment/project/types';
 import { NEAR_TESTS_RULE } from '../shared/git-work/near-tests-rule';
 import { TASK_SCOPE } from '../shared/requirement-reads/requirements-brief';
-import { implementation, implementationFor } from '../../agent-result/definitions/implementation';
-import { implementationImproveFor } from '../../agent-result/definitions/implementation-improve';
+import { implementation, implementationFor } from '../../agent-result/definitions/implementation/implementation';
+import { implementationImproveFor } from '../../agent-result/definitions/implementation/improve';
 import type { ResultDefinition } from '../../agent-result/result-definition';
-import { rebaseResolution } from '../../agent-result/definitions/rebase-resolution';
+import { rebaseResolution } from '../../agent-result/definitions/implementation/rebase-resolution';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { answerSection } from './asking/question';

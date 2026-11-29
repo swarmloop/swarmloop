@@ -14,7 +14,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { writeRunState } from '../history/run-state';
 import { DocumentRepository } from '../history/documents/document.repository';
-import { AGENT_RUNNER } from '../agent/agent-runner';
+import { AGENT_RUNNER } from '../agent/run/runner';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { CodeReviewStep } from '../steps/code-review/code-review.step';
 import { PipelineStep } from '../steps/pipeline/pipeline.step';

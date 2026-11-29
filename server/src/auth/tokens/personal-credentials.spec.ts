@@ -5,7 +5,7 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import { redact } from '../../config/env/redact';
 import { IntegrationSecretRepository } from '../../history/accounts/integration-secret.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
-import { fakeConnection } from '../../testing/fake-connection';
+import { fakeConnection } from '../../testing/fakes/fake-connection';
 import { PersonalCredentials } from './personal-credentials.service';
 import { SecretBox } from './secret-box';
 

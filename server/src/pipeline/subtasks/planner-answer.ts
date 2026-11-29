@@ -14,7 +14,7 @@ import { SUBTASK_ASKING_STEPS } from '../../steps/implement/asking/question';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
 import { storedAsks } from '../lifecycle/stored-research';
 import { subtaskAsks } from '../../steps/plan/plan.prompts';
-import { starterAnswer, type StarterAnswerResult } from '../../agent-result/definitions/starter-answer';
+import { starterAnswer, type StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
 import {
   applyStarterAnswer,
   decisionErrors,

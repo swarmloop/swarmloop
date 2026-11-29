@@ -16,7 +16,7 @@ import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { root } from '../../history/files/run-paths';
 import { LiveHub } from '../../live/live.hub';
-import { ContainerGate } from '../../sandbox/container-gate';
+import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { parkedConflictIn } from '../../pipeline/commands/parked-conflict';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { StepRegistry } from '../../steps/step.registry';

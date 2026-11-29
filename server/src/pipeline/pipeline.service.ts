@@ -1,6 +1,6 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { AppConfig } from '../config/env/env';
-import { RunStop } from '../agent/run-stop';
+import { RunStop } from '../agent/run/stop';
 import type { RunEntity } from '../history/entities';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';

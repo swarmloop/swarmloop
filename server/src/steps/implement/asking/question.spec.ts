@@ -4,7 +4,7 @@ import { join } from 'path';
 import { agentFor } from '../../../config/agents/agents';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
-import { agentStateDir } from '../../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../../sandbox/launch/launch';
 import type { RunEntity } from '../../../history/entities';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';

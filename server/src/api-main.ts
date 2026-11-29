@@ -17,7 +17,7 @@ import { Reconciler } from './pipeline/reconciler/reconciler';
 import { WalCheckpoint } from './history/database/wal-checkpoint';
 import { bindRefusal } from './auth/guard/bind-check';
 import { HostAppsService } from './auth/oauth/host-apps.service';
-import { codeHostAdapters } from './integrations/code-host/code-host-adapters';
+import { codeHostAdapters } from './integrations/code-host/adapters';
 import { allowedOrigins } from './live/origins';
 import { SandboxService } from './sandbox/sandbox.service';
 import { closeOnStop } from './server-close';

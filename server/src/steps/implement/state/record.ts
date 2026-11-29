@@ -1,6 +1,6 @@
 import type { ArtifactValue, StepResult } from '../../contract/step-contract';
 import type { AttemptFacts } from '../../../contract/steps/step-events';
-import type { ImplementationResult } from '../../../agent-result/definitions/implementation';
+import type { ImplementationResult } from '../../../agent-result/definitions/implementation/implementation';
 import { legacyImplementation } from '../../../agent-result/legacy/implementation';
 import { REASON } from '../../../contract/states/run-state';
 import { ARTIFACTS } from '../../contract/artifacts';

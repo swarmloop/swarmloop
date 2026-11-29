@@ -1,8 +1,8 @@
 import type { RunEntity } from '../../../history/entities';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { Requirement } from '../../../contract/documents/requirement-list';
-import type { StarterAnswerResult } from '../../../agent-result/definitions/starter-answer';
-import type { OutOfScope, StarterDecision } from '../../../agent-result/definitions/starter-fields';
+import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
+import type { OutOfScope, StarterDecision } from '../../../agent-result/definitions/starter/fields';
 import { withDecision } from '../../shared/visits/handoff';
 import type { StoredQuestion } from '../../shared/questions/question-parts';
 import { implementStart } from '../../shared/prompts/look-start';

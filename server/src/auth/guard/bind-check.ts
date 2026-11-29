@@ -1,5 +1,5 @@
 import type { CodeHostLoginEnv, SwarmloopEnv } from '../../config/env/env';
-import { codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
+import { codeHostAdapters } from '../../integrations/code-host/adapters';
 
 const LOOPBACK = ['127.0.0.1', 'localhost', '::1', '[::1]'];
 const ANY = ['0.0.0.0', '::'];

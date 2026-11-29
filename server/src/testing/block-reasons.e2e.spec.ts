@@ -5,7 +5,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { INestApplicationContext } from '@nestjs/common';
-import { StepStopped } from '../agent/step-stopped';
+import { StepStopped } from '../agent/run/step-stopped';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { seededBoot } from '../api/runs-boot.spec-helpers';
 import { ERROR_CODES } from '../contract/reasons/error-codes';

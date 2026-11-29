@@ -1,10 +1,10 @@
 import { LOCAL_RUN_RULE } from '../prompts/skill-prompt';
-import { environmentNote, withEnvironment } from '../../../environment/environment-note';
-import type { EnvironmentInput } from '../../../environment/environment-types';
-import type { ProjectEnvironments } from '../../../environment/project-environments';
+import { environmentNote, withEnvironment } from '../../../environment/project/note';
+import type { EnvironmentInput } from '../../../environment/project/types';
+import type { ProjectEnvironments } from '../../../environment/project/environments';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
-import { packageRegistries } from '../../../sandbox/sandbox-hosts';
-import type { ManifestHosts, ProjectLaunch } from '../../../sandbox/sandbox-launch';
+import { packageRegistries } from '../../../sandbox/launch/hosts';
+import type { ManifestHosts, ProjectLaunch } from '../../../sandbox/launch/launch';
 
 interface AgentWorkplace {
   prompt: string;

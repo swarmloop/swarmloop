@@ -1,5 +1,5 @@
 import type { Type } from '@nestjs/common';
-import { RunStop } from '../agent/run-stop';
+import { RunStop } from '../agent/run/stop';
 import { AppConfig } from '../config/env/env';
 import { Clock } from '../core/clock';
 import { DocumentRepository } from '../history/documents/document.repository';

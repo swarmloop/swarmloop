@@ -11,7 +11,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import { EnvironmentService } from '../../environment/environment.service';
 import { RunNames } from '../shared/reports/run-names';
-import { runGit } from '../../git/git-repo.spec-helpers';
+import { runGit } from '../../git/repo.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { RunRepository } from '../../history/runs/run.repository';

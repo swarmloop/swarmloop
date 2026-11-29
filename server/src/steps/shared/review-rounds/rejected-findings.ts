@@ -1,4 +1,4 @@
-import type { RejectedFinding } from '../../../agent-result/definitions/implementation';
+import type { RejectedFinding } from '../../../agent-result/definitions/implementation/implementation';
 import { ARTIFACTS } from '../../contract/artifacts';
 
 /** The findings an implement pass left unfixed, from its stored result. Undefined for any other document or a result with none listed. */

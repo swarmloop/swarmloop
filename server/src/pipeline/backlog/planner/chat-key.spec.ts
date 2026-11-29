@@ -1,4 +1,4 @@
-import { isStateName } from '../../../sandbox/sandbox-launch';
+import { isStateName } from '../../../sandbox/launch/launch';
 import { plannerChatKey } from './chat-key';
 
 describe('plannerChatKey', () => {

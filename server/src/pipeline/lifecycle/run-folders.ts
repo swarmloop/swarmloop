@@ -5,8 +5,8 @@ import { AppConfig } from '../../config/env/env';
 import { resolveCheckoutPath } from '../../config/agents/checkout-path';
 import { removeTreeAsync, root } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
-import { isStateName } from '../../sandbox/sandbox-launch';
-import { runTmpDir } from '../../sandbox/run-tmp';
+import { isStateName } from '../../sandbox/launch/launch';
+import { runTmpDir } from '../../sandbox/mounts/run-tmp';
 import { CheckoutService } from '../../steps/shared/git-work/checkout.service';
 
 /** The one place that frees what a run leaves outside `data/`: its worktrees, its agent state and its /tmp folders. */

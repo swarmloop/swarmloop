@@ -24,7 +24,7 @@ import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { SpendLimit } from '../steps/shared/limits/spend-limit';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
-import { RunStop } from '../agent/run-stop';
+import { RunStop } from '../agent/run/stop';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { writeRunState } from '../history/run-state';
 import { QuestionHolds } from '../steps/shared/questions/question-holds';

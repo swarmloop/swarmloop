@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { SystemClock, Clock } from '../core/clock';
-import { codeHostAdapters } from '../integrations/code-host/code-host-adapters';
+import { codeHostAdapters } from '../integrations/code-host/adapters';
 import { AppConfig, readEnv, type HostEnvKeys } from './env/env';
 import { DefaultsLayout } from './defaults/layout';
 import { envSchema } from './env/env.schema';

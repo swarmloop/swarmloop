@@ -1,0 +1,143 @@
+import Joi from 'joi';
+import { defineResult, type ResultDefinition } from '../../result-definition';
+import { planKeys, STARTER_FIELDS, type PlanResult } from './plan';
+import { STEPS } from '../../../contract/steps/steps';
+import { keysFor, storedContractKey } from './split-fields';
+
+/** What the planner hands back to a person: a short answer, and when the plan changes, the plan itself. */
+export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>> {
+  reply: string;
+  /** What whoever started the run must decide, when the planner cannot settle it. */
+  escalate?: string;
+  /** The texts of the requirements the reply adds. */
+  requirements?: string[];
+  /** Whether the reviewer's finding holds. Only an answer to a question about a finding has it. */
+  finding?: 'holds' | 'ruled-out';
+  /** What implement does now, a change of the plan included. Only an answer to a question about a finding has it. */
+  instruction?: string;
+  /** The run starts again, and takes the message's change before its next step. Only a turn with no step running has it. */
+  resume?: boolean;
+  /** The run starts again from this step with this instruction as the replay prompt. Only a turn with no step running has it. */
+  replay?: { step: string; instruction: string };
+}
+
+/** What a run lets a reply change. */
+interface ReplyShape {
+  split: boolean;
+  subtask: boolean;
+  /** The tasks in the reply are only the ones to add. */
+  addTasksOnly?: boolean;
+  /** The reply answers and changes nothing: no requirements and no plan. */
+  answerOnly?: boolean;
+  /** The answer-only reply decides a reviewer's finding: it says whether it holds and what implement does now. */
+  finding?: boolean;
+  /** The answer-only reply may also resume the run or replay it from a step: the turn of a run no step drives. */
+  acts?: boolean;
+}
+
+const SPLIT_KEYS = ['contract', 'tasks', 'keep'];
+const PLAN_SCHEMAS: Record<string, Joi.Schema> = planKeys;
+const PLAN_KEYS = Object.keys(PLAN_SCHEMAS);
+
+const ownKeys = {
+  reply: Joi.string()
+    .required()
+    .description('A short answer in plain words for a person, markdown where it helps. No JSON, no field names'),
+  escalate: Joi.string().description(
+    'What whoever started the run must decide, when you cannot settle it. Never invent a product decision',
+  ),
+  requirements: Joi.array()
+    .items(Joi.string())
+    .default([])
+    .description(
+      'The text of each new requirement, one per entry, when the message asks for something new; [] when none',
+    ),
+};
+
+/** The decision of an answer about a reviewer's finding. */
+const findingKeys = {
+  finding: Joi.string()
+    .valid('holds', 'ruled-out')
+    .required()
+    .description("Whether the reviewer's finding holds: holds, or ruled-out when it does not"),
+  instruction: Joi.string().description(
+    'What implement does now, a change of the plan included; leave out when the finding alone is enough',
+  ),
+};
+
+/** The plan fields of a reply are all optional: a reply without them changes nothing. */
+function planPart(addTasksOnly: boolean, stored: boolean): Record<string, Joi.Schema> {
+  const optional = Object.fromEntries(Object.entries(PLAN_SCHEMAS).map(([name, schema]) => [name, schema.optional()]));
+  return {
+    ...optional,
+    ...(stored ? { contract: storedContractKey() } : {}),
+    plan: PLAN_SCHEMAS.plan.description(
+      'The whole checklist as it is now, one item per entry; leave out when the plan stays',
+    ),
+    ...(addTasksOnly
+      ? { tasks: PLAN_SCHEMAS.tasks.description('Only the tasks to add; the tasks already there stay as they are') }
+      : {}),
+  };
+}
+
+/** The actions of a turn with no step running: resume the run, or replay it from a pipeline step that is not done. */
+const actKeys = {
+  resume: Joi.boolean().description(
+    'true to start the run again; it takes the message before its next step. Leave out when the run stays as it is',
+  ),
+  replay: Joi.object({
+    step: Joi.string()
+      .valid(...STEPS.filter((name) => name !== 'done'))
+      .required()
+      .description('The step to start from; plan to plan again'),
+    instruction: Joi.string().trim().min(1).required().description('What the step does now, as its prompt'),
+  }).description('Start the run again from a step with an instruction. Never together with resume'),
+};
+
+function schemaOf(
+  hidden: string[],
+  shape: Pick<ReplyShape, 'addTasksOnly' | 'finding' | 'acts'>,
+  stored = false,
+): Joi.ObjectSchema {
+  const keys = {
+    ...ownKeys,
+    ...planPart(Boolean(shape.addTasksOnly), stored),
+    ...(shape.finding ? findingKeys : {}),
+    ...(shape.acts ? actKeys : {}),
+  };
+  return Joi.object(keysFor(keys, hidden))
+    .unknown(hidden.length > 0)
+    .custom((value: PlanReplyResult, helpers) =>
+      value.plan?.length && value.tasks?.length
+        ? helpers.message({ custom: 'plan and tasks cannot both be filled in' })
+        : value,
+    )
+    .custom((value: PlanReplyResult, helpers) =>
+      value.resume && value.replay ? helpers.message({ custom: 'resume and replay cannot both be given' }) : value,
+    );
+}
+
+/** Every field of the plan reply: the definition its stored kind is read with. */
+const planReply = defineResult('plan_reply', schemaOf(['name', 'overview', 'questions'], {}, true));
+
+/**
+ * The plan reply a run is asked for: a run that may not split is not told about tasks, one that is not a subtask is not
+ * told about `needs`, `question`, `decisions` and `outOfScope`, and an answer-only reply is told of nothing but the reply and the escalation. The kind is the same.
+ */
+export function planReplyFor(shape: ReplyShape): ResultDefinition {
+  const hidden = shape.answerOnly
+    ? [...PLAN_KEYS, 'requirements']
+    : [
+        'name',
+        'overview',
+        'questions',
+        ...(shape.split ? [] : SPLIT_KEYS),
+        ...(shape.subtask ? [] : ['needs', ...STARTER_FIELDS]),
+      ];
+  return { ...planReply, schema: schemaOf(hidden, shape) };
+}
+
+/** A reply that holds a plan or tasks. */
+export function replyHasPlan(reply: PlanReplyResult): boolean {
+  return Boolean(reply.plan?.length || reply.tasks?.length);
+}

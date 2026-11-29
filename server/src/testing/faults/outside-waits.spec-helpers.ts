@@ -6,7 +6,7 @@ import { agentFor } from '../../config/agents/agents';
 import { AppConfig } from '../../config/env/env';
 import type { RunEntity } from '../../history/entities';
 import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
-import { agentStateDir } from '../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../sandbox/launch/launch';
 import { RunRepository } from '../../history/runs/run.repository';
 import { CommandService } from '../../pipeline/commands/command.service';
 import type { createFlowHarness } from '../flow-harness';

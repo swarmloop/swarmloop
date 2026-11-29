@@ -7,7 +7,7 @@ import { readPlanChat, PLAN_CHAT_KIND } from '../../../contract/backlog/plan-cha
 import type { StepName } from '../../../contract/steps/steps';
 import { changeFingerprint } from '../../../git/change-fingerprint';
 import { git } from '../../../git/worktree-tree';
-import { mountsForRun } from '../../../sandbox/sandbox-launch';
+import { mountsForRun } from '../../../sandbox/launch/launch';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Issue } from '../../contract/step-contract';
 import { currentPlan } from '../planning/current-plan';

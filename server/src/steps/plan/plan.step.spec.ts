@@ -15,7 +15,7 @@ import { DocumentEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
-import type { AgentRunInput, AgentRunResult } from '../../agent/agent-runner';
+import type { AgentRunInput, AgentRunResult } from '../../agent/run/runner';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { PipelineModule } from '../../pipeline/pipeline.module';
@@ -24,7 +24,7 @@ import { planContinue } from './plan.prompts';
 import { RULES, runSplit, writeChat, type SplitOptions } from './plan.step.spec-helpers';
 import { boot, planBlock, questionsBlock, result, seed, writeEnv } from './plan.step.spec-helpers';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { imageMissing, imageName } from '../../sandbox/image-resolver';
+import { imageMissing, imageName } from '../../sandbox/images/image-resolver';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

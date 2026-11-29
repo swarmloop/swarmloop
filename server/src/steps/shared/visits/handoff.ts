@@ -6,7 +6,7 @@ import type { Subtask } from '../../../contract/steps/subtask';
 import { reviewKinds, storedReview, storedReviewers } from '../../../agent-result/stored-review';
 import { legacyHandoff, type HandoffEntry } from '../../../agent-result/legacy/handoff';
 import { ARTIFACTS, REVIEWS } from '../../contract/artifacts';
-import type { FailedCommand } from '../../../environment/environment-types';
+import type { FailedCommand } from '../../../environment/project/types';
 import type { Issue } from '../../contract/step-contract';
 import { isPipelineReturn } from '../../follow-up';
 

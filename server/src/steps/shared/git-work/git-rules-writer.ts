@@ -4,8 +4,8 @@ import { basename, join } from 'path';
 import { Injectable } from '@nestjs/common';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
-import { readEnvironmentConfig, SWARMLOOP_FILE } from '../../../environment/environment-config';
-import type { GitRules } from '../../../agent-result/definitions/git-change';
+import { readEnvironmentConfig, SWARMLOOP_FILE } from '../../../environment/project/config';
+import type { GitRules } from '../../../agent-result/definitions/implementation/git-change';
 
 /** The only writer of learned git rules: it puts them into the `git` section of each repository's `.swarmloop.json`. */
 @Injectable()

@@ -23,9 +23,9 @@ import { RunRepository } from '../../history/runs/run.repository';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
 
-import type { AgentRunInput, AgentRunResult } from '../../agent/agent-runner';
+import type { AgentRunInput, AgentRunResult } from '../../agent/run/runner';
 
-import { AGENT_RUNNER } from '../../agent/agent-runner';
+import { AGENT_RUNNER } from '../../agent/run/runner';
 
 import { PipelineModule } from '../../pipeline/pipeline.module';
 
