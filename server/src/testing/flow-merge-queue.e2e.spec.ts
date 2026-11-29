@@ -265,7 +265,7 @@ describe('the feature branch stays green: every merge is of a task tested on top
     expect([...flow.host.merged.keys()]).toEqual([first.iid]);
   });
 
-  it('rebases a failed task that a merge put in conflict, with the note on both pages', async () => {
+  it('rebases a failed task that a merge put in conflict, with the note on its page', async () => {
     await seedEpic([task('a', ['src/shared.ts']), task('b', ['src/shared.ts'])]);
     const first = await deliver('a', 'src/shared.ts', 'export const shared = 1;\n');
     const second = await deliver('b', 'src/shared.ts', 'export const shared = 2;\n', 'failed');
@@ -275,7 +275,8 @@ describe('the feature branch stays green: every merge is of a task tested on top
     const note = 'rebased onto the epic after a merged (conflict in src/shared.ts)';
     expect([...flow.host.merged.keys()]).toEqual([first.iid]);
     expect(rebases.map((sent) => sent.key)).toEqual([second.run.key]);
-    expect(await noteOf('b')).toBe(note);
+    // The failed part stays blocked in the epic, which names its own reason and never the rebase note.
+    expect((await noteOf('b')) ?? '').not.toContain('rebased onto the epic');
     expect(handoffText(await documents().latestBody(second.run.key, 'handoff'))).toContain(note);
   });
 

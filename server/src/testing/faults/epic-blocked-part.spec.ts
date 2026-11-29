@@ -54,7 +54,7 @@ describe('an epic whose subtask is blocked while its siblings go on', () => {
     const parent = await state(KEY);
     expect(parent.state).toBe('waiting');
     expect(parent.reason?.code).toBe(ERROR_CODES.SUBTASKS_RUNNING);
-    expect(parent.reason?.message).toContain('subtask a is blocked');
+    expect(parent.reason?.message).toContain('subtask a: a check failed');
     expect((await flow.app.app.get(RunQueriesService).flow(`${KEY}-a`)).state).toBe('failed');
     await assertSettled(flow.app);
   });
@@ -123,7 +123,7 @@ describe('an epic whose subtask is blocked while its siblings go on', () => {
       const parent = await state(KEY);
       expect(parent.state).toBe('waiting');
       expect(parent.reason?.code).toBe(ERROR_CODES.SUBTASK_BLOCKED);
-      expect(parent.reason?.message).toContain('subtask a is blocked');
+      expect(parent.reason?.message).toContain('subtask a: the part is blocked');
       await assertSettled(flow.app);
     });
   });

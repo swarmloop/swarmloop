@@ -32,8 +32,8 @@ import { AgentDoor } from '../steps/shared/agent-door';
 import type { Need } from '../steps/shared/needs';
 import { mergeSummaryOf } from '../steps/shared/merge-summary';
 import type { OpenedStep } from '../steps/step-run';
+import { REASON } from '../contract/reason-words';
 import { DELIVERED_PREFIX } from '../steps/commit/commit-result';
-import { NO_CI_PREFIX } from '../steps/pipeline/pipeline-no-ci';
 import { ReportRefresh } from '../steps/shared/report-refresh';
 import type { RunAuthor } from '../steps/shared/run-author';
 import type { RunNames } from '../steps/shared/run-names';
@@ -83,7 +83,7 @@ export class SubtaskPort extends SubtaskOps {
     private readonly documents: DocumentRepository,
     commands: CommandService,
     door: AgentDoor,
-    visits: VisitRepository,
+    private readonly visits: VisitRepository,
     config: AppConfig,
     private readonly clock: Clock,
     gate: StartGate,
@@ -215,8 +215,8 @@ export class SubtaskPort extends SubtaskOps {
   }
 
   override async withoutCi(run: RunEntity): Promise<boolean> {
-    const log = (await this.documents.latestBody(run.key, 'pipeline_log')) ?? '';
-    return log.startsWith('result: none') || log.startsWith(NO_CI_PREFIX);
+    const last = (await this.visits.listStats(run.id)).filter((stat) => stat.step === 'pipeline').at(-1);
+    return last?.reasonCode === REASON.noCi;
   }
 
   override async deliveredNote(run: RunEntity): Promise<string | null> {

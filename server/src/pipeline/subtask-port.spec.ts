@@ -766,3 +766,40 @@ describe('SubtaskPort rerun', () => {
     expect(other.accepted[0][2]).toEqual({ by: 'planner', level: 1 });
   });
 });
+
+describe('SubtaskPort withoutCi', () => {
+  const NO_CI_LOG = 'CI skipped: no CI on group/demo';
+  const stat = (step: string, reasonCode: string | null) => ({ step, reasonCode });
+
+  function portWith(stats: unknown[], log: string) {
+    return new SubtaskPort(
+      {} as never,
+      { latestBody: async () => log } as never,
+      {} as never,
+      {} as never,
+      { listStats: async () => stats } as never,
+      new AppConfig(testEnv({})),
+      new FakeClock(),
+      {} as never,
+    );
+  }
+  const child = { id: 7, key: 'child' } as RunEntity;
+
+  it('reads the code of the last pipeline visit, not the words of the log', async () => {
+    await expect(portWith([stat('pipeline', 'NO_CI')], 'passed').withoutCi(child)).resolves.toBe(true);
+  });
+
+  it('is false for a log of no CI that no visit carries a code for', async () => {
+    await expect(portWith([stat('pipeline', null)], NO_CI_LOG).withoutCi(child)).resolves.toBe(false);
+    await expect(portWith([stat('pipeline', null)], 'result: none\nnothing started').withoutCi(child)).resolves.toBe(
+      false,
+    );
+  });
+
+  it('is false when the last pipeline visit has another code or none, or only an earlier visit has NO_CI', async () => {
+    const earlier = [stat('pipeline', 'NO_CI'), stat('code_review', null), stat('pipeline', 'CI_NOT_RUN')];
+    await expect(portWith(earlier, '').withoutCi(child)).resolves.toBe(false);
+    await expect(portWith([stat('checks', 'NO_CI')], '').withoutCi(child)).resolves.toBe(false);
+    await expect(portWith([], '').withoutCi(child)).resolves.toBe(false);
+  });
+});
