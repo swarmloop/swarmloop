@@ -1,0 +1,9 @@
+# Returns and loops
+
+Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
+
+**Target.**
+- Checks, code-review, commit and pipeline return to implement with the reason.
+- The return limits are `MAX_RETURNS` and `MAX_PIPELINE_RETURNS`. A loop that goes on past them, or the same input twice, stops in a wait for the planner, with the history of the returns.
+- After a return is answered, the next round reviews again: by a fix, or by implement's account explaining why no change is needed. A code review's input includes implement's account, so only the same tree with the same account is refused as the same input.
+- A finding that implement refuses comes back to the reviewer with implement's reason. If the two still disagree, it goes to the planner and then to the person.

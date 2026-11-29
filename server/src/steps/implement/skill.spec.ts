@@ -22,4 +22,10 @@ describe('the implement skill', () => {
     expect(raw).toContain('or the plan is amended to name it');
     expect(raw).toContain('it is never edited without that');
   });
+
+  it('has a change update the architecture file only when it changes a rule or a design', () => {
+    expect(raw).toContain("updates that mechanism's architecture file");
+    expect(raw).toContain('touches no architecture file');
+    expect(raw).not.toMatch(/`Today`/);
+  });
 });
