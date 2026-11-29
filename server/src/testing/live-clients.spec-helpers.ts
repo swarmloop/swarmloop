@@ -1,8 +1,8 @@
 import { io, type Socket } from 'socket.io-client';
 import type { FlowView, RunSummary } from '../contract/api';
-import type { DoneLatelyItem } from '../contract/overview-done';
-import type { LiveEvents, LiveLog, LiveRunUsage } from '../contract/live';
-import { filterRuns, type Part, type RunChange, type RunsPage } from '../contract/run-list';
+import type { DoneLatelyItem } from '../contract/views/overview-done';
+import type { LiveEvents, LiveLog, LiveRunUsage } from '../contract/views/live';
+import { filterRuns, type Part, type RunChange, type RunsPage } from '../contract/views/run-list';
 import type { TestApp } from './test-app';
 
 /** The gateway sends a batch of changes after this long; a spec moves it with fake time. */

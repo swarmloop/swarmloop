@@ -2,14 +2,14 @@ import { render as renderInto, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addBacklogRepository } from '../../lib/backlog-endpoints';
-import { listProjects, listRemote } from '../../lib/endpoints';
+import { addBacklogRepository } from '../../lib/endpoints/backlog-endpoints';
+import { listProjects, listRemote } from '../../lib/endpoints/endpoints';
 import { backlogView } from '../../test/backlog-fixtures';
 import { LiveBridgeProvider } from '../shell';
 import { AddRepositoryDialog } from './add-repository-dialog';
 
-vi.mock('../../lib/backlog-endpoints', () => ({ addBacklogRepository: vi.fn() }));
-vi.mock('../../lib/endpoints', () => ({
+vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ addBacklogRepository: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({
   createRepository: vi.fn(),
   getCommand: vi.fn(),
   listProjects: vi.fn(),

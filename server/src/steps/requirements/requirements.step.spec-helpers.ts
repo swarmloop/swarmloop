@@ -22,9 +22,9 @@ import { SwarmloopConfigModule } from '../../config/config.module';
 
 import { DocumentEntity, RunEntity } from '../../history/entities';
 
-import type { AgentRunResult } from '../../agent/agent-runner';
+import type { AgentRunResult } from '../../agent/run/runner';
 
-import { AGENT_RUNNER } from '../../agent/agent-runner';
+import { AGENT_RUNNER } from '../../agent/run/runner';
 
 import { PipelineModule } from '../../pipeline/pipeline.module';
 

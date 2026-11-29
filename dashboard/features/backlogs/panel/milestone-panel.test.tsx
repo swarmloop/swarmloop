@@ -1,12 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { acceptMilestone, mergeBacklogTask } from '../../../lib/backlog-endpoints';
+import { acceptMilestone, mergeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogChatView, backlogView, requirement, task } from '../../../test/backlog-fixtures';
 import { MilestonePanel } from './milestone-panel';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
-vi.mock('../../../lib/backlog-endpoints', () => ({ mergeBacklogTask: vi.fn(), acceptMilestone: vi.fn() }));
+vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({ mergeBacklogTask: vi.fn(), acceptMilestone: vi.fn() }));
 
 const view = backlogView({
   requirements: [

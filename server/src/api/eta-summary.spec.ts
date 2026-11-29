@@ -1,5 +1,5 @@
-import type { EtaHistoryRepository } from '../history/eta-history.repository';
-import type { RunWaitLog } from '../history/run-wait.log';
+import type { EtaHistoryRepository } from '../history/stats/eta-history.repository';
+import type { RunWaitLog } from '../history/waits/run-wait.log';
 import { EtaSummary } from './eta-summary';
 
 type Finished = Awaited<ReturnType<EtaHistoryRepository['finishedRuns']>>;

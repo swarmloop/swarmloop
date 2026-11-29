@@ -46,12 +46,12 @@ test('allows the async form from fs/promises', async () => {
 
 test('allows a file in the allowlist and a spec', async () => {
   const code = "import { readdirSync } from 'fs';\nexport const names = (): string[] => readdirSync('.');\n";
-  assert.equal((await messages('server/src/core/attempt-output.ts', code)).length, 0);
+  assert.equal((await messages('server/src/core/output/attempt-output.ts', code)).length, 0);
   assert.equal((await messages('server/src/pipeline/x.spec.ts', code)).length, 0);
 });
 
 const PROCESS_RULE = 'main-thread/no-sync-child-process';
-const PROCESS_FILES = ['server/src/pipeline/x.ts', 'server/src/core/attempt-output.ts'];
+const PROCESS_FILES = ['server/src/pipeline/x.ts', 'server/src/core/output/attempt-output.ts'];
 
 test('fails an execFileSync import from child_process and node:child_process', async () => {
   for (const source of ['child_process', 'node:child_process']) {

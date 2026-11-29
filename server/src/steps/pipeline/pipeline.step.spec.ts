@@ -14,19 +14,19 @@ import type { Repository } from 'typeorm';
 
 import { LoopEventEntity } from '../../history/entities';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
 import { RunRebase } from '../run-rebase';
 
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 
-import { FetchFailed } from '../../core/swarmloop-error';
+import { FetchFailed } from '../../core/errors/swarmloop-error';
 
 import {
   commitAll,
@@ -45,10 +45,10 @@ import { EnvironmentService } from '../../environment/environment.service';
 import { REBASE_JOURNAL, parseJournal } from '../../git/rebase';
 import { featureWorktree, git, hostFetch } from '../../testing/runs.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { CommandService } from '../../pipeline/command.service';
-import { PERSON_RESUME } from '../../pipeline/resume-sender';
+import { CommandService } from '../../pipeline/commands/command.service';
+import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
 import { writeRunState } from '../../history/run-state';
-import { REASON } from '../../contract/reason-words';
+import { REASON } from '../../contract/reasons/reason-words';
 
 describe('pipeline step', () => {
   it.each(['start', 'resume', 'failure', 'dirty', 'limit', 'stop'] as const)(

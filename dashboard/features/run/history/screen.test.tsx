@@ -1,0 +1,136 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getFlow, getHistory } from '../../../lib/endpoints/endpoints';
+import { when } from '../../../lib/format/format';
+import userEvent from '@testing-library/user-event';
+import { receive } from '../../../test/fake-socket';
+import { flowView, historyView, runSummary } from '../../../test/fixtures';
+import { runsPage } from '../../../test/runs-page';
+import { expectNoRawJson } from '../../../test/raw-json';
+import { LiveBridgeProvider } from '../../shell';
+import { HistoryScreen } from './screen';
+
+vi.mock('../../../lib/endpoints/endpoints', () => ({ getFlow: vi.fn(), getHistory: vi.fn() }));
+vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+
+describe('HistoryScreen', () => {
+  beforeEach(() => {
+    vi.mocked(getFlow).mockRejectedValue(new Error('no flow'));
+  });
+
+  it('shows a skeleton first, then the run key and a link back to the flow', async () => {
+    vi.mocked(getHistory).mockResolvedValue(historyView());
+
+    render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+
+    expect(screen.getByLabelText('Loading history')).toBeInTheDocument();
+    expect(screen.queryByText('Loading history.')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'run-1' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to the flow' })).toHaveAttribute('href', '/runs/run-1');
+    expect(getHistory).toHaveBeenCalledWith('run-1');
+  });
+
+  it('shows the error when the history fails to load', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(getHistory).mockRejectedValueOnce(new Error('history unavailable')).mockResolvedValue(historyView());
+
+    render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+
+    expect(await screen.findByText(/history unavailable/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('heading', { name: 'run-1' })).toBeInTheDocument();
+    expect(screen.queryByText(/history unavailable/)).not.toBeInTheDocument();
+  });
+
+  it('is titled with the title of the run and sets the tab, with the key as the fallback', async () => {
+    vi.mocked(getHistory).mockResolvedValue(historyView());
+    render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+    expect(await screen.findByRole('heading', { name: 'run-1' })).toBeInTheDocument();
+    expect(document.title).toBe('run-1 · swarmloop');
+
+    act(() =>
+      receive('runs', runsPage([{ ...runSummary(), key: 'run-1', title: 'Add a stats page' }], { part: 'active' })),
+    );
+
+    expect(screen.getByRole('heading', { name: 'Add a stats page' })).toBeInTheDocument();
+    expect(document.title).toBe('Add a stats page · swarmloop');
+  });
+
+  it('is titled from the flow of a run that the list has not loaded', async () => {
+    vi.mocked(getHistory).mockResolvedValue(historyView());
+    vi.mocked(getFlow).mockResolvedValue(flowView({ title: 'An old run' }));
+
+    render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+    await act(async () => {});
+
+    expect(screen.getByRole('heading', { name: 'An old run' })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('An old run · swarmloop'));
+    expect(getFlow).toHaveBeenCalledTimes(1);
+    expect(getFlow).toHaveBeenCalledWith('run-1');
+  });
+
+  it('shows the documents by kind: the requirements structured, JSON as a table, the log as a transcript', async () => {
+    const user = userEvent.setup({ delay: null });
+    const at = { attempt: 1, createdAt: 't' };
+    vi.mocked(getHistory).mockResolvedValue(
+      historyView({
+        documents: [
+          { kind: 'requirements', body: JSON.stringify({ prompt: 'Ship the field', plan: { items: ['one'] } }), ...at },
+          { kind: 'issues', body: JSON.stringify([{ title: 'a bug', tags: ['x', 'y'], meta: { line: 3 } }]), ...at },
+          { kind: 'log', body: '{"type":"system","subtype":"init"}\n', ...at },
+        ],
+      }),
+    );
+    render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+    await user.click(await screen.findByText('Documents'));
+    for (const kind of ['requirements', 'issues', 'log']) {
+      await user.click(screen.getByText(kind));
+    }
+
+    expect(screen.getByText('Prompt')).toBeInTheDocument();
+    expect(screen.getByText('Ship the field')).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByText('title: a bug; tags: x, y; meta: line: 3')).toBeInTheDocument();
+    expectNoRawJson(document.body);
+  });
+
+  it('marks a return that only CI caught', async () => {
+    const at = { createdAt: 't' };
+    vi.mocked(getHistory).mockResolvedValue(
+      historyView({
+        loops: [
+          { counter: 'pipeline', attempt: 1, reason: 'CI job docker failed; no check covers it', ciOnly: true, ...at },
+          { counter: 'checks', attempt: 1, reason: 'required checks failed', ...at },
+        ],
+      }),
+    );
+
+    render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+
+    expect(await screen.findByText(/pipeline 1: CI job docker failed.*CI only/)).toBeInTheDocument();
+    expect(screen.getByText('checks 1: required checks failed')).toBeInTheDocument();
+  });
+
+  it('lists a relaunch with its time next to the returns, and does not count it as a return', async () => {
+    vi.mocked(getHistory).mockResolvedValue(
+      historyView({
+        loops: [{ counter: 'checks', attempt: 1, reason: 'required checks failed', createdAt: 't' }],
+        relaunches: [
+          {
+            at: '2026-11-22T02:13:57.000Z',
+            reason: 'Rebased onto main',
+            phases: ['checks', 'ci'],
+            steps: ['checks', 'pipeline'],
+            open: false,
+          },
+        ],
+      }),
+    );
+
+    render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+
+    expect(await screen.findByText(/Rebased onto main: checks and CI run again/)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^${when('2026-11-22T02:13:57.000Z')} · `))).toBeInTheDocument();
+    expect(screen.getByText('checks 1: required checks failed')).toBeInTheDocument();
+  });
+});

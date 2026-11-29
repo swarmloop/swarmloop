@@ -10,20 +10,20 @@ import { tmpdir } from 'os';
 
 import { join } from 'path';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 
 import { resultAnswer } from '../../testing/result-answer';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
-import * as delays from '../../core/delay';
+import * as delays from '../../core/runtime/delay';
 import { clearGitFaults, failGit } from '../../testing/git-fault.spec-helpers';
 import { git } from '../../testing/git-fixture';
-import { checkoutFingerprint } from '../shared/gate';
+import { checkoutFingerprint } from '../shared/visits/gate';
 
 import {
   answerFor,

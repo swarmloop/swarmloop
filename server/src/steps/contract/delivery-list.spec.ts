@@ -1,4 +1,4 @@
-import type { DeliveryEntry } from '../../contract/delivery';
+import type { DeliveryEntry } from '../../contract/documents/delivery';
 import {
   deliveryOf,
   deliverySummary,

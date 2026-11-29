@@ -7,7 +7,7 @@ import Button from '@mui/material/Button';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
-import { backlogPath } from '../../lib/backlog-path';
+import { backlogPath } from '../../lib/endpoints/backlog-path';
 import { NewBacklogDialog } from './new-backlog-dialog';
 import { progressLine } from './progress-line';
 import { useBacklogs } from './use-backlogs';

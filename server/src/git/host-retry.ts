@@ -1,8 +1,8 @@
 import type { Clock } from '../core/clock';
-import { nextTryAt } from '../contract/waits';
-import { HostUnavailable, SwarmloopError } from '../core/swarmloop-error';
+import { nextTryAt } from '../contract/states/waits';
+import { HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
 import { HOST_RETRY_MS, withHostRetries, type HostRetryTiming } from '../integrations/http';
-import { redact } from '../config/redact';
+import { redact } from '../config/env/redact';
 import { gitDetail } from './git';
 
 const TRANSIENT_STDERR = [

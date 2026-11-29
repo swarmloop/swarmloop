@@ -9,12 +9,12 @@ import Skeleton from '@mui/material/Skeleton';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
-import { EpicGroup } from './epic-group';
-import type { Part } from '@contract/run-list';
-import { nested } from '@contract/run-list';
+import { EpicGroup } from './epics/epic-group';
+import type { Part } from '@contract/views/run-list';
+import { nested } from '@contract/views/run-list';
 import { byDay } from './run-days';
-import { LoadMoreRow } from './load-more-row';
-import { RunRow } from './run-row';
+import { LoadMoreRow } from './rows/load-more-row';
+import { RunRow } from './rows/run-row';
 
 /** Moves focus to the previous or next row, task line or fold button in the list. */
 function moveFocus(event: KeyboardEvent<HTMLElement>): void {

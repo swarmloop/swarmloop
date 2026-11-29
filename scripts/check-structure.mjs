@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { folderViolations } from './folder-structure.mjs';
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptsDir, '..');
@@ -99,6 +100,14 @@ export function findViolations({ root, rules, files, isIgnored = gitIgnores(root
         violations.push(`${file}:${index + 1}: ${line.trim()}`);
       }
     });
+  }
+  if (rules.folders) {
+    violations.push(
+      ...folderViolations(
+        files.filter((rel) => existsSync(join(root, rel))),
+        rules.folders,
+      ),
+    );
   }
   violations.push(...agentsPathViolations(root, isIgnored));
   return violations;

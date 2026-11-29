@@ -1,6 +1,6 @@
 import type { IssuePage } from '../issue-tracker/issue-bundle';
 import { request } from '../http';
-import { FetchFailed } from '../../core/swarmloop-error';
+import { FetchFailed } from '../../core/errors/swarmloop-error';
 import type { PageReadContext, PageReader } from './page-reader';
 
 export class ConfluencePageReader implements PageReader {

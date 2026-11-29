@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { CODE_REVIEWERS } from '../contract/steps';
-import { DocumentRepository } from '../history/document.repository';
-import { PlanChatStore } from '../history/plan-chat.store';
-import { RunRepository } from '../history/run.repository';
+import { CODE_REVIEWERS } from '../contract/steps/steps';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
+import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';

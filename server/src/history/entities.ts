@@ -1,4 +1,9 @@
-import { ConnectionEntity, HostAppEntity, IntegrationSecretEntity, UserSettingEntity } from './connection-entities';
+import {
+  ConnectionEntity,
+  HostAppEntity,
+  IntegrationSecretEntity,
+  UserSettingEntity,
+} from './accounts/connection-entities';
 import {
   BacklogEntity,
   BacklogEventEntity,
@@ -6,23 +11,23 @@ import {
   DecisionEntity,
   MilestoneEntity,
   RequirementEntity,
-} from './backlog.entities';
-import { BacklogMessageEntity, BacklogTurnEntity } from './backlog-planner.entities';
-import { CredentialCooldownEntity } from './credential-cooldown.entity';
-import { PersonEntity, PersonalTokenEntity } from './people-entities';
-import { RunEntity } from './run.entity';
-import { FlakyTestEntity } from './flaky-test.entity';
-import { ServerStallEntity, SlowRequestEntity } from './server-stall.entities';
-import { SessionEntity } from './session.entity';
-import { RunWaitEntity } from './run-wait.entity';
-import { VisitStartEntity } from './visit-start.entity';
-import { StepStatEntity } from './step-stat.entity';
-import { AgentExchangeEntity } from './agent-exchange.entity';
+} from './backlog/backlog.entities';
+import { BacklogMessageEntity, BacklogTurnEntity } from './backlog/planner.entities';
+import { CredentialCooldownEntity } from './waits/credential-cooldown.entity';
+import { PersonEntity, PersonalTokenEntity } from './accounts/people-entities';
+import { RunEntity } from './runs/run.entity';
+import { FlakyTestEntity } from './stats/flaky-test.entity';
+import { ServerStallEntity, SlowRequestEntity } from './waits/server-stall.entities';
+import { SessionEntity } from './accounts/session.entity';
+import { RunWaitEntity } from './waits/run-wait.entity';
+import { VisitStartEntity } from './visits/visit-start.entity';
+import { StepStatEntity } from './stats/step-stat.entity';
+import { AgentExchangeEntity } from './agent-calls/agent-exchange.entity';
 import { Column, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 
-export { StepStatEntity } from './step-stat.entity';
-export { RunEntity } from './run.entity';
-export { AgentExchangeEntity } from './agent-exchange.entity';
+export { StepStatEntity } from './stats/step-stat.entity';
+export { RunEntity } from './runs/run.entity';
+export { AgentExchangeEntity } from './agent-calls/agent-exchange.entity';
 
 @Entity('documents')
 @Index('IDX_documents_step_stat_id', ['stepStatId'])

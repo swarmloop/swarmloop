@@ -1,16 +1,16 @@
 import { storeRun } from './store-run.spec-helpers';
-import type { PlanConversation } from '../steps/shared/plan-conversation';
+import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import type { RunEntity } from '../history/entities';
-import { DocumentRepository } from '../history/document.repository';
-import { PlanChatStore } from '../history/plan-chat.store';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
-import { RunRepository } from '../history/run.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
-import { HopGate } from '../pipeline/hop-gate';
-import { PlannerChain } from '../pipeline/planner-chain';
-import type { SubtaskPort } from '../pipeline/subtask-port';
-import { mayAsk } from '../steps/implement/implement-question';
-import { holdServices, seedBacklogTask } from '../steps/shared/question-holds.spec-helpers';
+import { HopGate } from '../pipeline/lifecycle/hop-gate';
+import { PlannerChain } from '../pipeline/planner/chain';
+import type { SubtaskPort } from '../pipeline/subtasks/port';
+import { mayAsk } from '../steps/implement/asking/question';
+import { holdServices, seedBacklogTask } from '../steps/shared/questions/question-holds.spec-helpers';
 
 const AT = '2026-01-01T00:00:00.000Z';
 

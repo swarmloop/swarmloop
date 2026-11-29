@@ -1,5 +1,5 @@
-import type { HttpCallDraft } from '../../core/swarmloop-error';
-import { FetchFailed, PasteNeeded, SwarmloopError } from '../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
+import { FetchFailed, PasteNeeded, SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { IssueBundle } from './issue-bundle';
 import type { IssueTracker } from './issue-tracker';
 

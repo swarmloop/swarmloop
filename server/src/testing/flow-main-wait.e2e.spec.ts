@@ -1,14 +1,14 @@
 import 'reflect-metadata';
-import { REASON } from '../contract/reason-words';
-import { BacklogRepository } from '../history/backlog.repository';
+import { REASON } from '../contract/reasons/reason-words';
+import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { writeRunState } from '../history/run-state';
-import { PlannerRunPort } from '../pipeline/backlog/planner/planner-run-port';
+import { PlannerRunPort } from '../pipeline/backlog/planner/run-port';
 import { bootEpicFlow, epicMainKit, KEY, requirements, task } from './flow-epic-main.spec-helpers';
 import { checkDocker } from './check-docker.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
 import { save } from './runs.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 
 const HELD = { code: REASON.waitsForMain, message: 'waits for a green main of demo' };
 

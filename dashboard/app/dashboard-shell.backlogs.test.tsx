@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { listBacklogs } from '../lib/backlog-endpoints';
-import { getSession, listProjects, listRemote, listRuns } from '../lib/endpoints';
+import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
+import { getSession, listProjects, listRemote, listRuns } from '../lib/endpoints/endpoints';
 import { backlogView } from '../test/backlog-fixtures';
 import { fakeIntersectionObserver } from '../test/intersection-observer';
 import { QueryWrapper } from '../test/query-wrapper';
@@ -13,7 +13,7 @@ import { mediaWidth } from '../test/viewport';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn(), useRouter: vi.fn(), useSearchParams: vi.fn() }));
-vi.mock('../lib/endpoints', () => ({
+vi.mock('../lib/endpoints/endpoints', () => ({
   listRuns: vi.fn(),
   removeRun: vi.fn(),
   listProjects: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock('../lib/endpoints', () => ({
   getSession: vi.fn(),
   logout: vi.fn(),
 }));
-vi.mock('../lib/backlog-endpoints', () => ({ listBacklogs: vi.fn(), createBacklog: vi.fn() }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn(), createBacklog: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
 
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });

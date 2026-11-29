@@ -2,10 +2,10 @@ import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../history/entities';
 import { repositoryVisit } from '../history/repository.spec-helpers';
 import { storedState } from '../history/run-state';
-import { stoppedReason } from '../pipeline/stop-close';
-import { StepStopped } from '../agent/step-stopped';
-import { ChecksStopped } from '../environment/check-pool';
-import { ContainerDropped } from '../sandbox/container-gate';
+import { stoppedReason } from '../pipeline/commands/stop-close';
+import { StepStopped } from '../agent/run/step-stopped';
+import { ChecksStopped } from '../environment/checks/check-pool';
+import { ContainerDropped } from '../sandbox/containers/container-gate';
 import { errorEnd } from './step-error-end';
 import { closeStep } from './step-run';
 

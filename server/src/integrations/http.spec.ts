@@ -1,6 +1,6 @@
-import { nextTryAt } from '../contract/waits';
+import { nextTryAt } from '../contract/states/waits';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import { HostUnavailable, type HttpCallDraft } from '../core/swarmloop-error';
+import { HostUnavailable, type HttpCallDraft } from '../core/errors/swarmloop-error';
 import { HOST_RETRY_MS, request } from './http';
 
 type Answer = number | Error | { status: number; retryAfter: string };

@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { flowView } from '../../../test/fixtures';
-import { RunHeader } from './run-screen/run-header';
-import { ConversationFeed } from '../conversation/conversation-feed';
+import { RunHeader } from './run-screen/header/run-header';
+import { ConversationFeed } from '../conversation/feed';
 
-vi.mock('../../../lib/endpoints', () => ({ getStepEvents: vi.fn(), resumeRun: vi.fn() }));
+vi.mock('../../../lib/endpoints/endpoints', () => ({ getStepEvents: vi.fn(), resumeRun: vi.fn() }));
 
 /** The conversation of a run, with the handler Resume calls. */
 const conversation = (flow: ReturnType<typeof flowView>) => (

@@ -1,0 +1,181 @@
+import { AsyncLocalStorage } from 'async_hooks';
+import { randomUUID } from 'crypto';
+import { relative } from 'path';
+import type { StepEvent, StepEventBody, StepEventDraft } from '../../contract/steps/step-events';
+import { isReadOnlyGit } from '../../contract/documents/git-reads';
+import { markEntered } from './entered-marks';
+import type { Clock } from '../clock';
+
+/** Where the events of one attempt go. Writes run one after the other, in the order they were recorded. */
+interface Sequence {
+  tail: Promise<void>;
+}
+
+interface StepEventScope {
+  runId: number;
+  attemptId: string;
+  step: StepEvent['step'];
+  /** The server root, which a command's cwd is made relative to. */
+  root: string;
+  clock: Clock;
+  /** Stores an event. It must not throw. */
+  sink: (event: StepEventDraft) => Promise<void>;
+  sequence: Sequence;
+  /** The activity the code runs in. Its events name it as their parent. */
+  activitySpanId: string | null;
+}
+
+const storage = new AsyncLocalStorage<StepEventScope>();
+
+/** Runs `run` inside a scope and waits for its events to be written. The log gives them their `seq`. */
+export async function runInStepScope<T>(
+  scope: Omit<StepEventScope, 'sequence' | 'activitySpanId'>,
+  run: () => Promise<T>,
+): Promise<T> {
+  markEntered(`step ${scope.step}`);
+  const sequence: Sequence = { tail: Promise.resolve() };
+  try {
+    return await storage.run({ ...scope, sequence, activitySpanId: null }, run);
+  } finally {
+    await sequence.tail;
+  }
+}
+
+/** Wraps a callback so that what it records belongs to the step that is running now, even when a stream calls it later. */
+export function bindToStepScope<Args extends unknown[]>(fn: (...args: Args) => void): (...args: Args) => void {
+  return AsyncLocalStorage.bind(fn);
+}
+
+/** Records an event of the current step. Outside a scope it does nothing. */
+export function recordStepEvent(body: StepEventBody): void {
+  const scope = storage.getStore();
+  if (!scope) {
+    return;
+  }
+  const event = {
+    payloadVersion: 1,
+    eventId: randomUUID(),
+    runId: scope.runId,
+    attemptId: scope.attemptId,
+    step: scope.step,
+    occurredAt: scope.clock.iso(),
+    parentSpanId: scope.activitySpanId,
+    ...body,
+  } as StepEventDraft;
+  scope.sequence.tail = scope.sequence.tail.then(() => scope.sink(event));
+}
+
+/**
+ * Runs `fn` as a named activity: the commands and events inside it name it as their parent.
+ * `result` words what it came to. A throw finishes the activity as failed and goes on.
+ */
+export async function runActivity<T>(
+  title: string,
+  fn: () => Promise<T>,
+  result: (value: T) => string = () => '',
+): Promise<T> {
+  const scope = storage.getStore();
+  if (!scope) {
+    return fn();
+  }
+  const spanId = randomUUID();
+  const started = scope.clock.now();
+  recordStepEvent({ kind: 'activity.started', spanId, title });
+  const finish = (line: string, failed: boolean): void =>
+    recordStepEvent({
+      kind: 'activity.finished',
+      spanId,
+      title,
+      result: line,
+      failed,
+      durationMs: scope.clock.now() - started,
+    });
+  try {
+    const value = await storage.run({ ...scope, activitySpanId: spanId }, fn);
+    finish(result(value), false);
+    return value;
+  } catch (error) {
+    finish(`failed: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}`, true);
+    throw error;
+  }
+}
+
+interface CommandSpec {
+  actor: 'server' | 'agent';
+  repo: string;
+  /** Absolute. The event carries it relative to the root. */
+  cwd: string;
+  executable: string;
+  args: string[];
+  /** The exit codes that are an answer of this call, not a failure. */
+  answers?: number[];
+}
+
+interface CommandOutcome {
+  exitCode: number | null;
+  signal?: string | null;
+  timedOut?: boolean;
+  cancelled?: boolean;
+  /** What the command printed. The event keeps it whole, for a failure or a command that is not a read. */
+  output?: string;
+  /** Every line the command printed; can be more than `output` holds. */
+  outputLines?: number;
+}
+
+function isAnswer(spec: CommandSpec, outcome: CommandOutcome): boolean {
+  return (
+    outcome.exitCode !== null &&
+    !outcome.timedOut &&
+    !outcome.cancelled &&
+    Boolean(spec.answers?.includes(outcome.exitCode))
+  );
+}
+
+function keptOutput(spec: CommandSpec, outcome: CommandOutcome): string | null {
+  const failed =
+    (outcome.exitCode !== 0 && !isAnswer(spec, outcome)) || Boolean(outcome.timedOut) || Boolean(outcome.cancelled);
+  if (!outcome.output || (!failed && isReadOnlyGit(spec.executable, spec.args))) {
+    return null;
+  }
+  return outcome.output.replace(/\s+$/, '') || null;
+}
+
+function omittedLinesOf(outcome: CommandOutcome, kept: string | null): { omittedLines?: number } {
+  const omitted =
+    kept === null || outcome.outputLines === undefined ? 0 : outcome.outputLines - kept.split('\n').length;
+  return omitted > 0 ? { omittedLines: omitted } : {};
+}
+
+/** Records `command.started` and returns the function that records `command.finished`. Outside a scope both do nothing. */
+export function startCommandSpan(spec: CommandSpec): (outcome: CommandOutcome) => void {
+  const scope = storage.getStore();
+  if (!scope) {
+    return () => undefined;
+  }
+  const spanId = randomUUID();
+  const started = scope.clock.now();
+  recordStepEvent({
+    kind: 'command.started',
+    spanId,
+    actor: spec.actor,
+    repo: spec.repo,
+    cwd: relative(scope.root, spec.cwd) || '.',
+    executable: spec.executable,
+    args: spec.args,
+  });
+  return (outcome) => {
+    const output = keptOutput(spec, outcome);
+    recordStepEvent({
+      kind: 'command.finished',
+      spanId,
+      exitCode: outcome.exitCode,
+      signal: outcome.signal ?? null,
+      durationMs: scope.clock.now() - started,
+      timedOut: outcome.timedOut ?? false,
+      cancelled: outcome.cancelled ?? false,
+      ...(isAnswer(spec, outcome) ? { answer: true as const } : {}),
+      output,
+      ...omittedLinesOf(outcome, output),
+    });
+  };
+}

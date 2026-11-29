@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
-import type { SandboxLaunch } from '../sandbox/sandbox-launch';
+import type { SandboxLaunch } from '../sandbox/launch/launch';
 
 /**
  * A docker that knows every image and runs a container that ends at once with the exit code `exitCodeOf` gives for

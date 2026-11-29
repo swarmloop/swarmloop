@@ -2,10 +2,10 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { getInstallUrl, getOwner, getProviders, signInWithToken } from '../../lib/endpoints';
+import { getInstallUrl, getOwner, getProviders, signInWithToken } from '../../lib/endpoints/endpoints';
 import LoginPage from './page';
 
-vi.mock('../../lib/endpoints', () => ({
+vi.mock('../../lib/endpoints/endpoints', () => ({
   getProviders: vi.fn(),
   getInstallUrl: vi.fn(),
   getOwner: vi.fn(),

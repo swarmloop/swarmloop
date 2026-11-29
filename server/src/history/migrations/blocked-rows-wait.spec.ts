@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { boot, save } from '../../testing/runs.spec-helpers';
-import { RunRepository } from '../run.repository';
+import { RunRepository } from '../runs/run.repository';
 import { storedState } from '../run-state';
 import { BlockedRowsWait1798200000000 } from './1798200000000-blocked-rows-wait';
 

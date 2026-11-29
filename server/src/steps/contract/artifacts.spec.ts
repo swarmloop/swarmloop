@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { STEPS } from '../../contract/steps';
+import { STEPS } from '../../contract/steps/steps';
 import { GOLDEN_DIR } from '../../testing/step-trace.spec-helpers';
 import type { PartStart } from './artifacts-split';
 import { ARTIFACTS, INSTRUCTIONS, REVIEWS, REVIEW_RESULTS, SERVICE_KINDS } from './artifacts';
-import { RETIRED_REVIEWERS, STORED_REVIEWERS } from '../../contract/steps';
+import { RETIRED_REVIEWERS, STORED_REVIEWERS } from '../../contract/steps/steps';
 
 interface Golden {
   reads?: Record<string, string[]>;

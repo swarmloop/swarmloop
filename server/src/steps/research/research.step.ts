@@ -1,33 +1,41 @@
-import { agentFor } from '../../config/agents';
-import { askedAgain } from '../shared/question-parts';
+import { agentFor } from '../../config/agents/agents';
+import { askedAgain } from '../shared/questions/question-parts';
 import type { RunEntity } from '../../history/entities';
 import { Injectable } from '@nestjs/common';
-import type { AgentProfile, InputSpec, StepCapabilities, StepInput, StepResult } from '../contract/step-contract';
+import type {
+  AgentProfile,
+  ArtifactValue,
+  InputSpec,
+  StepCapabilities,
+  StepInput,
+  StepResult,
+} from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
 import { existsSync, readdirSync, statSync } from 'fs';
 import { basename, join } from 'path';
-import { SwarmloopEnv } from '../../config/env';
-import { root } from '../../history/run-paths';
-import { StepName } from '../../contract/steps';
+import { SwarmloopEnv } from '../../config/env/env';
+import { root } from '../../history/files/run-paths';
+import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
-import { SwarmloopError } from '../../core/swarmloop-error';
-import { renderProjects, storedProjects } from '../../config/checkout-path';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
-import { AgentDoor } from '../shared/agent-door';
-import { CONTRACT_KIND, isSubtask, parseSubtasks, SUBTASKS_KIND } from '../../contract/subtask';
-import { assumptions, withHandoff } from '../shared/handoff';
-import { skillPrompt } from '../shared/skill-prompt';
-import { resumableChat } from '../../agent/agent-session';
-import { projectRules } from '../shared/project-rules';
+import { AgentDoor } from '../shared/agent-start/agent-door';
+import { CONTRACT_KIND, isSubtask, parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
+import { assumptions, withHandoff } from '../shared/visits/handoff';
+import { skillPrompt } from '../shared/prompts/skill-prompt';
+import { resumableChat } from '../../agent/run/session';
+import { projectRules } from '../shared/git-work/project-rules';
 import { mountsForStep } from '../../git/repo-names';
-import { renderImpact, renderQuestions } from './research-record';
-import { StarterExchange } from '../shared/starter-exchange';
+import { renderImpact, renderQuestions } from './record';
+import { StarterExchange } from '../shared/starters/starter-exchange';
 import { researchContinue } from './research.prompts';
-import { researchFor, type ResearchResult } from '../../agent-result/definitions/research';
-import { requirementErrors, requirementsToWrite } from './research-requirements';
+import { researchFor, type ResearchResult } from '../../agent-result/definitions/plan/research';
+import { requirementErrors, requirementsToWrite } from './requirements';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { runTitle } from '../../contract/requirements-view';
+import { runTitle } from '../../contract/documents/requirements-view';
 import { ARTIFACTS } from '../contract/artifacts';
+import type { Requirement } from '../../contract/documents/requirement-list';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -77,10 +85,53 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
       throw new SwarmloopError('worktrees is empty');
     }
     const answers = (await ctx.reread(ARTIFACTS.answers)) ?? '';
+    const subtask = isSubtask(ctx.opened.run);
+    const launched = await this.launchResearch(input, ctx, names, answers, subtask);
+    const { result, exchange, storedList } = launched;
+    if (result.title?.trim()) {
+      await this.runs.recordTitle(ctx.opened.run, runTitle(result.title));
+    }
+    const repos = renderProjects(names);
+    const list = await this.listToWrite(ctx, result, storedList, subtask);
+    await ctx.write(ARTIFACTS.repos, ARTIFACTS.repos.parse(repos));
+    const results = [
+      { artifact: ARTIFACTS.impact, value: renderImpact(result.impact) },
+      { artifact: ARTIFACTS.researchResult, value: result },
+      ...(list && JSON.stringify(list) !== JSON.stringify(storedList)
+        ? [{ artifact: ARTIFACTS.requirementList, value: list }]
+        : []),
+    ];
+    // A subtask hands back what it asks, decides and leaves out through the one exchange; a run that is not a subtask asks a person.
+    const outcome = subtask
+      ? await exchange.act(ctx, result, {
+          step: this.name,
+          route: 'document',
+          answered: Boolean(answers.trim()),
+          mayAsk: true,
+          outputs: results,
+          needsOutputs: [
+            { artifact: ARTIFACTS.questions, value: '' },
+            { artifact: ARTIFACTS.researchResult, value: result },
+          ],
+        })
+      : null;
+    if (outcome?.wait) {
+      return outcome.wait;
+    }
+    if (subtask) await ctx.write(ARTIFACTS.needs, '');
+    return this.researchEnd(ctx, { result, results, repos, subtask, assumed: outcome?.assumed ?? [] });
+  }
+
+  private async launchResearch(
+    input: StepInput<typeof INPUTS>,
+    ctx: ModelStepContext,
+    names: string[],
+    answers: string,
+    subtask: boolean,
+  ): Promise<{ result: ResearchResult; exchange: StarterExchange; storedList: Requirement[] | null }> {
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const sections = withHandoff(answers.trim() ? [{ heading: 'Answers', body: answers }] : [], prior);
     const mounts = mountsForStep(root(this.config), ctx.opened.run.key, names, null);
-    const subtask = isSubtask(ctx.opened.run);
     const asked = researchFor(subtask);
     const storedList = await ctx.reread(ARTIFACTS.requirementList);
     // Research shares a chat with plan; its session records which definition was actually sent last.
@@ -94,7 +145,6 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
     const chat = await resumableChat(root(this.config), ctx.opened.run.key, 'research', runtime);
     const received = chat?.chatId ? (chat.resultName ?? null) : null;
-    // A subtask hands back what it asks, decides and leaves out through the one exchange; a run that is not a subtask asks a person.
     const exchange = new StarterExchange(undefined, this.clock);
     const record = await this.answeredQuestions(ctx.opened.run, answers);
     const contract = subtask ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
@@ -116,14 +166,19 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     });
     // A subtask asks `question`: its result has no `questions`.
     const given = agentResult.resultValue as ResearchResult;
-    const result: ResearchResult = subtask ? { ...given, questions: [] } : given;
-    if (result.title?.trim()) {
-      await this.runs.recordTitle(ctx.opened.run, runTitle(result.title));
-    }
+    return { result: subtask ? { ...given, questions: [] } : given, exchange, storedList };
+  }
+
+  /** The requirements list the visit writes: the answer of the agent merged with the stored one and the parent's. */
+  private async listToWrite(
+    ctx: ModelStepContext,
+    result: ResearchResult,
+    storedList: Requirement[] | null,
+    subtask: boolean,
+  ): Promise<Requirement[] | null> {
     const { run } = ctx.opened;
-    const repos = renderProjects(names);
     const parentList = await this.parentDocument(run, ARTIFACTS.requirementList.kind);
-    const list = requirementsToWrite({
+    return requirementsToWrite({
       stored: storedList,
       answered: result.requirements,
       parentList: parentList === null ? null : ARTIFACTS.requirementList.parse(parentList),
@@ -131,34 +186,22 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
       taskId: run.taskId,
       subtask,
     });
-    await ctx.write(ARTIFACTS.repos, ARTIFACTS.repos.parse(repos));
-    const results = [
-      { artifact: ARTIFACTS.impact, value: renderImpact(result.impact) },
-      { artifact: ARTIFACTS.researchResult, value: result },
-      ...(list && JSON.stringify(list) !== JSON.stringify(storedList)
-        ? [{ artifact: ARTIFACTS.requirementList, value: list }]
-        : []),
-    ];
-    const outcome = subtask
-      ? await exchange.act(ctx, result, {
-          step: this.name,
-          route: 'document',
-          answered: Boolean(answers.trim()),
-          mayAsk: true,
-          outputs: results,
-          needsOutputs: [
-            { artifact: ARTIFACTS.questions, value: '' },
-            { artifact: ARTIFACTS.researchResult, value: result },
-          ],
-        })
-      : null;
-    if (outcome?.wait) {
-      return outcome.wait;
-    }
-    if (subtask) await ctx.write(ARTIFACTS.needs, '');
-    const questions = subtask ? '' : renderQuestions(result.questions);
+  }
+
+  private researchEnd(
+    ctx: ModelStepContext,
+    done: {
+      result: ResearchResult;
+      results: ArtifactValue[];
+      repos: string;
+      subtask: boolean;
+      assumed: Parameters<typeof renderQuestions>[0];
+    },
+  ): StepResult {
+    const { result, results, repos } = done;
+    const questions = done.subtask ? '' : renderQuestions(result.questions);
     const paused = questions !== '';
-    const assumed = outcome?.assumed.length ? assumptions(renderQuestions(outcome.assumed)) : '';
+    const assumed = done.assumed.length ? assumptions(renderQuestions(done.assumed)) : '';
     const detail = (paused ? questions : repos).trimEnd();
     const word = paused ? 'waiting' : 'done';
     const summary = [

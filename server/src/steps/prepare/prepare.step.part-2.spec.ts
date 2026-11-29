@@ -14,13 +14,13 @@ import type { Repository } from 'typeorm';
 
 import { CheckoutEntity } from '../../history/entities';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
-import { CheckoutService } from '../shared/checkout.service';
+import { CheckoutService } from '../shared/git-work/checkout.service';
 
 import {
   boot,

@@ -1,6 +1,6 @@
 import type { RunSummary } from '@contract/api';
-import { filterRuns, nested } from '@contract/run-list';
-import type { Part, RunsPage } from '@contract/run-list';
+import { filterRuns, nested } from '@contract/views/run-list';
+import type { Part, RunsPage } from '@contract/views/run-list';
 
 const PAGE_SIZE = 20;
 

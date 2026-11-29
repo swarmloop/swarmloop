@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Typography from '@mui/material/Typography';
-import type { ConnectionCard } from '@contract/connections';
+import type { ConnectionCard } from '@contract/people/connections';
 import { logoFor } from './logos';
 
 /** The head every card shares, drawn from its description: logo, name, what it is for and the server default. `children` are further chips. */

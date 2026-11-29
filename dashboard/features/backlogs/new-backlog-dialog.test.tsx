@@ -2,8 +2,8 @@ import { act, render as renderInto, screen, waitFor, within } from '@testing-lib
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBacklog } from '../../lib/backlog-endpoints';
-import { createRepository, getCommand, listProjects, listRemote, refreshRemote } from '../../lib/endpoints';
+import { createBacklog } from '../../lib/endpoints/backlog-endpoints';
+import { createRepository, getCommand, listProjects, listRemote, refreshRemote } from '../../lib/endpoints/endpoints';
 import { backlogView } from '../../test/backlog-fixtures';
 import { receive } from '../../test/fake-socket';
 import { LiveBridgeProvider } from '../shell';
@@ -11,8 +11,8 @@ import { NewBacklogDialog } from './new-backlog-dialog';
 
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
-vi.mock('../../lib/backlog-endpoints', () => ({ createBacklog: vi.fn() }));
-vi.mock('../../lib/endpoints', () => ({
+vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ createBacklog: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({
   createRepository: vi.fn(),
   getCommand: vi.fn(),
   listProjects: vi.fn(),

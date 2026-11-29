@@ -6,14 +6,14 @@ import { tmpdir } from 'os';
 
 import { join } from 'path';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
-import * as delays from '../../core/delay';
-import { FetchFailed } from '../../core/swarmloop-error';
+import * as delays from '../../core/runtime/delay';
+import { FetchFailed } from '../../core/errors/swarmloop-error';
 import { ARTIFACTS } from '../contract/artifacts';
 
 import { appCheck, shot, job, call, boot, fakeWait, seed } from './pipeline.step.spec-helpers';

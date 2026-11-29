@@ -1,5 +1,5 @@
-import { BacklogRepository, type BacklogTaskRecord } from '../../history/backlog.repository';
-import { RunRepository } from '../../history/run.repository';
+import { BacklogRepository, type BacklogTaskRecord } from '../../history/backlog/backlog.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { startWaitColumns } from '../../history/run-state';
 import { createTestApp, type TestApp } from '../test-app';
 import { assertSettled, restartAndSettle, settle } from './settle.spec-helpers';

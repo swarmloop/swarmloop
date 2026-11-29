@@ -1,4 +1,4 @@
-import { HostUnavailable, SwarmloopError } from '../core/swarmloop-error';
+import { HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
 import { isTransientGitError, withGitHostRetries } from './host-retry';
 
 const clock = { now: () => Date.parse('2026-11-12T10:00:00.000Z'), iso: () => '2026-11-12T10:00:00.000Z' };

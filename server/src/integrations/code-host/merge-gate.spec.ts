@@ -1,5 +1,5 @@
-import { mockFetch as githubFetch, service as githubService } from './github/github-code-host.spec-helpers';
-import { mockFetch as gitlabFetch, service as gitlabService } from './gitlab/gitlab-code-host.spec-helpers';
+import { mockFetch as githubFetch, service as githubService } from './github/code-host.spec-helpers';
+import { mockFetch as gitlabFetch, service as gitlabService } from './gitlab/code-host.spec-helpers';
 import type { MergeGate } from './code-host';
 
 type Mapping = Pick<MergeGate, 'mergeability' | 'blockedBy'>;

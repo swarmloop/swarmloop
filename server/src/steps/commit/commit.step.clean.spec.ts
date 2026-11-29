@@ -4,14 +4,14 @@ import { writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { RunRepository } from '../../history/run.repository';
-import { DocumentRepository } from '../../history/document.repository';
-import { FlowRepository } from '../../history/flow.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { FlowRepository } from '../../history/documents/flow.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { HostUnavailable } from '../../core/swarmloop-error';
+import { HostUnavailable } from '../../core/errors/swarmloop-error';
 import { CI_SKIPPED } from './commit.step';
-import { NOT_DELIVERED } from './commit-delivered';
+import { NOT_DELIVERED } from './delivered';
 import { boot, featureTree, git, hostPush, seed } from './commit.step.spec-helpers';
 
 describe('commit step on a clean tree', () => {

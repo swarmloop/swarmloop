@@ -1,0 +1,127 @@
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogChatView, BacklogMessageView } from '@contract/backlog/chat';
+import { settled } from '@contract/steps/subtask';
+import { localTime } from '../../../lib/format/format';
+import { actionSentence } from './action-words';
+
+type Milestone = BacklogView['milestones'][number];
+
+/** A start the planner offered on a message that the owner can still take: a milestone (the first proposed one also starts the backlog), or a task. */
+export type LiveOffer =
+  { kind: 'milestone'; number: number; first: boolean } | { kind: 'task'; slug: string; title: string };
+
+export type ChatRow =
+  | { type: 'older'; key: string; sentence: string }
+  | { type: 'message'; key: string; message: BacklogMessageView; offers: LiveOffer[] }
+  | { type: 'proposal'; key: string; message: BacklogMessageView; milestone: Milestone; offers: LiveOffer[] }
+  | { type: 'info'; key: string; sentence: string }
+  | { type: 'problem'; key: string; sentence: string; reason: string; resume: boolean }
+  | { type: 'working'; key: string; startedAt: string | null };
+
+interface Dated {
+  at: string;
+  row: ChatRow;
+}
+
+/**
+ * The starts of a message the owner can still take: the milestone it proposes and the starts it offers, each only
+ * while the milestone is still proposed, or the task has not started and is outside the active milestone.
+ */
+export function liveOffers(message: BacklogMessageView, view: BacklogView, first: number | undefined): LiveOffer[] {
+  const active = view.milestones.find((item) => item.status === 'active');
+  const offered = message.offers.map((offer) => ('milestone' in offer ? offer.milestone : offer.task));
+  const asked = [...(message.proposes === null ? [] : [message.proposes]), ...offered];
+  const live: LiveOffer[] = [];
+  for (const name of new Set(asked)) {
+    if (typeof name === 'number') {
+      const milestone = view.milestones.find((item) => item.number === name);
+      if (milestone?.status === 'proposed') live.push({ kind: 'milestone', number: name, first: name === first });
+      continue;
+    }
+    const task = view.tasks.find((item) => item.slug === name);
+    if (task && !task.runKey && !settled(task) && task.milestone !== active?.number) {
+      live.push({ kind: 'task', slug: name, title: task.title });
+    }
+  }
+  return live;
+}
+
+function messageRow(message: BacklogMessageView, view: BacklogView, first: number | undefined): ChatRow {
+  const key = `message-${message.id}`;
+  if (message.kind === 'info' || message.kind === 'refused' || message.kind === 'failed') {
+    return { type: 'info', key, sentence: message.text };
+  }
+  const milestone = view.milestones.find((item) => item.number === message.proposes);
+  const offers = message.author === 'planner' ? liveOffers(message, view, first) : [];
+  if (milestone?.status === 'proposed' && message.author === 'planner') {
+    return { type: 'proposal', key, message, milestone, offers };
+  }
+  return { type: 'message', key, message, offers };
+}
+
+function olderSentence(older: number): string {
+  return `${older} older ${older === 1 ? 'message is' : 'messages are'} left out.`;
+}
+
+type Turn = BacklogChatView['turns'][number];
+
+/** What a turn that waits says: why, and when the planner tries again. */
+function waitingSentence(turn: Turn): string {
+  return turn.nextTryAt ? `${turn.reason} The planner tries again at ${localTime(turn.nextTryAt)}.` : turn.reason;
+}
+
+function workingRow(turn: Turn): ChatRow {
+  return { type: 'working', key: 'turn', startedAt: turn.startedAt ?? null };
+}
+
+function turnRow(chat: BacklogChatView, owner: boolean): ChatRow | null {
+  const turn = chat.turns.at(-1);
+  if (turn?.status === 'applied' && turn.nextTryAt)
+    return { type: 'info', key: 'turn', sentence: waitingSentence(turn) };
+  switch (turn?.status) {
+    case 'failed':
+      return {
+        type: 'problem',
+        key: 'turn',
+        sentence: 'The planner could not finish its turn.',
+        reason: turn.reason,
+        resume: owner,
+      };
+    case 'waiting':
+      return { type: 'info', key: 'turn', sentence: waitingSentence(turn) };
+    case 'running':
+      return turn.reason ? { type: 'info', key: 'turn', sentence: turn.reason } : workingRow(turn);
+    case 'applied':
+      return workingRow(turn);
+    case 'done':
+    case undefined:
+      return null;
+  }
+}
+
+/**
+ * The rows of the backlog chat, oldest first and newest last: the messages, the person's own actions by hand, and
+ * at the end the state of the last turn. A line at the top says how many older messages are left out.
+ */
+export function chatRows(chat: BacklogChatView, view: BacklogView, login: string | null): ChatRow[] {
+  const first = view.milestones
+    .filter((milestone) => milestone.status === 'proposed')
+    .map((milestone) => milestone.number)
+    .sort((a, b) => a - b)[0];
+  const dated: Dated[] = [
+    ...chat.messages.map((message) => ({ at: message.createdAt, row: messageRow(message, view, first) })),
+    ...view.events
+      .filter((event) => event.kind === 'action' && event.facts.via === undefined)
+      .map((event, index) => ({
+        at: event.at,
+        row: { type: 'info' as const, key: `action-${index}`, sentence: actionSentence(view, event.facts) },
+      })),
+  ];
+  const rows = dated.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((item) => item.row);
+  const turn = turnRow(chat, login !== null && login === view.owner);
+  return [
+    ...(chat.older > 0 ? [{ type: 'older' as const, key: 'older', sentence: olderSentence(chat.older) }] : []),
+    ...rows,
+    ...(turn ? [turn] : []),
+  ];
+}

@@ -4,11 +4,11 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { FetchFailed } from '../../core/swarmloop-error';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { FetchFailed } from '../../core/errors/swarmloop-error';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { renderMergeRequest } from '../merge-request/merge-request-record';
+import { renderMergeRequest } from '../merge-request/record';
 import { boot, call, fakeWait, gitRepo, one, seed, shot, stampSettled, two } from './pipeline.step.spec-helpers';
 
 const KEY = 'PROJ-320';

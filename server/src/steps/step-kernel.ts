@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { AppConfig } from '../config/env';
+import { AppConfig } from '../config/env/env';
 import { Clock } from '../core/clock';
-import { DocumentRepository } from '../history/document.repository';
-import { FlowRepository } from '../history/flow.repository';
-import { StepEventLog } from '../history/step-event.log';
-import { RunRepository } from '../history/run.repository';
-import { VisitRepository } from '../history/visit.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { FlowRepository } from '../history/documents/flow.repository';
+import { StepEventLog } from '../history/documents/step-event.log';
+import { RunRepository } from '../history/runs/run.repository';
+import { VisitRepository } from '../history/visits/visit.repository';
 
 /** The services every step is built on. A step takes this one dependency instead of seven. */
 @Injectable()

@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import Alert from '@mui/material/Alert';
 import Link from 'next/link';
 import type { FlowView } from '@contract/api';
-import { ERROR_CODES } from '@contract/error-codes';
+import { ERROR_CODES } from '@contract/reasons/error-codes';
 
 /** One line at the top of a run that waits for its person to reconnect: it goes on by itself afterwards. */
 export function GitAuthBanner({ flow }: { flow: FlowView }): ReactElement | null {
