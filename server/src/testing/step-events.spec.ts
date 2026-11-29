@@ -1,17 +1,18 @@
 import { storeRun } from './store-run.spec-helpers';
-import { AGENT_RUNNER } from '../agent/agent-runner';
-import { StepStopped } from '../agent/step-stopped';
+import { AGENT_RUNNER } from '../agent/run/runner';
+import { StepStopped } from '../agent/run/step-stopped';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
 import { request } from '../integrations/http';
-import { issueOf } from '../steps/shared/handoff';
+import { issueOf } from '../steps/shared/visits/handoff';
 import { result } from '../steps/implement/implement.step.spec-helpers';
 import { git } from '../git/git';
-import type { StepEventKind } from '../contract/step-events';
-import type { StepName } from '../contract/steps';
-import type { StepEventLog } from '../history/step-event.log';
-import { BaseStep, VisitLeftOpen, type StepContext } from '../steps/base-step';
+import type { StepEventKind } from '../contract/steps/step-events';
+import type { StepName } from '../contract/steps/steps';
+import type { StepEventLog } from '../history/documents/step-event.log';
+import { BaseStep } from '../steps/base-step';
+import { VisitLeftOpen, type StepContext } from '../steps/step-core';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import { lateInput } from '../steps/agent-step';
 import type { InputSpec, StepResult } from '../steps/contract/step-contract';
@@ -19,8 +20,8 @@ import { ResearchStep } from '../steps/research/research.step';
 import { StepKernel } from '../steps/step-kernel';
 import { resultAnswer } from './result-answer';
 import { git as setupGit } from './git-fixture';
-import { goldenApp } from '../steps/shared/model-golden.spec-helpers';
-import { recordStepEvent } from '../core/step-event-scope';
+import { goldenApp } from '../steps/shared/prompts/model-golden.spec-helpers';
+import { recordStepEvent } from '../core/output/step-event-scope';
 
 const INPUTS = { requirements: { artifact: ARTIFACTS.requirements, need: 'run' } } as const satisfies InputSpec;
 

@@ -1,10 +1,10 @@
-import type { CodeHostAdapter } from '../code-host-adapter';
-import { HttpOAuthProvider } from '../http-login-provider';
-import { GithubCodeHost } from './github-code-host';
-import { githubConnection } from './github-connection';
-import { GithubAppService } from './github-app.service';
-import { GITHUB_APP_LABEL, githubEndpoints } from './github-login';
-import { githubRules } from './github-rules';
+import type { CodeHostAdapter } from '../adapter';
+import { HttpOAuthProvider } from '../login/http-login-provider';
+import { GithubCodeHost } from './code-host';
+import { githubConnection } from './connection';
+import { GithubAppService } from './app.service';
+import { GITHUB_APP_LABEL, githubEndpoints } from './login';
+import { githubRules } from './rules';
 
 export const adapter: CodeHostAdapter = {
   name: githubRules.name,

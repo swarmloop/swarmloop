@@ -2,7 +2,7 @@ import { existsSync, rmSync, statSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { isAbsolute, join } from 'path';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { promptBase } from '../base-ref';
 import { allowedPaths, deniedIndexPaths, isDenied, porcelainPaths, stageSelection } from '../../git/commit-paths';
 import { commitIdentity, git, gitStderr, type CommitAuthor } from '../git';
@@ -11,11 +11,11 @@ import { unmergedPaths } from './clone-index';
 import { branchHasAllowedChange, clearRebaseState, readRebaseState } from './conflict';
 import type { RebaseState } from './conflict';
 import { baseRefFor, publishedTip, squashOffMount } from './squash';
-import { ownChangeBase } from './own-change';
-import { retakeSquashConflict } from './retake';
+import { ownChangeBase } from './carry/own-change';
+import { retakeSquashConflict } from './carry/retake';
 import { commitAllowed, hideDeniedWorktree, restoreHiddenWorktree } from './hidden-worktree';
 import { storedBase } from './fetch';
-import { isBeforeBranch } from './before-branch';
+import { isBeforeBranch } from './carry/before-branch';
 import { atOrPast, fingerprintOf, protectRef } from './journal';
 import type { JournalEntry, RebaseJournal } from './journal';
 import { gitAt, gitRawAt, rebaseStderr } from './workflow';
@@ -122,10 +122,7 @@ async function rebaseFeatureRepo(input: RepoMove): Promise<RebaseStop | null> {
     const settled = await settleParked(input, state);
     if (settled) return settled.stop;
   }
-  if (entry?.checkpoint === 'applying' && entry.squashSha && (await headOf(cwd, repo)) === entry.squashSha) {
-    // The reset to the squash landed and the checkpoint did not: finish it.
-    await restoreHiddenWorktree(cwd, repo, input.hosts, '');
-    await journal.advance(repo, 'applied', { fingerprint: await fingerprintOf(cwd) });
+  if (await finishLandedReset(input)) {
     return null;
   }
   const stored = entry && entry.checkpoint !== 'prepared' ? entry.baseSha : '';
@@ -133,33 +130,11 @@ async function rebaseFeatureRepo(input: RepoMove): Promise<RebaseStop | null> {
     await startEntry(input, { baseSha: '', checkpoint: 'prepared' });
   }
   await abortMountedRebase(cwd, repo, input.hosts);
-  const current = await gitAt(cwd, repo, ['branch', '--show-current'], 'branch failed');
-  if (current !== input.branch && !(await isBeforeBranch(cwd, current, input.branch))) {
-    throw new SwarmloopError(`${repo} branch is missing`);
-  }
-  const porcelain = await gitRawAt(cwd, repo, ['status', '--porcelain=v1', '-z', '-uall']);
-  const deniedDirty = porcelainPaths(porcelain).filter((path) => isDenied(path, input.denied));
-  if (
-    deniedDirty.length > 0 &&
-    allowedPaths(repo, porcelain, input.denied).length === 0 &&
-    !(await branchHasAllowedChange(cwd, input.prompt, input.denied))
-  ) {
-    throw new SwarmloopError(`${repo} rebase failed: ${deniedDirty[0]}`);
-  }
+  await assertOnBranch(input);
+  await assertDeniedDirtyAllowed(input);
   await commitAllowed(cwd, repo, input.denied, input.message, input.author);
-  const after = await gitRawAt(cwd, repo, ['status', '--porcelain=v1', '-z', '-uall']);
-  const leftover = porcelainPaths(after).find((path) => !isDenied(path, input.denied));
-  if (leftover) {
-    throw new SwarmloopError(`${repo} rebase failed: ${leftover}`);
-  }
-  // The base is fetched once. A retry applies to the stored SHA, never to a moving `origin/<main>`.
-  const base = stored
-    ? await baseRefFor(cwd, input.prompt, stored)
-    : await storedBase(cwd, repo, input.prompt, input.hosts, 'rebase');
-  const baseSha = await gitAt(cwd, repo, ['rev-parse', '--verify', `${stored || base}^{commit}`], 'base failed');
-  if (base !== 'HEAD') {
-    input.onBase?.(repo, baseSha);
-  }
+  await assertNothingLeft(input);
+  const { base, baseSha } = await resolveBase(input, stored);
   const ownBase = await ownBaseOf(input, baseSha);
   await journal.advance(repo, 'changes_preserved', {
     baseSha,
@@ -169,6 +144,72 @@ async function rebaseFeatureRepo(input: RepoMove): Promise<RebaseStop | null> {
   });
   await hideDeniedWorktree(cwd, repo, input.denied, input.hosts, input.author);
   await journal.advance(repo, 'applying', { fingerprint: await fingerprintOf(cwd) });
+  return squashAndRestore(input, baseSha, ownBase, base);
+}
+
+/** The reset to the squash landed and the checkpoint did not: finish it. True when it did. */
+async function finishLandedReset(input: RepoMove): Promise<boolean> {
+  const { cwd, repo, journal, entry } = input;
+  if (entry?.checkpoint !== 'applying' || !entry.squashSha || (await headOf(cwd, repo)) !== entry.squashSha) {
+    return false;
+  }
+  await restoreHiddenWorktree(cwd, repo, input.hosts, '');
+  await journal.advance(repo, 'applied', { fingerprint: await fingerprintOf(cwd) });
+  return true;
+}
+
+async function assertOnBranch(input: RepoMove): Promise<void> {
+  const { cwd, repo } = input;
+  const current = await gitAt(cwd, repo, ['branch', '--show-current'], 'branch failed');
+  if (current !== input.branch && !(await isBeforeBranch(cwd, current, input.branch))) {
+    throw new SwarmloopError(`${repo} branch is missing`);
+  }
+}
+
+/** Denied paths may be dirty only when the branch or the worktree holds a change that is allowed. */
+async function assertDeniedDirtyAllowed(input: RepoMove): Promise<void> {
+  const { cwd, repo } = input;
+  const porcelain = await gitRawAt(cwd, repo, ['status', '--porcelain=v1', '-z', '-uall']);
+  const deniedDirty = porcelainPaths(porcelain).filter((path) => isDenied(path, input.denied));
+  if (
+    deniedDirty.length > 0 &&
+    allowedPaths(repo, porcelain, input.denied).length === 0 &&
+    !(await branchHasAllowedChange(cwd, input.prompt, input.denied))
+  ) {
+    throw new SwarmloopError(`${repo} rebase failed: ${deniedDirty[0]}`);
+  }
+}
+
+/** After the allowed changes are committed, only denied paths may stay dirty. */
+async function assertNothingLeft(input: RepoMove): Promise<void> {
+  const after = await gitRawAt(input.cwd, input.repo, ['status', '--porcelain=v1', '-z', '-uall']);
+  const leftover = porcelainPaths(after).find((path) => !isDenied(path, input.denied));
+  if (leftover) {
+    throw new SwarmloopError(`${input.repo} rebase failed: ${leftover}`);
+  }
+}
+
+/** The base is fetched once. A retry applies to the stored SHA, never to a moving `origin/<main>`. */
+async function resolveBase(input: RepoMove, stored: string): Promise<{ base: string; baseSha: string }> {
+  const { cwd, repo } = input;
+  const base = stored
+    ? await baseRefFor(cwd, input.prompt, stored)
+    : await storedBase(cwd, repo, input.prompt, input.hosts, 'rebase');
+  const baseSha = await gitAt(cwd, repo, ['rev-parse', '--verify', `${stored || base}^{commit}`], 'base failed');
+  if (base !== 'HEAD') {
+    input.onBase?.(repo, baseSha);
+  }
+  return { base, baseSha };
+}
+
+/** Squashes in a scratch clone, then puts the hidden worktree back, also when the squash fails. */
+async function squashAndRestore(
+  input: RepoMove,
+  baseSha: string,
+  ownBase: string,
+  base: string,
+): Promise<RebaseStop | null> {
+  const { cwd, repo, journal } = input;
   const scratch = await mkdtemp(join(tmpdir(), 'swarmloop-rebase-'));
   const tmp = join(scratch, 'clone');
   let hidden = true;

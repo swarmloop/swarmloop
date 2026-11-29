@@ -1,9 +1,9 @@
-import type { HttpCallDraft } from '../../core/swarmloop-error';
-import { GitRuleRefused } from '../../core/git-rule-refused';
-import { FetchFailed, MergeConflict, NothingToMerge } from '../../core/swarmloop-error';
-import { HostCalls, type HostCall } from './host-calls';
-import { providerMessage } from './provider-message';
-import { requestState } from './request-state';
+import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
+import { GitRuleRefused } from '../../core/errors/git-rule-refused';
+import { FetchFailed, MergeConflict, NothingToMerge } from '../../core/errors/swarmloop-error';
+import { HostCalls, type HostCall } from './calls/host-calls';
+import { providerMessage } from './calls/provider-message';
+import { requestState } from './calls/request-state';
 import type {
   MergeGate,
   MergeHow,

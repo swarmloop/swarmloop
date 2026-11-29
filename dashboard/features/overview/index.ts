@@ -1,7 +1,7 @@
-export { DoneLately } from './done-lately';
-export { NeedsYou } from './needs-you';
-export { NowSection } from './now-section';
-export { compactCount, percent, returnsWords, wholeDollars } from './overview-format';
-export { OverviewFooter } from './overview-footer';
-export { OverviewNumbers } from './overview-numbers';
-export { Placeholders } from './section-state';
+export { DoneLately } from './sections/done-lately';
+export { NeedsYou } from './sections/needs-you';
+export { NowSection } from './sections/now-section';
+export { compactCount, percent, returnsWords, wholeDollars } from './format';
+export { OverviewFooter } from './footer';
+export { OverviewNumbers } from './numbers';
+export { Placeholders } from './sections/section-state';

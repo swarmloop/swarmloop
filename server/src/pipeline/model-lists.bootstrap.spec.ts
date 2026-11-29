@@ -1,8 +1,8 @@
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { assertAgents } from '../config/agents';
-import { testEnv } from '../config/env.spec-helpers';
+import { assertAgents } from '../config/agents/agents';
+import { testEnv } from '../config/env/env.spec-helpers';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { SandboxService } from '../sandbox/sandbox.service';
 import { warmRuntimeModelLists } from './model-lists.bootstrap';

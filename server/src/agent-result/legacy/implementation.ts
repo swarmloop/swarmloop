@@ -1,5 +1,5 @@
 // remove after runs started before f52 are gone
-import type { ImplementationResult } from '../definitions/implementation';
+import type { ImplementationResult } from '../definitions/implementation/implementation';
 
 /**
  * The items of a stored `implementation` document: a line starting with `- ` opens an item, and the lines indented by

@@ -11,13 +11,22 @@ export function adfToMarkdown(node: unknown): string {
     return '';
   }
   const current = node as AdfNode;
+  return blockMarkdown(current) ?? leafMarkdown(current);
+}
+
+/** Joins the children's markdown with a separator, leaving out the empty ones. */
+function joinedChildren(node: AdfNode, separator: string): string {
+  return (node.content ?? [])
+    .map((child) => adfToMarkdown(child))
+    .filter(Boolean)
+    .join(separator);
+}
+
+/** The nodes that hold other nodes, or null for a node that is not one of them. */
+function blockMarkdown(current: AdfNode): string | null {
   switch (current.type) {
     case 'doc':
-      return (current.content ?? [])
-        .map((child) => adfToMarkdown(child))
-        .filter(Boolean)
-        .join('\n\n')
-        .trim();
+      return joinedChildren(current, '\n\n').trim();
     case 'paragraph':
       return inline(current);
     case 'heading':
@@ -32,6 +41,15 @@ export function adfToMarkdown(node: unknown): string {
       return (current.content ?? []).map((child) => adfToMarkdown(child)).join('\n');
     case 'codeBlock':
       return `\`\`\`${current.attrs?.language ?? ''}\n${inline(current)}\n\`\`\``;
+    case undefined:
+    default:
+      return null;
+  }
+}
+
+/** The nodes of one line of text, and any other node, which keeps only its children. */
+function leafMarkdown(current: AdfNode): string {
+  switch (current.type) {
     case 'text':
       return applyMarks(current.text ?? '', current.marks);
     case 'hardBreak':
@@ -43,10 +61,7 @@ export function adfToMarkdown(node: unknown): string {
       return current.attrs?.url ?? '';
     case undefined:
     default:
-      return (current.content ?? [])
-        .map((child) => adfToMarkdown(child))
-        .filter(Boolean)
-        .join('\n');
+      return joinedChildren(current, '\n');
   }
 }
 

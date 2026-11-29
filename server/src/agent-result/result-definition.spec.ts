@@ -1,8 +1,8 @@
 import { defineResult, isResultKind } from './result-definition';
-import { implementation, implementationAfterReview } from './definitions/implementation';
-import { implementationImprove, implementationImproveAfterReview } from './definitions/implementation-improve';
-import { gitRefusal } from './definitions/git-refusal';
-import { mergeRequestText } from './definitions/merge-request-text';
+import { implementation, implementationAfterReview } from './definitions/implementation/implementation';
+import { implementationImprove, implementationImproveAfterReview } from './definitions/implementation/improve';
+import { gitRefusal } from './definitions/implementation/git-refusal';
+import { mergeRequestText } from './definitions/implementation/merge-request-text';
 import { readResult } from './read-result';
 import { resultPrompt } from './result-prompt';
 import { block, sample } from './result.spec-helpers';

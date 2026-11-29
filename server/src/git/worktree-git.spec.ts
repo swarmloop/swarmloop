@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import { gitOutput } from '../testing/git-fixture';
 import { checkoutSnapshot, requiredTreeFingerprint, worktreeFingerprint, worktreeSnapshot } from './worktree-git';
 

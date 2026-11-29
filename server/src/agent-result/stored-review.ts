@@ -1,5 +1,5 @@
-import { reviewerSetOf, STORED_REVIEWERS } from '../contract/steps';
-import type { StoredReviewer } from '../contract/steps';
+import { reviewerSetOf, STORED_REVIEWERS } from '../contract/steps/steps';
+import type { StoredReviewer } from '../contract/steps/steps';
 import { legacyRequirementsReview, legacyReview } from './legacy/review';
 import { reviewDefinition, reviewStoredDefinition } from './definitions/review';
 import type { ReviewResult } from './definitions/review';

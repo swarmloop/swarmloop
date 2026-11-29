@@ -1,5 +1,5 @@
-import type { Subtask } from '../../contract/subtask';
-import type { AttemptFacts } from '../../contract/step-events';
+import type { Subtask } from '../../contract/steps/subtask';
+import type { AttemptFacts } from '../../contract/steps/step-events';
 
 type Node = Pick<Subtask, 'id' | 'depends'>;
 

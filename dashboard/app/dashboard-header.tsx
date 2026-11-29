@@ -10,7 +10,7 @@ import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
-import type { ReadinessItem } from '@contract/readiness';
+import type { ReadinessItem } from '@contract/views/readiness';
 import { ReadinessStatus } from '../features/readiness';
 import { MainNav } from '../features/shell';
 

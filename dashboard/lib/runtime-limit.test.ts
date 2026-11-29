@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localTime } from './format';
+import { localTime } from './format/format';
 import { limitSentence } from './runtime-limit';
 
 const RESETS_AT = '2026-11-08T21:50:00.000Z';

@@ -1,5 +1,5 @@
-import type { PlanChatEntry } from '@contract/plan-chat';
-import type { BacklogMessageView, MessageState } from '@contract/backlog-chat';
+import type { PlanChatEntry } from '@contract/backlog/plan-chat';
+import type { BacklogMessageView, MessageState } from '@contract/backlog/chat';
 
 const STATE_WORDS: Record<MessageState, string> = { waiting: 'Waiting', read: 'Read', answered: 'Answered' };
 

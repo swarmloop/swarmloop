@@ -1,7 +1,7 @@
-import { ETA_MIN_MS, WAITS_FOR_YOU } from '../contract/eta';
+import { ETA_MIN_MS, WAITS_FOR_YOU } from '../contract/views/eta';
 import { at, emptyTable, liveRun, MIN, NOW } from './eta.spec-helpers';
 import { runEta } from './run-eta';
-import { STEPS } from '../contract/steps';
+import { STEPS } from '../contract/steps/steps';
 import { SEED_RUN_MS, seedFor } from './seed';
 
 const table = () => ({ ...emptyTable(), plain: { steps: { implement: 30 * MIN }, visits: {}, whole: null } });

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AppConfig } from '../config/env';
+import { AppConfig } from '../config/env/env';
 import { claudeDisallowedTools } from '../integrations/agent-runtime/claude/claude.runtime';
 import { expectGolden } from '../testing/step-trace.spec-helpers';
 import { boot } from './prepare/prepare.step.spec-helpers';

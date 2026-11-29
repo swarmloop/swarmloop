@@ -1,23 +1,23 @@
 import 'reflect-metadata';
 import { existsSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { RunQueriesService } from '../api/run-queries.service';
-import { RunRebaseService } from '../api/run-rebase.service';
-import { ERROR_CODES } from '../contract/error-codes';
-import { CODE_REVIEWERS } from '../contract/steps';
-import type { Subtask } from '../contract/subtask';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
+import { RunRebaseService } from '../api/run-commands/run-rebase.service';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { CODE_REVIEWERS } from '../contract/steps/steps';
+import type { Subtask } from '../contract/steps/subtask';
 import { branchName, summaryForBranch } from '../git/naming/git-names';
-import { CommandRepository } from '../history/command.repository';
-import { PlanChatStore } from '../history/plan-chat.store';
+import { CommandRepository } from '../history/commands/command.repository';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import type { RunEntity } from '../history/entities';
 import { storeRun } from './store-run.spec-helpers';
 import { storedState, writeRunState } from '../history/run-state';
-import { VisitRepository } from '../history/visit.repository';
-import { CommandService } from '../pipeline/command.service';
+import { VisitRepository } from '../history/visits/visit.repository';
+import { CommandService } from '../pipeline/commands/command.service';
 import { RunRebase } from '../steps/run-rebase';
-import { betweenPasses } from '../steps/shared/epic-between-passes';
-import { SubtaskOps } from '../steps/shared/subtask-ops';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { betweenPasses } from '../steps/shared/epics/epic-between-passes';
+import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { checkDocker } from './check-docker.spec-helpers';
 import {
   bootEpicFlow,

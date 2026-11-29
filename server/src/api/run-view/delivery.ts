@@ -1,4 +1,4 @@
-import type { DeliveryEntry, DeliveryView } from '../../contract/delivery';
+import type { DeliveryEntry, DeliveryView } from '../../contract/documents/delivery';
 import { repoNames } from '../../git/repo-names';
 import { deliveryOf, parseDelivery } from '../../steps/contract/delivery-list';
 

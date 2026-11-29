@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { GuardedDataSource } from '../guarded-data-source';
+import { GuardedDataSource } from '../database/guarded-data-source';
 import { historyDatabaseOptions } from '../history.module';
 import { AgentCallLog1797300000000 } from './1797300000000-agent-call-log';
 import { migrations } from './index';

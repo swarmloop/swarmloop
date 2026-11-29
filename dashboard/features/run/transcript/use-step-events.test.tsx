@@ -1,14 +1,14 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { type ReactNode, useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getStepEvents } from '../../../lib/endpoints';
+import { getStepEvents } from '../../../lib/endpoints/endpoints';
 import { receive } from '../../../test/fake-socket';
 import { QueryWrapper } from '../../../test/query-wrapper';
 import { LiveBridgeProvider, useLiveActions } from '../../shell';
 import { stepEvent } from '../../../test/step-events';
 import { useStepEvents } from './use-step-events';
 
-vi.mock('../../../lib/endpoints', () => ({ getStepEvents: vi.fn() }));
+vi.mock('../../../lib/endpoints/endpoints', () => ({ getStepEvents: vi.fn() }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
 
 function Wrapper({ children }: { children: ReactNode }) {

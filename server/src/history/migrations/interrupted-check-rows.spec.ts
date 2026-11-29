@@ -4,10 +4,10 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { boot, save } from '../../testing/runs.spec-helpers';
-import { CheckCommandRepository } from '../check-command.repository';
+import { CheckCommandRepository } from '../commands/check-command.repository';
 import { repositoryVisit } from '../repository.spec-helpers';
-import { RunRepository } from '../run.repository';
-import { VisitRepository } from '../visit.repository';
+import { RunRepository } from '../runs/run.repository';
+import { VisitRepository } from '../visits/visit.repository';
 import { InterruptedCheckRows1795900000000 } from './1795900000000-interrupted-check-rows';
 
 type App = Awaited<ReturnType<typeof boot>>;

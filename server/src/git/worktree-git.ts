@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { basename } from 'path';
-import type { SandboxMount } from '../core/sandbox-mount';
-import { SwarmloopError } from '../core/swarmloop-error';
+import type { SandboxMount } from '../core/files/sandbox-mount';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { git, gitDetail } from './git';
 import { forRepo, type PerRepo } from './per-repo';
 import { captureTree, requireTree } from './worktree-tree';

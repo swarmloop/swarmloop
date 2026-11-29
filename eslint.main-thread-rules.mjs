@@ -63,31 +63,32 @@ export const mainThreadPlugin = {
 
 // The product files that still do sync directory work, each with the reason it has not moved to the async form.
 export const SYNC_DIRECTORY_ALLOWLIST = {
-  'server/src/agent/agent-args.ts': 'builds the argument list of one launch in a sync function',
-  'server/src/agent/chat-mode.ts': 'reads the skill folders while it builds a prompt in a sync function',
-  'server/src/agent/skill-briefs.ts': 'reads the skill folders while it builds a prompt in a sync function',
-  'server/src/config/checkout-path.ts': 'resolves a checkout path at start-up',
-  'server/src/core/attempt-output.ts':
+  'server/src/agent/launch/args.ts': 'builds the argument list of one launch in a sync function',
+  'server/src/agent/launch/chat-mode.ts': 'reads the skill folders while it builds a prompt in a sync function',
+  'server/src/agent/launch/skill-briefs.ts': 'reads the skill folders while it builds a prompt in a sync function',
+  'server/src/config/agents/checkout-path.ts': 'resolves a checkout path at start-up',
+  'server/src/core/output/attempt-output.ts':
     'one listing for a run from before attempts, which has no attempt rows to look up',
-  'server/src/environment/project-image.ts': 'looks for the project image files at start-up',
+  'server/src/environment/image/project-image.ts': 'looks for the project image files at start-up',
   'server/src/git/rebase/hidden-worktree.ts': 'works in a throwaway worktree during a rebase',
   'server/src/git/rebase/rebase.ts': 'works in a throwaway worktree during a rebase',
   'server/src/git/repo-names.ts': 'reads the repository folder names at start-up',
   'server/src/git/worktree-tree.ts': 'copies and lists a worktree in a sync function',
-  'server/src/history/attachment-store.ts': 'removes a small attachment folder in a sync function',
-  'server/src/history/migration-guard.ts': 'lists the migration folder at start-up',
-  'server/src/history/run-paths.ts': 'removes a run folder in a sync function',
-  'server/src/history/stored-files.ts': 'lists the stored files of one run in a sync function',
-  'server/src/integrations/code-host/code-host-adapters.ts': 'lists the adapters at start-up',
-  'server/src/pipeline/backlog/planner/turn-brief-files.ts':
+  'server/src/history/files/attachment-store.ts': 'removes a small attachment folder in a sync function',
+  'server/src/history/database/migration-guard.ts': 'lists the migration folder at start-up',
+  'server/src/history/files/run-paths.ts': 'removes a run folder in a sync function',
+  'server/src/history/files/stored-files.ts': 'lists the stored files of one run in a sync function',
+  'server/src/integrations/code-host/adapters.ts': 'lists the adapters at start-up',
+  'server/src/pipeline/backlog/planner/turns/turn-brief-files.ts':
     'replaces the small task brief folder of a turn in a sync function',
-  'server/src/pipeline/backlog/planner/turn-workspace.ts': 'prepares a small turn folder in a sync function',
-  'server/src/pipeline/workspace-guard.ts': 'checks a workspace folder in a sync function',
-  'server/src/sandbox/egress.ts': 'writes the proxy files at container start in a sync function',
-  'server/src/sandbox/project-git.ts': 'copies the small git metadata of a container start in a sync function',
-  'server/src/sandbox/sandbox-launch.ts': 'prepares the state folder of one launch in a sync function',
+  'server/src/pipeline/backlog/planner/turns/turn-workspace.ts': 'prepares a small turn folder in a sync function',
+  'server/src/pipeline/lifecycle/workspace-guard.ts': 'checks a workspace folder in a sync function',
+  'server/src/sandbox/containers/egress.ts': 'writes the proxy files at container start in a sync function',
+  'server/src/sandbox/mounts/project-git.ts': 'copies the small git metadata of a container start in a sync function',
+  'server/src/sandbox/launch/launch.ts': 'prepares the state folder of one launch in a sync function',
   'server/src/steps/prepare/prepare.step.ts': 'lists the project files while preparing in a sync function',
   'server/src/steps/research/research.step.ts': 'lists the project files while researching in a sync function',
-  'server/src/steps/shared/checkout.service.ts': 'removes and lists a checkout in a sync function',
-  'server/src/steps/shared/skill-prompt.ts': 'reads the skill folders while it builds a prompt in a sync function',
+  'server/src/steps/shared/git-work/checkout.service.ts': 'removes and lists a checkout in a sync function',
+  'server/src/steps/shared/prompts/skill-prompt.ts':
+    'reads the skill folders while it builds a prompt in a sync function',
 };

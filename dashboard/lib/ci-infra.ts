@@ -1,5 +1,5 @@
 import type { FlowView } from '@contract/api';
-import { REASON } from '@contract/run-state';
+import { REASON } from '@contract/states/run-state';
 
 /** True for a run blocked because CI did not run its jobs or timed out. */
 function isCiInfra(code: string | null | undefined): boolean {

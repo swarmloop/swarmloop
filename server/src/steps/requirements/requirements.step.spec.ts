@@ -1,5 +1,5 @@
-import { storedProjects } from '../../config/checkout-path';
-import { handoffText } from '../shared/handoff';
+import { storedProjects } from '../../config/agents/checkout-path';
+import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 import { checkedSections, resultAnswer } from '../../testing/result-answer';
 
@@ -18,14 +18,14 @@ import { DataSource } from 'typeorm';
 
 import { AgentExchangeEntity, DocumentEntity, HttpCallEntity, StepStatEntity } from '../../history/entities';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
-import { HostUnavailable, SwarmloopError } from '../../core/swarmloop-error';
+import { HostUnavailable, SwarmloopError } from '../../core/errors/swarmloop-error';
 
 import type { IssueTracker } from '../../integrations/issue-tracker/issue-tracker';
 
@@ -33,9 +33,9 @@ import { ISSUE_TRACKER } from '../../integrations/issue-tracker/tokens';
 
 import { RemoteRepositories } from '../prepare/remote-repositories.service';
 
-import { StepEventLog } from '../../history/step-event.log';
+import { StepEventLog } from '../../history/documents/step-event.log';
 
-import { requirementsBrief } from '../shared/requirements-brief';
+import { requirementsBrief } from '../shared/requirement-reads/requirements-brief';
 
 import { save } from '../../testing/runs.spec-helpers';
 

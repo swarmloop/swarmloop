@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
-import { theme } from '../../../../theme/theme';
+import { theme } from '../../../../lib/appearance/theme';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';

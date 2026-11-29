@@ -6,8 +6,8 @@ import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import type { ConnectionView } from '@contract/api';
-import type { ApplicationSetupView } from '@contract/host-login';
-import type { ConnectionCard } from '@contract/connections';
+import type { ApplicationSetupView } from '@contract/people/host-login';
+import type { ConnectionCard } from '@contract/people/connections';
 import { ApplicationForm } from './application-form';
 import { hostTexts } from './logos';
 

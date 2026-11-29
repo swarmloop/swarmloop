@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listRuns, removeRun as deleteRun } from '../../lib/endpoints';
+import { listRuns, removeRun as deleteRun } from '../../lib/endpoints/endpoints';
 import { useLiveActions, useLiveBridge } from '../shell';
 import type { RunSummary } from '@contract/api';
-import type { PartCounts } from '@contract/run-list';
+import type { PartCounts } from '@contract/views/run-list';
 
 const WORKING_TICK_MS = 1000;
 const IDLE_TICK_MS = 30_000;

@@ -1,11 +1,11 @@
-import type { PlanChatEntry } from '../../contract/plan-chat';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { RunEntity } from '../../history/entities';
-import type { PlanReplyResult } from '../../agent-result/definitions/plan-reply';
+import type { PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import type { ArtifactValue, StepResult } from '../contract/step-contract';
 import type { ModelStepContext } from '../model-step-context';
-import type { PlanChatStore } from '../../history/plan-chat.store';
-import type { PlanConversation } from '../shared/plan-conversation';
-import type { StarterExchange } from '../shared/starter-exchange';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { PlanConversation } from '../shared/planning/plan-conversation';
+import type { StarterExchange } from '../shared/starters/starter-exchange';
 
 /** What a subtask's reply is handed up with. */
 interface ReplyDeps {

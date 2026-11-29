@@ -3,12 +3,12 @@ import 'reflect-metadata';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { StepStopped } from '../../agent/step-stopped';
-import type { AgentRunInput, AgentRunResult } from '../../agent/agent-runner';
-import { RunRepository } from '../../history/run.repository';
+import { StepStopped } from '../../agent/run/step-stopped';
+import type { AgentRunInput, AgentRunResult } from '../../agent/run/runner';
+import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
-import { OpenReviewRounds, type OpenReviewRound } from '../shared/open-review-rounds';
+import { OpenReviewRounds, type OpenReviewRound } from '../shared/review-rounds/open-review-rounds';
 import { answerFor, boot, result, seed, writeEnv } from './code-review.step.spec-helpers';
 
 describe('open round of the code-review visit', () => {

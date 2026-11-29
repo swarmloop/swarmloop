@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'fs';
 import { join } from 'path';
-import type { SandboxMount } from '../core/sandbox-mount';
-import { SwarmloopError } from '../core/swarmloop-error';
+import type { SandboxMount } from '../core/files/sandbox-mount';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 

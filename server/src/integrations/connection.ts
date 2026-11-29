@@ -1,4 +1,4 @@
-import type { ConnectionCard, ConnectionFlow } from '../contract/connections';
+import type { ConnectionCard, ConnectionFlow } from '../contract/people/connections';
 
 /** What a provider answered to a test: the account it read, or its own message. */
 export type ConnectionTestResult = { ok: true; account: string | null } | { ok: false; message: string };

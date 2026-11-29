@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { testEnv } from '../../config/env.spec-helpers';
+import { testEnv } from '../../config/env/env.spec-helpers';
 import type { RemoteRepository, RepositoryOwner } from '../../contract/api';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import { FetchFailed, HostUnavailable } from '../../core/swarmloop-error';
+import { FetchFailed, HostUnavailable } from '../../core/errors/swarmloop-error';
 import * as gitModule from '../../git/git';
 import type { CodeHost } from '../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';

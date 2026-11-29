@@ -1,8 +1,8 @@
-import type { ConnectionCard, SignInView } from '@contract/connections';
+import type { ConnectionCard, SignInView } from '@contract/people/connections';
 import type { FlowView, HistoryView, RunSummary, StatsView, StepView } from '@contract/api';
-import { actionsFor } from '@contract/run-actions';
-import type { RunState } from '@contract/run-state';
-import { visitKey } from '@contract/visit-key';
+import { actionsFor } from '@contract/commands/run-actions';
+import type { RunState } from '@contract/states/run-state';
+import { visitKey } from '@contract/steps/visit-key';
 
 const at = '2026-01-01T00:00:00.000Z';
 

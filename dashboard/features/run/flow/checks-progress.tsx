@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import ErrorOutline from '@mui/icons-material/ErrorOutline';
 import Box from '@mui/material/Box';
 import type { CheckCommandView } from '@contract/api';
-import { statusColor } from '../../../theme/theme';
+import { statusColor } from '../../../lib/appearance/theme';
 import { commandCounts } from '../check-commands';
 
 /** How far the checks are: a thin bar split into passed, skipped, failed, running and queued, and `passed/run`, over the commands that run, or `N failed`. */

@@ -11,13 +11,13 @@ import {
   listRemote,
   skipTask,
   getSession,
-} from '../../../../lib/endpoints';
+} from '../../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider } from '../../../shell';
 import { QueryWrapper } from '../../../../test/query-wrapper';
 import { flowView, stepView, visitView } from '../../../../test/fixtures';
 import { RunScreen } from './index';
 
-vi.mock('../../../../lib/endpoints', () => ({
+vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),

@@ -19,7 +19,7 @@ test('fails a git process started outside the git runners', async () => {
   const found = await messages('server/src/pipeline/x.ts', CALL);
 
   assert.equal(found.length, 1);
-  assert.match(found[0], /git\.ts, worktree-tree\.ts or sandbox\/project-git\.ts/);
+  assert.match(found[0], /git\.ts, worktree-tree\.ts or sandbox\/mounts\/project-git\.ts/);
 });
 
 test('fails a call split over several lines', async () => {
@@ -56,7 +56,7 @@ test('allows the call in the three git runners, in specs and in the git fixture'
   for (const file of [
     'server/src/git/git.ts',
     'server/src/git/worktree-tree.ts',
-    'server/src/sandbox/project-git.ts',
+    'server/src/sandbox/mounts/project-git.ts',
     'server/src/pipeline/x.spec.ts',
     'server/src/testing/git-fixture.ts',
   ]) {

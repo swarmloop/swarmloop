@@ -16,16 +16,16 @@ import { writeEnvOverrides } from '../../testing/env.spec-helpers';
 import { git, repoTemplate } from '../../testing/git-fixture';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import type { AgentRunResult } from '../../agent/agent-runner';
+import type { AgentRunResult } from '../../agent/run/runner';
 
-import { AGENT_RUNNER } from '../../agent/agent-runner';
+import { AGENT_RUNNER } from '../../agent/run/runner';
 
 import type { ReviewReportResult } from '../../agent-result/definitions/review-report';
-import { CODE_REVIEWERS } from '../../contract/steps';
+import { CODE_REVIEWERS } from '../../contract/steps/steps';
 import { checkedSections, resultAnswer } from '../../testing/result-answer';
 
 export { checkedSections };

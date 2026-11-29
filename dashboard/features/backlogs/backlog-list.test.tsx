@@ -2,15 +2,15 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { listBacklogs } from '../../lib/backlog-endpoints';
+import { listBacklogs } from '../../lib/endpoints/backlog-endpoints';
 import { backlogView } from '../../test/backlog-fixtures';
 import { receive } from '../../test/fake-socket';
 import { QueryWrapper } from '../../test/query-wrapper';
 import { LiveBridgeProvider } from '../shell';
 import { BacklogList } from './backlog-list';
 
-vi.mock('../../lib/backlog-endpoints', () => ({ listBacklogs: vi.fn(), createBacklog: vi.fn() }));
-vi.mock('../../lib/endpoints', () => ({
+vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn(), createBacklog: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({
   listProjects: vi.fn(),
   listRemote: vi.fn(),
   refreshRemote: vi.fn(),
@@ -21,8 +21,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
 vi.mock('../shell', async () => {
   const bridge = await import('../shell/use-live-bridge');
-  const { useOnReconnect } = await import('../shell/use-on-reconnect');
-  const { useCommandOutcome } = await import('../shell/use-command-outcome');
+  const { useOnReconnect } = await import('../shell/live/use-on-reconnect');
+  const { useCommandOutcome } = await import('../shell/live/use-command-outcome');
   return {
     LiveBridgeProvider: bridge.LiveBridgeProvider,
     useLiveBridge: bridge.useLiveBridge,

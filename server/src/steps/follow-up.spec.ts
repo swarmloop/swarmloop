@@ -3,11 +3,11 @@ import { join } from 'path';
 import { implementImproveFollowUp, implementFollowUp } from './implement/implement.prompts';
 import { REPORT_CONTINUE, reviewContinue, reviewResume } from './code-review/code-review.prompts';
 import { withAddedRepos } from './follow-up';
-import { planImproveFor } from '../agent-result/definitions/plan-improve';
+import { planImproveFor } from '../agent-result/definitions/plan/improve';
 import { resultPromptFor } from '../agent-result/result-prompt';
 import { planImproveFollowUp } from './plan-improve/plan-improve.prompts';
 import { planFollowUp } from './plan/plan.prompts';
-import { LINKED_CONTEXT, TASK_SCOPE } from './shared/requirements-brief';
+import { LINKED_CONTEXT, TASK_SCOPE } from './shared/requirement-reads/requirements-brief';
 
 const skillText = (name: string): string => readFileSync(join(__dirname, '../../../skills', name, 'SKILL.md'), 'utf8');
 

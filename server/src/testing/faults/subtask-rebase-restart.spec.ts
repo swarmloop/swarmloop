@@ -1,7 +1,7 @@
 import 'reflect-metadata';
-import { CommandRepository } from '../../history/command.repository';
-import { RunRepository } from '../../history/run.repository';
-import { ERROR_CODES } from '../../contract/error-codes';
+import { CommandRepository } from '../../history/commands/command.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { writeRunState } from '../../history/run-state';
 import { RunRebase } from '../../steps/run-rebase';
 import { createFlowHarness } from '../flow-harness';

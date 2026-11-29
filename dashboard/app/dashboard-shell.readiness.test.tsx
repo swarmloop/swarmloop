@@ -4,14 +4,14 @@ import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
-import { getReadiness, getSession, listProjects, listRuns } from '../lib/endpoints';
+import { getReadiness, getSession, listProjects, listRuns } from '../lib/endpoints/endpoints';
 import { listRunsFrom } from '../test/runs-page';
 import { mediaWidth } from '../test/viewport';
 import { QueryWrapper } from '../test/query-wrapper';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn(), useRouter: vi.fn(), useSearchParams: vi.fn() }));
-vi.mock('../lib/endpoints', () => ({
+vi.mock('../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
   listRuns: vi.fn(),
   listProjects: vi.fn(),

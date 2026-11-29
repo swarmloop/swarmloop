@@ -1,14 +1,14 @@
-import type { SwarmloopEnv } from '../config/env';
+import type { SwarmloopEnv } from '../config/env/env';
 import type { Clock } from '../core/clock';
-import { ERROR_CODES, IMAGE_ERROR_CODES } from '../contract/error-codes';
-import { REASON } from '../contract/run-state';
-import type { StateReason } from '../contract/run-state';
-import { stoppedWords } from '../contract/state-words';
-import { nextTryAt, outsideWaitOf } from '../contract/waits';
-import { GitAuthError, GitRulesError, isHostOutage, SwarmloopError } from '../core/swarmloop-error';
-import { ChecksStopped } from '../environment/check-pool';
-import { ContainerDropped } from '../sandbox/container-gate';
-import { StepStopped } from '../agent/step-stopped';
+import { ERROR_CODES, IMAGE_ERROR_CODES } from '../contract/reasons/error-codes';
+import { REASON } from '../contract/states/run-state';
+import type { StateReason } from '../contract/states/run-state';
+import { stoppedWords } from '../contract/states/state-words';
+import { nextTryAt, outsideWaitOf } from '../contract/states/waits';
+import { GitAuthError, GitRulesError, isHostOutage, SwarmloopError } from '../core/errors/swarmloop-error';
+import { ChecksStopped } from '../environment/checks/check-pool';
+import { ContainerDropped } from '../sandbox/containers/container-gate';
+import { StepStopped } from '../agent/run/step-stopped';
 
 /** How a step that threw ends: stopped, waiting or failed with a code, as the error says. */
 interface ErrorEnd {

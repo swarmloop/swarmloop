@@ -1,4 +1,4 @@
-import type { RunKind } from '../contract/eta';
+import type { RunKind } from '../contract/views/eta';
 import type { EtaTable, FinishedRunInput, KindNumbers } from './eta.types';
 import { runKind, workingMs } from './working-time';
 

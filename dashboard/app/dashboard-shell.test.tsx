@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints';
+import { getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints/endpoints';
 import { receive } from '../test/fake-socket';
 import { runSummary } from '../test/fixtures';
 import { listRunsFrom } from '../test/runs-page';
@@ -12,7 +12,7 @@ import { mediaWidth } from '../test/viewport';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn(), useRouter: vi.fn(), useSearchParams: vi.fn() }));
-vi.mock('../lib/endpoints', () => ({
+vi.mock('../lib/endpoints/endpoints', () => ({
   listRuns: vi.fn(),
   removeRun: vi.fn(),
   listProjects: vi.fn(),

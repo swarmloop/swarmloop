@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { branchName, commitMessage, mergeRequestTitle } from './git-names';
 
 describe('branchName', () => {

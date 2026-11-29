@@ -1,7 +1,7 @@
 import type { Clock } from '../core/clock';
-import { nextTryAt } from '../contract/waits';
-import { recordStepEvent } from '../core/step-event-scope';
-import { HostUnavailable, type HttpCallDraft } from '../core/swarmloop-error';
+import { nextTryAt } from '../contract/states/waits';
+import { recordStepEvent } from '../core/output/step-event-scope';
+import { HostUnavailable, type HttpCallDraft } from '../core/errors/swarmloop-error';
 
 const TRANSIENT = new Set([408, 425, 429, 500, 502, 503, 504]);
 const HOST_TRIES = 5;
