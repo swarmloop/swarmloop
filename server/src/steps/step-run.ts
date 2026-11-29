@@ -1,8 +1,7 @@
 import type { LimitState, StateReason } from '../contract/run-state';
-import { REASON } from '../contract/run-state';
 import type { RunEntity } from '../history/entities';
 import type { FlowRepository } from '../history/flow.repository';
-import { writeRunState } from '../history/run-state';
+import { storedState, writeRunState } from '../history/run-state';
 import type { RunRepository } from '../history/run.repository';
 import type { VisitRepository } from '../history/visit.repository';
 import type { VisitDraft } from '../history/visit';
@@ -13,6 +12,7 @@ import type { StepName } from '../contract/steps';
 import type { Clock } from '../core/clock';
 import { ERROR_CODES } from '../contract/error-codes';
 import { ARTIFACTS } from './contract/artifacts';
+import { stoppedEndReason } from './step-error-end';
 
 export interface OpenedStep {
   run: RunEntity;
@@ -58,8 +58,9 @@ function reasonOf(
   status: string,
   input: Pick<Parameters<typeof closeStep>[0], 'step' | 'code' | 'limit' | 'retryAt'>,
   text: string,
+  stopped: StateReason | null,
 ): StateReason | undefined {
-  if (status === 'stopped') return { code: REASON.stopped, message: text };
+  if (status === 'stopped') return stoppedEndReason(stopped, text);
   if (status === 'failed') {
     return { code: input.code ?? ERROR_CODES.STEP_FAILED, message: `${input.step} step failed: ${text}` };
   }
@@ -104,10 +105,13 @@ export async function closeStep(input: {
     input.visit.document = null;
   }
   const text = failureText(input.line);
+  // A Stop stored the run's reason with who stopped it: the step's late end keeps it.
+  const stored = settled.status === 'stopped' ? await input.runs.findRun(input.run.key) : null;
   writeRunState(input.run, {
     status: settled.status,
     currentStep: settled.currentStep,
-    reason: reasonOf(settled.status, input, text),
+    reason: reasonOf(settled.status, input, text, stored ? storedState(stored).reason : null),
+    at: input.clock.iso(),
   });
   await barrier('before-finalize');
   await input.visits.finalize(input.attemptId, input.run, input.visit);

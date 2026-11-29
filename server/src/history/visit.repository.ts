@@ -8,7 +8,7 @@ import { insertAcceptedCommand } from './accepted-command';
 import { AgentCallRepository } from './agent-call.repository';
 import { adoptRow, changedColumns } from './run-read';
 import { RunOpenItems } from './run-open-items';
-import { releasedColumns } from './run-state';
+import { releasedColumns, stampWaitSince } from './run-state';
 import { transaction } from './transaction';
 import type { VisitDraft } from './visit';
 import { insertVisit, tablesOf } from './visit-insert';
@@ -73,6 +73,7 @@ export class VisitRepository {
         return stored;
       }
       const { id } = run;
+      stampWaitSince(run, visit.finishedAt);
       const moved = await manager
         .getRepository(RunEntity)
         .createQueryBuilder()
@@ -126,6 +127,7 @@ export class VisitRepository {
   ): Promise<boolean> {
     const ended = await transaction(this.dataSource, async (manager) => {
       const { id } = run;
+      stampWaitSince(run, at);
       const moved = await manager
         .getRepository(RunEntity)
         .createQueryBuilder()

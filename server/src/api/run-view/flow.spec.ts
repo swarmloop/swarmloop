@@ -8,7 +8,7 @@ import type { CheckCommandView } from '../../contract/api';
 import { actionsFor } from '../../contract/run-actions';
 import { REASON } from '../../contract/run-state';
 import { stoppedWords } from '../../contract/state-words';
-import { stateOfStatus, storedState, writeRunState } from '../../history/run-state';
+import { stateColumns, stateOfStatus, storedState, writeRunState } from '../../history/run-state';
 import { parkedConflictIn } from '../../pipeline/parked-conflict';
 import type { RelaunchView } from '../../contract/relaunch';
 import { phases, returns, usageFigures } from './flow';
@@ -547,11 +547,12 @@ describe('reviewers of a run on the board', () => {
 describe('sentence of a stop with its own next step', () => {
   const retryAt = '2026-11-12T14:05:00.000Z';
   const run = (status: string, step: string, code: string, extra: object = {}): RunEntity =>
-    withState({
-      status,
-      currentStep: step,
-      stateReason: JSON.stringify({ code, message: 'm', ...extra }),
-    } as RunEntity);
+    ({
+      ...stateColumns(
+        { currentStep: step, ownerInstance: null, activeAttempt: null },
+        { status, reason: { code, message: 'm', ...extra } },
+      ),
+    }) as RunEntity;
   const say = (entity: RunEntity): string => sentence(entity, [], [], [], 3);
 
   it.each([
@@ -572,31 +573,31 @@ describe('sentence of a stop with its own next step', () => {
   });
 
   it('says what a loop limit block does on any step', () => {
-    expect(say(run('blocked', 'plan', 'LOOP_LIMIT'))).toBe(
+    expect(say(run('waiting', 'plan', 'LOOP_LIMIT'))).toBe(
       'Automatic retries stopped after 3 attempts. Resume starts another.',
     );
   });
 
   it('tells that Resume runs past the spend limit and a higher MAX_RUN_USD goes on by itself', () => {
-    expect(say(run('blocked', 'implement', 'SPEND_LIMIT'))).toBe(
+    expect(say(run('waiting', 'implement', 'SPEND_LIMIT'))).toBe(
       'The run spent as much as MAX_RUN_USD allows. Resume runs the step past the limit; a higher MAX_RUN_USD lets the run go on by itself.',
     );
   });
 
   it('shows the generic blocked sentence for a block an old run stored for the retired call budget', () => {
-    const sentence = say(run('blocked', 'implement', 'DID_NOT_FIT'));
+    const sentence = say(run('waiting', 'implement', 'DID_NOT_FIT'));
     expect(sentence).not.toContain('agent-call budget');
     expect(sentence).toBe('This run is blocked. Another return is not available.');
   });
 
   it('says who to look at when a pipeline failure stays unfixed', () => {
-    expect(say(run('blocked', 'pipeline', 'PIPELINE_UNFIXED'))).toContain(
+    expect(say(run('waiting', 'pipeline', 'PIPELINE_UNFIXED'))).toContain(
       'failed twice on the same commit and the agent changed nothing',
     );
   });
 
   it('says the stored reason of a skipped run, with no older error beside it', () => {
-    const skipped = run('blocked', 'commit', 'SKIPPED', { message: 'skipped by its epic: nothing left to do' });
+    const skipped = run('done', 'commit', 'SKIPPED', { message: 'skipped by its epic: nothing left to do' });
     const documents = [{ stepStatId: 1, kind: 'error', body: 'nothing to commit' }] as DocumentEntity[];
     expect(say(skipped)).toBe('skipped by its epic: nothing left to do');
     const { state, outcome } = storedState(skipped);
@@ -605,22 +606,22 @@ describe('sentence of a stop with its own next step', () => {
   });
 
   it('reads a docker block stored before this change as the wait it is: a next try, and Resume tries now', () => {
-    expect(say(run('blocked', 'prepare', 'DOCKER_UNAVAILABLE'))).toBe(
+    expect(say(run('waiting', 'prepare', 'DOCKER_UNAVAILABLE'))).toBe(
       'Docker did not answer. The step is tried again by itself. Resume tries now.',
     );
   });
 
   it('says who stopped a stopped run and until what, in the words of its reason', () => {
-    const stopped = run('blocked', 'implement', 'STOPPED', { by: 'ann' });
+    const stopped = run('stopped', 'implement', 'STOPPED', { by: 'ann' });
     expect(say(stopped)).toBe(stoppedWords('ann'));
     expect(say(run('failed', 'implement', 'STOPPED'))).toBe(stoppedWords());
-    expect(say(run('blocked', 'implement', 'STOPPED', { by: 'ann' }))).toContain(
+    expect(say(run('stopped', 'implement', 'STOPPED', { by: 'ann' }))).toContain(
       "Only a person's Resume starts it again",
     );
   });
 
   describe('a REBASE_CONFLICT block', () => {
-    const blocked = { ...run('blocked', 'implement', 'REBASE_CONFLICT'), generation: 2 };
+    const blocked = { ...run('waiting', 'implement', 'REBASE_CONFLICT'), generation: 2 };
     const journalOf = (checkpoint: string) =>
       JSON.stringify({ app: { path: '/w', branch: 'b', checkpoint, generation: 2 } });
     const stored = (marker: string | null, checkpoint: string): DocumentEntity[] =>
@@ -687,7 +688,7 @@ describe('implement-improve of a split parent', () => {
     expect(step).toMatchObject({ status: 'skipped', note: 'each task checked its own work' });
   });
 
-  it.each(['running', 'failed', 'blocked', 'waiting'])(
+  it.each(['running', 'failed', 'waiting'])(
     'shows the live state when a returned parent is at implement-improve and %s',
     (status) => {
       const live = { ...run, status, currentStep: 'implement-improve' };

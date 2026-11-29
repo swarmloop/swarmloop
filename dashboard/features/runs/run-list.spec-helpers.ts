@@ -4,7 +4,6 @@ import type { ComponentProps } from 'react';
 import { vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import { ERROR_CODES } from '@contract/error-codes';
-import { REASON } from '@contract/run-state';
 import type { SubtaskStatus } from '@contract/subtask';
 import { READY_TO_MERGE, runSummary } from '../../test/fixtures';
 import { RunList } from './run-list';
@@ -149,9 +148,9 @@ export function epicOfThree(): { parent: RunSummary; merged: RunSummary; running
     }),
     running: task('B', 1, 'running', { state: 'working', usd: 0.5 }),
     blocked: task('C', 2, 'blocked', {
-      status: 'blocked',
+      status: 'failed',
       state: 'failed',
-      stateReason: { code: REASON.blocked, message: 'Needs a decision' },
+      stateReason: { code: 'STEP_FAILED', message: 'Needs a decision' },
     }),
   };
 }

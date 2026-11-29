@@ -226,7 +226,7 @@ describe('split implement', () => {
     await seedParent(app, [task('a'), task('b', ['a'])]);
     await pass(app);
     const failed = await child(app, 'a');
-    writeRunState(failed, { status: 'blocked', reason: { code: 'BLOCKED', message: 'review kept returning' } });
+    writeRunState(failed, { status: 'failed', reason: { code: 'BLOCKED', message: 'review kept returning' } });
     await storeRun(app.app.get(RunRepository), failed);
 
     await pass(app);
@@ -451,7 +451,7 @@ describe('split implement', () => {
     await seedParent(app, [task('a')]);
     await pass(app);
     const failed = await child(app, 'a');
-    writeRunState(failed, { status: 'blocked', reason: { code: 'BLOCKED', message: 'x' } });
+    writeRunState(failed, { status: 'failed', reason: { code: 'BLOCKED', message: 'x' } });
     await storeRun(app.app.get(RunRepository), failed);
     await pass(app);
     expect((await parentState(app)).reason?.code).toBe(ERROR_CODES.SUBTASK_BLOCKED);

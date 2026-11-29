@@ -295,11 +295,11 @@ export class CommandService {
     if (BUSY_TYPES.includes(type) && held) {
       throw conflict('RUN_BUSY', `${key} is already running`, run, 'working');
     }
-    const status = run.status === 'running' && !held ? 'failed' : run.status;
-    const state = storedState({
-      ...run,
-      ...stateOfStatus({ status, stateReason: run.stateReason }),
-    });
+    // A running row nobody holds is read as the failed run it will settle as; any other row is as it was stored.
+    const state =
+      run.status === 'running' && !held
+        ? storedState({ ...run, ...stateOfStatus({ status: 'failed', stateReason: run.stateReason }) })
+        : storedState(run);
     if (
       type === 'resume' &&
       checked &&

@@ -1,5 +1,5 @@
 import type { StepName } from '../../contract/steps';
-import { waitOf } from '../../contract/waits';
+import { waitOf, waitOrFail } from '../../contract/waits';
 import type { Route } from './step-contract';
 
 /** What a person does with a run that waits on them. */
@@ -29,7 +29,7 @@ export function routeToEnd(route: Route, exitCode?: number): RouteEnd {
 
 /** The route of a step that cannot go on: a wait when the code has a row in WAITS, a failure with the code otherwise. */
 export function stopRoute(code: string, message: string): Route {
-  const wait = waitOf(code);
+  const { wait } = waitOrFail(code);
   if (!wait) return { to: 'fail', error: { code, message }, code };
   return { to: 'wait', reason: wait.on === 'person' ? `${message}. ${PERSON_ACTION}` : message, code };
 }

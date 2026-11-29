@@ -76,10 +76,10 @@ describe('reconciler and the limits of a credential', () => {
       await cooldowns.set({ runtime: 'codex', credential: 'env' }, now + 90 * MINUTE, false);
       const run = await waiting('A-1', 'ann');
       db.clock.advance(30 * MINUTE);
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       expect(accepted).toEqual([]);
       db.clock.advance(30 * MINUTE);
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       expect(accepted).toEqual([['resume', run.key, MACHINE, { idempotencyKey: `limit-${run.revision}` }]]);
     } finally {
       await db.close();
@@ -95,10 +95,10 @@ describe('reconciler and the limits of a credential', () => {
       const parent = await run('A-1', 'ann');
       const subtask = await waiting('A-1-a', null, parent.id);
       db.clock.advance(30 * MINUTE);
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       expect(accepted).toEqual([]);
       db.clock.advance(30 * MINUTE);
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       expect(accepted).toEqual([['resume', subtask.key, MACHINE, expect.anything()]]);
     } finally {
       await db.close();
@@ -113,10 +113,10 @@ describe('reconciler and the limits of a credential', () => {
       await cooldowns.set({ runtime: 'codex', credential: 'env' }, now + 120 * MINUTE, false);
       await waiting('C-1', null);
       db.clock.advance(60 * MINUTE);
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       expect(accepted).toEqual([]);
       db.clock.advance(RESUME_AFTER_RESET_MS);
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       expect(accepted).toHaveLength(1);
     } finally {
       await db.close();
@@ -127,28 +127,34 @@ describe('reconciler and the limits of a credential', () => {
     const { db, config, accepted, reconciler, waitingOnSpend, spend } = await setup();
     try {
       const run = await waitingOnSpend('S-1');
-      await reconciler.resumeUnderSpendLimit();
+      await reconciler.resumeWaits();
       expect(accepted).toEqual([]);
 
       spend.under = true;
-      await reconciler.resumeUnderSpendLimit();
+      await reconciler.resumeWaits();
       const resume = ['resume', run.key, MACHINE, { idempotencyKey: `spend-attempt-7-${config.env.MAX_RUN_USD}` }];
       expect(accepted).toEqual([resume]);
 
       // A pass again names the same event, so the command store replays it.
-      await reconciler.resumeUnderSpendLimit();
+      await reconciler.resumeWaits();
       expect(accepted).toEqual([resume, resume]);
     } finally {
       await db.close();
     }
   });
 
-  it('does not resume a run that waits for something else than the spend limit', async () => {
-    const { db, accepted, reconciler, waiting, spend } = await setup();
+  it('does not resume a run that waits on a person, even when the spend is under the limit', async () => {
+    const { db, accepted, reconciler, run, runs, spend } = await setup();
     try {
-      await waiting('S-2', null);
+      const person = await run('S-2', null);
+      writeRunState(person, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: ERROR_CODES.REBASE_CONFLICT, message: 'conflict' },
+      });
+      await storeRun(runs, person);
       spend.under = true;
-      await reconciler.resumeUnderSpendLimit();
+      await reconciler.resumeWaits();
       expect(accepted).toEqual([]);
     } finally {
       await db.close();

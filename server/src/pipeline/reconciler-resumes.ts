@@ -4,9 +4,8 @@ import type { PersonalCredentials } from '../auth/personal-credentials.service';
 import { agentsFor } from '../config/agents';
 import type { AppConfig } from '../config/env';
 import { ERROR_CODES } from '../contract/error-codes';
-import { outsideWaitOfRun } from '../contract/waits';
+import { waitOf } from '../contract/waits';
 import { isListedDone } from '../contract/run-list';
-import { REASON } from '../contract/run-state';
 import type { Clock } from '../core/clock';
 import type { RunEntity } from '../history/entities';
 import type { PlanChatStore } from '../history/plan-chat.store';
@@ -53,17 +52,50 @@ export class ReconcilerResumes {
   ) {}
 
   /**
-   * Every run whose wait on something outside swarmloop is over goes on by itself, once. The table of outside waits
-   * says how each wait ends; a stopped run's message waiting for the model host is taken in the same pass.
+   * The one wake pass: every waiting run whose wait has ended goes on by itself, once. The end its code has in the table
+   * of waits says how: the cooldowns, the retry time, docker, free disk, the starter's connection, the spend under
+   * MAX_RUN_USD, the planner's question or an open question. The ends place, children, merge, main and person have
+   * other owners (the start gate, the subtask wakes, the merge watch, MainWaitWake and a person), and so do the
+   * queued, stalled, returned and ready-to-merge rows: this pass does not wake them. A stopped run's message waiting for
+   * the model host is taken in the same pass.
    */
-  async resumeOutsideWaits(): Promise<void> {
+  async resumeWaits(): Promise<void> {
     for (const run of await this.runs.listRuns()) {
-      const wait = outsideWaitOfRun(run.status, storedState(run).reason?.code);
-      if (wait?.end === 'cooldown') await this.resumeOnCooldown(run);
-      else if (wait?.end === 'time') await this.resumeOnTime(run);
-      else if (wait?.end === 'docker') await this.resumeOnDocker(run);
-      else if (wait?.end === 'disk') await this.resumeOnDisk(run);
-      else if (wait?.end === 'connection') await this.resumeOnConnection(run);
+      const wait = run.status === 'waiting' ? waitOf(storedState(run).reason?.code) : null;
+      switch (wait?.end) {
+        case 'cooldown':
+          await this.resumeOnCooldown(run);
+          break;
+        case 'time':
+          await this.resumeOnTime(run);
+          break;
+        case 'docker':
+          await this.resumeOnDocker(run);
+          break;
+        case 'disk':
+          await this.resumeOnDisk(run);
+          break;
+        case 'connection':
+          await this.resumeOnConnection(run);
+          break;
+        case 'spend':
+          await this.resumeOnSpend(run);
+          break;
+        case 'planner':
+          await this.resumeOnPlanner(run);
+          break;
+        case 'input':
+          await this.resumeOnInput(run);
+          break;
+        case 'place':
+        case 'children':
+        case 'merge':
+        case 'main':
+        case 'person':
+        case undefined:
+          // Another owner wakes these, or none does.
+          break;
+      }
       await this.takeMessageAfterHostWait(run);
     }
   }
@@ -162,12 +194,6 @@ export class ReconcilerResumes {
     return stats[stats.length - 1]?.attemptId ?? 'none';
   }
 
-  private async withReason(status: string, code: string): Promise<RunEntity[]> {
-    return (await this.runs.listRuns()).filter(
-      (run) => run.status === status && storedState(run).reason?.code === code,
-    );
-  }
-
   /**
    * Resumes once under `key` when `ready` says so. A run a person stopped is refused by the gate.
    * Answers whether a new command was stored: false when not ready, replayed, refused, or failed.
@@ -214,7 +240,12 @@ export class ReconcilerResumes {
     const { code, message, retryAt } = dockerWait(this.clock, this.config.env);
     await this.runs.change(key, (row) => {
       if (!stillWaitingOnDocker(row)) return;
-      writeRunState(row, { status: 'waiting', ownerPid: null, reason: { code, message, retryAt } });
+      writeRunState(row, {
+        status: 'waiting',
+        ownerPid: null,
+        reason: { code, message, retryAt },
+        at: this.clock.iso(),
+      });
     });
   }
 
@@ -234,24 +265,20 @@ export class ReconcilerResumes {
    * A run whose step asked the planner goes on by itself after a restart: the resume takes the question to the planner.
    * The key names the question, so a question the planner could not settle is not resumed again and again.
    */
-  async resumeAskingPlanner(): Promise<void> {
-    for (const run of await this.withReason('waiting', REASON.asksPlanner)) {
-      const [question] = (await this.planChat?.pendingQuestions(run.key)) ?? [];
-      if (!question || this.claimed()(run.key)) continue;
-      await this.resumeOnce(run, `planner-${question.key}`, () => Promise.resolve(true));
-    }
+  private async resumeOnPlanner(run: RunEntity): Promise<void> {
+    const [question] = (await this.planChat?.pendingQuestions(run.key)) ?? [];
+    if (!question || this.claimed()(run.key)) return;
+    await this.resumeOnce(run, `planner-${question.key}`, () => Promise.resolve(true));
   }
 
   /**
    * A run whose start was refused for its input goes on by itself after a restart: the resume asks the chain again, at
    * the level the question was at. The key names the open question, so one that nobody answers is not resumed again.
    */
-  async resumeSameInput(): Promise<void> {
-    for (const run of await this.withReason('waiting', REASON.sameInput)) {
-      const question = await this.subtasks.openQuestion(run);
-      if (!question || this.claimed()(run.key)) continue;
-      await this.resumeOnce(run, `same-input-${question.key}`, () => Promise.resolve(true));
-    }
+  private async resumeOnInput(run: RunEntity): Promise<void> {
+    const question = await this.subtasks.openQuestion(run);
+    if (!question || this.claimed()(run.key)) return;
+    await this.resumeOnce(run, `same-input-${question.key}`, () => Promise.resolve(true));
   }
 
   /**
@@ -259,12 +286,10 @@ export class ReconcilerResumes {
    * The key names the attempt the stop cut and the limit, so a limit raised again resumes the run once more; the
    * resumed hop still passes the door.
    */
-  async resumeUnderSpendLimit(): Promise<void> {
-    for (const run of await this.withReason('waiting', ERROR_CODES.SPEND_LIMIT)) {
-      if (this.claimed()(run.key)) continue;
-      const key = `spend-${await this.lastAttempt(run)}-${this.config.env.MAX_RUN_USD}`;
-      await this.resumeOnce(run, key, () => this.gate.underSpendLimit(run));
-    }
+  private async resumeOnSpend(run: RunEntity): Promise<void> {
+    if (this.claimed()(run.key)) return;
+    const key = `spend-${await this.lastAttempt(run)}-${this.config.env.MAX_RUN_USD}`;
+    await this.resumeOnce(run, key, () => this.gate.underSpendLimit(run));
   }
 
   /**

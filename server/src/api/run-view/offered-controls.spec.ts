@@ -2,7 +2,7 @@ import type { DocumentEntity, RunEntity } from '../../history/entities';
 import { COMMAND_TYPES } from '../../contract/command';
 import { interruptionSentence } from '../../contract/interruption';
 import { actionsFor } from '../../contract/run-actions';
-import { stateOfStatus, storedState } from '../../history/run-state';
+import { stateColumns, stateOfStatus, storedState } from '../../history/run-state';
 import { parkedConflictIn } from '../../pipeline/parked-conflict';
 import { sentence } from './flow-waiting';
 
@@ -22,12 +22,15 @@ describe('the controls a sentence names are offered in the state that shows it',
 
   it('offers Resume in the state of a parked REBASE_CONFLICT block, whose sentence names Resume', () => {
     const parked = {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: 'implement',
       generation: 2,
       stateReason: JSON.stringify({ code: 'REBASE_CONFLICT', message: 'm' }),
     } as RunEntity;
-    const blocked = { ...parked, ...stateOfStatus(parked) };
+    const blocked = {
+      ...parked,
+      ...stateColumns(parked, { status: 'waiting', reason: { code: 'REBASE_CONFLICT', message: 'm' } }),
+    };
     const documents = [
       { kind: 'rebase_conflict', body: 'pending-implement\n' },
       {

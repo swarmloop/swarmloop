@@ -177,7 +177,7 @@ describe('planner scenarios: scripted turn results', () => {
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();
       await harness.task(backlogId, milestoneId, 'going', { runKey: 'going-1', status: 'running' });
-      await harness.run('going-1', { status: 'blocked', reason: { code: 'loop-limit', message: 'loop-limit' } });
+      await harness.run('going-1', { status: 'failed', reason: { code: 'loop-limit', message: 'loop-limit' } });
       const ended = async (n: number) => {
         harness.clock.advance(1000);
         await harness.addEvent(backlogId, `needs-person:going-1:${n}`, 'run-needs-person', {
@@ -206,7 +206,7 @@ describe('planner scenarios: scripted turn results', () => {
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();
       await harness.task(backlogId, milestoneId, 'going', { runKey: 'going-1', status: 'running' });
-      await harness.run('going-1', { status: 'blocked', reason: { code: 'loop-limit', message: 'loop-limit' } });
+      await harness.run('going-1', { status: 'failed', reason: { code: 'loop-limit', message: 'loop-limit' } });
       await harness.turns.apply('alpha', 'turn-1', turnResult('Trying again.', { action: 'resume', run: 'going-1' }));
       const shown = (await new BacklogQueries(harness.backlogs, harness.runs).view('alpha')).events;
       const resumed = shown.find((event) => event.facts.action === 'resume run');

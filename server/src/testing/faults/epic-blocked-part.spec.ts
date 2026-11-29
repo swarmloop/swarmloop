@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { RunQueriesService } from '../../api/run-queries.service';
 import { RunRebaseService } from '../../api/run-rebase.service';
 import { ERROR_CODES } from '../../contract/error-codes';
+import { waitOrFail } from '../../contract/waits';
 import { etaPhase } from '../../contract/eta';
 import { parseSubtasks } from '../../contract/subtask';
 import { DocumentRepository } from '../../history/document.repository';
@@ -37,15 +38,15 @@ describe('an epic whose subtask is blocked while its siblings go on', () => {
       parseSubtasks(await documents().latestBody(KEY, 'subtasks')).map((item) => [item.id, item.status]),
     );
 
-  async function setPart(id: string, status: string, reason?: { code: string; message: string }): Promise<void> {
+  async function setPart(id: string, reason: { code: string; message: string }): Promise<void> {
     const part = (await runs().findRun(`${KEY}-${id}`))!;
-    writeRunState(part, { status, currentStep: 'implement', ...(reason ? { reason } : {}) });
+    writeRunState(part, { status: waitOrFail(reason.code).status, currentStep: 'implement', reason });
     await storeRun(runs(), part);
   }
 
   it('shows the blocked part by name, keeps the siblings going and the epic waiting', async () => {
     await epic.seed(['a', 'b', 'c']);
-    await setPart('a', 'blocked', { code: ERROR_CODES.CHECK_FAILED, message: 'a check failed' });
+    await setPart('a', { code: ERROR_CODES.CHECK_FAILED, message: 'a check failed' });
 
     await flow.app.pipeline.step('implement', KEY);
     await settle(flow.app);
@@ -63,7 +64,7 @@ describe('an epic whose subtask is blocked while its siblings go on', () => {
     /** The part is blocked with `code` and takes an event move, which runs only when `held` ends. */
     async function sendMove(code: string): Promise<{ end: (outcome: object) => Promise<void> }> {
       await epic.seed(['a']);
-      await setPart('a', 'blocked', { code, message: 'the part is blocked' });
+      await setPart('a', { code, message: 'the part is blocked' });
       const part = (await runs().findRun(`${KEY}-a`))!;
       await documents().putDocument(part, 'repos', 'demo\n');
       let finish!: (outcome: object) => void;

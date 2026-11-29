@@ -139,7 +139,7 @@ export async function bootPlanner(scripts: Record<string, ScriptedAnswer[]> = {}
     const runs = get(RunRepository);
     const run = (await runs.findRun(runKey))!;
     writeRunState(run, {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: 'checks',
       reason: { code: REASON.loopLimit, message: 'checks ran 3 times (MAX_RETURNS)' },
     });

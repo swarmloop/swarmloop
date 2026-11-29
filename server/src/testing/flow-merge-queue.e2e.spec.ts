@@ -328,7 +328,7 @@ describe('the feature branch stays green: every merge is of a task tested on top
     const second = await deliver('b', 'src/b.ts', 'export const b = 1;\n', 'failed');
     const blocked = (await runs().findRun(second.run.key))!;
     writeRunState(blocked, {
-      status: 'blocked',
+      status: 'failed',
       currentStep: 'checks',
       reason: { code: ERROR_CODES.CHECK_FAILED, message: 'a check failed' },
     });

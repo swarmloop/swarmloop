@@ -207,6 +207,7 @@ describe('base step', () => {
       expect(run?.status).toBe('waiting');
       expect(JSON.parse(run?.stateReason ?? '{}')).toEqual({
         code: 'HOST_UNAVAILABLE',
+        since: expect.any(String),
         on: 'outside',
         message: `api.github.com did not answer: HTTP 503; next try at ${retryAt}`,
         retryAt,

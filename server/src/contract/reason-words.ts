@@ -42,7 +42,6 @@ export const REASON = {
   ciLogUnavailable: 'CI_LOG_UNAVAILABLE',
   ciNotRun: ERROR_CODES.CI_NOT_RUN,
   ciTimeout: 'CI_TIMEOUT',
-  blocked: 'BLOCKED',
   noCi: 'NO_CI',
   queued: 'QUEUED',
   stopping: 'STOPPING',

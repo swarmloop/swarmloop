@@ -89,7 +89,7 @@ describe('every outside wait ends once, when the table says it is over', () => {
       name: 'DISK_LOW when the disk has free space',
       wait: async (world) => {
         const reason = { code: ERROR_CODES.DISK_LOW, message: 'The disk is low' };
-        return { run: await world.waiting('K-1', { status: 'blocked', reason }), lasts: 0, reason };
+        return { run: await world.waiting('K-1', { status: 'waiting', reason }), lasts: 0, reason };
       },
       key: () => 'disk-none-The disk is low',
       answers: (world) => (world.outside.disk = true),
@@ -111,9 +111,9 @@ describe('every outside wait ends once, when the table says it is over', () => {
       const { run, lasts, reason } = await item.wait(world);
       expect(storedState((await world.runs.findRun(run.key))!).reason).toMatchObject(reason);
 
-      await world.reconciler.resumeOutsideWaits();
+      await world.reconciler.resumeWaits();
       if (lasts > 1) world.db.clock.advance(lasts - 1);
-      await world.reconciler.resumeOutsideWaits();
+      await world.reconciler.resumeWaits();
       expect(world.accepted).toEqual([]);
 
       item.answers?.(world);
@@ -121,11 +121,11 @@ describe('every outside wait ends once, when the table says it is over', () => {
       // A silent docker moves its next try forward on each pass, so the key names the try the run has when it goes on.
       const asked = storedState((await world.runs.findRun(run.key))!).reason;
       const key = item.key(run, asked?.retryAt);
-      await world.reconciler.resumeOutsideWaits();
+      await world.reconciler.resumeWaits();
       expect(world.accepted).toEqual([['resume', run.key, MACHINE, expect.objectContaining({ idempotencyKey: key })]]);
 
       world.db.clock.advance(MINUTE);
-      await world.reconciler.resumeOutsideWaits();
+      await world.reconciler.resumeWaits();
       expect(world.accepted).toHaveLength(1);
       expect(storedState((await world.runs.findRun(run.key))!).reason).toEqual(asked);
     } finally {
@@ -167,7 +167,7 @@ describe('a model host outage met twice while the chain is asked after a same-in
     const waitOf = async () => storedState((await looping.task())!).reason;
     const pass = async () => {
       const reconciler = flow.app.app.get(Reconciler);
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       await reconciler.reconcileCommands();
       await looping.settle();
     };

@@ -78,6 +78,12 @@ export function waitOf(code: unknown): Wait | null {
   return typeof code === 'string' && Object.hasOwn(WAITS, code) ? WAITS[code] : null;
 }
 
+/** The one choice of a run or step that cannot go on for `code`: a wait when the table has a row for it, a failure otherwise. */
+export function waitOrFail(code: string): { status: 'waiting'; wait: Wait } | { status: 'failed'; wait: null } {
+  const wait = waitOf(code);
+  return wait ? { status: 'waiting', wait } : { status: 'failed', wait: null };
+}
+
 interface OutsideWaitRead {
   code: string;
   message: string;
@@ -106,12 +112,9 @@ export function outsideWaitOf(error: unknown): OutsideWaitRead | null {
   return { code: code as string, message, retryAt: next };
 }
 
-/**
- * The outside row of a run's reason: for a waiting run, and for a run still stored `blocked` whose code has a row
- * (until the writers of blocked rows are gone).
- */
+/** The outside row of a waiting run's reason. */
 export function outsideWaitOfRun(status: string, code: string | null | undefined): Wait | null {
-  return status === 'waiting' || status === 'blocked' ? outsideEntryOf(code) : null;
+  return status === 'waiting' ? outsideEntryOf(code) : null;
 }
 
 /** Whether a run is ready to merge: its work is done and it waits on the merge of its merge requests. */

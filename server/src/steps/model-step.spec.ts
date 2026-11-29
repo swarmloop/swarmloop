@@ -477,6 +477,7 @@ describe('agent step during a passing outage', () => {
     expect(ended.status).toBe('waiting');
     expect(JSON.parse(ended.stateReason ?? '{}')).toEqual({
       code: 'HOST_UNAVAILABLE',
+      since: expect.any(String),
       on: 'outside',
       message: `api.github.com did not answer: HTTP 503; next try at ${retryAt}`,
       retryAt,
@@ -492,6 +493,7 @@ describe('agent step during a passing outage', () => {
     expect(ended.status).toBe('waiting');
     expect(JSON.parse(ended.stateReason ?? '{}')).toEqual({
       code: 'HOST_UNAVAILABLE',
+      since: expect.any(String),
       on: 'outside',
       message: thrown.message,
       retryAt: thrown.retryAt,
@@ -506,6 +508,7 @@ describe('agent step during a passing outage', () => {
     expect(ended.status).toBe('waiting');
     expect(JSON.parse(ended.stateReason ?? '{}')).toEqual({
       code: 'DOCKER_UNAVAILABLE',
+      since: expect.any(String),
       on: 'outside',
       message: `docker did not answer; next try at ${ended.retryAt}`,
       retryAt: ended.retryAt,

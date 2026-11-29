@@ -101,10 +101,10 @@ function blockedSentence(run: RunEntity, maxReturns: number, parkedConflict: boo
     : 'This run is blocked. Another return is not available.';
 }
 
-/** A run that cannot go on by itself: stored blocked once, now a wait on a person or the failed check. */
+/** A run that cannot go on by itself: a wait on a person or the failed check. */
 function endsBlocked(run: RunEntity): boolean {
   const { state, reason: ended } = storedState(run);
-  return run.status === 'blocked' || blockedOnPerson(state, ended) || ended?.code === REASON.checkFailed;
+  return blockedOnPerson(state, ended) || ended?.code === REASON.checkFailed;
 }
 
 export function sentence(
@@ -189,12 +189,7 @@ function spendHold(run: RunEntity, documents: DocumentEntity[], stats: StepStatE
 
 export function reason(run: RunEntity, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
   const { state, reason: held, outcome } = storedState(run);
-  if (
-    run.status !== 'blocked' &&
-    run.status !== 'failed' &&
-    run.status !== 'stopped' &&
-    !blockedOnPerson(state, held)
-  ) {
+  if (run.status !== 'failed' && run.status !== 'stopped' && !blockedOnPerson(state, held)) {
     return null;
   }
   if (outcome === 'skipped') return null;

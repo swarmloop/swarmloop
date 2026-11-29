@@ -381,7 +381,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
       await flow.app.app.get(RunRebase).rebase(KEY, false, false, true);
       const parent = (await runs().findRun(KEY))!;
       writeRunState(parent, {
-        status: 'blocked',
+        status: 'waiting',
         currentStep: 'implement',
         reason: {
           code: ERROR_CODES.REBASE_CONFLICT,
@@ -455,7 +455,7 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
     await seedEpic([task('a')]);
     const parent = (await runs().findRun(KEY))!;
     writeRunState(parent, {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: 'implement',
       reason: { code: ERROR_CODES.REBASE_CONFLICT, message: 'demo was recreated during a rebase' },
     });

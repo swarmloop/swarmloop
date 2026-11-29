@@ -29,7 +29,7 @@ import type { Subtask } from '../contract/subtask';
 async function waitsOnConflict(runs: RunRepository, key: string, step: string): Promise<void> {
   const run = await save(runs, key, step, 'blocked');
   writeRunState(run, {
-    status: 'blocked',
+    status: 'waiting',
     reason: { code: ERROR_CODES.REBASE_CONFLICT, message: 'the rebase stopped at a conflict' },
   });
   await storeRun(runs, run);
@@ -158,7 +158,7 @@ describe('runs api', () => {
       const repository = app.get(RunRepository);
       const saved = await save(repository, 'proj-14', 'implement', 'blocked');
       saved.split = true;
-      writeRunState(saved, { status: 'blocked', reason: { code: REASON.stopped, message: 'Stopped.' } });
+      writeRunState(saved, { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped.' } });
       await storeRun(repository, saved);
       const before = (await repository.findRun('proj-14'))?.generation;
       await expect(
@@ -184,7 +184,7 @@ describe('runs api', () => {
     try {
       const repository = app.get(RunRepository);
       const saved = await save(repository, 'proj-15', 'implement', 'blocked');
-      writeRunState(saved, { status: 'blocked', reason: { code: REASON.stopped, message: 'Stopped.' } });
+      writeRunState(saved, { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped.' } });
       await storeRun(repository, saved);
       const start = { by: 'person', level: null } as const;
       await app.get(RunCommandsService).replay('proj-15', 'implement', 'Try again', undefined, start);
@@ -283,7 +283,7 @@ describe('runs api', () => {
     try {
       const runs = app.get(RunRepository);
       const run = await save(runs, 'proj-loop', 'code-review', 'blocked');
-      writeRunState(run, { status: 'blocked', reason: { code: REASON.loopLimit, message: 'blocked' } });
+      writeRunState(run, { status: 'waiting', reason: { code: REASON.loopLimit, message: 'blocked' } });
       await storeRun(runs, run);
       const flow = await app.get(RunQueriesService).flow('proj-loop');
       expect(flow.resume).toBe('ready');
@@ -306,7 +306,7 @@ describe('runs api', () => {
       const documents = app.get(DocumentRepository);
       const run = await save(runs, 'proj-fit', 'code-review', 'blocked');
       await documents.putDocument(run, 'error', 'code-review does not fit\n');
-      writeRunState(run, { status: 'blocked', reason: { code: REASON.didNotFit, message: 'blocked' } });
+      writeRunState(run, { status: 'waiting', reason: { code: REASON.didNotFit, message: 'blocked' } });
       await storeRun(runs, run);
       const flow = await app.get(RunQueriesService).flow('proj-fit');
       expect(flow.resume).toBe('ready');
@@ -331,7 +331,7 @@ describe('runs api', () => {
       const run = await save(runs, 'proj-check', 'implement-improve', 'blocked');
       await documents.putDocument(run, 'issues', '- the unit test for the field fails\n');
       await documents.putDocument(run, 'error', 'repo: npm test failed again on unchanged files after a relaunch\n');
-      writeRunState(run, { status: 'blocked', reason: { code: REASON.checkFailed, message: 'blocked' } });
+      writeRunState(run, { status: 'failed', reason: { code: REASON.checkFailed, message: 'blocked' } });
       await storeRun(runs, run);
       runs.notify('proj-check');
       const flow = await app.get(RunQueriesService).flow('proj-check');

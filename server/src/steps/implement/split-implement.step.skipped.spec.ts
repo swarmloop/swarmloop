@@ -155,7 +155,7 @@ describe('split implement: a skipped task and its merge request', () => {
     await opened(app, built.host, 'a', { demo: 1 });
     const entries = await escalated('a');
     const part = await child(app, 'a');
-    writeRunState(part, { status: 'blocked', reason: { code: REASON.skipped, message: SKIPPED_NOTE } });
+    writeRunState(part, { status: 'done', reason: { code: REASON.skipped, message: SKIPPED_NOTE } });
     await storeRun(app.app.get(RunRepository), part);
     await setStatus(app, 'a', 'skipped');
     const documents = app.app.get(DocumentRepository);

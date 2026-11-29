@@ -247,7 +247,12 @@ export class RunSettler {
   private async blocked(run: RunEntity): Promise<void> {
     const { code, message, retryAt } = dockerWait(this.clock, this.config.env);
     await this.runs.change(run.key, (row) => {
-      writeRunState(row, { status: 'waiting', ownerPid: null, reason: { code, message, retryAt } });
+      writeRunState(row, {
+        status: 'waiting',
+        ownerPid: null,
+        reason: { code, message, retryAt },
+        at: this.clock.iso(),
+      });
       row.stepStartedAt = null;
     });
   }

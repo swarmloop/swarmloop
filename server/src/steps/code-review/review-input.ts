@@ -73,7 +73,7 @@ export async function retrying(visits: VisitRepository, opened: OpenedStep): Pro
   if (opened.previousStep !== 'code-review') {
     return false;
   }
-  if (['failed', 'running', 'blocked', 'stopped'].includes(opened.previousStatus)) {
+  if (['failed', 'running', 'stopped'].includes(opened.previousStatus)) {
     return true;
   }
   if (opened.previousStatus !== 'waiting') {
@@ -90,7 +90,7 @@ export async function retrying(visits: VisitRepository, opened: OpenedStep): Pro
     return true;
   }
   const last = [...(await visits.listStats(opened.run.id))].reverse().find((item) => item.step === 'code-review');
-  return last?.status === 'failed' || last?.status === 'blocked';
+  return last?.status === 'failed';
 }
 
 /** The attempt of the code-review visit that was interrupted: its reviewer files are the only ones a recovery may read. */
