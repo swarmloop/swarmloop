@@ -119,8 +119,8 @@ export class PipelineService implements OnApplicationBootstrap {
     return this.driver.drive(saved.step, key, options);
   }
 
-  stop(key: string): Promise<PipelineResult> {
-    return this.lifecycle.stop(key);
+  stop(key: string, by?: string): Promise<PipelineResult> {
+    return this.lifecycle.stop(key, by);
   }
 
   async replay(key: string, name: string, prompt: string, start?: SubtaskStart): Promise<PipelineResult> {

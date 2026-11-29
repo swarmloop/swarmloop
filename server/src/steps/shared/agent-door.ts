@@ -369,7 +369,7 @@ export class AgentDoor {
   /** Whether a person stopped the run. The run is read again, so a copy from before the Stop does not count. */
   async stopped(run: Pick<RunEntity, 'key'>): Promise<boolean> {
     const stored = await this.runs.findRun(run.key);
-    return stored?.status === 'blocked' && storedState(stored).reason?.code === REASON.stopped;
+    return !!stored && storedState(stored).state === 'stopped';
   }
 
   private worktreesOf(run: Pick<RunEntity, 'key'>): string {

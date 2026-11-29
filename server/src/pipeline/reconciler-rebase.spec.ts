@@ -1,3 +1,5 @@
+import { storedState } from '../history/run-state';
+import type { RunEntity } from '../history/entities';
 import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -79,8 +81,8 @@ describe('reconciler and the rebase journal', () => {
 
     expect(rebase).not.toHaveBeenCalled();
     const blocked = await app.app.get(RunRepository).findRun(key);
-    expect(blocked?.status).toBe('blocked');
-    expect(JSON.parse(blocked?.stateReason ?? '{}')).toEqual({
+    expect(blocked?.status).toBe('waiting');
+    expect(storedState(blocked as RunEntity).reason).toMatchObject({
       code: ERROR_CODES.REBASE_CONFLICT,
       message: 'demo rebase blocked: the files changed since the journal was written',
       on: 'person',
@@ -118,23 +120,24 @@ describe('reconciler and the rebase journal', () => {
 });
 
 describe('reconciler and a workspace that cannot be restored', () => {
-  it.each([ERROR_CODES.WORKSPACE_LOST, ERROR_CODES.BRANCH_IN_USE, ERROR_CODES.BRANCH_DIVERGED])(
-    'blocks with %s and never relaunches',
-    async (code) => {
-      const run = await journaled(app, key, 'applied');
-      jest.spyOn(app.app.get(WorkspaceGuard), 'ensure').mockRejectedValue(new SwarmloopError('demo cannot', { code }));
-      const rebase = jest.spyOn(app.app.get(RunRebase), 'rebase');
+  it.each([
+    [ERROR_CODES.WORKSPACE_LOST, 'failed'],
+    [ERROR_CODES.BRANCH_IN_USE, 'waiting'],
+    [ERROR_CODES.BRANCH_DIVERGED, 'waiting'],
+  ])('stops with %s as %s and never relaunches', async (code, status) => {
+    const run = await journaled(app, key, 'applied');
+    jest.spyOn(app.app.get(WorkspaceGuard), 'ensure').mockRejectedValue(new SwarmloopError('demo cannot', { code }));
+    const rebase = jest.spyOn(app.app.get(RunRebase), 'rebase');
 
-      await app.app.get(Reconciler).reconcile(run);
+    await app.app.get(Reconciler).reconcile(run);
 
-      expect(rebase).not.toHaveBeenCalled();
-      const blocked = await app.app.get(RunRepository).findRun(key);
-      expect(blocked?.status).toBe('blocked');
-      expect(JSON.parse(blocked?.stateReason ?? '{}')).toEqual({
-        code,
-        message: 'demo cannot',
-        ...(code === 'WORKSPACE_LOST' ? {} : { on: 'person' }),
-      });
-    },
-  );
+    expect(rebase).not.toHaveBeenCalled();
+    const blocked = await app.app.get(RunRepository).findRun(key);
+    expect(blocked?.status).toBe(status);
+    expect(storedState(blocked as RunEntity).reason).toMatchObject({
+      code,
+      message: 'demo cannot',
+      ...(code === 'WORKSPACE_LOST' ? {} : { on: 'person' }),
+    });
+  });
 });

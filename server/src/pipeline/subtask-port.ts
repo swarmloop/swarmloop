@@ -337,8 +337,8 @@ export class SubtaskPort extends SubtaskOps {
     return this.wakes.stop(run);
   }
 
-  stopAll(parent: RunEntity): Promise<void> {
-    return this.wakes.stopAll(parent);
+  stopAll(parent: RunEntity, by?: string): Promise<void> {
+    return this.wakes.stopAll(parent, by);
   }
 
   removeAll(parent: RunEntity): Promise<void> {

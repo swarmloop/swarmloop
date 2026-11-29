@@ -5,6 +5,8 @@ import { parseSubtasks, type Subtask } from '../contract/subtask';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
+import { ERROR_CODES } from '../contract/error-codes';
+import { CommandService } from '../pipeline/command.service';
 import { Reconciler } from '../pipeline/reconciler';
 import { SubtaskPort } from '../pipeline/subtask-port';
 import { REASON, STOP_NOTE } from '../contract/run-state';
@@ -67,12 +69,16 @@ describe('a person’s Stop holds', () => {
     await storeRun(runs(), run);
     flow.dockerSilent(10 * MINUTE);
 
-    const result = await flow.app.pipeline.stop(KEY);
+    const result = await flow.app.pipeline.stop(KEY, 'octocat');
 
     expect(result.message).not.toContain('is still running');
     const stopped = (await runs().findRun(KEY))!;
-    expect(stopped.status).toBe('blocked');
-    expect(storedState(stopped).reason).toEqual({ code: REASON.stopped, message: stoppedWords() });
+    expect(stopped.status).toBe('stopped');
+    expect(storedState(stopped).reason).toEqual({
+      code: REASON.stopped,
+      message: stoppedWords('octocat'),
+      by: 'octocat',
+    });
     expect(await documents().latestBody(KEY, 'stop_cleanup')).toBe('implement');
     await assertInvariants(flow.app);
 
@@ -85,8 +91,23 @@ describe('a person’s Stop holds', () => {
     await reconciler.reconcileAll();
     expect(removed).toBe(1);
     expect(await documents().latestBody(KEY, 'stop_cleanup')).toBe('');
-    expect((await runs().findRun(KEY))?.status).toBe('blocked');
+    expect((await runs().findRun(KEY))?.status).toBe('stopped');
     await assertInvariants(flow.app);
+  });
+
+  it('stores the login of the person whose Stop reached a run that waits on an outage', async () => {
+    const run = await save(runs(), KEY, 'implement', 'waiting');
+    writeRunState(run, {
+      status: 'waiting',
+      reason: { code: ERROR_CODES.HOST_UNAVAILABLE, message: 'the host is down' },
+    });
+    await storeRun(runs(), run);
+
+    await flow.app.app.get(CommandService).submit('stop', KEY, {}, { actor: 'octocat' });
+
+    const stopped = storedState((await runs().findRun(KEY))!);
+    expect(stopped.state).toBe('stopped');
+    expect(stopped.reason).toMatchObject({ code: REASON.stopped, by: 'octocat', message: stoppedWords('octocat') });
   });
 
   it('holds a stopped subtask against the needs pass, a planner answer, the subtask port and the reconciler', async () => {
@@ -102,7 +123,7 @@ describe('a person’s Stop holds', () => {
     await documents().putDocument(child, 'repos', 'demo\n');
     await documents().putDocument(child, 'needs', 'needs:\n- zzz: something\n');
     writeRunState(child, {
-      status: 'blocked',
+      status: 'stopped',
       currentStep: 'implement',
       reason: { code: REASON.stopped, message: STOP_NOTE },
     });
@@ -117,7 +138,7 @@ describe('a person’s Stop holds', () => {
     await flow.app.app.get(Reconciler).reconcileAll();
 
     const held = (await runs().findRun(`${KEY}-a`))!;
-    expect(held.status).toBe('blocked');
+    expect(held.status).toBe('stopped');
     expect(storedState(held).reason?.code).toBe(REASON.stopped);
     expect(flow.launched.slice(launched)).toEqual([]);
     expect(parseSubtasks(await documents().latestBody(KEY, 'subtasks'))).toHaveLength(1);

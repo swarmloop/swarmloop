@@ -37,6 +37,12 @@ describe('the status a run gives its task', () => {
     expect(mergedOf(run({ status: 'done', currentStep: 'done', merge: closed }))).toBeUndefined();
   });
 
+  it('is not green for a skipped run', () => {
+    const skipped = run({ status: 'done', currentStep: 'done', reason: { code: 'SKIPPED', message: 'skipped' } });
+
+    expect(taskStatusOf(task('skipped'), skipped)).not.toBe('green');
+  });
+
   it('is blocked for a blocked or failed run, waiting at requirements, and running otherwise', () => {
     expect(taskStatusOf(task('running'), run({ status: 'blocked', currentStep: 'plan' }))).toBe('blocked');
     expect(taskStatusOf(task('running'), run({ status: 'failed', currentStep: 'plan' }))).toBe('blocked');

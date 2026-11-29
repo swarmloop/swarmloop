@@ -14,12 +14,11 @@ import type { RunStop } from '../agent/run-stop';
 import type { PipelineResult, StepOptions } from '../core/pipeline-result';
 import { assertKey, isStep } from '../core/pipeline-result';
 import { storedState, writeRunState } from '../history/run-state';
-import { REASON, STOP_NOTE } from '../contract/run-state';
 import { TIMED_RETRY_CODES } from '../contract/run-actions';
 import { reportFailure } from '../steps/shared/step-failure';
 import { flagError } from './flag-error';
 import { STOP_CLEANUP } from './stopped-cleanup';
-import { closeStopped, stepElapsed } from './stop-close';
+import { closeStopped, stepElapsed, stoppedReason } from './stop-close';
 import type { Reconciler } from './reconciler';
 import type { RunDriver } from './run-driver';
 import type { StartGate } from './start-gate';
@@ -140,7 +139,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
     return step;
   }
 
-  async stop(key: string): Promise<PipelineResult> {
+  async stop(key: string, by?: string): Promise<PipelineResult> {
     const invalid = this.keyError(key);
     if (invalid) {
       return invalid;
@@ -150,13 +149,13 @@ export class RunLifecycle implements OnApplicationBootstrap {
       return { exitCode: 1, message: `${key} is missing` };
     }
     if (this.waitsOnOutage(run)) {
-      await this.releaseStopped(run);
+      await this.releaseStopped(run, by);
       return { exitCode: 0, message: `${key} stopped` };
     }
     if (!this.inflight.has(key) && run.status !== 'running' && !this.runStop.halted(key)) {
       return { exitCode: 0, message: `${key} is stopped` };
     }
-    const stopped = await this.stopRunning(key, run);
+    const stopped = await this.stopRunning(key, run, by);
     if (stopped) {
       return stopped;
     }
@@ -164,8 +163,8 @@ export class RunLifecycle implements OnApplicationBootstrap {
     const fresh = await this.runs.findRun(key);
     if (fresh?.status === 'running' || fresh?.status === 'failed') {
       await this.runs.release(fresh, {
-        status: 'blocked',
-        reason: { code: REASON.stopped, message: STOP_NOTE },
+        status: 'stopped',
+        reason: stoppedReason(by),
         stepStartedAt: null,
       });
     }
@@ -179,10 +178,10 @@ export class RunLifecycle implements OnApplicationBootstrap {
     return !!code && TIMED_RETRY_CODES.includes(code) && !this.inflight.has(run.key);
   }
 
-  private async releaseStopped(run: RunEntity): Promise<void> {
+  private async releaseStopped(run: RunEntity, by?: string): Promise<void> {
     await this.runs.release(run, {
-      status: 'blocked',
-      reason: { code: REASON.stopped, message: STOP_NOTE },
+      status: 'stopped',
+      reason: stoppedReason(by),
       stepStartedAt: null,
     });
   }
@@ -211,7 +210,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
     this.runs.notify(key);
   }
 
-  async stopRunning(key: string, run: RunEntity): Promise<PipelineResult | null> {
+  async stopRunning(key: string, run: RunEntity, by?: string): Promise<PipelineResult | null> {
     if (!this.inflight.has(key) && run.status !== 'running' && !this.runStop.halted(key)) {
       return null;
     }
@@ -221,7 +220,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
     // The driver may have started a container before it saw the intent: list again now that it has left.
     const silent = first === 'unknown' || (idle && (await this.stopContainers(key, run)) === 'unknown');
     if (idle && !silent) return null;
-    return this.closeUnconfirmed(key, run, silent);
+    return this.closeUnconfirmed(key, run, silent, by);
   }
 
   private stopContainers(key: string, run: RunEntity): Promise<'gone' | 'unknown'> {
@@ -232,11 +231,16 @@ export class RunLifecycle implements OnApplicationBootstrap {
    * Docker did not answer or the driver has not left: the attempt closes as a killed visit and the run is stored
    * STOPPED. A Docker that did not answer leaves a stop_cleanup document, which the reconciler works off.
    */
-  private async closeUnconfirmed(key: string, run: RunEntity, silent: boolean): Promise<PipelineResult | null> {
+  private async closeUnconfirmed(
+    key: string,
+    run: RunEntity,
+    silent: boolean,
+    by?: string,
+  ): Promise<PipelineResult | null> {
     if (silent) await this.documents.putDocument(run, STOP_CLEANUP, run.currentStep);
     const fresh = await this.runs.findRun(key);
     if (fresh?.status !== 'running') return null;
-    await closeStopped(this.visits, this.clock, fresh);
+    await closeStopped(this.visits, this.clock, fresh, by);
     return { exitCode: 0, message: `${key} stopped` };
   }
 

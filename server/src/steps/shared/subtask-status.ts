@@ -13,7 +13,7 @@ export function taskStatusOf(task: Subtask, child: RunEntity, move: TaskMove | n
   if (move?.kind === 'moving') return 'running';
   const { state, reason, outcome } = storedState(child);
   if (outcome === 'merged') return 'merged';
-  if (child.status === 'done') return 'green';
+  if (child.status === 'done' && outcome !== 'skipped') return 'green';
   if (blockedOnPerson(state, reason) || state === 'failed') return 'blocked';
   const launched = child.status !== 'waiting' || child.currentStep !== 'requirements';
   return task.status === 'running' || launched ? 'running' : 'waiting';

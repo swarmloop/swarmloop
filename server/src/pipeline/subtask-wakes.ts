@@ -57,21 +57,21 @@ export class SubtaskWakes {
     await this.documents.putDocument(parent, EPIC_STOPPED_TASKS, '');
   }
 
-  async stop(run: RunEntity): Promise<void> {
-    await this.commands.submit('stop', run.key, {});
+  async stop(run: RunEntity, by?: string): Promise<void> {
+    await this.commands.submit('stop', run.key, {}, { actor: by });
   }
 
   /**
    * Stops every subtask of the parent that is still going. The tasks it is about to stop are recorded first, with
    * those an earlier Stop recorded, so the person's Resume of the epic reaches exactly them.
    */
-  async stopAll(parent: RunEntity): Promise<void> {
+  async stopAll(parent: RunEntity, by?: string): Promise<void> {
     const children = (await this.runs.children(parent)).filter((child) => storedState(child).outcome !== 'skipped');
     const going = children.filter(stopReaches).map((child) => child.key);
     const known = keysOf((await this.documents.latestBody(parent.key, EPIC_STOPPED_TASKS)) ?? '');
     const keys = [...new Set([...known, ...going])];
     if (keys.length > known.length) await this.documents.putDocument(parent, EPIC_STOPPED_TASKS, keys.join('\n'));
-    for (const child of children) await this.stop(child);
+    for (const child of children) await this.stop(child, by);
   }
 
   /** Stops every subtask of the parent and removes its run and worktrees. */

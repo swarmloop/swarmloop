@@ -169,11 +169,13 @@ export class RunsController {
   async stop(
     @Param('key') key: string,
     @Res({ passthrough: true }) response: { status(code: number): void },
+    @Actor() actor: string | null,
     @Body() body?: CommandInput,
     @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<RunRef & CommandReceipt> {
     const result = await dispatchCommand<RunRef>(this.commands, 'stop', key, {}, idempotencyKey, {
       expectedRevision: body?.expectedRevision,
+      actor,
     });
     response.status(httpStatus(result));
     return result;
