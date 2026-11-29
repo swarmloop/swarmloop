@@ -13,7 +13,11 @@ const oldImage = ['swarmloop', 'nest'].join('-');
 const folder = ['node', 'modules'].join('_');
 const oldNested = ['swarmloop', 'nested'].join('-');
 
-const rules = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'structure-rules.json'), 'utf8'));
+const realRules = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'structure-rules.json'), 'utf8'),
+);
+// The path rules are tried on small made-up trees; the folder rule has its own tests and one wiring test below.
+const { folders, ...rules } = realRules;
 
 function makeRoot(files) {
   const root = mkdtempSync(join(tmpdir(), 'structure-'));
@@ -416,7 +420,7 @@ test('forbidOutside reports a host name in the login page and lets the host map 
 test('forbidOutside reports a host name in the server outside the places that may keep it', () => {
   const line = `const host = '${['git', 'lab'].join('')}';\n`;
   const allowed = [
-    'server/src/integrations/code-host/some-host/index.ts',
+    'server/src/integrations/code-host/github/index.ts',
     'server/src/config/env/env.schema.ts',
     'server/src/history/migrations/1-x.ts',
     'server/src/testing/x.ts',
@@ -432,6 +436,7 @@ test('forbidOutside reports a host name in the server outside the places that ma
     assert.deepEqual(check({ [file]: line }), [], file);
   }
   assert.equal(check({ 'server/src/steps/x/x.step.ts': `// ${['BIT', 'BUCKET'].join('')}\n` }).length, 1);
+  assert.equal(check({ 'server/src/integrations/code-host/calls/x.ts': line }).length, 1);
 });
 
 function check(files) {
@@ -703,4 +708,13 @@ test('forbidOutside reports an outside-wait test outside the table and lets mode
 
   assert.equal(violations.length, 3);
   for (const line of violations) assert.match(line, /^server\/src\/pipeline\/x\.ts:\d:/);
+});
+
+test('findViolations reports a folder that holds a 13th product file', () => {
+  const files = Array.from({ length: 13 }, (_, index) => `server/src/pipeline/file-${index}.ts`);
+  const root = makeRoot(Object.fromEntries(files.map((file) => [file, ''])));
+
+  assert.deepEqual(findViolations({ root, rules: { ...rules, folders }, files }), [
+    'server/src/pipeline: 13 product files, at most 12',
+  ]);
 });

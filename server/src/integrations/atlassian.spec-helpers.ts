@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { ConnectionCatalog } from '../auth/connections/connection-catalog';
-import { ConnectionCatalogModule } from '../auth/connections/connection-catalog.module';
+import { ConnectionCatalogModule } from '../auth/connection-catalog.module';
 import { PersonalCredentials } from '../auth/tokens/personal-credentials.service';
 import { AppConfig } from '../config/env/env';
 import type { SwarmloopEnv } from '../config/env/env';

@@ -103,6 +103,8 @@ The tables of allowed returns and jumps are the only place a route is decided.
 
 # Part 2. Map of the code
 
+A folder under `server/src` or `dashboard` holds at most 12 product files (specs, spec helpers and fixtures are not counted); with more, its files go into subfolders by responsibility, named for it, and a subfolder holds at least 3. Three kinds of folder are units and skip the at-least-3 rule only, known by their position: a page folder anywhere under `dashboard/app`, a step folder directly under `steps/`, and an adapter folder directly under `integrations/<kind>/`. A file name does not repeat its folder, and no folder is named `utils`, `helpers`, `misc` or `common`. The entry files of a layer stay at its root, by kind: its Nest module, its `index.ts` barrel, a door that the project's rules name by path, and a file a tool loads by its path. `history/migrations/` is the one exception: its files are an ordered list, not responsibilities. `scripts/check-structure.mjs` enforces the rule, with its numbers in `scripts/structure-rules.json`.
+
 ## 2.1 Server layers (`server/src`)
 
 | Layer | Folders | Job |
