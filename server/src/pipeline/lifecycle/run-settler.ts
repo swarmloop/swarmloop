@@ -294,7 +294,7 @@ export class RunSettler {
       for (const streamed of await this.stream.read(run, (step) =>
         stepOutput(this.root, run.key, step, run.activeAttempt),
       )) {
-        await this.launcher.countStream(streamed.subject, streamed.agent, streamed.requests);
+        await this.launcher.countStream(streamed.subject, streamed.agent, streamed.requests, streamed.final);
       }
     }
     const rows = run.activeAttempt === null ? [] : await this.calls.rowsOfAttempt(run.activeAttempt);

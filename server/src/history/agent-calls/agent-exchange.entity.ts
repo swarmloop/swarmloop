@@ -133,6 +133,10 @@ export class AgentExchangeEntity {
   @Column({ name: 'last_prompt_tokens', type: 'integer', nullable: true })
   lastPromptTokens!: number | null;
 
+  /** Where the token and cost sums come from: the CLI's final usage for the launch, or the figures of its stream lines. Null for a row stored before the final usage was read. */
+  @Column({ name: 'usage_from', type: 'text', nullable: true })
+  usageFrom!: 'lines' | 'final' | null;
+
   @Column({ name: 'own_usd', type: 'float', default: 0 })
   ownUsd!: number;
 

@@ -55,7 +55,10 @@ function resultLine({ total, own, apiError }: Reported): string {
 }
 
 /** Launches one visit after another into one chat, each its own attempt, and stores each as the step does. */
-async function visitsOfOneChat(lines: Reported[]): Promise<{ usd: number[]; tokensIn: number[] }> {
+async function visitsOfOneChat(
+  lines: Reported[],
+  runtime: 'cursor' | 'claude' = 'cursor',
+): Promise<{ usd: number[]; tokensIn: number[] }> {
   const db = await repositoryDatabase();
   try {
     mkdirSync(join(db.root, 'data'), { recursive: true });
@@ -68,7 +71,7 @@ async function visitsOfOneChat(lines: Reported[]): Promise<{ usd: number[]; toke
       cacheWrite1hPerMillion: null,
     };
     writeFileSync(
-      join(db.root, 'data', 'price-cache-cursor.json'),
+      join(db.root, 'data', `price-cache-${runtime}.json`),
       JSON.stringify({ fetchedAt: new Date().toISOString(), prices: { m: price } }),
     );
     const clock = new FakeClock();
@@ -84,7 +87,12 @@ async function visitsOfOneChat(lines: Reported[]): Promise<{ usd: number[]; toke
       kill: jest.fn().mockResolvedValue(undefined),
     } as unknown as SandboxService;
     const config = new AppConfig(
-      testEnv({ CURSOR_API_KEY: 'k', AGENTS_IMPLEMENT: 'cursor:m', SWARMLOOP_ROOT: db.root }),
+      testEnv({
+        CURSOR_API_KEY: 'k',
+        ANTHROPIC_API_KEY: 'k',
+        AGENTS_IMPLEMENT: `${runtime}:m`,
+        SWARMLOOP_ROOT: db.root,
+      }),
     );
     const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop());
     const visits = db.app.get(VisitRepository);
@@ -129,7 +137,7 @@ async function visitsOfOneChat(lines: Reported[]): Promise<{ usd: number[]; toke
         attempt += 1;
       }
       const attemptId = `attempt-${attempt}`;
-      Object.assign(run, { runtime: 'cursor', activeAttempt: attemptId } as Partial<RunEntity>);
+      Object.assign(run, { runtime, activeAttempt: attemptId } as Partial<RunEntity>);
       const scope = {
         runId: run.id,
         attemptId,
@@ -146,7 +154,7 @@ async function visitsOfOneChat(lines: Reported[]): Promise<{ usd: number[]; toke
           step: 'implement',
           mode: 'agent',
           tools: 'write',
-          runtime: 'cursor',
+          runtime,
           model: 'm',
           timeLimitMs: 20_000,
           prompt: 'go',
@@ -184,7 +192,7 @@ describe('the cost of a resumed chat', () => {
   });
 
   it('takes a session-total line against the reported total of a visit whose line reported its own part', async () => {
-    const { usd } = await visitsOfOneChat([{ total: 1.37, own: 0.5 }, { total: 1.5 }]);
+    const { usd } = await visitsOfOneChat([{ total: 1.37, own: 0.5 }, { total: 1.5 }], 'claude');
     expect(usd[0]).toBeCloseTo(0.5, 9);
     expect(usd[1]).toBeCloseTo(0.13, 9);
   });
