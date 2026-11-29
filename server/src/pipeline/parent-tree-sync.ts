@@ -5,7 +5,7 @@ import { fingerprintOf, ownChangeBase, unmergedPaths } from '../git/rebase';
 import { protectRef } from '../git/rebase/journal';
 import { mergeConflicts } from '../git/merge-tree';
 import { commitAllowed } from '../git/rebase/hidden-worktree';
-import { status, type Tree } from '../steps/commit/commit-git';
+import { status, type Tree } from '../steps/commit/git';
 import type { RunEntity } from '../history/entities';
 import { GitRuleRefused } from '../core/git-rule-refused';
 import { GitRulesError } from '../core/swarmloop-error';

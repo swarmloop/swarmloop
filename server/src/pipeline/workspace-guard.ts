@@ -16,7 +16,7 @@ import type { RunEntity } from '../history/entities';
 import { root } from '../history/run-paths';
 import { RunRepository } from '../history/run.repository';
 import { assertRepoAllowed, resolveCheckoutPath } from '../config/checkout-path';
-import { originProject, parsePipelineRefs } from '../steps/pipeline/pipeline-report';
+import { originProject, parsePipelineRefs } from '../steps/pipeline/report/report';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import { BranchCheckout } from '../steps/shared/git-work/branch-checkout';
 import { CheckoutService, leftoverOnly } from '../steps/shared/git-work/checkout.service';

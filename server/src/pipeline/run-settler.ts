@@ -27,7 +27,7 @@ import type { VisitDraft } from '../history/visit';
 import { VisitRepository } from '../history/visit.repository';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { fingerprintOf, parseJournal, unfinished, REBASE_JOURNAL } from '../git/rebase';
-import { MergeRequestLookup } from '../steps/merge-request/merge-request-lookup';
+import { MergeRequestLookup } from '../steps/merge-request/lookup';
 import { RunRebase } from '../steps/run-rebase';
 import { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { dockerWait } from '../steps/step-error-end';

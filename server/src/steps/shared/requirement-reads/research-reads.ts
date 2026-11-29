@@ -1,5 +1,5 @@
 import type { ResearchResult } from '../../../agent-result/definitions/research';
-import { renderImpact } from '../../research/research-record';
+import { renderImpact } from '../../research/record';
 
 /**
  * The impact list later steps read. It comes from the object of `research_result`; a run that started before

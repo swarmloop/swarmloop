@@ -53,7 +53,7 @@ import { ResearchStep } from '../steps/research/research.step';
 import { PlanStep } from '../steps/plan/plan.step';
 import { PlanImproveStep } from '../steps/plan-improve/plan-improve.step';
 import { ImplementStep } from '../steps/implement/implement.step';
-import { ImplementImproveStep } from '../steps/implement/implement-improve.step';
+import { ImplementImproveStep } from '../steps/implement/improve.step';
 import { CodeReviewStep } from '../steps/code-review/code-review.step';
 import { MergeRequestStep } from '../steps/merge-request/merge-request.step';
 import { PipelineStep } from '../steps/pipeline/pipeline.step';

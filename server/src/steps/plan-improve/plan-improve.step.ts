@@ -23,7 +23,7 @@ import { PLAN_EXECUTION_RULE, skillPrompt } from '../shared/prompts/skill-prompt
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { storedPlan } from '../step';
-import { renderSummary, withPlan } from '../plan/plan-record';
+import { renderSummary, withPlan } from '../plan/record';
 import {
   buildGraph,
   isSplit,
@@ -32,7 +32,7 @@ import {
   splitOutputs,
   taskErrors,
   type TaskLimits,
-} from '../plan/plan-tasks';
+} from '../plan/tasks';
 import { splitFacts } from '../plan/task-depth';
 import { mergeTasks, planImproveContinue, planImproveFollowUp } from './plan-improve.prompts';
 import {
@@ -48,8 +48,8 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { Requirement } from '../../contract/requirement-list';
 import { correctCoverage, gapLines, requirementsSection } from '../shared/planning/coverage-correction';
 import { coverageOf, mergeRequirements, type CoverageUnit } from '../shared/requirement-reads/requirement-coverage';
-import { improveUnits, mergedList } from './plan-improve-coverage';
-import { addedTasksErrors, keepStored } from './plan-improve-tasks';
+import { improveUnits, mergedList } from './coverage';
+import { addedTasksErrors, keepStored } from './tasks';
 import type { ImproveStart } from './visit-state';
 
 const INPUTS = {

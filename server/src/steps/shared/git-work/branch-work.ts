@@ -1,6 +1,6 @@
 import { SwarmloopError } from '../../../core/swarmloop-error';
 import { git, gitDetail, gitMissing } from '../../../git/git';
-import type { Tree } from '../../commit/commit-git';
+import type { Tree } from '../../commit/git';
 
 /**
  * Whether a branch has a commit its target does not have. A branch whose head is the target's head, or behind it, has

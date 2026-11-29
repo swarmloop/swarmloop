@@ -19,7 +19,7 @@ import { VisitRepository } from '../../history/visit.repository';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
-import { ImplementImproveStep } from './implement-improve.step';
+import { ImplementImproveStep } from './improve.step';
 import { GitRulesWriter } from '../shared/git-work/git-rules-writer';
 import { RunAuthor } from '../shared/reports/run-author';
 import { ImplementStep } from './implement.step';

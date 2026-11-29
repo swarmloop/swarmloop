@@ -6,8 +6,8 @@ import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { RunRepository } from '../history/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import type { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
-import { MergeRequestDrafts } from '../steps/merge-request/merge-request-draft';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { MergeRequestDrafts } from '../steps/merge-request/draft';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { RunReopen } from './run-reopen';
 
 const KEY = 'PROJ-1';

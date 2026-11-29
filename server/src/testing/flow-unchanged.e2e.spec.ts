@@ -5,7 +5,7 @@ import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
 import { CommitStep } from '../steps/commit/commit.step';
-import { NOT_DELIVERED } from '../steps/commit/commit-delivered';
+import { NOT_DELIVERED } from '../steps/commit/delivered';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { git, save } from './runs.spec-helpers';

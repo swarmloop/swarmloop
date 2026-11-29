@@ -11,7 +11,7 @@ import {
   unmetDepends,
 } from '../../contract/subtask';
 import { STEPS, type StepName } from '../../contract/steps';
-import { readPlan } from '../../steps/plan/plan-record';
+import { readPlan } from '../../steps/plan/record';
 import { readContract } from '../../steps/shared/planning/contract-items';
 import { composedReturn, handoffText } from '../../steps/shared/visits/handoff';
 import { latest } from './status';

@@ -21,8 +21,8 @@ import type { ResultDefinition } from '../../../agent-result/result-definition';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { ArtifactValue } from '../../contract/step-contract';
 import type { ModelStepContext } from '../../model-step-context';
-import { planFields, readPlan, renderSummary, withPlan } from '../../plan/plan-record';
-import { coverageUnits } from '../../plan/plan-coverage';
+import { planFields, readPlan, renderSummary, withPlan } from '../../plan/record';
+import { coverageUnits } from '../../plan/coverage';
 import {
   addTasksCheck,
   buildGraph,
@@ -34,8 +34,8 @@ import {
   withAddedTasks,
   type StoredGraph,
   type TaskLimits,
-} from '../../plan/plan-tasks';
-import { improveUnits } from '../../plan-improve/plan-improve-coverage';
+} from '../../plan/tasks';
+import { improveUnits } from '../../plan-improve/coverage';
 import type { OpenedStep } from '../../step-run';
 import { agentFailure } from '../agent-start/agent-result';
 import { AgentDoor } from '../agent-start/agent-door';

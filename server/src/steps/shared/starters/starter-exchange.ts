@@ -8,8 +8,8 @@ import type { OutOfScope, StarterDecision } from '../../../agent-result/definiti
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { StepResult } from '../../contract/step-contract';
 import type { ModelStepContext } from '../../model-step-context';
-import { waitForPlanner } from '../../implement/implement-question';
-import { renderQuestions } from '../../research/research-record';
+import { waitForPlanner } from '../../implement/asking/question';
+import { renderQuestions } from '../../research/record';
 import { readContract } from '../planning/contract-items';
 import { needsWait } from '../subtasks/needs';
 import { handBackLine } from '../visits/hand-back';

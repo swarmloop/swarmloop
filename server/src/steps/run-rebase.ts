@@ -20,7 +20,7 @@ import { ARTIFACTS } from './contract/artifacts';
 import { ERROR_CODES } from '../contract/error-codes';
 import { storedState, writeRunState } from '../history/run-state';
 import { blockedOnPerson, stepRuns } from '../contract/waits';
-import { MergeRequestDrafts } from './merge-request/merge-request-draft';
+import { MergeRequestDrafts } from './merge-request/draft';
 import { runJournal } from './shared/publishing/rebase-journal';
 import type { RebaseJournal } from '../git/rebase';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';

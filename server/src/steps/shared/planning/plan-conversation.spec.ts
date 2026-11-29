@@ -12,7 +12,7 @@ import { agentStateDir } from '../../../sandbox/sandbox-launch';
 import { subtaskAnswer } from '../../../agent-result/definitions/subtask-answer';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { ModelStepContext } from '../../model-step-context';
-import { withPlan } from '../../plan/plan-record';
+import { withPlan } from '../../plan/record';
 import { launchingDoor } from '../../../testing/agent-door.spec-helpers';
 import { PlanConversation } from './plan-conversation';
 import { ModelHostUnavailable, HOST_VISIT } from '../limits/model-host-unavailable';

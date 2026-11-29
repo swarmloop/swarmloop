@@ -303,13 +303,13 @@ export default tseslint.config(
       'server/src/steps/shared/epics/epic-tasks-move.ts', // reads the parent's task list, to move each open task outside any visit: a Rebase or the end of a round has no visit to read through
       'server/src/steps/shared/publishing/rebased-publisher.ts', // records the refs it pushed for the implement step
       'server/src/steps/prepare/project-append.service.ts', // adds a project to a run between its visits
-      'server/src/steps/commit/commit-delivered.ts', // reads the stored reviews an unchanged tree is judged from
-      'server/src/steps/code-review/review-input.ts', // reads the run's repos and records the ones it detaches
-      'server/src/steps/code-review/review-round.ts', // reads the stored reviews a round continues from
-      'server/src/steps/code-review/review-ask.ts', // reads the questions it asked and the answers a person gave
-      'server/src/steps/code-review/review-exchange.ts', // reads the stored reviews and results an exchange is made from
-      'server/src/steps/code-review/review-select.ts', // reads the stored reviews a round continues from
-      'server/src/steps/code-review/review-report.ts', // reads the handoff the report is written from
+      'server/src/steps/commit/delivered.ts', // reads the stored reviews an unchanged tree is judged from
+      'server/src/steps/code-review/input/review-input.ts', // reads the run's repos and records the ones it detaches
+      'server/src/steps/code-review/round/review-round.ts', // reads the stored reviews a round continues from
+      'server/src/steps/code-review/round/review-ask.ts', // reads the questions it asked and the answers a person gave
+      'server/src/steps/code-review/round/review-exchange.ts', // reads the stored reviews and results an exchange is made from
+      'server/src/steps/code-review/round/review-select.ts', // reads the stored reviews a round continues from
+      'server/src/steps/code-review/report/review-report.ts', // reads the handoff the report is written from
       'server/src/steps/shared/reports/report-facts.ts', // reads the stored documents and visits a report is rendered from
       'server/src/steps/shared/reports/run-report.ts', // reads the stored parts of the report the merge request shows
       'server/src/steps/shared/publishing/merged-files-record.ts', // stores the files of a merge as a document of the run that merged, after its queue's pass and outside any visit
@@ -320,7 +320,7 @@ export default tseslint.config(
       'server/src/steps/shared/planning/plan-conversation.ts', // a planner visit outside the plan step reads the repos of the run it mounts
       'server/src/steps/shared/limits/spend-limit.ts', // a start over a limit is stopped before any visit: the spend document is written with the block
       'server/src/steps/shared/agent-start/agent-door.ts', // a start over a limit while a step holds the run writes the spend document, and the same-input digest reads the run's documents
-      'server/src/steps/merge-request/merge-request-draft.ts', // a Rebase or Replay turns the merge requests back into drafts with no visit to write through
+      'server/src/steps/merge-request/draft.ts', // a Rebase or Replay turns the merge requests back into drafts with no visit to write through
     ],
     ignores: ['**/*.spec.ts', '**/*.spec-helpers.ts'],
     rules: { 'no-restricted-syntax': ['error', ...STEP_SYNTAX] },
@@ -357,7 +357,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: `(^\\.\\./|/steps/)(?!${folder}/)[^/]+/[^/]+\\.step$`,
+              regex: `(^(\\.\\./)+|/steps/)(?!${folder}/)[^/]+/[^/]+\\.step$`,
               message: 'Share behavior between steps through a service in steps/shared, not another step class.',
             },
           ],

@@ -27,9 +27,6 @@
   "server/src/steps/commit/commit.step.ts": {
     "Async method 'work'": 24
   },
-  "server/src/steps/implement/implement-improve.step.ts": {
-    "Async method 'produce'": 31
-  },
   "server/src/steps/implement/implement.step.ts": {
     "Async method 'produce'": 48
   },

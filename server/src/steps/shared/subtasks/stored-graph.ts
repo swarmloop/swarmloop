@@ -1,6 +1,6 @@
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { ModelStepContext } from '../../model-step-context';
-import type { StoredGraph } from '../../plan/plan-tasks';
+import type { StoredGraph } from '../../plan/tasks';
 
 /** The tasks, contract and kept capabilities the run stores now. A run that never split has no tasks. */
 export async function storedGraph(ctx: Pick<ModelStepContext, 'reread'>): Promise<StoredGraph> {

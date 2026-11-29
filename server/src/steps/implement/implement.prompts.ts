@@ -10,7 +10,7 @@ import type { ResultDefinition } from '../../agent-result/result-definition';
 import { rebaseResolution } from '../../agent-result/definitions/rebase-resolution';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { PlanChatEntry } from '../../contract/plan-chat';
-import { answerSection } from './implement-question';
+import { answerSection } from './asking/question';
 
 /** The planner's answer to a conflict question, as the lines that end a conflict prompt's body. */
 function answerLines(answer: PlanChatEntry | null | undefined): string[] {

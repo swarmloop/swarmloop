@@ -265,7 +265,7 @@
         "server/src/steps/shared/agent-start/call-end.ts",
         "server/src/steps/shared/agent-start/agent-result.ts",
         "server/src/steps/shared/visits/result-exchange.ts",
-        "server/src/steps/code-review/review-select.ts",
+        "server/src/steps/code-review/round/review-select.ts",
         "server/src/api/run-view/live.ts",
         "server/src/api/run-queries-log.ts",
         "server/src/api/run-queries-history.ts",
@@ -283,8 +283,8 @@
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
         "server/src/steps/shared/questions/answers.ts",
-        "server/src/steps/merge-request/merge-request-record.ts",
-        "server/src/steps/plan/plan-tasks.ts",
+        "server/src/steps/merge-request/record.ts",
+        "server/src/steps/plan/tasks.ts",
         "server/src/steps/shared/visits/handoff.ts"
       ],
       "pattern": "(^|[^.\\w])(section|items)\\(|split\\('\\|'\\)"
@@ -294,8 +294,8 @@
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
         "server/src/steps/shared/questions/answers.ts",
-        "server/src/steps/merge-request/merge-request-record.ts",
-        "server/src/steps/plan/plan-tasks.ts",
+        "server/src/steps/merge-request/record.ts",
+        "server/src/steps/plan/tasks.ts",
         "server/src/steps/shared/visits/handoff.ts",
         "server/src/steps/contract/artifact-summaries.ts"
       ],
@@ -306,8 +306,8 @@
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
         "server/src/steps/shared/questions/answers.ts",
-        "server/src/steps/merge-request/merge-request-record.ts",
-        "server/src/steps/plan/plan-tasks.ts",
+        "server/src/steps/merge-request/record.ts",
+        "server/src/steps/plan/tasks.ts",
         "server/src/steps/shared/visits/handoff.ts"
       ],
       "pattern": "End with these sections|\\bdecision: (ok\\|return|ok or return|return or ok)"

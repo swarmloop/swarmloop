@@ -1,5 +1,5 @@
 import { legacyQuestions } from '../../../agent-result/legacy/research';
-import { renderQuestions } from '../../research/research-record';
+import { renderQuestions } from '../../research/record';
 
 /** A stored result that may have asked: the questions it rendered into the `questions` document. */
 interface Asked {

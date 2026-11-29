@@ -4,7 +4,7 @@ import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name'
 import type { Artifact } from '../contract/artifact';
 import type { ARTIFACTS } from '../contract/artifacts';
 import type { StarterExchange } from '../shared/starters/starter-exchange';
-import type { splitLimits } from './plan-tasks';
+import type { splitLimits } from './tasks';
 
 type Value<A> = A extends Artifact<infer T> ? T : never;
 

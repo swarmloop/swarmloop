@@ -25,7 +25,7 @@ import { storedState, writeRunState } from '../history/run-state';
 import type { RunEntity } from '../history/entities';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { FetchFailed } from '../core/swarmloop-error';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 
 import { EnvironmentService } from '../environment/environment.service';
 

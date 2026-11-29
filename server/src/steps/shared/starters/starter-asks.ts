@@ -1,5 +1,5 @@
 import type { PlanChatEntry, PlanChatLog } from '../../../contract/plan-chat';
-import { SUBTASK_ASKING_STEPS } from '../../implement/implement-question';
+import { SUBTASK_ASKING_STEPS } from '../../implement/asking/question';
 
 /**
  * The questions of a subtask's implement and implement-improve that its planner escalated and nobody answered yet,

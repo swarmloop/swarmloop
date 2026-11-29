@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { settled } from '../../contract/subtask';
 import type { BacklogTaskRecord } from '../../history/backlog.repository';
-import { noFileWords } from '../../steps/plan/plan-tasks';
+import { noFileWords } from '../../steps/plan/tasks';
 import { findCycle, REQUIREMENT_REF } from './task-graph';
 
 const SLUG = /^[a-z][a-z0-9-]{0,38}$/;

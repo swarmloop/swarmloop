@@ -11,7 +11,7 @@ import { RunRepository } from '../../history/run.repository';
 import { VisitRepository } from '../../history/visit.repository';
 import type { PipelineRef } from '../../integrations/code-host/code-host';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { renderMergeRequest } from '../merge-request/merge-request-record';
+import { renderMergeRequest } from '../merge-request/record';
 import {
   appCheck,
   boot,

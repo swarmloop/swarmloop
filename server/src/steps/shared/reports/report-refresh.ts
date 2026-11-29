@@ -6,11 +6,7 @@ import { RunRepository } from '../../../history/run.repository';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import { RunNames } from './run-names';
 import { ARTIFACTS } from '../../contract/artifacts';
-import {
-  parseMergeRequests,
-  parseMergeRequestSummaries,
-  renderMergeRequest,
-} from '../../merge-request/merge-request-record';
+import { parseMergeRequests, parseMergeRequestSummaries, renderMergeRequest } from '../../merge-request/record';
 import { reportOf, spliceReport } from './report-markers';
 import { RunReport } from './run-report';
 

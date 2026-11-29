@@ -7,7 +7,7 @@ import type { Subtask } from '../contract/subtask';
 import { CommandService } from '../pipeline/command.service';
 import { SubtaskPlannerAnswer } from '../pipeline/subtask-planner-answer';
 import { StarterBriefing } from '../steps/shared/starters/starter-briefing';
-import { readPlan } from '../steps/plan/plan-record';
+import { readPlan } from '../steps/plan/record';
 import { asksForStarter } from '../steps/shared/starters/starter-asks';
 import { createFlowHarness } from './flow-harness';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';

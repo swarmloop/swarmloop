@@ -6,7 +6,7 @@ import { PlanChatStore } from '../../history/plan-chat.store';
 import { RunRepository } from '../../history/run.repository';
 import { copyMainWithOrigin, git } from '../../testing/git-fixture';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
-import { askedQuestion } from '../../steps/implement/split-questions';
+import { askedQuestion } from '../../steps/implement/split/questions';
 import { readStoredQuestions } from '../../steps/shared/questions/question-parts';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { PlannerChain } from '../planner-chain';

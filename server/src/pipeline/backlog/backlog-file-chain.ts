@@ -1,6 +1,6 @@
 import { settled, type Subtask } from '../../contract/subtask';
 import type { BacklogTaskRecord } from '../../history/backlog.repository';
-import { chainSharedFiles } from '../../steps/plan/plan-tasks';
+import { chainSharedFiles } from '../../steps/plan/tasks';
 import type { BacklogWriters, MilestoneRecord } from '../../history/backlog-writers';
 import { claimOrRefuse } from './task-claim';
 import { milestoneStartOrder } from './backlog-rules';

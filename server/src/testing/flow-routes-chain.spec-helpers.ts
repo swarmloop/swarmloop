@@ -9,7 +9,7 @@ import { storedState } from '../history/run-state';
 import { HopGate } from '../pipeline/hop-gate';
 import { PlannerChain } from '../pipeline/planner-chain';
 import type { SubtaskPort } from '../pipeline/subtask-port';
-import { mayAsk } from '../steps/implement/implement-question';
+import { mayAsk } from '../steps/implement/asking/question';
 import { holdServices, seedBacklogTask } from '../steps/shared/questions/question-holds.spec-helpers';
 
 const AT = '2026-01-01T00:00:00.000Z';

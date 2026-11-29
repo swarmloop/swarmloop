@@ -3,7 +3,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { featureWorktree, git } from '../../../testing/runs.spec-helpers';
-import * as commitGit from '../../commit/commit-git';
+import * as commitGit from '../../commit/git';
 import { GitRuleRefused } from '../../../core/git-rule-refused';
 import { RebasedPublisher } from './rebased-publisher';
 

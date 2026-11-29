@@ -28,7 +28,7 @@ import { RunReport } from '../shared/reports/run-report';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RunNames } from '../shared/reports/run-names';
 import { StaleReview } from '../shared/review-rounds/stale-review';
-import { MergeRequestTemplate } from './merge-request-template';
+import { MergeRequestTemplate } from './template';
 import { MergeRequestStep } from './merge-request.step';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

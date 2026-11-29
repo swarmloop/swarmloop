@@ -24,7 +24,7 @@ import { PipelineModule } from '../../pipeline/pipeline.module';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { featureWorktree } from '../../testing/runs.spec-helpers';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
-import { CommitPublish } from './commit-publish';
+import { CommitPublish } from './publish';
 import { CommitStep } from './commit.step';
 
 const KEY = 'PROJ-100';

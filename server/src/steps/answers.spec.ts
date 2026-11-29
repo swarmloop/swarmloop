@@ -1,5 +1,5 @@
 import { answered, openQuestions, unanswered } from './shared/questions/answers';
-import { renderQuestions } from './research/research-record';
+import { renderQuestions } from './research/record';
 
 const result = (questions: string[]) => ({ summary: [], questions, impact: [] });
 

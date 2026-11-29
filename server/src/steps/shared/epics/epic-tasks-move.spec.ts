@@ -3,7 +3,7 @@ import type { Subtask } from '../../../contract/subtask';
 import type { CommandRepository } from '../../../history/command.repository';
 import type { DocumentRepository } from '../../../history/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { mainMovedNote } from '../../implement/split-rebase';
+import { mainMovedNote } from '../../implement/split/rebase';
 import type { RunRebase } from '../../run-rebase';
 import { EpicTasksMove } from './epic-tasks-move';
 import type { RebaseEvent, SubtaskOps } from '../subtasks/subtask-ops';

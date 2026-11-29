@@ -9,8 +9,8 @@ import type { RunEntity } from '../history/entities';
 import type { Subtask } from '../contract/subtask';
 import type { DocumentRepository } from '../history/document.repository';
 import { openQuestions, unanswered } from '../steps/shared/questions/answers';
-import { renderQuestions } from '../steps/research/research-record';
-import { SUBTASK_ASKING_STEPS } from '../steps/implement/implement-question';
+import { renderQuestions } from '../steps/research/record';
+import { SUBTASK_ASKING_STEPS } from '../steps/implement/asking/question';
 import { asksForStarter } from '../steps/shared/starters/starter-asks';
 import { storedAsks } from './stored-research';
 import { subtaskAsks } from '../steps/plan/plan.prompts';
@@ -20,12 +20,12 @@ import {
   decisionErrors,
   type StarterPlan,
   type StarterState,
-} from '../steps/implement/starter-actions';
+} from '../steps/implement/asking/starter-actions';
 import { handBackErrors } from '../steps/shared/visits/hand-back';
 import { renderNeeds } from '../steps/shared/subtasks/needs';
 import { askPerson, partsOfOpen } from '../steps/shared/questions/person-questions';
 import { readAnsweredQuestions, readStoredQuestions, type PlannerLine } from '../steps/shared/questions/question-parts';
-import { askedQuestion } from '../steps/implement/split-questions';
+import { askedQuestion } from '../steps/implement/split/questions';
 import { isEscalated, type Delivery, type Escalated } from '../steps/shared/subtasks/subtask-ops';
 import type { OpenedStep } from '../steps/step-run';
 import type { CommandService } from './command.service';

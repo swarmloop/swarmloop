@@ -3,7 +3,7 @@ import { parseSubtasks, settled, SUBTASKS_KIND } from '../../../contract/subtask
 import { CommandRepository } from '../../../history/command.repository';
 import { DocumentRepository } from '../../../history/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { mainMovedNote } from '../../implement/split-rebase';
+import { mainMovedNote } from '../../implement/split/rebase';
 import { RunRebase } from '../../run-rebase';
 import { SubtaskOps } from '../subtasks/subtask-ops';
 

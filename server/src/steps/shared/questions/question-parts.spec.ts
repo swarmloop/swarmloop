@@ -1,5 +1,5 @@
 import type { ReviewResult } from '../../../agent-result/definitions/review';
-import { askedQuestion, questionFor } from '../../implement/split-questions';
+import { askedQuestion, questionFor } from '../../implement/split/questions';
 import {
   answeredBefore,
   askedParts,

@@ -13,7 +13,7 @@ import { boot, result } from '../code-review/code-review.step.spec-helpers';
 import { writeEnv } from '../implement/implement.step.spec-helpers';
 import { BranchStep } from '../branch/branch.step';
 import { resultAnswer } from '../../testing/result-answer';
-import { withPlan } from '../plan/plan-record';
+import { withPlan } from '../plan/record';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

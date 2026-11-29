@@ -17,7 +17,7 @@ import { CommandService } from '../pipeline/command.service';
 import { RunRebase } from '../steps/run-rebase';
 import { betweenPasses } from '../steps/shared/epics/epic-between-passes';
 import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { checkDocker } from './check-docker.spec-helpers';
 import {
   bootEpicFlow,

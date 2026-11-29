@@ -13,7 +13,7 @@ import { VisitRepository } from '../history/visit.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import { branchName, summaryForBranch } from '../git/naming/git-names';
 import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { RunQueriesService } from '../api/run-queries.service';
 import { git, save } from './runs.spec-helpers';
 import { createFlowHarness, useGitlabOrigin } from './flow-harness';

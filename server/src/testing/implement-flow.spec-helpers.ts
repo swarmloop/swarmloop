@@ -1,7 +1,7 @@
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import type { RunEntity } from '../history/entities';
-import { planFields, withPlan } from '../steps/plan/plan-record';
+import { planFields, withPlan } from '../steps/plan/record';
 import type { createFlowHarness } from './flow-harness';
 import { remember } from './runs.spec-helpers';
 import { git } from './runs.spec-helpers';

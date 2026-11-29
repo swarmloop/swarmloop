@@ -1,6 +1,6 @@
 import type { DocumentRepository } from '../../../history/document.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { planFields, withPlan } from '../../plan/plan-record';
+import { planFields, withPlan } from '../../plan/record';
 import { currentPlan } from './current-plan';
 
 const SPLIT = {

@@ -1,0 +1,282 @@
+import { mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import { effortFields } from '../../../contract/effort';
+import type { EffortFields } from '../../../contract/effort';
+import type { Agent } from '../../../config/agents';
+import type { SwarmloopEnv } from '../../../config/env';
+import type { DocumentRepository } from '../../../history/document.repository';
+import type { PlanChatStore } from '../../../history/plan-chat.store';
+import type { VisitRepository } from '../../../history/visit.repository';
+import type { SampleDraft } from '../../../history/visit';
+import type { LaunchResult } from '../../shared/visits/result-exchange';
+import { resumableChat } from '../../../agent/agent-session';
+import type { OpenedStep } from '../../step-run';
+import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
+import type { SandboxMount } from '../../../core/sandbox-mount';
+import { reportFailure } from '../../shared/visits/step-failure';
+import type { HostUnavailable, RuntimeLimit } from '../../../core/swarmloop-error';
+import { isHostOutage, isUsageLimit, SwarmloopError } from '../../../core/swarmloop-error';
+import { isModelOutage } from '../../shared/limits/model-host-unavailable';
+import { reviewContinue, reviewResume } from '../code-review.prompts';
+import type { AgentDoor } from '../../shared/agent-start/agent-door';
+import { StartRefused } from '../../shared/agent-start/start-refused';
+import { StepStopped } from '../../../agent/step-stopped';
+import { runFileName } from '../../../core/run-files';
+import type { StartBy } from '../../../core/pipeline-result';
+import { ResultInvalid } from '../../shared/questions/answer-errors';
+import { agentFailure, refusedWrite, withRefusal } from '../../shared/agent-start/agent-result';
+import { opinionOf } from './record';
+import type { Opinion } from './record';
+import { reviewAnswerDefinition, reviewDefinition } from '../../../agent-result/definitions/review';
+import type { ReviewResult } from '../../../agent-result/definitions/review';
+import { CODE_REVIEWERS } from '../../../contract/steps';
+import { REVIEWS } from '../../contract/artifacts';
+import type { RunReport } from '../../shared/reports/run-report';
+import { storedAnswerErrors } from '../../shared/questions/stored-answer-errors';
+import type { StarterBriefing } from '../../shared/starters/starter-briefing';
+
+export interface Reviewer {
+  name: string;
+  kind: string;
+}
+
+export interface Finished extends EffortFields {
+  reviewer: Reviewer;
+  runtime: RuntimeName;
+  model: string;
+  result: LaunchResult | null;
+  parsed?: Opinion;
+  error?: string;
+  answerErrors?: string[];
+  /** The reviewer's launch ended on a provider limit and no agent of the role was left. */
+  limit?: RuntimeLimit;
+  /** The reviewer's launch ended because its model host did not answer: the review waits for the next try. */
+  outage?: HostUnavailable;
+  /** The reviewer's question to the planner. Its decision, when it gave one, stays in `parsed`. */
+  asked?: string;
+  /** The id of the start the door admitted for this launch, also when the launch then threw. */
+  startId?: string;
+  /** The door refused this reviewer's start, or a person's Stop held it: the round ends on it once the others are recorded. */
+  refused?: StartRefused | StepStopped;
+}
+
+/** One reviewer launch. `briefFor` is the full prompt for another runtime, whatever `prompt` is. */
+interface ReviewLaunch extends EffortFields {
+  reviewer: Reviewer;
+  runtime: RuntimeName;
+  model: string;
+  /** The readers of the reviewer's use, when `READ_ROLES` names it. */
+  helpers?: readonly Agent[];
+  prompt: string;
+  mounts: SandboxMount[];
+  briefFor: (runtime: RuntimeName) => string;
+  /** The reviewer saw implement's answer to its last finding, so its result carries a `reason`. */
+  answering: boolean;
+  answerErrors?: string[];
+  /** The server's check of the answer, made before it is accepted. */
+  check?: (value: unknown) => string[];
+  /** The reviewer may ask the planner: the run has a planner of its own. */
+  mayAsk: boolean;
+}
+
+export interface Usage {
+  tokensIn: number;
+  tokensOut: number;
+  usd: number;
+  samples: SampleDraft[];
+}
+
+export interface ReviewDeps {
+  documents: DocumentRepository;
+  visits: VisitRepository;
+  root: string;
+  door: AgentDoor;
+  /** How the code-review visit was started, which every reviewer and the report start as; `round` once the door admitted the round. */
+  start: { by: StartBy; level: number | null; prompt: string; round?: boolean };
+  runReport: RunReport;
+  chat?: PlanChatStore;
+  /** What a subtask's chats are told of their starter; one instance, so its record writes go one after another. */
+  briefing?: StarterBriefing;
+  /** Called when the report's own agent is about to start. */
+  onReportStart?: () => void;
+}
+
+export const REVIEWERS: Reviewer[] = [...CODE_REVIEWERS.map((name) => ({ name, kind: REVIEWS.of(name) }))];
+
+type RoundJob = Omit<ReviewLaunch, 'briefFor' | 'answering'> & {
+  promptFor: (runtime: RuntimeName) => string;
+  exchange: { heading: string; body: string } | null;
+};
+
+/** What a resumed reviewer chat is sent: a continue after an interruption, or the new round. */
+function resumedPrompt(
+  job: RoundJob,
+  round: {
+    fix: { implement: string; reviewed: string };
+    plan: string;
+    returned: string | null;
+    retry: boolean;
+    received: string | null;
+    /** The chat's stored session ended its last launch: that launch was not the interrupted round's. */
+    completed: boolean;
+  },
+): string {
+  const { fix, plan, returned, retry, received, completed } = round;
+  const name = job.reviewer.name;
+  if (retry && !completed) return reviewContinue(name, received);
+  return reviewResume(name, fix.implement, fix.reviewed, plan, returned, received, job.exchange ?? undefined);
+}
+
+export async function runJob(
+  deps: ReviewDeps,
+  opened: OpenedStep,
+  key: string,
+  env: SwarmloopEnv,
+  job: RoundJob,
+  fix: { implement: string; reviewed: string },
+  plan: string,
+  returned: string | null,
+  auto: boolean | undefined,
+  fresh: boolean,
+  retry: boolean,
+): Promise<Finished> {
+  const step = `code-review-${job.reviewer.name}`;
+  const session = await resumableChat(deps.root, key, step, job.runtime);
+  const full = fresh || !session?.chatId;
+  const received = session?.resultName ?? null;
+  const briefed = await deps.briefing?.prepare(opened.run, step, session?.chatId ?? null, { continued: !full });
+  const resumed = full
+    ? job.prompt
+    : resumedPrompt(job, { fix, plan, returned, retry, received, completed: session?.completed === true });
+  // A resumed chat is told only what its starter changed since its last prompt; a new chat has the whole state in its prompt.
+  const chosen = full ? resumed : `${resumed}${briefed?.told ?? ''}`;
+  const finished = await one(
+    deps,
+    opened,
+    key,
+    env,
+    {
+      reviewer: job.reviewer,
+      runtime: job.runtime,
+      model: job.model,
+      ...effortFields(job),
+      helpers: job.helpers,
+      prompt: chosen,
+      mounts: job.mounts,
+      briefFor: job.promptFor,
+      answering: job.exchange !== null,
+      answerErrors: await storedAnswerErrors(deps, opened.run.id, step),
+      check: job.check,
+      mayAsk: job.mayAsk,
+    },
+    auto,
+    fresh,
+  );
+  const chatId = finished.result?.chatId;
+  if (briefed && chatId && !finished.error) await deps.briefing?.remember(opened.run, chatId, briefed);
+  return finished;
+}
+
+async function one(
+  deps: ReviewDeps,
+  opened: OpenedStep,
+  key: string,
+  env: SwarmloopEnv,
+  job: ReviewLaunch,
+  auto?: boolean,
+  fresh = false,
+): Promise<Finished> {
+  let refused: string | null = null;
+  let startId: string | undefined;
+  try {
+    const directory = join(deps.root, 'data');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, runFileName(key, `code-review-${job.reviewer.name}`, 'output')), 'starting\n');
+    const result = await launchReview(deps, opened, key, env, job, auto, fresh, (id) => (startId = id));
+    // A reviewer that took over from a limited agent is recorded and priced as the agent that ran.
+    const agent = result.agent ?? job;
+    const ran = {
+      reviewer: job.reviewer,
+      runtime: agent.runtime,
+      model: agent.model,
+      ...effortFields(agent),
+      startId,
+    };
+    refused = refusedWrite(result.output);
+    const failure = agentFailure(result, 'code-review', 'ask');
+    if (failure) {
+      return { ...ran, result, error: failure };
+    }
+    if (!result.resultValue) {
+      throw new SwarmloopError('decision is missing');
+    }
+    const value = result.resultValue as ReviewResult;
+    if (job.mayAsk && value.question?.trim()) {
+      return { ...ran, result, asked: value.question, parsed: opinionOf(job.reviewer.kind, value) };
+    }
+    return { ...ran, result, parsed: opinionOf(job.reviewer.kind, value) };
+  } catch (error) {
+    if (error instanceof ResultInvalid) {
+      refused = refusedWrite(error.output);
+    }
+    const message = withRefusal(reportFailure('code-review', error).message, refused);
+    return {
+      reviewer: job.reviewer,
+      runtime: job.runtime,
+      model: job.model,
+      ...effortFields(job),
+      result: error instanceof ResultInvalid || isModelOutage(error) ? (error.result ?? null) : null,
+      error: message,
+      ...(error instanceof ResultInvalid ? { answerErrors: error.errors } : {}),
+      ...(isUsageLimit(error) ? { limit: error } : {}),
+      ...(isHostOutage(error) ? { outage: error } : {}),
+      ...(error instanceof StartRefused || error instanceof StepStopped ? { refused: error } : {}),
+      startId,
+    };
+  }
+}
+
+async function launchReview(
+  deps: ReviewDeps,
+  opened: OpenedStep,
+  key: string,
+  env: SwarmloopEnv,
+  job: ReviewLaunch,
+  auto?: boolean,
+  fresh = false,
+  admitted?: (startId: string) => void,
+): Promise<LaunchResult> {
+  const step = `code-review-${job.reviewer.name}`;
+  const { by, level, prompt, round } = deps.start;
+  const input = { visitOf: 'code-review' as const, prompt, texts: [job.reviewer.name] };
+  return deps.door.outside(
+    { step, by, level, input, admitted, round },
+    {
+      root: deps.root,
+      run: opened.run,
+      key,
+      step,
+      mode: 'ask',
+      tools: 'read',
+      runtime: job.runtime,
+      model: job.model,
+      ...effortFields(job),
+      helpers: job.helpers,
+      timeLimitMs: env.CODE_REVIEW_TIMEOUT_MS,
+      prompt: job.prompt,
+      continuePrompt: reviewContinue(job.reviewer.name),
+      workspace: job.mounts[0]?.containerPath ?? '/work',
+      mounts: job.mounts,
+      auto,
+      resume: fresh ? false : undefined,
+      failover: true,
+      brief: job.briefFor(job.runtime),
+      // A resumed chat the CLI no longer has starts again from the whole prompt, with the whole result text.
+      freshPrompt: job.briefFor(job.runtime),
+      briefFor: job.briefFor,
+      result: job.answering ? reviewAnswerDefinition(job.reviewer.name) : reviewDefinition(job.reviewer.name),
+      answerErrors: job.answerErrors,
+      check: job.check,
+    },
+  );
+}

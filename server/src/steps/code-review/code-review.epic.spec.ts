@@ -14,7 +14,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { EpicRound } from '../shared/epics/epic-round';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { ARTIFACTS } from '../contract/artifacts';
-import { ownConflictMarker } from '../implement/own-conflict-marker';
+import { ownConflictMarker } from '../implement/conflicts/own-conflict-marker';
 import { storedState } from '../../history/run-state';
 import type { Subtask } from '../../contract/subtask';
 import { answerFor, boot, reply, reportReply, result, seed, writeEnv } from './code-review.step.spec-helpers';

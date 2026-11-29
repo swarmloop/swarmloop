@@ -1,6 +1,6 @@
 import { ARTIFACTS } from '../contract/artifacts';
 import type { StepResult } from '../contract/step-contract';
-import { DELIVERED_PREFIX } from '../commit/commit-result';
+import { DELIVERED_PREFIX } from '../commit/result';
 
 export const NOTHING_TO_MERGE = 'Nothing to merge: the change was not needed.';
 

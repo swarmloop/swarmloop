@@ -27,34 +27,34 @@ import {
   withSubtasks,
 } from '../shared/visits/handoff';
 import { currentPlan } from '../shared/planning/current-plan';
-import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/plan-record';
+import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/record';
 import type { ImplementationResult } from '../../agent-result/definitions/implementation';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { EnvironmentService } from '../../environment/environment.service';
 import { withEnvironment } from '../../environment/environment-note';
-import { openWorkplace } from './implement-workplace';
+import { openWorkplace } from './state/workplace';
 import { storedPlan } from '../step';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
-import { settleRebase } from './implement-rebase';
-import type { RebaseDeps } from './rebase-resolved';
+import { settleRebase } from './conflicts/rebase';
+import type { RebaseDeps } from './conflicts/rebase-resolved';
 import { assertUncommitted, worktreeStatus } from '../../git/worktree-git';
-import { unchangedSincePipeline } from '../pipeline/pipeline-report';
+import { unchangedSincePipeline } from '../pipeline/report/report';
 import { implementAsk, implementFollowUp, planAmendment, resultTextFor } from './implement.prompts';
 import { amendmentOf } from '../shared/planning/amendment';
-import { implementErrors, implementExchange, withAssumptions } from './implement-asks';
+import { implementErrors, implementExchange, withAssumptions } from './asking/asks';
 import { StarterExchange } from '../shared/starters/starter-exchange';
-import { answerFollowUp, answerSection, mayAsk, readAnswer, takeAnswer } from './implement-question';
+import { answerFollowUp, answerSection, mayAsk, readAnswer, takeAnswer } from './asking/question';
 import { PlanChatStore } from '../../history/plan-chat.store';
-import { gitRulesNoteOutputs, renderCause, renderImplementation, withReturnNotes } from './implement-record';
-import { retryUnchangedPipeline } from './implement-pipeline-return';
+import { gitRulesNoteOutputs, renderCause, renderImplementation, withReturnNotes } from './state/record';
+import { retryUnchangedPipeline } from './returns/pipeline-return';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { StepSnapshot } from '../step';
 import type { PipelineResult } from '../../core/pipeline-result';
 import { SplitImplementStep } from './split-implement.step';
-import type { Followed, FirstLaunch, VisitPrompt, VisitStart } from './produce-state';
-import { splitMarker } from './produce-state';
+import type { Followed, FirstLaunch, VisitPrompt, VisitStart } from './state/produce-state';
+import { splitMarker } from './state/produce-state';
 import { fullPromptBuilder, receivedOf } from './visit-prompt';
-import { rerunChecks } from './check-reruns';
+import { rerunChecks } from './returns/check-reruns';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,

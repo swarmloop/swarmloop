@@ -24,7 +24,7 @@ import { RunInstructions } from './run-instructions';
 import { Reconciler } from './reconciler';
 import { RunLifecycle } from './run-lifecycle';
 import { LimitRelease } from '../steps/shared/limits/limit-release';
-import { MergeRequestDrafts } from '../steps/merge-request/merge-request-draft';
+import { MergeRequestDrafts } from '../steps/merge-request/draft';
 import { ReportRefresh } from '../steps/shared/reports/report-refresh';
 import type { SubtaskStart } from '../steps/shared/subtasks/subtask-ops';
 import { PlannerTurns } from './planner-turns';

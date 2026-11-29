@@ -217,7 +217,7 @@ test('forbidOutside lets only the checks step call the server checks, and a spec
   const files = {
     'server/src/steps/checks/checks.step.ts': 'await this.environments.check(place);\n',
     'server/src/steps/implement/implement.step.ts': 'await this.environments.check(place);\n',
-    'server/src/steps/implement/implement-improve.step.ts': 'this.environments.check(place)\n',
+    'server/src/steps/implement/improve.step.ts': 'this.environments.check(place)\n',
     'server/src/steps/implement/implement.step.spec.ts':
       "jest.spyOn(environments, 'check');\nenvironments.check(place);\n",
     'server/src/environment/project-environments.ts': 'environments.check(input);\n',
@@ -228,7 +228,7 @@ test('forbidOutside lets only the checks step call the server checks, and a spec
 
   assert.equal(violations.length, 2);
   assert.match(violations[0], /^server\/src\/steps\/implement\/implement\.step\.ts:1:/);
-  assert.match(violations[1], /^server\/src\/steps\/implement\/implement-improve\.step\.ts:1:/);
+  assert.match(violations[1], /^server\/src\/steps\/implement\/improve\.step\.ts:1:/);
 });
 
 test("forbidOutside reports a use of the agent launcher outside the door and the backlog planner's turn runner, and lets them and a spec keep it", () => {
@@ -465,8 +465,7 @@ test('agent answer rules report each prose read in its directory', () => {
 
 test('agent answer rules report a label regex whatever the variable is called', () => {
   const cases = {
-    'server/src/steps/commit/commit-delivered.ts':
-      'const MET = /^\\W*(?:\\d+\\.\\s*)?met:\\s*.*\\(([^()]+)\\)\\s*$/gim;\n',
+    'server/src/steps/commit/delivered.ts': 'const MET = /^\\W*(?:\\d+\\.\\s*)?met:\\s*.*\\(([^()]+)\\)\\s*$/gim;\n',
     'server/src/steps/x/decision.ts': 'const result = /^decision:\\s*(ok|return)/m.exec(answer);\n',
     'server/src/pipeline/job.ts': 'const job = /^job:\\s*(.+)$/m.exec(body)?.[1];\n',
   };
@@ -621,7 +620,7 @@ test('a code host is reached only through the door of the run person', () => {
   const byName = 'const host = (await this.hosts.forRun(run.startedBy)).byName(run.codeHost);\n';
   const token = 'const scoped = host.withToken(token);\n';
 
-  assert.equal(check({ 'server/src/steps/implement/split-merge.ts': byName }).length, 1);
+  assert.equal(check({ 'server/src/steps/implement/split/merge.ts': byName }).length, 1);
   assert.equal(check({ 'server/src/pipeline/run-driver.ts': token }).length, 1);
   for (const allowed of [
     'server/src/integrations/code-host/code-host.registry.ts',
@@ -630,7 +629,7 @@ test('a code host is reached only through the door of the run person', () => {
     'server/src/steps/shared/publishing/rebased-publisher.ts',
     'server/src/readiness/readiness.service.ts',
     'server/src/testing/flow-harness.ts',
-    'server/src/steps/implement/split-rebase.spec.ts',
+    'server/src/steps/implement/split/rebase.spec.ts',
   ]) {
     assert.deepEqual(check({ [allowed]: byName + token }), [], allowed);
   }
@@ -644,11 +643,11 @@ test('only the code host folder builds a host from an adapter with the server en
   const lookup = 'const host = codeHostAdapter(run.codeHost)!.create(this.config.env, this.clock);\n';
   const each = 'const hosts = codeHostAdapters().map((adapter) => adapter.create(env, clock));\n';
 
-  assert.equal(check({ 'server/src/steps/merge-request/merge-request-draft.ts': lookup }).length, 1);
+  assert.equal(check({ 'server/src/steps/merge-request/draft.ts': lookup }).length, 1);
   assert.equal(check({ 'server/src/pipeline/merge-watch.ts': each }).length, 1);
   for (const allowed of [
     'server/src/integrations/code-host/code-host.registry.ts',
-    'server/src/steps/merge-request/merge-request-draft.spec.ts',
+    'server/src/steps/merge-request/draft.spec.ts',
   ]) {
     assert.deepEqual(check({ [allowed]: lookup + each }), [], allowed);
   }

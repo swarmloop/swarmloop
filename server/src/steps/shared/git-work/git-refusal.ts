@@ -10,7 +10,7 @@ import { withWorktree } from '../../../git/worktree-lock';
 import { mountsForStep, worktreePath } from '../../../git/repo-names';
 import type { RunEntity } from '../../../history/entities';
 import { root } from '../../../history/run-paths';
-import { gitAt, type Tree } from '../../commit/commit-git';
+import { gitAt, type Tree } from '../../commit/git';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { StepKernel } from '../../step-kernel';
 import { formatRefusal, refusalKey, type RefusalAnswer, type RefusedKind } from './git-refusal-answer';

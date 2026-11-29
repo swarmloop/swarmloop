@@ -11,7 +11,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { HostUnavailable } from '../../core/swarmloop-error';
 import { CI_SKIPPED } from './commit.step';
-import { NOT_DELIVERED } from './commit-delivered';
+import { NOT_DELIVERED } from './delivered';
 import { boot, featureTree, git, hostPush, seed } from './commit.step.spec-helpers';
 
 describe('commit step on a clean tree', () => {

@@ -19,9 +19,9 @@ import { unanswered } from '../shared/questions/answers';
 import { askedAgain } from '../shared/questions/question-parts';
 import { storedImpact } from '../shared/requirement-reads/research-reads';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
-import { planFields, readPlan, renderSummary, withPlan } from './plan-record';
-import { renderQuestions } from '../research/research-record';
-import { buildGraph, isSplit, planItemsFromTasks, splitLimits, splitOutputs } from './plan-tasks';
+import { planFields, readPlan, renderSummary, withPlan } from './record';
+import { renderQuestions } from '../research/record';
+import { buildGraph, isSplit, planItemsFromTasks, splitLimits, splitOutputs } from './tasks';
 import { withNamedFileLines } from './named-file-lines';
 import { completePlan, planFor, type PlanResult } from '../../agent-result/definitions/plan';
 import { resultPromptFor } from '../../agent-result/result-prompt';
@@ -30,13 +30,13 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { Requirement } from '../../contract/requirement-list';
 import { correctCoverage, gapLines, requirementsSection } from '../shared/planning/coverage-correction';
 import { coverageOf } from '../shared/requirement-reads/requirement-coverage';
-import { coverageUnits } from './plan-coverage';
+import { coverageUnits } from './coverage';
 import { planErrors } from '../shared/planning/plan-errors';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { PlanConversation } from '../shared/planning/plan-conversation';
 import { PlanChatStore } from '../../history/plan-chat.store';
 import { splitFacts } from './task-depth';
-import { answerMessages, finished, type MessageDeps } from './plan-messages';
+import { answerMessages, finished, type MessageDeps } from './messages';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
 
 const INPUTS = {

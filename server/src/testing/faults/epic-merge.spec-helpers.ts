@@ -5,7 +5,7 @@ import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { writeRunState } from '../../history/run-state';
 import { branchName, summaryForBranch } from '../../git/naming/git-names';
-import { renderMergeRequest } from '../../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../../steps/merge-request/record';
 import type { createFlowHarness } from '../flow-harness';
 import { git, save } from '../runs.spec-helpers';
 import { storeRun } from '../store-run.spec-helpers';

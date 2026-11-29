@@ -10,7 +10,7 @@ import { RunRepository } from '../../history/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { resultAnswer } from '../../testing/result-answer';
 import { planChatFollowUp } from './plan.prompts';
-import { readPlan, withPlan } from './plan-record';
+import { readPlan, withPlan } from './record';
 import { boot, planBlock, result, seed, writeChat, writeEnv } from './plan.step.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

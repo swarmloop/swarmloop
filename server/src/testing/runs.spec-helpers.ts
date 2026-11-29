@@ -47,7 +47,7 @@ import { RunAuthor } from '../steps/shared/reports/run-author';
 import { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
 import { RunRebase, RunRebaseEnvironment } from '../steps/run-rebase';
 import { RunNames } from '../steps/shared/reports/run-names';
-import { MergeRequestDrafts } from '../steps/merge-request/merge-request-draft';
+import { MergeRequestDrafts } from '../steps/merge-request/draft';
 
 export { git };
 

@@ -24,7 +24,7 @@ import { backlogHarness } from '../pipeline/backlog/backlog.spec-helpers';
 import { MergeWatch } from '../pipeline/merge-watch';
 import { RunRetention } from '../pipeline/run-retention';
 import { EventRepository } from '../history/event.repository';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { seededBoot } from '../api/runs-boot.spec-helpers';
 
 /** What each reader of a run's state says about one run. */

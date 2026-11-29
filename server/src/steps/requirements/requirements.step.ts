@@ -27,15 +27,9 @@ import { BaseStep } from '../base-step';
 import { StepContext, VisitLeftOpen } from '../step-core';
 import type { StepSnapshot } from '../step';
 import { isSubtask } from '../../contract/subtask';
-import { placeProjects } from './requirements-clones';
-import { readPrompt, unreadSource } from './requirements-input';
-import {
-  emptyWrite,
-  RequirementsFinish,
-  requirementsOutputs,
-  requirementsVisit,
-  stopReason,
-} from './requirements-visit';
+import { placeProjects } from './clones';
+import { readPrompt, unreadSource } from './input';
+import { emptyWrite, RequirementsFinish, requirementsOutputs, requirementsVisit, stopReason } from './visit';
 import { assertRepoAllowed, renderProjects, storedProjects } from '../../config/checkout-path';
 import { repositoryPick } from '../../config/repository-pick';
 import { starterOf } from '../../history/run-starter';

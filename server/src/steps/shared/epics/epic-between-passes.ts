@@ -3,7 +3,7 @@ import type { DocumentRepository } from '../../../history/document.repository';
 import type { RunRepository } from '../../../history/run.repository';
 import type { RunEntity } from '../../../history/entities';
 import { InputReader } from '../../contract/input-reader';
-import { implementRunner } from '../../implement/split-or-fix';
+import { implementRunner } from '../../implement/split/or-fix';
 import { settledAt } from '../subtasks/subtask-settled-at';
 import { NEEDS_ANSWERS, REASON } from '../../../contract/run-state';
 import { storedState } from '../../../history/run-state';

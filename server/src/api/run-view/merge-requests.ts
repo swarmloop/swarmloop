@@ -2,8 +2,8 @@ import type { MergeRequestView } from '../../contract/api';
 import { readOutcome } from '../../history/run-state';
 import type { DeliveryEntry } from '../../contract/delivery';
 import { toPublish } from '../../steps/contract/delivery-list';
-import { parseMergeRequests } from '../../steps/merge-request/merge-request-record';
-import type { MergeRequestLine } from '../../steps/merge-request/merge-request-record';
+import { parseMergeRequests } from '../../steps/merge-request/record';
+import type { MergeRequestLine } from '../../steps/merge-request/record';
 
 function readRecords(body: string | null): MergeRequestLine[] {
   if (!body?.trim()) return [];

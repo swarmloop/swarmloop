@@ -24,7 +24,7 @@ import { sessionFileName, sessionHome } from '../history/session-group';
 import { agentStateDir } from '../sandbox/sandbox-launch';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/command.service';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness } from './flow-harness';
 import { BlockAgentRunner } from './result-answer';

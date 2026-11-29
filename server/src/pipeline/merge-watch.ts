@@ -10,8 +10,8 @@ import { EventRepository } from '../history/event.repository';
 import { MERGE_WATCH_COUNTER } from '../history/loop-detail';
 import { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
-import { MergeRequestLookup } from '../steps/merge-request/merge-request-lookup';
-import { parseMergeRequests } from '../steps/merge-request/merge-request-record';
+import { MergeRequestLookup } from '../steps/merge-request/lookup';
+import { parseMergeRequests } from '../steps/merge-request/record';
 import { deliveryOf, stillPublishing } from '../steps/contract/delivery-list';
 import { storedDelivery } from './run-delivery';
 

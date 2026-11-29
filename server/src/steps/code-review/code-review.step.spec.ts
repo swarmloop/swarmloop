@@ -32,7 +32,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { REPORT_CONTINUE, reviewContinue } from './code-review.prompts';
 
 import { ARTIFACTS } from '../contract/artifacts';
-import { selectReviewers } from './review-select';
+import { selectReviewers } from './round/review-select';
 import { answerFor, reply, reportReply, result, boot, seed, writeEnv } from './code-review.step.spec-helpers';
 import { storedState } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-call.repository';

@@ -6,7 +6,7 @@ import { handoffText } from '../steps/shared/visits/handoff';
 import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
 import { createFlowHarness } from './flow-harness';
 import { BlockAgentRunner, DEFAULT_RESEARCH } from './result-answer';
-import { withPlan } from '../steps/plan/plan-record';
+import { withPlan } from '../steps/plan/record';
 import { approvedRun } from './implement-flow.spec-helpers';
 import { remember } from './runs.spec-helpers';
 

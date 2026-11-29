@@ -14,7 +14,7 @@ import { storedAsks } from './stored-research';
 import { SubtaskPlannerAnswer } from './subtask-planner-answer';
 import type { RunRepository } from '../history/run.repository';
 import type { PlanChatStore } from '../history/plan-chat.store';
-import type { PlanChange, StarterPlan } from '../steps/implement/starter-actions';
+import type { PlanChange, StarterPlan } from '../steps/implement/asking/starter-actions';
 import type { StarterAnswerResult } from '../agent-result/definitions/starter-answer';
 import { isEscalated, type Delivery, type Escalated, type SubtaskStart } from '../steps/shared/subtasks/subtask-ops';
 import type { PlannerLine } from '../steps/shared/questions/question-parts';

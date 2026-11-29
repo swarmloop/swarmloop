@@ -11,7 +11,7 @@ import { isSubtask } from '../contract/subtask';
 import { REASON } from '../contract/run-state';
 import { asksParentReason } from '../steps/shared/starters/starter-exchange';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { readPlan } from '../steps/plan/plan-record';
+import { readPlan } from '../steps/plan/record';
 import { messageTurn } from './plan-chat-route';
 import { closeEscalation, escalateToPerson, escalationLine, isAsked, releaseAsked } from './escalation';
 import type { QuestionHolds } from '../steps/shared/questions/question-holds';

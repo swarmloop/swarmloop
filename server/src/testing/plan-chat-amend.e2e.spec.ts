@@ -6,7 +6,7 @@ import { DocumentRepository } from '../history/document.repository';
 import { PlanChatStore } from '../history/plan-chat.store';
 import { RunRepository } from '../history/run.repository';
 import { VisitRepository } from '../history/visit.repository';
-import { readPlan } from '../steps/plan/plan-record';
+import { readPlan } from '../steps/plan/record';
 import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { createFlowHarness, useGitlabOrigin } from './flow-harness';
 import { assertInvariants } from './flow-invariants';

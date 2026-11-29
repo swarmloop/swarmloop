@@ -17,7 +17,7 @@ import { PERSON_RESUME } from '../../pipeline/resume-sender';
 import { Reconciler } from '../../pipeline/reconciler';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
 import { createTestApp, type TestApp } from '../../testing/test-app';
-import { NO_CI_NOTE } from './split-pass';
+import { NO_CI_NOTE } from './split/pass';
 import { VisitRepository } from '../../history/visit.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { git } from '../../testing/runs.spec-helpers';

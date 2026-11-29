@@ -15,7 +15,7 @@ import { storedState, writeRunState } from '../history/run-state';
 import { CommandService } from '../pipeline/command.service';
 import { SubtaskPort } from '../pipeline/subtask-port';
 import { branchName, summaryForBranch } from '../git/naming/git-names';
-import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
+import { renderMergeRequest } from '../steps/merge-request/record';
 import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import * as fetchModule from '../git/rebase/fetch';
 import { RunRebase } from '../steps/run-rebase';

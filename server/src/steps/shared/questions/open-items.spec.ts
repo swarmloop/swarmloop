@@ -1,7 +1,7 @@
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
 import type { Subtask } from '../../../contract/subtask';
-import { questionFor } from '../../implement/split-questions';
-import { renderQuestions } from '../../research/research-record';
+import { questionFor } from '../../implement/split/questions';
+import { renderQuestions } from '../../research/record';
 import { openItems } from './open-items';
 
 const AT = '2026-01-01T00:00:00.000Z';

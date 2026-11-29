@@ -4,7 +4,7 @@ import type { StepOptions } from '../../core/pipeline-result';
 import { FetchFailed, MergeConflict } from '../../core/swarmloop-error';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 import type { CodeHost } from '../../integrations/code-host/code-host';
-import { renderMergeRequest } from '../merge-request/merge-request-record';
+import { renderMergeRequest } from '../merge-request/record';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';

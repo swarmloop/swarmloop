@@ -5,7 +5,7 @@ import type { DocumentRepository } from '../../../history/document.repository';
 import { PLAN_CHAT_KIND, type PlanChatEntry } from '../../../contract/plan-chat';
 import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { withPlan } from '../../plan/plan-record';
+import { withPlan } from '../../plan/record';
 import { sameInput } from './same-input';
 import { normalizedText, readVisitInput, visitInput, type VisitInputParts } from './visit-input';
 
