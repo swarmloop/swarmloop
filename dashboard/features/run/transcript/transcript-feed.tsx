@@ -11,18 +11,12 @@ import Chip from '@mui/material/Chip';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import type { StepEvent } from '@contract/step-events';
-import { ActionCard } from './action-card';
-import { ActivityCard, ReadsCard } from './activity-card';
-import { AgentCard, KillCard, type AgentRole } from './agent-card';
+import type { AgentRole } from './agent-card';
 import type { AgentLog } from './agent-log';
-import { ArtifactCard } from './artifact-card';
 import { foldActions } from './action-rows';
+import { Card } from './card-choice';
 import { AttemptDivider } from './attempt-divider';
 import { BubbleLayoutProvider, BubbleProvider, useBubbleLayout } from './bubble';
-import { CommandCard } from './command-card';
-import { HandoffCard } from './handoff-card';
-import { InputCard } from './input-card';
-import { IssueCard } from './issue-card';
 import { SLOT_WAIT } from '../check-commands';
 import { useFollowBottom } from '../use-follow-bottom';
 import { problemId } from './problem-card';
@@ -48,67 +42,6 @@ function statusLine(live: boolean, now: number, lastTime: string | undefined, wa
 /** The words of the problems chip, and of the step header link that goes to the same card. */
 export function problemsLabel(count: number): string {
   return `${count} ${count === 1 ? 'problem' : 'problems'}`;
-}
-
-function Card({
-  runKey,
-  item,
-  issues,
-  attempt,
-  agent,
-  role,
-  live,
-  activities,
-}: {
-  runKey: string;
-  item: TranscriptItem;
-  issues: IssueLinks;
-  attempt: number;
-  agent: AgentLog | null;
-  role: AgentRole | null;
-  live: boolean;
-  activities: boolean;
-}): ReactElement | null {
-  const { event } = item;
-  if (item.reads) {
-    return <ReadsCard reads={item.reads} />;
-  }
-  switch (event.kind) {
-    case 'input.received':
-    case 'handoff.received':
-      return <InputCard runKey={runKey} event={event} issues={issues} />;
-    case 'issue.opened':
-    case 'issue.resolved':
-      return <IssueCard event={event} issues={issues} attempt={attempt} />;
-    case 'handoff.sent':
-      return <HandoffCard event={event} issues={issues} />;
-    case 'command.started':
-      return <CommandCard event={event} end={item.end} />;
-    case 'activity.started':
-      return item.activity && activities ? <ActivityCard event={event} activity={item.activity} live={live} /> : null;
-    case 'agent.launched':
-      return item.bubble ? <AgentCard bubble={item.bubble} agent={agent} role={role} /> : null;
-    case 'agent.finished':
-      return <KillCard event={event} />;
-    case 'artifact.produced':
-      return <ArtifactCard runKey={runKey} event={event} />;
-    case 'attempt.finished':
-    case 'attempt.interrupted':
-    case 'http.call':
-    case 'agent.limited':
-    case 'agent.effort_capped':
-    case 'agent.loop_hint':
-      return <ActionCard event={event} outcome={item.outcome} />;
-    case 'attempt.started':
-    case 'command.finished':
-    case 'session.changed':
-    case 'context.manifest':
-    case 'agent.tool':
-    case 'agent.message':
-    case 'activity.finished':
-    case 'host.suspended':
-      return null;
-  }
 }
 
 /** Three placeholder bubbles, one on the right and two on the left, at the width the real ones get. */
