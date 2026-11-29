@@ -4,7 +4,8 @@
 //
 // :3128  forward proxy. CONNECT host:443 (and plain http:// requests) only to the hosts of the policy.
 // :3129  model API. Requests are sent to the policy's upstream with the real key in place of the placeholder.
-import { readFileSync } from 'node:fs';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { appendFileSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
@@ -57,6 +58,55 @@ export function allowed(policy, host) {
   });
 }
 
+const sha = (text) => createHash('sha256').update(text).digest();
+
+/** The lease named by `Proxy-Authorization: Basic` and its policy, or null when it is unknown, expired or wrong. */
+function leaseFor(header, dir, now) {
+  const match = /^Basic\s+(\S+)$/i.exec(String(header));
+  const text = match ? Buffer.from(match[1], 'base64').toString('utf8') : '';
+  const cut = text.indexOf(':');
+  const name = text.slice(0, Math.max(cut, 0));
+  if (!/^[A-Za-z0-9_-]+$/.test(name)) {
+    return null;
+  }
+  try {
+    const policy = JSON.parse(readFileSync(join(dir, `${name}.json`), 'utf8'));
+    const expired = typeof policy.expires === 'number' && policy.expires < now;
+    if (expired || typeof policy.password !== 'string') {
+      return null;
+    }
+    return timingSafeEqual(sha(policy.password), sha(text.slice(cut + 1))) ? { name, policy } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The policy of a request. Credentials name a lease and never fall back to the address: a request that sends some
+ * and gets them wrong is refused. Without credentials the policy of the caller's address applies, as before.
+ */
+function resolvePolicy(headers, address, dir) {
+  const header = headers['proxy-authorization'];
+  if (header === undefined) {
+    return { policy: policyFor(address, dir) };
+  }
+  const lease = leaseFor(header, dir, Date.now());
+  return lease ? { policy: lease.policy, lease: lease.name } : { refused: true };
+}
+
+/** One line per request of a credential lease, allowed or refused, for the run's capture log. */
+function record(dir, lease, policy, method, host, verdict) {
+  if (!lease) {
+    return;
+  }
+  const line = { time: new Date().toISOString(), method, host, verdict, run: policy.run };
+  try {
+    appendFileSync(join(dir, `${lease}.log`), `${JSON.stringify(line)}\n`);
+  } catch (error) {
+    log('log failed', { lease, reason: error.message });
+  }
+}
+
 function splitHostPort(target, fallbackPort) {
   const match = /^\[?([^\]]+?)\]?(?::(\d+))?$/.exec(target ?? '');
   return match ? { host: match[1], port: Number(match[2] ?? fallbackPort) } : null;
@@ -66,11 +116,16 @@ function log(event, fields) {
   process.stdout.write(`${JSON.stringify({ event, ...fields })}\n`);
 }
 
+// With no policy for the caller the answer asks for credentials: a browser sends them only after a 407.
+const NO_POLICY = 'no policy';
+
 function deny(socket, address, host, reason) {
   log('denied', { from: address, host, reason });
-  socket.end(
-    `HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain\r\n\r\nswarmloop egress: ${host} is not allowed (${reason})\n`,
-  );
+  const status =
+    reason === NO_POLICY
+      ? 'HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm="swarmloop egress"'
+      : 'HTTP/1.1 403 Forbidden';
+  socket.end(`${status}\r\ncontent-type: text/plain\r\n\r\nswarmloop egress: ${host} is not allowed (${reason})\n`);
 }
 
 function forwardHeaders(headers) {
@@ -94,10 +149,19 @@ export function createProxyServer(options = {}) {
       res.writeHead(400).end('swarmloop egress: absolute URL expected\n');
       return;
     }
-    const policy = policyFor(address, dir);
-    if (url.protocol !== 'http:' || !allowed(policy, url.hostname)) {
-      log('denied', { from: address, host: url.hostname, reason: policy ? 'host' : 'no policy' });
-      res.writeHead(403, { 'content-type': 'text/plain' }).end(`swarmloop egress: ${url.hostname} is not allowed\n`);
+    const { policy, lease, refused } = resolvePolicy(req.headers, address, dir);
+    const ok = url.protocol === 'http:' && allowed(policy, url.hostname);
+    record(dir, lease, policy, req.method, url.hostname, ok ? 'allowed' : 'refused');
+    if (!ok) {
+      const reason = refused ? 'credentials' : policy ? 'host' : NO_POLICY;
+      log('denied', { from: address, host: url.hostname, reason });
+      const headers = { 'content-type': 'text/plain' };
+      if (reason === NO_POLICY) {
+        headers['proxy-authenticate'] = 'Basic realm="swarmloop egress"';
+      }
+      res
+        .writeHead(reason === NO_POLICY ? 407 : 403, headers)
+        .end(`swarmloop egress: ${url.hostname} is not allowed\n`);
       return;
     }
     const upstream = http.request(
@@ -125,17 +189,23 @@ export function createProxyServer(options = {}) {
   server.on('connect', (req, socket, head) => {
     const address = socket.remoteAddress;
     const target = splitHostPort(req.url, 443);
-    const policy = policyFor(address, dir);
+    const { policy, lease, refused } = resolvePolicy(req.headers, address, dir);
     if (!target) {
       deny(socket, address, req.url, 'bad target');
       return;
     }
+    if (refused) {
+      deny(socket, address, target.host, 'credentials');
+      return;
+    }
     if (!policy) {
-      deny(socket, address, target.host, 'no policy');
+      deny(socket, address, target.host, NO_POLICY);
       return;
     }
     const ports = options.ports ?? [443];
-    if (!ports.includes(target.port) || !allowed(policy, target.host)) {
+    const ok = ports.includes(target.port) && allowed(policy, target.host);
+    record(dir, lease, policy, 'CONNECT', `${target.host}:${target.port}`, ok ? 'allowed' : 'refused');
+    if (!ok) {
       deny(socket, address, `${target.host}:${target.port}`, 'host');
       return;
     }

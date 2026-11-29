@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -35,7 +35,7 @@ function tunnel(proxyPort, target) {
       if (data.includes('\r\n\r\n') && data.startsWith('HTTP/1.1 200') && !data.includes('ping')) {
         socket.write('ping\n');
       }
-      if (data.includes('ping') || data.startsWith('HTTP/1.1 403')) {
+      if (data.includes('ping') || data.startsWith('HTTP/1.1 403') || data.startsWith('HTTP/1.1 407')) {
         socket.end();
       }
     });
@@ -86,7 +86,123 @@ test('a container without a policy gets nowhere', async () => {
   const proxy = createProxyServer({ policyDir: policies(null) });
   const proxyPort = await listen(proxy);
   try {
-    assert.match((await tunnel(proxyPort, 'api.anthropic.com:443')).status, /^HTTP\/1.1 403/);
+    // 407, so that a client that holds proxy credentials sends them; still a refusal.
+    assert.match((await tunnel(proxyPort, 'api.anthropic.com:443')).status, /^HTTP\/1.1 407/);
+  } finally {
+    proxy.close();
+  }
+});
+
+const basic = (name, password) => `Basic ${Buffer.from(`${name}:${password}`).toString('base64')}`;
+
+function credentialDir(overrides = {}) {
+  const dir = policies(null);
+  writeFileSync(
+    join(dir, 'lease-abc.json'),
+    JSON.stringify({
+      hosts: ['localhost'],
+      run: 'run-7',
+      password: 'secret',
+      expires: Date.now() + 60_000,
+      ...overrides,
+    }),
+  );
+  return dir;
+}
+
+function plainGet(proxyPort, url, authorization) {
+  const headers = authorization ? { 'proxy-authorization': authorization } : {};
+  return new Promise((done) =>
+    http.get({ host: '127.0.0.1', port: proxyPort, path: url, headers }, (res) => {
+      let text = '';
+      res.on('data', (chunk) => (text += chunk));
+      res.on('end', () => done({ status: res.statusCode, text }));
+    }),
+  );
+}
+
+function tunnelWith(proxyPort, target, authorization) {
+  return new Promise((done, fail) => {
+    const socket = net.connect(proxyPort, '127.0.0.1', () =>
+      socket.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\nProxy-Authorization: ${authorization}\r\n\r\n`),
+    );
+    let data = '';
+    socket.on('data', (chunk) => {
+      data += chunk.toString();
+      socket.end();
+    });
+    socket.on('close', () => done(data.split('\r\n')[0]));
+    socket.on('error', fail);
+  });
+}
+
+test('a credential lease allows exactly its hosts over CONNECT and plain http and logs every request', async () => {
+  const echo = echoServer();
+  const echoPort = await listen(echo);
+  const site = http.createServer((_req, res) => res.end('hello'));
+  const sitePort = await listen(site);
+  const dir = credentialDir();
+  const proxy = createProxyServer({ policyDir: dir, ports: [echoPort] });
+  const proxyPort = await listen(proxy);
+  const auth = basic('lease-abc', 'secret');
+  try {
+    assert.match(await tunnelWith(proxyPort, `localhost:${echoPort}`, auth), /^HTTP\/1.1 200/);
+    assert.match(await tunnelWith(proxyPort, `example.com:${echoPort}`, auth), /^HTTP\/1.1 403/);
+    assert.match(await tunnelWith(proxyPort, `swarmloop-server:${echoPort}`, auth), /^HTTP\/1.1 403/);
+    assert.deepEqual(await plainGet(proxyPort, `http://localhost:${sitePort}/`, auth), { status: 200, text: 'hello' });
+    assert.equal((await plainGet(proxyPort, `http://example.com:${sitePort}/`, auth)).status, 403);
+    const lines = readFileSync(join(dir, 'lease-abc.log'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(
+      lines.map((line) => [line.method, line.host, line.verdict, line.run]),
+      [
+        ['CONNECT', `localhost:${echoPort}`, 'allowed', 'run-7'],
+        ['CONNECT', `example.com:${echoPort}`, 'refused', 'run-7'],
+        ['CONNECT', `swarmloop-server:${echoPort}`, 'refused', 'run-7'],
+        ['GET', 'localhost', 'allowed', 'run-7'],
+        ['GET', 'example.com', 'refused', 'run-7'],
+      ],
+    );
+    assert.equal(readFileSync(join(dir, 'lease-abc.log'), 'utf8').includes('secret'), false);
+  } finally {
+    proxy.close();
+    echo.close();
+    site.close();
+  }
+});
+
+test('a request with no, wrong or expired credentials is refused and never falls back to the address policy', async () => {
+  const site = http.createServer((_req, res) => res.end('hello'));
+  const sitePort = await listen(site);
+  const dir = credentialDir();
+  writeFileSync(join(dir, '127.0.0.1.json'), JSON.stringify({ hosts: ['localhost'] }));
+  writeFileSync(
+    join(dir, 'lease-old.json'),
+    JSON.stringify({ hosts: ['localhost'], run: 'r', password: 'secret', expires: Date.now() - 1 }),
+  );
+  const proxy = createProxyServer({ policyDir: dir });
+  const proxyPort = await listen(proxy);
+  const url = `http://localhost:${sitePort}/`;
+  try {
+    assert.equal((await plainGet(proxyPort, url)).status, 200);
+    assert.equal((await plainGet(proxyPort, url, basic('lease-abc', 'wrong'))).status, 403);
+    assert.equal((await plainGet(proxyPort, url, basic('lease-none', 'secret'))).status, 403);
+    assert.equal((await plainGet(proxyPort, url, basic('../lease-abc', 'secret'))).status, 403);
+    assert.equal((await plainGet(proxyPort, url, basic('lease-old', 'secret'))).status, 403);
+    assert.match(await tunnelWith(proxyPort, 'localhost:443', basic('lease-abc', 'wrong')), /^HTTP\/1.1 403/);
+  } finally {
+    proxy.close();
+    site.close();
+  }
+});
+
+test('a request with neither credentials nor an address policy is asked for credentials', async () => {
+  const proxy = createProxyServer({ policyDir: policies(null) });
+  const proxyPort = await listen(proxy);
+  try {
+    assert.equal((await plainGet(proxyPort, 'http://localhost:80/')).status, 407);
   } finally {
     proxy.close();
   }
