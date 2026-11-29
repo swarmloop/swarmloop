@@ -11,7 +11,7 @@ import { isModelOutage, hostRoute } from '../shared/model-host-unavailable';
 import { StartRefused, refusedRoute } from '../shared/start-refused';
 import type { Requirement } from '../../contract/requirement-list';
 import { isResultKind } from '../../agent-result/result-definition';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { Route } from '../contract/step-contract';
 import { limitRoute } from '../shared/limit-failover';
 import { stampGate } from '../shared/gate';

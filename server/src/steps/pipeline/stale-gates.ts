@@ -1,7 +1,7 @@
 import type { FlowRepository } from '../../history/flow.repository';
 import { checkedRepoNames, worktreePath } from '../../git/repo-names';
 import { withWorktrees } from '../../git/worktree-lock';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { StepResult } from '../contract/step-contract';
 import { jumpBackToReview } from '../shared/back-to-review';

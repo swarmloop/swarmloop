@@ -14,7 +14,8 @@ import type { StepName } from '../../contract/steps';
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
 import { SwarmloopError } from '../../core/swarmloop-error';
 import { assertNotStopped } from '../../agent/step-stopped';
-import { BaseStep, type StepContext } from '../base-step';
+import { BaseStep } from '../base-step';
+import type { StepContext } from '../step-core';
 import {
   ciResult,
   classify,

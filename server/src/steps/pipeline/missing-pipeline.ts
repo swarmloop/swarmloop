@@ -6,7 +6,7 @@ import { ERROR_CODES } from '../../contract/error-codes';
 import { stopRoute } from '../contract/route';
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
 import type { RunRebase } from '../run-rebase';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { git } from '../../git/git';
 import { checkedRepoNames, worktreePath } from '../../git/repo-names';
 import { withWorktree } from '../../git/worktree-lock';

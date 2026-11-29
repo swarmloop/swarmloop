@@ -1,7 +1,7 @@
 import type { DocumentRepository } from '../../history/document.repository';
 import type { DocumentDraft } from '../../history/visit';
 import type { PipelineResult } from '../../core/pipeline-result';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import { withInstructions } from '../plan/plan-record';
 import { renderQuestions } from '../research/research-record';

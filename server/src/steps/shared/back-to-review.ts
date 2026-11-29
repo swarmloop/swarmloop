@@ -1,5 +1,5 @@
 import type { FlowRepository } from '../../history/flow.repository';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import type { StepResult } from '../contract/step-contract';
 
 /** The review or the CI result does not match these files or this generation: review again, then publish. */

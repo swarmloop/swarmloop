@@ -23,7 +23,8 @@ import { IssueTracker, runKeys } from '../../integrations/issue-tracker/issue-tr
 import { REQUIREMENTS_SOURCE } from '../../integrations/requirements-source/requirements-source.module';
 import { RequirementsSource } from '../../integrations/requirements-source/requirements-source';
 import { ISSUE_TRACKER } from '../../integrations/issue-tracker/tokens';
-import { BaseStep, StepContext, VisitLeftOpen } from '../base-step';
+import { BaseStep } from '../base-step';
+import { StepContext, VisitLeftOpen } from '../step-core';
 import type { StepSnapshot } from '../step';
 import { isSubtask } from '../../contract/subtask';
 import { placeProjects } from './requirements-clones';

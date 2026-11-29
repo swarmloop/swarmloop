@@ -19,7 +19,7 @@ import { stopEnd } from './pipeline/pipeline-result';
 import { routeToEnd } from './contract/route';
 import { flakyBlock } from './pipeline/pipeline-red';
 import type { StepResult } from './contract/step-contract';
-import type { StepContext } from './base-step';
+import type { StepContext } from './step-core';
 import { automaticRebase } from './pipeline/pipeline-rebase';
 import { storedState, writeRunState } from '../history/run-state';
 

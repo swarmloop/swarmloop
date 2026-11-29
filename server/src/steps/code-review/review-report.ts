@@ -15,7 +15,7 @@ import { visitStatus } from '../../core/pipeline-result';
 import { reportFailure } from '../shared/step-failure';
 import { isHostOutage, isUsageLimit } from '../../core/swarmloop-error';
 import { HOST_VISIT } from '../shared/model-host-unavailable';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { assertRoute } from '../contract/returns';
 import { routeToEnd } from '../contract/route';
 import type { Route } from '../contract/step-contract';

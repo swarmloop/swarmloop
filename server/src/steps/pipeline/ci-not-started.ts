@@ -4,7 +4,7 @@ import { ERROR_CODES } from '../../contract/error-codes';
 import { nextTryAt } from '../../contract/waits';
 import { isHostOutage } from '../../core/swarmloop-error';
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { StepResult } from '../contract/step-contract';
 import { mergeRequestDetails, parseMergeRequests } from '../merge-request/merge-request-record';

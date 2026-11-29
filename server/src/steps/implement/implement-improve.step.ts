@@ -18,11 +18,9 @@ import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS
 import { AgentDoor } from '../shared/agent-door';
 import { returnedNotes, textDocument, withHandoff } from '../shared/handoff';
 import { currentPlan } from '../shared/current-plan';
-import { projectRules } from '../shared/project-rules';
-import { skillPrompt } from '../shared/skill-prompt';
 import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/plan-record';
 import { type ImplementationImproveResult } from '../../agent-result/definitions/implementation-improve';
-import { resultPromptFor } from '../../agent-result/result-prompt';
+import type { SandboxMount } from '../../core/sandbox-mount';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { EnvironmentService } from '../../environment/environment.service';
 import { agentWorkplace, projectFor } from '../shared/agent-environment';
@@ -34,6 +32,7 @@ import { StarterExchange } from '../shared/starter-exchange';
 import { PlanChatStore } from '../../history/plan-chat.store';
 import { firstPass, gitRulesNoteOutputs, renderCause, renderImplementation, withReturnNotes } from './implement-record';
 import { ARTIFACTS } from '../contract/artifacts';
+import { fullPromptBuilder, receivedOf } from './visit-prompt';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -90,7 +89,6 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     if (!pass?.implementation.length) {
       throw new SwarmloopError('implementation is missing');
     }
-    const notes = renderImplementation(pass.implementation);
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
     const mounts = mountsForStep(root(this.config), key, names, ctx.opened.run.targetPath);
     const returned = await returnedNotes(this.documents, ctx.opened.run.id);
@@ -100,7 +98,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
         withReturnNotes(
           [
             { heading: 'Plan', body: plan },
-            { heading: 'Implementation', body: notes },
+            { heading: 'Implementation', body: renderImplementation(pass.implementation) },
           ],
           returned,
         ),
@@ -112,30 +110,20 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const heads = await featureHeads(mounts, branch);
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
     const continued = await resumableChat(root(this.config), key, 'implement-improve', runtime);
-    const received = continued?.chatId ? (continued.resultName ?? null) : null;
     const subtask = isSubtask(ctx.opened.run);
     const ask = implementImproveAsk(returned, subtask);
-    const fullFor = (target: string): string =>
-      [
-        skillPrompt('implement-improve', input.requirements, names, sections, mounts, {
-          deferExecutionRules: true,
-          rules: projectRules(names, mounts, target, false),
-        }),
-        ...ask.lines,
-        resultPromptFor(ask.definition, null),
-      ].join('\n\n');
+    const fullFor = fullPromptBuilder('implement-improve', input.requirements, names, sections, mounts, ask);
     const full = fullFor(runtime);
+    const received = receivedOf(continued);
     const followUp = answer
       ? answerFollowUp(answer, resultTextFor(ask, received))
       : implementImproveFollowUp(returned, received, subtask);
-    const chosen = continued?.chatId ? followUp : full;
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const place = { run: ctx.opened.run, key, step: this.name, mounts, runtime, samples: ctx.samples };
-    const reproject = projectFor(this.environments, place);
     const { prompt, project, allowHosts, manifestHosts, executionRules } = await agentWorkplace(
       this.environments,
       place,
-      withAddedRepos(chosen, added),
+      withAddedRepos(continued?.chatId ? followUp : full, added),
     );
     const exchange = new StarterExchange(this.planChat, this.clock);
     const contract = subtask ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
@@ -145,7 +133,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       allowHosts,
       manifestHosts,
       project,
-      projectFor: reproject,
+      projectFor: projectFor(this.environments, place),
       briefFor: (other) => withEnvironment(withAddedRepos(fullFor(other), added), executionRules),
       result: ask.definition,
       briefing: { continued: continued !== null },
@@ -155,7 +143,20 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     await assertUncommitted(mounts, branch, heads);
     await takeAnswer(this.planChat, key, answer);
     const value = agentResult.resultValue as ImplementationImproveResult;
-    const asks = await exchange.act(ctx, value, {
+    const asks = await this.exchangeOf(ctx, exchange, value, answer);
+    if (asks.wait) {
+      return asks.wait;
+    }
+    return this.concluded(input, ctx, { value, pass, current, mounts, assumed: asks.assumed });
+  }
+
+  private async exchangeOf(
+    ctx: ModelStepContext,
+    exchange: StarterExchange,
+    value: ImplementationImproveResult,
+    answer: Awaited<ReturnType<typeof readAnswer>>,
+  ): ReturnType<StarterExchange['act']> {
+    return exchange.act(ctx, value, {
       step: this.name,
       route: 'chat',
       outputs: [],
@@ -163,9 +164,20 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       mayAsk:
         !answer && (await mayAsk(ctx.opened.run, this.planChat, { root: root(this.config), env: this.config.env })),
     });
-    if (asks.wait) {
-      return asks.wait;
-    }
+  }
+
+  private async concluded(
+    input: StepInput<typeof INPUTS>,
+    ctx: ModelStepContext,
+    done: {
+      value: ImplementationImproveResult;
+      pass: NonNullable<Awaited<ReturnType<typeof firstPass>>>;
+      current: Awaited<ReturnType<typeof currentPlan>>;
+      mounts: SandboxMount[];
+      assumed: string[];
+    },
+  ): Promise<StepResult> {
+    const { value, pass, current, mounts } = done;
     // An empty implementation means this pass left the first pass as it was.
     const items = value.implementation?.length ? value.implementation : pass.implementation;
     const body = renderImplementation(items);
@@ -174,7 +186,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const corrected = correctedPlan(input.requirements, value.plan, current?.items ?? []);
     const reasons = renderSummary(value.summary, ['checked the first pass']);
     const why = corrected ? `${reasons.trimEnd()}\n${corrected.handoff}` : reasons;
-    const handoffBody = withAssumptions(value.cause?.length ? `${renderCause(value.cause)}${why}` : why, asks.assumed);
+    const handoffBody = withAssumptions(value.cause?.length ? `${renderCause(value.cause)}${why}` : why, done.assumed);
     const note = await this.gitRules.write(mounts, value.gitRules);
     const status = await worktreeStatus(mounts);
     const line = `${ctx.opened.startedAt} implement-improve done\n${body.trimEnd()}\n${status}`;

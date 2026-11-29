@@ -14,7 +14,7 @@ import { GitRefusal } from '../shared/git-refusal';
 import { RebasedPublisher } from '../shared/rebased-publisher';
 import { RunAuthor } from '../shared/run-author';
 import { RunNames } from '../shared/run-names';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { deniedIndexPaths, PlannedPath, stageSelection } from '../../git/commit-paths';
 import { gitAt, status, Tree } from './commit-git';
 

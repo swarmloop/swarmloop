@@ -284,7 +284,7 @@ export default tseslint.config(
     // The files that may call the document repository. Each reason is the whole case for the exception.
     files: [
       'server/src/steps/contract/**/*.ts', // the input reader is where a declared input is read
-      'server/src/steps/base-step.ts', // the step context writes outside the visit and records the handoff
+      'server/src/steps/step-core.ts', // the step core stores documents outside the visit and records the handoff
       'server/src/steps/agent-step.ts', // reads the instructions a person gave the step
       'server/src/steps/step.ts', // checks the stored plan and the required kind before a step starts
       'server/src/steps/run-rebase.ts', // a rebase of a stopped run has no visit to write through

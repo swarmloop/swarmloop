@@ -7,7 +7,7 @@ import type { EventRepository } from '../../history/event.repository';
 import type { RunRepository } from '../../history/run.repository';
 import type { CodeHost, PipelineDiagnosis, PipelineRef } from '../../integrations/code-host/code-host';
 import { git } from '../../testing/git-fixture';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { ERROR_CODES } from '../../contract/error-codes';
 import type { RunRebase } from '../run-rebase';
 import type { StepResult } from '../contract/step-contract';

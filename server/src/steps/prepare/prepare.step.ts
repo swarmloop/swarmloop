@@ -8,7 +8,8 @@ import { assignCodeHost, type CodeHostName } from '../../integrations/code-host/
 import { SwarmloopError } from '../../core/swarmloop-error';
 import { reportFailure } from '../shared/step-failure';
 import { gitDetail } from '../../git/git';
-import { BaseStep, StepContext } from '../base-step';
+import { BaseStep } from '../base-step';
+import { StepContext } from '../step-core';
 import { CheckoutService } from '../shared/checkout.service';
 import {
   assertRepoAllowed,

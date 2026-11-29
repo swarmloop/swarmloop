@@ -2,7 +2,7 @@ import type { ReviewResult } from '../../agent-result/definitions/review';
 import type { Exchange } from './review-exchange';
 import type { Finished } from './reviewer';
 import type { DocumentRepository } from '../../history/document.repository';
-import type { StepContext } from '../base-step';
+import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import { renderQuestions } from '../research/research-record';
 import { reviewAnswerKey } from '../shared/review-answer-key';
