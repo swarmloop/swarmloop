@@ -3,7 +3,8 @@ import type { Clock } from '../core/clock';
 import type { DocumentRepository } from '../history/document.repository';
 import { captureTree } from '../git/worktree-tree';
 import { checksImageId } from './checks-fingerprint';
-import { checkRun, type CheckEntry } from './environment-config';
+import { checkRun } from './environment-config';
+import type { CheckEntry } from './manifest-types';
 import type { CheckedRepo, EnvironmentInput, PreparedEnvironment } from './environment-types';
 
 /** One document per repository: the last pass of each of its commands, by command text. */
