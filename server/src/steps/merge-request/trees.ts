@@ -10,7 +10,7 @@ import type { CodeHost, MergeRequestRecord } from '../../integrations/code-host/
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import type { RunNames } from '../shared/reports/run-names';
 import { remoteProject } from './record';
-import { ref, target } from './target';
+import { ref, target } from './target-branch';
 
 export interface Tree {
   repo: string;
