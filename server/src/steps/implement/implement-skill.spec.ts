@@ -10,6 +10,13 @@ describe('the implement skill', () => {
     expect(raw).not.toContain('sends no `needs`');
   });
 
+  it('asks for a new file in the folder of its responsibility and names no number', () => {
+    const sentence =
+      "Put a new file in the folder of its responsibility, and follow the project's own structure rules (AGENTS.md, structure checks). When a folder would hold too many files for one responsibility, group them into subfolders by responsibility. A file name does not repeat its folder.";
+    expect(raw).toContain(sentence);
+    expect(sentence).not.toMatch(/\d/);
+  });
+
   it('limits changing a test to the own files and fixes a broken outside test in the code or the plan', () => {
     expect(raw).toContain("Change the code or that test; this holds for the task's own files.");
     expect(raw).toContain('or the plan is amended to name it');
