@@ -5,6 +5,7 @@ import { SwarmloopError } from '../core/swarmloop-error';
 import { StepStopped } from '../agent/step-stopped';
 import type { RunEntity } from '../history/entities';
 import { closeStopped } from './stop-close';
+import { SpendLimit } from '../steps/shared/spend-limit';
 import { RunGuards } from './run-guards';
 import { RunLifecycle } from './run-lifecycle';
 import { RunSettler } from './run-settler';
@@ -231,7 +232,9 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
     'RunGuards.block',
     async () => {
       const run = storedRun('running', 'x');
-      const guards = new RunGuards(releasing(run) as never, null as never, null as never, null as never, null as never);
+      const runs = releasing(run) as never;
+      const limit = new SpendLimit(runs, null as never, null as never, null as never);
+      const guards = new RunGuards(runs, null as never, limit, null as never, null as never);
       await guards.block(run, 'implement', ERROR_CODES.SPEND_LIMIT, 'over');
       return storedEnd(run);
     },
