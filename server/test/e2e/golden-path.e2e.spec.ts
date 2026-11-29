@@ -25,7 +25,7 @@ describe('HTTP API golden path', () => {
         status: 'started',
         commandId: expect.any(String),
         revision: 1,
-        state: 'idle',
+        state: 'waiting',
       });
       await testApp.pipeline.whenIdle(created.key);
       const run = await testApp.app.get(RunRepository).findRun(created.key);

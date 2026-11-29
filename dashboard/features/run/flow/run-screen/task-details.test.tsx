@@ -43,7 +43,8 @@ describe('TaskDetails', () => {
     const changed = [...planned.slice(0, 3), 'server/src/extra.ts'];
     const run = {
       key: 'run-1-t1',
-      state: 'merged' as const,
+      state: 'done' as const,
+      outcome: 'merged' as const,
       currentStep: 'done',
       usd: 1,
       durationMs: 1000,
@@ -61,7 +62,7 @@ describe('TaskDetails', () => {
   it('says when the proof did not hold', async () => {
     const run = {
       key: 'run-1-t1',
-      state: 'blocked' as const,
+      state: 'failed' as const,
       currentStep: 'ci',
       usd: 1,
       durationMs: 1000,

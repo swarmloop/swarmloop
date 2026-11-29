@@ -45,13 +45,13 @@ describe('epicEta', () => {
 
   it('waits for you when a task is blocked or its run waits for a person', () => {
     expect(epicEta(parent, [task('a'), task('b', [], 'blocked')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
-    const stuck: TaskInput = { ...task('a', [], 'running'), run: liveRun({ kind: 'subtask', state: 'blocked' }) };
+    const stuck: TaskInput = { ...task('a', [], 'running'), run: liveRun({ kind: 'subtask', state: 'failed' }) };
     expect(epicEta(parent, [stuck], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
   });
 
   it('reads the parent alone when no task is left, and none when it waits or ended', () => {
     expect(leftOf([task('a', [], 'merged'), task('b', [], 'skipped')])).toBe(seedFor('implement'));
-    expect(epicEta(liveRun({ kind: 'epic', state: 'blocked' }), [task('a')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
+    expect(epicEta(liveRun({ kind: 'epic', state: 'failed' }), [task('a')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
     expect(epicEta(liveRun({ kind: 'epic', state: 'done' }), [task('a')], table(), 3, NOW)).toBeUndefined();
   });
 

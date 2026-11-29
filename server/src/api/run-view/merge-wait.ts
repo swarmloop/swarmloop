@@ -1,11 +1,12 @@
 import type { RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/run.repository';
 import type { DocumentRepository } from '../../history/document.repository';
+import { storedState } from '../../history/run-state';
 import { parseSubtasks, SUBTASKS_KIND, type Subtask } from '../../contract/subtask';
 
 /** Whether a run is a done subtask that its parent has not merged yet, the only run with something to wait for. */
 function awaitsMerge(run: RunEntity): boolean {
-  return run.status === 'done' && !run.mergeOutcome && Boolean(run.taskId);
+  return run.status === 'done' && !run.mergeOutcome && Boolean(run.taskId) && storedState(run).outcome !== 'skipped';
 }
 
 /** What the run's task in the parent's plan says its merge waits for. Empty when the note is empty. */

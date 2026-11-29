@@ -161,12 +161,9 @@ export class Reconciler implements OnModuleDestroy {
       await this.reconcileRunsNow();
       await this.cleanup.run();
       await this.settleEndedRelaunches();
-      await this.resumeOutsideWaits();
+      await this.resumeWaits();
       await this.resumeSubtaskParents();
       await this.resumeStalled();
-      await this.resumeAskingPlanner();
-      await this.resumeSameInput();
-      await this.resumeUnderSpendLimit();
       await this.watchMerges();
       await this.reconcileCommands();
     });
@@ -189,24 +186,12 @@ export class Reconciler implements OnModuleDestroy {
   }
 
   /** See `ReconcilerResumes`. */
-  resumeOutsideWaits(): Promise<void> {
-    return this.resumes.resumeOutsideWaits();
+  resumeWaits(): Promise<void> {
+    return this.resumes.resumeWaits();
   }
 
   resumeStalled(): Promise<void> {
     return this.resumes.resumeStalled();
-  }
-
-  resumeAskingPlanner(): Promise<void> {
-    return this.resumes.resumeAskingPlanner();
-  }
-
-  resumeSameInput(): Promise<void> {
-    return this.resumes.resumeSameInput();
-  }
-
-  resumeUnderSpendLimit(): Promise<void> {
-    return this.resumes.resumeUnderSpendLimit();
   }
 
   resumeSubtaskParents(): Promise<void> {

@@ -2,21 +2,28 @@ import type { Clock } from '../core/clock';
 import type { RunEntity } from '../history/entities';
 import type { VisitRepository } from '../history/visit.repository';
 import { writeRunState } from '../history/run-state';
-import { REASON, STOP_NOTE } from '../contract/run-state';
+import type { StateReason } from '../contract/run-state';
+import { REASON } from '../contract/run-state';
+import { stoppedWords } from '../contract/state-words';
 
 /** The kill reason a Stop leaves on the visit it ends. */
 const STOP_KILL_REASON = 'stop';
 
+/** The reason a Stop stores: who stopped the run is kept when a login is known. */
+export function stoppedReason(by?: string): StateReason {
+  return { code: REASON.stopped, message: stoppedWords(by), ...(by ? { by } : {}) };
+}
+
 /**
- * Closes the active attempt of a stopped run as a killed visit and stores the run blocked STOPPED in one finalize.
+ * Closes the active attempt of a stopped run as a killed visit and stores the run stopped in one finalize.
  * A late finalize of the same attempt finds it changed and stores nothing.
  */
-export async function closeStopped(visits: VisitRepository, clock: Clock, run: RunEntity): Promise<void> {
+export async function closeStopped(visits: VisitRepository, clock: Clock, run: RunEntity, by?: string): Promise<void> {
   const now = clock.iso();
   writeRunState(run, {
-    status: 'blocked',
+    status: 'stopped',
     ownerPid: null,
-    reason: { code: REASON.stopped, message: STOP_NOTE },
+    reason: stoppedReason(by),
   });
   await visits.finalize(run.activeAttempt, run, {
     step: run.currentStep,

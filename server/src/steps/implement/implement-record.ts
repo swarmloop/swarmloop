@@ -37,11 +37,11 @@ export function withReturnNotes(
   return returned?.trim() ? [...sections, { heading: 'Why this returned', body: returned }] : sections;
 }
 
-/** A check that failed again on unchanged files: the run waits for a person, and the stored return notes stay. */
+/** A check that failed again on unchanged files: the step fails with its code, and the stored return notes stay. */
 export function checkRepeatedBlock(startedAt: string, step: string, error: Error): StepResult {
   return {
-    route: { to: 'block', reason: error.message, code: REASON.checkFailed },
-    summary: `${startedAt} ${step} blocked: ${error.message}`,
+    route: { to: 'fail', error: { code: REASON.checkFailed, message: error.message }, code: REASON.checkFailed },
+    summary: `${startedAt} ${step} failed: ${error.message}`,
     outputs: [],
   };
 }

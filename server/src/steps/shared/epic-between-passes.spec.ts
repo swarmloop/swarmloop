@@ -15,14 +15,14 @@ describe('betweenPasses', () => {
   it.each([
     ['waits for running subtasks', { status: 'waiting', currentStep: 'implement', reason: reason('SUBTASKS_RUNNING') }],
     ['waits for a waiting subtask', { status: 'waiting', currentStep: 'implement', reason: reason('SUBTASK_WAITING') }],
-    ['is blocked by a subtask', { status: 'blocked', currentStep: 'implement', reason: reason('SUBTASK_BLOCKED') }],
+    ['is blocked by a subtask', { status: 'waiting', currentStep: 'implement', reason: reason('SUBTASK_BLOCKED') }],
   ])('is true for an epic that %s', (_name, change) => {
     expect(betweenPasses(epic(change))).toBe(true);
   });
 
   it.each([
     ['runs', { status: 'running', currentStep: 'implement' }],
-    ['is blocked for another reason', { status: 'blocked', currentStep: 'implement', reason: reason('CHECK_FAILED') }],
+    ['is blocked for another reason', { status: 'failed', currentStep: 'implement', reason: reason('CHECK_FAILED') }],
     ['waits at another step', { status: 'waiting', currentStep: 'checks', reason: reason('SUBTASKS_RUNNING') }],
   ])('is false for an epic that %s', (_name, change) => {
     expect(betweenPasses(epic(change))).toBe(false);
@@ -52,7 +52,7 @@ describe('takesMain', () => {
 
   it.each([
     ['waits for running subtasks', { status: 'waiting', currentStep: 'implement', reason: reason('SUBTASKS_RUNNING') }],
-    ['is blocked by a subtask', { status: 'blocked', currentStep: 'implement', reason: reason('SUBTASK_BLOCKED') }],
+    ['is blocked by a subtask', { status: 'waiting', currentStep: 'implement', reason: reason('SUBTASK_BLOCKED') }],
     ['waits for the planner on a question', asksPlanner],
     ['waits for answers', needsAnswers],
     ['waits for a green main', waitsForMain],

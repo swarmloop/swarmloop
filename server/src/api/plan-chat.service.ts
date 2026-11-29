@@ -1,3 +1,4 @@
+import { stepRuns } from '../contract/waits';
 import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
 import { Clock } from '../core/clock';
 import type { CommandReceipt } from '../contract/command';
@@ -71,6 +72,8 @@ export class PlanChatService {
     const view = await this.queries.flow(key);
     const turn = messageTurn(run, {
       state: view.state,
+      reason: view.stateReason,
+      outcome: view.outcome,
       parentKey: view.parentKey,
       openItems: waitingItems(view.items),
     });
@@ -78,7 +81,7 @@ export class PlanChatService {
       return this.route(view.parentKey, `About ${run.taskId}: ${text}`, author, mayAnswer, idempotencyKey, attachments);
     }
     if (turn === 'follow-up' || turn === 'to-parent') {
-      const ended = view.state === 'merged' || view.state === 'closed' ? view.state : 'removed';
+      const ended = view.outcome === 'merged' || view.outcome === 'closed' ? view.outcome : 'removed';
       throw new ConflictException(`${key} is ${ended}: start a follow-up run`);
     }
     const refs = await this.files.claim(key, attachments);
@@ -108,7 +111,7 @@ export class PlanChatService {
     this.turns.offer(key, { id: entry.key, at: entry.at, text: entry.text });
     const view = await this.queries.flow(key);
     const run = await this.runs.findRun(key);
-    if (run && !this.runs.held(run) && view.state !== 'running') this.pipeline?.takeMessages(key);
+    if (run && !this.runs.held(run) && !stepRuns(view.state, view.stateReason)) this.pipeline?.takeMessages(key);
     return view;
   }
 

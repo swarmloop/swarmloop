@@ -252,7 +252,7 @@ describe('useRunFlow', () => {
           proof: '',
           depends: [],
           status: 'running',
-          run: { key: 'run-1-a', state: 'running', currentStep: 'implement', usd: 1, durationMs: 0 },
+          run: { key: 'run-1-a', state: 'working', currentStep: 'implement', usd: 1, durationMs: 0 },
         },
       ],
     });
@@ -286,7 +286,7 @@ describe('useRunFlow', () => {
       proof: '',
       depends: [],
       status: 'running' as const,
-      run: { key: 'run-1-a', state: 'running' as const, currentStep: 'implement', usd: 9, durationMs: 0 },
+      run: { key: 'run-1-a', state: 'working' as const, currentStep: 'implement', usd: 9, durationMs: 0 },
     };
     const fetched = flowView({ tasks: [task] });
     vi.mocked(getFlow).mockResolvedValue({ ...fetched, metrics: { ...fetched.metrics, usd: 7, tokens: 700 } });

@@ -304,7 +304,8 @@ describe('task actions', () => {
 
       const ended = (await harness.runs.findRun(key)) as RunEntity;
       expect(storedState(ended)).toMatchObject({
-        state: 'skipped',
+        state: 'done',
+        outcome: 'skipped',
         reason: { code: REASON.skipped, message: SKIPPED_NOTE },
       });
       const stored = await documents.latestDocuments([ended.id], [...OPEN_ITEM_KINDS]);
@@ -313,7 +314,7 @@ describe('task actions', () => {
       ]);
     }));
 
-  it('leaves the run of a skipped task that has ended as it is', () =>
+  it('leaves the run of a skipped task that is ready to merge as it is', () =>
     withActions(async (harness) => {
       const key = await started(harness, 'live');
       await storeRun(harness.runs, harness.runs.newWaitingRun(key, null, 'ada'));
@@ -321,7 +322,7 @@ describe('task actions', () => {
 
       await harness.actions.skipTask('ada', 'shop', 'live');
 
-      expect(storedState((await harness.runs.findRun(key)) as RunEntity).state).toBe('done');
+      expect(storedState((await harness.runs.findRun(key)) as RunEntity).state).toBe('waiting');
       expect(harness.stops).toEqual([]);
     }));
 

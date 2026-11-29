@@ -255,6 +255,8 @@ export class SplitPass {
     if (move) return { ...task, status, note: moveNote(move) };
     const waits = status === 'running' ? runWaitNote(task, { state, stateReason: reason }) : undefined;
     if (waits) return { ...task, status, note: waits };
+    // A blocked part says its one why: the child's own stored reason, never a note of an earlier pass.
+    if (status === 'blocked') return { ...task, status, note: reason?.message };
     const rebased = status !== 'green' && task.note?.startsWith(REBASED_PREFIX) ? task.note : undefined;
     const note = status === 'green' && (await this.deps.subtasks.withoutCi(child)) ? NO_CI_NOTE : rebased;
     return { ...task, status, note };

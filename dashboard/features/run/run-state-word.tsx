@@ -2,7 +2,6 @@
 
 import type { ComponentType, ReactElement } from 'react';
 import AccountTree from '@mui/icons-material/AccountTree';
-import Block from '@mui/icons-material/Block';
 import CallMerge from '@mui/icons-material/CallMerge';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
@@ -16,7 +15,8 @@ import SkipNext from '@mui/icons-material/SkipNext';
 import StopCircleOutlined from '@mui/icons-material/StopCircleOutlined';
 import type { SvgIconProps } from '@mui/material/SvgIcon';
 import Tooltip from '@mui/material/Tooltip';
-import type { StateIcon, StateTone, StateWord } from '@contract/run-state';
+import type { StateIcon, StateTone } from '@contract/run-state';
+import type { StateWord } from '@contract/state-words';
 import { WorkingIcon } from './working-icon';
 
 /** One color rule for every state: who acts next. */
@@ -38,7 +38,6 @@ const ICONS: Record<StateIcon, ComponentType<SvgIconProps>> = {
   subtasks: AccountTree,
   queued: CallMerge,
   pending: HourglassEmpty,
-  blocked: Block,
   failed: ErrorOutline,
   stopped: StopCircleOutlined,
   ready: CheckCircleOutline,

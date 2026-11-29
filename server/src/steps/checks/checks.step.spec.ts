@@ -126,7 +126,7 @@ describe('checks step', () => {
       jest.spyOn(app.get(EnvironmentService), 'check').mockRejectedValue(new RequiredCheckRepeated(reason));
       await app.get(PipelineService).step('checks', 'PROJ-96');
       const run = await runs.findRun('PROJ-96');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('failed');
       expect(run?.currentStep).toBe('checks');
       expect(run?.attemptsChecks).toBe(0);
     } finally {
@@ -140,7 +140,7 @@ describe('checks step', () => {
       jest.spyOn(app.get(EnvironmentService), 'check').mockRejectedValue(new ChecksStopped());
       await app.get(PipelineService).step('checks', 'PROJ-205');
       const run = (await runs.findRun('PROJ-205')) as RunEntity;
-      expect([run.status, run.currentStep, run.attemptsChecks]).toEqual(['blocked', 'checks', 0]);
+      expect([run.status, run.currentStep, run.attemptsChecks]).toEqual(['stopped', 'checks', 0]);
       const documents = app.get(DocumentRepository);
       expect(await documents.latestBody('PROJ-205', 'return')).toBeNull();
       expect(await documents.latestBody('PROJ-205', 'checks_pass:billing-api')).toBeNull();

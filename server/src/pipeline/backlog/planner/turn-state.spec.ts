@@ -166,7 +166,7 @@ describe('BacklogTurnState', () => {
         writeRunState(run, change);
         await storeRun(h.runs, run);
       };
-      await move({ status: 'blocked', reason: { code: 'NEEDS_ANSWER', message: 'which library?' } });
+      await move({ status: 'failed', reason: { code: 'NEEDS_ANSWER', message: 'which library?' } });
       const waiting = (await state.read('alpha', 't1')).active?.tasks[0];
 
       await h.backlogs.saveTask({ ...task, description: 'Do a, by hand' });

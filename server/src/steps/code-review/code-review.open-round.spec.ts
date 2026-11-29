@@ -91,7 +91,7 @@ describe('open round of the code-review visit', () => {
       };
       await app.get(PipelineService).step('code-review', 'OPEN-5');
       expect(setDuring?.reviewers).toEqual(['requirements', 'code', 'behavior']);
-      expect((await app.get(RunRepository).findRun('OPEN-5'))?.status).toBe('blocked');
+      expect((await app.get(RunRepository).findRun('OPEN-5'))?.status).toBe('stopped');
       expect(rounds().of('OPEN-5')).toBeUndefined();
     });
 

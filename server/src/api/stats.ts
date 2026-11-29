@@ -10,7 +10,7 @@ import { personMessagesOf } from './stats-person';
 import { requirementsOf } from './stats-requirements';
 import { spendOf } from './stats-spend';
 import { returnsOf } from './stats-returns';
-import { countedRunsOf, median, outcomeOf, subtaskTasksOf, sumOver, unitsOf } from './stats-units';
+import { countedRunsOf, endedBy, median, outcomeOf, subtaskTasksOf, sumOver, unitsOf } from './stats-units';
 
 export { localDay, outcomeOf };
 
@@ -126,7 +126,8 @@ export function buildStats(
     const row = rowOf(run, ids);
     const { outcome, returns: backs, durationMs } = row;
     counts[outcome] += 1;
-    if (run.state === 'merged') {
+    const ending = endedBy(run);
+    if (ending === 'merged') {
       mergedIds.push(run.id);
       caughtAndFixed += backs;
     }
@@ -141,10 +142,10 @@ export function buildStats(
     if (day) {
       day[outcome] += 1;
     }
-    if (outcome === 'done' && (run.state === 'merged' || run.state === 'closed')) {
-      ended[run.state] += 1;
+    if (outcome === 'done' && (ending === 'merged' || ending === 'closed')) {
+      ended[ending] += 1;
       if (day) {
-        day[run.state] += 1;
+        day[ending] += 1;
       }
       const ms = toMergeMs(run);
       if (ms !== null) {

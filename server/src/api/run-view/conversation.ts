@@ -1,5 +1,5 @@
 import type { FlowItem } from '../../contract/api';
-import type { RunState } from '../../contract/run-state';
+import type { RunOutcome, RunState, StateReason } from '../../contract/run-state';
 import type { ComposerMode, ConversationView, PlanChatLog } from '../../contract/plan-chat';
 import type { DocumentEntity, RunEntity } from '../../history/entities';
 import { messageTurn, waitingItems, type MessageTurn } from '../../pipeline/plan-chat-route';
@@ -20,6 +20,9 @@ interface ConversationInput {
   /** True when the run's plan holds tasks. */
   split: boolean;
   state: RunState;
+  /** Why the run is in its state, and how a done run ended: a wait on a person or on a merge reads from them. */
+  reason?: StateReason | null;
+  outcome?: RunOutcome | null;
   parentKey?: string;
   /** The open questions and paste items of the run. */
   items: FlowItem[];
@@ -50,13 +53,15 @@ export function conversationView({
   run,
   split,
   state,
+  reason,
+  outcome,
   parentKey,
   items,
   log,
   replying,
   documents = [],
 }: ConversationInput): ConversationView {
-  const turn = messageTurn(run, { state, parentKey, openItems: waitingItems(items), split });
+  const turn = messageTurn(run, { state, reason, outcome, parentKey, openItems: waitingItems(items), split });
   return {
     composer: parentKey && turn !== 'to-parent' ? 'subtask' : COMPOSER[turn],
     replying,

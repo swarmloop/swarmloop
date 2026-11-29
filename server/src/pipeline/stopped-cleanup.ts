@@ -2,7 +2,6 @@ import { Logger } from '@nestjs/common';
 import type { AppConfig } from '../config/env';
 import type { DocumentRepository } from '../history/document.repository';
 import type { RunRepository } from '../history/run.repository';
-import { REASON } from '../contract/run-state';
 import { storedState } from '../history/run-state';
 import type { SandboxService } from '../sandbox/sandbox.service';
 
@@ -32,7 +31,7 @@ export class StoppedCleanup {
       if (!step || !run) continue;
       try {
         // Only the Stop that wrote the document is worked off: a run that went on since has a container of its own.
-        if (run.status !== 'blocked' || storedState(run).reason?.code !== REASON.stopped) {
+        if (storedState(run).state !== 'stopped') {
           await this.documents.putDocument(run, STOP_CLEANUP, '');
         } else if ((await this.sandbox.stopRun(run.key, step, this.config.env.STOP_GRACE_S)) === 'gone') {
           await this.documents.putDocument(run, STOP_CLEANUP, '');

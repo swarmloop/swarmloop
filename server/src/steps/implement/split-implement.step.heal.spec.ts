@@ -26,7 +26,7 @@ import {
   world,
 } from './split-implement.spec-helpers';
 
-async function store(app: TestApp, id: string, status: 'waiting' | 'blocked', code: string, retryAt?: string) {
+async function store(app: TestApp, id: string, status: 'waiting', code: string, retryAt?: string) {
   const run = await child(app, id);
   const reason = { code, message: `${code} message`, ...(retryAt ? { retryAt } : {}) };
   writeRunState(run, { status, currentStep: 'pipeline', reason });
@@ -98,12 +98,12 @@ describe('split implement, subtasks that heal or block', () => {
     'blocks the parent with SUBTASK_BLOCKED for a subtask blocked with %s',
     async (code) => {
       await started(['a']);
-      await store(app, 'a', 'blocked', code);
+      await store(app, 'a', 'waiting', code);
 
       await pass(app);
 
       const parent = await parentState(app);
-      expect(parent.state).toBe('blocked');
+      expect(parent.state).toBe('waiting');
       expect(parent.reason).toMatchObject({ code: ERROR_CODES.SUBTASK_BLOCKED });
       expect(parent.reason?.message).toContain('subtask a');
     },
@@ -120,7 +120,7 @@ describe('split implement, subtasks that heal or block', () => {
     for (const [id, iid, status] of [
       ['a', 1, 'done'],
       ['b', 2, 'failed'],
-      ['c', 3, 'blocked'],
+      ['c', 3, 'stopped'],
     ] as const) {
       const run = await child(app, id);
       const record = { project: 'demo', iid, url: `https://code.example/demo/${iid}`, draft: false, summary: '' };

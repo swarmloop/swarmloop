@@ -400,19 +400,13 @@ describe('ConversationFeed', () => {
   });
 
   it.each([
-    ['a git access wait', 'waiting', 'GIT_AUTH'],
-    ['a stalled run', 'waiting', 'STALLED'],
-    ['a failed run', 'failed', 'STEP_FAILED'],
-    ['a blocked run', 'blocked', 'LOOP_LIMIT'],
-  ] as const)('shows %s as a problem with Resume', (_name, status, code) => {
-    feed(
-      flowView({
-        status,
-        resume: 'ready',
-        actions: ['resume'],
-        stateReason: { code, message: 'm' },
-      }),
-    );
+    ['a git access wait', 'waiting', { code: 'GIT_AUTH', message: 'm' }],
+    ['a stalled run', 'waiting', { code: 'STALLED', message: 'm' }],
+    ['a failed run', 'failed', { code: 'STEP_FAILED', message: 'm' }],
+    ['a stopped run', 'stopped', { code: 'STOPPED', message: 'm' }],
+    ['a run that waits on a person', 'waiting', { code: 'LOOP_LIMIT', message: 'm', on: 'person' }],
+  ] as const)('shows %s as a problem with Resume', (_name, status, stateReason) => {
+    feed(flowView({ status, resume: 'ready', actions: ['resume'], stateReason }));
 
     const card = screen.getByRole('region', { name: 'Problem' });
     expect(within(card).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
@@ -424,11 +418,11 @@ describe('ConversationFeed', () => {
     const line = 'CI_NOT_RUN: CI did not run server-test, autofix: spending limit https://ci.example/9';
     feed(
       flowView({
-        status: 'blocked',
+        status: 'waiting',
         resume: 'ready',
         reason: `${line}\njob: server-test\njob: autofix\n`,
         paths: [{ repo: 'swarmloop', path: 'server/src/a.ts' }],
-        stateReason: { code: 'CI_NOT_RUN', message: line },
+        stateReason: { code: 'CI_NOT_RUN', message: line, on: 'person' },
       }),
       [],
       onResume,

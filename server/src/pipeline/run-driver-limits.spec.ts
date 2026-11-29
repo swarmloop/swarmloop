@@ -47,7 +47,7 @@ describe('run driver limits before a resume after waiting', () => {
 
       const stored = await app.app.get(RunRepository).findRun(KEY);
       expect(storedState(stored!)).toMatchObject({
-        state: 'blocked',
+        state: 'waiting',
         reason: {
           code: 'SPEND_LIMIT',
           message:

@@ -1,3 +1,4 @@
+import { storedState } from '../history/run-state';
 import 'reflect-metadata';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -15,6 +16,15 @@ import { git } from '../steps/prepare/prepare.step.spec-helpers';
 import { WorkspaceGuard } from './workspace-guard';
 
 const age = (world: World, days: number, status = 'done') => ageRun(world.app, world.key, status, days);
+
+/** The state columns a run ends with: done with how it ended, or waiting on its merge. */
+const MERGED = { state: 'done', mergeOutcome: JSON.stringify({ merged: {} }) };
+const CLOSED = { state: 'done', mergeOutcome: JSON.stringify({ closed: { repo: 'r', by: null, at: 'a' } }) };
+const SKIPPED = { state: 'done', stateReason: JSON.stringify({ code: 'SKIPPED', message: 'skipped' }) };
+const READY = {
+  state: 'waiting',
+  stateReason: JSON.stringify({ code: 'READY_TO_MERGE', message: 'ready', on: 'merge' }),
+};
 
 describe('RunRetention', () => {
   let world: World;
@@ -160,7 +170,7 @@ describe('RunRetention', () => {
     world = await makeWorld('PROJ-10');
     await age(world, 0);
     const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
-    await table.update({ key: 'PROJ-10' }, { state: 'merged' });
+    await table.update({ key: 'PROJ-10' }, MERGED);
 
     expect(await world.app.get(RunRetention).apply(0)).toEqual(['PROJ-10']);
 
@@ -177,7 +187,7 @@ describe('RunRetention', () => {
       writeFileSync(check, 'out\n');
       await age(world, 0);
       const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
-      await table.update({ key: 'PROJ-12' }, { state });
+      await table.update({ key: 'PROJ-12' }, state === 'merged' ? MERGED : CLOSED);
 
       expect(await world.app.get(RunRetention).apply(3)).toEqual(['PROJ-12']);
 
@@ -216,7 +226,12 @@ describe('RunRetention', () => {
     expect(await world.app.get(RunRetention).apply(3)).toEqual(['PROJ-15']);
     expect(existsSync(world.worktree)).toBe(false);
     const run = await freshRun(world);
-    expect([run.status, run.state, run.workspace]).toEqual(['done', 'merged', 'removed']);
+    expect([run.status, run.state, storedState(run).outcome, run.workspace]).toEqual([
+      'done',
+      'done',
+      'merged',
+      'removed',
+    ]);
   });
 
   it('keeps everything of a done run that is not merged and younger than the threshold', async () => {
@@ -236,7 +251,7 @@ describe('RunRetention', () => {
     const files = leaveFiles(world.swarm, 'PROJ-14');
     await age(world, 10);
     const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
-    await table.update({ key: 'PROJ-14' }, { state: 'merged' });
+    await table.update({ key: 'PROJ-14' }, MERGED);
     const retention = world.app.get(RunRetention);
 
     expect(await retention.apply(0)).toEqual(['PROJ-14']);
@@ -252,7 +267,7 @@ describe('RunRetention', () => {
     world = await makeWorld('PROJ-15');
     await age(world, 10);
     const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
-    await table.update({ key: 'PROJ-15' }, { state: 'merged' });
+    await table.update({ key: 'PROJ-15' }, MERGED);
     await clean(world);
 
     expect(await world.app.get(RunRetention).cleanOldest('other')).toBeNull();
@@ -290,11 +305,11 @@ describe('RunRetention', () => {
     expect((await freshRun(world)).workspace).toBeNull();
   });
 
-  it('cleans a done run whose row is from before `state` existed, by its status', async () => {
+  it('cleans a done run that waits on its merge once it is old', async () => {
     world = await makeWorld('PROJ-8');
     await age(world, 10);
     const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
-    await table.update({ key: 'PROJ-8' }, { state: null });
+    await table.update({ key: 'PROJ-8' }, READY);
 
     expect(await world.app.get(RunRetention).apply(3)).toEqual(['PROJ-8']);
   });
@@ -345,13 +360,13 @@ describe('RunRetention', () => {
     world = await makeWorld('PROJ-1');
     const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
     const rows: [string, string, Partial<RunEntity>][] = [
-      ['PROJ-1', 'done', { state: 'merged' }],
-      ['PROJ-2', 'done', { state: 'closed' }],
-      ['PROJ-3', 'done', { state: 'done' }],
-      ['PROJ-4', 'done', { state: 'merged' }],
-      ['PROJ-4-a', 'failed', { state: 'failed' }],
-      ['PROJ-4-b', 'blocked', { state: 'skipped', workspace: 'removed' }],
-      ['PROJ-5', 'blocked', { state: 'blocked' }],
+      ['PROJ-1', 'done', MERGED],
+      ['PROJ-2', 'done', CLOSED],
+      ['PROJ-3', 'done', READY],
+      ['PROJ-4', 'done', MERGED],
+      ['PROJ-4-a', 'failed', { state: 'failed' as const }],
+      ['PROJ-4-b', 'blocked', { ...SKIPPED, workspace: 'removed' as const }],
+      ['PROJ-5', 'blocked', { state: 'failed' as const }],
     ];
     const ageAll = async (days: number) => {
       const updatedAt = new Date(Date.now() - days * DAY_MS).toISOString();

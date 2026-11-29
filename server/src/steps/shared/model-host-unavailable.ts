@@ -1,5 +1,5 @@
 import { ERROR_CODES } from '../../contract/error-codes';
-import { nextTryAt } from '../../contract/outside-waits';
+import { nextTryAt } from '../../contract/waits';
 import { HostUnavailable } from '../../core/swarmloop-error';
 import { HOST_RETRY_MS } from '../../integrations/http';
 import type { ModelHostOutage } from '../../integrations/agent-runtime/runtime-outage';

@@ -182,7 +182,7 @@ describe('RunLifecycle.stop', () => {
     const result = await world.lifecycle.stop('KEY-1');
 
     expect(result).toEqual({ exitCode: 0, message: 'KEY-1 stopped' });
-    expect(world.released).toEqual([{ status: 'blocked', code: 'STOPPED' }]);
+    expect(world.released).toEqual([{ status: 'stopped', code: 'STOPPED' }]);
     expect(listedAtRelease).toEqual([0]);
     expect(stopRun).toHaveBeenCalledWith('KEY-1', 'implement', 10);
     expect(world.runStop.halted('KEY-1')).toBe(false);
@@ -268,7 +268,7 @@ describe('RunLifecycle.stop', () => {
     gate.resolve();
     await stopping;
 
-    expect(world.released).toEqual([{ status: 'blocked', code: 'STOPPED' }]);
+    expect(world.released).toEqual([{ status: 'stopped', code: 'STOPPED' }]);
   });
 
   it('leaves a run that is not running and has no intent alone', async () => {
@@ -285,7 +285,7 @@ describe('RunLifecycle.stop', () => {
 
     await world.lifecycle.stop('KEY-1');
 
-    expect(world.released).toEqual([{ status: 'blocked', code: 'STOPPED' }]);
+    expect(world.released).toEqual([{ status: 'stopped', code: 'STOPPED' }]);
   });
 });
 
