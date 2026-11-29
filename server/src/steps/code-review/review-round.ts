@@ -17,28 +17,28 @@ import {
   withHandoff,
   withImpact,
   withSubtasks,
-} from '../shared/handoff';
+} from '../shared/visits/handoff';
 import { reviewAnswerDefinition, reviewDefinition } from '../../agent-result/definitions/review';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { skillPrompt } from '../shared/skill-prompt';
+import { skillPrompt } from '../shared/prompts/skill-prompt';
 import { REVIEW_DIFF_READ } from './review-diff';
 import type { Requirement } from '../../contract/requirement-list';
 import { settled, type Subtask } from '../../contract/subtask';
 import type { Issue } from '../contract/step-contract';
-import type { KeepLine } from '../shared/keep-lines';
+import type { KeepLine } from '../shared/prompts/keep-lines';
 import { SUBTASK_PROOF_CHECK, conflictResolutionSection, exchangeSection } from './code-review.prompts';
-import { requirementsSection } from '../shared/coverage-correction';
+import { requirementsSection } from '../shared/planning/coverage-correction';
 import { opinionSummary } from './code-review-round-result';
 import { reviewDocuments } from './code-review-record';
 import type { Opinion } from './code-review-record';
 import type { Exchange } from './review-exchange';
 import { fixNotes, withKeep } from './review-input';
-import { planChangesOf, type PlanChangesSection } from '../shared/plan-changes';
+import { planChangesOf, type PlanChangesSection } from '../shared/planning/plan-changes';
 import { requirementsCheck } from './requirements-check';
-import { readContract } from '../shared/contract-items';
+import { readContract } from '../shared/planning/contract-items';
 import { closeReview, recordAngle, type ReportCall } from './review-report';
 import type { Finished, Reviewer, ReviewDeps, Usage } from './reviewer';
-import { projectRules } from '../shared/project-rules';
+import { projectRules } from '../shared/git-work/project-rules';
 import { REVIEWERS, runJob } from './reviewer';
 import { mayAsk } from '../implement/implement-question';
 import { ARTIFACTS, REVIEWS } from '../contract/artifacts';

@@ -9,7 +9,7 @@ import { parseSubtasks, statusLine, SUBTASKS_KIND } from '../../contract/subtask
 import type { RunAction, RunOutcome, RunState, StateReason } from '../../contract/run-state';
 import type { FlowItem, FlowView } from '../../contract/api';
 import { parkedConflictIn } from '../../pipeline/parked-conflict';
-import { CHECK_BLOCK_SENTENCE } from '../../steps/shared/check-block-resume';
+import { CHECK_BLOCK_SENTENCE } from '../../steps/shared/visits/check-block-resume';
 import { latest } from './status';
 
 /** The honest state of the run and what the server allows in it. */

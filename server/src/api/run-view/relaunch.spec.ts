@@ -1,5 +1,5 @@
 import type { DocumentEntity, FlowEntity, RunEntity, StepStatEntity } from '../../history/entities';
-import { mergeHandoff } from '../../steps/shared/handoff';
+import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import { openRelaunch, relaunchSteps, relaunchViews } from './relaunch';
 
 const T = (minute: number): string => new Date(Date.parse('2026-11-22T01:00:00.000Z') + minute * 60_000).toISOString();

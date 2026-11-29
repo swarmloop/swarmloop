@@ -2,7 +2,7 @@ import type { CoveredRequirement, Requirement } from '../../contract/requirement
 import type { PlanImproveResult } from '../../agent-result/definitions/plan-improve';
 import { coverageUnits } from '../plan/plan-coverage';
 import { isSplit } from '../plan/plan-tasks';
-import { mergeRequirements, type CoverageUnit } from '../shared/requirement-coverage';
+import { mergeRequirements, type CoverageUnit } from '../shared/requirement-reads/requirement-coverage';
 
 /** The stored list with the answer's added and corrected requirements. */
 export function mergedList(list: Requirement[], value: Pick<PlanImproveResult, 'requirements'>): Requirement[] {

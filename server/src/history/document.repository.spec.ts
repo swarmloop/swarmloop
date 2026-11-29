@@ -1,6 +1,6 @@
 import { DataSource } from 'typeorm';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { seedBacklogTask } from '../steps/shared/question-holds.spec-helpers';
+import { seedBacklogTask } from '../steps/shared/questions/question-holds.spec-helpers';
 import { storedState } from './run-state';
 import { DocumentRepository } from './document.repository';
 import { repositoryDatabase } from './repository.spec-helpers';

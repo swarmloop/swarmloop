@@ -8,8 +8,8 @@ import { REVIEW_STEPS } from '../contract/steps';
 import { Clock } from '../core/clock';
 import type { RunEntity } from '../history/entities';
 import { root } from '../history/run-paths';
-import type { AgentLaunchRequest } from '../steps/shared/agent-launch-request';
-import type { CallSubject } from '../steps/shared/call-context';
+import type { AgentLaunchRequest } from '../steps/shared/agent-start/agent-launch-request';
+import type { CallSubject } from '../steps/shared/agent-start/call-context';
 
 /** The output files a step's attempt wrote: a code review writes one for each reviewer. */
 function filesOf(step: string): readonly string[] {

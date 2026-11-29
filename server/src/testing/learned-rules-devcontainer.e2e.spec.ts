@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { mountsForStep } from '../git/repo-names';
-import { GitRulesWriter } from '../steps/shared/git-rules-writer';
+import { GitRulesWriter } from '../steps/shared/git-work/git-rules-writer';
 import { DocumentRepository } from '../history/document.repository';
 import { createFlowHarness } from './flow-harness';
 

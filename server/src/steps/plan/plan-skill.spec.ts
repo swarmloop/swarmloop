@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { plannerCore } from '../shared/planner-core';
-import { skillPrompt, skillSection } from '../shared/skill-prompt';
+import { plannerCore } from '../shared/planning/planner-core';
+import { skillPrompt, skillSection } from '../shared/prompts/skill-prompt';
 import type { Subtask } from '../../contract/subtask';
 import { planAnswersStep, planChatFollowUp, planChatTakes, subtaskAsks } from './plan.prompts';
 

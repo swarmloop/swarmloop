@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { REASON, SKIPPED_NOTE } from '../../contract/run-state';
 import type { RunEntity } from '../../history/entities';
 import { storedState, writeRunState } from '../../history/run-state';
-import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/open-items';
+import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/questions/open-items';
 import { actionsHarness, backlogHarness } from './backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof actionsHarness>>;

@@ -1,4 +1,4 @@
-import type { RepositoryHost } from '../../steps/shared/repository-host';
+import type { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import { mainPasses, type MainReading } from './task-readiness';
 import { tryNote } from './try-note';
 

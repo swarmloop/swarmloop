@@ -4,11 +4,11 @@ import { DocumentRepository } from '../history/document.repository';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
-import { handoffText } from '../steps/shared/handoff';
-import { holdServices, seedBacklogTask } from '../steps/shared/question-holds.spec-helpers';
-import type { PlanConversation } from '../steps/shared/plan-conversation';
-import type { Escalated } from '../steps/shared/subtask-ops';
-import type { PlannerLine } from '../steps/shared/question-parts';
+import { handoffText } from '../steps/shared/visits/handoff';
+import { holdServices, seedBacklogTask } from '../steps/shared/questions/question-holds.spec-helpers';
+import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
+import type { Escalated } from '../steps/shared/subtasks/subtask-ops';
+import type { PlannerLine } from '../steps/shared/questions/question-parts';
 import { PlannerChain } from './planner-chain';
 
 const AT = '2026-01-01T00:00:00.000Z';

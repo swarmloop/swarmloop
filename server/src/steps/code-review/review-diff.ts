@@ -8,7 +8,7 @@ import { SwarmloopError } from '../../core/swarmloop-error';
 import { isDenied } from '../../git/commit-paths';
 import { baseBranch, originRef } from '../../git/base-ref';
 import { gitMissing, gitRaw } from '../../git/git';
-import type { OutsideRead } from '../shared/outside-reads';
+import type { OutsideRead } from '../shared/requirement-reads/outside-reads';
 
 export const REVIEW_DIFF_PATH = '/work/brief/diff.md';
 

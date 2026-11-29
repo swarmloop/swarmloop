@@ -3,7 +3,7 @@ import type { PipelineResult, StepOptions } from '../core/pipeline-result';
 import type { StepName } from '../contract/steps';
 import type { RunEntity } from '../history/entities';
 import type { SwarmloopEnv } from '../config/env';
-import { currentPlan } from './shared/current-plan';
+import { currentPlan } from './shared/planning/current-plan';
 import type { StepCapabilities, StepDescriptor } from './contract/step-contract';
 
 export type StepSnapshot = (run: RunEntity, step: StepName) => Promise<void>;

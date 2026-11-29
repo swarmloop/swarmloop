@@ -1,6 +1,6 @@
 import type { Subtask } from '../../contract/subtask';
 import type { StarterAnswerResult } from '../../agent-result/definitions/starter-answer';
-import { readContract } from '../shared/contract-items';
+import { readContract } from '../shared/planning/contract-items';
 import { applyStarterAnswer, decisionErrors, type StarterState } from './starter-actions';
 
 const AT = '2026-01-01T00:00:00.000Z';

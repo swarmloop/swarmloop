@@ -12,7 +12,7 @@ import { Clock } from '../core/clock';
 import { etaPhase } from '../contract/eta';
 import { runTaskStatus } from '../contract/subtask';
 import { waitOf, waitOrFail } from '../contract/waits';
-import { taskRunState } from '../steps/shared/task-run-state';
+import { taskRunState } from '../steps/shared/subtasks/task-run-state';
 import { ERROR_CODES } from '../contract/error-codes';
 import { REASON, type RunOutcome, type RunState } from '../contract/run-state';
 import { NEEDS_PERSON } from '../contract/run-actions';

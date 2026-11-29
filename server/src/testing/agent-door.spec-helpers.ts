@@ -6,9 +6,9 @@ import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { VisitRepository } from '../history/visit.repository';
 import { VisitStartRepository } from '../history/visit-start.repository';
-import { AgentDoor } from '../steps/shared/agent-door';
-import type { AgentLauncher } from '../steps/shared/agent-launcher';
-import { SpendLimit } from '../steps/shared/spend-limit';
+import { AgentDoor } from '../steps/shared/agent-start/agent-door';
+import type { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
+import { SpendLimit } from '../steps/shared/limits/spend-limit';
 
 /** Anything that finds the app's providers: the application a spec booted. */
 interface Providers {

@@ -18,7 +18,7 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { shortLine } from '../../contract/short-text';
 import { knownAttempts, OutputFiles } from '../../core/attempt-output';
 import { chipStatus, chipAttempts, reportChip, reviewPreparing, reviewerRound } from './chips';
-import type { OpenReviewRound } from '../../steps/shared/open-review-rounds';
+import type { OpenReviewRound } from '../../steps/shared/review-rounds/open-review-rounds';
 import { awaitsRelaunch } from './relaunch';
 import { lastOutcome } from './last-outcome';
 export { latest } from './status';

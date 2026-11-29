@@ -1,4 +1,4 @@
-import { handoffText } from '../steps/shared/handoff';
+import { handoffText } from '../steps/shared/visits/handoff';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
@@ -16,7 +16,7 @@ import { CommandService } from '../pipeline/command.service';
 import { SubtaskPort } from '../pipeline/subtask-port';
 import { branchName, summaryForBranch } from '../git/naming/git-names';
 import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
-import { putStamped } from '../steps/shared/gate.spec-helpers';
+import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import * as fetchModule from '../git/rebase/fetch';
 import { RunRebase } from '../steps/run-rebase';
 import { createFlowHarness } from './flow-harness';

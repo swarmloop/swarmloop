@@ -11,13 +11,13 @@ import { writeRunState } from '../../history/run-state';
 import { agentStateDir } from '../../sandbox/sandbox-launch';
 import { resultAnswer } from '../../testing/result-answer';
 import { type TestApp } from '../../testing/test-app';
-import { skillSection } from '../shared/skill-prompt';
-import { SubtaskOps } from '../shared/subtask-ops';
+import { skillSection } from '../shared/prompts/skill-prompt';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { PlanChatStore } from '../../history/plan-chat.store';
-import { AgentDoor } from '../shared/agent-door';
-import { StartRefused } from '../shared/start-refused';
+import { AgentDoor } from '../shared/agent-start/agent-door';
+import { StartRefused } from '../shared/agent-start/start-refused';
 import { storedState } from '../../history/run-state';
-import { mergeHandoff } from '../shared/handoff';
+import { mergeHandoff } from '../shared/visits/handoff';
 import { KEY, child, pass, seedParent, statuses, task, tasksOf, work, world } from './split-implement.spec-helpers';
 
 type Reply = Record<string, unknown>;

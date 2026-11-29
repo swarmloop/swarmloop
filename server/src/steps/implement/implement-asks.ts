@@ -3,7 +3,7 @@ import { isSubtask } from '../../contract/subtask';
 import type { ImplementationResult } from '../../agent-result/definitions/implementation';
 import type { ModelStepContext } from '../model-step-context';
 import { ARTIFACTS } from '../contract/artifacts';
-import type { StarterExchange, StarterOutcome } from '../shared/starter-exchange';
+import type { StarterExchange, StarterOutcome } from '../shared/starters/starter-exchange';
 import { withAssumed } from './implement-question';
 
 /**

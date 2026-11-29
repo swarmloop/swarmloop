@@ -1,6 +1,6 @@
 import type { Subtask } from '../../contract/subtask';
 import { reaches } from '../plan/plan-tasks';
-import type { Need } from '../shared/needs';
+import type { Need } from '../shared/subtasks/needs';
 
 /** Why a need cannot be waited for, or null when the task may wait for it. */
 export function refusal(task: Subtask, need: Need, tasks: Subtask[]): string | null {

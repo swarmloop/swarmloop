@@ -3,7 +3,7 @@ import { SKIPPED_NOTE } from '../../contract/run-state';
 import { DocumentRepository } from '../../history/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { storedState } from '../../history/run-state';
-import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/open-items';
+import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/questions/open-items';
 import { BacklogChatRepository } from '../../history/backlog-chat.repository';
 import { backlogHarness } from './backlog.spec-helpers';
 

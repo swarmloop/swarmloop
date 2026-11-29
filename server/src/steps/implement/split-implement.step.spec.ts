@@ -21,7 +21,7 @@ import { NO_CI_NOTE } from './split-pass';
 import { VisitRepository } from '../../history/visit.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { git } from '../../testing/runs.spec-helpers';
-import { SubtaskOps } from '../shared/subtask-ops';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import {
   FakeHost,
   FEATURE,

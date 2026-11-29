@@ -1,5 +1,5 @@
 import type { CommandEntity } from '../history/entities';
-import type { SubtaskStart } from '../steps/shared/subtask-ops';
+import type { SubtaskStart } from '../steps/shared/subtasks/subtask-ops';
 
 /** The mark a person's Resume carries in its payload: the HTTP route and the CLI add it, the server's own resumes do not. */
 export const PERSON_RESUME = { by: 'person' } as const;

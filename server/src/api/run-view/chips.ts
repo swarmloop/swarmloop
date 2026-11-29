@@ -13,7 +13,7 @@ import type { RelaunchView } from '../../contract/relaunch';
 import { stepStatus, latest } from './status';
 import type { FlowView } from '../../contract/api';
 import { REVIEW_KINDS } from './run-view.types';
-import type { OpenReviewRound } from '../../steps/shared/open-review-rounds';
+import type { OpenReviewRound } from '../../steps/shared/review-rounds/open-review-rounds';
 import { wordList } from '../../core/word-list';
 
 /** The log of one reviewer or the report, only when it was written since the open round began. */

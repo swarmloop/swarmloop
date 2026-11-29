@@ -1,4 +1,4 @@
-import { taskRunState } from '../../steps/shared/task-run-state';
+import { taskRunState } from '../../steps/shared/subtasks/task-run-state';
 import { join } from 'path';
 import { BacklogChatService } from '../../api/backlog-chat.service';
 import { runTaskStatus } from '../../contract/subtask';

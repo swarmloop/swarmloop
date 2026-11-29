@@ -22,9 +22,9 @@ import { boot, reply, reportReply, result, seed, writeEnv } from '../steps/code-
 import { gapOf } from '../steps/implement/review-gaps';
 import { implementRunner } from '../steps/implement/split-or-fix';
 import { seedParent, task, world } from '../steps/implement/split-implement.spec-helpers';
-import { openQuestions } from '../steps/shared/answers';
-import { sameInput } from '../steps/shared/same-input';
-import { readVisitInput } from '../steps/shared/visit-input';
+import { openQuestions } from '../steps/shared/questions/answers';
+import { sameInput } from '../steps/shared/visits/same-input';
+import { readVisitInput } from '../steps/shared/visits/visit-input';
 import { copyMainWithOrigin } from './git-fixture';
 import type { ObservedChain } from './flow-routes-chain.spec-helpers';
 import { gitWorktree } from './git-worktree.spec-helpers';

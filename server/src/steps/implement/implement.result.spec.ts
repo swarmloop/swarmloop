@@ -7,7 +7,7 @@ import { DocumentRepository } from '../../history/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
 import { resultAnswer } from '../../testing/result-answer';
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import { bootOnce, implAnswer, result, seed } from './implement.step.spec-helpers';
 
 const once = bootOnce();

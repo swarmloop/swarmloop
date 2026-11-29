@@ -9,7 +9,7 @@ import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/command.service';
-import { SubtaskOps } from '../../steps/shared/subtask-ops';
+import { SubtaskOps } from '../../steps/shared/subtasks/subtask-ops';
 import { createFlowHarness } from '../flow-harness';
 import { storeRun } from '../store-run.spec-helpers';
 import { epicMerges } from './epic-merge.spec-helpers';

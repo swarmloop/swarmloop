@@ -18,9 +18,9 @@
     {
       "include": "server/src/",
       "exclude": "\\.spec(-helpers)?\\.ts$",
-      "allowFiles": ["server/src/steps/shared/model-host-unavailable.ts"],
+      "allowFiles": ["server/src/steps/shared/limits/model-host-unavailable.ts"],
       "reasons": {
-        "server/src/steps/shared/model-host-unavailable.ts": "raises ModelHostUnavailable and tells a model host outage from a code host outage (isModelOutage)"
+        "server/src/steps/shared/limits/model-host-unavailable.ts": "raises ModelHostUnavailable and tells a model host outage from a code host outage (isModelOutage)"
       },
       "pattern": "\\binstanceof\\s+(HostUnavailable|RuntimeLimit|ModelHostUnavailable)\\b"
     },
@@ -70,9 +70,9 @@
       "include": "server/src/",
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
-        "server/src/steps/shared/agent-door.ts",
+        "server/src/steps/shared/agent-start/agent-door.ts",
         "server/src/pipeline/backlog/planner/turn-runner.ts",
-        "server/src/steps/shared/agent-launcher.ts",
+        "server/src/steps/shared/agent-start/agent-launcher.ts",
         "server/src/pipeline/pipeline.module.ts",
         "server/src/pipeline/run-settler.ts"
       ],
@@ -104,7 +104,7 @@
       "include": "server/src/",
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
-        "server/src/steps/shared/epic-between-passes.ts",
+        "server/src/steps/shared/epics/epic-between-passes.ts",
         "server/src/steps/run-rebase.ts",
         "server/src/pipeline/backlog/epic-main-moves.ts"
       ],
@@ -116,16 +116,16 @@
       "allowFiles": [
         "server/src/integrations/code-host/",
         "server/src/steps/prepare/remote-repositories.service.ts",
-        "server/src/steps/shared/repository-host.ts",
-        "server/src/steps/shared/rebased-publisher.ts",
+        "server/src/steps/shared/git-work/repository-host.ts",
+        "server/src/steps/shared/publishing/rebased-publisher.ts",
         "server/src/readiness/readiness.service.ts",
         "server/src/testing/"
       ],
       "reasons": {
         "server/src/integrations/code-host/": "the door itself: the registry builds the hosts of a person",
         "server/src/steps/prepare/remote-repositories.service.ts": "a person's own list, clone and create",
-        "server/src/steps/shared/repository-host.ts": "a person's own main reading",
-        "server/src/steps/shared/rebased-publisher.ts": "git push credentials of the run's person, no host API call",
+        "server/src/steps/shared/git-work/repository-host.ts": "a person's own main reading",
+        "server/src/steps/shared/publishing/rebased-publisher.ts": "git push credentials of the run's person, no host API call",
         "server/src/readiness/readiness.service.ts": "the server's own token, no person",
         "server/src/testing/": "test harness that stubs the door; product code never imports it"
       },
@@ -150,7 +150,7 @@
     {
       "include": "server/src/",
       "exclude": "\\.spec(-helpers)?\\.ts$",
-      "allowFiles": ["server/src/steps/shared/start-waits.ts"],
+      "allowFiles": ["server/src/steps/shared/agent-start/start-waits.ts"],
       "pattern": "\\.recordStartWait\\("
     },
     {
@@ -260,11 +260,11 @@
       "include": ["server/src/steps/", "server/src/pipeline/", "server/src/api/"],
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
-        "server/src/steps/shared/agent-launcher.ts",
-        "server/src/steps/shared/model-visit.ts",
-        "server/src/steps/shared/call-end.ts",
-        "server/src/steps/shared/agent-result.ts",
-        "server/src/steps/shared/result-exchange.ts",
+        "server/src/steps/shared/agent-start/agent-launcher.ts",
+        "server/src/steps/shared/prompts/model-visit.ts",
+        "server/src/steps/shared/agent-start/call-end.ts",
+        "server/src/steps/shared/agent-start/agent-result.ts",
+        "server/src/steps/shared/visits/result-exchange.ts",
         "server/src/steps/code-review/review-select.ts",
         "server/src/api/run-view/live.ts",
         "server/src/api/run-queries-log.ts",
@@ -274,7 +274,7 @@
         "server/src/api/run-view/chips.ts",
         "server/src/api/run-view/reviewer-steps.ts",
         "server/src/pipeline/run-settler.ts",
-        "server/src/steps/shared/agent-door.ts"
+        "server/src/steps/shared/agent-start/agent-door.ts"
       ],
       "pattern": "\\.responseText\\b|\\bstepOutput\\("
     },
@@ -282,10 +282,10 @@
       "include": ["server/src/steps/", "server/src/pipeline/", "server/src/api/"],
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
-        "server/src/steps/shared/answers.ts",
+        "server/src/steps/shared/questions/answers.ts",
         "server/src/steps/merge-request/merge-request-record.ts",
         "server/src/steps/plan/plan-tasks.ts",
-        "server/src/steps/shared/handoff.ts"
+        "server/src/steps/shared/visits/handoff.ts"
       ],
       "pattern": "(^|[^.\\w])(section|items)\\(|split\\('\\|'\\)"
     },
@@ -293,10 +293,10 @@
       "include": ["server/src/steps/", "server/src/pipeline/", "server/src/api/"],
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
-        "server/src/steps/shared/answers.ts",
+        "server/src/steps/shared/questions/answers.ts",
         "server/src/steps/merge-request/merge-request-record.ts",
         "server/src/steps/plan/plan-tasks.ts",
-        "server/src/steps/shared/handoff.ts",
+        "server/src/steps/shared/visits/handoff.ts",
         "server/src/steps/contract/artifact-summaries.ts"
       ],
       "pattern": "/\\^[^/]*:[^/]*\\/[gimsuy]*m"
@@ -305,10 +305,10 @@
       "include": ["server/src/steps/", "server/src/pipeline/", "server/src/api/"],
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
-        "server/src/steps/shared/answers.ts",
+        "server/src/steps/shared/questions/answers.ts",
         "server/src/steps/merge-request/merge-request-record.ts",
         "server/src/steps/plan/plan-tasks.ts",
-        "server/src/steps/shared/handoff.ts"
+        "server/src/steps/shared/visits/handoff.ts"
       ],
       "pattern": "End with these sections|\\bdecision: (ok\\|return|ok or return|return or ok)"
     },

@@ -9,7 +9,7 @@ import { DocumentRepository } from '../../history/document.repository';
 import { PlanChatStore } from '../../history/plan-chat.store';
 import { RunRepository } from '../../history/run.repository';
 import { storedState } from '../../history/run-state';
-import { AgentDoor } from '../../steps/shared/agent-door';
+import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import { createFlowHarness } from '../flow-harness';
 import { BlockAgentRunner, type ScriptedAnswer } from '../result-answer';
 import { assertSettled, settle } from './settle.spec-helpers';

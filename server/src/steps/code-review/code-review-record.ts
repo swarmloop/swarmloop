@@ -2,7 +2,7 @@ import type { ReviewResult } from '../../agent-result/definitions/review';
 import type { ReviewReportResult } from '../../agent-result/definitions/review-report';
 import type { DocumentDraft } from '../../history/visit';
 import { ARTIFACTS, REVIEWS, reviewResultOf } from '../contract/artifacts';
-import { textDocument } from '../shared/handoff';
+import { textDocument } from '../shared/visits/handoff';
 import { assumedLine } from '../implement/implement-question';
 
 /** What one reviewer decided: its stored result, and the document text a person and the next prompts read. */

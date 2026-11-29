@@ -2,9 +2,9 @@ import type { Requirement } from '../../contract/requirement-list';
 import type { Subtask } from '../../contract/subtask';
 import type { StarterAnswerResult } from '../../agent-result/definitions/starter-answer';
 import { planItemsFromTasks, withAddedTasks, withDecisions } from '../plan/plan-tasks';
-import { withDecision } from '../shared/handoff';
-import type { Need } from '../shared/needs';
-import { coverageProblems } from '../shared/requirement-coverage';
+import { withDecision } from '../shared/visits/handoff';
+import type { Need } from '../shared/subtasks/needs';
+import { coverageProblems } from '../shared/requirement-reads/requirement-coverage';
 import { refusal } from './need-refusal';
 
 /** What the actions of an answer act on: the contract and the task list of the parent, and the task that asked. */

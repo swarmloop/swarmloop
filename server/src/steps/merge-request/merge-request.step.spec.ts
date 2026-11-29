@@ -18,7 +18,7 @@ import { git } from '../../testing/git-fixture';
 import * as delays from '../../core/delay';
 import { VisitRepository } from '../../history/visit.repository';
 import { clearGitFaults, failGit } from '../../testing/git-fault.spec-helpers';
-import { stampGate } from '../shared/gate';
+import { stampGate } from '../shared/visits/gate';
 import { boot, call, featureTree, result, seed, TOKEN } from './merge-request.spec-helpers';
 
 import type * as GitFault from '../../testing/git-fault.spec-helpers';

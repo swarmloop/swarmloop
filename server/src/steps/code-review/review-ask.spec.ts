@@ -5,9 +5,9 @@ import type { DocumentRepository } from '../../history/document.repository';
 import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import { renderQuestions } from '../research/research-record';
-import { reviewAnswerKey } from '../shared/review-answer-key';
+import { reviewAnswerKey } from '../shared/review-rounds/review-answer-key';
 import { renderReview } from './code-review-record';
-import { askedParts, type StoredQuestion } from '../shared/question-parts';
+import { askedParts, type StoredQuestion } from '../shared/questions/question-parts';
 import { askReviewer, reviewAsks, settleAsked } from './review-ask';
 
 const ASKED_AT = '2026-11-15T07:11:43.444Z';

@@ -9,7 +9,7 @@ import type { BacklogEventRecord, MilestoneRecord, RequirementRecord } from '../
 import { DocumentRepository } from '../../../history/document.repository';
 import { RunRepository } from '../../../history/run.repository';
 import { backlogTasks } from '../task-readiness';
-import { taskRunState } from '../../../steps/shared/task-run-state';
+import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
 import type { TaskRunState } from '../../../contract/subtask';
 import { EventFacts } from './event-facts';
 import { RunReasons } from './run-reason';

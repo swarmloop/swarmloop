@@ -5,7 +5,7 @@ import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { RunRepository } from '../history/run.repository';
 import { REASON } from '../contract/run-state';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { holdServices, seedBacklogTask } from '../steps/shared/question-holds.spec-helpers';
+import { holdServices, seedBacklogTask } from '../steps/shared/questions/question-holds.spec-helpers';
 import { storedState } from '../history/run-state';
 
 const QUESTION = 'Which store?';

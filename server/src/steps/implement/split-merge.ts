@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import type { Subtask } from '../../contract/subtask';
 import type { RunEntity } from '../../history/entities';
 import { FetchFailed } from '../../core/swarmloop-error';
-import { MergeLanding, type Landing, type LandingQueue } from '../shared/merge-landing';
-import { RepositoryHost } from '../shared/repository-host';
-import { SubtaskOps } from '../shared/subtask-ops';
+import { MergeLanding, type Landing, type LandingQueue } from '../shared/publishing/merge-landing';
+import { RepositoryHost } from '../shared/git-work/repository-host';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { SplitRebase } from './split-rebase';
 
 const MOVED_NOTE = 'rebased onto the epic: the feature branch moved on';

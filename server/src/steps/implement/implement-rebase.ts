@@ -8,14 +8,14 @@ import { type RebaseStop, completeRebase, parkedConflict, rebaseFeatureRepos, un
 import { forRepo, type PerRepo } from '../../git/per-repo';
 import { withWorktrees } from '../../git/worktree-lock';
 import { mountsForStep, worktreePath } from '../../git/repo-names';
-import { agentWorkplace, projectFor } from '../shared/agent-environment';
-import { runJournal } from '../shared/rebase-journal';
+import { agentWorkplace, projectFor } from '../shared/agent-start/agent-environment';
+import { runJournal } from '../shared/publishing/rebase-journal';
 import { rebaseResolution, type RebaseResolutionResult } from '../../agent-result/definitions/rebase-resolution';
 import type { PlanChatEntry } from '../../contract/plan-chat';
 import { answersConflict, askConflict, inRound, resolvedResult, type RebaseDeps } from './rebase-resolved';
 import { continueOwnEdits } from './implement-own-conflict';
 import { settleHostConflict } from './implement-host-conflict';
-import { hostConflictOf } from '../shared/host-conflict-marker';
+import { hostConflictOf } from '../shared/git-work/host-conflict-marker';
 import { ownConflictOf } from './own-conflict-marker';
 import { ownConflictPrompt, rebaseConflictPrompt } from './implement.prompts';
 import { plannerWait, takeAnswer } from './implement-question';

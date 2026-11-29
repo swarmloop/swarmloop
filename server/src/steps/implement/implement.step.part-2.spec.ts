@@ -1,4 +1,4 @@
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

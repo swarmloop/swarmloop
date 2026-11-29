@@ -1,6 +1,6 @@
 import type { RunEntity } from '../../history/entities';
 import type { ImplementationResult } from '../../agent-result/definitions/implementation';
-import type { StarterExchange } from '../shared/starter-exchange';
+import type { StarterExchange } from '../shared/starters/starter-exchange';
 import { implementErrors } from './implement-asks';
 
 const exchange = { check: () => [] as string[] } as unknown as StarterExchange;

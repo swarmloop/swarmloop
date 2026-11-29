@@ -10,7 +10,7 @@ import { storedState, writeRunState } from '../../history/run-state';
 import { VisitRepository } from '../../history/visit.repository';
 import { CommandService } from '../../pipeline/command.service';
 import { SubtaskPort } from '../../pipeline/subtask-port';
-import { handoffText } from '../../steps/shared/handoff';
+import { handoffText } from '../../steps/shared/visits/handoff';
 import { createFlowHarness } from '../flow-harness';
 import { save } from '../runs.spec-helpers';
 import { storeRun } from '../store-run.spec-helpers';

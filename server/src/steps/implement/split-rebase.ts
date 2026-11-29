@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { settled, type Subtask } from '../../contract/subtask';
 import type { RunEntity } from '../../history/entities';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { SubtaskOps } from '../shared/subtask-ops';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 
 /** The start of every note this queue writes on a task, so a pass that refreshes the task keeps it while the task reruns. */
 export const REBASED_PREFIX = 'rebased onto the epic';

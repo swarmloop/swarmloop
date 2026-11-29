@@ -11,7 +11,7 @@ import { ARTIFACTS } from '../steps/contract/artifacts';
 import { PlanChatStore } from '../history/plan-chat.store';
 import { skipRun } from '../pipeline/skip-run';
 import { SubtaskPort } from '../pipeline/subtask-port';
-import { asksAtImplement } from '../steps/shared/epic-between-passes';
+import { asksAtImplement } from '../steps/shared/epics/epic-between-passes';
 import { storedProjects } from '../config/checkout-path';
 import { SKIPPED_NOTE } from '../contract/run-state';
 import { RunRef } from '../contract/api';

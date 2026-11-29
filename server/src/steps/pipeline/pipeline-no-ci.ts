@@ -1,6 +1,6 @@
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
 import { REASON } from '../../contract/reason-words';
-import { projectHasCi } from '../shared/ci-reading';
+import { projectHasCi } from '../shared/publishing/ci-reading';
 import type { StepResult } from '../contract/step-contract';
 import type { Seen } from './pipeline-report';
 

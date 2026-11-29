@@ -15,7 +15,7 @@ import { writeRunState } from '../../history/run-state';
 import { PERSON_RESUME } from '../../pipeline/resume-sender';
 import { Reconciler } from '../../pipeline/reconciler';
 import { StartGate } from '../../pipeline/start-gate';
-import { AgentDoor } from '../../steps/shared/agent-door';
+import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import { credentialDatabase } from '../credential-database.spec-helpers';
 
 export const MACHINE = { by: 'machine', level: null };

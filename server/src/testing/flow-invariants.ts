@@ -3,7 +3,7 @@ import { type RunState, REASON, type StateReason } from '../contract/run-state';
 import { AUTO_RETRY_CODES, NEEDS_PERSON, TIMED_RETRY_CODES } from '../contract/run-actions';
 import type { AgentExchangeEntity, RunEntity, StepStatEntity } from '../history/entities';
 import { liveState, storedState, writeOpenItemState } from '../history/run-state';
-import { QuestionHolds } from '../steps/shared/question-holds';
+import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { isDeepStrictEqual } from 'util';
 import { DocumentRepository } from '../history/document.repository';
 import { readParkedConflict } from '../pipeline/parked-conflict';

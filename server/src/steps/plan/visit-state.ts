@@ -3,7 +3,7 @@ import type { PlanResult, planFor } from '../../agent-result/definitions/plan';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { Artifact } from '../contract/artifact';
 import type { ARTIFACTS } from '../contract/artifacts';
-import type { StarterExchange } from '../shared/starter-exchange';
+import type { StarterExchange } from '../shared/starters/starter-exchange';
 import type { splitLimits } from './plan-tasks';
 
 type Value<A> = A extends Artifact<infer T> ? T : never;

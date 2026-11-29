@@ -4,7 +4,7 @@ import { backlogMessageKey } from '../../../history/backlog-message-key';
 import { plannerChatKey } from './planner-chat-key';
 import { plannerTurnsHarness } from './planner-turns.spec-helpers';
 import { turnResult } from './planner-scenarios.spec-helpers';
-import { readerPrompt } from '../../../steps/shared/skill-prompt';
+import { readerPrompt } from '../../../steps/shared/prompts/skill-prompt';
 
 type Harness = Awaited<ReturnType<typeof plannerTurnsHarness>>;
 

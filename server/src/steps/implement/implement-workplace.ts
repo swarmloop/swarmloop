@@ -5,7 +5,7 @@ import type { EnvironmentService } from '../../environment/environment.service';
 import type { StepName } from '../../contract/steps';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { ModelStepContext } from '../agent-step';
-import { agentWorkplace, projectFor } from '../shared/agent-environment';
+import { agentWorkplace, projectFor } from '../shared/agent-start/agent-environment';
 
 type Workplace = Awaited<ReturnType<typeof agentWorkplace>>;
 type Place = Parameters<typeof projectFor>[1];

@@ -5,7 +5,7 @@ import { SwarmloopError } from '../core/swarmloop-error';
 import { StepStopped } from '../agent/step-stopped';
 import type { RunEntity } from '../history/entities';
 import { closeStopped } from './stop-close';
-import { SpendLimit } from '../steps/shared/spend-limit';
+import { SpendLimit } from '../steps/shared/limits/spend-limit';
 import { RunGuards } from './run-guards';
 import { RunLifecycle } from './run-lifecycle';
 import { RunSettler } from './run-settler';

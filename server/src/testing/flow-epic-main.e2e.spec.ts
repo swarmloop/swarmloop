@@ -15,8 +15,8 @@ import { storedState, writeRunState } from '../history/run-state';
 import { VisitRepository } from '../history/visit.repository';
 import { CommandService } from '../pipeline/command.service';
 import { RunRebase } from '../steps/run-rebase';
-import { betweenPasses } from '../steps/shared/epic-between-passes';
-import { SubtaskOps } from '../steps/shared/subtask-ops';
+import { betweenPasses } from '../steps/shared/epics/epic-between-passes';
+import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
 import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
 import { checkDocker } from './check-docker.spec-helpers';
 import {

@@ -5,7 +5,7 @@ import { join } from 'path';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { REPORT_END, REPORT_START, reportOf } from '../shared/report-markers';
+import { REPORT_END, REPORT_START, reportOf } from '../shared/reports/report-markers';
 import { boot, call, featureTree, seed } from './merge-request.spec-helpers';
 
 type Booted = Awaited<ReturnType<typeof boot>>;

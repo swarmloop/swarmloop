@@ -1,5 +1,5 @@
 import { resultAnswer } from '../../testing/result-answer';
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 
 import { getRepositoryToken } from '@nestjs/typeorm';

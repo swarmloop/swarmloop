@@ -10,14 +10,14 @@ import { CONTRACT_KIND, isSubtask } from '../../contract/subtask';
 import { StepOptions } from '../../core/pipeline-result';
 import { StepName } from '../../contract/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
-import { BaseTips } from '../shared/base-tips';
-import { RunNames } from '../shared/run-names';
-import { RunAuthor } from '../shared/run-author';
-import { GitRulesWriter } from '../shared/git-rules-writer';
+import { BaseTips } from '../shared/prompts/base-tips';
+import { RunNames } from '../shared/reports/run-names';
+import { RunAuthor } from '../shared/reports/run-author';
+import { GitRulesWriter } from '../shared/git-work/git-rules-writer';
 import { isPipelineReturn, withAddedRepos } from '../follow-up';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
-import { AgentDoor } from '../shared/agent-door';
-import { RebasedPublisher } from '../shared/rebased-publisher';
+import { AgentDoor } from '../shared/agent-start/agent-door';
+import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import {
   pipelineAnswers,
   returnedNotes,
@@ -25,8 +25,8 @@ import {
   withContract,
   withHandoff,
   withSubtasks,
-} from '../shared/handoff';
-import { currentPlan } from '../shared/current-plan';
+} from '../shared/visits/handoff';
+import { currentPlan } from '../shared/planning/current-plan';
 import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/plan-record';
 import type { ImplementationResult } from '../../agent-result/definitions/implementation';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
@@ -40,9 +40,9 @@ import type { RebaseDeps } from './rebase-resolved';
 import { assertUncommitted, worktreeStatus } from '../../git/worktree-git';
 import { unchangedSincePipeline } from '../pipeline/pipeline-report';
 import { implementAsk, implementFollowUp, planAmendment, resultTextFor } from './implement.prompts';
-import { amendmentOf } from '../shared/amendment';
+import { amendmentOf } from '../shared/planning/amendment';
 import { implementErrors, implementExchange, withAssumptions } from './implement-asks';
-import { StarterExchange } from '../shared/starter-exchange';
+import { StarterExchange } from '../shared/starters/starter-exchange';
 import { answerFollowUp, answerSection, mayAsk, readAnswer, takeAnswer } from './implement-question';
 import { PlanChatStore } from '../../history/plan-chat.store';
 import { gitRulesNoteOutputs, renderCause, renderImplementation, withReturnNotes } from './implement-record';

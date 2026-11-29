@@ -1,5 +1,5 @@
 import { storedReview } from '../agent-result/stored-review';
-import { requirementsFact } from '../steps/shared/requirements-fact';
+import { requirementsFact } from '../steps/shared/requirement-reads/requirements-fact';
 
 interface StoredDocument {
   runId: number;

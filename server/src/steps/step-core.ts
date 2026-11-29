@@ -17,18 +17,18 @@ import type { RunEntity } from '../history/entities';
 import type { OpenedStep } from '../steps/step-run';
 import { closeStep, openStep, preparedMs } from '../steps/step-run';
 import type { HttpCallDraft } from '../core/swarmloop-error';
-import { reportFailure } from './shared/step-failure';
+import { reportFailure } from './shared/visits/step-failure';
 import { FetchFailed, isHostOutage } from '../core/swarmloop-error';
 import { errorEnd } from './step-error-end';
-import { recordHandoff } from './shared/handoff';
-import { recordEnd, stepEventSink } from './shared/step-event-recording';
+import { recordHandoff } from './shared/visits/handoff';
+import { recordEnd, stepEventSink } from './shared/visits/step-event-recording';
 import type { Artifact } from './contract/artifact';
 import { InputReader } from './contract/input-reader';
 import type { AgentProfile, Issue, StepCapabilities, StepDescriptor, StepFailure } from './contract/step-contract';
 import type { Step } from './step';
 import type { StepSnapshot } from './step';
 import type { StepKernel } from './step-kernel';
-import { gateCounts } from './shared/gate';
+import { gateCounts } from './shared/visits/gate';
 
 export interface StepEnd {
   outcome: 'ok' | 'failed' | 'stopped' | 'waiting';

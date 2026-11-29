@@ -9,10 +9,10 @@ import { RunQueriesService } from '../api/run-queries.service';
 import { CommandService } from '../pipeline/command.service';
 import { SubtaskPlannerAnswer } from '../pipeline/subtask-planner-answer';
 import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
-import { StarterBriefing } from '../steps/shared/starter-briefing';
+import { StarterBriefing } from '../steps/shared/starters/starter-briefing';
 import { InputReader } from '../steps/contract/input-reader';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { readContract } from '../steps/shared/contract-items';
+import { readContract } from '../steps/shared/planning/contract-items';
 import { createFlowHarness } from './flow-harness';
 import { save } from './runs.spec-helpers';
 

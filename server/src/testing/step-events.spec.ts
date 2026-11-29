@@ -5,7 +5,7 @@ import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
 import { request } from '../integrations/http';
-import { issueOf } from '../steps/shared/handoff';
+import { issueOf } from '../steps/shared/visits/handoff';
 import { result } from '../steps/implement/implement.step.spec-helpers';
 import { git } from '../git/git';
 import type { StepEventKind } from '../contract/step-events';
@@ -20,7 +20,7 @@ import { ResearchStep } from '../steps/research/research.step';
 import { StepKernel } from '../steps/step-kernel';
 import { resultAnswer } from './result-answer';
 import { git as setupGit } from './git-fixture';
-import { goldenApp } from '../steps/shared/model-golden.spec-helpers';
+import { goldenApp } from '../steps/shared/prompts/model-golden.spec-helpers';
 import { recordStepEvent } from '../core/step-event-scope';
 
 const INPUTS = { requirements: { artifact: ARTIFACTS.requirements, need: 'run' } } as const satisfies InputSpec;

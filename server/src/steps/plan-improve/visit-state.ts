@@ -3,7 +3,7 @@ import type { Subtask } from '../../contract/subtask';
 import type { Requirement } from '../../contract/requirement-list';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { PlanFields } from '../../integrations/requirements-source/requirements-record';
-import type { KeepLine } from '../shared/keep-lines';
+import type { KeepLine } from '../shared/prompts/keep-lines';
 import type { TaskLimits } from '../plan/plan-tasks';
 
 /** What a plan-improve visit is built from: the stored plan, its split tasks, the repos and the chat it resumes. */

@@ -3,9 +3,9 @@ import type { DocumentRepository } from '../../history/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputReader } from '../contract/input-reader';
-import { openQuestions } from '../shared/answers';
-import type { SubtaskOps } from '../shared/subtask-ops';
-import { latestReturnedNotes } from '../shared/handoff';
+import { openQuestions } from '../shared/questions/answers';
+import type { SubtaskOps } from '../shared/subtasks/subtask-ops';
+import { latestReturnedNotes } from '../shared/visits/handoff';
 import { gapOf, gapTaken } from './review-gaps';
 
 /**

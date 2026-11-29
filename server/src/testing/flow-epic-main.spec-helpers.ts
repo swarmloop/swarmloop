@@ -13,7 +13,7 @@ import { RunRepository } from '../history/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import { CommandService } from '../pipeline/command.service';
 import { agentStateDir } from '../sandbox/sandbox-launch';
-import { handoffText } from '../steps/shared/handoff';
+import { handoffText } from '../steps/shared/visits/handoff';
 import type { checkDocker } from './check-docker.spec-helpers';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness } from './flow-harness';

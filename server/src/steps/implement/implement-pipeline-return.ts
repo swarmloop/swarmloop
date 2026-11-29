@@ -10,7 +10,7 @@ import { pipelineRefRepos } from '../pipeline/pipeline-ref-repos';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { Issue, StepResult } from '../contract/step-contract';
 import type { ModelStepContext } from '../agent-step';
-import { textDocument } from '../shared/handoff';
+import { textDocument } from '../shared/visits/handoff';
 import { correctedPlan, renderSummary } from '../plan/plan-record';
 
 /** The visit summary of a CI rerun after an unchanged pipeline failure; the agent's own explanation follows it. */

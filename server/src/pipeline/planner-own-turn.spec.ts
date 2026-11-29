@@ -1,15 +1,15 @@
 import type { Clock } from '../core/clock';
 import type { PlanChatEntry, PlanChatWait } from '../contract/plan-chat';
 import type { AgentRunResult } from '../agent/agent-result';
-import { ModelHostUnavailable } from '../steps/shared/model-host-unavailable';
+import { ModelHostUnavailable } from '../steps/shared/limits/model-host-unavailable';
 import type { RunEntity } from '../history/entities';
 import type { PlanChatStore } from '../history/plan-chat.store';
 import type { RunRepository } from '../history/run.repository';
-import type { PlanConversation } from '../steps/shared/plan-conversation';
+import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import type { CommandService } from './command.service';
 import { PlannerOwnTurn } from './planner-own-turn';
 import { PlannerTurns } from './planner-turns';
-import { asksForStarter } from '../steps/shared/starter-asks';
+import { asksForStarter } from '../steps/shared/starters/starter-asks';
 import type { StartGate } from './start-gate';
 
 const AT = '2026-01-01T00:00:00.000Z';

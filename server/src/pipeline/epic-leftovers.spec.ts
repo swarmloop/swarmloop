@@ -8,7 +8,7 @@ import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import { child, KEY, mergeWorld, opened, seedMergeParent, task } from '../steps/implement/split-implement.spec-helpers';
-import { SubtaskOps } from '../steps/shared/subtask-ops';
+import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
 import { SubtaskPort } from './subtask-port';
 import type { TestApp } from '../testing/test-app';
 import { EpicLeftovers } from './epic-leftovers';

@@ -3,7 +3,7 @@ import type { SandboxMount } from '../../core/sandbox-mount';
 import type { ImplementationResult } from '../../agent-result/definitions/implementation';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { PlanFields } from '../../integrations/requirements-source/requirements-record';
-import type { StarterExchange } from '../shared/starter-exchange';
+import type { StarterExchange } from '../shared/starters/starter-exchange';
 import type { openWorkplace } from './implement-workplace';
 import type { resumableChat } from '../../agent/agent-session';
 import type { readAnswer } from './implement-question';

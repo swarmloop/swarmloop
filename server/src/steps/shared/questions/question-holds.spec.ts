@@ -1,0 +1,140 @@
+import { DocumentRepository } from '../../../history/document.repository';
+import { RunRepository } from '../../../history/run.repository';
+import { repositoryDatabase } from '../../../history/repository.spec-helpers';
+import { ARTIFACTS } from '../../contract/artifacts';
+import type { FlowItem } from '../../../contract/api';
+import type { DocumentEntity } from '../../../history/entities';
+import { holdFacts, markHolders } from './question-holds';
+import { holdServices, seedBacklogTask } from './question-holds.spec-helpers';
+import { storeRun } from '../../../testing/store-run.spec-helpers';
+
+const QUESTION = 'Which store?';
+
+async function setup() {
+  const db = await repositoryDatabase();
+  const runs = db.app.get(RunRepository);
+  const documents = db.app.get(DocumentRepository);
+  const { holds } = holdServices(db.app, db.clock);
+  /** A waiting run at research with one open question. */
+  const asking = async (key: string, parent?: { id: number }) => {
+    const run = parent ? await runs.openSubtask(key, parent.id, 'task-1') : await runs.openWaiting(key, '/target');
+    run.currentStep = 'research';
+    await storeRun(runs, run);
+    await documents.putDocument(run, 'questions', `- ${QUESTION}\n`);
+    return (await runs.findRun(key)) ?? run;
+  };
+  return { db, runs, documents, holds, asking };
+}
+
+describe('QuestionHolds', () => {
+  it('keeps the question of a backlog task run with the planner', async () => {
+    const { db, holds, asking } = await setup();
+    try {
+      await seedBacklogTask(db.app, 'going-1');
+      const run = await asking('going-1');
+      expect(await holds.facts(run)).toMatchObject({ needsAnswers: false, asksPlanner: true });
+      expect((await holds.held(run)).map((item) => item.id)).toEqual([QUESTION]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps the question of a run below a backlog task run with the planner', async () => {
+    const { db, holds, asking } = await setup();
+    try {
+      await seedBacklogTask(db.app, 'epic-1');
+      const epic = await asking('epic-1');
+      const subtask = await asking('sub-1', epic);
+      expect(await holds.ofBacklog(subtask)).toBe(true);
+      expect(await holds.facts(subtask)).toMatchObject({ needsAnswers: false, asksPlanner: true });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives the question to the person with the planner line once the planner passed it on', async () => {
+    const { db, holds, documents, asking } = await setup();
+    try {
+      await seedBacklogTask(db.app, 'going-1');
+      const run = await asking('going-1');
+      await documents.putDocument(
+        run,
+        ARTIFACTS.passedOn.kind,
+        ARTIFACTS.passedOn.format([{ question: QUESTION, line: 'Only you can choose.', at: 'now' }]),
+      );
+      expect(await holds.facts(run)).toMatchObject({ needsAnswers: true, asksPlanner: false });
+      const items = await holds.mark(
+        run,
+        [{ kind: 'question', id: QUESTION, label: QUESTION, answer: '' }],
+        [...(await documents.listDocuments(run.id))],
+      );
+      expect(items).toEqual([
+        {
+          kind: 'question',
+          id: QUESTION,
+          label: QUESTION,
+          answer: '',
+          passedOn: 'Only you can choose.',
+          parts: {
+            decide: QUESTION,
+            sides: [{ who: 'backlog planner', text: 'Only you can choose.' }],
+            full: '',
+            askedAt: '',
+          },
+        },
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives the question of a run outside a backlog to the person at once', async () => {
+    const { db, holds, asking } = await setup();
+    try {
+      const run = await asking('alone-1');
+      expect(await holds.ofBacklog(run)).toBe(false);
+      expect(await holds.facts(run)).toMatchObject({ needsAnswers: true, asksPlanner: false });
+      expect(await holds.held(run)).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('markHolders', () => {
+  const open: FlowItem = { kind: 'question', id: QUESTION, label: QUESTION, answer: '' };
+  const answered: FlowItem = { ...open, answer: 'sqlite' };
+  const paste: FlowItem = { kind: 'paste', id: 'https://example.test/p', label: 'p', answer: '' };
+
+  it('gives the planner the open question of a backlog run, and not an answered one or a paste', () => {
+    expect(markHolders([open, answered, paste], [], true)).toEqual([{ ...open, holder: 'planner' }, answered, paste]);
+  });
+
+  it('leaves every question with the person outside a backlog', () => {
+    expect(markHolders([open], [], false)).toEqual([open]);
+  });
+
+  it('marks a passed-on question with the planner line instead of a holder', () => {
+    const passed = ARTIFACTS.passedOn.format([{ question: QUESTION, line: 'You choose.', at: 'now' }]);
+    const documents = [{ kind: ARTIFACTS.passedOn.kind, body: passed }] as DocumentEntity[];
+    const [item] = markHolders([open], documents, true);
+    expect(item.passedOn).toBe('You choose.');
+    expect(item.holder).toBeUndefined();
+    expect(item.parts?.sides).toEqual([{ who: 'backlog planner', text: 'You choose.' }]);
+    expect(holdFacts([item])).toEqual({ needsAnswers: true, asksPlanner: false });
+  });
+
+  it('appends the planner line after the sides a question already has', () => {
+    const passed = ARTIFACTS.passedOn.format([{ question: QUESTION, line: 'You choose.', at: 'now' }]);
+    const documents = [{ kind: ARTIFACTS.passedOn.kind, body: passed }] as DocumentEntity[];
+    const parts = { decide: 'd', sides: [{ who: 'run planner', text: 'no' }], full: '', askedAt: 't' };
+    const [item] = markHolders([{ ...open, parts }], documents, true);
+    expect(item.parts?.sides.map((side) => side.who)).toEqual(['run planner', 'backlog planner']);
+  });
+
+  it('says what the marked items ask: the person for any item the planner does not hold', () => {
+    expect(holdFacts([{ ...open, holder: 'planner' }])).toEqual({ needsAnswers: false, asksPlanner: true });
+    expect(holdFacts([{ ...open, holder: 'planner' }, paste])).toEqual({ needsAnswers: true, asksPlanner: true });
+    expect(holdFacts([])).toEqual({ needsAnswers: false, asksPlanner: false });
+  });
+});

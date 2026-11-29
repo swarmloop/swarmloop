@@ -1,4 +1,4 @@
-import { issueOf } from '../shared/handoff';
+import { issueOf } from '../shared/visits/handoff';
 import type { Issue } from '../contract/step-contract';
 import { readableJobTrace } from './job-trace';
 import type { Failure, Seen } from './pipeline-report';

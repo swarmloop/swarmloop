@@ -1,4 +1,4 @@
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
@@ -17,7 +17,7 @@ import type { Repository } from 'typeorm';
 
 import { DocumentEntity, LoopEventEntity } from '../../history/entities';
 
-import { putStamped } from '../shared/gate.spec-helpers';
+import { putStamped } from '../shared/visits/gate.spec-helpers';
 import { RunRepository } from '../../history/run.repository';
 
 import { DocumentRepository } from '../../history/document.repository';

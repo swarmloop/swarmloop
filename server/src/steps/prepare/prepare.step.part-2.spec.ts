@@ -20,7 +20,7 @@ import { DocumentRepository } from '../../history/document.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
-import { CheckoutService } from '../shared/checkout.service';
+import { CheckoutService } from '../shared/git-work/checkout.service';
 
 import {
   boot,

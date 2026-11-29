@@ -4,9 +4,9 @@ import type { DocumentRepository } from '../history/document.repository';
 import type { RunEntity } from '../history/entities';
 import { summaryForBranch } from '../git/naming/git-names';
 import { storedBranch } from '../git/naming/stored-branch';
-import { requirementsBrief } from '../steps/shared/requirements-brief';
+import { requirementsBrief } from '../steps/shared/requirement-reads/requirements-brief';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { keepFor, renderKeep } from '../steps/shared/keep-lines';
+import { keepFor, renderKeep } from '../steps/shared/prompts/keep-lines';
 
 /** The prompt of a subtask: its task, the parent's requirements as context, and the branch it starts from. */
 function subtaskPrompt(task: Subtask, kept: string, brief: string, branch: string): string {
