@@ -32,6 +32,7 @@ import { PaidUseWatch } from '../limits/paid-use-watch';
 import { LimitGuard } from '../limits/limit-guard';
 import { SERVER_PAUSE_NOTE } from '../../contract/states/server-pause';
 import { AttemptLog } from '../stream/live-output';
+import { withLaunchMarker } from '../stream/launch-marker';
 import { StartHold } from '../limits/start-hold';
 import { containerSampler } from '../../sandbox/containers/container-sampler';
 
@@ -151,10 +152,7 @@ export class AgentLaunch {
       awake = new AwakeTime(this.clock, SAMPLE_MS);
       live?.changed(input.runKey);
     }
-    const baseline =
-      priorOutput.length === 0 || priorOutput.endsWith('\n')
-        ? `${priorOutput}process started\n`
-        : `${priorOutput}\nprocess started\n`;
+    const baseline = withLaunchMarker(priorOutput);
     const meter = new AttemptMeter(
       {
         model: input.model,

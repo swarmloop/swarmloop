@@ -1,4 +1,5 @@
 import type { AgentRunResult } from '../../../agent/run/runner';
+import { withoutLaunchMarkers } from '../../../agent/stream/launch-marker';
 
 export function combineAgentResults(results: AgentRunResult[]): AgentRunResult | null {
   if (results.length === 0) {
@@ -62,9 +63,8 @@ function outputCovers(later: string, earlier: string): boolean {
   if (later.includes(earlier)) {
     return true;
   }
-  const strip = (text: string): string => text.split('process started\n').join('');
-  const plain = strip(earlier);
-  return plain.length > 0 && strip(later).includes(plain);
+  const plain = withoutLaunchMarkers(earlier);
+  return plain.length > 0 && withoutLaunchMarkers(later).includes(plain);
 }
 
 /** Plan and ask steps only read, so a refused Write or Edit there says nothing about their answer. */
