@@ -1,5 +1,5 @@
 import type { PricedRequest } from '../../../agent/stream/request-usage';
-import type { ModelPrice, ModelUsage, RequestUsage } from '../../../history/agent-calls/agent-call';
+import type { AgentCallRow, ModelPrice, ModelUsage, RequestUsage } from '../../../history/agent-calls/agent-call';
 
 const EPSILON = 1e-9;
 
@@ -51,4 +51,51 @@ export function uncountedUsage(requests: PricedRequest[], counted: ModelUsage[])
     }
   }
   return owed;
+}
+
+function entriesOf(row: AgentCallRow): ModelUsage[] {
+  return row.usage ? (JSON.parse(row.usage) as ModelUsage[]) : [];
+}
+
+/** What to write to one row so that the rows hold exactly a stream's requests for one model. `id` is null when no row holds the model. */
+interface UsageCorrection {
+  id: number | null;
+  usage: RequestUsage;
+}
+
+/** The ids of the rows that count a model of the requests. */
+export function finalHolders(requests: PricedRequest[], rows: AgentCallRow[]): number[] {
+  const models = new Set(requests.map((request) => request.model));
+  return rows.filter((row) => entriesOf(row).some((entry) => models.has(entry.model))).map((row) => row.id);
+}
+
+/**
+ * The difference, for each model, between the CLI's final usage and what the rows count, written to the row that
+ * counted the model: the last call row, else a helper's. A difference may be negative; a model the rows already count
+ * exactly is left out.
+ */
+export function finalCorrections(requests: PricedRequest[], rows: AgentCallRow[]): UsageCorrection[] {
+  const known = sumOf(rows.flatMap(entriesOf), (entry) => empty(entry.model, {}));
+  const corrections: UsageCorrection[] = [];
+  for (const [model, sum] of sumOf(requests, (request) => empty(request.model, loggedPrice(request.price)))) {
+    const have = known.get(model);
+    const usage: RequestUsage = {
+      ...sum,
+      input: sum.input - (have?.input ?? 0),
+      cacheRead: sum.cacheRead - (have?.cacheRead ?? 0),
+      cacheWrite: sum.cacheWrite - (have?.cacheWrite ?? 0),
+      output: sum.output - (have?.output ?? 0),
+      usd: sum.usd - (have?.usd ?? 0),
+    };
+    if (
+      [usage.input, usage.cacheRead, usage.cacheWrite, usage.output].every((count) => count === 0) &&
+      Math.abs(usage.usd) <= EPSILON
+    ) {
+      continue;
+    }
+    const holders = rows.filter((row) => entriesOf(row).some((entry) => entry.model === model));
+    const holder = holders.filter((row) => row.kind === 'call').at(-1) ?? holders[0];
+    corrections.push({ id: holder?.id ?? null, usage });
+  }
+  return corrections;
 }

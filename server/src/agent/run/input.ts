@@ -65,8 +65,13 @@ export interface AgentRunInput {
   onStartWait?: () => Promise<void>;
   /** `onLaunchEnd` runs when a launch ends, whatever the reason. */
   onLaunchEnd?: () => void;
-  /** Called with each model request as it streams, priced at the launch's table. A repeated message id comes again with its latest usage. */
-  onRequest?: (request: PricedRequest) => void;
+  /** Called with each model request as it streams, priced at the launch's table. A repeated message id comes again with its latest usage. `launch` names the process of the call that streamed it. */
+  onRequest?: (request: PricedRequest, launch?: string) => void;
+  /**
+   * Called when the CLI reports its final usage for the launch, with the summed final usage of each model. It replaces
+   * what that launch's requests counted for those models; `launch` names the process, as for `onRequest`.
+   */
+  onFinal?: (finals: PricedRequest[], launch?: string) => void;
   /** Run in the project image with the CLI mounted into it, instead of the agent image. */
   project?: ProjectLaunch;
 }

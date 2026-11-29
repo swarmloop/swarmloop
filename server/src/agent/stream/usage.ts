@@ -4,21 +4,6 @@ export interface CacheWriteSplit {
   oneHour: number;
 }
 
-export interface OwnUsage {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-  /** Null when no model entry reports a cost. */
-  usd: number | null;
-}
-
-/** One model's part of a visit's own usage. `usd` is null when the line reports no cost for it. */
-export interface ModelUsage extends Omit<OwnUsage, 'usd'> {
-  model: string;
-  usd: number | null;
-}
-
 export function uncachedInput(record: Record<string, unknown>, usage: Record<string, unknown>): number | null {
   const input = numberFrom(usage, ['input_tokens', 'inputTokens', 'prompt_tokens']);
   if (record.type !== 'turn.completed' || input === null) {
@@ -33,48 +18,6 @@ export function cacheReadOf(record: Record<string, unknown>, usage: Record<strin
     return numberFrom(usage, ['cached_input_tokens']);
   }
   return numberFrom(usage, ['cacheReadTokens', 'cache_read_tokens', 'cache_read_input_tokens']);
-}
-
-/** `model_usage_since_last_result` holds one entry per model. The piece's own usage is their sum. */
-export function ownUsageOf(record: Record<string, unknown>): OwnUsage | null {
-  const models = modelUsageOf(record);
-  if (models.length === 0) {
-    return null;
-  }
-  const sum = (key: 'input' | 'output' | 'cacheRead' | 'cacheWrite'): number =>
-    models.reduce((total, entry) => total + entry[key], 0);
-  const costs = models.map((entry) => entry.usd);
-  return {
-    input: sum('input'),
-    output: sum('output'),
-    cacheRead: sum('cacheRead'),
-    cacheWrite: sum('cacheWrite'),
-    usd: costs.every((cost) => cost === null) ? null : costs.reduce<number>((total, cost) => total + (cost ?? 0), 0),
-  };
-}
-
-/** One entry per model of `model_usage_since_last_result`, so that each model can be priced at its own price. */
-export function modelUsageOf(record: Record<string, unknown>): ModelUsage[] {
-  const byModel = record.model_usage_since_last_result;
-  if (!byModel || typeof byModel !== 'object') {
-    return [];
-  }
-  return Object.entries(byModel as Record<string, unknown>).flatMap(([model, value]) => {
-    if (!value || typeof value !== 'object') {
-      return [];
-    }
-    const entry = value as Record<string, unknown>;
-    return [
-      {
-        model,
-        input: numberFrom(entry, ['inputTokens', 'input_tokens']) ?? 0,
-        output: numberFrom(entry, ['outputTokens', 'output_tokens']) ?? 0,
-        cacheRead: numberFrom(entry, ['cacheReadInputTokens', 'cache_read_input_tokens']) ?? 0,
-        cacheWrite: numberFrom(entry, ['cacheCreationInputTokens', 'cache_creation_input_tokens']) ?? 0,
-        usd: numberFrom(entry, ['costUSD', 'cost_usd']),
-      },
-    ];
-  });
 }
 
 export function usageOf(record: Record<string, unknown>): Record<string, unknown> {

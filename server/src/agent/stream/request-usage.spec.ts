@@ -68,7 +68,7 @@ describe('RequestLedger', () => {
   });
 
   it('prices each request at its own model, and an unknown model as the launch model', () => {
-    const { ledger, priced } = takenFrom(
+    const { priced } = takenFrom(
       assistant('m1', 'opus', { input: 1000, read: 2000, write: 3000, output: 100 }),
       assistant('m2', 'sonnet', { input: 1000, output: 100 }),
       assistant('m3', 'mystery', { input: 1000 }),
@@ -78,7 +78,6 @@ describe('RequestLedger', () => {
     expect(usd.sonnet).toBeCloseTo((1000 * 2 + 100 * 4) / 1e6);
     expect(usd.mystery).toBeCloseTo((1000 * 10) / 1e6);
     expect(priced.map((request) => request.price)).toEqual([prices.opus, prices.sonnet, prices.opus]);
-    expect(ledger.hasUnpriced()).toBe(false);
   });
 
   it('keeps a helper apart by parent_tool_use_id', () => {

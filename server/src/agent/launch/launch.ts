@@ -160,10 +160,11 @@ export class AgentLaunch {
         model: input.model,
         prices,
         prior: input.prior ?? NO_USAGE,
-        logger: this.logger,
+        finalUsage: (line) => runtime.finalUsage(line),
         idPrefix: `launch-${input.agentCalls}:`,
       },
       input.onRequest,
+      input.onFinal,
     );
     const log = new AttemptLog(input.outputFile, input.runKey, step, baseline, () => meter.billed(), live);
     const sessionWrites = new SessionWrites(scope.sessionFile, runtime.name);
@@ -277,7 +278,6 @@ export class AgentLaunch {
       );
       await log.close();
       input.onLaunchEnd?.();
-      meter.settle();
       const finished = this.clock.now();
       const priced = meter.billed();
       const finalKillReason = finishedByResult ? null : killedBy();

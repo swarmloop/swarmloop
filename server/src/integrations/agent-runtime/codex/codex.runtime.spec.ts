@@ -19,6 +19,28 @@ describe('CodexRuntime', () => {
     expect(runtime.paidUseLimit(JSON.stringify({ type: 'result', is_error: false, result: 'done' }))).toBeNull();
   });
 
+  it('reads the usage of a turn.completed line as final, without its cached tokens in the input', () => {
+    const turn = JSON.stringify({
+      type: 'turn.completed',
+      usage: { input_tokens: 1000, cached_input_tokens: 800, output_tokens: 10 },
+    });
+    expect(runtime.finalUsage(turn)).toEqual({
+      ofSession: false,
+      models: [
+        {
+          model: null,
+          input: 200,
+          cacheRead: 800,
+          cacheWrite: 0,
+          cacheWriteSplit: null,
+          output: 10,
+          reportedUsd: null,
+        },
+      ],
+    });
+    expect(runtime.finalUsage(JSON.stringify({ type: 'item.completed' }))).toBeNull();
+  });
+
   it('loads AGENTS.md by itself', () => {
     expect(runtime.ownRuleFiles()).toEqual(['AGENTS.md']);
   });

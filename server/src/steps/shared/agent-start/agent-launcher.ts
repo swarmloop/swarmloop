@@ -19,7 +19,8 @@ import { sessionFileName } from '../../../history/accounts/session-group';
 import { NO_USAGE } from '../../../agent/stream/since-recorded';
 import type { OpenScope } from '../../../history/agent-calls/agent-call';
 import { AgentCallRecorder } from './agent-call-recorder';
-import type { CallLink, OpenCall } from './agent-call-recorder';
+import type { CallLink } from './agent-call-recorder';
+import type { OpenCall } from './open-call';
 import { ResultInvalid } from '../questions/answer-errors';
 import { assertNotStopped } from '../../../agent/run/step-stopped';
 import { AGENT_FOREGROUND_RULE, AGENT_LANGUAGE_RULE, readerPrompt } from '../prompts/skill-prompt';
@@ -279,6 +280,7 @@ export class AgentLauncher {
       prior: call?.before.prior ?? NO_USAGE,
       chatSpentUsd: call?.before.chatSpentUsd ?? 0,
       onRequest: call?.onRequest,
+      onFinal: call?.onFinal,
       runKey: request.key,
       chatKey: request.chatKey,
       login: request.login,
