@@ -24,7 +24,9 @@ The prompt may hold an `Impact` section: the capabilities the task touches, one 
 
 A capability marked `removed` or `unreachable` that the requirements do not name in a `Removes` or `Behavior change` section, and that no answer confirmed, is not planned around silently. Stop and send `questions` in place of the plan, one entry `This change makes <capability> <unreachable|go away>. Is that intended?` per capability. Dead code that nothing relies on is not a capability and raises no question.
 
-A repository with no CI config starts with its base (read /work/brief/skills/implement/project-base.md); its other tasks depend on it.
+[planner core: A repository's environment]
+
+When this run may not split and a repository of the run has no environment, a task that is more than giving it one sends `questions` in place of the plan, saying that the environment task has to merge first.
 
 A limit never decides which requirement goes. When a required change does not fit a limit (a prompt budget, a size or complexity limit, a time limit), do not drop it and do not cut another rule or requirement to make room. The plan names the conflict as a question to whoever started the run, before implement. A limit that restructuring meets (file size, complexity, folder size: split by responsibility) is not such a conflict, and restructuring is the normal answer; the question is only for a limit that no change within the rules can meet.
 

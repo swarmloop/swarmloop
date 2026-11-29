@@ -27,6 +27,9 @@ const CORE_SENTENCES = [
   'Give each decision with a one-line reason that names the goal',
   'the facts you were given, each with the file and line it rests on, to be checked against main',
   'you do no code research to write a brief',
+  'starts with a task that only gives it one',
+  'and no checks yet',
+  'every later task for the repository depends on the setup',
 ];
 
 const GENERAL_RULES = [
@@ -240,7 +243,9 @@ describe('the backlog-plan skill', () => {
     });
 
     it('names no project and no person', () => {
-      expect(`${section}${core}`).not.toMatch(/swarmloop|@\w/i);
+      // The manifest file and folder of the product are not a project's name.
+      const text = `${section}${core}`.replaceAll(/\.swarmloop(\.json|\/)/g, '');
+      expect(text).not.toMatch(/swarmloop|@\w/i);
     });
   });
 
