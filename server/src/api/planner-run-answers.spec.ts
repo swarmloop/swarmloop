@@ -6,7 +6,7 @@ import { REASON } from '../contract/reason-words';
 import { RunAnswersService } from './run-answers.service';
 import { RunRepository } from '../history/run.repository';
 import { eventFactsOf } from '../pipeline/backlog/planner/planner-facts.spec-helpers';
-import type { RepositoryHost } from '../steps/shared/repository-host';
+import type { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { save } from '../testing/runs.spec-helpers';
 import { withAnswerRoutes } from './answer-routes.spec-helpers';
 

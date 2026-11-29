@@ -12,9 +12,9 @@ import { root } from '../history/run-paths';
 import { originProject } from '../steps/pipeline/pipeline-report';
 import type { RunEntity } from '../history/entities';
 import type { DocumentRepository } from '../history/document.repository';
-import type { BaseTips } from '../steps/shared/base-tips';
-import type { RebasedPublisher } from '../steps/shared/rebased-publisher';
-import type { OwnEdits } from '../steps/shared/subtask-ops';
+import type { BaseTips } from '../steps/shared/prompts/base-tips';
+import type { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
+import type { OwnEdits } from '../steps/shared/subtasks/subtask-ops';
 import { status, type Tree } from '../steps/commit/commit-git';
 import { ParentTreeSync } from './parent-tree-sync';
 

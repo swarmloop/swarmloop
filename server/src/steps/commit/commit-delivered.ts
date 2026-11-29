@@ -3,7 +3,7 @@ import { STORED_REVIEWERS } from '../../contract/steps';
 import type { Issue } from '../contract/step-contract';
 import type { ReviewResult } from '../../agent-result/definitions/review';
 import { latestReview, reviewKinds, storedReviewers } from '../../agent-result/stored-review';
-import { issueOf } from '../shared/handoff';
+import { issueOf } from '../shared/visits/handoff';
 import { git, gitDetail, gitMissing } from '../../git/git';
 import { SwarmloopError } from '../../core/swarmloop-error';
 import { fetchBranch } from '../../git/rebase/fetch';

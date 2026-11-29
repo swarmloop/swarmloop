@@ -15,7 +15,7 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
 import { failedCommands } from '../implement/failed-commands';
 import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/implement-record';
-import { issueOf } from '../shared/handoff';
+import { issueOf } from '../shared/visits/handoff';
 import { originProject } from '../pipeline/pipeline-report';
 import { StepKernel } from '../step-kernel';
 

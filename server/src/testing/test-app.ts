@@ -25,7 +25,7 @@ import { SubtaskClose } from '../api/subtask-close';
 import { RunAnswersService } from '../api/run-answers.service';
 import { RunCommandsService } from '../api/run-commands.service';
 import { RunSubtaskCommandsService } from '../api/run-subtask-commands.service';
-import { QuestionHolds } from '../steps/shared/question-holds';
+import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { RunQueriesService } from '../api/run-queries.service';
 import { RunListRows } from '../api/run-list-rows';
 import { RunUsageReader } from '../api/run-usage';

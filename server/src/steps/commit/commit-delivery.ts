@@ -1,5 +1,5 @@
 import type { DeliveryEntry } from '../../contract/delivery';
-import type { RebasedPublisher } from '../shared/rebased-publisher';
+import type { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import type { Tree } from './commit-git';
 
 /**

@@ -3,7 +3,7 @@ import { Clock } from '../core/clock';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { QuestionHolds, readPassedOn } from '../steps/shared/question-holds';
+import { QuestionHolds, readPassedOn } from '../steps/shared/questions/question-holds';
 import { releaseAsked } from './escalation';
 
 /** Passes the questions of a backlog's run that its planner holds on to the person, each with the planner's line. */

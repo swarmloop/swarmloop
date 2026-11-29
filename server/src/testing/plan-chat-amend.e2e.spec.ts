@@ -7,7 +7,7 @@ import { PlanChatStore } from '../history/plan-chat.store';
 import { RunRepository } from '../history/run.repository';
 import { VisitRepository } from '../history/visit.repository';
 import { readPlan } from '../steps/plan/plan-record';
-import { putStamped } from '../steps/shared/gate.spec-helpers';
+import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { createFlowHarness, useGitlabOrigin } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';

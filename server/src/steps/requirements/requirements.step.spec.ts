@@ -1,5 +1,5 @@
 import { storedProjects } from '../../config/checkout-path';
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 import { checkedSections, resultAnswer } from '../../testing/result-answer';
 
@@ -35,7 +35,7 @@ import { RemoteRepositories } from '../prepare/remote-repositories.service';
 
 import { StepEventLog } from '../../history/step-event.log';
 
-import { requirementsBrief } from '../shared/requirements-brief';
+import { requirementsBrief } from '../shared/requirement-reads/requirements-brief';
 
 import { save } from '../../testing/runs.spec-helpers';
 

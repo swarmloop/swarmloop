@@ -8,7 +8,7 @@ import { DocumentRepository } from '../history/document.repository';
 import { FlowRepository } from '../history/flow.repository';
 import { writeRunState } from '../history/run-state';
 import { RunRepository } from '../history/run.repository';
-import { mergeHandoff } from '../steps/shared/handoff';
+import { mergeHandoff } from '../steps/shared/visits/handoff';
 import { freshView } from './run-list-rows.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
 import { seededBoot } from './runs-boot.spec-helpers';

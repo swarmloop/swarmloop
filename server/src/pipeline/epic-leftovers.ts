@@ -4,8 +4,8 @@ import type { DocumentRepository } from '../history/document.repository';
 import type { RunRepository } from '../history/run.repository';
 import { storedState } from '../history/run-state';
 import { waitsOnMerge } from '../contract/waits';
-import { EPIC_CLOSED_NOTE, skippedByEpic } from '../steps/shared/subtask-skip-reason';
-import type { SubtaskOps } from '../steps/shared/subtask-ops';
+import { EPIC_CLOSED_NOTE, skippedByEpic } from '../steps/shared/subtasks/subtask-skip-reason';
+import type { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
 
 /**
  * Closes every subtask of an epic that merged or closed which is not done: a waiting or failed run, a run its epic

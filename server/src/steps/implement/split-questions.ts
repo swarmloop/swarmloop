@@ -1,11 +1,16 @@
 import type { RunEntity } from '../../history/entities';
 import type { Subtask } from '../../contract/subtask';
 import { renderQuestions } from '../research/research-record';
-import { answered, openQuestions } from '../shared/answers';
-import { withDecision } from '../shared/handoff';
-import { askedParts, NO_PLANNER_WORDS, type PlannerLine, type StoredQuestion } from '../shared/question-parts';
-import type { SubtaskOps } from '../shared/subtask-ops';
-import { questionTask, withoutSkipped } from '../shared/subtask-question-line';
+import { answered, openQuestions } from '../shared/questions/answers';
+import { withDecision } from '../shared/visits/handoff';
+import {
+  askedParts,
+  NO_PLANNER_WORDS,
+  type PlannerLine,
+  type StoredQuestion,
+} from '../shared/questions/question-parts';
+import type { SubtaskOps } from '../shared/subtasks/subtask-ops';
+import { questionTask, withoutSkipped } from '../shared/subtasks/subtask-question-line';
 
 const flat = (text: string): string => text.trim().replace(/\s*\n\s*/g, ' ');
 

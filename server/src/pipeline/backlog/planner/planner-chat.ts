@@ -1,7 +1,7 @@
 import { resumableChat } from '../../../agent/agent-session';
 import type { Agent } from '../../../config/agents';
 import type { AgentCallRepository } from '../../../history/agent-call.repository';
-import { modelContextTokens } from '../../../steps/shared/model-context';
+import { modelContextTokens } from '../../../steps/shared/prompts/model-context';
 import { plannerChatKey } from './planner-chat-key';
 
 /** Where the planner chat of a backlog is stored and what its renewal depends on. */

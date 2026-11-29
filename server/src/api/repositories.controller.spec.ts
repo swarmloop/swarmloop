@@ -4,9 +4,9 @@ import type { AppConfig } from '../config/env';
 import type { PipelineCheck } from '../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { SwarmloopError } from '../core/swarmloop-error';
-import { RepositoryHost } from '../steps/shared/repository-host';
-import type { RepositoryOrigins } from '../steps/shared/repository-origins';
-import type { RunNames } from '../steps/shared/run-names';
+import { RepositoryHost } from '../steps/shared/git-work/repository-host';
+import type { RepositoryOrigins } from '../steps/shared/git-work/repository-origins';
+import type { RunNames } from '../steps/shared/reports/run-names';
 import { FakeBacklogHost, pipelineOf } from '../testing/fake-backlog-host';
 import { RepositoriesController } from './repositories.controller';
 

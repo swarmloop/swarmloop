@@ -10,7 +10,7 @@ import { RunRepository } from '../../history/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/command.service';
 import { createTestApp, type TestApp } from '../../testing/test-app';
-import { SubtaskOps } from '../shared/subtask-ops';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { featureWorktree, git, save } from '../../testing/runs.spec-helpers';
 
 export const KEY = 'PROJ-300';

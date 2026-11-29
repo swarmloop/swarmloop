@@ -1,9 +1,9 @@
 import type { PlanRevision } from '../../contract/plan-chat';
 import { isChecksReturn, isPipelineReturn } from '../follow-up';
-import { handoffText, reviewReturn } from '../shared/handoff';
+import { handoffText, reviewReturn } from '../shared/visits/handoff';
 import type { FailedCommand } from '../../environment/environment-types';
-import { NEAR_TESTS_RULE } from '../shared/near-tests-rule';
-import { TASK_SCOPE } from '../shared/requirements-brief';
+import { NEAR_TESTS_RULE } from '../shared/git-work/near-tests-rule';
+import { TASK_SCOPE } from '../shared/requirement-reads/requirements-brief';
 import { implementation, implementationFor } from '../../agent-result/definitions/implementation';
 import { implementationImproveFor } from '../../agent-result/definitions/implementation-improve';
 import type { ResultDefinition } from '../../agent-result/result-definition';

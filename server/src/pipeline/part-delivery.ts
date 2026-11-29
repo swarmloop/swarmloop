@@ -3,7 +3,7 @@ import type { RunEntity } from '../history/entities';
 import type { DocumentRepository } from '../history/document.repository';
 import { refusedAsBusy } from '../history/command.repository';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import type { Delivery } from '../steps/shared/subtask-ops';
+import type { Delivery } from '../steps/shared/subtasks/subtask-ops';
 import type { PartStart } from '../steps/contract/artifacts-split';
 
 /**

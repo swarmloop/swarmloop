@@ -13,7 +13,7 @@ import { PipelineService } from '../pipeline/pipeline.service';
 import { installScripts } from '../pipeline/run-driver.spec-helpers';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
-import { renderNeeds } from '../steps/shared/needs';
+import { renderNeeds } from '../steps/shared/subtasks/needs';
 import type { Step, StepSnapshot } from '../steps/step';
 import { StepRegistry } from '../steps/step.registry';
 import type { createFlowHarness } from './flow-harness';

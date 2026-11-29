@@ -7,7 +7,7 @@ import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
 import { ContainerGate } from '../sandbox/container-gate';
-import { StartWaits } from '../steps/shared/start-waits';
+import { StartWaits } from '../steps/shared/agent-start/start-waits';
 import { renderMergeRequest } from '../steps/merge-request/merge-request-record';
 import { RunQueriesService } from '../api/run-queries.service';
 import { planFields, withPlan } from '../steps/plan/plan-record';

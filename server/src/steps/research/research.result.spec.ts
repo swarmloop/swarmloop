@@ -7,7 +7,7 @@ import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { ARTIFACTS } from '../contract/artifacts';
-import { storedImpact } from '../shared/research-reads';
+import { storedImpact } from '../shared/requirement-reads/research-reads';
 import { answer, boot, research, result, seed, writeEnv } from './research.step.spec-helpers';
 import { renderImpact } from './research-record';
 import { storeRun } from '../../testing/store-run.spec-helpers';

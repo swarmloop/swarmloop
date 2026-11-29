@@ -1,7 +1,7 @@
 import type { SwarmloopEnv } from '../config/env';
 import type { PipelineResult, StepOptions } from '../core/pipeline-result';
-import { recordHandoff } from './shared/handoff';
-import { recordInputs } from './shared/step-event-recording';
+import { recordHandoff } from './shared/visits/handoff';
+import { recordInputs } from './shared/visits/step-event-recording';
 import type { Artifact } from './contract/artifact';
 import { ARTIFACTS } from './contract/artifacts';
 import { outputDrafts } from './contract/output-writer';

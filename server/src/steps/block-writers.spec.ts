@@ -8,7 +8,7 @@ import { ChecksStopped } from '../environment/check-pool';
 import { ContainerDropped } from '../sandbox/container-gate';
 import type { RunEntity } from '../history/entities';
 import { repositoryVisit } from '../history/repository.spec-helpers';
-import { refusedRoute, StartRefused } from './shared/start-refused';
+import { refusedRoute, StartRefused } from './shared/agent-start/start-refused';
 import type { StepName } from '../contract/steps';
 import type { OpenedStep } from './step-run';
 import { closeStep } from './step-run';

@@ -9,7 +9,7 @@ import * as fetchModule from '../git/rebase/fetch';
 import { git as runGit } from '../git/git';
 import { withWorktree } from '../git/worktree-lock';
 import { featureWorktree, git } from '../testing/runs.spec-helpers';
-import type { BaseTips } from '../steps/shared/base-tips';
+import type { BaseTips } from '../steps/shared/prompts/base-tips';
 import type { DocumentRepository } from '../history/document.repository';
 import { REBASE_JOURNAL } from '../git/rebase';
 import { SubtaskWorktrees } from './subtask-worktrees';

@@ -4,7 +4,7 @@ import { BacklogRepository, type BacklogTaskRecord } from '../../history/backlog
 import { RunRepository } from '../../history/run.repository';
 import type { RunEntity } from '../../history/entities';
 import { RunRebase } from '../../steps/run-rebase';
-import { RepositoryHost } from '../../steps/shared/repository-host';
+import { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import { MainHeld } from './main-held';
 import { MainRebaseSend } from './main-rebase-send';
 import { readMains } from './main-readings';

@@ -9,7 +9,7 @@ import { git } from '../git/git';
 import { AttachmentStore } from '../history/attachment-store';
 import { root } from '../history/run-paths';
 import { listGitProjects, resolveCheckoutPath, resolveCheckoutsRoot } from '../config/checkout-path';
-import { CheckoutService } from '../steps/shared/checkout.service';
+import { CheckoutService } from '../steps/shared/git-work/checkout.service';
 import { DiskGuard } from './disk-guard';
 import { OwnUseMeter } from './own-use-meter';
 import { RunRetention } from './run-retention';

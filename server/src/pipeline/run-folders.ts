@@ -7,7 +7,7 @@ import { removeTreeAsync, root } from '../history/run-paths';
 import { RunRepository } from '../history/run.repository';
 import { isStateName } from '../sandbox/sandbox-launch';
 import { runTmpDir } from '../sandbox/run-tmp';
-import { CheckoutService } from '../steps/shared/checkout.service';
+import { CheckoutService } from '../steps/shared/git-work/checkout.service';
 
 /** The one place that frees what a run leaves outside `data/`: its worktrees, its agent state and its /tmp folders. */
 @Injectable()

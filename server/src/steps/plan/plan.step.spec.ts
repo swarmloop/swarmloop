@@ -1,5 +1,5 @@
 import { resultAnswer } from '../../testing/result-answer';
-import { handoffText } from '../shared/handoff';
+import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { EventEmitter } from 'events';

@@ -7,7 +7,7 @@ import { copyMainWithOrigin, git } from '../../testing/git-fixture';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { AppConfig } from '../../config/env';
 import { Clock } from '../../core/clock';
-import { stampStored } from '../shared/gate.spec-helpers';
+import { stampStored } from '../shared/visits/gate.spec-helpers';
 import { RunRepository } from '../../history/run.repository';
 import { DocumentRepository } from '../../history/document.repository';
 import type { AgentRunResult } from '../../agent/agent-runner';

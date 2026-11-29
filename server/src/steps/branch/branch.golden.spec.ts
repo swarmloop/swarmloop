@@ -19,10 +19,10 @@ import { VisitRepository } from '../../history/visit.repository';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
-import { BranchCheckout } from '../shared/branch-checkout';
-import { RunNames } from '../shared/run-names';
-import { GitRefusal } from '../shared/git-refusal';
-import { RebasedPublisher } from '../shared/rebased-publisher';
+import { BranchCheckout } from '../shared/git-work/branch-checkout';
+import { RunNames } from '../shared/reports/run-names';
+import { GitRefusal } from '../shared/git-work/git-refusal';
+import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import { BranchStep } from './branch.step';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

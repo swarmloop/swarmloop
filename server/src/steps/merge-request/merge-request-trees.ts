@@ -8,7 +8,7 @@ import type { RunEntity } from '../../history/entities';
 import { root } from '../../history/run-paths';
 import type { CodeHost, MergeRequestRecord } from '../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import type { RunNames } from '../shared/run-names';
+import type { RunNames } from '../shared/reports/run-names';
 import { remoteProject } from './merge-request-record';
 import { ref, target } from './merge-request-target';
 

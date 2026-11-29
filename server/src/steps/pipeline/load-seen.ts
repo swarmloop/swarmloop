@@ -1,6 +1,6 @@
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
 import type { HttpCallDraft } from '../../core/swarmloop-error';
-import { readCi } from '../shared/ci-reading';
+import { readCi } from '../shared/publishing/ci-reading';
 import type { Seen } from './pipeline-report';
 
 /** Reads the CI of every ref from the host; the host's calls are added to `calls`. */

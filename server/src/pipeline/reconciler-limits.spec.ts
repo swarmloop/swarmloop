@@ -4,7 +4,7 @@ import { ERROR_CODES } from '../contract/error-codes';
 import { writeRunState } from '../history/run-state';
 import { RESUME_AFTER_RESET_MS } from '../history/runtime-cooldown.repository';
 import { credentialDatabase } from '../testing/credential-database.spec-helpers';
-import { AgentDoor } from '../steps/shared/agent-door';
+import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import { Reconciler } from './reconciler';
 import { StartGate } from './start-gate';
 

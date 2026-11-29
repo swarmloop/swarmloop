@@ -6,7 +6,7 @@ import { dirname, join } from 'path';
 import { DocumentRepository } from '../history/document.repository';
 import { VisitRepository } from '../history/visit.repository';
 import { storedState } from '../history/run-state';
-import { putStamped } from '../steps/shared/gate.spec-helpers';
+import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { RunRebase } from '../steps/run-rebase';
 import { RunRepository } from '../history/run.repository';
 import { createFlowHarness, useGitlabOrigin } from './flow-harness';

@@ -8,7 +8,7 @@ import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { StepResult } from '../contract/step-contract';
 import { mergeRequestDetails, parseMergeRequests } from '../merge-request/merge-request-record';
-import { CI_INFRA_SOURCE, issueOf } from '../shared/handoff';
+import { CI_INFRA_SOURCE, issueOf } from '../shared/visits/handoff';
 import { stopEnd } from './pipeline-result';
 import { report } from './pipeline-red';
 

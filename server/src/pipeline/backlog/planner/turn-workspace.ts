@@ -6,7 +6,7 @@ import type { SandboxMount } from '../../../core/sandbox-mount';
 import { mountsForStep } from '../../../git/repo-names';
 import type { BacklogRecord } from '../../../history/backlog-writers';
 import { root } from '../../../history/run-paths';
-import { CheckoutService } from '../../../steps/shared/checkout.service';
+import { CheckoutService } from '../../../steps/shared/git-work/checkout.service';
 
 type Checkout = { name: string; path: string };
 

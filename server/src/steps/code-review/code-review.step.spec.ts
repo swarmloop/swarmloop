@@ -16,7 +16,7 @@ import { MoreThan, type Repository } from 'typeorm';
 
 import { AgentExchangeEntity, DocumentEntity, LoopEventEntity } from '../../history/entities';
 
-import { putStamped } from '../shared/gate.spec-helpers';
+import { putStamped } from '../shared/visits/gate.spec-helpers';
 import { RunRepository } from '../../history/run.repository';
 
 import { DocumentRepository } from '../../history/document.repository';

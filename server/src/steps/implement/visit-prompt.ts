@@ -1,8 +1,8 @@
 import type { resumableChat } from '../../agent/agent-session';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { SandboxMount } from '../../core/sandbox-mount';
-import { projectRules } from '../shared/project-rules';
-import { skillPrompt } from '../shared/skill-prompt';
+import { projectRules } from '../shared/git-work/project-rules';
+import { skillPrompt } from '../shared/prompts/skill-prompt';
 import type { resultTextFor } from './implement.prompts';
 
 export type Ask = Parameters<typeof resultTextFor>[0];

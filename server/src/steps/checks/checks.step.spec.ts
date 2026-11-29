@@ -13,7 +13,7 @@ import { VisitRepository } from '../../history/visit.repository';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { issueOf } from '../shared/handoff';
+import { issueOf } from '../shared/visits/handoff';
 import { boot, featureTree, reply, result, seed, writeEnv } from '../implement/implement.step.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 

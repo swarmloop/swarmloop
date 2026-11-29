@@ -1,6 +1,6 @@
 import { settled, type Subtask } from '../../contract/subtask';
-import type { SubtaskOps, OwnEdits } from '../shared/subtask-ops';
-import { mergedOf, taskStatusOf } from '../shared/subtask-status';
+import type { SubtaskOps, OwnEdits } from '../shared/subtasks/subtask-ops';
+import { mergedOf, taskStatusOf } from '../shared/subtasks/subtask-status';
 import type { RunEntity } from '../../history/entities';
 import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';

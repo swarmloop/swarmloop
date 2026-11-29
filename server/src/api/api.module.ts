@@ -7,7 +7,7 @@ import { LiveGateway } from './live.gateway';
 import { RunUsageReader } from './run-usage';
 import { LiveModule } from '../live/live.module';
 import { PipelineModule } from '../pipeline/pipeline.module';
-import { RepositoryOrigins } from '../steps/shared/repository-origins';
+import { RepositoryOrigins } from '../steps/shared/git-work/repository-origins';
 import { ProvidersModule } from '../integrations/providers.module';
 import { ReadinessModule } from '../readiness/readiness.module';
 import { SandboxModule } from '../sandbox/sandbox.module';

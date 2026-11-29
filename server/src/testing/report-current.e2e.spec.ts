@@ -4,7 +4,7 @@ import { join } from 'path';
 import { FetchFailed } from '../core/swarmloop-error';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
-import { REPORT_END, REPORT_START } from '../steps/shared/report-markers';
+import { REPORT_END, REPORT_START } from '../steps/shared/reports/report-markers';
 import { createFlowHarness } from './flow-harness';
 import { git } from './runs.spec-helpers';
 

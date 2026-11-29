@@ -23,7 +23,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import * as delays from '../../core/delay';
 import { clearGitFaults, failGit } from '../../testing/git-fault.spec-helpers';
 import { git } from '../../testing/git-fixture';
-import { checkoutFingerprint } from '../shared/gate';
+import { checkoutFingerprint } from '../shared/visits/gate';
 
 import {
   answerFor,

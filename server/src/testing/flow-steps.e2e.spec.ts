@@ -8,7 +8,7 @@ import { CommandService } from '../pipeline/command.service';
 import { actionsFor, NEEDS_PERSON } from '../contract/run-actions';
 import { storedState } from '../history/run-state';
 import { RunRepository } from '../history/run.repository';
-import { putStamped } from '../steps/shared/gate.spec-helpers';
+import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { approvedRun, conflictingRebase, returnedTo } from './implement-flow.spec-helpers';

@@ -4,8 +4,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { mergeRequestText } from '../../agent-result/definitions/merge-request-text';
 import type { RunEntity } from '../../history/entities';
 import { codeHostAdapter } from '../../integrations/code-host/code-host-adapters';
-import { REPORT_START, foldedReport, spliceReport } from '../shared/report-markers';
-import { ImplementChat } from '../shared/implement-chat';
+import { REPORT_START, foldedReport, spliceReport } from '../shared/reports/report-markers';
+import { ImplementChat } from '../shared/visits/implement-chat';
 import type { Tree } from './merge-request-trees';
 
 /** The text of the body, and whether it is the rendered report, which goes between the markers. */

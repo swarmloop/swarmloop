@@ -4,7 +4,7 @@ import type { Issue } from './step-contract';
 import { SPLIT_ARTIFACTS } from './artifacts-split';
 import { QUESTION_ARTIFACTS } from './artifacts-questions';
 import type { CoveredRequirement, Requirement } from '../../contract/requirement-list';
-import type { KeepLine } from '../shared/keep-lines';
+import type { KeepLine } from '../shared/prompts/keep-lines';
 import { research, type ResearchResult } from '../../agent-result/definitions/research';
 import { plan, type PlanResult } from '../../agent-result/definitions/plan';
 import { planImprove, type PlanImproveResult } from '../../agent-result/definitions/plan-improve';

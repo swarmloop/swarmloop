@@ -4,21 +4,26 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
 import type { AgentRunInput, AgentRunResult } from '../agent/agent-runner';
-import { AgentLauncher } from './shared/agent-launcher';
-import type { AgentDoor } from './shared/agent-door';
-import { StartRefused } from './shared/start-refused';
+import { AgentLauncher } from './shared/agent-start/agent-launcher';
+import type { AgentDoor } from './shared/agent-start/agent-door';
+import { StartRefused } from './shared/agent-start/start-refused';
 import { REASON } from '../contract/run-state';
 import { storedState } from '../history/run-state';
-import { goldenApp } from './shared/model-golden.spec-helpers';
+import { goldenApp } from './shared/prompts/model-golden.spec-helpers';
 import { StepKernel } from './step-kernel';
 import { ResearchStep } from './research/research.step';
 import { ERROR_CODES } from '../contract/error-codes';
 import { failedLaunches } from '../core/pipeline-result';
 import { HostUnavailable, SwarmloopError } from '../core/swarmloop-error';
-import { agentFailure, combineAgentResults } from './shared/agent-result';
-import { modelVisit } from './shared/model-visit';
-import { AGENT_FOREGROUND_RULE, AGENT_LANGUAGE_RULE, skillPrompt, workingDirectoryBlock } from './shared/skill-prompt';
-import { HOST_VISIT, ModelHostUnavailable } from './shared/model-host-unavailable';
+import { agentFailure, combineAgentResults } from './shared/agent-start/agent-result';
+import { modelVisit } from './shared/prompts/model-visit';
+import {
+  AGENT_FOREGROUND_RULE,
+  AGENT_LANGUAGE_RULE,
+  skillPrompt,
+  workingDirectoryBlock,
+} from './shared/prompts/skill-prompt';
+import { HOST_VISIT, ModelHostUnavailable } from './shared/limits/model-host-unavailable';
 import { storeRun } from '../testing/store-run.spec-helpers';
 
 describe('working directory block', () => {

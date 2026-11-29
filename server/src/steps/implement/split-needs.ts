@@ -2,11 +2,11 @@ import type { RunEntity } from '../../history/entities';
 import { settled, type Subtask } from '../../contract/subtask';
 import { withDecisions } from '../plan/plan-tasks';
 import { refusal } from './need-refusal';
-import { withDecision } from '../shared/handoff';
-import type { Need } from '../shared/needs';
-import { isEscalated, type SubtaskOps } from '../shared/subtask-ops';
+import { withDecision } from '../shared/visits/handoff';
+import type { Need } from '../shared/subtasks/needs';
+import { isEscalated, type SubtaskOps } from '../shared/subtasks/subtask-ops';
 import type { OpenedStep } from '../step-run';
-import type { StoredQuestion } from '../shared/question-parts';
+import type { StoredQuestion } from '../shared/questions/question-parts';
 import { askedQuestion } from './split-questions';
 
 /** What a pass does for the needs of one task. */

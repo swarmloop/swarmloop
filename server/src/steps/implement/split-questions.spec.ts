@@ -1,7 +1,7 @@
 import type { RunEntity } from '../../history/entities';
 import type { Subtask } from '../../contract/subtask';
 import { renderQuestions } from '../research/research-record';
-import type { Delivery, SubtaskOps } from '../shared/subtask-ops';
+import type { Delivery, SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { questionFor, SplitQuestions } from './split-questions';
 
 const AT = '2026-01-01T00:00:00.000Z';

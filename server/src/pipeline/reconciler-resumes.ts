@@ -14,7 +14,7 @@ import { storedState, writeRunState } from '../history/run-state';
 import type { RuntimeCooldownRepository } from '../history/runtime-cooldown.repository';
 import type { VisitRepository } from '../history/visit.repository';
 import type { SandboxService } from '../sandbox/sandbox.service';
-import { cooldownKeys } from '../steps/shared/limit-failover';
+import { cooldownKeys } from '../steps/shared/limits/limit-failover';
 import { dockerWait } from '../steps/step-error-end';
 import type { DiskGuard } from './disk-guard';
 import type { StallWatch } from './stall-watch';

@@ -1,6 +1,6 @@
 import type { Requirement } from '../../contract/requirement-list';
 import type { Subtask } from '../../contract/subtask';
-import { mergeRequirements } from '../shared/requirement-coverage';
+import { mergeRequirements } from '../shared/requirement-reads/requirement-coverage';
 
 /** What decides the requirement list a research pass writes. */
 interface RequirementSources {

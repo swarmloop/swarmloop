@@ -7,17 +7,17 @@ import type { RunEntity } from '../history/entities';
 import type { PlanChatStore } from '../history/plan-chat.store';
 import type { RunRepository } from '../history/run.repository';
 import { ARTIFACTS } from '../steps/contract/artifacts';
-import { mergeHandoff } from '../steps/shared/handoff';
-import type { PlanConversation } from '../steps/shared/plan-conversation';
-import type { QuestionHolds } from '../steps/shared/question-holds';
-import { isEscalated, type ChainAsked, type ChainQuestion, type Escalated } from '../steps/shared/subtask-ops';
+import { mergeHandoff } from '../steps/shared/visits/handoff';
+import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
+import type { QuestionHolds } from '../steps/shared/questions/question-holds';
+import { isEscalated, type ChainAsked, type ChainQuestion, type Escalated } from '../steps/shared/subtasks/subtask-ops';
 import {
   answeredBefore,
   NO_PLANNER_WORDS,
   readAnsweredQuestions,
   type PlannerLine,
-} from '../steps/shared/question-parts';
-import { normalizedText } from '../steps/shared/visit-input';
+} from '../steps/shared/questions/question-parts';
+import { normalizedText } from '../steps/shared/visits/visit-input';
 import type { OpenedStep } from '../steps/step-run';
 import { escalateToPerson, releaseAsked } from './escalation';
 import { askPlanner, openedFor } from './planner-question';

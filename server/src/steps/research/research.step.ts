@@ -1,5 +1,5 @@
 import { agentFor } from '../../config/agents';
-import { askedAgain } from '../shared/question-parts';
+import { askedAgain } from '../shared/questions/question-parts';
 import type { RunEntity } from '../../history/entities';
 import { Injectable } from '@nestjs/common';
 import type {
@@ -20,15 +20,15 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import { SwarmloopError } from '../../core/swarmloop-error';
 import { renderProjects, storedProjects } from '../../config/checkout-path';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
-import { AgentDoor } from '../shared/agent-door';
+import { AgentDoor } from '../shared/agent-start/agent-door';
 import { CONTRACT_KIND, isSubtask, parseSubtasks, SUBTASKS_KIND } from '../../contract/subtask';
-import { assumptions, withHandoff } from '../shared/handoff';
-import { skillPrompt } from '../shared/skill-prompt';
+import { assumptions, withHandoff } from '../shared/visits/handoff';
+import { skillPrompt } from '../shared/prompts/skill-prompt';
 import { resumableChat } from '../../agent/agent-session';
-import { projectRules } from '../shared/project-rules';
+import { projectRules } from '../shared/git-work/project-rules';
 import { mountsForStep } from '../../git/repo-names';
 import { renderImpact, renderQuestions } from './research-record';
-import { StarterExchange } from '../shared/starter-exchange';
+import { StarterExchange } from '../shared/starters/starter-exchange';
 import { researchContinue } from './research.prompts';
 import { researchFor, type ResearchResult } from '../../agent-result/definitions/research';
 import { requirementErrors, requirementsToWrite } from './research-requirements';

@@ -16,7 +16,7 @@ import { RunRepository } from '../../history/run.repository';
 import { VisitRepository } from '../../history/visit.repository';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
-import { CheckoutService } from '../shared/checkout.service';
+import { CheckoutService } from '../shared/git-work/checkout.service';
 import { PrepareStep } from './prepare.step';
 import { boot, git, repoWithMain, seedRequirements } from './prepare.step.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';

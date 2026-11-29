@@ -12,7 +12,7 @@ import { storedState } from '../../history/run-state';
 import { DocumentRepository } from '../../history/document.repository';
 import { VisitRepository } from '../../history/visit.repository';
 
-import { stampStored } from '../shared/gate.spec-helpers';
+import { stampStored } from '../shared/visits/gate.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';

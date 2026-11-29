@@ -5,7 +5,7 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue } from '../contract/step-contract';
 import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/split-fields';
 import { isPartId, PART_ID_MAX_LENGTH } from '../../core/pipeline-result';
-import { keepErrors, type KeepLine } from '../shared/keep-lines';
+import { keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
 
 interface TaskGraph {
   contract: string;

@@ -1,14 +1,14 @@
 import type { DocumentRepository } from '../../history/document.repository';
 import type { RunEntity } from '../../history/entities';
-import type { SubtaskOps } from '../shared/subtask-ops';
+import type { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import type { Requirement } from '../../contract/requirement-list';
 import type { Subtask } from '../../contract/subtask';
 import type { RequirementMark } from '../../agent-result/definitions/review';
 import type { SplitTask } from '../../agent-result/definitions/split-fields';
-import { latestRequirementsReview } from '../shared/requirements-review';
-import { newestReturn } from '../shared/handoff';
-import { readContract } from '../shared/contract-items';
-import type { StoredQuestion } from '../shared/question-parts';
+import { latestRequirementsReview } from '../shared/requirement-reads/requirements-review';
+import { newestReturn } from '../shared/visits/handoff';
+import { readContract } from '../shared/planning/contract-items';
+import type { StoredQuestion } from '../shared/questions/question-parts';
 import { askedQuestion } from './split-questions';
 import { applyStarterAnswer, type PlanChange } from './starter-actions';
 

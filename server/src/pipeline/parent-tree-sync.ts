@@ -9,8 +9,8 @@ import { status, type Tree } from '../steps/commit/commit-git';
 import type { RunEntity } from '../history/entities';
 import { GitRuleRefused } from '../core/git-rule-refused';
 import { GitRulesError } from '../core/swarmloop-error';
-import type { RebasedPublisher } from '../steps/shared/rebased-publisher';
-import { runJournal } from '../steps/shared/rebase-journal';
+import type { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
+import { runJournal } from '../steps/shared/publishing/rebase-journal';
 import type { DocumentRepository } from '../history/document.repository';
 
 /** What committing the own edits of a parent left: the paths it committed, and the words of a conflict when the branch cannot take them. */

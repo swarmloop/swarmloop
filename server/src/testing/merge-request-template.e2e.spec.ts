@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
-import { REPORT_END, REPORT_START, reportOf } from '../steps/shared/report-markers';
+import { REPORT_END, REPORT_START, reportOf } from '../steps/shared/reports/report-markers';
 import { result } from '../steps/plan/plan.step.spec-helpers';
 import type { AgentRunInput } from '../agent/agent-runner';
 import { createFlowHarness } from './flow-harness';

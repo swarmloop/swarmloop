@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { RunEntity } from '../../history/entities';
-import type { ChatAnswer, ImplementChat } from '../shared/implement-chat';
-import { REPORT_END, REPORT_START, foldedReport, reportOf } from '../shared/report-markers';
+import type { ChatAnswer, ImplementChat } from '../shared/visits/implement-chat';
+import { REPORT_END, REPORT_START, foldedReport, reportOf } from '../shared/reports/report-markers';
 import { MergeRequestTemplate, noteLines } from './merge-request-template';
 import type { Tree } from './merge-request-trees';
 

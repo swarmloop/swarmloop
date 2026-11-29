@@ -30,7 +30,7 @@ import type { LiveSample } from '../contract/live';
 import { withPlaceChips } from './run-view/agent-place';
 import { withRestartWait } from './run-view/restart-wait';
 import { parentOf } from './run-view/merge-wait';
-import { epicTotal } from '../steps/shared/epic-total';
+import { epicTotal } from '../steps/shared/epics/epic-total';
 import { STEP_KINDS } from './run-view/run-view.types';
 import { latest, metrics, phases, returns, runName } from './run-view/flow';
 import { openRelaunch, relaunchViews } from './run-view/relaunch';
@@ -46,8 +46,8 @@ import { launchView, liveVisit } from './run-view/live';
 import { commandViewsOf, latestCommandViews, reviewChecks } from './run-view/visit-parts';
 import { eventPaging, requireRun, runState, stepMeta } from './run-queries-run';
 import { outputsOf, readCheckLog, readStepLog } from './run-queries-log';
-import { openItems } from '../steps/shared/open-items';
-import { QuestionHolds } from '../steps/shared/question-holds';
+import { openItems } from '../steps/shared/questions/open-items';
+import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { viewTitle } from './run-view/run-title';
 import type { Part, RunsPage } from '../contract/run-list';
 import { RunListRows } from './run-list-rows';
@@ -56,13 +56,13 @@ import { tasksAndEta, type TaskSection, type TaskSources } from './run-queries-t
 import { pageOf } from './run-list-page';
 import { readHistory } from './run-queries-history';
 import { loggedUsage } from './run-queries-spend';
-import { spendLookup } from '../steps/shared/run-spend';
+import { spendLookup } from '../steps/shared/limits/run-spend';
 import { parseSubtasks, SUBTASKS_KIND } from '../contract/subtask';
 import { conversationView } from './run-view/conversation';
 import { readPlanChat } from '../contract/plan-chat';
 import { PlannerTurns } from '../pipeline/planner-turns';
-import { RunReport } from '../steps/shared/run-report';
-import { OpenReviewRounds } from '../steps/shared/open-review-rounds';
+import { RunReport } from '../steps/shared/reports/run-report';
+import { OpenReviewRounds } from '../steps/shared/review-rounds/open-review-rounds';
 export { requireRun } from './run-queries-run';
 
 @Injectable()

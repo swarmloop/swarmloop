@@ -1,4 +1,4 @@
-import { returnNotes } from '../shared/handoff';
+import { returnNotes } from '../shared/visits/handoff';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue, Issue, Route, StepResult } from '../contract/step-contract';
 import { stopRoute } from '../contract/route';

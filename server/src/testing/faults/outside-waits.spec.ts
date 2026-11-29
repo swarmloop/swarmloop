@@ -5,7 +5,7 @@ import { nextTryAt } from '../../contract/waits';
 import { HostUnavailable } from '../../core/swarmloop-error';
 import { storedState } from '../../history/run-state';
 import { HOST_RETRY_MS } from '../../integrations/http';
-import { ModelHostUnavailable } from '../../steps/shared/model-host-unavailable';
+import { ModelHostUnavailable } from '../../steps/shared/limits/model-host-unavailable';
 import { CommandService } from '../../pipeline/command.service';
 import { StartGate } from '../../pipeline/start-gate';
 import { Reconciler } from '../../pipeline/reconciler';

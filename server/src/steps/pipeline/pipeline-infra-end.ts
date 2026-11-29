@@ -1,6 +1,6 @@
 import type { HttpCallDraft } from '../../core/swarmloop-error';
 import type { CodeHost } from '../../integrations/code-host/code-host';
-import { CI_INFRA_SOURCE, issueOf } from '../shared/handoff';
+import { CI_INFRA_SOURCE, issueOf } from '../shared/visits/handoff';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { StepResult } from '../contract/step-contract';
 import type { OpenedStep } from '../step-run';

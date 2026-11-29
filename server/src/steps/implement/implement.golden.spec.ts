@@ -7,7 +7,7 @@ import { RunRepository } from '../../history/run.repository';
 import { goldenRun, type GoldenApp } from './implement.golden.spec-helpers';
 import { reply, result } from './implement.step.spec-helpers';
 import { ARTIFACTS } from '../contract/artifacts';
-import { issueOf } from '../shared/handoff';
+import { issueOf } from '../shared/visits/handoff';
 
 const agent = () => jest.fn().mockResolvedValue(result(reply));
 

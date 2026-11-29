@@ -9,7 +9,7 @@ import { attachmentsDir } from '../../../history/run-paths';
 import { repositoryVisit } from '../../../history/repository.spec-helpers';
 import { VisitRepository } from '../../../history/visit.repository';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
-import { mergeHandoff } from '../../../steps/shared/handoff';
+import { mergeHandoff } from '../../../steps/shared/visits/handoff';
 import type { EventFacts } from './event-facts';
 import { plannerFacts } from './planner-facts.spec-helpers';
 

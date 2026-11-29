@@ -4,8 +4,8 @@ import { withWorktrees } from '../../git/worktree-lock';
 import type { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { StepResult } from '../contract/step-contract';
-import { jumpBackToReview } from '../shared/back-to-review';
-import { worktreesFingerprint } from '../shared/gate';
+import { jumpBackToReview } from '../shared/review-rounds/back-to-review';
+import { worktreesFingerprint } from '../shared/visits/gate';
 
 /** The step that would settle: the published SHAs and the code-review gate must be those of this generation and these files. */
 export async function staleGates(ctx: StepContext, root: string, phases: readonly string[]): Promise<boolean> {

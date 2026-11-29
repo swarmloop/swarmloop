@@ -9,16 +9,16 @@ import { ERROR_CODES } from '../../contract/error-codes';
 import { SwarmloopError } from '../../core/swarmloop-error';
 import { storedState } from '../../history/run-state';
 import { blockedOnPerson } from '../../contract/waits';
-import { currentPlan } from '../shared/current-plan';
+import { currentPlan } from '../shared/planning/current-plan';
 import { renderImplementation } from '../implement/implement-record';
 import { storedProjects } from '../../config/checkout-path';
-import type { CheckoutService } from '../shared/checkout.service';
-import { handoffSection } from '../shared/handoff';
+import type { CheckoutService } from '../shared/git-work/checkout.service';
+import { handoffSection } from '../shared/visits/handoff';
 import { mountsForStep, repoNames } from '../../git/repo-names';
 import { approvedChecklist } from './code-review.prompts';
 import type { CoveredRequirement } from '../../contract/requirement-list';
 import { ARTIFACTS } from '../contract/artifacts';
-import { renderKeep, type KeepLine } from '../shared/keep-lines';
+import { renderKeep, type KeepLine } from '../shared/prompts/keep-lines';
 
 export async function repoMounts(
   runs: RunRepository,

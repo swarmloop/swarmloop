@@ -6,9 +6,9 @@ import { storedState } from '../history/run-state';
 import { blockedOnPerson, stepRuns } from '../contract/waits';
 import { ERROR_CODES } from '../contract/error-codes';
 import { isSubtask } from '../contract/subtask';
-import type { RebaseEvent, SubtaskMergeRequest, TaskMove } from '../steps/shared/subtask-ops';
+import type { RebaseEvent, SubtaskMergeRequest, TaskMove } from '../steps/shared/subtasks/subtask-ops';
 import type { DocumentRepository } from '../history/document.repository';
-import { mergeHandoff } from '../steps/shared/handoff';
+import { mergeHandoff } from '../steps/shared/visits/handoff';
 import type { RunRebase } from '../steps/run-rebase';
 import type { CommandService } from './command.service';
 

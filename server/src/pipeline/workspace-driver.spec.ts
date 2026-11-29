@@ -5,7 +5,7 @@ import type { AgentRunInput } from '../agent/agent-runner';
 import type { AgentRunResult } from '../agent/agent-result';
 import type { StepEventDraft } from '../contract/step-events';
 import { runInStepScope } from '../core/step-event-scope';
-import { AgentLauncher } from '../steps/shared/agent-launcher';
+import { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { RunStop } from '../agent/run-stop';
 import { AppConfig } from '../config/env';
 import { Clock } from '../core/clock';
@@ -17,7 +17,7 @@ import { DiskGuard } from './disk-guard';
 import { RunDriver } from './run-driver';
 import { RunGuards } from './run-guards';
 import { StartGate } from './start-gate';
-import { AgentDoor } from '../steps/shared/agent-door';
+import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import { clean, freshRun, makeWorld, type World } from './workspace.spec-helpers';
 
 describe('RunDriver before a step', () => {

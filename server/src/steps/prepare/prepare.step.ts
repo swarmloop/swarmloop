@@ -6,11 +6,11 @@ import { root } from '../../history/run-paths';
 import { StepName } from '../../contract/steps';
 import { assignCodeHost, type CodeHostName } from '../../integrations/code-host/code-host.registry';
 import { SwarmloopError } from '../../core/swarmloop-error';
-import { reportFailure } from '../shared/step-failure';
+import { reportFailure } from '../shared/visits/step-failure';
 import { gitDetail } from '../../git/git';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
-import { CheckoutService } from '../shared/checkout.service';
+import { CheckoutService } from '../shared/git-work/checkout.service';
 import {
   assertRepoAllowed,
   CHECKOUT_NAME,

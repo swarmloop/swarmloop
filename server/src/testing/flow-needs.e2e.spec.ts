@@ -1,4 +1,4 @@
-import { handoffText } from '../steps/shared/handoff';
+import { handoffText } from '../steps/shared/visits/handoff';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { ERROR_CODES } from '../contract/error-codes';

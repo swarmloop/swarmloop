@@ -7,7 +7,7 @@ import { atOrPast, type RebaseJournal } from '../../git/rebase/journal';
 import { resolveGitPath } from '../../git/rebase/hidden-worktree';
 import { worktreePath } from '../../git/repo-names';
 import { withWorktree } from '../../git/worktree-lock';
-import type { RebasedPublisher } from '../shared/rebased-publisher';
+import type { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 
 /** True while git holds a rebase in the worktree: it stopped at a conflict and waits for the files. */
 function rebasing(cwd: string): Promise<boolean> {

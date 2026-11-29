@@ -1,8 +1,8 @@
 import type { DocumentRepository } from '../../history/document.repository';
 import { storedReview } from '../../agent-result/stored-review';
 import { isChecksReturn } from '../follow-up';
-import { rejectedFindings } from '../shared/rejected-findings';
-import { reviewReturn } from '../shared/handoff';
+import { rejectedFindings } from '../shared/review-rounds/rejected-findings';
+import { reviewReturn } from '../shared/visits/handoff';
 import { REVIEWERS } from './reviewer';
 
 /** One reviewer's last finding and what implement answered to it. */

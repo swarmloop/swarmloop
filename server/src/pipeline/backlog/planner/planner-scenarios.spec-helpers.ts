@@ -20,7 +20,7 @@ import { TaskRunSkip } from '../task-run-skip';
 import { DocumentRepository } from '../../../history/document.repository';
 import { PlanChatStore } from '../../../history/plan-chat.store';
 import type { RemoteRepositories } from '../../../steps/prepare/remote-repositories.service';
-import { holdServices } from '../../../steps/shared/question-holds.spec-helpers';
+import { holdServices } from '../../../steps/shared/questions/question-holds.spec-helpers';
 import { LeftQuestions } from './left-questions';
 import { PlannerTurnActions } from './planner-actions';
 import { PlannerBacklogCalls } from './planner-backlog-calls';
