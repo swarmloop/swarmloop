@@ -15,7 +15,8 @@ import type { SubtaskStart } from '../steps/shared/subtask-ops';
 import { SubtaskClose } from './subtask-close';
 import { storedState, writeRunState } from '../history/run-state';
 import { PhaseName, pipelineStepOf, STEPS } from '../contract/steps';
-import { REASON, STOP_NOTE } from '../contract/run-state';
+import { REASON } from '../contract/run-state';
+import { stoppedReason } from '../pipeline/stop-close';
 import { checkBlockResumeStep } from '../steps/shared/check-block-resume';
 import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../contract/error-codes';
 import { RunFolders } from '../pipeline/run-folders';
@@ -175,28 +176,29 @@ export class RunCommandsService {
     return this.accepted(key, result);
   }
 
-  async stop(key: string): Promise<RunRef> {
+  async stop(key: string, by?: string): Promise<RunRef> {
     const run = await requireRun(this.runs, key);
-    const result = await this.pipeline.stop(key);
+    const result = await this.pipeline.stop(key, by);
     if (result.exitCode !== 0) {
       throw new ConflictException(result.message);
     }
     if (run.split) {
-      await this.holdParent(key);
-      await this.subtasks.stopAll(run);
+      await this.holdParent(key, by);
+      await this.subtasks.stopAll(run, by);
     }
     return { key, status: 'stopped' };
   }
 
   /** A parent that waits between passes, or that a blocked subtask holds, is stopped for good: no pass starts a subtask until Resume. */
-  private async holdParent(key: string): Promise<void> {
+  private async holdParent(key: string, by?: string): Promise<void> {
     const fresh = await this.runs.findRun(key);
     const code = fresh ? storedState(fresh).reason?.code : undefined;
-    const between = fresh?.status === 'waiting' && SUBTASK_WAIT_CODES.some((wait) => wait === code);
-    if (fresh && (between || (fresh.status === 'blocked' && code === ERROR_CODES.SUBTASK_BLOCKED))) {
+    const held = fresh && storedState(fresh).state === 'waiting';
+    const between = held && SUBTASK_WAIT_CODES.some((wait) => wait === code);
+    if (fresh && (between || (held && code === ERROR_CODES.SUBTASK_BLOCKED))) {
       await this.runs.release(fresh, {
-        status: 'blocked',
-        reason: { code: REASON.stopped, message: STOP_NOTE },
+        status: 'stopped',
+        reason: stoppedReason(by),
         stepStartedAt: null,
       });
     }

@@ -37,8 +37,14 @@ describe('the status a run gives its task', () => {
     expect(mergedOf(run({ status: 'done', currentStep: 'done', merge: closed }))).toBeUndefined();
   });
 
+  it('is not green for a skipped run', () => {
+    const skipped = run({ status: 'done', currentStep: 'done', reason: { code: 'SKIPPED', message: 'skipped' } });
+
+    expect(taskStatusOf(task('skipped'), skipped)).not.toBe('green');
+  });
+
   it('is blocked for a blocked or failed run, waiting at requirements, and running otherwise', () => {
-    expect(taskStatusOf(task('running'), run({ status: 'blocked', currentStep: 'plan' }))).toBe('blocked');
+    expect(taskStatusOf(task('running'), run({ status: 'failed', currentStep: 'plan' }))).toBe('blocked');
     expect(taskStatusOf(task('running'), run({ status: 'failed', currentStep: 'plan' }))).toBe('blocked');
     expect(taskStatusOf(task('waiting'), run({ status: 'waiting', currentStep: 'requirements' }))).toBe('waiting');
     expect(taskStatusOf(task('waiting'), run({ status: 'running', currentStep: 'research' }))).toBe('running');
@@ -46,7 +52,7 @@ describe('the status a run gives its task', () => {
 
   it('is running for a blocked task whose move is queued or running, and blocked once the move failed', () => {
     const checks = run({
-      status: 'blocked',
+      status: 'failed',
       currentStep: 'checks',
       reason: { code: 'CHECK_FAILED', message: 'a check failed' },
     });
@@ -80,7 +86,7 @@ describe('the status a run gives its task', () => {
   });
 
   it('disagrees with a running task whose blocked run has a failed move', () => {
-    const child = run({ status: 'blocked', currentStep: 'checks' });
+    const child = run({ status: 'failed', currentStep: 'checks' });
 
     expect(disagrees(task('blocked'), child)).toBe(false);
     expect(disagrees(task('running'), child, { kind: 'failed', reason: 'no' })).toBe(true);

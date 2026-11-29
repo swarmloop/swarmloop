@@ -8,7 +8,7 @@ import {
   SwarmloopError,
   type HttpCallDraft,
 } from '../../core/swarmloop-error';
-import { nextTryAt } from '../../contract/outside-waits';
+import { nextTryAt } from '../../contract/waits';
 import { HOST_RETRY_MS, request } from '../http';
 import { configuredHost } from './provider-message';
 import { remoteProject } from './remote-project';

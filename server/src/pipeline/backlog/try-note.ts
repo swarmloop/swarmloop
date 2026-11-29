@@ -1,5 +1,5 @@
 import { ERROR_CODES } from '../../contract/error-codes';
-import { outsideWaitOf } from '../../contract/outside-waits';
+import { outsideWaitOf } from '../../contract/waits';
 
 /** What a failed try says: a code host's outage names its own next try, any other error names the next tick. */
 export function tryNote(error: unknown): string {

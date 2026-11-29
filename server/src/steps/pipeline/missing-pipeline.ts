@@ -1,6 +1,9 @@
 import type { RunRepository } from '../../history/run.repository';
 import type { EventRepository } from '../../history/event.repository';
 import type { StepResult } from '../contract/step-contract';
+import { REASON } from '../../contract/run-state';
+import { ERROR_CODES } from '../../contract/error-codes';
+import { stopRoute } from '../contract/route';
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
 import type { RunRebase } from '../run-rebase';
 import type { StepContext } from '../base-step';
@@ -50,26 +53,29 @@ export async function missingPipeline(input: {
     }
     if (diagnosis.code === 'closed') closed = true;
   }
-  const end = (outcome: 'failed' | 'blocked', detail?: string): StepResult => {
+  const end = (outcome: 'failed' | 'waiting', detail?: string, code: string = ERROR_CODES.CI_NOT_RUN): StepResult => {
     const line = `${ctx.opened.startedAt} ${[...notes, detail].filter(Boolean).join('\n')}`;
     return {
-      route:
-        outcome === 'blocked' ? { to: 'block', reason: line } : { to: 'fail', error: { code: outcome, message: line } },
+      route: outcome === 'waiting' ? stopRoute(code, line) : { to: 'fail', error: { code: outcome, message: line } },
       summary: line,
       outputs: [],
       visit: { status: outcome },
     };
   };
-  if (closed) return end('blocked');
+  if (closed) return end('waiting');
   if (conflicts.length === 0) {
     if (unexplained.length === 0) return end('failed');
     return (await input.readyDraft()) ?? waitForCi({ ctx, events, host, refs: unexplained, notes });
   }
   if (run.attemptsPipeline >= input.limit) {
-    return end('blocked', `automatic rebase limit reached after ${run.attemptsPipeline} automatic rebases`);
+    return end(
+      'waiting',
+      `automatic rebase limit reached after ${run.attemptsPipeline} automatic rebases`,
+      REASON.loopLimit,
+    );
   }
   const changed = await changedWorktree(input.root, run.key, ctx, records);
-  if (changed) return end('blocked', changed);
+  if (changed) return end('waiting', changed);
   if (!(await rebase.subtasksIdle(run))) {
     const { code, message, retryAt } = subtasksWait(ctx.clock.now());
     return {

@@ -4,6 +4,7 @@ import { basename } from 'path';
 import { PlanChatService } from '../api/plan-chat.service';
 import { RunListRows } from '../api/run-list-rows';
 import { RunQueriesService } from '../api/run-queries.service';
+import { ERROR_CODES } from '../contract/error-codes';
 import { REASON, STOP_NOTE } from '../contract/run-state';
 import { DocumentRepository } from '../history/document.repository';
 import { PlanChatStore } from '../history/plan-chat.store';
@@ -27,7 +28,7 @@ const block = (value: unknown): ScriptedAnswer => ({ block: value });
 const firstPlan = block({ summary: ['planned'], plan: FIRST, covers: [['R1']] });
 
 const STOPPED: RunStateChange = {
-  status: 'blocked',
+  status: 'stopped',
   currentStep: 'implement',
   reason: { code: REASON.stopped, message: STOP_NOTE },
 };
@@ -112,14 +113,14 @@ describe('a person writes to the planner of a run no step drives', () => {
   const starts = async () => flow.app.app.get(VisitStartRepository).forRun((await runOf())!.id);
   const turnStarts = async () => (await starts()).filter((row) => row.outside && row.step === 'plan');
 
-  it('replays a blocked run from implement with the instruction of the reply as the replay prompt', async () => {
+  it('replays a failed run from implement with the instruction of the reply as the replay prompt', async () => {
     await start({
       'plan-turn': [block({ reply: 'Again.', replay: { step: 'implement', instruction: 'Fix the flag.' } })],
     });
     const blocked: RunStateChange = {
-      status: 'blocked',
+      status: 'failed',
       currentStep: 'implement',
-      reason: { code: REASON.blocked, message: 'blocked' },
+      reason: { code: ERROR_CODES.STEP_FAILED, message: 'implement step failed' },
     };
 
     await writeAt(blocked, 'The flag is wrong');
@@ -174,7 +175,7 @@ describe('a person writes to the planner of a run no step drives', () => {
   /** A stopped run gets a message and the model host does not answer; the server restarts. Returns the pending wait. */
   async function stoppedByOutage() {
     await writeAt(STOPPED, 'Please go on');
-    expect((await runOf())?.status).toBe('blocked');
+    expect((await runOf())?.status).toBe('stopped');
     expect(storedState((await runOf())!).state).toBe('stopped');
     expect((await flow.app.app.get(RunQueriesService).flow(KEY)).actions).toContain('resume');
     const [message] = await store().pending(KEY);
@@ -187,7 +188,7 @@ describe('a person writes to the planner of a run no step drives', () => {
 
   it('keeps a stopped run stopped when the model host does not answer, and takes the message once at the next try', async () => {
     await start({ 'plan-turn': [OUTAGE, block({ reply: 'Going on.', resume: true })] });
-    const wake = () => flow.app.app.get(Reconciler).resumeOutsideWaits();
+    const wake = () => flow.app.app.get(Reconciler).resumeWaits();
     const idle = async () => {
       await flow.app.app.get(PlannerTurns).idle();
       await flow.app.pipeline.whenIdle(KEY);
@@ -248,7 +249,7 @@ describe('a person writes to the planner of a run no step drives', () => {
     flow.app.clock.advance(Date.parse(wait.retryAt) - flow.app.clock.now() + 1);
 
     for (let pass = 0; pass < 2; pass++) {
-      await flow.app.app.get(Reconciler).resumeOutsideWaits();
+      await flow.app.app.get(Reconciler).resumeWaits();
       await flow.app.app.get(PlannerTurns).idle();
     }
 

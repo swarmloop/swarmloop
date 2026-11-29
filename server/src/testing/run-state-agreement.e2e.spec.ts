@@ -11,8 +11,11 @@ import { AppConfig } from '../config/env';
 import { Clock } from '../core/clock';
 import { etaPhase } from '../contract/eta';
 import { runTaskStatus } from '../contract/subtask';
+import { waitOf, waitOrFail } from '../contract/waits';
+import { taskRunState } from '../steps/shared/task-run-state';
 import { ERROR_CODES } from '../contract/error-codes';
-import { NEEDS_PERSON, REASON, type RunState } from '../contract/run-state';
+import { REASON, type RunOutcome, type RunState } from '../contract/run-state';
+import { NEEDS_PERSON } from '../contract/run-actions';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';
 import { StatsRepository } from '../history/stats.repository';
@@ -43,6 +46,12 @@ interface Setup {
   /** A document the facts read: its kind and body. */
   document?: [string, string];
   attemptsReview?: number;
+}
+
+/** The status a writer stores for a run that stops on `code`. */
+function endStatus(code: string): string {
+  if (code === REASON.stopped) return 'stopped';
+  return code === REASON.skipped ? 'done' : waitOrFail(code).status;
 }
 
 let app: INestApplicationContext;
@@ -83,7 +92,7 @@ async function readings(setup: Setup): Promise<Readings> {
     flow: { state: flow.state, code: flow.stateReason?.code, actions: flow.actions },
     list: { state: row.state, code: row.stateReason?.code },
     recovering: recoveringSince(stored) !== null,
-    task: runTaskStatus({ state: column.state, currentStep: stored.currentStep }),
+    task: runTaskStatus(taskRunState(stored)),
     phase: etaPhase(column.state, column.reason),
     stats: { merged: stats.totals.merged, closed: stats.totals.closed },
     freed: (await retention.apply(0)).includes(key),
@@ -91,12 +100,12 @@ async function readings(setup: Setup): Promise<Readings> {
 }
 
 /** Every reader gives the state and the reason code of the column. */
-function expectAgreement(read: Readings, state: RunState, code?: string): void {
+function expectAgreement(read: Readings, state: RunState, code?: string, outcome?: RunOutcome): void {
   expect(read.column).toEqual({ state, code });
   expect(read.flow).toMatchObject({ state, code });
   expect(read.list).toEqual({ state, code });
-  const ended = state === 'merged' || state === 'closed';
-  expect(read.stats).toEqual({ merged: state === 'merged' ? 1 : 0, closed: state === 'closed' ? 1 : 0 });
+  const ended = outcome === 'merged' || outcome === 'closed';
+  expect(read.stats).toEqual({ merged: outcome === 'merged' ? 1 : 0, closed: outcome === 'closed' ? 1 : 0 });
   expect(read.freed).toBe(ended);
 }
 
@@ -112,47 +121,41 @@ describe('every reader of a run state agrees with the stored state', () => {
     expect(read.task).toBe('running');
   });
 
-  it('shows a run sent back to implement as idle and returned', async () => {
+  it('shows a run sent back to implement as waiting and returned', async () => {
     const read = await readings({ change: { status: 'waiting', currentStep: 'implement' }, attemptsReview: 1 });
-    expectAgreement(read, 'idle', REASON.returned);
+    expectAgreement(read, 'waiting', REASON.returned);
   });
 
   it.each(Object.keys(NEEDS_PERSON).filter((code) => code !== 'NEEDS_ANSWERS'))(
-    'shows a run blocked on %s as blocked for a person, whichever reader asks',
+    'shows a run stopped on %s as waiting for a person, failed or stopped, whichever reader asks',
     async (code) => {
       const read = await readings({
-        change: { status: 'blocked', currentStep: 'implement', reason: { code, message: code } },
+        change: { status: endStatus(code), currentStep: 'implement', reason: { code, message: code } },
       });
       expect(read.flow.state).toBe(read.column.state);
       expect(read.list).toEqual(read.column);
       expect(read.flow.code).toBe(read.column.code);
-      expect(read.column).toEqual({ state: code === REASON.stopped ? 'stopped' : 'blocked', code });
+      const wait = waitOf(code);
+      expect(read.column).toEqual({ state: code === REASON.stopped ? 'stopped' : wait ? 'waiting' : 'failed', code });
       expect(read.phase).toBe('person');
-      expect(read.task).toBe('blocked');
+      // A wait on something outside ends by itself: the part is not blocked by it.
+      expect(read.task).toBe(wait?.on === 'outside' || code === REASON.stalled ? 'running' : 'blocked');
     },
   );
 
-  it('shows a blocked run with no stored code as blocked', async () => {
-    expectAgreement(
-      await readings({ change: { status: 'blocked', currentStep: 'prepare' } }),
-      'blocked',
-      REASON.blocked,
-    );
-  });
-
-  it('keeps the code a blocked run stored when its error says another', async () => {
+  it('keeps the code a run stored when its error says another', async () => {
     const read = await readings({
       change: {
-        status: 'blocked',
+        status: 'waiting',
         currentStep: 'implement',
         reason: { code: ERROR_CODES.SPEND_LIMIT, message: 'spend limit' },
       },
       document: ['error', 'code-review does not fit\n'],
     });
-    expectAgreement(read, 'blocked', ERROR_CODES.SPEND_LIMIT);
+    expectAgreement(read, 'waiting', ERROR_CODES.SPEND_LIMIT);
   });
 
-  it('shows a run whose merge request merged as merged', async () => {
+  it('shows a run whose merge request merged as done, merged', async () => {
     const read = await readings({
       change: {
         status: 'done',
@@ -160,11 +163,11 @@ describe('every reader of a run state agrees with the stored state', () => {
         merge: { merged: { demo: { sha: 'abc', by: null, at: 'x', url: null } } },
       },
     });
-    expectAgreement(read, 'merged');
+    expectAgreement(read, 'done', undefined, 'merged');
     expect(read.task).toBe('merged');
   });
 
-  it('shows a run that waits for the container of a dead owner as recovering', async () => {
+  it('shows a run that waits for the container of a dead owner as working with the reason recovering', async () => {
     const since = '2026-01-01T00:00:00.000Z';
     const read = await readings({
       change: {
@@ -174,10 +177,10 @@ describe('every reader of a run state agrees with the stored state', () => {
         facts: { recovering: true },
       },
     });
-    // The run page and the list show a recovering run as running; the column and its readers say recovering.
-    expect(read.column).toEqual({ state: 'recovering', code: REASON.recovering });
-    expect(read.flow).toMatchObject({ state: 'running', actions: ['stop', 'replay'] });
-    expect(read.list.state).toBe('running');
+    // The run page and the list show a recovering run as working with no reason; the column says why.
+    expect(read.column).toEqual({ state: 'working', code: REASON.recovering });
+    expect(read.flow).toMatchObject({ state: 'working', code: undefined, actions: ['stop', 'replay'] });
+    expect(read.list).toEqual({ state: 'working', code: undefined });
     expect(read.recovering).toBe(true);
   });
 
@@ -185,7 +188,7 @@ describe('every reader of a run state agrees with the stored state', () => {
     const runs = app.get(RunRepository);
     const run = await runs.begin('proj-agree-watch', 'plan');
     writeRunState(run, {
-      status: 'blocked',
+      status: 'stopped',
       currentStep: 'plan',
       reason: { code: REASON.stopped, message: 'Stopped by request.' },
     });
@@ -208,7 +211,7 @@ describe('every reader of a run state agrees with the stored state', () => {
     await new MergeWatch(runs, app.get(DocumentRepository), events, lookup as never, app.get(Clock)).run();
     const [line] = await events.listLoops(run.id);
     expect(line.reason).toBe('The merge request was merged on GitHub while the run was stopped; the run is done.');
-    expect(storedState((await runs.findRun(run.key))!).state).toBe('merged');
+    expect(storedState((await runs.findRun(run.key))!)).toMatchObject({ state: 'done', outcome: 'merged' });
   });
 });
 
@@ -219,10 +222,10 @@ describe('the backlog observer agrees with the stored state', () => {
       { status: 'waiting', reason: { code: ERROR_CODES.GIT_AUTH, message: 'the git login was refused' } },
     ],
     [
-      'a blocked run',
-      { status: 'blocked', reason: { code: ERROR_CODES.GIT_RULES, message: 'the branch was refused' } },
+      'a run that waits on a person',
+      { status: 'waiting', reason: { code: ERROR_CODES.GIT_RULES, message: 'the branch was refused' } },
     ],
-    ['a stopped run', { status: 'blocked', reason: { code: REASON.stopped, message: 'Stopped by request.' } }],
+    ['a stopped run', { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped by request.' } }],
   ];
 
   it.each(cases)('writes run-needs-person with the state and reason of the column for %s', async (_name, change) => {

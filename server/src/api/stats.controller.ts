@@ -8,14 +8,14 @@ import { StatsRepository, type StatsRunRow } from '../history/stats.repository';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import { untitledRunIds } from './run-view/run-title';
 import { buildStats, rangeStart, type StatsRange } from './stats';
-import { countedRunsOf } from './stats-units';
+import { countedRunsOf, endedBy } from './stats-units';
 
 const MAX_DAYS = 3650;
 const MAX_TZ_OFFSET = 14 * 60;
 
 /** The documents the report counts besides the plan chats: the requirements of untitled runs and what the merged runs' requirements need. */
 function wantedDocuments(runs: StatsRunRow[]): { titles: WantedDocuments; merged: WantedDocuments } {
-  const merged = countedRunsOf(runs).filter(({ run }) => run.state === 'merged');
+  const merged = countedRunsOf(runs).filter(({ run }) => endedBy(run) === 'merged');
   return {
     titles: { runIds: untitledRunIds(runs), kinds: ['requirements'] },
     merged: {

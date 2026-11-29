@@ -1,5 +1,5 @@
 import { storeRun } from '../testing/store-run.spec-helpers';
-import { writeRunState } from '../history/run-state';
+import { stateOfStatus, writeRunState } from '../history/run-state';
 import 'reflect-metadata';
 
 import { mkdtemp } from 'fs/promises';
@@ -145,7 +145,8 @@ describe('runs api', () => {
       const open = async (id: string, status: 'done' | 'merged' | 'failed' | 'running', withRequest: boolean) => {
         const child = await runs.openSubtask(`proj-result-${id}`, parent.id, id);
         child.status = status === 'merged' ? 'done' : status;
-        child.state = status;
+        child.mergeOutcome = status === 'merged' ? JSON.stringify({ merged: {} }) : null;
+        Object.assign(child, stateOfStatus(child));
         await storeRun(runs, child);
         if (withRequest) {
           await documents.putDocument(child, 'merge_request', 'https://host/mr/1');
@@ -240,8 +241,8 @@ describe('runs api', () => {
 
       const shown = (await queries.flow('proj-resumed')).tasks?.[0];
       expect(shown?.status).toBe('running');
-      expect(shown?.run?.state).toBe('running');
-      expect((await queries.flow('proj-resumed-b')).state).toBe('running');
+      expect(shown?.run?.state).toBe('working');
+      expect((await queries.flow('proj-resumed-b')).state).toBe('working');
     } finally {
       await app.close();
     }
@@ -322,7 +323,7 @@ describe('runs api', () => {
 
       const reading = (state: string | undefined, code: string | undefined) => [state, code];
       expect(shown.map((item) => reading(item.run?.state, item.run?.stateReason?.code))).toEqual([
-        reading('running', undefined),
+        reading('working', undefined),
         reading('waiting', 'NEEDS_ANSWERS'),
       ]);
       for (const item of shown) {

@@ -15,7 +15,7 @@ export function betweenPasses(parent: RunEntity): boolean {
   return (
     parent.currentStep === 'implement' &&
     ((state === 'waiting' && SUBTASK_WAIT_CODES.some((wait) => wait === code)) ||
-      (state === 'blocked' && code === ERROR_CODES.SUBTASK_BLOCKED))
+      (state === 'waiting' && code === ERROR_CODES.SUBTASK_BLOCKED))
   );
 }
 

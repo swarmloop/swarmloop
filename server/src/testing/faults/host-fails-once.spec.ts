@@ -1,3 +1,4 @@
+import { waitsOnMerge } from '../../contract/waits';
 import 'reflect-metadata';
 import { ERROR_CODES } from '../../contract/error-codes';
 import { RunRepository } from '../../history/run.repository';
@@ -45,7 +46,7 @@ describe('a code host call that fails once', () => {
     await flow.app.pipeline.whenIdle(KEY);
     await settle(flow.app);
 
-    expect((await stored()).state).toBe('done');
+    expect(waitsOnMerge((await stored()).state, (await stored()).reason)).toBe(true);
     expect(flow.host.opened).toBe(1);
     await assertSettled(flow.app);
   });

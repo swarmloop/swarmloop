@@ -139,7 +139,7 @@ describe('SubtaskRebases', () => {
   });
 
   it('moves a blocked part for an event only, with the plain payload', async () => {
-    const blocked = part({ status: 'blocked', currentStep: 'checks', reason: { code: 'CHECK_FAILED', message: 'no' } });
+    const blocked = part({ status: 'failed', currentStep: 'checks', reason: { code: 'CHECK_FAILED', message: 'no' } });
     const { accepted, rebases } = setup();
     expect(await rebases.rebase(blocked)).toBe(false);
     expect(accepted).toEqual([]);
@@ -203,7 +203,7 @@ describe('SubtaskRebases', () => {
   describe('the move of a part', () => {
     const MOVE = 'subtask-rebase-f1-a-web@def';
     const FAILED = JSON.stringify({ error: { message: 'push refused' } });
-    const blocked = part({ status: 'blocked', currentStep: 'checks' });
+    const blocked = part({ status: 'failed', currentStep: 'checks' });
     const done = part({ status: 'done', currentStep: 'pipeline' });
     const rebase = (idempotencyKey: string | null, state: string, result?: string): StoredCommand => ({
       type: 'rebase',

@@ -1,5 +1,5 @@
 import type { RunSummary } from '@contract/api';
-import { needsPerson } from '@contract/run-state';
+import { needsPerson } from '@contract/state-words';
 import { orderTasks, taskGroup } from '@contract/task-order';
 import { runTaskStatus } from '@contract/subtask';
 import type { SubtaskStatus } from '@contract/subtask';

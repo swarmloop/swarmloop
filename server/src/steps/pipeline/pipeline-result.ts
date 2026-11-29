@@ -1,9 +1,10 @@
 import { returnNotes } from '../shared/handoff';
 import { ARTIFACTS } from '../contract/artifacts';
-import type { ArtifactValue, BlockCode, Issue, Route, StepResult } from '../contract/step-contract';
+import type { ArtifactValue, Issue, Route, StepResult } from '../contract/step-contract';
+import { stopRoute } from '../contract/route';
 
 export function finish(
-  outcome: 'ok' | 'failed' | 'blocked' | 'waiting',
+  outcome: 'ok' | 'failed' | 'waiting',
   line: string,
   visitStatus: string,
   body?: string,
@@ -33,20 +34,19 @@ export function finish(
   return { route: routeOf(outcome, line, issues), summary: line, outputs, handoff, visit: { status: visitStatus } };
 }
 
-/** A step end that blocks the run and names why by its code. */
-export function blockedEnd(line: string, code: BlockCode, body?: string): StepResult {
-  const result = finish('blocked', line, 'blocked', body);
-  return { ...result, route: { to: 'block', reason: line, code } };
+/** A step end that cannot go on and names why by its code: a wait on a person when the code has a row, else a failure. */
+export function stopEnd(line: string, code: string, body?: string): StepResult {
+  const route = stopRoute(code, line);
+  const outcome = route.to === 'wait' ? 'waiting' : 'failed';
+  return { ...finish(outcome, line, outcome, body), route };
 }
 
-function routeOf(outcome: 'ok' | 'failed' | 'blocked' | 'waiting', line: string, issues?: Issue[]): Route {
+function routeOf(outcome: 'ok' | 'failed' | 'waiting', line: string, issues?: Issue[]): Route {
   switch (outcome) {
     case 'ok':
       return { to: 'next' };
     case 'failed':
       return { to: 'fail', error: { code: 'pipeline', message: line } };
-    case 'blocked':
-      return { to: 'block', reason: line };
     case 'waiting':
       return issues ? { to: 'return', step: 'implement', issues } : { to: 'wait', reason: line };
   }

@@ -11,8 +11,8 @@ const WAIT = {
 };
 
 function run(key: string, state: 'stopped' | 'done'): RunEntity {
-  const entity = { key, status: 'blocked' } as RunEntity;
-  writeRunState(entity, { status: state === 'stopped' ? 'blocked' : 'done', currentStep: 'implement' });
+  const entity = { key, status: 'running' } as RunEntity;
+  writeRunState(entity, { status: state, currentStep: 'implement' });
   return entity;
 }
 
@@ -47,7 +47,7 @@ describe('ReconcilerResumes.resumeMessageHostWait', () => {
       async (key, outage) => void taken.push(`${key}:${outage}`),
     );
 
-    await resumes.resumeOutsideWaits();
+    await resumes.resumeWaits();
 
     expect(read).toEqual(['open']);
     expect(taken).toEqual([`open:host-m1-${WAIT.retryAt}`]);

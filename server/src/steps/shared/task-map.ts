@@ -1,9 +1,8 @@
-import { shownTaskState, type Subtask, type SubtaskStatus } from '../../contract/subtask';
-import type { RunState } from '../../contract/run-state';
+import { shownTaskState, type Subtask, type SubtaskStatus, type TaskRunState } from '../../contract/subtask';
 import type { ContractItem } from '../../agent-result/definitions/split-fields';
 
 /** The own state of a task's run, by task id. */
-export type TaskRuns = Record<string, { state: RunState; currentStep: string }>;
+export type TaskRuns = Record<string, TaskRunState>;
 
 /** A contract item a task owns. It counts as delivered once its owner task merged. */
 interface OwnedItem {

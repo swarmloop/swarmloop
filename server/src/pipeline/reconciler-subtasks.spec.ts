@@ -42,7 +42,7 @@ async function waitingParent(app: TestApp, recorded: boolean, blocked = false) {
   writeRunState(
     parent,
     blocked
-      ? { status: 'blocked', reason: { code: ERROR_CODES.SUBTASK_BLOCKED, message: 'subtask a is blocked' } }
+      ? { status: 'waiting', reason: { code: ERROR_CODES.SUBTASK_BLOCKED, message: 'subtask a is blocked' } }
       : { status: 'waiting', reason: { code: ERROR_CODES.SUBTASKS_RUNNING, message: 'running' } },
   );
   await storeRun(runs, parent);

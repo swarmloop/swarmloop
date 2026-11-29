@@ -56,7 +56,7 @@ export class PlannerTurns implements OnModuleDestroy {
 
   /** True when the planner takes a message to this run between steps: it reached implement, so its plan is amended or gains tasks. */
   takesMessages(run: RunEntity): boolean {
-    const turn = messageTurn(run, { state: 'running', openItems: 0 });
+    const turn = messageTurn(run, { state: 'working', openItems: 0 });
     return turn === 'amend' || turn === 'add-tasks';
   }
 

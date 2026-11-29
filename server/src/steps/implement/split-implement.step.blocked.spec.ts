@@ -5,12 +5,14 @@ import { FetchFailed } from '../../core/swarmloop-error';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 import type { CodeHost } from '../../integrations/code-host/code-host';
 import { SubtaskOps } from '../shared/subtask-ops';
+import { moveNote } from '../shared/subtask-status';
 import { renderMergeRequest } from '../merge-request/merge-request-record';
 import { RunRepository } from '../../history/run.repository';
 import { writeRunState } from '../../history/run-state';
 import { ERROR_CODES } from '../../contract/error-codes';
 import { COMMAND_TYPES } from '../../contract/command';
-import { actionsFor } from '../../contract/run-state';
+import { actionsFor } from '../../contract/run-actions';
+import { REBASED_PREFIX } from './split-rebase';
 import type { TestApp } from '../../testing/test-app';
 import {
   child,
@@ -32,7 +34,7 @@ import {
 
 async function block(app: TestApp, id: string): Promise<void> {
   const run = await child(app, id);
-  writeRunState(run, { status: 'blocked', reason: { code: 'BLOCKED', message: 'x' } });
+  writeRunState(run, { status: 'waiting', reason: { code: 'LOOP_LIMIT', message: 'x' } });
   await storeRun(app.app.get(RunRepository), run);
 }
 
@@ -58,9 +60,45 @@ describe('split implement, a blocked task', () => {
     const state = await parentState(app);
     expect(state.state).toBe('waiting');
     expect(state.reason?.code).toBe(ERROR_CODES.SUBTASKS_RUNNING);
-    expect(state.reason?.message).toContain('subtask a is blocked; Resume, Replay or Skip task clears it');
+    expect(state.reason?.message).toContain('subtask a: x; Resume, Replay or Skip task clears it');
     expect(actionsFor(state.state, state.reason?.code ?? null)).toEqual(expect.arrayContaining(['resume', 'replay']));
     expect(COMMAND_TYPES).toContain('skip');
+  });
+
+  it('names a blocked part with its own reason only, never the rebase note it carried', async () => {
+    const built = await world();
+    app = built.app;
+    await seedParent(app, [task('a'), task('b', ['a'])]);
+    await pass(app);
+    const noted = (await tasksOf(app)).map((item) => ({ ...item, note: `${REBASED_PREFIX}: 2 commits` }));
+    const parent = (await app.app.get(RunRepository).findRun(KEY))!;
+    await app.app.get(DocumentRepository).putDocument(parent, 'subtasks', `${JSON.stringify(noted)}\n`);
+    const run = await child(app, 'a');
+    writeRunState(run, {
+      status: 'waiting',
+      reason: { code: 'LOOP_LIMIT', message: 'the review loop reached 3 rounds' },
+    });
+    await storeRun(app.app.get(RunRepository), run);
+    await pass(app);
+
+    expect((await tasksOf(app))[0]).toMatchObject({ status: 'blocked', note: 'the review loop reached 3 rounds' });
+    const message = (await parentState(app)).reason?.message ?? '';
+    expect(message).toContain('subtask a: the review loop reached 3 rounds: ');
+    expect(message).not.toContain(REBASED_PREFIX);
+  });
+
+  it('names a part whose move failed with the stored error of its move', async () => {
+    const built = await world();
+    app = built.app;
+    await seedParent(app, [task('a'), task('b', ['a'])]);
+    await pass(app);
+    await block(app, 'a');
+    jest.spyOn(app.app.get(SubtaskOps), 'moveOf').mockResolvedValue({ kind: 'failed', reason: 'push refused' });
+    await pass(app);
+
+    const tasks = await tasksOf(app);
+    expect(tasks[0]).toMatchObject({ status: 'blocked', note: moveNote({ kind: 'failed', reason: 'push refused' }) });
+    expect((await parentState(app)).reason?.message).toContain(`subtask a: ${tasks[0].note}`);
   });
 
   it('is SUBTASK_BLOCKED when nothing else can move', async () => {
@@ -72,9 +110,9 @@ describe('split implement, a blocked task', () => {
     await pass(app);
 
     const state = await parentState(app);
-    expect(state.state).toBe('blocked');
+    expect(state.state).toBe('waiting');
     expect(state.reason?.code).toBe(ERROR_CODES.SUBTASK_BLOCKED);
-    expect(state.reason?.message).toContain('subtask a is blocked');
+    expect(state.reason?.message).toContain('subtask a: x');
   });
 
   it('names the blocked task and its action in the wait when the branch of a green task cannot be fetched', async () => {
@@ -108,7 +146,7 @@ describe('split implement, a blocked task', () => {
     expect(state.state).toBe('waiting');
     expect(state.reason?.code).toBe(ERROR_CODES.HOST_UNAVAILABLE);
     expect(state.reason?.retryAt).toBeDefined();
-    expect(state.reason?.message).toContain('subtask a is blocked; Resume, Replay or Skip task clears it');
+    expect(state.reason?.message).toContain('subtask a: x; Resume, Replay or Skip task clears it');
     expect(state.reason?.message).toContain('could not be fetched');
   });
 

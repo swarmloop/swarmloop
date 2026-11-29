@@ -17,10 +17,12 @@ import {
   failedLaunches,
   isStep,
   loopMark,
-  ownBlockCode,
+  isLoopStep,
   settle,
 } from '../core/pipeline-result';
 import { REASON } from '../contract/run-state';
+import { ERROR_CODES } from '../contract/error-codes';
+import { stopEnd } from './stop-end';
 import { isSubtask } from '../contract/subtask';
 import type { StepName } from '../contract/steps';
 import { STEPS } from '../contract/steps';
@@ -276,14 +278,15 @@ export class RunDriver {
       assertInsideWork(options.path, workRoots(this.config));
       targetPath = realpathSync(options.path);
     }
-    const settled = settle(previousStep, previousStatus, name, 'blocked');
+    const settled = settle(previousStep, previousStatus, name, 'failed');
     const line = `${this.clock.iso()} ${name} not implemented`;
+    const end = stopEnd(isLoopStep(name) ? REASON.loopLimit : ERROR_CODES.STEP_FAILED, line);
     await this.runs.change(key, (run) => {
       if (targetPath !== null) run.targetPath = targetPath;
       writeRunState(run, {
-        status: settled.status,
+        status: end.status,
         currentStep: settled.currentStep,
-        reason: { code: ownBlockCode(name), message: line },
+        reason: end.reason,
       });
     });
     return { exitCode: 1, message: line };

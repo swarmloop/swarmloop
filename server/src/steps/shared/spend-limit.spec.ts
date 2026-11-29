@@ -6,6 +6,7 @@ import { seedCall, seedPingCall } from '../../history/agent-call.spec-helpers';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
+import { storedState } from '../../history/run-state';
 import { save } from '../../testing/runs.spec-helpers';
 import { SpendLimit } from './spend-limit';
 
@@ -16,6 +17,7 @@ async function withLimit(
     run: { id: number; key: string },
     calls: AgentCallRepository,
     data: DataSource,
+    runs: RunRepository,
   ) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase();
@@ -25,7 +27,7 @@ async function withLimit(
     const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: db.root, ...env }));
     const run = await save(runs, 'proj-1', 'implement', 'running');
     const data = db.app.get(DataSource);
-    await test(new SpendLimit(runs, db.app.get(DocumentRepository), calls, config), run, calls, data);
+    await test(new SpendLimit(runs, db.app.get(DocumentRepository), calls, config), run, calls, data, runs);
   } finally {
     await db.close();
   }
@@ -58,5 +60,36 @@ describe('SpendLimit.overLimit', () => {
   it('gives null for a run that is not stored', () =>
     withLimit({ MAX_RUN_USD: 2 }, async (limit) => {
       expect(await limit.overLimit({ id: 9999 })).toBeNull();
+    }));
+});
+
+describe('SpendLimit.spendStop', () => {
+  it('stores a run over MAX_RUN_USD waiting on a person with SPEND_LIMIT, in words that name the limit, the spend and what clears it', () =>
+    withLimit({ MAX_RUN_USD: 2 }, async (limit, run, calls, _data, runs) => {
+      await seedCall(calls, { runKey: run.key, usd: 2.5 });
+
+      expect(await limit.spendStop(run.key, 'checks')).toContain('over the spend limit');
+
+      const stored = await runs.findRun(run.key);
+      expect(storedState(stored!)).toMatchObject({
+        state: 'waiting',
+        reason: {
+          code: 'SPEND_LIMIT',
+          on: 'person',
+          message:
+            'spent $2.50 of MAX_RUN_USD $2.00. Resume runs the step past the limit; a higher MAX_RUN_USD lets the run go on by itself',
+        },
+      });
+      expect(stored?.currentStep).toBe('checks');
+    }));
+
+  it('fails a run released for a code that has no row in the table of waits', () =>
+    withLimit({}, async (limit, run, _calls, _data, runs) => {
+      await limit.block((await runs.findRun(run.key))!, 'implement', 'WORKSPACE_LOST', 'the worktree is gone');
+
+      expect(storedState((await runs.findRun(run.key))!)).toMatchObject({
+        state: 'failed',
+        reason: { code: 'WORKSPACE_LOST' },
+      });
     }));
 });

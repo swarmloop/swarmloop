@@ -291,7 +291,7 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
     await flow.app.app.get(CommandService).idle();
     const run = (await runs().findRun(runKey))!;
     writeRunState(run, {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: step,
       reason: { code: REASON.loopLimit, message: 'checks ran 3 times (MAX_RETURNS)' },
     });
@@ -350,7 +350,7 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
     const { id, run } = await blockedTask('implement');
     run.split = true;
     writeRunState(run, {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: 'implement',
       reason: { code: ERROR_CODES.SUBTASK_BLOCKED, message: 'subtask a is blocked' },
     });
@@ -358,7 +358,7 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
     await runs().openSubtask(`${run.key}-a`, run.id, 'a');
     const part = (await runs().findRun(`${run.key}-a`))!;
     writeRunState(part, {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: 'implement',
       reason: { code: REASON.loopLimit, message: 'checks ran 3 times (MAX_RETURNS)' },
     });

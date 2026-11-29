@@ -177,12 +177,12 @@ describe('a split run is reviewed and delivered as one merge request', () => {
 
     for (const id of ['a', 'b']) {
       const child = (await app.app.get(RunRepository).findRun(`${KEY}-${id}`))!;
-      expect(storedState(child).state).toBe('merged');
+      expect(storedState(child).outcome).toBe('merged');
       expect(child.mergeOutcome).toContain('"sha"');
     }
     const flow = await app.app.get(RunQueriesService).flow(KEY);
     const byId = Object.fromEntries((flow.tasks ?? []).map((item) => [item.id, item]));
-    expect(byId.a?.run?.state).toBe('merged');
+    expect(byId.a?.run?.outcome).toBe('merged');
   });
 
   it('stops in the middle, and Resume goes on to merge every task', async () => {
@@ -307,7 +307,7 @@ describe('a split run is reviewed and delivered as one merge request', () => {
     }
 
     expect(await statuses(app)).toEqual({ a: 'merged' });
-    expect(storedState((await app.app.get(RunRepository).findRun(`${KEY}-a`))!).state).toBe('merged');
+    expect(storedState((await app.app.get(RunRepository).findRun(`${KEY}-a`))!).outcome).toBe('merged');
     expect((await parentRun(app))?.currentStep).not.toBe('implement');
     const improve = (await app.app.get(RunQueriesService).flow(KEY)).phases
       .flatMap((phase) => phase.steps)

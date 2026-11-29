@@ -184,12 +184,16 @@ describe('crash matrix', () => {
 
     await reconciler.reconcile(run);
     const waiting = await app.app.get(RunRepository).findRun(KEY);
-    expect(waiting).toMatchObject({ status: 'running', state: 'recovering' });
+    expect(waiting).toMatchObject({
+      status: 'running',
+      state: 'working',
+      stateReason: expect.stringContaining('RECOVERING'),
+    });
 
     app.clock.advance(599_000);
     await reconciler.reconcile(run);
     expect(killAttempt).not.toHaveBeenCalled();
-    expect((await app.app.get(RunRepository).findRun(KEY))?.state).toBe('recovering');
+    expect((await app.app.get(RunRepository).findRun(KEY))?.stateReason).toContain('RECOVERING');
 
     app.clock.advance(1_000);
     await reconciler.reconcile(run);
@@ -217,7 +221,7 @@ describe('crash matrix', () => {
     expect(killAttempt).toHaveBeenCalledWith(run.activeAttempt);
     const stored = await app.app.get(RunRepository).findRun(KEY);
     expect(stored).toMatchObject({ status: 'waiting', activeAttempt: null });
-    expect(stored?.state).not.toBe('recovering');
+    expect(stored?.stateReason ?? '').not.toContain('RECOVERING');
     expect(await visits(app)).toMatchObject([
       { step: 'checks', status: 'failed', killReason: 'process died', attemptId: run.activeAttempt },
     ]);
@@ -405,13 +409,13 @@ describe('crash matrix', () => {
     const entering = nextTicks(1);
     await orphan(app);
     await tickUntil(entering, 100);
-    expect((await runs.findRun(KEY))?.state).toBe('recovering');
+    expect((await runs.findRun(KEY))?.stateReason).toContain('RECOVERING');
 
     app.clock.advance(600_000);
     await tickUntil(nextTicks(2), 100);
 
     expect(killAttempt).not.toHaveBeenCalled();
-    expect((await runs.findRun(KEY))?.state).toBe('recovering');
+    expect((await runs.findRun(KEY))?.stateReason).toContain('RECOVERING');
   });
 
   it('after-push: a merge request the host already has is stored and never opened again', async () => {

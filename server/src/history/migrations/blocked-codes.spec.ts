@@ -8,6 +8,7 @@ import { boot, save } from '../../testing/runs.spec-helpers';
 import { DocumentRepository } from '../document.repository';
 import { RunRepository } from '../run.repository';
 import { storedState } from '../run-state';
+import { stoppedWords } from '../../contract/state-words';
 import { BlockedCodes1797100000000 } from './1797100000000-blocked-codes';
 
 type App = Awaited<ReturnType<typeof boot>>;
@@ -213,11 +214,11 @@ describe('BlockedCodes migration', () => {
     });
   });
 
-  it('keeps an old blocked STOPPED row at a non-loop step as stopped, with the plain sentence, when an older error says it does not fit', async () => {
+  it('keeps an old blocked STOPPED row at a non-loop step as stopped, with the stopped words, when an older error says it does not fit', async () => {
     const key = `proj-${counter + 1}`;
     await seed({
       step: 'implement',
-      stored: reasonOf('STOPPED'),
+      stored: reasonOf('STOPPED', stoppedWords()),
       state: 'stopped',
       errors: ['implement does not fit'],
     });
@@ -226,7 +227,7 @@ describe('BlockedCodes migration', () => {
     const run = (await app.get(RunRepository).findRun(key))!;
     const documents = await app.get(DocumentRepository).listDocuments(run.id);
     const said = sentence(run, [], documents, [], 3);
-    expect(said).toBe('This run is blocked. Another return is not available.');
+    expect(said).toBe(stoppedWords());
     expect(said).not.toContain('agent-call budget');
   });
 });

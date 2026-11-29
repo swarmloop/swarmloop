@@ -12,6 +12,11 @@
     },
     {
       "include": "server/src/",
+      "exclude": "\\.spec(-helpers)?\\.ts$|/migrations/|/testing/",
+      "pattern": "\\bstatus:\\s*'blocked'|\\boutcome:\\s*'blocked'|\\bto:\\s*'block'|\\bblockedEnd\\(|\\bsettle\\([^)]*'blocked'"
+    },
+    {
+      "include": "server/src/",
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": ["server/src/steps/shared/model-host-unavailable.ts"],
       "reasons": {

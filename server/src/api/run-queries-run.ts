@@ -73,10 +73,10 @@ export async function runState(
   run: RunEntity,
   open: FlowItem[],
   parkedConflict: boolean,
-): Promise<Pick<FlowView, 'resume' | 'state' | 'stateReason' | 'merge' | 'actions' | 'revision'>> {
+): Promise<Pick<FlowView, 'resume' | 'state' | 'stateReason' | 'outcome' | 'merge' | 'actions' | 'revision'>> {
   const pending = await commands.pending(run.id);
   const stored = { parkedConflict };
-  const { state, reason, actions } = stateView(
+  const { state, reason, outcome, actions } = stateView(
     run,
     {
       stopping: pending.some((command) => command.type === 'stop'),
@@ -88,6 +88,7 @@ export async function runState(
     resume: resumeState(run, open, stored),
     state,
     stateReason: reason,
+    outcome,
     ...mergeView(run),
     actions,
     revision: run.revision,

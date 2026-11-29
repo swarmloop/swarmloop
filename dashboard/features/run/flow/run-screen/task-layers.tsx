@@ -6,7 +6,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { DecisionView, TaskEntry } from '@contract/api';
 import { epicFigures } from '@contract/epic-figures';
-import { needsPerson } from '@contract/run-state';
+import { needsPerson } from '@contract/state-words';
 import { unmetDepends } from '@contract/subtask';
 import { orderTasks, taskGroup } from '@contract/task-order';
 import type { PlanRevision } from '@contract/plan-chat';

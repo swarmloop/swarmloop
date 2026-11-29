@@ -8,6 +8,7 @@ import type { SandboxMount } from '../../core/sandbox-mount';
 import { ERROR_CODES } from '../../contract/error-codes';
 import { SwarmloopError } from '../../core/swarmloop-error';
 import { storedState } from '../../history/run-state';
+import { blockedOnPerson } from '../../contract/waits';
 import { currentPlan } from '../shared/current-plan';
 import { renderImplementation } from '../implement/implement-record';
 import { storedProjects } from '../../config/checkout-path';
@@ -72,19 +73,24 @@ export async function retrying(visits: VisitRepository, opened: OpenedStep): Pro
   if (opened.previousStep !== 'code-review') {
     return false;
   }
-  if (['failed', 'running', 'blocked'].includes(opened.previousStatus)) {
+  if (['failed', 'running', 'stopped'].includes(opened.previousStatus)) {
     return true;
   }
   if (opened.previousStatus !== 'waiting') {
     return false;
   }
   // The run waited for a provider limit or a model host: the reviewers that answered keep their answers, the others run again.
-  const waitCode = opened.prior ? storedState(opened.prior).reason?.code : undefined;
-  if (waitCode === ERROR_CODES.RUNTIME_LIMIT || waitCode === ERROR_CODES.HOST_UNAVAILABLE) {
+  const held = opened.prior ? storedState(opened.prior) : null;
+  const waitCode = held?.reason?.code;
+  if (
+    waitCode === ERROR_CODES.RUNTIME_LIMIT ||
+    waitCode === ERROR_CODES.HOST_UNAVAILABLE ||
+    (held && blockedOnPerson(held.state, held.reason))
+  ) {
     return true;
   }
   const last = [...(await visits.listStats(opened.run.id))].reverse().find((item) => item.step === 'code-review');
-  return last?.status === 'failed' || last?.status === 'blocked';
+  return last?.status === 'failed';
 }
 
 /** The attempt of the code-review visit that was interrupted: its reviewer files are the only ones a recovery may read. */

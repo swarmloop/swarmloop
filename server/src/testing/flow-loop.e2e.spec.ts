@@ -141,7 +141,7 @@ describe('a subtask that keeps writing the same need on a merged sibling', () =>
       }),
     );
     writeRunState(parent, {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: 'implement',
       reason: { code: ERROR_CODES.SUBTASK_BLOCKED, message: 'a task is blocked' },
     });

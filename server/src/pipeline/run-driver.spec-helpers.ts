@@ -21,7 +21,7 @@ import { createTestApp, type TestApp } from '../testing/test-app';
 import { recordingDocuments, traceRun, type RecordingDocuments } from '../testing/step-trace.spec-helpers';
 import { PipelineService } from './pipeline.service';
 import { storedState } from '../history/run-state';
-import { actionsFor } from '../contract/run-state';
+import { actionsFor } from '../contract/run-actions';
 
 export const KEY = 'PROJ-1';
 

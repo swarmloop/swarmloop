@@ -22,7 +22,7 @@ describe('runEta', () => {
   });
 
   it('gives none to a run that waits for a person', () => {
-    const run = liveRun({ state: 'blocked', reason: { code: 'NEEDS_ANSWERS', message: 'x' } });
+    const run = liveRun({ state: 'waiting', reason: { code: 'NEEDS_ANSWERS', message: 'x' } });
     expect(runEta(run, table(), NOW)).toEqual(WAITS_FOR_YOU);
     expect(runEta(liveRun({ state: 'stopped' }), table(), NOW)).toEqual(WAITS_FOR_YOU);
   });

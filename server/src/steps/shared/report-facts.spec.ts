@@ -221,7 +221,7 @@ describe('readReportFacts', () => {
     expect(facts.tasks).toEqual({
       merged: 1,
       total: 2,
-      lines: ['Add the field: merged, 0', 'Wire the route: idle, 0'],
+      lines: ['Add the field: merged, 0', 'Wire the route: waiting, 0'],
     });
     expect(facts.durationMs).toBe(Date.parse('2026-11-16T11:00:00.000Z') - Date.parse(RUN.createdAt));
   });

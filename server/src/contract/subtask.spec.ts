@@ -8,6 +8,7 @@ import {
   statusLine,
   waitNote,
   type Subtask,
+  type TaskRunState,
 } from './subtask';
 
 describe('parseSubtasks', () => {
@@ -113,18 +114,28 @@ describe('splitLine', () => {
 });
 
 describe('shownTaskState', () => {
-  const run = (state: RunState, currentStep = 'implement') => ({ state, currentStep });
+  const run = (state: RunState, currentStep = 'implement', rest: Partial<TaskRunState> = {}) => ({
+    state,
+    currentStep,
+    ...rest,
+  });
+  const ready = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
+  const person = { code: 'SPEND_LIMIT', message: 'limit', on: 'person' as const };
+  const asks = { code: 'NEEDS_ANSWERS', message: 'asks', on: 'person' as const };
 
   it('reads the own run of the task, not the stored status', () => {
-    expect(shownTaskState(task('a', 'blocked'), run('running'))).toBe('running');
+    expect(shownTaskState(task('a', 'blocked'), run('working'))).toBe('running');
     expect(shownTaskState(task('a', 'running'), run('failed'))).toBe('blocked');
-    expect(shownTaskState(task('a', 'running'), run('done'))).toBe('green');
-    expect(shownTaskState(task('a', 'running'), run('recovering'))).toBe('running');
-    expect(shownTaskState(task('a', 'blocked'), run('waiting', 'requirements'))).toBe('waiting');
+    expect(shownTaskState(task('a', 'running'), run('stopped'))).toBe('blocked');
+    expect(shownTaskState(task('a', 'running'), run('waiting', 'implement', { stateReason: ready }))).toBe('green');
+    expect(shownTaskState(task('a', 'running'), run('waiting', 'implement', { stateReason: person }))).toBe('blocked');
+    expect(shownTaskState(task('a', 'running'), run('done', 'merge', { outcome: 'merged' }))).toBe('merged');
+    expect(shownTaskState(task('a', 'running'), run('done', 'merge', { outcome: 'closed' }))).toBe('blocked');
+    expect(shownTaskState(task('a', 'blocked'), run('waiting', 'requirements', { stateReason: asks }))).toBe('waiting');
   });
 
   it('keeps what the parent closed, and waits without a run', () => {
-    expect(shownTaskState(task('a', 'merged'), run('running'))).toBe('merged');
+    expect(shownTaskState(task('a', 'merged'), run('working'))).toBe('merged');
     expect(shownTaskState(task('a', 'skipped'), run('failed'))).toBe('skipped');
     expect(shownTaskState(task('a', 'running'))).toBe('waiting');
   });
@@ -170,7 +181,7 @@ describe('runWaitNote', () => {
 
   it('says nothing for a run that does not wait', () => {
     expect(
-      runWaitNote(task, { state: 'running', stateReason: { code: 'ASKS_PLANNER', message: 'x' } }),
+      runWaitNote(task, { state: 'working', stateReason: { code: 'ASKS_PLANNER', message: 'x' } }),
     ).toBeUndefined();
     expect(runWaitNote(task, waiting('SUBTASKS_RUNNING', '1 running'))).toBeUndefined();
   });

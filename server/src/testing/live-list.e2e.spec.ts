@@ -84,7 +84,7 @@ describe('the run list follows a run to the end', () => {
     await pass();
 
     expect(done.keys()).toEqual([KEY]);
-    expect(done.runs.map((run) => run.state)).toEqual(['merged']);
+    expect(done.runs.map((run) => [run.state, run.outcome])).toEqual([['done', 'merged']]);
   });
 
   it('(c) clients holding Done with a filter, All and Active with a filter all follow the run', async () => {
@@ -103,7 +103,7 @@ describe('the run list follows a run to the end', () => {
 
     expect(activeFiltered.keys()).toEqual([]);
     expect(doneFiltered.keys()).toEqual([KEY]);
-    expect(all.runs.map((run) => run.state)).toEqual(['merged']);
+    expect(all.runs.map((run) => [run.state, run.outcome])).toEqual([['done', 'merged']]);
   });
 
   it('(d) a held run that stops waiting with open questions shows waiting for a person once its claim ends', async () => {
@@ -117,7 +117,7 @@ describe('the run list follows a run to the end', () => {
     await open(app, sockets, active);
 
     await pass();
-    expect(active.runs.map((item) => item.state)).toEqual(['running']);
+    expect(active.runs.map((item) => item.state)).toEqual(['working']);
 
     letGo();
     await app.pipeline.whenIdle(KEY);

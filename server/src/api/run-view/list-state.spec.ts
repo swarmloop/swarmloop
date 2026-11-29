@@ -102,15 +102,20 @@ describe('listStates', () => {
     expect(result['A-1']?.stateReason?.retryAt).toBe(retryAt);
   });
 
-  it('reads a merged run as merged', async () => {
+  it('reads a merged run as done, merged', async () => {
     const mergeOutcome = JSON.stringify({ merged: {} });
     const result = await states({ runs: [run(1, 'A-1', { status: 'done', mergeOutcome })] });
-    expect(result['A-1']?.state).toBe('merged');
+    expect(result['A-1']).toMatchObject({ state: 'done', outcome: 'merged' });
   });
 
-  it('reads a claimed run that is not done as running', async () => {
+  it('reads a done run with no outcome as waiting on its merge', async () => {
+    const result = await states({ runs: [run(1, 'A-1', { status: 'done' })] });
+    expect(result['A-1']).toMatchObject({ state: 'waiting', outcome: null, stateReason: { on: 'merge' } });
+  });
+
+  it('reads a claimed run that is not done as working', async () => {
     const result = await states({ runs: [run(1, 'A-1')], claimed: ['A-1'] });
-    expect(result['A-1']?.state).toBe('running');
+    expect(result['A-1']?.state).toBe('working');
   });
 
   it('lists a running run whose agent waits for a free place with the words of the wait', async () => {
@@ -120,11 +125,14 @@ describe('listStates', () => {
       runs: [run(1, 'A-1', waiting), run(2, 'B-1', { status: 'running', ...startWaitColumns(null) })],
       claimed: ['A-1', 'B-1'],
     });
-    expect(result['A-1']).toMatchObject({ state: 'running', stateReason: { code: 'AGENT_PLACE', message: place } });
-    expect(result['B-1']).toMatchObject({ state: 'running', stateReason: null });
+    expect(result['A-1']).toMatchObject({
+      state: 'waiting',
+      stateReason: { code: 'AGENT_PLACE', message: place, on: 'place' },
+    });
+    expect(result['B-1']).toMatchObject({ state: 'working', stateReason: null });
   });
 
-  it('a run with an accepted relaunch reads queued, and its task reads running', async () => {
+  it('a run with an accepted relaunch reads queued (waiting on a place), and its task reads running', async () => {
     const parent = run(1, 'A-1', { stateReason: reason(ERROR_CODES.SUBTASKS_RUNNING) });
     const child = run(2, 'A-2', { parentRunId: 1, taskId: 't1' });
     const other = run(3, 'A-3', { parentRunId: 1, taskId: 't2' });
@@ -133,8 +141,12 @@ describe('listStates', () => {
       plans: { 'A-1': plan('waiting', 'waiting') },
       queued: [2],
     });
-    expect(result['A-2']).toMatchObject({ state: 'queued', stateReason: null, task: { index: 0, status: 'running' } });
-    expect(result['A-3']?.state).not.toBe('queued');
+    expect(result['A-2']).toMatchObject({
+      state: 'waiting',
+      stateReason: { code: 'QUEUED', on: 'place' },
+      task: { index: 0, status: 'running' },
+    });
+    expect(result['A-3']?.stateReason?.code).not.toBe('QUEUED');
   });
 
   it('counts every task of the plan for a parent waiting for its subtasks, a task with no run as waiting', async () => {

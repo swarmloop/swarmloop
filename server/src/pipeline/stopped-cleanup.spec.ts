@@ -6,7 +6,7 @@ import { StoppedCleanup } from './stopped-cleanup';
 type Answer = 'gone' | 'unknown' | Error;
 
 function world(marks: Record<string, string>, answers: Record<string, Answer>, resumed: string[] = []) {
-  const stoppedRow = { status: 'blocked', stateReason: JSON.stringify({ code: 'STOPPED', message: 'stopped' }) };
+  const stoppedRow = { status: 'stopped', stateReason: JSON.stringify({ code: 'STOPPED', message: 'stopped' }) };
   const stoppedRun = { ...stoppedRow, ...stateOfStatus(stoppedRow) };
   const runs = Object.keys(marks).map((key, index) => ({
     id: index + 1,
