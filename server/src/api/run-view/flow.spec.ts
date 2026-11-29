@@ -8,7 +8,7 @@ import type { CheckCommandView } from '../../contract/api';
 import { actionsFor } from '../../contract/run-actions';
 import { REASON } from '../../contract/run-state';
 import { stoppedWords } from '../../contract/state-words';
-import { stateOfStatus, storedState } from '../../history/run-state';
+import { stateOfStatus, storedState, writeRunState } from '../../history/run-state';
 import { parkedConflictIn } from '../../pipeline/parked-conflict';
 import type { RelaunchView } from '../../contract/relaunch';
 import { phases, returns, usageFigures } from './flow';
@@ -52,6 +52,29 @@ describe('failure reason', () => {
       { stepStatId: 2, kind: 'error', body: 'pipeline failed' },
     ] as DocumentEntity[];
     expect(reason(run, documents, stats)).toContain('sha: new');
+  });
+});
+
+describe('a run waiting on a person', () => {
+  const person = (code: string): RunEntity => {
+    const row = { currentStep: 'pipeline' } as RunEntity;
+    writeRunState(row, { status: 'waiting', reason: { code, message: 'm' } });
+    return row;
+  };
+
+  it('shows the log of its step as the reason', () => {
+    const stats = [{ id: 2, step: 'pipeline', killReason: null }] as StepStatEntity[];
+    const documents = [{ stepStatId: 2, kind: 'pipeline_log', body: 'result: fail\njob: test' }] as DocumentEntity[];
+    expect(reason(person('PIPELINE_UNFIXED'), documents, stats)).toContain('job: test');
+  });
+
+  it('says why it waits, not where the run continues', () => {
+    expect(sentence(person('LOOP_LIMIT'), [], [], [], 3)).toBe(
+      'Automatic retries stopped after 3 attempts. Resume starts another.',
+    );
+    expect(sentence({ ...person('SUBTASK_BLOCKED'), currentStep: 'implement' }, [], [], [], 3)).toBe(
+      'This run is blocked. Another return is not available.',
+    );
   });
 });
 

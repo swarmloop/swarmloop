@@ -206,7 +206,7 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
         return finish({
           written: emptyWrite(),
           calls: [],
-          outcome: 'blocked',
+          outcome: 'failed',
           code: error.code,
           exitCode: 1,
           message: error.message,
@@ -289,10 +289,8 @@ function routeOf(input: RequirementsFinish): Route {
       return { to: 'next' };
     case 'waiting':
       return { to: 'wait', reason: input.message, code: input.code, retryAt: input.retryAt };
-    case 'blocked':
-      return { to: 'block', reason: input.message, code: input.code };
     case 'failed':
-      return { to: 'fail', error: { code: 'requirements', message: input.message } };
+      return { to: 'fail', error: { code: 'requirements', message: input.message }, code: input.code };
   }
 }
 

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { overSpend } from '../../agent/limits';
 import { AppConfig } from '../../config/env';
 import { ERROR_CODES } from '../../contract/error-codes';
+import { waitOf } from '../../contract/waits';
 import type { StepName } from '../../contract/steps';
 import { continuesSameStep } from '../../core/pipeline-result';
 import { AgentCallRepository } from '../../history/agent-call.repository';
@@ -9,7 +10,7 @@ import { DocumentRepository } from '../../history/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/run.repository';
 
-/** The spend limit of a run, its one budget: whether a step may start, and the block a start over the limit leaves. */
+/** The spend limit of a run, its one budget: whether a step may start, and the wait on a person a start over the limit leaves. */
 @Injectable()
 export class SpendLimit {
   constructor(
@@ -50,10 +51,10 @@ export class SpendLimit {
       : null;
   }
 
-  /** Releases the run blocked on a step, with the reason a person reads. */
+  /** Releases the run at a step with the reason a person reads: waiting when the code has a row in WAITS, else failed with its code. */
   async block(run: RunEntity, step: StepName, code: string, message: string): Promise<void> {
     await this.runs.release(run, {
-      status: 'blocked',
+      status: waitOf(code) ? 'waiting' : 'failed',
       currentStep: step,
       reason: { code, message },
       stepStartedAt: null,

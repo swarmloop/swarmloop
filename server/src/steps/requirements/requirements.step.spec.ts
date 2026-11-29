@@ -410,7 +410,7 @@ describe('requirements step', () => {
         'this run id is a Jira key, but JIRA_BASE_URL, JIRA_EMAIL and JIRA_API_TOKEN are not set',
       );
       const run = await app.get(RunRepository).findRun('PROJ-123');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('failed');
       expect(run?.currentStep).toBe('requirements');
       expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'INPUT_MISSING' });
       const documents = await app.get<Repository<DocumentEntity>>(getRepositoryToken(DocumentEntity)).find();
@@ -433,7 +433,7 @@ describe('requirements step', () => {
       expect(result.exitCode).toBe(1);
       expect(result.message).toContain('billing is not in SWARMLOOP_REPOS');
       const run = await app.get(RunRepository).findRun('widget');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('failed');
       expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'INPUT_MISSING' });
     } finally {
       await app.close();

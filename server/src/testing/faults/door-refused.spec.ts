@@ -114,7 +114,7 @@ describe('a start refused at the door of an agent start inside the code-review s
     );
     const next = await flow.app.app.get(AgentDoor).admitStep(KEY, 'commit', { auto: true, startBy: 'machine' }, true);
     expect(next.kind).toBe('blocked');
-    expect((await find()).status).toBe('blocked');
+    expect((await find()).status).toBe('waiting');
     expect(storedState(await find()).reason?.code).toBe(ERROR_CODES.SPEND_LIMIT);
     await assertSettled(flow.app);
   });

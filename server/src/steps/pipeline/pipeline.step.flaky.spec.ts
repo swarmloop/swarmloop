@@ -128,7 +128,7 @@ describe('pipeline step and flaky tests', () => {
       expect(result.exitCode).not.toBe(0);
       expect(result.message).toContain(message);
       const run = await app.get(RunRepository).findRun(KEY);
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('waiting');
       expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'TEST_FLAKY' });
       expect(await records(app)).toHaveLength(2);
     } finally {
@@ -224,7 +224,7 @@ describe('pipeline step and flaky tests', () => {
       const result = await app.get(PipelineService).step('pipeline', KEY);
       expect(result.message).not.toContain('TEST_FLAKY');
       const run = await app.get(RunRepository).findRun(KEY);
-      expect(run?.status).not.toBe('blocked');
+      expect(JSON.parse(run?.stateReason ?? '{}').code).not.toBe('TEST_FLAKY');
       expect(await app.get(DocumentRepository).latestBody(KEY, 'return')).not.toBeNull();
     } finally {
       await app.close();

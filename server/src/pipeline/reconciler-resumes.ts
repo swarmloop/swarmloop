@@ -255,12 +255,12 @@ export class ReconcilerResumes {
   }
 
   /**
-   * A run blocked at the spend limit goes on by itself once its spend is under MAX_RUN_USD, after a higher MAX_RUN_USD.
-   * The key names the attempt the block cut and the limit, so a limit raised again resumes the run once more; the
+   * A run waiting at the spend limit goes on by itself once its spend is under MAX_RUN_USD, after a higher MAX_RUN_USD.
+   * The key names the attempt the stop cut and the limit, so a limit raised again resumes the run once more; the
    * resumed hop still passes the door.
    */
   async resumeUnderSpendLimit(): Promise<void> {
-    for (const run of await this.withReason('blocked', ERROR_CODES.SPEND_LIMIT)) {
+    for (const run of await this.withReason('waiting', ERROR_CODES.SPEND_LIMIT)) {
       if (this.claimed()(run.key)) continue;
       const key = `spend-${await this.lastAttempt(run)}-${this.config.env.MAX_RUN_USD}`;
       await this.resumeOnce(run, key, () => this.gate.underSpendLimit(run));

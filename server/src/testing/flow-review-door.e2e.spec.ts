@@ -128,7 +128,7 @@ describe('a reviewer or the report starts only through the door', () => {
       .admitStep(KEY, 'commit', { auto: true, startBy: 'machine' }, true);
     expect(admission.kind).toBe('blocked');
     const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
-    expect(run.status).toBe('blocked');
+    expect(run.status).toBe('waiting');
     expect(storedState(run).reason?.code).toBe(ERROR_CODES.SPEND_LIMIT);
   });
 

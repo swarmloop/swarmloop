@@ -85,7 +85,7 @@ describe('pipeline step waiting', () => {
       const waited = jest.mocked(delays.delay).mock.calls.reduce((sum, item) => sum + item[0], 0);
       expect(waited).toBeLessThanOrEqual(180_000 + 15_000);
       expect(cancel).not.toHaveBeenCalled();
-      expect((await app.get(RunRepository).findRun('PROJ-411'))?.status).toBe('blocked');
+      expect((await app.get(RunRepository).findRun('PROJ-411'))?.status).toBe('waiting');
       const body = await app.get(DocumentRepository).latestBody('PROJ-411', 'pipeline_log');
       expect(body?.split('\n')[0]).toBe(`CI_NOT_RUN: CI host did not start run 43095845201 ${URL}`);
     } finally {

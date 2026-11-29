@@ -6,6 +6,7 @@ import type { StepResult } from '../contract/step-contract';
 import { ARTIFACTS } from '../contract/artifacts';
 import { writeRunState } from '../../history/run-state';
 import { isHostOutage } from '../../core/swarmloop-error';
+import { PERSON_ACTION } from '../contract/route';
 import { ERROR_CODES } from '../../contract/error-codes';
 import { subtasksWait } from './subtasks-wait';
 
@@ -47,7 +48,10 @@ export function automaticRebase(input: {
       const detail = `automatic rebase failed: ${error instanceof Error ? error.message : 'unknown error'}`;
       await ctx.write(ARTIFACTS.error, `${detail}\n`);
       await runs.change(run.key, (fresh) => {
-        writeRunState(fresh, { status: 'blocked', reason: { code: ERROR_CODES.REBASE_CONFLICT, message: detail } });
+        writeRunState(fresh, {
+          status: 'waiting',
+          reason: { code: ERROR_CODES.REBASE_CONFLICT, message: `${detail}. ${PERSON_ACTION}` },
+        });
         fresh.stepStartedAt = null;
       });
       return { exitCode: 1, message: detail };

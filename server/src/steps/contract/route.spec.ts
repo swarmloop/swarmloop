@@ -1,5 +1,5 @@
 import type { Route } from './step-contract';
-import { routeToEnd } from './route';
+import { PERSON_ACTION, routeToEnd, stopRoute } from './route';
 
 const issues = [{ id: '1', source: 'review', title: 'fix it', body: 'details' }];
 
@@ -8,7 +8,7 @@ const CASES: [string, Route, { outcome: string; moveTo?: string; exitCode: numbe
   ['jump', { to: 'jump', step: 'commit' }, { outcome: 'ok', moveTo: 'commit', exitCode: 0 }],
   ['return', { to: 'return', step: 'implement', issues }, { outcome: 'waiting', moveTo: 'implement', exitCode: 0 }],
   ['wait', { to: 'wait', reason: 'questions' }, { outcome: 'waiting', exitCode: 0 }],
-  ['block', { to: 'block', reason: 'does not fit' }, { outcome: 'blocked', exitCode: 1 }],
+  ['wait on a person', { to: 'wait', reason: 'stuck', code: 'SUBTASK_BLOCKED' }, { outcome: 'waiting', exitCode: 1 }],
   ['fail', { to: 'fail', error: { code: 'x', message: 'boom' } }, { outcome: 'failed', exitCode: 1 }],
 ];
 
@@ -19,5 +19,23 @@ describe('routeToEnd', () => {
 
   it.each(CASES)('keeps an explicit exit code on %s', (_name, route, expected) => {
     expect(routeToEnd(route, 7)).toEqual({ moveTo: undefined, ...expected, exitCode: 7 });
+  });
+});
+
+describe('stopRoute', () => {
+  it('waits when the code has a row in the table of waits', () => {
+    expect(stopRoute('SUBTASK_BLOCKED', 'a part is blocked')).toEqual({
+      to: 'wait',
+      reason: `a part is blocked. ${PERSON_ACTION}`,
+      code: 'SUBTASK_BLOCKED',
+    });
+  });
+
+  it('fails with its code when the code has no row', () => {
+    expect(stopRoute('CHECK_FAILED', 'checks failed')).toEqual({
+      to: 'fail',
+      error: { code: 'CHECK_FAILED', message: 'checks failed' },
+      code: 'CHECK_FAILED',
+    });
   });
 });

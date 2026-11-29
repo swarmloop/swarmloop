@@ -122,7 +122,7 @@ describe('RunDriver before a step', () => {
     expect(change).toMatchObject({ session: 'new chat', reason: 'chat state removed' });
   });
 
-  it('blocks the run with the code and does not start the step when the workspace is lost', async () => {
+  it('fails the run with the code and does not start the step when the workspace is lost', async () => {
     world = await makeWorld('PROJ-2', 'github');
     await clean(world);
     const { git } = await import('../steps/prepare/prepare.step.spec-helpers');
