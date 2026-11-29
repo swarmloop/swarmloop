@@ -8,14 +8,14 @@ import { tmpdir } from 'os';
 
 import { join } from 'path';
 
-import { AgentCallRepository } from '../../history/agent-call.repository';
-import { seedCall } from '../../history/agent-call.spec-helpers';
-import { CheckCommandRepository } from '../../history/check-command.repository';
-import { RunRepository } from '../../history/run.repository';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
+import { CheckCommandRepository } from '../../history/commands/check-command.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import { VisitRepository } from '../../history/visit.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 
 import { LiveHub } from '../../live/live.hub';
 

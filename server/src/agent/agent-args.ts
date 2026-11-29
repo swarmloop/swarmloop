@@ -1,10 +1,10 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { runtimeForCommand } from '../integrations/agent-runtime/agent-runtime.registry';
-import { cleanFileName } from '../core/clean-file-name';
-import type { SandboxMount } from '../core/sandbox-mount';
+import { cleanFileName } from '../core/files/clean-file-name';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import type { AgentTools } from '../integrations/agent-runtime/agent-runtime';
-import { sessionGroup } from '../history/session-group';
+import { sessionGroup } from '../history/accounts/session-group';
 
 /** Brief files for a chat. A code reviewer mounts its own directory, and so does the backlog planner, whose turns read its task and decision files. */
 export function reviewBriefMount(statePath: string, step: string): SandboxMount | null {

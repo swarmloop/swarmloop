@@ -8,8 +8,8 @@ import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import type { ConnectionView, TokenSignInView } from '@contract/api';
-import type { ApplicationSetupView } from '@contract/host-login';
-import type { ConnectionCard as Card } from '@contract/connections';
+import type { ApplicationSetupView } from '@contract/people/host-login';
+import type { ConnectionCard as Card } from '@contract/people/connections';
 import {
   disconnect,
   getConnections,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RelaunchView } from '@contract/relaunch';
+import type { RelaunchView } from '@contract/commands/relaunch';
 import { relaunchLine } from './relaunch-words';
 
 const relaunch = (phases: string[]): RelaunchView => ({

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { OpenItemRules } from '../../../history/open-item-rules';
+import { OpenItemRules } from '../../../history/runs/open-item-rules';
 import { OPEN_ITEM_KINDS, openItems } from './open-items';
 import { holdFacts, markHolders } from './question-holds';
 

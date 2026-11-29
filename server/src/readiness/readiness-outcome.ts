@@ -1,4 +1,4 @@
-import type { ReadinessItem } from '../contract/readiness';
+import type { ReadinessItem } from '../contract/views/readiness';
 import type { RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';
 
 export type Outcome = Omit<ReadinessItem, 'id'>;

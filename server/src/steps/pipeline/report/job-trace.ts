@@ -1,4 +1,4 @@
-import { markedTail } from '../../../core/run-logs';
+import { markedTail } from '../../../core/output/run-logs';
 
 const READABLE_LINES = 200;
 const READABLE_CHARS = 20000;

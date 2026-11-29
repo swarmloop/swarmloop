@@ -1,4 +1,4 @@
-import { shownTaskState, type Subtask, type SubtaskStatus, type TaskRunState } from '../../../contract/subtask';
+import { shownTaskState, type Subtask, type SubtaskStatus, type TaskRunState } from '../../../contract/steps/subtask';
 import type { ContractItem } from '../../../agent-result/definitions/split-fields';
 
 /** The own state of a task's run, by task id. */

@@ -1,9 +1,9 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { HttpException } from '@nestjs/common';
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
-import { REASON } from '../../contract/run-state';
+import { RunRepository } from '../../history/runs/run.repository';
+import { REASON } from '../../contract/states/run-state';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { holdServices, seedBacklogTask } from '../../steps/shared/questions/question-holds.spec-helpers';
 import { storedState } from '../../history/run-state';

@@ -10,8 +10,8 @@ import { isAbsolute, join } from 'path';
 
 import { rebaseFeatureRepos } from '../../git/rebase';
 import { CommandService } from '../../pipeline/commands/command.service';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { hostConflictMarker } from '../../steps/shared/git-work/host-conflict-marker';
 import { RunRebaseService } from './run-rebase.service';
 import { CommandHandlers } from './command-handlers';

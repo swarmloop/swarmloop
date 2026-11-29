@@ -1,9 +1,9 @@
 import { randomBytes } from 'crypto';
 import { Logger } from '@nestjs/common';
-import { ERROR_CODES } from '../../../contract/error-codes';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import type { StepFailure } from '../../contract/step-contract';
-import { redact } from '../../../config/redact';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { redact } from '../../../config/env/redact';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { ResultInvalid } from '../questions/answer-errors';
 
 /** `E-` plus 8 base36 characters. */

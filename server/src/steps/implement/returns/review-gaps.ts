@@ -1,8 +1,8 @@
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
-import type { Requirement } from '../../../contract/requirement-list';
-import type { Subtask } from '../../../contract/subtask';
+import type { Requirement } from '../../../contract/documents/requirement-list';
+import type { Subtask } from '../../../contract/steps/subtask';
 import type { RequirementMark } from '../../../agent-result/definitions/review';
 import type { SplitTask } from '../../../agent-result/definitions/split-fields';
 import { latestRequirementsReview } from '../../shared/requirement-reads/requirements-review';

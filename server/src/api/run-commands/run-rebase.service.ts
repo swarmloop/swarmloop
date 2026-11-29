@@ -1,7 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { isHostOutage } from '../../core/swarmloop-error';
+import { isHostOutage } from '../../core/errors/swarmloop-error';
 import { RunRef } from '../../contract/api';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { WorkspaceGuard } from '../../pipeline/lifecycle/workspace-guard';
 import { PipelineService } from '../../pipeline/pipeline.service';

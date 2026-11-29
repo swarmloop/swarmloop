@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { renderQuestions } from '../../research/record';
 import { answered, openQuestions } from '../../shared/questions/answers';
 import { withDecision } from '../../shared/visits/handoff';

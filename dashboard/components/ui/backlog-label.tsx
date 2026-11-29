@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import Link from 'next/link';
 import MuiLink from '@mui/material/Link';
-import { backlogLine, type RunBacklog } from '@contract/backlog';
+import { backlogLine, type RunBacklog } from '@contract/backlog/backlog';
 import { backlogPath } from '../../lib/backlog-path';
 
 /** The backlog a run belongs to, as a small link to that backlog's page. */

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { CommandFactory } from 'nest-commander';
-import { applySettings, assertSettings, readSettings } from './config/load-env';
+import { applySettings, assertSettings, readSettings } from './config/env/load-env';
 
 async function bootstrap(): Promise<void> {
   try {

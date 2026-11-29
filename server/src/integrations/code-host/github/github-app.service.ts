@@ -1,8 +1,8 @@
 import { createSign } from 'crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { AppConfig } from '../../../config/env';
+import { AppConfig } from '../../../config/env/env';
 import { Clock } from '../../../core/clock';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { request } from '../../http';
 import { HOST_APP_STORE, type AppFlow, type HostAppStore, type ManifestForm } from '../login-provider';
 import { githubEndpoints } from './github-login';

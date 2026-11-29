@@ -1,8 +1,8 @@
-import { readPlanChat, type PlanRevision } from '../../../contract/plan-chat';
-import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/subtask';
-import type { DocumentRepository } from '../../../history/document.repository';
+import { readPlanChat, type PlanRevision } from '../../../contract/backlog/plan-chat';
+import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/steps/subtask';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import type { VisitRepository } from '../../../history/visit.repository';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 
 /**

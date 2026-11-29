@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { makeRepo, runGit, writeFiles } from '../git/git-repo.spec-helpers';
 import { fromDevcontainer, lifecycleCommand, stripJsonComments } from './devcontainer-config';
 import { DEVCONTAINER_FILES, SWARMLOOP_FILE, fromSwarmloop, readEnvironmentConfig } from './environment-config';

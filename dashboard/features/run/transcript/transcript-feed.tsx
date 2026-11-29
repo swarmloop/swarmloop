@@ -10,7 +10,7 @@ import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import type { AgentRole } from './agent-card';
 import type { AgentLog } from './agent-log';
 import { foldActions } from './action-rows';
@@ -21,7 +21,7 @@ import { SLOT_WAIT } from '../check-commands';
 import { useFollowBottom } from '../use-follow-bottom';
 import { problemId } from './problem-card';
 import { RADIUS, SIZE, SPACE, useBubbleWidth, useMotionMs } from './tokens';
-import type { InterruptionNote } from '@contract/interruption';
+import type { InterruptionNote } from '@contract/states/interruption';
 import { actorOf, groupByActor, groupByAttempt, type IssueLinks, type TranscriptItem } from './transcript-model';
 
 /** A running step that has been silent for longer than this is said to have no output. */

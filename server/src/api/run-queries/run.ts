@@ -1,13 +1,13 @@
-import { roleOf } from '../../config/agents';
+import { roleOf } from '../../config/agents/agents';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import type { SwarmloopEnv } from '../../config/env';
+import type { SwarmloopEnv } from '../../config/env/env';
 import type { FlowItem, FlowView, StepView } from '../../contract/api';
-import { pipelineStepOf } from '../../contract/steps';
-import type { CommandRepository } from '../../history/command.repository';
+import { pipelineStepOf } from '../../contract/steps/steps';
+import type { CommandRepository } from '../../history/commands/command.repository';
 import type { RunEntity } from '../../history/entities';
-import type { StepEventLog } from '../../history/step-event.log';
+import type { StepEventLog } from '../../history/documents/step-event.log';
 import type { StepRegistry } from '../../steps/step.registry';
-import type { RunRepository } from '../../history/run.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { resumeState, stateView } from '../run-view/flow/waiting';
 import { mergeView } from '../run-view/status';
 

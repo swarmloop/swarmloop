@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
-import { settled, type Subtask } from '../../../contract/subtask';
+import { settled, type Subtask } from '../../../contract/steps/subtask';
 import { withDecisions } from '../../plan/tasks';
 import { refusal } from '../asking/need-refusal';
 import { withDecision } from '../../shared/visits/handoff';

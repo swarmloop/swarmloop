@@ -5,10 +5,10 @@ import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { sentence } from '../../api/run-view/flow/waiting';
 import { boot, save } from '../../testing/runs.spec-helpers';
-import { DocumentRepository } from '../document.repository';
-import { RunRepository } from '../run.repository';
+import { DocumentRepository } from '../documents/document.repository';
+import { RunRepository } from '../runs/run.repository';
 import { storedState } from '../run-state';
-import { stoppedWords } from '../../contract/state-words';
+import { stoppedWords } from '../../contract/states/state-words';
 import { BlockedCodes1797100000000 } from './1797100000000-blocked-codes';
 
 type App = Awaited<ReturnType<typeof boot>>;

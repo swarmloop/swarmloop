@@ -4,11 +4,11 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { DocumentRepository } from '../../history/document.repository';
-import { EventRepository } from '../../history/event.repository';
-import { readLoopDetail } from '../../history/loop-detail';
-import { RunRepository } from '../../history/run.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { EventRepository } from '../../history/documents/event.repository';
+import { readLoopDetail } from '../../history/visits/loop-detail';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { featureWorktree, git, visit } from '../../testing/runs.spec-helpers';
 import { boot, call, job, seed, shot } from './pipeline.step.spec-helpers';

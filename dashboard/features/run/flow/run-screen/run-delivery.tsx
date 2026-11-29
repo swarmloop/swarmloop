@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { DeliveryView } from '@contract/delivery';
+import type { DeliveryView } from '@contract/documents/delivery';
 
 const WORDS: Record<DeliveryView['state'], string> = {
   read: 'only read, nothing to publish',

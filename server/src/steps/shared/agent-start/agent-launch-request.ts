@@ -1,13 +1,13 @@
 import type { AgentTools } from '../../../integrations/agent-runtime/agent-runtime';
-import type { EffortFields } from '../../../contract/effort';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { EffortFields } from '../../../contract/steps/effort';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
-import type { Agent } from '../../../config/agents';
-import type { StateReason } from '../../../contract/run-state';
-import type { VisitDraft } from '../../../history/visit';
+import type { Agent } from '../../../config/agents/agents';
+import type { StateReason } from '../../../contract/states/run-state';
+import type { VisitDraft } from '../../../history/visits/visit';
 import type { ResultDefinition } from '../../../agent-result/result-definition';
 import type { ManifestHosts, ProjectLaunch } from '../../../sandbox/sandbox-launch';
-import type { Tie } from '../../../history/agent-call';
+import type { Tie } from '../../../history/agent-calls/agent-call';
 
 /**
  * Whose spend and visits a launch counts: a run, or any other owner with the same facts (the backlog planner's turn).

@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import Typography from '@mui/material/Typography';
-import { interruptionSentence } from '@contract/interruption';
-import { restartWaitSentence } from '@contract/restart-wait';
+import { interruptionSentence } from '@contract/states/interruption';
+import { restartWaitSentence } from '@contract/states/restart-wait';
 import type { VisitView } from '@contract/api';
 import { localTime } from '../../../../lib/format';
 

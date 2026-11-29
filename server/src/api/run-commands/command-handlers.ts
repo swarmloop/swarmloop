@@ -8,7 +8,7 @@ import { RunAnswersService } from './run-answers.service';
 import { RunCommandsService, StartPlan } from './run-commands.service';
 import { RunSubtaskCommandsService } from './run-subtask-commands.service';
 import { RunRebaseService } from './run-rebase.service';
-import { AttachmentStore } from '../../history/attachment-store';
+import { AttachmentStore } from '../../history/files/attachment-store';
 import type { SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
 import type { CodeHostName } from '../../integrations/code-host/code-host.registry';

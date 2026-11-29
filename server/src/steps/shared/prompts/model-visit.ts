@@ -1,11 +1,11 @@
 import { countShellEdits } from '../../../agent/shell-edits';
-import type { DocumentDraft, SampleDraft, VisitDraft } from '../../../history/visit';
+import type { DocumentDraft, SampleDraft, VisitDraft } from '../../../history/visits/visit';
 import type { OpenedStep } from '../../step-run';
-import type { StepName } from '../../../contract/steps';
-import { effortFields } from '../../../contract/effort';
-import type { EffortFields } from '../../../contract/effort';
-import type { KillReason } from '../../../core/kill-reason';
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
+import type { StepName } from '../../../contract/steps/steps';
+import { effortFields } from '../../../contract/steps/effort';
+import type { EffortFields } from '../../../contract/steps/effort';
+import type { KillReason } from '../../../core/errors/kill-reason';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import type { AgentRunResult } from '../../../agent/agent-runner';
 
 /** How a visit killed by its agent's own limit is stored. */

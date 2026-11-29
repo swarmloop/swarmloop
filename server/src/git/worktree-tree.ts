@@ -3,9 +3,9 @@ import { randomBytes } from 'crypto';
 import { copyFileSync, existsSync, realpathSync, rmSync, statSync, utimesSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, isAbsolute, join, resolve } from 'path';
-import { rawEnv } from '../config/process-env';
-import { delay } from '../core/delay';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { rawEnv } from '../config/env/process-env';
+import { delay } from '../core/runtime/delay';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { checkoutRoots, GIT_LIMITS, git as recordedGit, withSafeDirectory } from './git';
 
 /** A git call that records no command span. It has a limit (a short one unless the caller names one), so a hung git ends as a failure. */

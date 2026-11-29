@@ -1,5 +1,5 @@
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
-import { FetchFailed, SwarmloopError } from '../../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
+import { FetchFailed, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { AbstractCodeHost, type HostCall } from '../abstract-code-host';
 import { gitlabStates, mergeRequestMergeability, type GitlabMergeRequest } from './gitlab-merge-request';
 import type {

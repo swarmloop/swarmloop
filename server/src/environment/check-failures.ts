@@ -1,5 +1,5 @@
 import type { Clock } from '../core/clock';
-import type { DocumentRepository } from '../history/document.repository';
+import type { DocumentRepository } from '../history/documents/document.repository';
 import type { CheckedRepo, CheckFailure, EnvironmentInput, PreparedEnvironment } from './environment-types';
 
 const CHECKS_FAIL = 'checks_fail';

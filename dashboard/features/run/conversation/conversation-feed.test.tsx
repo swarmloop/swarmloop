@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { FlowView } from '@contract/api';
-import type { PlanChatEntry } from '@contract/plan-chat';
+import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { getStepEvents } from '../../../lib/endpoints';
 import { LiveBridgeProvider } from '../../shell';
 import { expectNoRawJson } from '../../../test/raw-json';

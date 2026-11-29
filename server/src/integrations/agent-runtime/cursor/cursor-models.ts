@@ -1,4 +1,4 @@
-import { EFFORTS, type Effort } from '../../../contract/effort';
+import { EFFORTS, type Effort } from '../../../contract/steps/effort';
 
 /** The words Cursor puts at the end of a model id for a level, the first one taken first. */
 const SUFFIXES: Record<Effort, readonly string[]> = {

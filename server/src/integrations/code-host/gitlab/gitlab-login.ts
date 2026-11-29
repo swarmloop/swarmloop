@@ -1,4 +1,4 @@
-import type { SwarmloopEnv } from '../../../config/env';
+import type { SwarmloopEnv } from '../../../config/env/env';
 import type { Endpoints } from '../login-provider';
 
 /** What the host calls the app of its login. */

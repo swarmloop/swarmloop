@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import type { SandboxMount } from '../../../core/sandbox-mount';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BACKLOG_ACTIONS_MARK, backlogActionsText } from './backlog-actions-text';
 import { NEAR_TESTS_MARK, NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { PLANNER_CORE_MARK, plannerCore } from '../planning/planner-core';

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
-import { StepName } from '../../contract/steps';
+import { StepName } from '../../contract/steps/steps';
 import { checkedRepoNames } from '../../git/repo-names';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';

@@ -3,7 +3,7 @@ import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import { alpha } from '@mui/material/styles';
-import { requirementsView } from '@contract/requirements-view';
+import { requirementsView } from '@contract/documents/requirements-view';
 import { PlanItemText } from '../conversation/plan-item-text';
 import { PlanRevisionContext, markOf } from '../conversation/revision-marks';
 import { MarkdownBody } from '../../../components/ui/markdown-body';

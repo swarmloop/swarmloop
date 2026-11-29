@@ -1,20 +1,20 @@
 import type { OnApplicationBootstrap } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
 import { existsSync, statSync } from 'fs';
-import type { AppConfig } from '../../config/env';
+import type { AppConfig } from '../../config/env/env';
 import type { RunEntity } from '../../history/entities';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { RunRepository } from '../../history/run.repository';
-import type { VisitRepository } from '../../history/visit.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
+import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { Clock } from '../../core/clock';
 import type { RequirementsStep } from '../../steps/requirements/requirements.step';
 import type { StepRegistry } from '../../steps/step.registry';
 import type { RunStop } from '../../agent/run-stop';
-import type { PipelineResult, StepOptions } from '../../core/pipeline-result';
-import { assertKey, isStep } from '../../core/pipeline-result';
+import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
+import { assertKey, isStep } from '../../core/errors/pipeline-result';
 import { storedState, writeRunState } from '../../history/run-state';
-import { TIMED_RETRY_CODES } from '../../contract/run-actions';
+import { TIMED_RETRY_CODES } from '../../contract/commands/run-actions';
 import { reportFailure } from '../../steps/shared/visits/step-failure';
 import { flagError } from '../commands/flag-error';
 import { STOP_CLEANUP } from '../commands/stopped-cleanup';
@@ -23,8 +23,8 @@ import type { Reconciler } from '../reconciler/reconciler';
 import type { RunDriver } from './run-driver';
 import type { StartGate } from '../commands/start-gate';
 import type { RunInstructions } from './run-instructions';
-import type { StepName } from '../../contract/steps';
-import { STEPS } from '../../contract/steps';
+import type { StepName } from '../../contract/steps/steps';
+import { STEPS } from '../../contract/steps/steps';
 
 export class RunLifecycle implements OnApplicationBootstrap {
   private readonly logger = new Logger('PipelineService');

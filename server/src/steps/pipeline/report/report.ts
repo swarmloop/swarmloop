@@ -1,9 +1,9 @@
-import type { AttemptCheck } from '../../../contract/step-events';
+import type { AttemptCheck } from '../../../contract/steps/step-events';
 import type { PipelineCheck, PipelineJob, PipelineRef, PipelineRun } from '../../../integrations/code-host/code-host';
 import { basename } from 'path';
 import { git } from '../../../git/git';
 import { git as quietGit, requireTree } from '../../../git/worktree-tree';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { remoteProject } from '../../merge-request/record';
 
 export interface Seen {

@@ -1,8 +1,8 @@
 import { ConflictException } from '@nestjs/common';
-import { ERROR_CODES } from '../../../contract/error-codes';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { storedState } from '../../../history/run-state';
 import type { RunEntity } from '../../../history/entities';
-import type { RunRepository } from '../../../history/run.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import type { StepContext } from '../../step-core';
 import type { RunRebase } from '../../run-rebase';

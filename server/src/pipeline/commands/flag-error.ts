@@ -1,4 +1,4 @@
-import type { StepOptions } from '../../core/pipeline-result';
+import type { StepOptions } from '../../core/errors/pipeline-result';
 import type { Step } from '../../steps/step';
 
 export function flagError(step: Step | null, options: StepOptions): string | null {

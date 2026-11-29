@@ -1,13 +1,13 @@
 import type { Logger } from '@nestjs/common';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RunEntity } from '../../history/entities';
-import type { RunRepository } from '../../history/run.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
-import { blockedOnPerson, stepRuns } from '../../contract/waits';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { isSubtask } from '../../contract/subtask';
+import { blockedOnPerson, stepRuns } from '../../contract/states/waits';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { isSubtask } from '../../contract/steps/subtask';
 import type { RebaseEvent, SubtaskMergeRequest, TaskMove } from '../../steps/shared/subtasks/subtask-ops';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import type { RunRebase } from '../../steps/run-rebase';
 import type { CommandService } from '../commands/command.service';

@@ -1,8 +1,8 @@
-import type { DocumentRepository } from '../history/document.repository';
-import type { PipelineResult, StepOptions } from '../core/pipeline-result';
-import type { StepName } from '../contract/steps';
+import type { DocumentRepository } from '../history/documents/document.repository';
+import type { PipelineResult, StepOptions } from '../core/errors/pipeline-result';
+import type { StepName } from '../contract/steps/steps';
 import type { RunEntity } from '../history/entities';
-import type { SwarmloopEnv } from '../config/env';
+import type { SwarmloopEnv } from '../config/env/env';
 import { currentPlan } from './shared/planning/current-plan';
 import type { StepCapabilities, StepDescriptor } from './contract/step-contract';
 

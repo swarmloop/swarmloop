@@ -1,4 +1,4 @@
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { parsePaths } from '../../../git/commit-paths';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { currentPlan } from '../planning/current-plan';

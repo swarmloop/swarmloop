@@ -1,6 +1,6 @@
 import type { resumableChat } from '../../agent/agent-session';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import type { SandboxMount } from '../../core/sandbox-mount';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { projectRules } from '../shared/git-work/project-rules';
 import { skillPrompt } from '../shared/prompts/skill-prompt';
 import type { resultTextFor } from './implement.prompts';

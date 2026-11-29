@@ -1,5 +1,5 @@
 import type { StatsDay, StatsRun, StatsShare, StatsView } from '../../contract/api';
-import type { StatsRows, StatsRunRow } from '../../history/stats.repository';
+import type { StatsRows, StatsRunRow } from '../../history/stats/stats.repository';
 import { limited, round, share } from './groups';
 import { readOutcome } from '../../history/run-state';
 import { runName } from '../run-view/flow/flow';

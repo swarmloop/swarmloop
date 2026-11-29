@@ -1,6 +1,6 @@
 import type { ResultDefinition } from '../agent-result/result-definition';
-import type { SampleDraft } from '../history/visit';
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SampleDraft } from '../history/visits/visit';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import type { RuntimeName } from '../integrations/agent-runtime/runtime-name';
 import type { ManifestHosts, ProjectLaunch } from '../sandbox/sandbox-launch';
 import type { OpenedStep } from './step-run';

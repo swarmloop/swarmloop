@@ -1,7 +1,7 @@
 import type { AgentRunResult } from '../../../agent/agent-result';
 import { StepStopped } from '../../../agent/step-stopped';
-import { redact } from '../../../config/redact';
-import type { CallEnd } from '../../../history/agent-call';
+import { redact } from '../../../config/env/redact';
+import type { CallEnd } from '../../../history/agent-calls/agent-call';
 
 /** What a call ended on: the result of its process, or the error that cut the launch short. */
 export type CallOutcome = { result: AgentRunResult } | { error: unknown };

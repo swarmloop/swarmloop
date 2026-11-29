@@ -1,6 +1,6 @@
-import type { BacklogView } from '@contract/backlog';
-import type { BacklogChatView, BacklogMessageView } from '@contract/backlog-chat';
-import { settled } from '@contract/subtask';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogChatView, BacklogMessageView } from '@contract/backlog/chat';
+import { settled } from '@contract/steps/subtask';
 import { localTime } from '../../../lib/format';
 import { actionSentence } from './action-words';
 

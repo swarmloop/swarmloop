@@ -1,6 +1,6 @@
 import { lchown, lstat, readdir, readFile } from 'fs/promises';
 import { join, resolve } from 'path';
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 
 /** Reuses a hand-over until Git rewrites the index, the directory is replaced, or the container user changes. */
 export class SandboxOwnership {

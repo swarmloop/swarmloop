@@ -1,4 +1,4 @@
-import { shortLine } from '../contract/short-text';
+import { shortLine } from '../contract/reasons/short-text';
 
 /** Keeps the loop key and the hint at the size the events had before they held whole targets. */
 const LOOP_TEXT_CHARS = 300;

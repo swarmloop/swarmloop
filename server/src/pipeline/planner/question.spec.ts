@@ -1,8 +1,8 @@
-import { PlanChatStore } from '../../history/plan-chat.store';
-import { DocumentRepository } from '../../history/document.repository';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
-import type { PlanChatEntry } from '../../contract/plan-chat';
+import { RunRepository } from '../../history/runs/run.repository';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { askPlanner, readPersonAnswer } from './question';
 

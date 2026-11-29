@@ -1,13 +1,13 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AppConfig } from '../../../config/env';
-import { testEnv } from '../../../config/env.spec-helpers';
+import { AppConfig } from '../../../config/env/env';
+import { testEnv } from '../../../config/env/env.spec-helpers';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
-import type { PlanChatLog } from '../../../contract/plan-chat';
+import type { PlanChatLog } from '../../../contract/backlog/plan-chat';
 import type { RunEntity } from '../../../history/entities';
-import { sessionFileName, sessionHome } from '../../../history/session-group';
-import type { VisitDraft } from '../../../history/visit';
+import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
+import type { VisitDraft } from '../../../history/visits/visit';
 import { agentStateDir } from '../../../sandbox/sandbox-launch';
 import { subtaskAnswer } from '../../../agent-result/definitions/subtask-answer';
 import { ARTIFACTS } from '../../contract/artifacts';

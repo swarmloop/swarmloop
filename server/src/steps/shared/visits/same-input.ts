@@ -1,10 +1,10 @@
-import { ERROR_CODES } from '../../../contract/error-codes';
-import { REASON } from '../../../contract/run-state';
-import { TIMED_RETRY_CODES } from '../../../contract/run-actions';
-import type { StateReason } from '../../../contract/reason-words';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { REASON } from '../../../contract/states/run-state';
+import { TIMED_RETRY_CODES } from '../../../contract/commands/run-actions';
+import type { StateReason } from '../../../contract/reasons/reason-words';
 import type { StepStatEntity } from '../../../history/entities';
-import type { VisitStartEntity } from '../../../history/visit-start.entity';
-import { KILL_REASONS } from '../../../core/kill-reason';
+import type { VisitStartEntity } from '../../../history/visits/visit-start.entity';
+import { KILL_REASONS } from '../../../core/errors/kill-reason';
 import { visitKillReason } from '../prompts/model-visit';
 
 /**

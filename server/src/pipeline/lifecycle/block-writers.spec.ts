@@ -1,7 +1,7 @@
-import { REASON, STOP_NOTE } from '../../contract/run-state';
-import { ERROR_CODES } from '../../contract/error-codes';
+import { REASON, STOP_NOTE } from '../../contract/states/run-state';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { StepStopped } from '../../agent/step-stopped';
 import type { RunEntity } from '../../history/entities';
 import { closeStopped } from '../commands/stop-close';
@@ -13,9 +13,9 @@ import { SubtaskEnd } from '../subtasks/end';
 import { RunDriver } from './run-driver';
 import { RunSubtaskCommandsService } from '../../api/run-commands/run-subtask-commands.service';
 import { RunCommandsService } from '../../api/run-commands/run-commands.service';
-import { SUBTASK_WAIT_CODES } from '../../contract/error-codes';
+import { SUBTASK_WAIT_CODES } from '../../contract/reasons/error-codes';
 import { storedState, writeRunState } from '../../history/run-state';
-import { stoppedWords } from '../../contract/state-words';
+import { stoppedWords } from '../../contract/states/state-words';
 
 /** The end a run was stored with: its status, the code of its reason and who stopped it. */
 function storedEnd(run: Pick<RunEntity, 'status' | 'stateReason'>): string {

@@ -1,4 +1,4 @@
-import { CONTRACT_KIND, SUBTASKS_KIND, type Subtask } from '../../contract/subtask';
+import { CONTRACT_KIND, SUBTASKS_KIND, type Subtask } from '../../contract/steps/subtask';
 import { subtaskAnswer, type SubtaskAnswerResult } from '../../agent-result/definitions/subtask-answer';
 import { starterAnswer, type StarterAnswerResult } from '../../agent-result/definitions/starter-answer';
 import { resultArtifactCodec } from '../../agent-result/result-codec';

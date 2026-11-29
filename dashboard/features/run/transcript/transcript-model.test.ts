@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { StepEvent, StepEventBody } from '@contract/step-events';
+import type { StepEvent, StepEventBody } from '@contract/steps/step-events';
 import { localTime } from '../../../lib/format';
-import { interruptionSentence } from '@contract/interruption';
+import { interruptionSentence } from '@contract/states/interruption';
 import { foldActions } from './action-rows';
 import { commandEvents, stepEvent } from '../../../test/step-events';
 import { actorOf, problemSummary, groupByActor, groupByAttempt, issueLinks, sideOf } from './transcript-model';

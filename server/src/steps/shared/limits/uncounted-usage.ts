@@ -1,5 +1,5 @@
 import type { PricedRequest } from '../../../agent/request-usage';
-import type { ModelPrice, ModelUsage, RequestUsage } from '../../../history/agent-call';
+import type { ModelPrice, ModelUsage, RequestUsage } from '../../../history/agent-calls/agent-call';
 
 const EPSILON = 1e-9;
 

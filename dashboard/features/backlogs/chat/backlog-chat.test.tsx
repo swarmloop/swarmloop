@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BacklogView } from '@contract/backlog';
-import type { BacklogChatView } from '@contract/backlog-chat';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogChatView } from '@contract/backlog/chat';
 import {
   resumeBacklogTurn,
   runBacklog,

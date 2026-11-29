@@ -1,6 +1,6 @@
 import type { MergeRequestView } from '../../contract/api';
 import { readOutcome } from '../../history/run-state';
-import type { DeliveryEntry } from '../../contract/delivery';
+import type { DeliveryEntry } from '../../contract/documents/delivery';
 import { toPublish } from '../../steps/contract/delivery-list';
 import { parseMergeRequests } from '../../steps/merge-request/record';
 import type { MergeRequestLine } from '../../steps/merge-request/record';

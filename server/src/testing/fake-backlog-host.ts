@@ -1,4 +1,4 @@
-import { FetchFailed, HostUnavailable, MergeConflict, SwarmloopError } from '../core/swarmloop-error';
+import { FetchFailed, HostUnavailable, MergeConflict, SwarmloopError } from '../core/errors/swarmloop-error';
 import type {
   CodeHost,
   MergeGate,
@@ -13,7 +13,7 @@ import type {
   PipelineSnapshot,
   SelectedHost,
 } from '../integrations/code-host/code-host';
-import type { HttpCallDraft } from '../core/swarmloop-error';
+import type { HttpCallDraft } from '../core/errors/swarmloop-error';
 
 const DOMAIN = 'backlog.example';
 

@@ -1,11 +1,11 @@
 import type { StepCapabilities } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
 import { Injectable } from '@nestjs/common';
-import { CheckoutRepository } from '../../history/checkout.repository';
-import { root } from '../../history/run-paths';
-import { StepName } from '../../contract/steps';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { root } from '../../history/files/run-paths';
+import { StepName } from '../../contract/steps/steps';
 import { assignCodeHost, type CodeHostName } from '../../integrations/code-host/code-host.registry';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { reportFailure } from '../shared/visits/step-failure';
 import { gitDetail } from '../../git/git';
 import { BaseStep } from '../base-step';
@@ -18,7 +18,7 @@ import {
   repoAllowed,
   resolveCheckoutPath,
   storedProjects,
-} from '../../config/checkout-path';
+} from '../../config/agents/checkout-path';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepFailure, StepInput, StepResult } from '../contract/step-contract';
 

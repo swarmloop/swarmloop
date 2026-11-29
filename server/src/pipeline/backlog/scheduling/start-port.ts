@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 /** What the scheduler asks for when it starts a task: a run like the one New run makes. */
 export interface BacklogStart {

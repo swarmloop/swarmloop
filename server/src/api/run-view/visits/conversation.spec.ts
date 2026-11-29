@@ -1,7 +1,7 @@
 import type { DocumentEntity } from '../../../history/entities';
 import type { FlowItem } from '../../../contract/api';
-import type { PlanChatEntry } from '../../../contract/plan-chat';
-import type { RunOutcome, RunState, StateReason } from '../../../contract/run-state';
+import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
+import type { RunOutcome, RunState, StateReason } from '../../../contract/states/run-state';
 import { conversationView } from './conversation';
 
 const entry = (key: string, at: string, role: PlanChatEntry['role'] = 'person'): PlanChatEntry => ({

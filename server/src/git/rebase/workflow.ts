@@ -1,6 +1,6 @@
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RebaseHosts } from './types';
-import { redact } from '../../config/redact';
+import { redact } from '../../config/env/redact';
 import { codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
 import { git, gitDetail, gitRaw, gitStderr } from '../git';
 

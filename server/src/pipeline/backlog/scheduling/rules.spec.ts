@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { MilestoneStatus } from '../../../contract/backlog';
+import type { MilestoneStatus } from '../../../contract/backlog/backlog';
 import {
   checkBacklogName,
   checkMergeMode,

@@ -1,4 +1,4 @@
-import { FetchFailed, type HttpCallDraft } from '../../../core/swarmloop-error';
+import { FetchFailed, type HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import type { Clock } from '../../../core/clock';
 import type { LinkedPagesService } from '../../linked-pages/linked-pages';
 import type { PageReadContext } from '../../linked-pages/page-reader';

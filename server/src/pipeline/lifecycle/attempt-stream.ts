@@ -2,12 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { loadPriceTable } from '../../agent/prices';
 import type { PricedRequest } from '../../agent/request-usage';
 import { requestsOfStream } from '../../agent/stream-requests';
-import { AppConfig } from '../../config/env';
-import { agentFor } from '../../config/agents';
-import { REVIEW_STEPS } from '../../contract/steps';
+import { AppConfig } from '../../config/env/env';
+import { agentFor } from '../../config/agents/agents';
+import { REVIEW_STEPS } from '../../contract/steps/steps';
 import { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
-import { root } from '../../history/run-paths';
+import { root } from '../../history/files/run-paths';
 import type { AgentLaunchRequest } from '../../steps/shared/agent-start/agent-launch-request';
 import type { CallSubject } from '../../steps/shared/agent-start/call-context';
 

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-import type { AuthService } from '../auth/auth.service';
-import type { LiveRunUsage } from '../contract/live';
+import type { AuthService } from '../auth/sessions/auth.service';
+import type { LiveRunUsage } from '../contract/views/live';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { LiveHub } from '../live/live.hub';
 import { ContainerGate } from '../sandbox/container-gate';

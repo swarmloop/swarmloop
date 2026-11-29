@@ -1,4 +1,4 @@
-import { settled } from '../../../../contract/subtask';
+import { settled } from '../../../../contract/steps/subtask';
 import type { TaskState, TurnState } from './turn-state';
 
 export const NONE = 'none';

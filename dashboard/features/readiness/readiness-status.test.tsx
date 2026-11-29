@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
-import type { ReadinessItem } from '@contract/readiness';
+import type { ReadinessItem } from '@contract/views/readiness';
 import { getReadiness } from '../../lib/endpoints';
 import { QueryWrapper } from '../../test/query-wrapper';
 import { mediaWidth } from '../../test/viewport';

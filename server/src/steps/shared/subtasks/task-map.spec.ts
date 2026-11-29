@@ -1,4 +1,4 @@
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { renderTaskMap, taskMap } from './task-map';
 
 function task(id: string, extra: Partial<Subtask> = {}): Subtask {

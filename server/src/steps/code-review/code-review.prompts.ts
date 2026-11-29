@@ -1,8 +1,8 @@
 import { reviewAnswerDefinition, reviewDefinition } from '../../agent-result/definitions/review';
 import { reviewReport } from '../../agent-result/definitions/review-report';
-import type { CoveredRequirement } from '../../contract/requirement-list';
+import type { CoveredRequirement } from '../../contract/documents/requirement-list';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import type { Subtask } from '../../contract/subtask';
+import type { Subtask } from '../../contract/steps/subtask';
 import { REVIEW_DIFF_PATH } from './input/review-diff';
 
 /** The merge request summary prompt for a new chat: the decisions to copy, and the full result text. */

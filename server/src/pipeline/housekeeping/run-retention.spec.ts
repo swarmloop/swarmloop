@@ -2,13 +2,13 @@ import { storedState } from '../../history/run-state';
 import 'reflect-metadata';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunEntity } from '../../history/entities';
 import { MergeRequestLookup } from '../../steps/merge-request/lookup';
 import { renderMergeRequest } from '../../steps/merge-request/record';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { checkOutputPath } from '../../core/check-output';
+import { checkOutputPath } from '../../core/output/check-output';
 import { MergeWatch } from '../merges/merge-watch';
 import { RunRetention } from './run-retention';
 import {

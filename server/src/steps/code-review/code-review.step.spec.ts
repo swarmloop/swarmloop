@@ -17,11 +17,11 @@ import { MoreThan, type Repository } from 'typeorm';
 import { AgentExchangeEntity, DocumentEntity, LoopEventEntity } from '../../history/entities';
 
 import { putStamped } from '../shared/visits/gate.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import { VisitRepository } from '../../history/visit.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 
 import type { AgentRunInput } from '../../agent/agent-runner';
 
@@ -35,8 +35,8 @@ import { ARTIFACTS } from '../contract/artifacts';
 import { selectReviewers } from './round/review-select';
 import { answerFor, reply, reportReply, result, boot, seed, writeEnv } from './code-review.step.spec-helpers';
 import { storedState } from '../../history/run-state';
-import { AgentCallRepository } from '../../history/agent-call.repository';
-import { seedCall } from '../../history/agent-call.spec-helpers';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 
 describe('code-review step', () => {
   let root: string;

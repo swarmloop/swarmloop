@@ -2,8 +2,8 @@ import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync } from 
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
-import { ERROR_CODES } from '../contract/error-codes';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { imageName } from './image-resolver';
 import { SandboxService } from './sandbox.service';
 import { parseDockerStats } from './docker-stats';

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectionsView } from '@contract/api';
-import type { ConnectionCard } from '@contract/connections';
+import type { ConnectionCard } from '@contract/people/connections';
 import {
   disconnect,
   disconnectIntegration,

@@ -16,11 +16,11 @@ import type { Repository } from 'typeorm';
 
 import { DocumentEntity } from '../../history/entities';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import { VisitRepository } from '../../history/visit.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 
 import type { AgentRunInput } from '../../agent/agent-runner';
 
@@ -33,8 +33,8 @@ import { REBASE_CONFLICT, rebaseFeatureRepos } from '../../git/rebase';
 import { memoryJournal } from '../../git/rebase/journal.spec-helpers';
 
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import { PlanChatStore } from '../../history/plan-chat.store';
-import { sessionFileName, sessionHome } from '../../history/session-group';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
 import { storedState } from '../../history/run-state';
 import { agentStateDir } from '../../sandbox/sandbox-launch';
 

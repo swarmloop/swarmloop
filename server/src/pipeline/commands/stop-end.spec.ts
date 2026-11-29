@@ -1,4 +1,4 @@
-import { ERROR_CODES } from '../../contract/error-codes';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { stopEnd } from './stop-end';
 
 describe('stopEnd', () => {

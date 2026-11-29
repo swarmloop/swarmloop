@@ -1,4 +1,4 @@
-import { isUnreadableBlockError } from '../contract/result-block';
+import { isUnreadableBlockError } from '../contract/documents/result-block';
 import type { ResultDefinition } from './result-definition';
 import { definitionPart } from './result-part';
 import { resultFieldLines } from './result-prompt';

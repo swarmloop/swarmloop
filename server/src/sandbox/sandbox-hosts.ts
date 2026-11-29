@@ -1,5 +1,5 @@
 import { isIP } from 'net';
-import { rawEnv } from '../config/process-env';
+import { rawEnv } from '../config/env/process-env';
 import { codeHostAdapters } from '../integrations/code-host/code-host-adapters';
 import { RUNTIME_NAMES, runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 

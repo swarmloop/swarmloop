@@ -4,7 +4,7 @@ import { listBacklogs } from '../../lib/backlog-endpoints';
 import { listRuns } from '../../lib/endpoints';
 import { proposedMilestoneBacklog } from '../../test/backlog-fixtures';
 import { failedRun, questionRun, subtaskRun } from '../../test/overview-fixtures';
-import { ERROR_CODES } from '@contract/error-codes';
+import { ERROR_CODES } from '@contract/reasons/error-codes';
 import { listRunsFrom } from '../../test/runs-page';
 import { NeedsYou } from './index';
 import { PartsWrapper } from './test-wrapper.spec-helpers';

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { MergeMode, MilestoneStatus, RequirementStatus } from '../../../contract/backlog';
-import { milestoneWorkDone } from '../../../contract/milestone-work';
-import { settled, type Subtask } from '../../../contract/subtask';
+import type { MergeMode, MilestoneStatus, RequirementStatus } from '../../../contract/backlog/backlog';
+import { milestoneWorkDone } from '../../../contract/steps/milestone-work';
+import { settled, type Subtask } from '../../../contract/steps/subtask';
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const MERGE_MODES: MergeMode[] = ['green', 'ok'];

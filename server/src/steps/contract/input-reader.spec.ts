@@ -1,4 +1,4 @@
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import { ARTIFACTS } from './artifacts';
 import { InputReader } from './input-reader';
 import type { InputSpec } from './step-contract';

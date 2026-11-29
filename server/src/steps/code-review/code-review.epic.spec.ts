@@ -6,17 +6,17 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/agent-runner';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { agentStateDir } from '../../sandbox/sandbox-launch';
-import { sessionFileName, sessionHome } from '../../history/session-group';
+import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { EpicRound } from '../shared/epics/epic-round';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { ARTIFACTS } from '../contract/artifacts';
 import { ownConflictMarker } from '../implement/conflicts/own-conflict-marker';
 import { storedState } from '../../history/run-state';
-import type { Subtask } from '../../contract/subtask';
+import type { Subtask } from '../../contract/steps/subtask';
 import { answerFor, boot, reply, reportReply, result, seed, writeEnv } from './code-review.step.spec-helpers';
 
 /** The code review of an epic's parent, with the shipped `EPIC_EFFORT` and the review agent as given. */

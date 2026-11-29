@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { DocumentDraft } from '../../../history/visit';
-import { STORED_REVIEWERS } from '../../../contract/steps';
-import type { Subtask } from '../../../contract/subtask';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { DocumentDraft } from '../../../history/visits/visit';
+import { STORED_REVIEWERS } from '../../../contract/steps/steps';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { reviewKinds, storedReview, storedReviewers } from '../../../agent-result/stored-review';
 import { legacyHandoff, type HandoffEntry } from '../../../agent-result/legacy/handoff';
 import { ARTIFACTS, REVIEWS } from '../../contract/artifacts';

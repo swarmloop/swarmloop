@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SwarmloopError, type HttpCallDraft } from '../../core/swarmloop-error';
+import { SwarmloopError, type HttpCallDraft } from '../../core/errors/swarmloop-error';
 import { baseBranch } from '../../git/base-ref';
 import { commitIdentity, originUrl, type CommitAuthor } from '../../git/git';
 import { withWorktree } from '../../git/worktree-lock';

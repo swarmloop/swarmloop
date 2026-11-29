@@ -1,4 +1,4 @@
-import { ERROR_CODES } from '../../contract/error-codes';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { BadRequestException, ConflictException } from '@nestjs/common';
@@ -6,24 +6,24 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { CommandService } from '../../pipeline/commands/command.service';
-import { REASON } from '../../contract/run-state';
+import { REASON } from '../../contract/states/run-state';
 import { storedState, writeRunState } from '../../history/run-state';
-import { RunRepository } from '../../history/run.repository';
-import { DocumentRepository } from '../../history/document.repository';
-import { VisitRepository } from '../../history/visit.repository';
-import { FlowRepository } from '../../history/flow.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
+import { FlowRepository } from '../../history/documents/flow.repository';
 import type { IssueTracker } from '../../integrations/issue-tracker/issue-tracker';
 import { ISSUE_TRACKER } from '../../integrations/issue-tracker/tokens';
-import { PHASES } from '../../contract/steps';
+import { PHASES } from '../../contract/steps/steps';
 import { RunAnswersService } from './run-answers.service';
 import { RunCommandsService } from './run-commands.service';
 import { RunSubtaskCommandsService } from './run-subtask-commands.service';
-import { AppConfig } from '../../config/env';
+import { AppConfig } from '../../config/env/env';
 import { RunQueriesService } from '../run-queries/run-queries.service';
 import { httpStatus } from '../runs.controller';
 import { save, visit } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
-import type { Subtask } from '../../contract/subtask';
+import type { Subtask } from '../../contract/steps/subtask';
 
 /** A run that waits on a rebase conflict the agent does not hold: a person's Replay is all it offers. */
 async function waitsOnConflict(runs: RunRepository, key: string, step: string): Promise<void> {

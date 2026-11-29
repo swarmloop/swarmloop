@@ -6,7 +6,7 @@ import {
   RunEntity,
   StepStatEntity,
 } from '../../history/entities';
-import { ServerStallEntity } from '../../history/server-stall.entities';
+import { ServerStallEntity } from '../../history/waits/server-stall.entities';
 
 export const FIXTURE_RUNS = 500;
 const STEPS_PER_RUN = 30;

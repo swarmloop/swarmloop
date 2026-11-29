@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
-import { HostUnavailable } from '../../../../core/swarmloop-error';
-import { backlogMessageKey } from '../../../../history/backlog-message-key';
+import { HostUnavailable } from '../../../../core/errors/swarmloop-error';
+import { backlogMessageKey } from '../../../../history/backlog/message-key';
 import { plannerChatKey } from '../chat-key';
 import { plannerTurnsHarness } from '../planner-turns.spec-helpers';
 import { turnResult } from '../planner-scenarios.spec-helpers';

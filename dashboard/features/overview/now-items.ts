@@ -1,11 +1,11 @@
 import type { Route } from 'next';
 import type { RunSummary } from '@contract/api';
-import type { BacklogView } from '@contract/backlog';
-import type { RunEta } from '@contract/eta';
-import { milestoneWork } from '@contract/milestone-work';
-import { nested } from '@contract/run-list';
-import { PHASES } from '@contract/steps';
-import { settled } from '@contract/subtask';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { RunEta } from '@contract/views/eta';
+import { milestoneWork } from '@contract/steps/milestone-work';
+import { nested } from '@contract/views/run-list';
+import { PHASES } from '@contract/steps/steps';
+import { settled } from '@contract/steps/subtask';
 import { backlogPath } from '../../lib/backlog-path';
 import { phaseLabel } from '../../lib/phase-label';
 import { phaseOf, runWord } from '../run';

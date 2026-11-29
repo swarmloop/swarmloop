@@ -1,8 +1,8 @@
 import type { Logger } from '@nestjs/common';
 import type { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { RunRepository } from '../../history/run.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { settledAt } from '../../steps/shared/subtasks/subtask-settled-at';
 import type { ReportRefresh } from '../../steps/shared/reports/report-refresh';
 

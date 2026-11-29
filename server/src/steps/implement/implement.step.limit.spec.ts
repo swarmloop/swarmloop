@@ -5,8 +5,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/agent-runner';
 import { storedState } from '../../history/run-state';
-import { RunRepository } from '../../history/run.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { boot, featureTree, reply, result, seed, writeEnv } from './implement.step.spec-helpers';
 

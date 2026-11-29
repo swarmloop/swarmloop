@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { REASON } from '../../../contract/reason-words';
-import { BacklogChatRepository } from '../../../history/backlog-chat.repository';
-import { BacklogRepository } from '../../../history/backlog.repository';
+import { REASON } from '../../../contract/reasons/reason-words';
+import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../../history/entities';
-import { RunRepository } from '../../../history/run.repository';
-import { VisitStartRepository } from '../../../history/visit-start.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { VisitStartRepository } from '../../../history/visits/visit-start.repository';
 import type { AgentLaunchRequest } from './agent-launch-request';
 
 /** The step name of a backlog planner's turn: its launches are the turn's, not a run's. */

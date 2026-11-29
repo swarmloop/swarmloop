@@ -3,8 +3,8 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/agent-runner';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { bootOnce, reply, result, seed } from './implement.step.spec-helpers';
 

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { AppConfig } from '../../config/env';
+import type { AppConfig } from '../../config/env/env';
 import { stateOfStatus } from '../../history/run-state';
 import { StoppedCleanup } from './stopped-cleanup';
 

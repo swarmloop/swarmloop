@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { CommandService } from '../../pipeline/commands/command.service';
 import { BacklogStartPort } from '../../pipeline/backlog/scheduling/start-port';
-import type { UserSettingRepository } from '../../history/user-setting.repository';
+import type { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { BacklogStart } from './backlog-start';
 import type { RunCommandsService } from '../run-commands/run-commands.service';
 import type { RunQueriesService } from '../run-queries/run-queries.service';

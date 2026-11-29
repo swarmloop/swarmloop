@@ -1,11 +1,11 @@
 import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import type { BacklogChatView } from '../../contract/backlog-chat';
-import { SwarmloopError } from '../../core/swarmloop-error';
-import { AttachmentStore } from '../../history/attachment-store';
-import { backlogMessageKey } from '../../history/backlog-message-key';
+import type { BacklogChatView } from '../../contract/backlog/chat';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { AttachmentStore } from '../../history/files/attachment-store';
+import { backlogMessageKey } from '../../history/backlog/message-key';
 import { LiveHub } from '../../live/live.hub';
-import { BacklogChatRepository } from '../../history/backlog-chat.repository';
+import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { BacklogActionSupport } from '../../pipeline/backlog/actions/action-support';
 import { checkText } from '../../pipeline/backlog/scheduling/rules';
 import { BacklogPlanner, NoFailedTurn } from '../../pipeline/backlog/planner/backlog-planner';

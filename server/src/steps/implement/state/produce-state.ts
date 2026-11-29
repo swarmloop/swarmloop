@@ -1,5 +1,5 @@
 import type { PerRepo } from '../../../git/per-repo';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import type { ImplementationResult } from '../../../agent-result/definitions/implementation';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import type { PlanFields } from '../../../integrations/requirements-source/requirements-record';

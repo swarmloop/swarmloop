@@ -1,7 +1,7 @@
-import { root } from '../../../history/run-paths';
+import { root } from '../../../history/files/run-paths';
 import { mountsForStep } from '../../../git/repo-names';
 import { rebaseResolution, type RebaseResolutionResult } from '../../../agent-result/definitions/rebase-resolution';
-import type { PlanChatEntry } from '../../../contract/plan-chat';
+import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import { agentWorkplace, projectFor } from '../../shared/agent-start/agent-environment';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { StepResult } from '../../contract/step-contract';

@@ -1,9 +1,9 @@
 import { ConflictException } from '@nestjs/common';
 import { RunRebase } from './run-rebase';
-import { REASON, type RunState } from '../contract/run-state';
-import { actionsFor } from '../contract/run-actions';
+import { REASON, type RunState } from '../contract/states/run-state';
+import { actionsFor } from '../contract/commands/run-actions';
 import { storedState, writeRunState } from '../history/run-state';
-import { HostUnavailable, SwarmloopError } from '../core/swarmloop-error';
+import { HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
 import type { RunEntity } from '../history/entities';
 import { rebaseFeatureRepos } from '../git/rebase';
 import { ARTIFACTS } from './contract/artifacts';

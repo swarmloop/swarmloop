@@ -1,6 +1,6 @@
 import type { IssuePage } from '../issue-tracker/issue-bundle';
 import type { Clock } from '../../core/clock';
-import type { HttpCallDraft } from '../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 
 export interface PageReadContext {
   runKey: string;

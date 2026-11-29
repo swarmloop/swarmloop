@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
-import { FetchFailed, MergeConflict } from '../../../core/swarmloop-error';
+import { FetchFailed, MergeConflict } from '../../../core/errors/swarmloop-error';
 import { MergeLanding, type LandingItem, type LandingQueue } from './merge-landing';
 import type { MergedFilesRecord } from './merged-files-record';
 import type { RepositoryHost } from '../git-work/repository-host';

@@ -1,17 +1,17 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'fs';
 import { isAbsolute, join } from 'path';
 import { Injectable } from '@nestjs/common';
-import { root } from '../../../history/run-paths';
+import { root } from '../../../history/files/run-paths';
 import {
   assignCodeHost,
   CodeHostRegistry,
   type CodeHostName,
 } from '../../../integrations/code-host/code-host.registry';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { git, GIT_LIMITS, gitDetail } from '../../../git/git';
 import { storedBase } from '../../../git/rebase';
 import { git as quietGit } from '../../../git/worktree-tree';
-import { assertRepoAllowed, CHECKOUT_NAME, resolveCheckoutPath } from '../../../config/checkout-path';
+import { assertRepoAllowed, CHECKOUT_NAME, resolveCheckoutPath } from '../../../config/agents/checkout-path';
 import { StepKernel } from '../../step-kernel';
 
 /** Puts the run's worktrees in place: one detached worktree per project, at the stored base. */

@@ -1,5 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { PersonalCredentials } from '../../auth/personal-credentials.service';
+import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { atlassianSite } from '../atlassian-site';
 import type { Connection } from '../connection';
 import { IssueBundle, IssueLink } from '../issue-tracker/issue-bundle';

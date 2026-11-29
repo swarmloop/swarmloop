@@ -1,4 +1,4 @@
-import { parseResultBlock } from '../contract/result-block';
+import { parseResultBlock } from '../contract/documents/result-block';
 import { readStreamLine, takeAnswer } from '../agent/stream';
 import type { ResultDefinition } from './result-definition';
 

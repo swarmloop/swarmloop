@@ -1,5 +1,5 @@
-import type { RepositoryMainView } from '../../../contract/repository-main';
-import type { Subtask } from '../../../contract/subtask';
+import type { RepositoryMainView } from '../../../contract/views/repository-main';
+import type { Subtask } from '../../../contract/steps/subtask';
 import {
   readyTasks,
   settled,
@@ -7,8 +7,8 @@ import {
   unmetDepends,
   waitNote,
   type TaskRunState,
-} from '../../../contract/subtask';
-import type { BacklogTaskRecord } from '../../../history/backlog.repository';
+} from '../../../contract/steps/subtask';
+import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { cycleFrom, dependencyEdges } from './task-graph';
 
 /** A backlog task as the epic's functions read it, with what the layer adds. */

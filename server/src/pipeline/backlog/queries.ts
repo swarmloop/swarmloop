@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { BacklogTaskView, BacklogView } from '../../contract/backlog';
-import type { AcceptedMilestone } from '../../contract/overview-done';
-import { BacklogRepository } from '../../history/backlog.repository';
-import { RunRepository } from '../../history/run.repository';
+import type { BacklogTaskView, BacklogView } from '../../contract/backlog/backlog';
+import type { AcceptedMilestone } from '../../contract/views/overview-done';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { shownFacts } from './planner/facts/record-facts';
 

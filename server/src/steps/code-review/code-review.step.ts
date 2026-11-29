@@ -1,4 +1,4 @@
-import { agentFor } from '../../config/agents';
+import { agentFor } from '../../config/agents/agents';
 import { Injectable, Optional } from '@nestjs/common';
 import type {
   AgentProfile,
@@ -10,13 +10,13 @@ import type {
 } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
 import { realpathSync } from 'fs';
-import { SwarmloopEnv } from '../../config/env';
-import { EventRepository } from '../../history/event.repository';
+import { SwarmloopEnv } from '../../config/env/env';
+import { EventRepository } from '../../history/documents/event.repository';
 import { assertInsideWork, workRoots } from '../../sandbox/allowed-path';
-import { root } from '../../history/run-paths';
-import { VisitDraft } from '../../history/visit';
-import { PipelineResult, StepOptions } from '../../core/pipeline-result';
-import { StepName } from '../../contract/steps';
+import { root } from '../../history/files/run-paths';
+import { VisitDraft } from '../../history/visits/visit';
+import { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
+import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { BaseStep } from '../base-step';
 import { StepContext, VisitLeftOpen } from '../step-core';
@@ -40,8 +40,8 @@ import { prepareReview, type PrepareDeps } from './input/review-prepare';
 import { renderImplementation } from '../implement/state/record';
 import { storedImpact } from '../shared/requirement-reads/research-reads';
 import { ARTIFACTS, REVIEW_RESULTS } from '../contract/artifacts';
-import { CODE_REVIEWERS } from '../../contract/steps';
-import { PlanChatStore } from '../../history/plan-chat.store';
+import { CODE_REVIEWERS } from '../../contract/steps/steps';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { EpicRound } from '../shared/epics/epic-round';
 import { refusedRoute, StartRefused } from '../shared/agent-start/start-refused';
 

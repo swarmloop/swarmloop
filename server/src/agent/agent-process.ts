@@ -1,8 +1,8 @@
 import { constants } from 'os';
 import type { SandboxChild, SandboxService } from '../sandbox/sandbox.service';
-import { markedInterval } from '../core/entered-marks';
-import type { AwakeTime } from '../core/awake-time';
-import { SAMPLE_MS } from '../core/awake-time';
+import { markedInterval } from '../core/output/entered-marks';
+import type { AwakeTime } from '../core/runtime/awake-time';
+import { SAMPLE_MS } from '../core/runtime/awake-time';
 import type { KillReason } from './limits';
 
 interface AgentProcessHandlers {

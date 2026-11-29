@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { BacklogRepository } from '../../../history/backlog.repository';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { repairActiveMilestones } from './rules';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];

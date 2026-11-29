@@ -1,10 +1,10 @@
-import { SERVER_INSTANCE } from '../core/server-instance';
-import { NEEDS_ANSWERS, REASON } from '../contract/run-state';
-import type { MergeOutcome, RunOutcome, RunState, StateReason } from '../contract/run-state';
-import { stoppedWords } from '../contract/state-words';
-import { waitOf } from '../contract/waits';
+import { SERVER_INSTANCE } from '../core/runtime/server-instance';
+import { NEEDS_ANSWERS, REASON } from '../contract/states/run-state';
+import type { MergeOutcome, RunOutcome, RunState, StateReason } from '../contract/states/run-state';
+import { stoppedWords } from '../contract/states/state-words';
+import { waitOf } from '../contract/states/waits';
 import type { StoredAgents } from '../contract/api';
-import { waitRecord } from './wait-since';
+import { waitRecord } from './waits/wait-since';
 import type { RunEntity } from './entities';
 
 /** What the run row alone cannot say. */

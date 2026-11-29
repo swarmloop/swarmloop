@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { handoffText } from '../steps/shared/visits/handoff';
 import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
 import { createFlowHarness } from './flow-harness';

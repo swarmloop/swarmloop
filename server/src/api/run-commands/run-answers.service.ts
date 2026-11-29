@@ -1,8 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
 import type { RunEntity } from '../../history/entities';
-import { RunRepository } from '../../history/run.repository';
-import { DocumentRepository } from '../../history/document.repository';
-import { CheckoutRepository } from '../../history/checkout.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { PlannerTurns } from '../../pipeline/planner/turns';
 import { AnswersBody, FlowItem, FlowView } from '../../contract/api';

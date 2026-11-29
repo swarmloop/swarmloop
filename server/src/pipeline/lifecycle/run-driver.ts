@@ -1,14 +1,14 @@
 import { existsSync, realpathSync, statSync } from 'fs';
-import type { AppConfig } from '../../config/env';
+import type { AppConfig } from '../../config/env/env';
 import type { RunStop } from '../../agent/run-stop';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity, StepStatEntity } from '../../history/entities';
-import type { RunRepository } from '../../history/run.repository';
-import type { VisitRepository } from '../../history/visit.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
+import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { Clock } from '../../core/clock';
 import type { ProjectAppendService } from '../../steps/prepare/project-append.service';
 import type { StepRegistry } from '../../steps/step.registry';
-import type { PipelineResult, StepOptions } from '../../core/pipeline-result';
+import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import {
   autoContinues,
   countedVisits,
@@ -19,13 +19,13 @@ import {
   loopMark,
   isLoopStep,
   settle,
-} from '../../core/pipeline-result';
-import { REASON } from '../../contract/run-state';
-import { ERROR_CODES } from '../../contract/error-codes';
+} from '../../core/errors/pipeline-result';
+import { REASON } from '../../contract/states/run-state';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { stopEnd } from '../commands/stop-end';
-import { isSubtask } from '../../contract/subtask';
-import type { StepName } from '../../contract/steps';
-import { STEPS } from '../../contract/steps';
+import { isSubtask } from '../../contract/steps/subtask';
+import type { StepName } from '../../contract/steps/steps';
+import { STEPS } from '../../contract/steps/steps';
 import { assertInsideWork, workRoots } from '../../sandbox/allowed-path';
 import { flagError } from '../commands/flag-error';
 import { storedState, writeRunState } from '../../history/run-state';

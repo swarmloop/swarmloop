@@ -1,9 +1,9 @@
 import 'reflect-metadata';
-import { parseSubtasks } from '../../contract/subtask';
-import { NEEDS_ANSWERS, REASON, SKIPPED_NOTE } from '../../contract/run-state';
-import { DocumentRepository } from '../../history/document.repository';
-import { PlanChatStore } from '../../history/plan-chat.store';
-import { RunRepository } from '../../history/run.repository';
+import { parseSubtasks } from '../../contract/steps/subtask';
+import { NEEDS_ANSWERS, REASON, SKIPPED_NOTE } from '../../contract/states/run-state';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';

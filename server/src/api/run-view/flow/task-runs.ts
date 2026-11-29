@@ -1,17 +1,17 @@
-import type { AgentCallRepository } from '../../../history/agent-call.repository';
+import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
-import type { RunRepository } from '../../../history/run.repository';
-import type { VisitRepository } from '../../../history/visit.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { PipelineService } from '../../../pipeline/pipeline.service';
 import { spendLookup } from '../../../steps/shared/limits/run-spend';
 import type { TaskEntry } from '../../../contract/api';
-import { blockedOnPerson, waitsOnMerge } from '../../../contract/waits';
+import { blockedOnPerson, waitsOnMerge } from '../../../contract/states/waits';
 import { parsePaths } from '../../../git/commit-paths';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { interruptionOf, taskEntries, type TaskRuns } from '../visits/documents';
 import type { LiveRun } from '../../../eta/eta.types';
-import type { RunWaitEntity } from '../../../history/run-wait.entity';
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { RunWaitEntity } from '../../../history/waits/run-wait.entity';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { ownStates, type OwnState, type StateSources } from '../own-state';
 import { liveRunOf } from '../run-eta';
 

@@ -18,13 +18,13 @@ import type { Repository } from 'typeorm';
 import { DocumentEntity, LoopEventEntity } from '../../history/entities';
 
 import { putStamped } from '../shared/visits/gate.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import { VisitRepository } from '../../history/visit.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 
-import { FlowRepository } from '../../history/flow.repository';
+import { FlowRepository } from '../../history/documents/flow.repository';
 
 import type { AgentRunInput } from '../../agent/agent-runner';
 

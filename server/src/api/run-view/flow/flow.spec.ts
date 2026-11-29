@@ -5,12 +5,12 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { LoopEventEntity } from '../../../history/entities';
 import type { CheckCommandView } from '../../../contract/api';
-import { actionsFor } from '../../../contract/run-actions';
-import { REASON } from '../../../contract/run-state';
-import { stoppedWords } from '../../../contract/state-words';
+import { actionsFor } from '../../../contract/commands/run-actions';
+import { REASON } from '../../../contract/states/run-state';
+import { stoppedWords } from '../../../contract/states/state-words';
 import { stateColumns, stateOfStatus, storedState, writeRunState } from '../../../history/run-state';
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
-import type { RelaunchView } from '../../../contract/relaunch';
+import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { phases, returns, usageFigures } from './flow';
 import { reason, resumeState, sentence } from './waiting';
 

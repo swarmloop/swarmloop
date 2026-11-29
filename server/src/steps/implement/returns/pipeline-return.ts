@@ -1,7 +1,7 @@
-import { ERROR_CODES } from '../../../contract/error-codes';
-import type { StepName } from '../../../contract/steps';
-import type { StepEventLog } from '../../../history/step-event.log';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import type { StepName } from '../../../contract/steps/steps';
+import type { StepEventLog } from '../../../history/documents/step-event.log';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { implementation, type ImplementationResult } from '../../../agent-result/definitions/implementation';
 import { resultPromptFor } from '../../../agent-result/result-prompt';
 import { withEnvironment } from '../../../environment/environment-note';

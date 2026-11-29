@@ -1,4 +1,4 @@
-import type { FlowRepository } from '../../../history/flow.repository';
+import type { FlowRepository } from '../../../history/documents/flow.repository';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 

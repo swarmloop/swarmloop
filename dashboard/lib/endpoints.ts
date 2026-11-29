@@ -20,15 +20,15 @@ import type {
   TicketKeysBody,
   TicketKeysView,
 } from '@contract/api';
-import type { CommandAccepted, CommandView } from '@contract/command';
-import type { UploadView } from '@contract/attachments';
-import type { ConnectionCard, IntegrationCardsView, SignInView } from '@contract/connections';
-import type { CreateTokenBody, CreatedTokenView, TokensView, UseTokenBody } from '@contract/people';
-import type { DoneLatelyItem } from '@contract/overview-done';
-import type { ReadinessView } from '@contract/readiness';
-import type { Part, RunsPage } from '@contract/run-list';
-import type { SettingsView } from '@contract/settings';
-import type { StepEventPage } from '@contract/step-events';
+import type { CommandAccepted, CommandView } from '@contract/commands/command';
+import type { UploadView } from '@contract/documents/attachments';
+import type { ConnectionCard, IntegrationCardsView, SignInView } from '@contract/people/connections';
+import type { CreateTokenBody, CreatedTokenView, TokensView, UseTokenBody } from '@contract/people/people';
+import type { DoneLatelyItem } from '@contract/views/overview-done';
+import type { ReadinessView } from '@contract/views/readiness';
+import type { Part, RunsPage } from '@contract/views/run-list';
+import type { SettingsView } from '@contract/views/settings';
+import type { StepEventPage } from '@contract/steps/step-events';
 
 const run = (key: string): string => `/runs/${encodeURIComponent(key)}`;
 const step = (key: string, name: string): string => `${run(key)}/steps/${encodeURIComponent(name)}`;

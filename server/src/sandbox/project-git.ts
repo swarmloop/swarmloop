@@ -1,7 +1,7 @@
 import { execFile } from 'child_process';
 import { chmodSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
 import { basename, join } from 'path';
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import { checkoutRoots, withSafeDirectory } from '../git/git';
 
 /** Portable, read-only Git metadata. A worktree's .git file points outside the sandbox. */

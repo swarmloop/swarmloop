@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { parseSubtasks, type Subtask } from '../contract/subtask';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
+import { parseSubtasks, type Subtask } from '../contract/steps/subtask';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import { CommitStep } from '../steps/commit/commit.step';
 import { NOT_DELIVERED } from '../steps/commit/delivered';

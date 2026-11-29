@@ -6,7 +6,7 @@ import { PlannerRunPort, type PlannerRunCommand } from '../../pipeline/backlog/p
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
 import { QuestionPassOn } from '../../pipeline/planner/question-pass-on';
 import { RedMainWait } from '../../pipeline/backlog/main/red-main-wait';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { PlanChatService } from '../backlogs/plan-chat.service';
 
 /**

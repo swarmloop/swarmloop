@@ -1,5 +1,5 @@
 import type { ReviewResult } from '../../../agent-result/definitions/review';
-import type { Requirement } from '../../../contract/requirement-list';
+import type { Requirement } from '../../../contract/documents/requirement-list';
 
 /**
  * The server's check of the requirements reviewer's answer against the run's Requirements list. `itemIds` are the

@@ -1,7 +1,7 @@
-import { resultLine } from '@contract/event-text';
+import { resultLine } from '@contract/reasons/event-text';
 import { localTime } from '../../../lib/format';
-import { interruptionSentence, type InterruptionNote } from '@contract/interruption';
-import type { StepEvent } from '@contract/step-events';
+import { interruptionSentence, type InterruptionNote } from '@contract/states/interruption';
+import type { StepEvent } from '@contract/steps/step-events';
 
 export type AttemptEnd = Extract<StepEvent, { kind: 'attempt.finished' | 'attempt.interrupted' }>;
 

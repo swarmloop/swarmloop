@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 
 /** The host's token endpoint refused the client id or secret of the application. */
 export class AppRejectedError extends SwarmloopError {

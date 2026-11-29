@@ -1,10 +1,10 @@
-import { planItemText } from '../../contract/plan-item';
-import { isSubtask, type Subtask } from '../../contract/subtask';
+import { planItemText } from '../../contract/documents/plan-item';
+import { isSubtask, type Subtask } from '../../contract/steps/subtask';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue } from '../contract/step-contract';
 import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/split-fields';
-import { isPartId, PART_ID_MAX_LENGTH } from '../../core/pipeline-result';
+import { isPartId, PART_ID_MAX_LENGTH } from '../../core/errors/pipeline-result';
 import { keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
 
 interface TaskGraph {

@@ -3,12 +3,12 @@ import { Injectable } from '@nestjs/common';
 import { resumableChat } from '../../../agent/agent-session';
 import { StepStopped } from '../../../agent/step-stopped';
 import type { ResultDefinition } from '../../../agent-result/result-definition';
-import { agentFor } from '../../../config/agents';
-import { AppConfig } from '../../../config/env';
-import { isHostOutage, SwarmloopError } from '../../../core/swarmloop-error';
+import { agentFor } from '../../../config/agents/agents';
+import { AppConfig } from '../../../config/env/env';
+import { isHostOutage, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { mountsForStep } from '../../../git/repo-names';
 import type { RunEntity } from '../../../history/entities';
-import { root } from '../../../history/run-paths';
+import { root } from '../../../history/files/run-paths';
 import { agentFailure } from '../agent-start/agent-result';
 import { AgentDoor } from '../agent-start/agent-door';
 

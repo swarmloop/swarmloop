@@ -1,4 +1,4 @@
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { limitSentence } from '../../../lib/runtime-limit';
 import { loopSentence } from '../../../lib/loop-sentence';
 

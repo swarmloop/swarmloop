@@ -1,4 +1,4 @@
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import { CI_INFRA_SOURCE, issueOf } from '../../shared/visits/handoff';
 import { ARTIFACTS } from '../../contract/artifacts';

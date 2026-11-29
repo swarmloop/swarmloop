@@ -1,8 +1,8 @@
 import { Body, Controller, Headers, Param, Post } from '@nestjs/common';
-import { Actor } from '../../auth/actor.decorator';
+import { Actor } from '../../auth/guard/actor.decorator';
 import type { FlowView } from '../../contract/api';
-import type { CommandReceipt } from '../../contract/command';
-import type { PlanChatBody } from '../../contract/plan-chat';
+import type { CommandReceipt } from '../../contract/commands/command';
+import type { PlanChatBody } from '../../contract/backlog/plan-chat';
 import { PlanChatService } from './plan-chat.service';
 
 @Controller()

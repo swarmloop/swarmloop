@@ -1,7 +1,7 @@
 import { mkdtemp, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { testEnv } from '../config/env.spec-helpers';
+import { testEnv } from '../config/env/env.spec-helpers';
 import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { loadRuntimeModelIds, warmModelLists } from './runtime-model-lists';
 

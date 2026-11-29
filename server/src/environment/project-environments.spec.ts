@@ -1,9 +1,9 @@
 import { writeFileSync } from 'fs';
 import { basename, join } from 'path';
-import { resolveRepoRoot } from '../config/repo-root';
-import { readCheckOutput } from '../core/check-output';
+import { resolveRepoRoot } from '../config/env/repo-root';
+import { readCheckOutput } from '../core/output/check-output';
 import type { RunEntity } from '../history/entities';
-import type { SampleDraft } from '../history/visit';
+import type { SampleDraft } from '../history/visits/visit';
 import type { SandboxLaunch } from '../sandbox/sandbox-launch';
 import { commitFiles, runGit, writeFiles } from '../git/git-repo.spec-helpers';
 import { copiedRepo, sharedRepo } from './project-repo.spec-helpers';

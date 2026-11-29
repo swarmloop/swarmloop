@@ -1,5 +1,5 @@
 import type { Connection } from '../connection';
-import type { Effort } from '../../contract/effort';
+import type { Effort } from '../../contract/steps/effort';
 import type { LimitHit, LimitInput } from './runtime-limit';
 import type { ModelHostOutage } from './runtime-outage';
 import type { RuntimeName } from './runtime-name';

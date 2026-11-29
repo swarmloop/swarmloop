@@ -3,9 +3,9 @@ import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { sandboxModelLister } from '../agent/model-list';
 import { warmModelLists } from '../agent/runtime-model-lists';
-import { credentialFor } from '../config/agents';
-import { AppConfig } from '../config/env';
-import { resolveRepoRoot } from '../config/repo-root';
+import { credentialFor } from '../config/agents/agents';
+import { AppConfig } from '../config/env/env';
+import { resolveRepoRoot } from '../config/env/repo-root';
 import { Clock } from '../core/clock';
 import { SandboxService } from '../sandbox/sandbox.service';
 

@@ -1,6 +1,6 @@
 import type { ReviewReportResult } from '../../../agent-result/definitions/review-report';
 import { opinionOf, renderReview, reportDocuments, reviewDocuments, summaryNote } from './record';
-import { RETIRED_REVIEWERS } from '../../../contract/steps';
+import { RETIRED_REVIEWERS } from '../../../contract/steps/steps';
 import { storedReview } from '../../../agent-result/stored-review';
 
 const RETURN = {

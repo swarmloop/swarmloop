@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join, relative } from 'path';
-import { AppConfig } from '../config/env';
-import { testEnv } from '../config/env.spec-helpers';
+import { AppConfig } from '../config/env/env';
+import { testEnv } from '../config/env/env.spec-helpers';
 import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { agentStateDir } from '../sandbox/sandbox-launch';
 import { AgentLaunchPrep } from './agent-launch-prep';

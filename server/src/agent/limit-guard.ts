@@ -1,5 +1,5 @@
 import type { Logger } from '@nestjs/common';
-import type { AwakeTime } from '../core/awake-time';
+import type { AwakeTime } from '../core/runtime/awake-time';
 import type { KillReason } from './limits';
 import { judgeLimits } from './limits';
 

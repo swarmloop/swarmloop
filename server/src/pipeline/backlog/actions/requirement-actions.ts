@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { AddRequirementsBody, CloseRequirementBody } from '../../../contract/backlog-actions';
+import type { AddRequirementsBody, CloseRequirementBody } from '../../../contract/commands/backlog-actions';
 import { BacklogActionSupport, outcome, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
 import { checkText, nextRequirementRefs } from '../scheduling/rules';

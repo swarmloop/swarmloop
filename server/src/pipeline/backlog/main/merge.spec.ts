@@ -1,5 +1,5 @@
 import type { PipelineCheck } from '../../../integrations/code-host/code-host';
-import { DocumentRepository } from '../../../history/document.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { backlogHarness } from './backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;

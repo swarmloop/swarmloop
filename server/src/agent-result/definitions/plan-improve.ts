@@ -1,6 +1,6 @@
 import Joi from 'joi';
 import { defineResult, type ResultDefinition } from '../result-definition';
-import type { Requirement } from '../../contract/requirement-list';
+import type { Requirement } from '../../contract/documents/requirement-list';
 import { coversKey, keysFor, splitKeys, storedContractKey, type SplitFields } from './split-fields';
 
 /** What plan-improve hands to the server: the checked checklist or the checked split. An empty plan keeps the stored one. */

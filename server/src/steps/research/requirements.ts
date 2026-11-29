@@ -1,5 +1,5 @@
-import type { Requirement } from '../../contract/requirement-list';
-import type { Subtask } from '../../contract/subtask';
+import type { Requirement } from '../../contract/documents/requirement-list';
+import type { Subtask } from '../../contract/steps/subtask';
 import { mergeRequirements } from '../shared/requirement-reads/requirement-coverage';
 
 /** What decides the requirement list a research pass writes. */

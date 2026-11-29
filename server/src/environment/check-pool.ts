@@ -1,9 +1,9 @@
 import type { Clock } from '../core/clock';
-import { checkOutputPath } from '../core/check-output';
-import { STOP_NOTE } from '../contract/run-state';
-import { SwarmloopError } from '../core/swarmloop-error';
-import type { CheckCommandRepository } from '../history/check-command.repository';
-import type { DocumentRepository } from '../history/document.repository';
+import { checkOutputPath } from '../core/output/check-output';
+import { STOP_NOTE } from '../contract/states/run-state';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
+import type { CheckCommandRepository } from '../history/commands/check-command.repository';
+import type { DocumentRepository } from '../history/documents/document.repository';
 import type { CheckCommandEntity } from '../history/entities';
 import type { LiveHub } from '../live/live.hub';
 import type { CheckedRepo, EnvironmentInput } from './environment-types';

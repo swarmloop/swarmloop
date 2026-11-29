@@ -1,8 +1,8 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { Clock } from '../../core/clock';
-import { enteredBefore } from '../../core/entered-marks';
-import type { ServerStallKind } from '../../contract/server-stall';
-import { ServerStallRepository, type ServerStallDraft } from '../../history/server-stall.repository';
+import { enteredBefore } from '../../core/output/entered-marks';
+import type { ServerStallKind } from '../../contract/states/server-stall';
+import { ServerStallRepository, type ServerStallDraft } from '../../history/waits/server-stall.repository';
 import type { DockerMachine } from '../../sandbox/docker-machine';
 import type { RunningWork } from '../../sandbox/running-work';
 import { SandboxService } from '../../sandbox/sandbox.service';

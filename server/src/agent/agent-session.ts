@@ -1,8 +1,8 @@
 import { existsSync } from 'fs';
 import { readFile, rm, writeFile } from 'fs/promises';
 import { join } from 'path';
-import { recordStepEvent } from '../core/step-event-scope';
-import { sessionFileName, sessionHome } from '../history/session-group';
+import { recordStepEvent } from '../core/output/step-event-scope';
+import { sessionFileName, sessionHome } from '../history/accounts/session-group';
 import { agentStateDir } from '../sandbox/sandbox-launch';
 import { retryCrash } from './limits';
 import type { KillReason, SessionState } from './limits';

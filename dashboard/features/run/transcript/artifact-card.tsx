@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { Bubble } from './bubble';
 import { DocumentDetail } from './document-detail';
 

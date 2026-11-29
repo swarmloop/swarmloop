@@ -1,5 +1,5 @@
-import { ERROR_CODES } from '../../contract/error-codes';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { git } from '../git';
 import { worktreeFingerprint } from '../worktree-git';
 import { isBeforeBranch } from './before-branch';

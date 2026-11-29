@@ -1,4 +1,4 @@
-import type { StepName } from '../../contract/steps';
+import type { StepName } from '../../contract/steps/steps';
 
 interface Codec<T> {
   parse(body: string): T;

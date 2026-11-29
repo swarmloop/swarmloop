@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, symlinkSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { projectRules } from './project-rules';
 
 let dir = '';

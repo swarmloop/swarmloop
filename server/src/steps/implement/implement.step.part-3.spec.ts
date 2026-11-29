@@ -5,9 +5,9 @@ import { mkdirSync, writeFileSync } from 'fs';
 
 import { join } from 'path';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import type { AgentRunInput } from '../../agent/agent-runner';
 
@@ -23,7 +23,7 @@ import { handoffText, issueOf } from '../shared/visits/handoff';
 import { DataSource } from 'typeorm';
 import { StepStatEntity } from '../../history/entities';
 import type { FailedCommand } from '../../environment/environment-types';
-import * as delays from '../../core/delay';
+import * as delays from '../../core/runtime/delay';
 import { clearGitFaults, failGit } from '../../testing/git-fault.spec-helpers';
 import { implAnswer, reply, result, bootOnce, seed, git } from './implement.step.spec-helpers';
 

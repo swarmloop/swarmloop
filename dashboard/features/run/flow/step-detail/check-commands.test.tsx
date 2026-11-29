@@ -9,7 +9,7 @@ import { receive } from '../../../../test/fake-socket';
 import { visitView } from '../../../../test/fixtures';
 import { QueryWrapper } from '../../../../test/query-wrapper';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
-import { NO_SAMPLES_AFTER_RESTART } from '@contract/restart-wait';
+import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { statusColor } from '../../../../theme/theme';
 import { CheckCommands } from './check-commands';
 

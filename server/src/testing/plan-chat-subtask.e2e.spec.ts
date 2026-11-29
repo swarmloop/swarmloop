@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { DocumentRepository } from '../history/document.repository';
-import { PlanChatStore } from '../history/plan-chat.store';
-import { RunRepository } from '../history/run.repository';
-import type { Subtask } from '../contract/subtask';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
+import { RunRepository } from '../history/runs/run.repository';
+import type { Subtask } from '../contract/steps/subtask';
 import { CommandService } from '../pipeline/commands/command.service';
 import { SubtaskPlannerAnswer } from '../pipeline/subtasks/planner-answer';
 import { StarterBriefing } from '../steps/shared/starters/starter-briefing';

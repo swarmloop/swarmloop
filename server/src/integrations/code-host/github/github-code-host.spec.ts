@@ -1,4 +1,4 @@
-import { isHostOutage, type HostUnavailable } from '../../../core/swarmloop-error';
+import { isHostOutage, type HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { instantBackoff } from '../../instant-backoff.spec-helpers';
 import { TOKEN, mockFetch, service } from './github-code-host.spec-helpers';
 

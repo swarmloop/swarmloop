@@ -3,7 +3,7 @@ import { createTheme } from '@mui/material/styles';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { CheckCommandView, FlowView } from '@contract/api';
-import { restartWaitSentence } from '@contract/restart-wait';
+import { restartWaitSentence } from '@contract/states/restart-wait';
 import { localTime } from '../../../lib/format';
 import { mediaWidth } from '../../../test/viewport';
 import { statusColor } from '../../../theme/theme';

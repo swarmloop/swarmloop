@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { CliBundles, cliVolumeName } from './cli-bundle';
 
 const ID = 'sha256:0123456789abcdef0123456789abcdef';

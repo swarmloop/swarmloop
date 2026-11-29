@@ -1,4 +1,4 @@
-import type { DocumentDraft } from '../../history/visit';
+import type { DocumentDraft } from '../../history/visits/visit';
 import { textDocument } from '../shared/visits/handoff';
 import type { Artifact } from './artifact';
 import type { ArtifactValue } from './step-contract';

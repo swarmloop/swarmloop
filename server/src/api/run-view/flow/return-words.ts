@@ -1,8 +1,8 @@
 import type { CheckCommandView } from '../../../contract/api';
-import { readLoopDetail, reviewersOf } from '../../../history/loop-detail';
+import { readLoopDetail, reviewersOf } from '../../../history/visits/loop-detail';
 import type { LoopEventEntity } from '../../../history/entities';
 
-import { shortLine } from '../../../contract/short-text';
+import { shortLine } from '../../../contract/reasons/short-text';
 
 const REASON_CHARS = 60;
 const SENDERS: Record<string, string> = {

@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import type { OpenedStep } from '../../step-run';
 import type { Need } from './needs';
 import type { StarterAnswerResult } from '../../../agent-result/definitions/starter-answer';

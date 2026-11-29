@@ -1,6 +1,6 @@
 import type { RunEntity } from '../../../history/entities';
 import { writeRunState, type RunStateChange } from '../../../history/run-state';
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { mergeWaits } from './merge-wait';
 
 const plan: Subtask[] = [

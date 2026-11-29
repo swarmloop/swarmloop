@@ -1,6 +1,6 @@
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import type { CheckCommandEntity, RunEntity } from '../history/entities';
-import type { SampleDraft } from '../history/visit';
+import type { SampleDraft } from '../history/visits/visit';
 import type { RuntimeName } from '../integrations/agent-runtime/agent-runtime';
 import type { ProjectLaunch } from '../sandbox/sandbox-launch';
 import type { EnvironmentConfig } from './manifest-types';

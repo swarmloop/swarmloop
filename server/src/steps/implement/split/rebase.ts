@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { settled, type Subtask } from '../../../contract/subtask';
+import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import { SubtaskOps } from '../../shared/subtasks/subtask-ops';

@@ -6,12 +6,12 @@ import { startFakeAtlassian } from '../../../testing/fake-atlassian';
 import type { FakeAtlassian } from '../../../testing/fake-atlassian';
 import type { PastePageReader } from '../../linked-pages/paste-page.reader';
 import { LinkedPagesService as Pages } from '../../linked-pages/linked-pages';
-import { AppConfig } from '../../../config/env';
-import { testEnv } from '../../../config/env.spec-helpers';
+import { AppConfig } from '../../../config/env/env';
+import { testEnv } from '../../../config/env/env.spec-helpers';
 import { SystemClock } from '../../../core/clock';
-import { HostUnavailable } from '../../../core/swarmloop-error';
+import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { instantBackoff } from '../../instant-backoff.spec-helpers';
-import type { SwarmloopEnv } from '../../../config/env';
+import type { SwarmloopEnv } from '../../../config/env/env';
 import type { LinkedPagesService } from '../../linked-pages/linked-pages';
 import { JiraIssueTracker } from './jira-issue-tracker';
 

@@ -1,9 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { BacklogView } from '../../../contract/backlog';
-import type { AddItemBody, AddTaskBody, ChangeTaskBody, MoveItemBody } from '../../../contract/backlog-actions';
+import type { BacklogView } from '../../../contract/backlog/backlog';
+import type {
+  AddItemBody,
+  AddTaskBody,
+  ChangeTaskBody,
+  MoveItemBody,
+} from '../../../contract/commands/backlog-actions';
 import { Clock } from '../../../core/clock';
-import type { BacklogWriters } from '../../../history/backlog-writers';
-import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog.repository';
+import type { BacklogWriters } from '../../../history/backlog/writers';
+import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import {
   BacklogActionSupport,
   outcome,

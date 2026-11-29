@@ -1,12 +1,12 @@
 import { existsSync } from 'fs';
 import { join, sep } from 'path';
-import type { AppConfig } from '../../config/env';
-import { isProjectName, resolveCheckoutPath } from '../../config/checkout-path';
-import { fallbackFolder } from '../../config/repository-pick';
+import type { AppConfig } from '../../config/env/env';
+import { isProjectName, resolveCheckoutPath } from '../../config/agents/checkout-path';
+import { fallbackFolder } from '../../config/agents/repository-pick';
 import type { RemoteRepository } from '../../contract/api';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { git } from '../../git/git';
-import { root } from '../../history/run-paths';
+import { root } from '../../history/files/run-paths';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { remoteProject } from '../../integrations/code-host/remote-project';
 

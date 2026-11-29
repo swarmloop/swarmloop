@@ -3,8 +3,8 @@ import { createElement } from 'react';
 import type { ComponentProps } from 'react';
 import { vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
-import { ERROR_CODES } from '@contract/error-codes';
-import type { SubtaskStatus } from '@contract/subtask';
+import { ERROR_CODES } from '@contract/reasons/error-codes';
+import type { SubtaskStatus } from '@contract/steps/subtask';
 import { READY_TO_MERGE, runSummary } from '../../test/fixtures';
 import { RunList } from './run-list';
 

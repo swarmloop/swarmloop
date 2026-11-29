@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { SwarmloopEnv } from '../config/env';
-import { StepName } from '../contract/steps';
+import { SwarmloopEnv } from '../config/env/env';
+import { StepName } from '../contract/steps/steps';
 import { BranchStep } from './branch/branch.step';
 import { CommitStep } from './commit/commit.step';
 import { ChecksStep } from './checks/checks.step';

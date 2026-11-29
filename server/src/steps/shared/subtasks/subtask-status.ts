@@ -1,7 +1,7 @@
 import { storedState, readOutcome } from '../../../history/run-state';
 import type { RunEntity } from '../../../history/entities';
-import { blockedOnPerson } from '../../../contract/waits';
-import { settled, type Subtask, type SubtaskStatus } from '../../../contract/subtask';
+import { blockedOnPerson } from '../../../contract/states/waits';
+import { settled, type Subtask, type SubtaskStatus } from '../../../contract/steps/subtask';
 import type { TaskMove } from './subtask-ops';
 
 /**

@@ -1,5 +1,5 @@
-import type { SampleDraft } from '../../history/visit';
-import type { KillReason } from '../../core/kill-reason';
+import type { SampleDraft } from '../../history/visits/visit';
+import type { KillReason } from '../../core/errors/kill-reason';
 import type { IssueBundle } from '../issue-tracker/issue-bundle';
 
 export interface RequirementsInput {

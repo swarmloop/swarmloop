@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
-import { Actor } from '../../auth/actor.decorator';
-import type { ReadinessView } from '../../contract/readiness';
+import { Actor } from '../../auth/guard/actor.decorator';
+import type { ReadinessView } from '../../contract/views/readiness';
 import { ReadinessService } from '../../readiness/readiness.service';
 
 @Controller('readiness')

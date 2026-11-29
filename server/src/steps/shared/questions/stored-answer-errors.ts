@@ -1,6 +1,6 @@
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { VisitRepository } from '../../../history/visit.repository';
-import type { DocumentDraft } from '../../../history/visit';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
+import type { DocumentDraft } from '../../../history/visits/visit';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { textDocument } from '../visits/handoff';
 

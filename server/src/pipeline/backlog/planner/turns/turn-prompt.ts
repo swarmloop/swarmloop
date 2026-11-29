@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { BacklogEventRecord, BacklogMessageRecord } from '../../../../history/backlog-writers';
-import type { SandboxMount } from '../../../../core/sandbox-mount';
-import { AppConfig } from '../../../../config/env';
-import { root } from '../../../../history/run-paths';
+import type { BacklogEventRecord, BacklogMessageRecord } from '../../../../history/backlog/writers';
+import type { SandboxMount } from '../../../../core/files/sandbox-mount';
+import { AppConfig } from '../../../../config/env/env';
+import { root } from '../../../../history/files/run-paths';
 import type { StoredAgents } from '../../../../contract/api';
 import { plannerAgentsSection } from '../../../../steps/shared/planning/planner-agents';
 import { skillPrompt } from '../../../../steps/shared/prompts/skill-prompt';

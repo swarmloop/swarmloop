@@ -6,12 +6,12 @@ import { join } from 'path';
 import { DataSource, type Migration } from 'typeorm';
 import { boot, save } from '../../testing/runs.spec-helpers';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
-import { compactAfterLogMigration } from '../compact-database';
+import { compactAfterLogMigration } from '../database/compact-database';
 import { DocumentEntity } from '../entities';
-import type { GuardedDataSource } from '../guarded-data-source';
+import type { GuardedDataSource } from '../database/guarded-data-source';
 import { repositoryVisit } from '../repository.spec-helpers';
-import { RunRepository } from '../run.repository';
-import { VisitRepository } from '../visit.repository';
+import { RunRepository } from '../runs/run.repository';
+import { VisitRepository } from '../visits/visit.repository';
 import { EmptyLogBodies1794900000000 } from './1794900000000-empty-log-bodies';
 
 async function withApp(test: (app: Awaited<ReturnType<typeof boot>>, root: string) => Promise<void>): Promise<void> {

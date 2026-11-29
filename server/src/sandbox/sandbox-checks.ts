@@ -1,7 +1,7 @@
 import { isAbsolute, resolve, sep } from 'path';
-import { RUN_LOGS_PATH } from '../core/run-logs';
-import { SwarmloopError } from '../core/swarmloop-error';
-import type { SandboxMount } from '../core/sandbox-mount';
+import { RUN_LOGS_PATH } from '../core/output/run-logs';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import { assertInsideWork } from './allowed-path';
 import type { ProjectLaunch } from './sandbox-types';
 

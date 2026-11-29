@@ -1,6 +1,6 @@
 import { mkdirSync } from 'fs';
 import { join } from 'path';
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 
 /**
  * The one host path of the empty `/work` folder. The mount check accepts exactly this path at `/work`, compared

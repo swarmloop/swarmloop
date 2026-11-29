@@ -1,6 +1,6 @@
 import type { RunSummary } from '@contract/api';
-import { filterRuns, nested } from '@contract/run-list';
-import type { Part, RunChange } from '@contract/run-list';
+import { filterRuns, nested } from '@contract/views/run-list';
+import type { Part, RunChange } from '@contract/views/run-list';
 
 /**
  * The held list after a live change: the changed rows replace or join the held ones, the rows that left are dropped,

@@ -1,8 +1,8 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AppConfig } from '../../../../config/env';
-import { testEnv } from '../../../../config/env.spec-helpers';
+import { AppConfig } from '../../../../config/env/env';
+import { testEnv } from '../../../../config/env/env.spec-helpers';
 import { FakeClock } from '../../../../core/fake-clock.spec-helpers';
 import { CodeHostRegistry } from '../../../../integrations/code-host/code-host.registry';
 import { CheckoutService } from '../../../../steps/shared/git-work/checkout.service';

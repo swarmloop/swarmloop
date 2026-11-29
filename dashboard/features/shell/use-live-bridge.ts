@@ -4,11 +4,11 @@ import type { ReactElement, ReactNode } from 'react';
 import { createContext, createElement, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { liveSocket } from '../../lib/live';
 import type { FlowView, RunSummary } from '@contract/api';
-import type { LiveBacklog } from '@contract/backlog-chat';
-import type { LiveCommand, LiveEvents, LiveLog, LiveRunUsage } from '@contract/live';
-import type { DoneLatelyItem } from '@contract/overview-done';
-import type { Part, PartCounts, RunChange, RunsPage } from '@contract/run-list';
-import type { ServerState } from '@contract/server-pause';
+import type { LiveBacklog } from '@contract/backlog/chat';
+import type { LiveCommand, LiveEvents, LiveLog, LiveRunUsage } from '@contract/views/live';
+import type { DoneLatelyItem } from '@contract/views/overview-done';
+import type { Part, PartCounts, RunChange, RunsPage } from '@contract/views/run-list';
+import type { ServerState } from '@contract/states/server-pause';
 import { applyRunChange } from './apply-run-change';
 import { applyUsage } from './apply-usage';
 

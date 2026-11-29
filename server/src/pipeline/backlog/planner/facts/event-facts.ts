@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { AttachmentStore } from '../../../../history/attachment-store';
-import { BacklogRepository } from '../../../../history/backlog.repository';
-import type { BacklogEventRecord, Facts } from '../../../../history/backlog-writers';
-import { DocumentRepository } from '../../../../history/document.repository';
+import { AttachmentStore } from '../../../../history/files/attachment-store';
+import { BacklogRepository } from '../../../../history/backlog/backlog.repository';
+import type { BacklogEventRecord, Facts } from '../../../../history/backlog/writers';
+import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../../../steps/contract/artifacts';
 import { MergeMarks } from '../../../../steps/shared/publishing/merge-marks';
 import { readStoredQuestions } from '../../../../steps/shared/questions/question-parts';

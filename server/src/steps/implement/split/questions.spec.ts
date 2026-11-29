@@ -1,5 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { renderQuestions } from '../../research/record';
 import type { Delivery, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { questionFor, SplitQuestions } from './questions';

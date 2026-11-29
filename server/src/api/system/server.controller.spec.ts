@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import type { PeopleService } from '../../auth/people.service';
+import type { PeopleService } from '../../auth/people/people.service';
 import { ContainerGate } from '../../sandbox/container-gate';
 import { ServerController } from './server.controller';
 

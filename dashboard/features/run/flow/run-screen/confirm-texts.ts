@@ -1,4 +1,4 @@
-import { STEPS } from '@contract/steps';
+import { STEPS } from '@contract/steps/steps';
 import type { FlowView } from '@contract/api';
 import { stepLabel } from '../../phases';
 

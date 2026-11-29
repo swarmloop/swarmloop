@@ -15,7 +15,7 @@ import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import TextField from '@mui/material/TextField';
 import type { RemoteEntry } from '@contract/api';
-import type { MergeMode } from '@contract/backlog';
+import type { MergeMode } from '@contract/backlog/backlog';
 import { backlogPath } from '../../lib/backlog-path';
 import { createBacklog } from '../../lib/backlog-endpoints';
 import { listProjects } from '../../lib/endpoints';

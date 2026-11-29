@@ -1,5 +1,5 @@
-import type { SwarmloopEnv } from '../config/env';
-import type { PipelineResult, StepOptions } from '../core/pipeline-result';
+import type { SwarmloopEnv } from '../config/env/env';
+import type { PipelineResult, StepOptions } from '../core/errors/pipeline-result';
 import { recordHandoff } from './shared/visits/handoff';
 import { recordInputs } from './shared/visits/step-event-recording';
 import type { Artifact } from './contract/artifact';

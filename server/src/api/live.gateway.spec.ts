@@ -3,9 +3,9 @@ import { Logger } from '@nestjs/common';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunListRows } from './run-queries/run-list-rows';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import { enteredBefore } from '../core/entered-marks';
+import { enteredBefore } from '../core/output/entered-marks';
 import { allowHandshake, LiveGateway } from './live.gateway';
-import type { AuthService } from '../auth/auth.service';
+import type { AuthService } from '../auth/sessions/auth.service';
 import { LiveHub } from '../live/live.hub';
 import { ContainerGate } from '../sandbox/container-gate';
 import {
@@ -19,7 +19,7 @@ import {
   summaryOf,
   usageOf,
 } from './live.gateway.spec-helpers';
-import type { DoneLatelyItem } from '../contract/overview-done';
+import type { DoneLatelyItem } from '../contract/views/overview-done';
 
 const auth = {} as AuthService;
 

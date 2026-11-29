@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AppConfig } from '../../../config/env';
-import { testEnv } from '../../../config/env.spec-helpers';
+import { AppConfig } from '../../../config/env/env';
+import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { RunEntity } from '../../../history/entities';
 import { git } from '../../../testing/git-fixture';
 import { ARTIFACTS } from '../../contract/artifacts';

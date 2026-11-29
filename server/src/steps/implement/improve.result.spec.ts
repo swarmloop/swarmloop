@@ -3,12 +3,12 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/agent-runner';
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
 import { resultAnswer } from '../../testing/result-answer';
 import { handoffText } from '../shared/visits/handoff';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../contract/artifacts';
 import { bootOnce, result, type boot } from './implement.step.spec-helpers';
 

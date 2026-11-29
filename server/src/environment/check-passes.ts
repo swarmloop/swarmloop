@@ -1,6 +1,6 @@
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import type { Clock } from '../core/clock';
-import type { DocumentRepository } from '../history/document.repository';
+import type { DocumentRepository } from '../history/documents/document.repository';
 import { captureTree } from '../git/worktree-tree';
 import { checksImageId } from './checks-fingerprint';
 import { checkRun } from './environment-config';

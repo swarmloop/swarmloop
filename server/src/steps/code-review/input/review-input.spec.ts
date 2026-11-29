@@ -1,5 +1,5 @@
 import type { OpenedStep } from '../../step-run';
-import type { VisitRepository } from '../../../history/visit.repository';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { writeRunState } from '../../../history/run-state';
 import type { RunEntity } from '../../../history/entities';
 import { retrying } from './review-input';

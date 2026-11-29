@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import { covers, realPathOf, resolveDaemonPath } from './sandbox-launch';
 import type { BindMount } from './sandbox-launch';
 import type { DockerRunner } from './run-containers';

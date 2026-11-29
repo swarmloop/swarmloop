@@ -1,4 +1,4 @@
-import { PLAN_CHAT_KIND, type PlanRevision } from '../../../contract/plan-chat';
+import { PLAN_CHAT_KIND, type PlanRevision } from '../../../contract/backlog/plan-chat';
 import { planChanges, planChangesOf } from './plan-changes';
 
 const revision = (version: number, extra: Partial<PlanRevision> = {}): PlanRevision => ({

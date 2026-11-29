@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import type { Subtask } from '../../contract/subtask';
-import type { DocumentRepository } from '../../history/document.repository';
+import type { Subtask } from '../../contract/steps/subtask';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { summaryForBranch } from '../../git/naming/git-names';
 import { storedBranch } from '../../git/naming/stored-branch';

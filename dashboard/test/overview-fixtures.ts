@@ -1,7 +1,7 @@
 import type { FlowView, RunSummary } from '@contract/api';
-import { DONE_SHOWN, type DoneLatelyItem } from '@contract/overview-done';
-import { WAITS_FOR_YOU } from '@contract/eta';
-import { NEEDS_ANSWERS } from '@contract/run-state';
+import { DONE_SHOWN, type DoneLatelyItem } from '@contract/views/overview-done';
+import { WAITS_FOR_YOU } from '@contract/views/eta';
+import { NEEDS_ANSWERS } from '@contract/states/run-state';
 import { flowView, runSummary } from './fixtures';
 
 function run(key: string, overrides: Partial<RunSummary>): RunSummary {

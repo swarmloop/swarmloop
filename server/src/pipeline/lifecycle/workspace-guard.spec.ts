@@ -1,12 +1,12 @@
 import 'reflect-metadata';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { ERROR_CODES } from '../../contract/error-codes';
-import type { SwarmloopError } from '../../core/swarmloop-error';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import type { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { REBASE_JOURNAL } from '../../git/rebase';
-import { DocumentRepository } from '../../history/document.repository';
-import { EventRepository } from '../../history/event.repository';
-import { RunRepository } from '../../history/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { EventRepository } from '../../history/documents/event.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { commitFile, git } from '../../steps/prepare/prepare.step.spec-helpers';
 import { WorkspaceGuard } from './workspace-guard';
 import { clean, freshRun, makeWorld, type World } from './workspace.spec-helpers';

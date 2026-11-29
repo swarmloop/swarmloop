@@ -1,4 +1,4 @@
-import { SAMPLE_MS } from '../core/awake-time';
+import { SAMPLE_MS } from '../core/runtime/awake-time';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { RunningWork } from './running-work';
 import { SandboxService } from './sandbox.service';

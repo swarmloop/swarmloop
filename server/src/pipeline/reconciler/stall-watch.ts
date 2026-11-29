@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../core/clock';
-import type { StateReason } from '../../contract/run-state';
-import { CommandRepository } from '../../history/command.repository';
+import type { StateReason } from '../../contract/states/run-state';
+import { CommandRepository } from '../../history/commands/command.repository';
 import type { RunEntity } from '../../history/entities';
-import { EventRepository } from '../../history/event.repository';
-import { STALL_COUNTER } from '../../history/loop-detail';
-import { RunRepository } from '../../history/run.repository';
+import { EventRepository } from '../../history/documents/event.repository';
+import { STALL_COUNTER } from '../../history/visits/loop-detail';
+import { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
-import { VisitRepository } from '../../history/visit.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { ContainerGate } from '../../sandbox/container-gate';
 import { stallDecision, type StallDecision } from './stall-decision';
 

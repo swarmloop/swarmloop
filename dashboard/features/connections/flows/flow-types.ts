@@ -1,4 +1,4 @@
-import type { ConnectionCard, ConnectionFlow } from '@contract/connections';
+import type { ConnectionCard, ConnectionFlow } from '@contract/people/connections';
 
 /** What every flow dialog receives: its card and flow, and what to do when it ends. */
 export interface FlowDialogProps {

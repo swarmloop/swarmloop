@@ -1,8 +1,8 @@
-import { BacklogChatRepository } from '../../history/backlog-chat.repository';
-import { BacklogRepository } from '../../history/backlog.repository';
-import { DocumentRepository } from '../../history/document.repository';
-import { RunRepository } from '../../history/run.repository';
-import { AppConfig } from '../../config/env';
+import { BacklogChatRepository } from '../../history/backlog/chat.repository';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { CommandService } from '../../pipeline/commands/command.service';
 import type { PlannerTurnActions } from '../../pipeline/backlog/planner/actions';

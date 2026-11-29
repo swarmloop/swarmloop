@@ -1,11 +1,11 @@
 import type { ReviewResult } from '../../../agent-result/definitions/review';
 import { latestReview } from '../../../agent-result/stored-review';
-import type { PlanChatEntry } from '../../../contract/plan-chat';
-import type { PipelineResult } from '../../../core/pipeline-result';
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { EventRepository } from '../../../history/event.repository';
-import type { PlanChatStore } from '../../../history/plan-chat.store';
-import type { DocumentDraft } from '../../../history/visit';
+import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
+import type { PipelineResult } from '../../../core/errors/pipeline-result';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { EventRepository } from '../../../history/documents/event.repository';
+import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import type { DocumentDraft } from '../../../history/visits/visit';
 import type { StepContext } from '../../step-core';
 import type { Issue } from '../../contract/step-contract';
 import { REVIEWS } from '../../contract/artifacts';

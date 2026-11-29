@@ -1,12 +1,12 @@
 import type { Logger } from '@nestjs/common';
-import { TIMED_RETRY_CODES } from '../../contract/run-actions';
-import { isSubtask } from '../../contract/subtask';
+import { TIMED_RETRY_CODES } from '../../contract/commands/run-actions';
+import { isSubtask } from '../../contract/steps/subtask';
 import type { RunEntity } from '../../history/entities';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { RunRepository } from '../../history/run.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
-import { blockedOnPerson, stepRuns } from '../../contract/waits';
-import type { VisitRepository } from '../../history/visit.repository';
+import { blockedOnPerson, stepRuns } from '../../contract/states/waits';
+import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { CommandService } from '../commands/command.service';
 import type { StartGate } from '../commands/start-gate';
 import { betweenPasses } from '../../steps/shared/epics/epic-between-passes';

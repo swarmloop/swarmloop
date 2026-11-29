@@ -6,7 +6,7 @@ import { DataSource } from 'typeorm';
 import { boot, save } from '../../testing/runs.spec-helpers';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { FlowEntity } from '../entities';
-import { RunRepository } from '../run.repository';
+import { RunRepository } from '../runs/run.repository';
 import { ChecksStep1795000000000, renamedPhases } from './1795000000000-checks-step';
 
 const STORED = [

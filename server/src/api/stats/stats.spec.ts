@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { StatsRows, StatsStepRow } from '../../history/stats.repository';
+import type { StatsRows, StatsStepRow } from '../../history/stats/stats.repository';
 import { buildStats, localDay, outcomeOf, rangeStart } from './stats';
 import { StatsController } from './stats.controller';
 

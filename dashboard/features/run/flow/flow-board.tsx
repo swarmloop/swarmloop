@@ -7,7 +7,7 @@ import { usePhone } from '../../../lib/use-phone';
 import { phaseLabel } from '../../../lib/phase-label';
 
 import type { CheckCommandView, FlowView } from '@contract/api';
-import type { StateReason } from '@contract/run-state';
+import type { StateReason } from '@contract/states/run-state';
 import { withReport } from '../phases';
 import { StepCard } from './step-card';
 import { returnLine } from './return-words';

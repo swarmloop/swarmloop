@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { existsSync } from 'fs';
-import { AppConfig } from '../../config/env';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { dfAvailableBytes } from '../../core/free-bytes';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { AppConfig } from '../../config/env/env';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { dfAvailableBytes } from '../../core/files/free-bytes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { DiskGuard } from './disk-guard';
 import { ageRun, freshRun, leaveFiles, makeWorld, seedRun, type World } from '../lifecycle/workspace.spec-helpers';

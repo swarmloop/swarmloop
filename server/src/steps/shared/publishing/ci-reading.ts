@@ -1,5 +1,5 @@
-import type { RepositoryMainView } from '../../../contract/repository-main';
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
+import type { RepositoryMainView } from '../../../contract/views/repository-main';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import type { CodeHost, PipelineRef, PipelineSnapshot } from '../../../integrations/code-host/code-host';
 
 /** What one read of a ref's pipeline came to. */

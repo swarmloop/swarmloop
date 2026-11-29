@@ -2,7 +2,7 @@ import { type ReactElement, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { duration, money, tokens } from '../../../lib/format';
 import { AgentLogPanel, type AgentLog } from './agent-log';
 import { Bubble } from './bubble';

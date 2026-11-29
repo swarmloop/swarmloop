@@ -1,5 +1,5 @@
-import type { MilestoneRecord } from '../../../history/backlog-writers';
-import type { BacklogTaskRecord } from '../../../history/backlog.repository';
+import type { MilestoneRecord } from '../../../history/backlog/writers';
+import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { chainBacklog } from './file-chain';
 
 function record(slug: string, position: number, overrides: Partial<BacklogTaskRecord> = {}): BacklogTaskRecord {

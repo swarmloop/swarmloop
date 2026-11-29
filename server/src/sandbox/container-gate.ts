@@ -1,9 +1,9 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { AppConfig } from '../config/env';
-import { agentPlaceText } from '../contract/agent-place';
-import { STOP_NOTE, REASON } from '../contract/run-state';
-import type { StateReason } from '../contract/run-state';
-import { SERVER_PAUSE_NOTE } from '../contract/server-pause';
+import { AppConfig } from '../config/env/env';
+import { agentPlaceText } from '../contract/views/agent-place';
+import { STOP_NOTE, REASON } from '../contract/states/run-state';
+import type { StateReason } from '../contract/states/run-state';
+import { SERVER_PAUSE_NOTE } from '../contract/states/server-pause';
 
 type Listener = (paused: boolean) => void;
 

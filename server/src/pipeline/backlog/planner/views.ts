@@ -1,5 +1,5 @@
-import type { BacklogMessageView, BacklogTurnView, MessageState } from '../../../contract/backlog-chat';
-import type { BacklogMessageRecord, BacklogTurnRecord } from '../../../history/backlog-writers';
+import type { BacklogMessageView, BacklogTurnView, MessageState } from '../../../contract/backlog/chat';
+import type { BacklogMessageRecord, BacklogTurnRecord } from '../../../history/backlog/writers';
 
 /**
  * Where a person's message stands, read from the turn that holds it: `waiting` when no running turn has it (none took

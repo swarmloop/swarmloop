@@ -1,5 +1,5 @@
-import { runInStepScope } from '../../../core/step-event-scope';
-import type { StepEventDraft } from '../../../contract/step-events';
+import { runInStepScope } from '../../../core/output/step-event-scope';
+import type { StepEventDraft } from '../../../contract/steps/step-events';
 import type { RunEntity } from '../../../history/entities';
 import { renderMergeRequest } from '../../merge-request/record';
 import { REPORT_END, REPORT_START, reportOf, spliceReport } from './report-markers';

@@ -1,4 +1,4 @@
-import type { TaskRunState } from '../../../contract/subtask';
+import type { TaskRunState } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import { storedState, type DerivedState } from '../../../history/run-state';
 

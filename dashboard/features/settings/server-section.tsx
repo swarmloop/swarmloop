@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { ServerSetting } from '@contract/settings';
+import type { ServerSetting } from '@contract/views/settings';
 import { usePhone } from '../../lib/use-phone';
 
 /** Consecutive settings of one group, as the server lists them in the order of defaults.env. */

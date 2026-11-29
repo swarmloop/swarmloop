@@ -2,8 +2,8 @@ import { existsSync } from 'fs';
 import { lstat, readFile, writeFile } from 'fs/promises';
 import { basename, join } from 'path';
 import { Injectable } from '@nestjs/common';
-import type { SandboxMount } from '../../../core/sandbox-mount';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { readEnvironmentConfig, SWARMLOOP_FILE } from '../../../environment/environment-config';
 import type { GitRules } from '../../../agent-result/definitions/git-change';
 

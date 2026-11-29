@@ -1,4 +1,4 @@
-import type { ConnectionFlow } from '../../../contract/connections';
+import type { ConnectionFlow } from '../../../contract/people/connections';
 import type { Connection, ConnectionProbe, ConnectionTestResult, SignInFlow, SignInParse } from '../../connection';
 import { envFields } from '../../env-fields';
 import { modelsApiAnswer } from '../models-api-answer';

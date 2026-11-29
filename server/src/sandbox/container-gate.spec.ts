@@ -1,5 +1,5 @@
-import { AppConfig } from '../config/env';
-import { testEnv } from '../config/env.spec-helpers';
+import { AppConfig } from '../config/env/env';
+import { testEnv } from '../config/env/env.spec-helpers';
 import { ContainerDropped, ContainerGate } from './container-gate';
 import type { AgentHold } from './container-gate';
 

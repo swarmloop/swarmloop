@@ -3,8 +3,8 @@
 import { type ReactElement, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { BacklogView } from '@contract/backlog';
-import type { BacklogChatView } from '@contract/backlog-chat';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogChatView } from '@contract/backlog/chat';
 import { resumeBacklogTurn } from '../../../lib/backlog-endpoints';
 import { FeedLog, InfoLine, MessageBubble, ProblemCard } from '../../run';
 import { BacklogMessageBox } from './backlog-message-box';

@@ -1,8 +1,8 @@
 import type { Logger } from '@nestjs/common';
 import type { RunEntity } from '../../history/entities';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { PlanChatStore } from '../../history/plan-chat.store';
-import type { RunRepository } from '../../history/run.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { RunRepository } from '../../history/runs/run.repository';
 import type { RunRetention } from '../housekeeping/run-retention';
 import { skipRun } from '../commands/skip-run';
 

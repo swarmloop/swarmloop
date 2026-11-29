@@ -2,7 +2,7 @@ import { storedReview } from '../../../agent-result/stored-review';
 import { latest } from '../status';
 import { REVIEW_KINDS } from '../run-view.types';
 import type { CheckCommandView, StepView, VisitView } from '../../../contract/api';
-import { isEffort } from '../../../contract/effort';
+import { isEffort } from '../../../contract/steps/effort';
 import type {
   DocumentEntity,
   StepStatEntity,

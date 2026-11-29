@@ -1,7 +1,7 @@
 import type { BacklogTurnAction } from '../../../../agent-result/definitions/backlog-turn';
-import type { Tie } from '../../../../history/agent-call';
-import { BacklogChatRepository } from '../../../../history/backlog-chat.repository';
-import { RunRepository } from '../../../../history/run.repository';
+import type { Tie } from '../../../../history/agent-calls/agent-call';
+import { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
+import { RunRepository } from '../../../../history/runs/run.repository';
 import { storeRun } from '../../../../testing/store-run.spec-helpers';
 import { backlogHarness } from '../../main/backlog.spec-helpers';
 import { TurnTies } from './turn-ties';

@@ -1,4 +1,4 @@
-import type { Subtask } from '../../contract/subtask';
+import type { Subtask } from '../../contract/steps/subtask';
 import { plan } from '../../agent-result/definitions/plan';
 import { starterAnswer } from '../../agent-result/definitions/starter-answer';
 import { resultPromptFor } from '../../agent-result/result-prompt';

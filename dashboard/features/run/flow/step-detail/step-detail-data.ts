@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { StepView } from '@contract/api';
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { slowestBeforeAttempt } from '../../transcript/prepared-wait';
 import { issueLinks, problemSummary, type IssueLinks } from '../../transcript/transcript-model';
 import { useStepEvents } from '../../transcript/use-step-events';

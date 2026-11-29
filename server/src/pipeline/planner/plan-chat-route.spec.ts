@@ -1,4 +1,4 @@
-import type { RunOutcome, RunState, StateReason } from '../../contract/run-state';
+import type { RunOutcome, RunState, StateReason } from '../../contract/states/run-state';
 import { messageTurn, waitingItems, type MessageTurn } from './plan-chat-route';
 
 const READY: StateReason = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' };

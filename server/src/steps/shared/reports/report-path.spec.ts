@@ -1,4 +1,4 @@
-import type { StepStatEntity } from '../../../history/step-stat.entity';
+import type { StepStatEntity } from '../../../history/stats/step-stat.entity';
 import { reportPath } from './report-path';
 
 function visit(id: number, step: string, status: string): StepStatEntity {

@@ -1,4 +1,4 @@
-import type { ConnectionFlow } from '../contract/connections';
+import type { ConnectionFlow } from '../contract/people/connections';
 import type { Connection, ConnectionTestResult } from '../integrations/connection';
 import { envFields } from '../integrations/env-fields';
 

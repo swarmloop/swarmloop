@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { DocumentRepository } from '../../../history/document.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { VisitRepository } from '../../../history/visit.repository';
+import { VisitRepository } from '../../../history/visits/visit.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 
 interface StaleReason {

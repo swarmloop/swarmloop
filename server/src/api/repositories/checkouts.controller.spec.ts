@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { CheckoutsController } from './checkouts.controller';
 import type { RemoteListService } from './remote-list.service';
 

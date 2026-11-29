@@ -1,4 +1,4 @@
-import type { AgentCallRepository } from '../../history/agent-call.repository';
+import type { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { RunEntity } from '../../history/entities';
 
 /** What a run has cost and used in tokens: the sums of its rows in the log. */

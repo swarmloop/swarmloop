@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import type { DockerRunner } from '../sandbox/sandbox.service';
 import { commitFiles, makeRepo, runGit } from '../git/git-repo.spec-helpers';
 import { clearGitFaults, distrustGit } from '../testing/git-fault.spec-helpers';

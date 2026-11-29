@@ -1,4 +1,4 @@
-import type { PlanRevision } from '../../contract/plan-chat';
+import type { PlanRevision } from '../../contract/backlog/plan-chat';
 import { isChecksReturn, isPipelineReturn } from '../follow-up';
 import { handoffText, reviewReturn } from '../shared/visits/handoff';
 import type { FailedCommand } from '../../environment/environment-types';
@@ -9,7 +9,7 @@ import { implementationImproveFor } from '../../agent-result/definitions/impleme
 import type { ResultDefinition } from '../../agent-result/result-definition';
 import { rebaseResolution } from '../../agent-result/definitions/rebase-resolution';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import type { PlanChatEntry } from '../../contract/plan-chat';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { answerSection } from './asking/question';
 
 /** The planner's answer to a conflict question, as the lines that end a conflict prompt's body. */

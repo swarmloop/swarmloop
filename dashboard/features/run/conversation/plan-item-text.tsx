@@ -3,7 +3,7 @@
 import { type ReactElement, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import { planItemParts } from '@contract/plan-item';
+import { planItemParts } from '@contract/documents/plan-item';
 import { plainText } from './conversation-words';
 
 /** A list of paths longer than this shows its first paths and a button for the rest. */

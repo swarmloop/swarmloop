@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
-import { AwakeTime } from '../core/awake-time';
+import { AwakeTime } from '../core/runtime/awake-time';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { SandboxChild, SandboxService } from '../sandbox/sandbox.service';
 import { AgentProcess } from './agent-process';

@@ -1,5 +1,5 @@
-import { settled, withStatuses } from '../../../contract/subtask';
-import type { DocumentRepository } from '../../../history/document.repository';
+import { settled, withStatuses } from '../../../contract/steps/subtask';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { InputReader } from '../../contract/input-reader';

@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { CommandEntity } from '../../history/entities';
-import type { CommandRepository } from '../../history/command.repository';
+import type { CommandRepository } from '../../history/commands/command.repository';
 
 type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown };
 

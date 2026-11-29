@@ -1,10 +1,10 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'fs';
 import { basename, join } from 'path';
-import { REVIEW_STEPS } from '../../../contract/steps';
-import { sessionHome } from '../../../history/session-group';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import { REVIEW_STEPS } from '../../../contract/steps/steps';
+import { sessionHome } from '../../../history/accounts/session-group';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { agentStateDir } from '../../../sandbox/sandbox-launch';
-import { SwarmloopError } from '../../../core/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { isDenied } from '../../../git/commit-paths';
 import { baseBranch, originRef } from '../../../git/base-ref';
 import { gitMissing, gitRaw } from '../../../git/git';

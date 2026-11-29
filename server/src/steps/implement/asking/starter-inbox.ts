@@ -1,6 +1,6 @@
 import type { RunEntity } from '../../../history/entities';
-import { settled, type Subtask } from '../../../contract/subtask';
-import type { Requirement } from '../../../contract/requirement-list';
+import { settled, type Subtask } from '../../../contract/steps/subtask';
+import type { Requirement } from '../../../contract/documents/requirement-list';
 import type { StarterAnswerResult } from '../../../agent-result/definitions/starter-answer';
 import type { OutOfScope, StarterDecision } from '../../../agent-result/definitions/starter-fields';
 import { withDecision } from '../../shared/visits/handoff';

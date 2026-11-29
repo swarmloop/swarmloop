@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
-import { requirementsView } from '../../contract/requirements-view';
+import { requirementsView } from '../../contract/documents/requirements-view';
 import { ARTIFACTS } from './artifacts';
 import { summarizePlan, summarizeReview, summarizeReviewResult } from './artifact-summaries';
-import type { Subtask } from '../../contract/subtask';
+import type { Subtask } from '../../contract/steps/subtask';
 import type { Artifact } from './artifact';
 
 const GOLDEN_DIR = join(__dirname, '..', '..', 'testing', 'golden');

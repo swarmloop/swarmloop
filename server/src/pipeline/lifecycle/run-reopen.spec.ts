@@ -1,9 +1,9 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { HostUnavailable } from '../../core/swarmloop-error';
-import type { PipelineResult } from '../../core/pipeline-result';
-import { DocumentRepository } from '../../history/document.repository';
+import { HostUnavailable } from '../../core/errors/swarmloop-error';
+import type { PipelineResult } from '../../core/errors/pipeline-result';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { MergeRequestDrafts } from '../../steps/merge-request/draft';

@@ -1,12 +1,12 @@
-import type { RunEta } from '../../contract/eta';
-import { shownTaskState, type Subtask } from '../../contract/subtask';
+import type { RunEta } from '../../contract/views/eta';
+import { shownTaskState, type Subtask } from '../../contract/steps/subtask';
 import { epicEta } from '../../eta/epic-eta';
 import type { EtaTable, LiveRun, TaskInput } from '../../eta/eta.types';
 import { etaAfter, runEta } from '../../eta/run-eta';
 import { SEED_RUN_MS } from '../../eta/seed';
 import { runKind } from '../../eta/working-time';
 import type { RunEntity } from '../../history/entities';
-import type { RunWaitEntity } from '../../history/run-wait.entity';
+import type { RunWaitEntity } from '../../history/waits/run-wait.entity';
 import type { OwnState } from './own-state';
 
 /** The own run of each task, by task id, as the estimate reads it. */

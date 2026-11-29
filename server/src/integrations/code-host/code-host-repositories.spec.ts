@@ -1,6 +1,6 @@
-import { testEnv } from '../../config/env.spec-helpers';
+import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import { FetchFailed } from '../../core/swarmloop-error';
+import { FetchFailed } from '../../core/errors/swarmloop-error';
 import type { CodeHost } from './code-host';
 import { GithubCodeHost } from './github/github-code-host';
 import { GitlabCodeHost } from './gitlab/gitlab-code-host';

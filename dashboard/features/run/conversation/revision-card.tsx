@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { alpha } from '@mui/material/styles';
-import type { PlanRevision } from '@contract/plan-chat';
+import type { PlanRevision } from '@contract/backlog/plan-chat';
 import { plainText } from './conversation-words';
 import { PlanItemText } from './plan-item-text';
 

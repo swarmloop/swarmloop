@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { SKIPPED_NOTE } from '../../../contract/run-state';
-import { waitsOnMerge } from '../../../contract/waits';
-import { BacklogRepository } from '../../../history/backlog.repository';
-import { DocumentRepository } from '../../../history/document.repository';
-import { PlanChatStore } from '../../../history/plan-chat.store';
-import { RunRepository } from '../../../history/run.repository';
+import { SKIPPED_NOTE } from '../../../contract/states/run-state';
+import { waitsOnMerge } from '../../../contract/states/waits';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
+import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState } from '../../../history/run-state';
 import { CommandService } from '../../commands/command.service';
 import { skipRun } from '../../commands/skip-run';

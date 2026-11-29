@@ -1,9 +1,15 @@
-import { CODE_REVIEWERS, RETIRED_REVIEWERS, STEPS, type StepName, type StoredReviewer } from '../../contract/steps';
+import {
+  CODE_REVIEWERS,
+  RETIRED_REVIEWERS,
+  STEPS,
+  type StepName,
+  type StoredReviewer,
+} from '../../contract/steps/steps';
 import { REBASE_CONFLICT, REBASE_JOURNAL } from '../../git/rebase';
 import type { Issue } from './step-contract';
 import { SPLIT_ARTIFACTS } from './artifacts-split';
 import { QUESTION_ARTIFACTS } from './artifacts-questions';
-import type { CoveredRequirement, Requirement } from '../../contract/requirement-list';
+import type { CoveredRequirement, Requirement } from '../../contract/documents/requirement-list';
 import type { KeepLine } from '../shared/prompts/keep-lines';
 import { research, type ResearchResult } from '../../agent-result/definitions/research';
 import { plan, type PlanResult } from '../../agent-result/definitions/plan';
@@ -18,7 +24,7 @@ import { reviewReport, isLegacyReport } from '../../agent-result/definitions/rev
 import { reviewReportCodec } from '../../agent-result/review-report-codec';
 import { reviewDefinition, reviewStoredDefinition, type ReviewResult } from '../../agent-result/definitions/review';
 import { resultArtifactCodec } from '../../agent-result/result-codec';
-import { PLAN_CHAT_KIND, readPlanChat, type PlanChatLog } from '../../contract/plan-chat';
+import { PLAN_CHAT_KIND, readPlanChat, type PlanChatLog } from '../../contract/backlog/plan-chat';
 import { pipelineRefSummary } from './pipeline-ref-summary';
 import { deliverySummary, formatDelivery, parseDelivery } from './delivery-list';
 import { summarizePipeline, summarizeRequirements, summarizeReviewResult } from './artifact-summaries';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@contract/api';
-import type { RunChange } from '@contract/run-list';
+import type { RunChange } from '@contract/views/run-list';
 import { runSummary } from '../../test/fixtures';
 import { applyRunChange } from './apply-run-change';
 

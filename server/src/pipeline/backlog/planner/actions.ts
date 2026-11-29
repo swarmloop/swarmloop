@@ -1,12 +1,12 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { isRunAction } from '../../../agent-result/definitions/backlog-turn';
 import type { BacklogTurnAction, BacklogTurnResult } from '../../../agent-result/definitions/backlog-turn';
-import type { MessageKind, StartOffer } from '../../../contract/backlog-chat';
+import type { MessageKind, StartOffer } from '../../../contract/backlog/chat';
 import { Clock } from '../../../core/clock';
-import { SwarmloopError } from '../../../core/swarmloop-error';
-import { BacklogChatRepository } from '../../../history/backlog-chat.repository';
-import type { BacklogRecord, BacklogWriters } from '../../../history/backlog-writers';
-import { BacklogRepository } from '../../../history/backlog.repository';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import type { BacklogRecord, BacklogWriters } from '../../../history/backlog/writers';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { LeftQuestions, type CommandOutcome } from './facts/left-questions';
 import { commandOf, PlannerBacklogCalls } from './backlog-calls';
 import { PlannerRules } from './rules';

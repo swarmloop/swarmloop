@@ -1,8 +1,8 @@
 import type { Clock } from '../../../core/clock';
-import type { PlanChatStore } from '../../../history/plan-chat.store';
+import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { RunEntity } from '../../../history/entities';
-import { REASON } from '../../../contract/run-state';
-import { isSubtask } from '../../../contract/subtask';
+import { REASON } from '../../../contract/states/run-state';
+import { isSubtask } from '../../../contract/steps/subtask';
 import type { Need } from '../../../agent-result/definitions/research';
 import type { OutOfScope, StarterDecision } from '../../../agent-result/definitions/starter-fields';
 import { ARTIFACTS } from '../../contract/artifacts';

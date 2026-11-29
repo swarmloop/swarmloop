@@ -4,8 +4,15 @@ import type { PricedRequest } from '../../../agent/request-usage';
 import type { ChatUsage } from '../../../agent/since-recorded';
 import { NO_USAGE } from '../../../agent/since-recorded';
 import { Clock } from '../../../core/clock';
-import type { AgentCallRow, CallStart, ModelUsage, OpenScope, RequestUsage, Tie } from '../../../history/agent-call';
-import { AgentCallRepository } from '../../../history/agent-call.repository';
+import type {
+  AgentCallRow,
+  CallStart,
+  ModelUsage,
+  OpenScope,
+  RequestUsage,
+  Tie,
+} from '../../../history/agent-calls/agent-call';
+import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { CallContexts } from './call-context';
 import type { CallContext, CallSubject } from './call-context';

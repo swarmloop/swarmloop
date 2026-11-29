@@ -7,14 +7,14 @@ import type { AgentRunInput, AgentRunResult } from '../agent/agent-runner';
 import { AgentLauncher } from './shared/agent-start/agent-launcher';
 import type { AgentDoor } from './shared/agent-start/agent-door';
 import { StartRefused } from './shared/agent-start/start-refused';
-import { REASON } from '../contract/run-state';
+import { REASON } from '../contract/states/run-state';
 import { storedState } from '../history/run-state';
 import { goldenApp } from './shared/prompts/model-golden.spec-helpers';
 import { StepKernel } from './step-kernel';
 import { ResearchStep } from './research/research.step';
-import { ERROR_CODES } from '../contract/error-codes';
-import { failedLaunches } from '../core/pipeline-result';
-import { HostUnavailable, SwarmloopError } from '../core/swarmloop-error';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { failedLaunches } from '../core/errors/pipeline-result';
+import { HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
 import { agentFailure, combineAgentResults } from './shared/agent-start/agent-result';
 import { modelVisit } from './shared/prompts/model-visit';
 import {

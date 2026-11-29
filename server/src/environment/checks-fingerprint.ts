@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import type { SandboxMount } from '../core/sandbox-mount';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import type { CheckEntry } from './manifest-types';
 import { checkoutSnapshot } from '../git/worktree-git';
 

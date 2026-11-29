@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TokenView } from '@contract/people';
+import type { TokenView } from '@contract/people/people';
 import { createToken, listTokens, revokeToken, useExistingToken } from '../../lib/endpoints';
 import { mediaWidth } from '../../test/viewport';
 import { ApiTokensSection } from './api-tokens-section';

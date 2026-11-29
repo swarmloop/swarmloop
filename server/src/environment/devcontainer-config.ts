@@ -1,5 +1,5 @@
 import { posix } from 'path';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { isCachePath } from './cache-path';
 import type { AgentNetwork, EnvironmentConfig, ProjectHosts } from './manifest-types';
 import { NETWORKS, hostsSchema, projectHosts } from './project-hosts';

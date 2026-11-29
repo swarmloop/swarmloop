@@ -1,11 +1,11 @@
 import type { Type } from '@nestjs/common';
 import { RunStop } from '../agent/run-stop';
-import { AppConfig } from '../config/env';
+import { AppConfig } from '../config/env/env';
 import { Clock } from '../core/clock';
-import { DocumentRepository } from '../history/document.repository';
-import { RunRepository } from '../history/run.repository';
-import { VisitRepository } from '../history/visit.repository';
-import { VisitStartRepository } from '../history/visit-start.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
+import { VisitRepository } from '../history/visits/visit.repository';
+import { VisitStartRepository } from '../history/visits/visit-start.repository';
 import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import type { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { SpendLimit } from '../steps/shared/limits/spend-limit';

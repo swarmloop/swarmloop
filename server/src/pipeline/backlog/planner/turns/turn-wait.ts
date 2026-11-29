@@ -1,5 +1,5 @@
-import { ERROR_CODES } from '../../../../contract/error-codes';
-import { outsideWaitOf } from '../../../../contract/waits';
+import { ERROR_CODES } from '../../../../contract/reasons/error-codes';
+import { outsideWaitOf } from '../../../../contract/states/waits';
 
 /** How a turn ended: its actions are applied, or it waits and tries again at `resumesAt`. */
 export type TurnOutcome = { status: 'done' } | { status: 'waiting'; reason: string; resumesAt: string };

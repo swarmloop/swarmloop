@@ -1,4 +1,4 @@
-import { FetchFailed } from '../../../core/swarmloop-error';
+import { FetchFailed } from '../../../core/errors/swarmloop-error';
 import type { CodeHost, MergeMethod } from '../../../integrations/code-host/code-host';
 import { FakeBacklogHost } from '../../../testing/fake-backlog-host';
 import { mergeHow } from './merge-method';

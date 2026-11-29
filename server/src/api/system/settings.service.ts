@@ -8,18 +8,18 @@ import {
   namedAgentsFor,
   namedBacklogPlanAgents,
   parseAgent,
-} from '../../config/agents';
-import { DefaultsLayout } from '../../config/defaults-layout';
-import { AppConfig, type SwarmloopEnv } from '../../config/env';
-import { resolveRepoRoot } from '../../config/repo-root';
-import { rawEnv } from '../../config/process-env';
-import { SettingSources } from '../../config/setting-sources';
-import { PersonalCredentials } from '../../auth/personal-credentials.service';
+} from '../../config/agents/agents';
+import { DefaultsLayout } from '../../config/defaults/layout';
+import { AppConfig, type SwarmloopEnv } from '../../config/env/env';
+import { resolveRepoRoot } from '../../config/env/repo-root';
+import { rawEnv } from '../../config/env/process-env';
+import { SettingSources } from '../../config/defaults/setting-sources';
+import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { Clock } from '../../core/clock';
 import type { SettingsBody, StoredAgents } from '../../contract/api';
-import type { ServerSetting, SettingsView } from '../../contract/settings';
-import { isEffort, type Effort } from '../../contract/effort';
-import { UserSettingRepository } from '../../history/user-setting.repository';
+import type { ServerSetting, SettingsView } from '../../contract/views/settings';
+import { isEffort, type Effort } from '../../contract/steps/effort';
+import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
 import { RUNTIME_NAMES, runtimeFor, type RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
 

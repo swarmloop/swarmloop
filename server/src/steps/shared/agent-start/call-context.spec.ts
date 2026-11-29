@@ -1,4 +1,4 @@
-import { REASON } from '../../../contract/reason-words';
+import { REASON } from '../../../contract/reasons/reason-words';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { CallContexts } from './call-context';
 

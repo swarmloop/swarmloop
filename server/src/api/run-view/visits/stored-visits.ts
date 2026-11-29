@@ -1,6 +1,6 @@
 import type { VisitView } from '../../../contract/api';
-import { visitKey } from '../../../contract/visit-key';
-import type { OutputFiles } from '../../../core/attempt-output';
+import { visitKey } from '../../../contract/steps/visit-key';
+import type { OutputFiles } from '../../../core/output/attempt-output';
 import type {
   AgentExchangeEntity,
   DocumentEntity,

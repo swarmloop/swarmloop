@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'fs';
 import { join } from 'path';
-import { CODE_HOST_ENV_KEYS, CODE_HOST_LOGIN_ENV_KEYS } from '../../config/env.schema';
+import { CODE_HOST_ENV_KEYS, CODE_HOST_LOGIN_ENV_KEYS } from '../../config/env/env.schema';
 import type { CodeHostEnv } from './abstract-code-host';
 import { codeHostAdapters } from './code-host-adapters';
 

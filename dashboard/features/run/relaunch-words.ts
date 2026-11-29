@@ -1,4 +1,4 @@
-import type { RelaunchView } from '@contract/relaunch';
+import type { RelaunchView } from '@contract/commands/relaunch';
 import { phaseLabel } from '../../lib/phase-label';
 
 /** The phases a relaunch runs again in words: `checks and CI`. */

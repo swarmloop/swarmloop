@@ -1,7 +1,7 @@
 import 'reflect-metadata';
-import { DocumentRepository } from '../history/document.repository';
-import { PlanChatStore } from '../history/plan-chat.store';
-import { RunRepository } from '../history/run.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
+import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';

@@ -1,12 +1,12 @@
-import { waitsOnMerge } from '../contract/waits';
+import { waitsOnMerge } from '../contract/states/waits';
 import 'reflect-metadata';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { ERROR_CODES } from '../contract/error-codes';
-import { actionsFor, NEEDS_PERSON } from '../contract/run-actions';
-import { DocumentRepository } from '../history/document.repository';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { actionsFor, NEEDS_PERSON } from '../contract/commands/run-actions';
+import { DocumentRepository } from '../history/documents/document.repository';
 import { storedState } from '../history/run-state';
-import { RunRepository } from '../history/run.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { git } from './runs.spec-helpers';

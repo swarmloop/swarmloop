@@ -1,11 +1,17 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { basename } from 'path';
-import { PersonalCredentials } from '../../../auth/personal-credentials.service';
-import { AppConfig } from '../../../config/env';
+import { PersonalCredentials } from '../../../auth/tokens/personal-credentials.service';
+import { AppConfig } from '../../../config/env/env';
 import { Clock } from '../../../core/clock';
 import { request } from '../../http';
-import { ERROR_CODES } from '../../../contract/error-codes';
-import { FetchFailed, isHostOutage, HttpCallDraft, IssueNotFound, SwarmloopError } from '../../../core/swarmloop-error';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import {
+  FetchFailed,
+  isHostOutage,
+  HttpCallDraft,
+  IssueNotFound,
+  SwarmloopError,
+} from '../../../core/errors/swarmloop-error';
 import { atlassianSite } from '../../atlassian-site';
 import { encodedBody, headersFor, LinkedPagesService } from '../../linked-pages/linked-pages';
 import { AbstractIssueTracker } from '../abstract-issue-tracker';

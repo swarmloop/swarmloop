@@ -1,5 +1,5 @@
 import { RebaseJournal, REBASE_JOURNAL } from '../../../git/rebase';
-import type { DocumentRepository } from '../../../history/document.repository';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 
 /** The journal of a run, kept as its `rebase_journal` document. */

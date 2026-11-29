@@ -183,7 +183,7 @@ test('forbidOutside reports a step, an environment or an agent file that reads R
     'server/src/steps/plan/plan.spec-helpers.ts': "const lines = ['RUNTIME=cursor', 'MODEL_PLAN=m'];\n",
     'server/src/environment/project-environments.ts': 'const runtime = this.config.env.RUNTIME;\n',
     'server/src/agent/spend.ts': 'const model = env.MODEL_PLAN;\n',
-    'server/src/config/agents.ts': 'const model = env.MODEL_PLAN;\n',
+    'server/src/config/agents/agents.ts': 'const model = env.MODEL_PLAN;\n',
   };
   const root = makeRoot(files);
 
@@ -286,7 +286,7 @@ test('forbidOutside reports a write of the state columns outside the run state m
   const files = {
     'server/src/history/run-state.ts': 'run.stateReason = JSON.stringify(reason);\n',
     'server/src/history/migrations/1797700000000-run-state-filled.ts': 'UPDATE runs SET state_reason = ?, state = ?\n',
-    'server/src/history/run.entity.ts': "@Column({ name: 'state_reason', type: 'text', nullable: true })\n",
+    'server/src/history/runs/run.entity.ts': "@Column({ name: 'state_reason', type: 'text', nullable: true })\n",
     'server/src/history/run-state.spec.ts': 'run.stateReason = null;\n',
     'server/src/steps/shared/run-facts.ts': '.set({ state: derived.state, stateReason: derived.reason })\n',
     'server/src/steps/shared/refresh.ts': 'run.stateReason = JSON.stringify(reason);\n',
@@ -315,9 +315,9 @@ test('forbidOutside reports a write of a run row that names the state in any for
   const passing = {
     'server/src/history/run-state.ts': '.set({ state: derived.state, stateReason: derived.reason })\n',
     'server/src/history/migrations/1797700000000-run-state-filled.ts': "UPDATE runs SET state = 'idle'\n",
-    'server/src/history/run.entity.ts': 'stateReason!: string | null;\n',
-    'server/src/history/conditional-write.ts': '.set({ ...changed, ...extra })\n',
-    'server/src/history/command.repository.ts': "{ state: 'executing', updatedAt: now }\n",
+    'server/src/history/runs/run.entity.ts': 'stateReason!: string | null;\n',
+    'server/src/history/runs/conditional-write.ts': '.set({ ...changed, ...extra })\n',
+    'server/src/history/commands/command.repository.ts': "{ state: 'executing', updatedAt: now }\n",
     'server/src/history/changed.ts': '.set({ ...changedColumns(run), updatedAt: at })\n',
     'server/src/history/select.ts': 'select: { id: true, state: true, stateReason: true },\n',
     'server/src/history/read.ts': 'const { state } = storedState(run);\n',
@@ -339,7 +339,7 @@ test('forbidOutside keeps the old phase name in the migration and nowhere else',
   const files = {
     'server/src/history/migrations/1795000000000-checks-step.ts': `name === '${old}'\n`,
     'server/src/history/migrations/checks-step.spec.ts': `['${old}']\n`,
-    'server/src/contract/steps.ts': `${old}: ['prepare'],\n`,
+    'server/src/contract/steps/steps.ts': `${old}: ['prepare'],\n`,
     'dashboard/features/run/phases.ts': `${old}: 'planning',\n`,
   };
   const root = makeRoot(files);
@@ -347,13 +347,13 @@ test('forbidOutside keeps the old phase name in the migration and nowhere else',
   const violations = findViolations({ root, rules, files: Object.keys(files) });
 
   assert.equal(violations.length, 2);
-  assert.match(violations[0], /^server\/src\/contract\/steps\.ts:1:/);
+  assert.match(violations[0], /^server\/src\/contract\/steps\/steps\.ts:1:/);
   assert.match(violations[1], /^dashboard\/features\/run\/phases\.ts:1:/);
 });
 
 test('forbidOutside reports the block size outside free-bytes.ts and lets that file keep it', () => {
   const line = `const bytes = stats.bavail * stats.${['b', 'size'].join('')};\n`;
-  const files = { 'server/src/x.ts': line, 'server/src/core/free-bytes.ts': line };
+  const files = { 'server/src/x.ts': line, 'server/src/core/files/free-bytes.ts': line };
   const root = makeRoot(files);
 
   const violations = findViolations({ root, rules, files: Object.keys(files) });
@@ -417,7 +417,7 @@ test('forbidOutside reports a host name in the server outside the places that ma
   const line = `const host = '${['git', 'lab'].join('')}';\n`;
   const allowed = [
     'server/src/integrations/code-host/some-host/index.ts',
-    'server/src/config/env.schema.ts',
+    'server/src/config/env/env.schema.ts',
     'server/src/history/migrations/1-x.ts',
     'server/src/testing/x.ts',
     'server/src/steps/x/x.spec.ts',
@@ -504,7 +504,7 @@ test('agent answer rules skip spec files and files outside the three directories
       'server/src/steps/x/x.step.spec.ts': "const body = section(answer, 'plan');\n",
       'server/src/steps/x/x.spec-helpers.ts': 'const text = run.responseText;\n',
       'server/src/agent-result/read.ts': "const raw = stepOutput(root, key, 'plan', attempt);\n",
-      'server/src/contract/readable-log.ts': 'const list = items(body);\n',
+      'server/src/contract/readable-log/readable-log.ts': 'const list = items(body);\n',
     }),
     [],
   );
@@ -682,7 +682,7 @@ test('only history writes a run row', () => {
 
   assert.equal(check({ 'server/src/pipeline/run-writer.ts': text }).length, 1);
   assert.equal(check({ 'server/src/pipeline/run-writer.ts': 'await runs.saveRun(run);\n' }).length, 1);
-  assert.deepEqual(check({ 'server/src/history/run.repository.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/history/runs/run.repository.ts': text }), []);
   assert.deepEqual(check({ 'server/src/pipeline/run-writer.spec.ts': text }), []);
 });
 

@@ -1,6 +1,6 @@
 import type { FlowItem } from '../../../contract/api';
-import type { RunOutcome, RunState, StateReason } from '../../../contract/run-state';
-import type { ComposerMode, ConversationView, PlanChatLog } from '../../../contract/plan-chat';
+import type { RunOutcome, RunState, StateReason } from '../../../contract/states/run-state';
+import type { ComposerMode, ConversationView, PlanChatLog } from '../../../contract/backlog/plan-chat';
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
 import { messageTurn, waitingItems, type MessageTurn } from '../../../pipeline/planner/plan-chat-route';
 

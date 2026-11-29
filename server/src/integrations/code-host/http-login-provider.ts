@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import type { Clock } from '../../core/clock';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { request } from '../http';
 import { AppRejectedError } from './app-rejected-error';
 import type {

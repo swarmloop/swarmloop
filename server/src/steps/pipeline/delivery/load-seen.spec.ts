@@ -1,4 +1,4 @@
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
 import { finishedRuns, rerunJobs } from '../ci/host';
 import { loadSeen } from './load-seen';

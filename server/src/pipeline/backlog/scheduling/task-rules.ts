@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { settled } from '../../../contract/subtask';
-import type { BacklogTaskRecord } from '../../../history/backlog.repository';
+import { settled } from '../../../contract/steps/subtask';
+import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { noFileWords } from '../../../steps/plan/tasks';
 import { findCycle, REQUIREMENT_REF } from './task-graph';
 

@@ -1,10 +1,10 @@
 import { existsSync } from 'fs';
 import { Injectable } from '@nestjs/common';
-import { AppConfig } from '../../../config/env';
+import { AppConfig } from '../../../config/env/env';
 import { git } from '../../../git/git';
 import { worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
-import { root } from '../../../history/run-paths';
+import { root } from '../../../history/files/run-paths';
 
 /** Tells whether the worktree of a run already holds a commit of main. */
 @Injectable()

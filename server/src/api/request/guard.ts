@@ -1,7 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { originAllowed } from '../../live/origins';
 import { isAllowedHost } from './allowed-hosts';
-import { AuthService } from '../../auth/auth.service';
+import { AuthService } from '../../auth/sessions/auth.service';
 import { isUploadRoute, UPLOAD_PATH, uploadBodyParser } from './upload-body';
 
 interface GuardRequest {

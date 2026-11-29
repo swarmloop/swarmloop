@@ -1,4 +1,4 @@
-import { agentFor } from '../../config/agents';
+import { agentFor } from '../../config/agents/agents';
 import { askedAgain } from '../shared/questions/question-parts';
 import type { RunEntity } from '../../history/entities';
 import { Injectable } from '@nestjs/common';
@@ -13,15 +13,15 @@ import type {
 import { StepKernel } from '../step-kernel';
 import { existsSync, readdirSync, statSync } from 'fs';
 import { basename, join } from 'path';
-import { SwarmloopEnv } from '../../config/env';
-import { root } from '../../history/run-paths';
-import { StepName } from '../../contract/steps';
+import { SwarmloopEnv } from '../../config/env/env';
+import { root } from '../../history/files/run-paths';
+import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
-import { SwarmloopError } from '../../core/swarmloop-error';
-import { renderProjects, storedProjects } from '../../config/checkout-path';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
-import { CONTRACT_KIND, isSubtask, parseSubtasks, SUBTASKS_KIND } from '../../contract/subtask';
+import { CONTRACT_KIND, isSubtask, parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { assumptions, withHandoff } from '../shared/visits/handoff';
 import { skillPrompt } from '../shared/prompts/skill-prompt';
 import { resumableChat } from '../../agent/agent-session';
@@ -33,9 +33,9 @@ import { researchContinue } from './research.prompts';
 import { researchFor, type ResearchResult } from '../../agent-result/definitions/research';
 import { requirementErrors, requirementsToWrite } from './requirements';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { runTitle } from '../../contract/requirements-view';
+import { runTitle } from '../../contract/documents/requirements-view';
 import { ARTIFACTS } from '../contract/artifacts';
-import type { Requirement } from '../../contract/requirement-list';
+import type { Requirement } from '../../contract/documents/requirement-list';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,

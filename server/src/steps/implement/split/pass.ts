@@ -1,11 +1,18 @@
 import { storedState } from '../../../history/run-state';
 import type { RunEntity } from '../../../history/entities';
-import type { AppConfig } from '../../../config/env';
+import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
-import type { DocumentRepository } from '../../../history/document.repository';
-import type { FlowRepository } from '../../../history/flow.repository';
-import type { VisitRepository } from '../../../history/visit.repository';
-import { readyTasks, settled, runWaitNote, waitNote, withStatuses, type Subtask } from '../../../contract/subtask';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { FlowRepository } from '../../../history/documents/flow.repository';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
+import {
+  readyTasks,
+  settled,
+  runWaitNote,
+  waitNote,
+  withStatuses,
+  type Subtask,
+} from '../../../contract/steps/subtask';
 import { openQuestions } from '../../shared/questions/answers';
 import { askPerson, partsOfOpen, type PersonHeld } from '../../shared/questions/person-questions';
 import type { StoredQuestion } from '../../shared/questions/question-parts';

@@ -1,4 +1,4 @@
-import type { Requirement } from '../../../contract/requirement-list';
+import type { Requirement } from '../../../contract/documents/requirement-list';
 import { coverageOf, coverageProblems, mergeRequirements } from './requirement-coverage';
 
 const nine: Requirement[] = Array.from({ length: 9 }, (_, index) => ({

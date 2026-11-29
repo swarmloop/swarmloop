@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { duration } from '../../../lib/format';
 import { Bubble } from './bubble';
 import { CommandBody } from './command-card';

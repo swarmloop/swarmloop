@@ -1,5 +1,5 @@
-import { SwarmloopError } from '../../../core/swarmloop-error';
-import { EFFORTS, type Effort } from '../../../contract/effort';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import { EFFORTS, type Effort } from '../../../contract/steps/effort';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type {
   AgentHelper,

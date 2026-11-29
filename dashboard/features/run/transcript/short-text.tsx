@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react';
 import Button from '@mui/material/Button';
-import { shortLine } from '@contract/short-text';
+import { shortLine } from '@contract/reasons/short-text';
 
 /** The text cut to `max` characters with a '…'. A cut text is a button that opens the whole text and closes it again. */
 export function ShortText({ text, max }: { text: string; max: number }): ReactElement {

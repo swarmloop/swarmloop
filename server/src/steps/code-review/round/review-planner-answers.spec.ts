@@ -7,9 +7,9 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import type { AgentRunInput } from '../../../agent/agent-runner';
-import { DocumentRepository } from '../../../history/document.repository';
-import { PlanChatStore } from '../../../history/plan-chat.store';
-import { RunRepository } from '../../../history/run.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
+import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { PipelineService } from '../../../pipeline/pipeline.service';
 import { gitWorktree } from '../../../testing/git-worktree.spec-helpers';
 import { boot, reply, reportReply, result, seed, writeEnv } from '../code-review.step.spec-helpers';

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { stateWord, type StateWord } from '@contract/state-words';
+import { stateWord, type StateWord } from '@contract/states/state-words';
 import { RunStateIcon } from './run-state-word';
 import { StepStateIcon } from './step-state-icon';
 

@@ -1,5 +1,5 @@
 import type { FlowItem, FlowView } from '@contract/api';
-import type { PlanChatEntry, PlanRevision } from '@contract/plan-chat';
+import type { PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
 import {
   type AgentTalk,
   type FeedEntry,

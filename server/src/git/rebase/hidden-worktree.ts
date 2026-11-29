@@ -2,7 +2,7 @@ import { lstatSync, rmSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { isAbsolute, join } from 'path';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { deniedIndexPaths, isDenied, stageSelection } from '../../git/commit-paths';
 import { commitIdentity, git, type CommitAuthor, gitMissing, gitRaw, gitStderr } from '../git';
 import type { RebaseHosts } from './types';

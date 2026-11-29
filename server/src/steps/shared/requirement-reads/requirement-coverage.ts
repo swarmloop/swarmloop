@@ -1,4 +1,4 @@
-import type { CoveredRequirement, Requirement } from '../../../contract/requirement-list';
+import type { CoveredRequirement, Requirement } from '../../../contract/documents/requirement-list';
 
 /** A plan item or a task, with the requirement ids it covers. */
 export interface CoverageUnit {

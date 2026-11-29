@@ -9,11 +9,11 @@ import { tmpdir } from 'os';
 
 import { isAbsolute, join } from 'path';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
-import { FlowRepository } from '../../history/flow.repository';
+import { FlowRepository } from '../../history/documents/flow.repository';
 
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 
@@ -24,7 +24,7 @@ import { CommandService } from '../../pipeline/commands/command.service';
 import { storedState, writeRunState } from '../../history/run-state';
 import type { RunEntity } from '../../history/entities';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { FetchFailed } from '../../core/swarmloop-error';
+import { FetchFailed } from '../../core/errors/swarmloop-error';
 import { renderMergeRequest } from '../../steps/merge-request/record';
 
 import { EnvironmentService } from '../../environment/environment.service';

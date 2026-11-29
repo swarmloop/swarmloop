@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
-import { Actor } from '../../auth/actor.decorator';
-import type { BacklogView } from '../../contract/backlog';
+import { Actor } from '../../auth/guard/actor.decorator';
+import type { BacklogView } from '../../contract/backlog/backlog';
 import type {
   AddItemBody,
   AddRepositoryBody,
@@ -12,7 +12,7 @@ import type {
   MoveItemBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
-} from '../../contract/backlog-actions';
+} from '../../contract/commands/backlog-actions';
 import { BacklogActions } from '../../pipeline/backlog/actions/actions';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 

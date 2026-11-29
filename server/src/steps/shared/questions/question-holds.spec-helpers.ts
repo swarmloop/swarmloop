@@ -1,9 +1,9 @@
 import type { Type } from '@nestjs/common';
 import type { Clock } from '../../../core/clock';
-import { BacklogRepository } from '../../../history/backlog.repository';
-import { CheckoutRepository } from '../../../history/checkout.repository';
-import { DocumentRepository } from '../../../history/document.repository';
-import { RunRepository } from '../../../history/run.repository';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { CheckoutRepository } from '../../../history/accounts/checkout.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { QuestionPassOn } from '../../../pipeline/planner/question-pass-on';
 import { QuestionHolds } from './question-holds';
 

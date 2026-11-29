@@ -1,4 +1,4 @@
-import type { PhaseName } from '@contract/steps';
+import type { PhaseName } from '@contract/steps/steps';
 
 const PHASE_LABEL: Record<PhaseName, string> = {
   planning: 'planning',

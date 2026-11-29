@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { CreateRepositoryBody, RemoteListView } from '../../contract/api';
-import type { CommandAccepted } from '../../contract/command';
+import type { CommandAccepted } from '../../contract/commands/command';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';

@@ -1,4 +1,4 @@
-import type { BacklogView } from '@contract/backlog';
+import type { BacklogView } from '@contract/backlog/backlog';
 
 type Milestone = BacklogView['milestones'][number];
 

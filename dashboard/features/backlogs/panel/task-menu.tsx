@@ -6,7 +6,7 @@ import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import MoreVert from '@mui/icons-material/MoreVert';
 import Typography from '@mui/material/Typography';
-import type { BacklogView } from '@contract/backlog';
+import type { BacklogView } from '@contract/backlog/backlog';
 import {
   changeBacklogTask,
   deleteBacklogTask,

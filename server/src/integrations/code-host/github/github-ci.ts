@@ -1,5 +1,5 @@
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
-import { FetchFailed } from '../../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
+import { FetchFailed } from '../../../core/errors/swarmloop-error';
 import { snapshotOf } from '../check-status';
 import { GithubMergeRequests, repoPath } from './github-merge-requests';
 import {

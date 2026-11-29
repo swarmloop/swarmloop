@@ -1,9 +1,9 @@
-import type { PlanChatEntry } from '../../contract/plan-chat';
-import { DocumentRepository } from '../../history/document.repository';
-import { PlanChatStore } from '../../history/plan-chat.store';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
-import { latest } from '../../history/latest-document';
+import { RunRepository } from '../../history/runs/run.repository';
+import { latest } from '../../history/documents/latest-document';
 import { answered, renderAnswers } from '../../steps/shared/questions/answers';
 import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/questions/open-items';
 import { escalateToPerson, escalationLine } from './escalation';

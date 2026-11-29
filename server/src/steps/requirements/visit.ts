@@ -1,8 +1,8 @@
-import type { SampleDraft, VisitDraft } from '../../history/visit';
-import type { ErrorCode } from '../../contract/error-codes';
-import type { KillReason } from '../../core/kill-reason';
+import type { SampleDraft, VisitDraft } from '../../history/visits/visit';
+import type { ErrorCode } from '../../contract/reasons/error-codes';
+import type { KillReason } from '../../core/errors/kill-reason';
 import type { RequirementsWrite } from '../../integrations/requirements-source/requirements-source';
-import type { HttpCallDraft } from '../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import type { Artifact } from '../contract/artifact';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue } from '../contract/step-contract';

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { BacklogChatRepository } from '../../../../history/backlog-chat.repository';
+import { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
 
 /** The take window of one running turn: its key, the takes chained so far, and what to do after each. */
 interface Window {

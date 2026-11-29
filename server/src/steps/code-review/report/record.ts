@@ -1,6 +1,6 @@
 import type { ReviewResult } from '../../../agent-result/definitions/review';
 import type { ReviewReportResult } from '../../../agent-result/definitions/review-report';
-import type { DocumentDraft } from '../../../history/visit';
+import type { DocumentDraft } from '../../../history/visits/visit';
 import { ARTIFACTS, REVIEWS, reviewResultOf } from '../../contract/artifacts';
 import { textDocument } from '../../shared/visits/handoff';
 import { assumedLine } from '../../implement/asking/question';

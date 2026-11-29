@@ -13,7 +13,7 @@ import Typography from '@mui/material/Typography';
 import { duration } from '../../../../lib/format';
 import { statusColor } from '../../../../theme/theme';
 import { AttemptSelector } from '../../attempt-selector';
-import { stepState } from '@contract/step-state';
+import { stepState } from '@contract/states/step-state';
 import { toneColor } from '../../run-state-word';
 import { stepLabel } from '../../phases';
 import { problemId } from '../../transcript/problem-card';

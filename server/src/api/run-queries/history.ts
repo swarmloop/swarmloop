@@ -1,10 +1,10 @@
 import type { HistoryView } from '../../contract/api';
-import type { AppConfig } from '../../config/env';
-import type { DocumentRepository } from '../../history/document.repository';
-import type { EventRepository } from '../../history/event.repository';
-import type { FlowRepository } from '../../history/flow.repository';
-import type { RunRepository } from '../../history/run.repository';
-import type { VisitRepository } from '../../history/visit.repository';
+import type { AppConfig } from '../../config/env/env';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { EventRepository } from '../../history/documents/event.repository';
+import type { FlowRepository } from '../../history/documents/flow.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
+import type { VisitRepository } from '../../history/visits/visit.repository';
 import { documentView, filesOf, withoutServerRecords } from '../run-view/visits/documents';
 import { launchView, loopView } from '../run-view/visits/live';
 import { relaunchViews } from '../run-view/flow/relaunch';

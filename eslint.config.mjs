@@ -239,13 +239,30 @@ export default tseslint.config(
   },
   {
     // The contract is compiled by the dashboard too, so it may import only its own files.
-    files: ['server/src/contract/**/*.ts'],
+    files: ['server/src/contract/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             { regex: '^(?!\\./)', message: 'server/src/contract may import only its own files through ./ paths.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // A file in a contract subfolder reaches a sibling file of its own folder, or another file or subfolder of the contract as ../<name>.
+    files: ['server/src/contract/*/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!\\./|\\.\\./[^./]+(/|$))',
+              message: 'server/src/contract may import only its own files through ./ paths.',
+            },
           ],
         },
       ],

@@ -1,6 +1,6 @@
-import { ERROR_CODES } from '../../contract/error-codes';
-import { HostUnavailable } from '../../core/swarmloop-error';
-import type { RunRepository } from '../../history/run.repository';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { HostUnavailable } from '../../core/errors/swarmloop-error';
+import type { RunRepository } from '../../history/runs/run.repository';
 import type { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import { HopGate } from './hop-gate';
 import type { RunGuards } from './run-guards';

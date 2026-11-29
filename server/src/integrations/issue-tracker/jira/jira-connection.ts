@@ -1,7 +1,7 @@
 import type { Connection } from '../../connection';
 import { atlassianFlow, testAtlassianSite } from '../../atlassian-site';
 import { jiraEnvFields } from './jira-ticket-keys';
-import type { SwarmloopEnv } from '../../../config/env';
+import type { SwarmloopEnv } from '../../../config/env/env';
 
 /** Jira on the Connections page: the site, the email and an API token. */
 export const jiraConnection: Connection = {

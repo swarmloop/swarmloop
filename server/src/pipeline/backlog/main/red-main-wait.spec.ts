@@ -1,4 +1,4 @@
-import { REASON } from '../../../contract/reason-words';
+import { REASON } from '../../../contract/reasons/reason-words';
 import { storedState } from '../../../history/run-state';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { backlogHarness } from './backlog.spec-helpers';

@@ -1,5 +1,5 @@
 import type { ReviewReportResult } from '../../../agent-result/definitions/review-report';
-import { CODE_REVIEWERS } from '../../../contract/steps';
+import { CODE_REVIEWERS } from '../../../contract/steps/steps';
 import type { ReportFacts, ReviewerFact } from './report-facts';
 import { renderRunReport } from './report-text';
 

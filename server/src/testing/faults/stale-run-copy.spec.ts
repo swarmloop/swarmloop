@@ -1,10 +1,10 @@
-import { LEGACY_MACHINE } from '../../contract/people';
-import { settle } from '../../core/pipeline-result';
-import { CommandRepository } from '../../history/command.repository';
-import { FlowRepository } from '../../history/flow.repository';
+import { LEGACY_MACHINE } from '../../contract/people/people';
+import { settle } from '../../core/errors/pipeline-result';
+import { CommandRepository } from '../../history/commands/command.repository';
+import { FlowRepository } from '../../history/documents/flow.repository';
 import { repositoryDatabase, repositoryVisit } from '../../history/repository.spec-helpers';
-import { RunRepository } from '../../history/run.repository';
-import { VisitRepository } from '../../history/visit.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { closeStep, openStep } from '../../steps/step-run';
 import { storeRun } from '../store-run.spec-helpers';
 

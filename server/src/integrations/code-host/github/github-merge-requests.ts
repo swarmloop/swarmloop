@@ -1,6 +1,6 @@
-import type { HttpCallDraft } from '../../../core/swarmloop-error';
-import { GitRuleRefused } from '../../../core/git-rule-refused';
-import { FetchFailed, NothingToMerge, SwarmloopError } from '../../../core/swarmloop-error';
+import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
+import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
+import { FetchFailed, NothingToMerge, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { AbstractCodeHost, type HostCall } from '../abstract-code-host';
 import { providerMessage } from '../provider-message';
 import { githubStates, graphqlUrl, pullMergeability, pullView, type GithubPull } from './github-pull';

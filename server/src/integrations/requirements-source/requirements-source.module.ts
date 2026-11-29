@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { AppConfig } from '../../config/env';
+import { AppConfig } from '../../config/env/env';
 import { AgentRequirementsService } from './agent/agent-requirements.source';
 import { DirectRequirementsService } from './direct/direct-requirements.source';
 import { byName } from './requirements-source.registry';

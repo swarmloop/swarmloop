@@ -3,8 +3,8 @@ import type { FlowView, RunsView, RunRef, StepView } from '../../src/contract/ap
 import { FAKE_MODEL_KEY } from '../../src/testing/env.spec-helpers';
 import { createTestApp, ScriptedFakeAgentRunner } from '../../src/testing/test-app';
 import { featureWorktree } from '../../src/testing/runs.spec-helpers';
-import { RunRepository } from '../../src/history/run.repository';
-import { VisitRepository } from '../../src/history/visit.repository';
+import { RunRepository } from '../../src/history/runs/run.repository';
+import { VisitRepository } from '../../src/history/visits/visit.repository';
 
 describe('HTTP API golden path', () => {
   it('creates a run and reads its completed state', async () => {

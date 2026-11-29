@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { stepState } from '@contract/step-state';
+import { stepState } from '@contract/states/step-state';
 import { localTime } from '../../../lib/format';
 import { StepStateIcon } from '../../run';
 

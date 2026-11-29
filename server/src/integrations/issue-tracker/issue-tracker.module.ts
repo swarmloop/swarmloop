@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { AppConfig } from '../../config/env';
+import { AppConfig } from '../../config/env/env';
 import { AuthModule } from '../../auth/auth.module';
 import { HistoryModule } from '../../history/history.module';
 import { ISSUE_TRACKER } from './tokens';

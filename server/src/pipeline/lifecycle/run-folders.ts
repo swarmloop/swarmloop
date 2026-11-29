@@ -1,10 +1,10 @@
 import { access, readdir } from 'fs/promises';
 import { join } from 'path';
 import { Injectable, Logger } from '@nestjs/common';
-import { AppConfig } from '../../config/env';
-import { resolveCheckoutPath } from '../../config/checkout-path';
-import { removeTreeAsync, root } from '../../history/run-paths';
-import { RunRepository } from '../../history/run.repository';
+import { AppConfig } from '../../config/env/env';
+import { resolveCheckoutPath } from '../../config/agents/checkout-path';
+import { removeTreeAsync, root } from '../../history/files/run-paths';
+import { RunRepository } from '../../history/runs/run.repository';
 import { isStateName } from '../../sandbox/sandbox-launch';
 import { runTmpDir } from '../../sandbox/run-tmp';
 import { CheckoutService } from '../../steps/shared/git-work/checkout.service';

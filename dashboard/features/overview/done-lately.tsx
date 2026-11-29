@@ -8,7 +8,7 @@ import { useQueries } from '@tanstack/react-query';
 import { getFlow } from '../../lib/endpoints';
 import { money } from '../../lib/format';
 import type { Route } from 'next';
-import { DONE_SHOWN, type DoneLatelyItem } from '@contract/overview-done';
+import { DONE_SHOWN, type DoneLatelyItem } from '@contract/views/overview-done';
 import { backlogPath } from '../../lib/backlog-path';
 import { RunStateIcon, runWord } from '../run';
 import { longDuration, returnsWords } from './overview-format';

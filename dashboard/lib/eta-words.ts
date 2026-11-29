@@ -1,5 +1,5 @@
-import type { RunEta } from '@contract/eta';
-import { etaWords } from '@contract/eta';
+import type { RunEta } from '@contract/views/eta';
+import { etaWords } from '@contract/views/eta';
 import { localTime } from './format';
 
 /** The words of an estimate counted down to `now`, so a surface that ticks `now` needs no new request. */

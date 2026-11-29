@@ -1,4 +1,4 @@
-import { settled, type Subtask } from '../../../contract/subtask';
+import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { SubtaskOps, OwnEdits } from '../../shared/subtasks/subtask-ops';
 import { mergedOf, taskStatusOf } from '../../shared/subtasks/subtask-status';
 import type { RunEntity } from '../../../history/entities';

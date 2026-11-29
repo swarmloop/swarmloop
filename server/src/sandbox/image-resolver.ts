@@ -1,7 +1,7 @@
-import { readDefaultSettings } from '../config/load-env';
-import { rawEnv } from '../config/process-env';
-import { ERROR_CODES } from '../contract/error-codes';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { readDefaultSettings } from '../config/env/load-env';
+import { rawEnv } from '../config/env/process-env';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import type { RuntimeName } from '../integrations/agent-runtime/runtime-name';
 
 type ImageComponent = `agent-${RuntimeName}` | 'egress';

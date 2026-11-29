@@ -1,7 +1,7 @@
-import { milestoneWorkDone } from '../../contract/milestone-work';
-import { settled } from '../../contract/subtask';
-import type { BacklogTaskRecord } from '../../history/backlog.repository';
-import type { MilestoneStatus, RequirementStatus } from '../../contract/backlog';
+import { milestoneWorkDone } from '../../contract/steps/milestone-work';
+import { settled } from '../../contract/steps/subtask';
+import type { BacklogTaskRecord } from '../../history/backlog/backlog.repository';
+import type { MilestoneStatus, RequirementStatus } from '../../contract/backlog/backlog';
 
 interface RequirementFacts {
   ref: string;

@@ -13,7 +13,7 @@ import {
   stepLabel,
   withReport,
 } from './phases.ts';
-import { PHASES, pipelineStepOf } from '@contract/steps';
+import { PHASES, pipelineStepOf } from '@contract/steps/steps';
 
 void describe('liveLogStep', () => {
   void it('keeps a per-repo implement log on implement, not implement-improve', () => {

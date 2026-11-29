@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { promisify } from 'util';
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { git, GIT_LIMITS, gitDetail } from '../git/git';
 import { git as unrecordedGit } from '../git/worktree-tree';
 import type { DockerRunner } from '../sandbox/sandbox.service';

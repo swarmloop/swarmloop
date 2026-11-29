@@ -1,10 +1,10 @@
 import { Controller, Get, NotFoundException, Param, ServiceUnavailableException } from '@nestjs/common';
-import { Actor } from '../../auth/actor.decorator';
-import { repoAllowed } from '../../config/checkout-path';
-import { AppConfig } from '../../config/env';
-import type { RepositoryMainView } from '../../contract/repository-main';
-import { CHECKOUT_NAME } from '../../core/checkout-name';
-import { FetchFailed, isHostOutage, SwarmloopError } from '../../core/swarmloop-error';
+import { Actor } from '../../auth/guard/actor.decorator';
+import { repoAllowed } from '../../config/agents/checkout-path';
+import { AppConfig } from '../../config/env/env';
+import type { RepositoryMainView } from '../../contract/views/repository-main';
+import { CHECKOUT_NAME } from '../../core/files/checkout-name';
+import { FetchFailed, isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 
 @Controller('repositories')

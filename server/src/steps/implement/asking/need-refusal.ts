@@ -1,4 +1,4 @@
-import type { Subtask } from '../../../contract/subtask';
+import type { Subtask } from '../../../contract/steps/subtask';
 import { reaches } from '../../plan/tasks';
 import type { Need } from '../../shared/subtasks/needs';
 

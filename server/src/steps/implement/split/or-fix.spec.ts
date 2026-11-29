@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
-import type { Subtask } from '../../../contract/subtask';
-import { DocumentRepository } from '../../../history/document.repository';
+import type { Subtask } from '../../../contract/steps/subtask';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { RunRepository } from '../../../history/run.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import type { TestApp } from '../../../testing/test-app';
 import { InputReader } from '../../contract/input-reader';
 import { reviewResultOf } from '../../contract/artifacts';

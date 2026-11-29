@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
-import type { StepEvent } from '@contract/step-events';
+import type { StepEvent } from '@contract/steps/step-events';
 import { StepDocuments } from '../flow/step-detail/step-documents';
 import { getHistory } from '../../../lib/endpoints';
 import { historyView, visitView } from '../../../test/fixtures';

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { StepName } from '../../contract/steps';
-import { DocumentRepository } from '../../history/document.repository';
+import type { StepName } from '../../contract/steps/steps';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 import { SpendLimit } from '../../steps/shared/limits/spend-limit';
 import { DiskGuard } from '../housekeeping/disk-guard';
 import { WorkspaceGuard, workspaceBlock } from './workspace-guard';

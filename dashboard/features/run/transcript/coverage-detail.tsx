@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
-import type { CoveredRequirement, Requirement } from '@contract/requirement-list';
+import type { CoveredRequirement, Requirement } from '@contract/documents/requirement-list';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 
 function parseList<T extends Requirement>(body: string): T[] | null {

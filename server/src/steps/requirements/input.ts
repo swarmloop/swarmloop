@@ -1,7 +1,7 @@
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
-import type { StepOptions } from '../../core/pipeline-result';
-import { SwarmloopError } from '../../core/swarmloop-error';
+import type { StepOptions } from '../../core/errors/pipeline-result';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 
 export async function readPrompt(options: StepOptions): Promise<string | undefined> {
   if (options.prompt !== undefined && options.promptFile !== undefined) {

@@ -1,4 +1,4 @@
-import type { BacklogTaskRecord } from '../../../history/backlog.repository';
+import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import {
   backlogTasks,
   candidates,
@@ -10,7 +10,7 @@ import {
   repositoriesOf,
   type MainReading,
 } from './task-readiness';
-import type { TaskRunState } from '../../../contract/subtask';
+import type { TaskRunState } from '../../../contract/steps/subtask';
 
 function record(slug: string, overrides: Partial<BacklogTaskRecord> = {}): BacklogTaskRecord {
   return {

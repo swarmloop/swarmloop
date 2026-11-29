@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@contract/api';
-import type { LiveRunUsage } from '@contract/live';
+import type { LiveRunUsage } from '@contract/views/live';
 import { runSummary } from '../../test/fixtures';
 import { applyUsage } from './apply-usage';
 

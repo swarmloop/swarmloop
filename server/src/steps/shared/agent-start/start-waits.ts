@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import type { StateReason } from '../../../contract/run-state';
-import { RunRepository } from '../../../history/run.repository';
+import type { StateReason } from '../../../contract/states/run-state';
+import { RunRepository } from '../../../history/runs/run.repository';
 import { startWaitColumns } from '../../../history/run-state';
 import { ContainerGate } from '../../../sandbox/container-gate';
 

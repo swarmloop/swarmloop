@@ -1,8 +1,8 @@
-import { PLAN_CHAT_KIND, type PlanChatLog, type PlanRevision } from '../../../contract/plan-chat';
-import { DocumentRepository } from '../../../history/document.repository';
+import { PLAN_CHAT_KIND, type PlanChatLog, type PlanRevision } from '../../../contract/backlog/plan-chat';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { repositoryDatabase, repositoryVisit } from '../../../history/repository.spec-helpers';
-import { RunRepository } from '../../../history/run.repository';
-import { VisitRepository } from '../../../history/visit.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { VisitRepository } from '../../../history/visits/visit.repository';
 import { amendmentOf } from './amendment';
 
 const revision = (version: number, at: string): PlanRevision => ({

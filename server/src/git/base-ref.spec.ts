@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../core/swarmloop-error';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { baseBranch, originRef, promptBase } from './base-ref';
 
 describe('prompt base ref', () => {

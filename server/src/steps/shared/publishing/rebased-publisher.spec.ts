@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { featureWorktree, git } from '../../../testing/runs.spec-helpers';
 import * as commitGit from '../../commit/git';
-import { GitRuleRefused } from '../../../core/git-rule-refused';
+import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
 import { RebasedPublisher } from './rebased-publisher';
 
 const branch = 'feature/proj-80-ship-the-field';

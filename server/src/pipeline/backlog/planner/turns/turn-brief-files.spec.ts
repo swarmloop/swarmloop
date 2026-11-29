@@ -1,7 +1,7 @@
 import { mkdtempSync, existsSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { sessionHome } from '../../../../history/session-group';
+import { sessionHome } from '../../../../history/accounts/session-group';
 import { agentStateDir } from '../../../../sandbox/sandbox-launch';
 import { plannerChatKey } from '../chat-key';
 import { writeTurnBriefFiles } from './turn-brief-files';

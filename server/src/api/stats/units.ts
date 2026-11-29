@@ -1,6 +1,6 @@
 import type { RunOutcome, StatsDay, StatsUnit } from '../../contract/api';
 import { readOutcome } from '../../history/run-state';
-import type { StatsRunRow } from '../../history/stats.repository';
+import type { StatsRunRow } from '../../history/stats/stats.repository';
 import { round } from './groups';
 import { localDay } from '../done-lately/local-day';
 

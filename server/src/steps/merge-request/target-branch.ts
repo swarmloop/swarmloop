@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../../core/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { git, gitDetail, gitMissing } from '../../git/git';
 
 /** The commit a ref names in a worktree, or null when it has none. */

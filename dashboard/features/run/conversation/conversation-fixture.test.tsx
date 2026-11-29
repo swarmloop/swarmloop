@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { PlanChatEntry } from '@contract/plan-chat';
+import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { LiveBridgeProvider } from '../../shell';
 import { flowView } from '../../../test/fixtures';
 import { QueryWrapper } from '../../../test/query-wrapper';

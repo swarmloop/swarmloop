@@ -1,6 +1,6 @@
-import { paysPastLimit } from '../contract/paid-use';
+import { paysPastLimit } from '../contract/views/paid-use';
 import type { AgentRuntime } from '../integrations/agent-runtime/agent-runtime';
-import type { UserSettingRepository } from '../history/user-setting.repository';
+import type { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import type { LimitHit } from '../integrations/agent-runtime/runtime-limit';
 import type { KillReason } from './limits';
 

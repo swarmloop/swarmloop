@@ -1,6 +1,6 @@
 import { SystemClock } from '../../core/clock';
-import { markEntered } from '../../core/entered-marks';
-import type { ServerStallDraft, ServerStallRepository } from '../../history/server-stall.repository';
+import { markEntered } from '../../core/output/entered-marks';
+import type { ServerStallDraft, ServerStallRepository } from '../../history/waits/server-stall.repository';
 import type { DockerMachine } from '../../sandbox/docker-machine';
 import { RunningWork } from '../../sandbox/running-work';
 import type { SandboxService } from '../../sandbox/sandbox.service';

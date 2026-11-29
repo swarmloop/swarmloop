@@ -8,9 +8,9 @@ import { join } from 'path';
 
 import type { PipelineSnapshot } from '../../integrations/code-host/code-host';
 
-import { RunRepository } from '../../history/run.repository';
+import { RunRepository } from '../../history/runs/run.repository';
 
-import { DocumentRepository } from '../../history/document.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 

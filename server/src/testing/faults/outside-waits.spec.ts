@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import type { AgentRunResult } from '../../agent/agent-result';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { nextTryAt } from '../../contract/waits';
-import { HostUnavailable } from '../../core/swarmloop-error';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { nextTryAt } from '../../contract/states/waits';
+import { HostUnavailable } from '../../core/errors/swarmloop-error';
 import { storedState } from '../../history/run-state';
 import { HOST_RETRY_MS } from '../../integrations/http';
 import { ModelHostUnavailable } from '../../steps/shared/limits/model-host-unavailable';

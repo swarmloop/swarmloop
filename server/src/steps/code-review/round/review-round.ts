@@ -1,11 +1,11 @@
-import { agentFor } from '../../../config/agents';
+import { agentFor } from '../../../config/agents/agents';
 import { basename } from 'path';
-import type { SwarmloopEnv } from '../../../config/env';
-import type { EventRepository } from '../../../history/event.repository';
-import type { DocumentDraft } from '../../../history/visit';
-import type { PipelineResult } from '../../../core/pipeline-result';
+import type { SwarmloopEnv } from '../../../config/env/env';
+import type { EventRepository } from '../../../history/documents/event.repository';
+import type { DocumentDraft } from '../../../history/visits/visit';
+import type { PipelineResult } from '../../../core/errors/pipeline-result';
 import type { OpenedStep } from '../../step-run';
-import type { SandboxMount } from '../../../core/sandbox-mount';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import type { StepContext } from '../../step-core';
 import type { Route } from '../../contract/step-contract';
 import { withReturnNotes } from '../../implement/state/record';
@@ -22,8 +22,8 @@ import { reviewAnswerDefinition, reviewDefinition } from '../../../agent-result/
 import { resultPromptFor } from '../../../agent-result/result-prompt';
 import { skillPrompt } from '../../shared/prompts/skill-prompt';
 import { REVIEW_DIFF_READ } from '../input/review-diff';
-import type { Requirement } from '../../../contract/requirement-list';
-import { settled, type Subtask } from '../../../contract/subtask';
+import type { Requirement } from '../../../contract/documents/requirement-list';
+import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { Issue } from '../../contract/step-contract';
 import type { KeepLine } from '../../shared/prompts/keep-lines';
 import { SUBTASK_PROOF_CHECK, conflictResolutionSection, exchangeSection } from '../code-review.prompts';

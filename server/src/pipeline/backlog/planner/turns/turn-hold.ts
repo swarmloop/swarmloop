@@ -1,4 +1,4 @@
-import type { BacklogTurnRecord } from '../../../../history/backlog-writers';
+import type { BacklogTurnRecord } from '../../../../history/backlog/writers';
 
 /** The one rule recover and the timer (through executeWaiting) read: a turn waits for its next try (waiting, or applied with a next try). */
 export function waitsForTry(turn: BacklogTurnRecord): boolean {

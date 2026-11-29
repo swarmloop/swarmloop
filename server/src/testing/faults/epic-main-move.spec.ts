@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { ERROR_CODES } from '../../contract/error-codes';
-import { CommandRepository } from '../../history/command.repository';
-import { RunRepository } from '../../history/run.repository';
-import { DocumentRepository } from '../../history/document.repository';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { CommandRepository } from '../../history/commands/command.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { REBASE_JOURNAL, parseJournal } from '../../git/rebase';
 import { RunRebase } from '../../steps/run-rebase';
