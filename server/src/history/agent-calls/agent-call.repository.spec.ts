@@ -88,6 +88,21 @@ describe('AgentCallRepository', () => {
       expect(Object.keys(JSON.parse(row?.prices ?? '{}'))).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5']);
     }));
 
+  it('says an opened row has its sums from the stream lines, and marks only the named rows final', () =>
+    withLog(async (log) => {
+      const first = await log.open(start());
+      const second = await log.open(start({ kind: 'helper', parentId: first, chatId: undefined }));
+      await log.addRequest(first, request());
+      const usageFrom = async (): Promise<unknown[]> => (await log.rowsOfVisit(0)).map((row) => row.usageFrom);
+      expect(await usageFrom()).toEqual(['lines', 'lines']);
+      await log.markUsageFinal([first]);
+      expect(await usageFrom()).toEqual(['final', 'lines']);
+      expect((await log.rowsOfVisit(0)).map((row) => [row.id, row.outputTokens])).toEqual([
+        [first, 5],
+        [second, 0],
+      ]);
+    }));
+
   it('keeps what the first request read from the cache, once', () =>
     withLog(async (log) => {
       const id = await log.open(start());

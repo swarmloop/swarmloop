@@ -13,7 +13,9 @@ import type {
 } from '../agent-runtime';
 import { ClaudeConnection } from './connection';
 import type { LimitHit } from '../runtime-limit';
+import type { FinalUsage } from '../runtime-usage';
 import { CLAUDE_LIMITS } from './limit';
+import { claudeFinalUsage } from './final-usage';
 import { claudePaidUse } from './paid-use';
 import { CLAUDE_OUTAGES } from './outage';
 import { DENY_BACKGROUND_HOOK, DENY_BACKGROUND_SCRIPT } from './hook';
@@ -128,6 +130,10 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
 
   paidUseLimit(line: string): LimitHit | null {
     return claudePaidUse(line);
+  }
+
+  finalUsage(line: string): FinalUsage | null {
+    return claudeFinalUsage(line);
   }
 
   credential(keys: RuntimeKeys): { name: string; value: string } {
