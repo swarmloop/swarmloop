@@ -3,8 +3,8 @@ import { StepStatEntity } from '../history/entities';
 import { CommandRepository } from '../history/command.repository';
 import { VisitRepository } from '../history/visit.repository';
 import { RunRepository } from '../history/run.repository';
-import { CommandService } from '../pipeline/command.service';
-import { Reconciler } from '../pipeline/reconciler';
+import { CommandService } from '../pipeline/commands/command.service';
+import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 

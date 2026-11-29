@@ -13,7 +13,7 @@ import { MAX_UPLOAD_BYTES } from '../contract/attachments';
 import { Clock, SystemClock } from '../core/clock';
 import { AttachmentStore } from '../history/attachment-store';
 import { uploadsDir } from '../history/run-paths';
-import { secureHttp } from './request-guard';
+import { secureHttp } from './request/guard';
 import { UploadsController } from './uploads.controller';
 
 function post(

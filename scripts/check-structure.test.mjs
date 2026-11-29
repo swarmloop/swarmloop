@@ -200,9 +200,9 @@ test('forbidOutside reports code that writes a log document and lets a spec and 
   const files = {
     'server/src/steps/shared/model-visit.ts': "documents: [{ kind: 'log', fileName: '', body }],\n",
     'server/src/steps/shared/limit-failover.ts': "documents: [{ kind: ARTIFACTS.log.kind, fileName: '', body }],\n",
-    'server/src/api/run-view/live.ts': "documents: [{ kind: 'log', attempt: 1, body }],\n",
-    'server/src/api/runs-flow.service.spec.ts': "documents: [{ kind: 'log', fileName: '', body }],\n",
-    'server/src/api/run-queries-log.ts': "document.kind === 'log'\n",
+    'server/src/api/run-view/visits/live.ts': "documents: [{ kind: 'log', attempt: 1, body }],\n",
+    'server/src/api/run-queries/runs-flow.service.spec.ts': "documents: [{ kind: 'log', fileName: '', body }],\n",
+    'server/src/api/run-queries/log.ts': "document.kind === 'log'\n",
   };
   const root = makeRoot(files);
 
@@ -236,7 +236,7 @@ test("forbidOutside reports a use of the agent launcher outside the door and the
   const files = {
     'server/src/steps/research/research.step.ts': use,
     'server/src/steps/shared/agent-start/agent-door.ts': use,
-    'server/src/pipeline/backlog/planner/turn-runner.ts': use,
+    'server/src/pipeline/backlog/planner/turns/turn-runner.ts': use,
     'server/src/steps/research/research.step.spec.ts': use,
   };
   const root = makeRoot(files);
@@ -251,7 +251,7 @@ test('forbidOutside reports a state derived outside the run state module and let
   const files = {
     'server/src/history/run-state.ts': 'function deriveState(run) {}\n',
     'server/src/history/run-state.spec.ts': "describe('deriveState', () => {});\n",
-    'server/src/api/run-view/flow-waiting.ts': 'const { state } = deriveState(run, facts);\n',
+    'server/src/api/run-view/flow/waiting.ts': 'const { state } = deriveState(run, facts);\n',
     'server/src/pipeline/foo.spec.ts': 'expect(deriveState(run).state).toBe(x);\n',
     'server/src/pipeline/bar.ts': 'const { state } = storedState(run);\n',
   };
@@ -260,7 +260,7 @@ test('forbidOutside reports a state derived outside the run state module and let
   const violations = findViolations({ root, rules, files: Object.keys(files) });
 
   assert.equal(violations.length, 2);
-  assert.match(violations[0], /^server\/src\/api\/run-view\/flow-waiting\.ts:1:/);
+  assert.match(violations[0], /^server\/src\/api\/run-view\/flow\/waiting\.ts:1:/);
   assert.match(violations[1], /^server\/src\/pipeline\/foo\.spec\.ts:1:/);
 });
 
@@ -268,9 +268,9 @@ test('forbidOutside reports a block code or an error document read in the three 
   const files = {
     'server/src/history/run-state.ts':
       'const code = blockCode(step, error);\nconst stored = readReason(run.stateReason);\n',
-    'server/src/pipeline/command.service.ts':
+    'server/src/pipeline/commands/command.service.ts':
       "const documents = await latestDocuments([run.id], [...KINDS, 'error']);\n",
-    'server/src/api/run-view/flow-waiting.ts': "const residual = latest(current, 'error') ?? null;\n",
+    'server/src/api/run-view/flow/waiting.ts': "const residual = latest(current, 'error') ?? null;\n",
     'server/src/steps/step-error-end.ts': 'const code = blockCode(step, error);\n',
   };
   const root = makeRoot(files);
@@ -279,7 +279,7 @@ test('forbidOutside reports a block code or an error document read in the three 
 
   assert.equal(violations.length, 2);
   assert.match(violations[0], /^server\/src\/history\/run-state\.ts:1:/);
-  assert.match(violations[1], /^server\/src\/pipeline\/command\.service\.ts:1:/);
+  assert.match(violations[1], /^server\/src\/pipeline\/commands\/command\.service\.ts:1:/);
 });
 
 test('forbidOutside reports a write of the state columns outside the run state module and lets that module, a migration, a column declaration and a spec be', () => {
@@ -568,38 +568,38 @@ test('only the naming module builds branch names, commit messages and titles', (
 
 test('forbidOutside reports a resume accepted or a run started outside the start gate, and lets the gate, a route and a spec be', () => {
   const files = {
-    'server/src/pipeline/subtask-port.ts': "await this.commands.accept('resume', run.key, {}, { idempotencyKey });\n",
-    'server/src/pipeline/reconciler-resumes.ts': 'await this.pipeline.startDetached(run.key);\n',
-    'server/src/pipeline/start-gate.ts': "await this.commands.accept('resume', run.key, payload, options);\n",
-    'server/src/api/run-commands.service.ts':
+    'server/src/pipeline/subtasks/port.ts': "await this.commands.accept('resume', run.key, {}, { idempotencyKey });\n",
+    'server/src/pipeline/reconciler/resumes.ts': 'await this.pipeline.startDetached(run.key);\n',
+    'server/src/pipeline/commands/start-gate.ts': "await this.commands.accept('resume', run.key, payload, options);\n",
+    'server/src/api/run-commands/run-commands.service.ts':
       "await this.commands.submit('resume', key, payload);\nthis.pipeline.startDetached(key);\n",
-    'server/src/pipeline/subtask-port.spec.ts':
+    'server/src/pipeline/subtasks/port.spec.ts':
       "expect(accept).toHaveBeenCalledWith('resume', 'child');\nport.startDetached(key);\n",
-    'server/src/pipeline/subtask-rebases.ts': "await this.commands.accept('rebase', run.key, {});\n",
+    'server/src/pipeline/subtasks/rebases.ts': "await this.commands.accept('rebase', run.key, {});\n",
   };
   const root = makeRoot(files);
 
   const violations = findViolations({ root, rules, files: Object.keys(files) });
 
   assert.equal(violations.length, 2);
-  assert.match(violations[0], /^server\/src\/pipeline\/subtask-port\.ts:1:/);
-  assert.match(violations[1], /^server\/src\/pipeline\/reconciler-resumes\.ts:1:/);
+  assert.match(violations[0], /^server\/src\/pipeline\/subtasks\/port\.ts:1:/);
+  assert.match(violations[1], /^server\/src\/pipeline\/reconciler\/resumes\.ts:1:/);
 });
 
 test('forbidOutside reports a command type passed in a variable outside the start gate, and lets the planner own turn be', () => {
   const text = 'await this.commands.submit(act.command, key, payload, options);\n';
 
-  assert.equal(check({ 'server/src/pipeline/reconciler-resumes.ts': text }).length, 1);
-  assert.deepEqual(check({ 'server/src/pipeline/planner-own-turn.ts': text }), []);
-  assert.deepEqual(check({ 'server/src/pipeline/reconciler-resumes.spec.ts': text }), []);
+  assert.equal(check({ 'server/src/pipeline/reconciler/resumes.ts': text }).length, 1);
+  assert.deepEqual(check({ 'server/src/pipeline/planner/own-turn.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/pipeline/reconciler/resumes.spec.ts': text }), []);
 });
 
 test('only subtask-rebases sends a part its move as its parent', () => {
   const text = 'await this.rebase(part, { byParent: true });\n';
 
-  assert.equal(check({ 'server/src/pipeline/run-driver.ts': text }).length, 1);
-  assert.deepEqual(check({ 'server/src/pipeline/subtask-rebases.ts': text }), []);
-  assert.deepEqual(check({ 'server/src/pipeline/subtask-rebases.spec.ts': text }), []);
+  assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': text }).length, 1);
+  assert.deepEqual(check({ 'server/src/pipeline/subtasks/rebases.ts': text }), []);
+  assert.deepEqual(check({ 'server/src/pipeline/subtasks/rebases.spec.ts': text }), []);
 });
 
 test('only the epic main door decides which epic takes main', () => {
@@ -609,7 +609,7 @@ test('only the epic main door decides which epic takes main', () => {
   for (const door of [
     'server/src/steps/shared/epics/epic-between-passes.ts',
     'server/src/steps/run-rebase.ts',
-    'server/src/pipeline/backlog/epic-main-moves.ts',
+    'server/src/pipeline/backlog/main/epic-main-moves.ts',
     'server/src/steps/run-rebase.spec.ts',
   ]) {
     assert.deepEqual(check({ [door]: text }), [], door);
@@ -621,7 +621,7 @@ test('a code host is reached only through the door of the run person', () => {
   const token = 'const scoped = host.withToken(token);\n';
 
   assert.equal(check({ 'server/src/steps/implement/split/merge.ts': byName }).length, 1);
-  assert.equal(check({ 'server/src/pipeline/run-driver.ts': token }).length, 1);
+  assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': token }).length, 1);
   for (const allowed of [
     'server/src/integrations/code-host/code-host.registry.ts',
     'server/src/steps/prepare/remote-repositories.service.ts',
@@ -644,7 +644,7 @@ test('only the code host folder builds a host from an adapter with the server en
   const each = 'const hosts = codeHostAdapters().map((adapter) => adapter.create(env, clock));\n';
 
   assert.equal(check({ 'server/src/steps/merge-request/draft.ts': lookup }).length, 1);
-  assert.equal(check({ 'server/src/pipeline/merge-watch.ts': each }).length, 1);
+  assert.equal(check({ 'server/src/pipeline/merges/merge-watch.ts': each }).length, 1);
   for (const allowed of [
     'server/src/integrations/code-host/code-host.registry.ts',
     'server/src/steps/merge-request/draft.spec.ts',
@@ -658,11 +658,11 @@ test('only the own-change files say what a move carries', () => {
   const onto = "await git(['-C', path, 'rebase', '--onto', base, old]);\n";
   const mergeBase = "await git(['merge-base', 'HEAD', tip]);\n";
 
-  assert.equal(check({ 'server/src/pipeline/run-driver.ts': onto }).length, 1);
-  assert.equal(check({ 'server/src/pipeline/run-driver.ts': mergeBase }).length, 1);
+  assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': onto }).length, 1);
+  assert.equal(check({ 'server/src/pipeline/lifecycle/run-driver.ts': mergeBase }).length, 1);
   for (const door of [
     'server/src/git/rebase/own-change.ts',
-    'server/src/pipeline/parent-tree-sync.ts',
+    'server/src/pipeline/merges/parent-tree-sync.ts',
     'server/src/pipeline/parent-tree-sync.spec.ts',
   ]) {
     assert.deepEqual(check({ [door]: onto + mergeBase }), [], door);

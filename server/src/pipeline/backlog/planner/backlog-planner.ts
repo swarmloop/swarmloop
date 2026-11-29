@@ -7,14 +7,14 @@ import { BacklogChatRepository } from '../../../history/backlog-chat.repository'
 import type { BacklogRecord, BacklogTurnRecord } from '../../../history/backlog-writers';
 import { BacklogRepository } from '../../../history/backlog.repository';
 import { LiveHub } from '../../../live/live.hub';
-import { BacklogScheduler } from '../backlog-scheduler';
-import { PlannerTurnActions } from './planner-actions';
-import { messageView, turnView } from './planner-views';
-import { BacklogTurnRunner } from './turn-runner';
-import { TurnTakes } from './turn-takes';
-import { failedKeys, holdsBacklog, resumeTarget, waitsForTry } from './turn-hold';
-import { waitOf } from './turn-wait';
-import type { TurnOutcome } from './turn-wait';
+import { BacklogScheduler } from '../scheduling/scheduler';
+import { PlannerTurnActions } from './actions';
+import { messageView, turnView } from './views';
+import { BacklogTurnRunner } from './turns/turn-runner';
+import { TurnTakes } from './turns/turn-takes';
+import { failedKeys, holdsBacklog, resumeTarget, waitsForTry } from './turns/turn-hold';
+import { waitOf } from './turns/turn-wait';
+import type { TurnOutcome } from './turns/turn-wait';
 
 /** The backlog has no failed turn for Resume to run again. */
 export class NoFailedTurn extends SwarmloopError {}

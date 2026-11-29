@@ -8,13 +8,13 @@ import type { RunEntity } from '../../history/entities';
 import { sessionFileName, sessionHome } from '../../history/session-group';
 import { agentStateDir } from '../../sandbox/sandbox-launch';
 import { RunRepository } from '../../history/run.repository';
-import { CommandService } from '../../pipeline/command.service';
+import { CommandService } from '../../pipeline/commands/command.service';
 import type { createFlowHarness } from '../flow-harness';
 import type { RunStateChange } from '../../history/run-state';
 import { writeRunState } from '../../history/run-state';
-import { PERSON_RESUME } from '../../pipeline/resume-sender';
-import { Reconciler } from '../../pipeline/reconciler';
-import { StartGate } from '../../pipeline/start-gate';
+import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
+import { Reconciler } from '../../pipeline/reconciler/reconciler';
+import { StartGate } from '../../pipeline/commands/start-gate';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import { credentialDatabase } from '../credential-database.spec-helpers';
 

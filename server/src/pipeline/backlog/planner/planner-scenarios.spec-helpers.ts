@@ -9,23 +9,23 @@ import type { BacklogChatRepository } from '../../../history/backlog-chat.reposi
 import type { BacklogRepository, BacklogTaskRecord } from '../../../history/backlog.repository';
 import { RunRepository } from '../../../history/run.repository';
 import { writeRunState, type RunStateChange } from '../../../history/run-state';
-import type { CommandService } from '../../command.service';
-import { BacklogActionSupport } from '../backlog-action-support';
-import { BacklogActions } from '../backlog-actions';
-import { BacklogQueries } from '../backlog-queries';
-import { BacklogRequirementActions } from '../backlog-requirement-actions';
-import { BacklogScopeActions } from '../backlog-scope-actions';
-import { BacklogTaskActions } from '../backlog-task-actions';
-import { TaskRunSkip } from '../task-run-skip';
+import type { CommandService } from '../../commands/command.service';
+import { BacklogActionSupport } from '../actions/action-support';
+import { BacklogActions } from '../actions/actions';
+import { BacklogQueries } from '../queries';
+import { BacklogRequirementActions } from '../actions/requirement-actions';
+import { BacklogScopeActions } from '../actions/scope-actions';
+import { BacklogTaskActions } from '../actions/task-actions';
+import { TaskRunSkip } from '../actions/task-run-skip';
 import { DocumentRepository } from '../../../history/document.repository';
 import { PlanChatStore } from '../../../history/plan-chat.store';
 import type { RemoteRepositories } from '../../../steps/prepare/remote-repositories.service';
 import { holdServices } from '../../../steps/shared/questions/question-holds.spec-helpers';
-import { LeftQuestions } from './left-questions';
-import { PlannerTurnActions } from './planner-actions';
-import { PlannerBacklogCalls } from './planner-backlog-calls';
-import { PlannerRules } from './planner-rules';
-import { PlannerRunPort, type PlannerRunCommand } from './planner-run-port';
+import { LeftQuestions } from './facts/left-questions';
+import { PlannerTurnActions } from './actions';
+import { PlannerBacklogCalls } from './backlog-calls';
+import { PlannerRules } from './rules';
+import { PlannerRunPort, type PlannerRunCommand } from './run-port';
 import { plannerDatabase } from './planner.spec-helpers';
 
 /** A command the fake port was asked to send. */

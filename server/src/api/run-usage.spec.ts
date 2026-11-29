@@ -14,8 +14,8 @@ import { LiveHub } from '../live/live.hub';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { save } from '../testing/runs.spec-helpers';
 import { seededBoot } from './runs-boot.spec-helpers';
-import { RunListRows } from './run-list-rows';
-import { RunQueriesService } from './run-queries.service';
+import { RunListRows } from './run-queries/run-list-rows';
+import { RunQueriesService } from './run-queries/run-queries.service';
 import { RunUsageReader } from './run-usage';
 
 async function setup(prefix: string) {

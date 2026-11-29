@@ -2,7 +2,7 @@ import type { RunEntity, StepStatEntity } from '../../history/entities';
 import { isLoopStep } from '../../core/pipeline-result';
 import { readOutcome } from '../../history/run-state';
 import type { RelaunchView } from '../../contract/relaunch';
-import { awaitsRelaunch } from './relaunch';
+import { awaitsRelaunch } from './flow/relaunch';
 import type { MergeOutcome } from '../../contract/run-state';
 import { STEPS } from '../../contract/steps';
 import type { StepName } from '../../contract/steps';

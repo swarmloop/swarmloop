@@ -45,8 +45,8 @@ import { EnvironmentService } from '../../environment/environment.service';
 import { REBASE_JOURNAL, parseJournal } from '../../git/rebase';
 import { featureWorktree, git, hostFetch } from '../../testing/runs.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { CommandService } from '../../pipeline/command.service';
-import { PERSON_RESUME } from '../../pipeline/resume-sender';
+import { CommandService } from '../../pipeline/commands/command.service';
+import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
 import { writeRunState } from '../../history/run-state';
 import { REASON } from '../../contract/reason-words';
 

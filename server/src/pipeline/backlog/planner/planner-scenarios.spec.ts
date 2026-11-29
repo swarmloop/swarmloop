@@ -3,7 +3,7 @@ import { DocumentRepository } from '../../../history/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
-import { BacklogQueries } from '../backlog-queries';
+import { BacklogQueries } from '../queries';
 import { turnResult, withPlanner } from './planner-scenarios.spec-helpers';
 
 const task = (id: string, extra: object = {}) => ({

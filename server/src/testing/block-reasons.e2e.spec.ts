@@ -6,7 +6,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { StepStopped } from '../agent/step-stopped';
-import { RunQueriesService } from '../api/run-queries.service';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { seededBoot } from '../api/runs-boot.spec-helpers';
 import { ERROR_CODES } from '../contract/error-codes';
 import { REASON } from '../contract/run-state';

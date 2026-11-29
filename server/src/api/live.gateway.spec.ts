@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
-import type { RunQueriesService } from '../api/run-queries.service';
-import type { RunListRows } from './run-list-rows';
+import type { RunQueriesService } from './run-queries/run-queries.service';
+import type { RunListRows } from './run-queries/run-list-rows';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { enteredBefore } from '../core/entered-marks';
 import { allowHandshake, LiveGateway } from './live.gateway';

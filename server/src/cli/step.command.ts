@@ -1,8 +1,8 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { isStep, StepOptions } from '../core/pipeline-result';
-import { CliPersons, isRefusal } from './cli-person';
+import { CliPersons, isRefusal } from './person';
 import { report } from './run.command';
 
 @Command({

@@ -10,9 +10,9 @@ import { storedState, writeRunState } from '../../history/run-state';
 import { RunRepository } from '../../history/run.repository';
 import { RuntimeCooldownRepository } from '../../history/runtime-cooldown.repository';
 import type { CooldownKey } from '../../history/runtime-cooldown.repository';
-import { CommandService } from '../../pipeline/command.service';
+import { CommandService } from '../../pipeline/commands/command.service';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { Reconciler } from '../../pipeline/reconciler';
+import { Reconciler } from '../../pipeline/reconciler/reconciler';
 import { boot, featureTree, reply, result, seed, writeEnv } from './implement.step.spec-helpers';
 
 const LIMIT_TEXT = "You've hit your 5-hour limit · resets 9:50pm (UTC)";

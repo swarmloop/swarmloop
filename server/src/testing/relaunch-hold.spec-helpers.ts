@@ -1,4 +1,4 @@
-import { CommandService, type CommandHandler } from '../pipeline/command.service';
+import { CommandService, type CommandHandler } from '../pipeline/commands/command.service';
 
 /**
  * The relaunch of a cut step is stored with its visit, and `handler` is all that runs of it: every CommandService,

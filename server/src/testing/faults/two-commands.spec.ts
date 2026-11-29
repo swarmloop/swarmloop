@@ -1,10 +1,10 @@
 import { waitsOnMerge } from '../../contract/waits';
 import 'reflect-metadata';
-import { RunQueriesService } from '../../api/run-queries.service';
+import { RunQueriesService } from '../../api/run-queries/run-queries.service';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { storedState } from '../../history/run-state';
-import { CommandService } from '../../pipeline/command.service';
+import { CommandService } from '../../pipeline/commands/command.service';
 import { createFlowHarness } from '../flow-harness';
 import { BlockAgentRunner, type ScriptedAnswer } from '../result-answer';
 import { remember } from '../runs.spec-helpers';

@@ -3,7 +3,7 @@ import { parseSubtasks } from '../../contract/subtask';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
 import { storedState } from '../../history/run-state';
-import { SubtaskPort } from '../../pipeline/subtask-port';
+import { SubtaskPort } from '../../pipeline/subtasks/port';
 import { createFlowHarness } from '../flow-harness';
 import { epicMerges } from './epic-merge.spec-helpers';
 import { assertSettled, settle } from './settle.spec-helpers';

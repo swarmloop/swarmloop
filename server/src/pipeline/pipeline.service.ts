@@ -15,21 +15,21 @@ import { StepRegistry } from '../steps/step.registry';
 import { PipelineResult, isStep, StepOptions } from '../core/pipeline-result';
 import { StepName } from '../contract/steps';
 import { SwarmloopError } from '../core/swarmloop-error';
-import { RunGuards } from './run-guards';
-import { StartGate } from './start-gate';
+import { RunGuards } from './lifecycle/run-guards';
+import { StartGate } from './commands/start-gate';
 import { AgentDoor } from '../steps/shared/agent-start/agent-door';
-import { SubtaskPort } from './subtask-port';
-import { RunDriver } from './run-driver';
-import { RunInstructions } from './run-instructions';
-import { Reconciler } from './reconciler';
-import { RunLifecycle } from './run-lifecycle';
+import { SubtaskPort } from './subtasks/port';
+import { RunDriver } from './lifecycle/run-driver';
+import { RunInstructions } from './lifecycle/run-instructions';
+import { Reconciler } from './reconciler/reconciler';
+import { RunLifecycle } from './lifecycle/run-lifecycle';
 import { LimitRelease } from '../steps/shared/limits/limit-release';
 import { MergeRequestDrafts } from '../steps/merge-request/draft';
 import { ReportRefresh } from '../steps/shared/reports/report-refresh';
 import type { SubtaskStart } from '../steps/shared/subtasks/subtask-ops';
-import { PlannerTurns } from './planner-turns';
-import { RunReopen } from './run-reopen';
-import { PlannerOwnTurn } from './planner-own-turn';
+import { PlannerTurns } from './planner/turns';
+import { RunReopen } from './lifecycle/run-reopen';
+import { PlannerOwnTurn } from './planner/own-turn';
 
 @Injectable()
 export class PipelineService implements OnApplicationBootstrap {

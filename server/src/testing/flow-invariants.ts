@@ -6,7 +6,7 @@ import { liveState, storedState, writeOpenItemState } from '../history/run-state
 import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { isDeepStrictEqual } from 'util';
 import { DocumentRepository } from '../history/document.repository';
-import { readParkedConflict } from '../pipeline/parked-conflict';
+import { readParkedConflict } from '../pipeline/commands/parked-conflict';
 import { CommandRepository } from '../history/command.repository';
 import { RunRepository } from '../history/run.repository';
 import { VisitStartRepository } from '../history/visit-start.repository';

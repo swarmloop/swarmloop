@@ -4,7 +4,7 @@ import { CODE_REVIEWERS } from '../contract/steps';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { DocumentRepository } from '../history/document.repository';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { actionsFor, NEEDS_PERSON } from '../contract/run-actions';
 import { storedState } from '../history/run-state';
 import { RunRepository } from '../history/run.repository';

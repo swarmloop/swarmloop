@@ -10,7 +10,7 @@ import { STEPS, type StepName } from '../contract/steps';
 import { CommandEntity } from '../history/entities';
 import { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { StepKernel } from '../steps/step-kernel';

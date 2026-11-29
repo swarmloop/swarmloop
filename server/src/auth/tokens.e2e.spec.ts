@@ -8,7 +8,7 @@ import { UserSettingRepository } from '../history/user-setting.repository';
 import { DocumentRepository } from '../history/document.repository';
 import { writeRunState } from '../history/run-state';
 import { RunRepository } from '../history/run.repository';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { createTestApp, type TestApp } from '../testing/test-app';
 import { child, KEY, pass, requirements, settle, task, world } from '../steps/implement/split-implement.spec-helpers';
 import type { CreatedTokenView, CurrentTokenView, TokensView } from '../contract/people';

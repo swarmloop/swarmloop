@@ -27,22 +27,22 @@ import { AgentLauncher } from '../../../steps/shared/agent-start/agent-launcher'
 import { CallContexts } from '../../../steps/shared/agent-start/call-context';
 import { LimitFailover } from '../../../steps/shared/limits/limit-failover';
 import { emptyResult, resultAnswer } from '../../../testing/result-answer';
-import { BacklogActionSupport } from '../backlog-action-support';
-import { backlogHarness } from '../backlog.spec-helpers';
+import { BacklogActionSupport } from '../actions/action-support';
+import { backlogHarness } from '../main/backlog.spec-helpers';
 import { BacklogPlanner } from './backlog-planner';
 import { holdServices } from '../../../steps/shared/questions/question-holds.spec-helpers';
-import { LeftQuestions } from './left-questions';
-import { PlannerTurnActions } from './planner-actions';
-import { PlannerBacklogCalls } from './planner-backlog-calls';
-import { PlannerRules } from './planner-rules';
-import { PlannerRunPort, type PlannerRunCommand } from './planner-run-port';
+import { LeftQuestions } from './facts/left-questions';
+import { PlannerTurnActions } from './actions';
+import { PlannerBacklogCalls } from './backlog-calls';
+import { PlannerRules } from './rules';
+import { PlannerRunPort, type PlannerRunCommand } from './run-port';
 import { eventFactsOf } from './planner-facts.spec-helpers';
-import { BacklogTurnPrompt } from './turn-prompt';
-import { BacklogTurnRunner } from './turn-runner';
-import { RunReasons } from './run-reason';
-import { BacklogTurnState } from './turn-state';
-import { TurnTakes } from './turn-takes';
-import { TurnTies } from './turn-ties';
+import { BacklogTurnPrompt } from './turns/turn-prompt';
+import { BacklogTurnRunner } from './turns/turn-runner';
+import { RunReasons } from './facts/run-reason';
+import { BacklogTurnState } from './turns/turn-state';
+import { TurnTakes } from './turns/turn-takes';
+import { TurnTies } from './turns/turn-ties';
 
 /** One answer of the scripted planner agent: a turn result, a usage limit, a model host that did not answer, or a launch that fails. */
 export type TurnAnswer = BacklogTurnResult | 'limit' | 'crash' | 'outage' | 'timeout';

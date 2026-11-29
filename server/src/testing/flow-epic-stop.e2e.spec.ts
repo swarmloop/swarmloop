@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { DataSource } from 'typeorm';
-import { RunCommandsService } from '../api/run-commands.service';
+import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { ERROR_CODES } from '../contract/error-codes';
 import { REASON, STOP_NOTE } from '../contract/run-state';
 import type { Subtask } from '../contract/subtask';

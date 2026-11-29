@@ -5,7 +5,7 @@ import { join } from 'path';
 import { LiveGateway } from '../api/live.gateway';
 import { ConnectionsService } from './connections.service';
 import { HostAppsService } from './host-apps.service';
-import { CommandService } from '../pipeline/command.service';
+import { CommandService } from '../pipeline/commands/command.service';
 import { FAKE_MODEL_KEY } from '../testing/env.spec-helpers';
 import { git } from '../testing/git-fixture';
 import { createTestApp, type TestApp } from '../testing/test-app';

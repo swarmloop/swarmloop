@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { Subtask } from '../contract/subtask';
 import { sessionFileName, sessionHome } from '../history/session-group';
-import { RunQueriesService } from '../api/run-queries.service';
+import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { BacklogRepository } from '../history/backlog.repository';
 import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';

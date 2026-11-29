@@ -1,12 +1,12 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { PlanChatService } from '../api/plan-chat.service';
+import { PlanChatService } from '../api/backlogs/plan-chat.service';
 import { parseSubtasks } from '../contract/subtask';
 import { DocumentRepository } from '../history/document.repository';
 import { PlanChatStore } from '../history/plan-chat.store';
 import { RunRepository } from '../history/run.repository';
 import { writeRunState } from '../history/run-state';
-import { PlannerTurns } from '../pipeline/planner-turns';
+import { PlannerTurns } from '../pipeline/planner/turns';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { createFlowHarness } from './flow-harness';
 import { remember } from './runs.spec-helpers';

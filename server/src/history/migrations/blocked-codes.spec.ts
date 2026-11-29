@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { sentence } from '../../api/run-view/flow-waiting';
+import { sentence } from '../../api/run-view/flow/waiting';
 import { boot, save } from '../../testing/runs.spec-helpers';
 import { DocumentRepository } from '../document.repository';
 import { RunRepository } from '../run.repository';

@@ -5,7 +5,7 @@ import { join } from 'path';
 import { DocumentRepository } from '../history/document.repository';
 import { PlanChatStore } from '../history/plan-chat.store';
 import { RunRepository } from '../history/run.repository';
-import { PlannerTurns } from '../pipeline/planner-turns';
+import { PlannerTurns } from '../pipeline/planner/turns';
 import { readPlan } from '../steps/plan/record';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { createTestApp, type TestApp } from './test-app';

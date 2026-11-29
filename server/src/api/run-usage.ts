@@ -8,9 +8,9 @@ import { LiveHub } from '../live/live.hub';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { epicTotal } from '../steps/shared/epics/epic-total';
 import type { LiveRunUsage } from '../contract/live';
-import { usageFigures } from './run-view/flow';
+import { usageFigures } from './run-view/flow/flow';
 import { shownRun } from './run-view/own-state';
-import { loggedUsage } from './run-queries-spend';
+import { loggedUsage } from './run-queries/spend';
 import { spendLookup } from '../steps/shared/limits/run-spend';
 
 /** The spend, tokens and peaks of a run as the usage event carries them, read without building the run page. */

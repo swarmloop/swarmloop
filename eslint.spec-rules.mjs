@@ -66,7 +66,7 @@ const PROCESS_SYNTAX = [
 // Specs that keep a real process on purpose, one line each with its reason.
 export const PROCESS_EXCEPTIONS = [
   // Proves the lock between two real processes, which a fake cannot show.
-  'server/src/pipeline/worktree-lock.spec.ts',
+  'server/src/pipeline/subtasks/worktree-lock.spec.ts',
   // Runs the real hook script as a child process.
   'server/src/integrations/agent-runtime/claude/claude-hook.spec.ts',
   // Proves what a real child process reads from stdin.
