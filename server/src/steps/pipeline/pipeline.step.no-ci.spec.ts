@@ -8,6 +8,7 @@ import { RunStop } from '../../agent/run-stop';
 import { HostUnavailable } from '../../core/swarmloop-error';
 import { DocumentRepository } from '../../history/document.repository';
 import { RunRepository } from '../../history/run.repository';
+import { VisitRepository } from '../../history/visit.repository';
 import type { PipelineRef } from '../../integrations/code-host/code-host';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { renderMergeRequest } from '../merge-request/merge-request-record';
@@ -118,7 +119,10 @@ describe('pipeline step and projects with no CI', () => {
       expect(read).not.toHaveBeenCalled();
       expect(host.drafts.get('group/demo!1')).toBe(false);
       expect(await app.get(DocumentRepository).latestBody(KEY, 'merge_request')).toContain('draft: false');
-      expect((await app.get(RunRepository).findRun(KEY))?.status).toBe('done');
+      const run = (await app.get(RunRepository).findRun(KEY))!;
+      expect(run.status).toBe('done');
+      const stats = (await app.get(VisitRepository).listStats(run.id)).filter((stat) => stat.step === 'pipeline');
+      expect(stats.map((stat) => [stat.status, stat.reasonCode])).toEqual([['skipped', 'NO_CI']]);
     } finally {
       await app.close();
     }
@@ -198,6 +202,9 @@ describe('pipeline step and projects with no CI', () => {
       expect(log).toContain('project: group/demo');
       expect(log).not.toContain('project: group/web');
       expect(log).toContain('no CI: group/web');
+      const run = (await app.get(RunRepository).findRun(KEY))!;
+      const stats = (await app.get(VisitRepository).listStats(run.id)).filter((stat) => stat.step === 'pipeline');
+      expect(stats.map((stat) => stat.reasonCode)).toEqual([null]);
       expect(read.mock.calls.map(([ref]) => ref.project)).not.toContain('group/web');
     } finally {
       await app.close();
