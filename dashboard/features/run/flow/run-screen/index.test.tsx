@@ -191,7 +191,7 @@ describe('RunScreen', () => {
         proof: 'b',
         depends: [],
         status: 'running' as const,
-        run: { key: 'run-1-b', state: 'running' as const, currentStep: 'implement', usd: 0, durationMs: 0 },
+        run: { key: 'run-1-b', state: 'working' as const, currentStep: 'implement', usd: 0, durationMs: 0 },
       },
     ];
     vi.mocked(getFlow).mockResolvedValue(flowView({ tasks, taskLine: 'Split: 1 tasks · 0 merged · 1 running' }));
@@ -220,7 +220,7 @@ describe('RunScreen', () => {
             proof: 'a',
             depends: [],
             status: 'running',
-            run: { key: 'run-1-a', state: 'running', currentStep: 'implement', usd: 7, durationMs: 1000 },
+            run: { key: 'run-1-a', state: 'working', currentStep: 'implement', usd: 7, durationMs: 1000 },
           },
         ],
       }),

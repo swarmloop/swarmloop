@@ -1,7 +1,6 @@
 import type { RepositoryMainView } from '../../contract/repository-main';
-import type { RunState } from '../../contract/run-state';
 import type { Subtask } from '../../contract/subtask';
-import { readyTasks, settled, shownTaskState, unmetDepends, waitNote } from '../../contract/subtask';
+import { readyTasks, settled, shownTaskState, unmetDepends, waitNote, type TaskRunState } from '../../contract/subtask';
 import type { BacklogTaskRecord } from '../../history/backlog.repository';
 import { cycleFrom, dependencyEdges } from './task-graph';
 
@@ -31,12 +30,6 @@ export function mainPasses(reading: MainReading | undefined): boolean {
   return reading?.state === 'green' || reading?.state === 'none';
 }
 
-/** The state of a task's own run, as far as its shown status needs it. */
-export interface RunFacts {
-  state: RunState;
-  currentStep: string;
-}
-
 /** True when the task is in an active milestone, or the owner asked to run it now: the one rule for a task that may start. */
 export function mayStart(
   record: Pick<BacklogTaskRecord, 'runNow' | 'milestoneId'>,
@@ -49,7 +42,7 @@ export function mayStart(
 export function backlogTasks(
   records: BacklogTaskRecord[],
   activeMilestones: ReadonlySet<number>,
-  runs: ReadonlyMap<string, RunFacts>,
+  runs: ReadonlyMap<string, TaskRunState>,
   unreadMerges: ReadonlySet<string> = new Set(),
 ): BacklogTask[] {
   const unsettled = records.filter((record) => !settled(record));

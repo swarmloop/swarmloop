@@ -2,19 +2,30 @@ import type { SwarmloopEnv } from '../config/env';
 import type { Clock } from '../core/clock';
 import { ERROR_CODES, IMAGE_ERROR_CODES } from '../contract/error-codes';
 import { REASON } from '../contract/run-state';
-import { nextTryAt, outsideWaitOf } from '../contract/outside-waits';
+import type { StateReason } from '../contract/run-state';
+import { stoppedWords } from '../contract/state-words';
+import { nextTryAt, outsideWaitOf } from '../contract/waits';
 import { GitAuthError, GitRulesError, isHostOutage, SwarmloopError } from '../core/swarmloop-error';
 import { ChecksStopped } from '../environment/check-pool';
 import { ContainerDropped } from '../sandbox/container-gate';
 import { StepStopped } from '../agent/step-stopped';
 
-/** How a step that threw ends without failing: the run is blocked or waits, as the error says. */
+/** How a step that threw ends: stopped, waiting or failed with a code, as the error says. */
 interface ErrorEnd {
-  outcome: 'blocked' | 'waiting';
+  outcome: 'stopped' | 'failed' | 'waiting';
   exitCode: number;
   line: string;
   code?: string;
   retryAt?: string;
+}
+
+/**
+ * The reason of a run whose step ended stopped. A Stop that already stored its reason keeps it, with who stopped the
+ * run and the words that say so; a stop with none stored says what the step saw.
+ */
+export function stoppedEndReason(stored: StateReason | null, text: string): StateReason {
+  if (stored?.code !== REASON.stopped) return { code: REASON.stopped, message: text };
+  return { ...stored, message: stoppedWords(stored.by) };
 }
 
 /** The wait of a docker that does not answer: its code, text and next try. */
@@ -41,7 +52,7 @@ export function waitingEnd(
   return null;
 }
 
-/** The ending of a step whose error is not a failure: a stop, a git auth wait, a passing outage, a missing image or a rule for a person to add. Null otherwise. */
+/** The ending of a step whose error is not a failure: a stop, a git auth wait, a passing outage, a full disk, a missing image or a rule for a person to add. Null otherwise. */
 export function errorEnd(
   error: unknown,
   startedAt: string,
@@ -49,15 +60,16 @@ export function errorEnd(
   env: Pick<SwarmloopEnv, 'RECONCILE_MS'>,
 ): ErrorEnd | null {
   if (error instanceof StepStopped) {
-    return {
-      outcome: 'blocked',
-      exitCode: 1,
-      line: `${startedAt} ${error.message}`,
-      code: error.code ?? undefined,
-    };
+    // A stop that names no code is not a person's Stop: the step could not go on, and says why.
+    return error.code === null
+      ? { outcome: 'failed', exitCode: 1, line: `${startedAt} ${error.message}` }
+      : { outcome: 'stopped', exitCode: 1, line: `${startedAt} ${error.message}`, code: error.code };
   }
   if (error instanceof ChecksStopped || error instanceof ContainerDropped) {
-    return { outcome: 'blocked', exitCode: 1, line: `${startedAt} ${error.message}`, code: REASON.stopped };
+    return { outcome: 'stopped', exitCode: 1, line: `${startedAt} ${error.message}`, code: REASON.stopped };
+  }
+  if (error instanceof SwarmloopError && error.code === ERROR_CODES.DISK_LOW) {
+    return { outcome: 'waiting', exitCode: 1, line: `${startedAt} ${error.message}`, code: error.code };
   }
   if (error instanceof GitAuthError) {
     return { outcome: 'waiting', exitCode: 0, line: `${startedAt} ${error.message}`, code: error.code };
@@ -74,10 +86,10 @@ export function errorEnd(
   }
   if (error instanceof GitRulesError) {
     // The reason a person reads says what to do as well as what was refused.
-    return { outcome: 'blocked', exitCode: 1, line: `${startedAt} ${error.message}. ${error.hint}`, code: error.code };
+    return { outcome: 'waiting', exitCode: 1, line: `${startedAt} ${error.message}. ${error.hint}`, code: error.code };
   }
   if (error instanceof SwarmloopError && IMAGE_ERROR_CODES.includes(error.code)) {
-    return { outcome: 'blocked', exitCode: 1, line: `${startedAt} ${error.message}`, code: error.code };
+    return { outcome: 'failed', exitCode: 1, line: `${startedAt} ${error.message}`, code: error.code };
   }
   return null;
 }

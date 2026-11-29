@@ -1,7 +1,7 @@
 import type { RunStop } from './run-stop';
 import { REASON, STOP_NOTE } from '../contract/run-state';
 
-/** Thrown where a step sees the Stop intent. The step ends blocked with the code STOPPED, not failed. */
+/** Thrown where a step sees the Stop intent. The step ends stopped, not failed. */
 export class StepStopped extends Error {
   /**
    * `external` is work outside this machine that may still run, such as a CI pipeline id and link. `message` says why

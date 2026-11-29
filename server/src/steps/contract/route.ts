@@ -1,13 +1,17 @@
 import type { StepName } from '../../contract/steps';
+import { waitOf, waitOrFail } from '../../contract/waits';
 import type { Route } from './step-contract';
 
+/** What a person does with a run that waits on them. */
+export const PERSON_ACTION = 'Fix the cause and press Resume, or press Replay to run the step again.';
+
 interface RouteEnd {
-  outcome: 'ok' | 'failed' | 'blocked' | 'waiting';
+  outcome: 'ok' | 'failed' | 'waiting';
   exitCode: number;
   moveTo?: StepName;
 }
 
-/** The end a route stands for. Block and fail exit 1, every other route exits 0, unless `exitCode` says otherwise. */
+/** The end a route stands for. Fail and a wait on a person exit 1, every other route exits 0, unless `exitCode` says otherwise. */
 export function routeToEnd(route: Route, exitCode?: number): RouteEnd {
   switch (route.to) {
     case 'next':
@@ -17,12 +21,17 @@ export function routeToEnd(route: Route, exitCode?: number): RouteEnd {
     case 'return':
       return end('waiting', exitCode ?? 0, route.step);
     case 'wait':
-      return end('waiting', exitCode ?? 0);
-    case 'block':
-      return end('blocked', exitCode ?? 1);
+      return end('waiting', exitCode ?? (waitOf(route.code)?.on === 'person' ? 1 : 0));
     case 'fail':
       return end('failed', exitCode ?? 1);
   }
+}
+
+/** The route of a step that cannot go on: a wait when the code has a row in WAITS, a failure with the code otherwise. */
+export function stopRoute(code: string, message: string): Route {
+  const { wait } = waitOrFail(code);
+  if (!wait) return { to: 'fail', error: { code, message }, code };
+  return { to: 'wait', reason: wait.on === 'person' ? `${message}. ${PERSON_ACTION}` : message, code };
 }
 
 function end(outcome: RouteEnd['outcome'], exitCode: number, moveTo?: StepName): RouteEnd {

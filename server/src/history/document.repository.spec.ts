@@ -123,7 +123,7 @@ describe('DocumentRepository', () => {
       return [state, reason?.code ?? null];
     };
 
-    it('says waiting for a person right after a question is stored, and idle once the run is past its questions', async () => {
+    it('says waiting for a person right after a question is stored, and idle (waiting with no reason) once the run is past its questions', async () => {
       const db = await repositoryDatabase();
       try {
         const documents = db.app.get(DocumentRepository);
@@ -133,7 +133,7 @@ describe('DocumentRepository', () => {
         await db.app.get(RunRepository).change('run-1', (row) => {
           row.currentStep = 'implement';
         });
-        expect(await stateOf(db, 'run-1')).toEqual(['idle', null]);
+        expect(await stateOf(db, 'run-1')).toEqual(['waiting', null]);
       } finally {
         await db.close();
       }
@@ -187,9 +187,9 @@ describe('DocumentRepository', () => {
         const documents = db.app.get(DocumentRepository);
         const run = await waitingAtResearch(db, 'run-1');
         await documents.putDocument(run, 'questions', '- Which store?\n');
-        await db.app.get(DataSource).query("UPDATE runs SET state = 'idle', state_reason = NULL");
+        await db.app.get(DataSource).query("UPDATE runs SET state = 'waiting', state_reason = NULL");
         await documents.putDocument(run, 'git_refusal', 'a');
-        expect(await stateOf(db, 'run-1')).toEqual(['idle', null]);
+        expect(await stateOf(db, 'run-1')).toEqual(['waiting', null]);
         await documents.putDocument(run, 'questions', '- Which store?\n- And where?\n');
         expect(await stateOf(db, 'run-1')).toEqual(['waiting', 'NEEDS_ANSWERS']);
       } finally {

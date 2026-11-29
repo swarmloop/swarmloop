@@ -63,14 +63,14 @@ describe('the rebase of a done subtask by its parent', () => {
     }
   });
 
-  it.each([false, true])('leaves a blocked subtask blocked after the rebase (conflict: %s)', async (clash) => {
-    const { app, runs } = await rebasedSubtask(`proj-8${clash ? 4 : 3}`, clash, 'blocked');
+  it.each([false, true])('leaves a failed subtask failed after the rebase (conflict: %s)', async (clash) => {
+    const { app, runs } = await rebasedSubtask(`proj-8${clash ? 4 : 3}`, clash, 'failed');
     try {
       const next = await app.get(RunRebase).rebase(`proj-8${clash ? 4 : 3}`, false, true);
 
       const fresh = await runs.findRun(`proj-8${clash ? 4 : 3}`);
       expect(next).toBe('stay');
-      expect(fresh?.status).toBe('blocked');
+      expect(fresh?.status).toBe('failed');
       expect(fresh?.currentStep).toBe('pipeline');
     } finally {
       await app.close();

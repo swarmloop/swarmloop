@@ -40,14 +40,18 @@ function view(runs: StatsRunRow[], costs: [number, number][], times: [number, nu
 }
 
 describe('epics and tasks', () => {
-  const merged = { state: 'merged' };
+  const merged = { state: 'done', mergeOutcome: JSON.stringify({ merged: {} }) };
+  const closed = {
+    state: 'done',
+    mergeOutcome: JSON.stringify({ closed: { repo: 'r', by: null, at: '2026-11-09T08:00:00.000Z' } }),
+  };
   const runs = [
     run(1, { ...merged, doneAt: '2026-11-10T10:00:00.000Z' }),
     run(2, { parentRunId: 1, ...merged }),
     run(3, { parentRunId: 1, ...merged }),
     run(4, { parentRunId: 1, status: 'failed' }),
     run(5, merged),
-    run(6, { state: 'closed' }),
+    run(6, closed),
     run(7, { status: 'running' }),
   ];
   const costs: [number, number][] = [
@@ -121,11 +125,11 @@ describe('epics and tasks', () => {
   });
 
   describe('a subtask its epic skipped (f123)', () => {
-    const skipped = { status: 'blocked', state: 'skipped' };
+    const skipped = { status: 'blocked', state: 'done' };
     const epicRuns = [
       run(10, merged),
       run(11, { parentRunId: 10, ...skipped }),
-      run(20, { state: 'closed' }),
+      run(20, closed),
       run(21, { parentRunId: 20, ...skipped }),
     ];
     const epicCosts: [number, number][] = [

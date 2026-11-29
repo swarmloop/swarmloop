@@ -1,5 +1,7 @@
-import { NEEDS_PERSON, stateWord } from './run-state';
+import { NEEDS_PERSON } from './run-actions';
+import { stateWord } from './state-words';
 import type { RunState, StateReason } from './run-state';
+import { waitsOnMerge } from './waits';
 
 /** A rough estimate of how long a run still needs: the time left and when it should be done (UTC, ISO 8601). */
 export type RunEta = { leftMs: number; doneAt: string } | { leftMs: null; doneAt: null };
@@ -25,8 +27,8 @@ export function nextTryAt(reason: StateReason | null | undefined): string | null
 }
 
 /** Which kind of time a run in this state is in; read from the state words and the needs-a-person list. */
-export function etaPhase(state: RunState | 'skipped', reason: StateReason | null | undefined): EtaPhase {
-  if (state === 'done' || state === 'merged' || state === 'closed' || state === 'skipped') {
+export function etaPhase(state: RunState, reason: StateReason | null | undefined): EtaPhase {
+  if (state === 'done' || waitsOnMerge(state, reason)) {
     return 'ended';
   }
   const tone = stateWord(state, reason ?? null, {}, (iso) => iso).tone;

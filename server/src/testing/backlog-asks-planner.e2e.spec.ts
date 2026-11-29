@@ -4,7 +4,7 @@ import { join } from 'path';
 import { RunAnswersService } from '../api/run-answers.service';
 import { RunQueriesService } from '../api/run-queries.service';
 import { BacklogChatService } from '../api/backlog-chat.service';
-import { needsPerson } from '../contract/run-state';
+import { needsPerson } from '../contract/state-words';
 import { BacklogRepository } from '../history/backlog.repository';
 import { DocumentRepository } from '../history/document.repository';
 import { RunRepository } from '../history/run.repository';

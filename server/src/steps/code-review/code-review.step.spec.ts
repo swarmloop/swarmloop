@@ -392,7 +392,7 @@ describe('code-review step', () => {
     expect(done.exitCode).toBe(1);
     expect(agent).not.toHaveBeenCalled();
     const run = await app.get(RunRepository).findRun('PROJ-84');
-    expect(storedState(run!)).toMatchObject({ state: 'blocked', reason: { code: 'SPEND_LIMIT' } });
+    expect(storedState(run!)).toMatchObject({ state: 'waiting', reason: { code: 'SPEND_LIMIT' } });
     expect(run?.currentStep).toBe('code-review');
     expect(storedState(run!).reason?.message).toContain('MAX_RUN_USD $25.00');
   });
@@ -455,7 +455,7 @@ describe('code-review step', () => {
       startedAt: now,
       finishedAt: now,
       durationMs: 0,
-      status: 'blocked',
+      status: 'failed',
       exitCode: 1,
       killReason: null,
       tokensIn: 0,

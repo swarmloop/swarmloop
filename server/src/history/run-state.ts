@@ -1,9 +1,10 @@
 import { SERVER_INSTANCE } from '../core/server-instance';
-import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../contract/error-codes';
-import type { ErrorCode } from '../contract/error-codes';
 import { NEEDS_ANSWERS, REASON } from '../contract/run-state';
-import type { MergeOutcome, RunState, StateReason } from '../contract/run-state';
+import type { MergeOutcome, RunOutcome, RunState, StateReason } from '../contract/run-state';
+import { stoppedWords } from '../contract/state-words';
+import { waitOf } from '../contract/waits';
 import type { StoredAgents } from '../contract/api';
+import { waitRecord } from './wait-since';
 import type { RunEntity } from './entities';
 
 /** What the run row alone cannot say. */
@@ -22,6 +23,13 @@ export interface StateFacts {
   startWait?: StateReason;
 }
 
+/** The view of a run: its state, the one record of why, and how a done run ended. */
+export interface DerivedState {
+  state: RunState;
+  reason: StateReason | null;
+  outcome: RunOutcome | null;
+}
+
 type StateRow = Pick<RunEntity, 'status'> &
   Partial<Pick<RunEntity, 'currentStep' | 'attemptsReview' | 'attemptsPipeline' | 'attemptsChecks'>> & {
     stateReason?: string | null;
@@ -29,21 +37,32 @@ type StateRow = Pick<RunEntity, 'status'> &
   };
 
 /** Statuses whose writers store the whole state: the facts of the documents do not change it. */
-export const WRITTEN_WHOLE = ['running', 'done', 'failed'];
+export const WRITTEN_WHOLE = ['running', 'done', 'failed', 'stopped'];
 
+/** The reasons the facts of the open items and the row give: any other stored reason is its writer's own. */
+const FACT_REASONS: string[] = [NEEDS_ANSWERS, REASON.asksPlanner, REASON.returned];
+
+/** The stored waits that the facts of the row and its open items give again, so a stale record is not kept. */
+const FROM_FACTS: string[] = [NEEDS_ANSWERS, REASON.returned];
+
+/** The record of a wait, a stop or a failure as its row stores it. A wait of the table reads what it waits on. */
 function readReason(stored: string | null | undefined): StateReason | null {
   if (!stored) return null;
   try {
     const parsed = JSON.parse(stored) as Partial<StateReason>;
-    return typeof parsed.code === 'string'
-      ? {
-          code: parsed.code,
-          message: String(parsed.message ?? ''),
-          ...(parsed.limit ? { limit: parsed.limit } : {}),
-          ...(typeof parsed.retryAt === 'string' ? { retryAt: parsed.retryAt } : {}),
-          ...(parsed.refusedStart === true ? { refusedStart: true as const } : {}),
-        }
-      : null;
+    if (typeof parsed.code !== 'string') return null;
+    const on = parsed.on ?? waitOf(parsed.code)?.on;
+    return {
+      code: parsed.code,
+      message: String(parsed.message ?? ''),
+      ...(on ? { on } : {}),
+      ...(typeof parsed.since === 'string' ? { since: parsed.since } : {}),
+      ...(typeof parsed.task === 'string' ? { task: parsed.task } : {}),
+      ...(typeof parsed.by === 'string' ? { by: parsed.by } : {}),
+      ...(parsed.limit ? { limit: parsed.limit } : {}),
+      ...(typeof parsed.retryAt === 'string' ? { retryAt: parsed.retryAt } : {}),
+      ...(parsed.refusedStart === true ? { refusedStart: true as const } : {}),
+    };
   } catch {
     return null;
   }
@@ -60,77 +79,92 @@ export function readOutcome(stored: string | null | undefined): MergeOutcome | n
   }
 }
 
-function reasonOf(code: string, message: string): StateReason {
-  return { code, message };
+/** How a done run ended: its merge outcome, or a skip by its reason. Null for any run that did not end. */
+function outcomeOf(run: StateRow, reason: StateReason | null): RunOutcome | null {
+  if (reason?.code === REASON.skipped) return 'skipped';
+  const merge = readOutcome(run.mergeOutcome);
+  return merge ? ('merged' in merge ? 'merged' : 'closed') : null;
 }
 
-/** A blocked run is blocked for the code its writer stored; a block that stored none is a plain block. */
-function blockedState(stored: StateReason | null): { state: RunState; reason: StateReason } {
-  const code = stored?.code ?? REASON.blocked;
+function reasonOf(code: string, message: string): StateReason {
+  const on = waitOf(code)?.on;
+  return { code, message, ...(on ? { on } : {}) };
+}
+
+type Derived = { state: RunState; reason: StateReason | null };
+
+/** A stopped run's reason says who stopped it and what starts it again. */
+function stoppedState(stored: StateReason | null): Derived {
   return {
-    state: code === REASON.stopped ? 'stopped' : 'blocked',
-    reason: reasonOf(code, stored?.message ?? 'blocked'),
+    state: 'stopped',
+    reason: { ...(stored ?? reasonOf(REASON.stopped, '')), code: REASON.stopped, message: stoppedWords(stored?.by) },
   };
 }
 
-function unfinishedState(
-  run: StateRow,
-  stored: StateReason | null,
-  facts: StateFacts,
-): { state: RunState; reason: StateReason | null } {
-  if (facts.queued) return { state: 'queued', reason: null };
-  if (
-    stored &&
-    (stored.code === ERROR_CODES.RUNTIME_LIMIT ||
-      stored.code === ERROR_CODES.GIT_AUTH ||
-      stored.code === REASON.stalled ||
-      stored.code === ERROR_CODES.HOST_UNAVAILABLE ||
-      stored.code === ERROR_CODES.CI_NOT_STARTED ||
-      stored.code === ERROR_CODES.DOCKER_UNAVAILABLE ||
-      stored.code === REASON.asksPlanner ||
-      stored.code === REASON.sameInput ||
-      stored.code === REASON.waitsForMain ||
-      SUBTASK_WAIT_CODES.includes(stored.code as ErrorCode))
-  )
-    return { state: 'waiting', reason: stored };
-  if (facts.needsAnswers) return { state: 'waiting', reason: reasonOf('NEEDS_ANSWERS', 'waiting for a person') };
-  if (facts.asksPlanner)
-    return { state: 'waiting', reason: reasonOf(REASON.asksPlanner, 'waiting for the backlog planner') };
-  if (isReturned(run)) return { state: 'idle', reason: reasonOf(REASON.returned, 'returned to implement') };
-  return { state: 'idle', reason: null };
+/** A run that waits on the done work of its merge requests, with the record its writer stored or the default one. */
+function mergeWait(stored: StateReason | null): Derived {
+  return {
+    state: 'waiting',
+    reason: { ...(stored ?? reasonOf(REASON.readyToMerge, 'Ready to merge')), on: 'merge' },
+  };
 }
 
-/** Today's facts to the honest state. The only place that maps `status` and the facts to a state. */
-function deriveState(run: StateRow, facts: StateFacts = {}): { state: RunState; reason: StateReason | null } {
-  const stored = readReason(run.stateReason);
-  if (stored?.code === REASON.skipped) return { state: 'skipped', reason: stored };
-  switch (run.status) {
-    case 'running':
-      if (facts.recovering) return { state: 'recovering', reason: stored };
-      if (facts.stopping) return { state: 'stopping', reason: null };
-      return { state: 'running', reason: facts.startWait ?? null };
-    case 'done': {
-      const outcome = readOutcome(run.mergeOutcome);
-      return { state: outcome ? ('merged' in outcome ? 'merged' : 'closed') : 'done', reason: stored };
-    }
-    case 'blocked':
-      return blockedState(stored);
-    case 'failed':
-      return stored?.code === REASON.stopped
-        ? { state: 'stopped', reason: stored }
-        : { state: 'failed', reason: stored };
-    default:
-      return unfinishedState(run, stored, facts);
+/** The facts of the open items and the row decide the state of a run that waits and has no wait of its own stored. */
+function unfinishedState(run: StateRow, stored: StateReason | null, facts: StateFacts): Derived {
+  if (facts.queued) return { state: 'waiting', reason: reasonOf(REASON.queued, 'queued for its turn') };
+  if (stored && keepsOwnWait(stored.code)) return { state: 'waiting', reason: stored };
+  if (facts.needsAnswers) return { state: 'waiting', reason: reasonOf(NEEDS_ANSWERS, 'waiting for a person') };
+  if (facts.asksPlanner) {
+    return { state: 'waiting', reason: reasonOf(REASON.asksPlanner, 'waiting for the backlog planner') };
   }
+  if (isReturned(run)) return { state: 'waiting', reason: reasonOf(REASON.returned, 'returned to implement') };
+  return { state: 'waiting', reason: null };
+}
+
+/** A run stored `waiting` keeps the wait it was written with, a wait on a person included, unless the facts give that wait again. */
+function keepsOwnWait(code: string): boolean {
+  return !FROM_FACTS.includes(code) && waitOf(code) !== null;
+}
+
+function workingState(stored: StateReason | null, facts: StateFacts): Derived {
+  if (facts.recovering) return { state: 'working', reason: stored };
+  if (facts.stopping) return { state: 'working', reason: reasonOf(REASON.stopping, 'a stop is in flight') };
+  if (!facts.startWait && stored && waitOf(stored.code)?.on === 'place') return { state: 'waiting', reason: stored };
+  return facts.startWait
+    ? { state: 'waiting', reason: { on: 'place', ...facts.startWait } }
+    : { state: 'working', reason: null };
+}
+
+/** Today's facts to the five states. The only place that maps `status` and the facts to a state. */
+function deriveState(run: StateRow, facts: StateFacts = {}): DerivedState {
+  const stored = readReason(run.stateReason);
+  const outcome = outcomeOf(run, stored);
+  if (outcome === 'skipped') return { state: 'done', reason: stored, outcome };
+  const { state, reason } = ((): Derived => {
+    switch (run.status) {
+      case 'running':
+        return workingState(stored, facts);
+      case 'done':
+        return outcome ? { state: 'done', reason: stored } : mergeWait(stored);
+      case 'stopped':
+        return stoppedState(stored);
+      case 'failed':
+        return stored?.code === REASON.stopped ? stoppedState(stored) : { state: 'failed', reason: stored };
+      default:
+        return unfinishedState(run, stored, facts);
+    }
+  })();
+  return { state, reason, outcome: state === 'done' ? outcome : null };
 }
 
 type StoredRow = StateRow & Partial<Pick<RunEntity, 'state'>>;
 
-/** The state of the run as its row stores it. A row with no state is idle with no reason. */
-export function storedState(run: StoredRow): { state: RunState; reason: StateReason | null } {
-  return run.state
-    ? { state: run.state as RunState, reason: readReason(run.stateReason) }
-    : { state: 'idle', reason: null };
+/** The view of the run as its row stores it. A row with no state waits on a person with no reason. */
+export function storedState(run: StoredRow): DerivedState {
+  if (!run.state) return { state: 'waiting', reason: null, outcome: null };
+  const reason = readReason(run.stateReason);
+  const state = run.state as RunState;
+  return { state, reason, outcome: state === 'done' ? outcomeOf(run, reason) : null };
 }
 
 /** What a run view knows beyond the row: a request in flight. */
@@ -141,14 +175,16 @@ export interface LiveFacts {
 
 /**
  * The stored state with the live facts a request or the process adds. Without any, it is the stored state, except that
- * a run which waits for the container of a dead owner shows as running, as the run page and the list always showed it.
+ * a run which waits for the container of a dead owner shows as working, as the run page and the list always showed it.
  */
-export function liveState(run: StoredRow, live: LiveFacts): { state: RunState; reason: StateReason | null } {
+export function liveState(run: StoredRow, live: LiveFacts): DerivedState {
   const held = storedState(run);
-  const stored = held.state === 'recovering' ? { state: 'running' as const, reason: null } : held;
-  if (live.queued && (stored.state === 'idle' || stored.state === 'waiting')) return { state: 'queued', reason: null };
-  if (stored.state !== 'running') return stored;
-  return live.stopping ? { state: 'stopping', reason: null } : stored;
+  const stored = held.reason?.code === REASON.recovering ? { ...held, reason: null } : held;
+  if (live.queued && stored.state === 'waiting' && stored.reason?.on !== 'merge') {
+    return { state: 'waiting', reason: reasonOf(REASON.queued, 'queued for its turn'), outcome: null };
+  }
+  if (stored.state !== 'working' || !live.stopping) return stored;
+  return { state: 'working', reason: reasonOf(REASON.stopping, 'a stop is in flight'), outcome: null };
 }
 
 /** The state columns a run's agent start wait is stored in. */
@@ -175,9 +211,6 @@ export function stateOfStatus(
   const derived = deriveState(row);
   return { state: derived.state, stateReason: derived.reason ? JSON.stringify(derived.reason) : null };
 }
-
-/** The reasons the facts of the open items and the row give: any other stored reason is its writer's own. */
-const FACT_REASONS: string[] = [NEEDS_ANSWERS, REASON.asksPlanner, REASON.returned];
 
 /**
  * Whether the writer of the row stored its whole state: a running, done or failed row with a state, or a reason of
@@ -215,6 +248,8 @@ export interface RunStateChange {
   merge?: MergeOutcome;
   /** When the merge watch first saw the run done. Kept like `merge`. */
   doneAt?: string;
+  /** When the change is made: the time a wait begins at, when its code is new. */
+  at?: string;
 }
 
 type StateColumns = Pick<
@@ -233,7 +268,7 @@ type StateColumns = Pick<
 /** The columns of a run row that `change` sets. Used for an insert and for a conditional update. */
 export function stateColumns(
   current: Pick<StateColumns, 'currentStep' | 'ownerInstance' | 'activeAttempt'> &
-    Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt'>> &
+    Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt' | 'stateReason'>> &
     Partial<Pick<RunEntity, 'attemptsReview' | 'attemptsPipeline' | 'attemptsChecks'>>,
   change: RunStateChange,
 ): StateColumns {
@@ -252,7 +287,9 @@ export function stateColumns(
     },
     change.facts,
   );
-  const reason = change.reason ?? derived.reason;
+  const written = derived.reason ?? change.reason ?? null;
+  const reason =
+    written && derived.state === 'waiting' ? waitRecord(readReason(current.stateReason), written, change.at) : written;
   return {
     status,
     currentStep: change.currentStep ?? current.currentStep,
@@ -273,6 +310,12 @@ export function isReturned(run: StateRow): boolean {
     run.currentStep === 'implement' &&
     ((run.attemptsReview ?? 0) > 0 || (run.attemptsPipeline ?? 0) > 0 || (run.attemptsChecks ?? 0) > 0)
   );
+}
+
+/** Gives the wait record of a waiting run that has no `since` the time `at`: the writer that stored it had no clock. */
+export function stampWaitSince(run: Pick<RunEntity, 'state' | 'stateReason'>, at: string): void {
+  const record = run.state === 'waiting' ? readReason(run.stateReason) : null;
+  if (record && !record.since) run.stateReason = JSON.stringify(waitRecord(null, record, at));
 }
 
 /** Moves a run to a state in memory. Persist it with `change`, `claim` or `finalize`. */
@@ -313,8 +356,9 @@ export function releasedColumns(): Pick<StateColumns, 'ownerPid' | 'activeAttemp
 
 /** When the run started to wait for the container of a dead owner. Null when it does not wait. */
 export function recoveringSince(run: RunEntity): number | null {
-  if (run.state !== 'recovering' || !run.stateReason) return null;
-  const since = Date.parse((JSON.parse(run.stateReason) as { message?: string }).message ?? '');
+  const reason = run.state === 'working' && run.stateReason ? readReason(run.stateReason) : null;
+  if (reason?.code !== REASON.recovering) return null;
+  const since = Date.parse(reason.message);
   return Number.isFinite(since) ? since : null;
 }
 

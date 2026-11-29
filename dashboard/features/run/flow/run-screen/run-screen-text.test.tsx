@@ -73,7 +73,7 @@ describe('the run screen text', () => {
   });
 
   it.each([
-    ['running', { status: 'running', state: 'running' }],
+    ['running', { status: 'running', state: 'working' }],
     ['waiting', { status: 'waiting', state: 'waiting' }],
   ] as const)('shows no flow chip or total label above the board of a %s run', async (_name, overrides) => {
     vi.mocked(getFlow).mockResolvedValue(flowView({ ...overrides, launches, metrics }));

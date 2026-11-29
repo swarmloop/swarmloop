@@ -14,7 +14,7 @@ export const emptyTable = (): EtaTable => ({
 export function liveRun(extra: Partial<LiveRun> = {}): LiveRun {
   return {
     kind: 'plain',
-    state: 'running',
+    state: 'working',
     reason: null,
     currentStep: 'implement',
     stepStartedAt: null,

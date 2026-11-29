@@ -1,5 +1,13 @@
 import { ERROR_CODES } from './error-codes';
-import { ASKS_PLANNER_WORDS, REASON, type RunState, type StateReason, type SubtaskStatus } from './run-state';
+import {
+  ASKS_PLANNER_WORDS,
+  REASON,
+  type RunOutcome,
+  type RunState,
+  type StateReason,
+  type SubtaskStatus,
+} from './run-state';
+import { blockedOnPerson, waitsOnMerge } from './waits';
 
 /** One task in the `subtasks` document of a parent run. */
 export interface Subtask {
@@ -106,33 +114,35 @@ export function waitNote<T extends Subtask>(task: T, tasks: T[]): string {
 }
 
 /** The task's own run, as far as its shown state needs it. */
-interface TaskRunState {
+export interface TaskRunState {
   state: RunState;
+  stateReason?: StateReason | null;
+  outcome?: RunOutcome | null;
   currentStep: string;
 }
 
-/** The status a task's own run gives it: its state, and for a waiting run its step. */
+/** The status a task's own run gives it: its state, and for a waiting run what it waits on. */
 export function runTaskStatus(run: TaskRunState): SubtaskStatus {
+  const reason = run.stateReason;
   switch (run.state) {
     case 'done':
-      return 'green';
-    case 'merged':
-    case 'skipped':
-      return run.state;
-    case 'blocked':
+      return run.outcome === 'merged' || run.outcome === 'skipped' ? run.outcome : 'blocked';
     case 'failed':
     case 'stopped':
-    case 'closed':
       return 'blocked';
     case 'waiting':
-      return run.currentStep === 'requirements' ? 'waiting' : 'running';
-    case 'idle':
-    case 'queued':
-    case 'recovering':
-    case 'running':
-    case 'stopping':
+      return waitingTaskStatus(run.currentStep, reason);
+    case 'working':
       return 'running';
   }
+}
+
+/** A run that waits for its merge is green; one that waits for a person to clear a stop is blocked; a run that asked a question at requirements waits. */
+function waitingTaskStatus(step: string, reason: StateReason | null | undefined): SubtaskStatus {
+  if (waitsOnMerge('waiting', reason)) return 'green';
+  if (blockedOnPerson('waiting', reason)) return 'blocked';
+  const asks = reason && reason.code !== REASON.returned && reason.on !== 'place';
+  return step === 'requirements' && asks ? 'waiting' : 'running';
 }
 
 /** The state every page shows for a task. A task the parent closed keeps its stored status; any other task with a run shows that run's own state; one without a run waits. */

@@ -84,12 +84,12 @@ describe('implement step and a person saying a usage limit is over', () => {
     const app = await world('second', 'codex:m-codex', agent);
     try {
       await app.get(RuntimeCooldownRepository).set(CODEX, Date.now() + 3 * HOUR, true);
-      await app.get(Reconciler).resumeOutsideWaits();
+      await app.get(Reconciler).resumeWaits();
       expect(await agentCallsOf(app)).toEqual([0, 0]);
 
       await app.get(PipelineService).runThrough(FIRST);
       agent.mockClear();
-      await app.get(Reconciler).resumeOutsideWaits();
+      await app.get(Reconciler).resumeWaits();
 
       expect(runtimesOf(agent)[0]).toBe('codex');
       expect(storedState((await app.get(RunRepository).findRun(SECOND))!).reason?.code).not.toBe(
@@ -110,7 +110,7 @@ describe('implement step and a person saying a usage limit is over', () => {
 
       await app.get(PipelineService).runThrough(FIRST);
       const before = await agentCallsOf(app);
-      await app.get(Reconciler).resumeOutsideWaits();
+      await app.get(Reconciler).resumeWaits();
 
       expect((await cooldowns.earliest([CODEX])).until).toBe(Date.parse(resetsAt));
       expect(await agentCallsOf(app)).toEqual(before);

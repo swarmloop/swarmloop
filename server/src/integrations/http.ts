@@ -1,5 +1,5 @@
 import type { Clock } from '../core/clock';
-import { nextTryAt } from '../contract/outside-waits';
+import { nextTryAt } from '../contract/waits';
 import { recordStepEvent } from '../core/step-event-scope';
 import { HostUnavailable, type HttpCallDraft } from '../core/swarmloop-error';
 

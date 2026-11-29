@@ -1,7 +1,9 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { ERROR_CODES } from '../contract/error-codes';
-import { actionsFor, NEEDS_PERSON, REASON } from '../contract/run-state';
+import { REASON } from '../contract/run-state';
+import { waitsOnMerge } from '../contract/waits';
+import { actionsFor, NEEDS_PERSON } from '../contract/run-actions';
 import { storedState, writeRunState } from '../history/run-state';
 import { CommandService } from '../pipeline/command.service';
 import { DocumentRepository } from '../history/document.repository';
@@ -32,6 +34,12 @@ describe('a run that needs a person ends in a state the person clears', () => {
   const head = () => git(flow.tree, ['rev-parse', 'HEAD']);
 
   /** One reconciler pass, the hops it starts, and the invariants. */
+  /** The run's work is done and it waits on its merge. */
+  async function waitsOnMergeNow(): Promise<boolean> {
+    const { state, reason } = await stateNow();
+    return waitsOnMerge(state, reason);
+  }
+
   async function tick(): Promise<void> {
     await flow.tick();
     await flow.app.app.get(CommandService).idle();
@@ -42,7 +50,7 @@ describe('a run that needs a person ends in a state the person clears', () => {
   /** The run is blocked with `code`, offers exactly the action `NEEDS_PERSON` names, and ticks leave it alone. */
   async function expectBlockedOn(code: string): Promise<string> {
     const { state, reason } = await stateNow();
-    expect(state).toBe('blocked');
+    expect(state).toBe('waiting');
     expect(reason?.code).toBe(code);
     expect(actionsFor(state, code)).toContain(NEEDS_PERSON[code]);
     await tick();
@@ -54,7 +62,7 @@ describe('a run that needs a person ends in a state the person clears', () => {
     const run = await flow.begin('pipeline');
     flow.host.ci.pass(head());
     writeRunState(run, {
-      status: 'blocked',
+      status: 'waiting',
       reason: { code: ERROR_CODES.PIPELINE_UNFIXED, message: 'the pipeline is still red after 6 returns' },
     });
     await storeRun(flow.app.app.get(RunRepository), run);
@@ -62,7 +70,7 @@ describe('a run that needs a person ends in a state the person clears', () => {
 
     await flow.person('resume');
     await tick();
-    expect((await stateNow()).state).toBe('done');
+    expect(await waitsOnMergeNow()).toBe(true);
   });
 
   it("SPEND_LIMIT blocks the machine's start, and a person's Resume runs the step past it", async () => {
@@ -77,7 +85,7 @@ describe('a run that needs a person ends in a state the person clears', () => {
 
     await flow.person('resume');
     await tick();
-    expect((await stateNow()).state).toBe('done');
+    expect(await waitsOnMergeNow()).toBe(true);
   });
 
   it('DISK_LOW blocks the step, waits while the disk stays low, and resumes once when space returns', async () => {
@@ -88,13 +96,13 @@ describe('a run that needs a person ends in a state the person clears', () => {
     await flow.app.pipeline.runThrough(KEY);
     await expectBlockedOn(ERROR_CODES.DISK_LOW);
     await tick();
-    expect((await stateNow()).state).toBe('blocked');
+    expect((await stateNow()).state).toBe('waiting');
 
     flow.diskFree(100 * GB);
     await tick();
-    expect((await stateNow()).state).toBe('done');
+    expect(await waitsOnMergeNow()).toBe(true);
     await tick();
-    expect((await stateNow()).state).toBe('done');
+    expect(await waitsOnMergeNow()).toBe(true);
   });
 
   it('CI_NOT_RUN: a run the host never starts asks a person, who resumes once it runs', async () => {
@@ -113,7 +121,7 @@ describe('a run that needs a person ends in a state the person clears', () => {
     flow.host.ci.pass(head());
     await flow.person('resume');
     await tick();
-    expect((await stateNow()).state).toBe('done');
+    expect(await waitsOnMergeNow()).toBe(true);
   });
 
   it('CI_TIMEOUT: a run that keeps timing out is rerun, then asks a person', async () => {
@@ -131,7 +139,7 @@ describe('a run that needs a person ends in a state the person clears', () => {
     flow.host.ci.pass(head());
     await flow.person('resume');
     await tick();
-    expect((await stateNow()).state).toBe('done');
+    expect(await waitsOnMergeNow()).toBe(true);
   });
 });
 
@@ -187,7 +195,7 @@ describe('research answers in result blocks', () => {
 
     await flow.person('resume');
 
-    expect((await stateOf(flow, KEY)).state).toBe('done');
+    await expectReady(flow);
   });
 
   it('waits on research questions, takes the answers of a person and goes on', async () => {
@@ -205,7 +213,7 @@ describe('research answers in result blocks', () => {
 
     expect(researchPrompts()).toHaveLength(2);
     expect(researchPrompts()[1].prompt).toContain('the column');
-    expect((await stateOf(flow, KEY)).state).toBe('done');
+    await expectReady(flow);
   });
 });
 
@@ -247,7 +255,7 @@ describe('plan answers in result blocks', () => {
 
     expect(planPrompts()).toHaveLength(2);
     expect(planPrompts()[1].prompt).toContain('yes, remove it');
-    expect((await stateOf(flow, KEY)).state).toBe('done');
+    await expectReady(flow);
     expect(await documents().latestBody(KEY, 'plan_result')).toContain('"plan":["add the field');
   });
 
@@ -259,7 +267,7 @@ describe('plan answers in result blocks', () => {
     await flow.app.pipeline.step('plan', KEY);
     await flow.app.pipeline.whenIdle(KEY);
     await flow.person('resume');
-    expect((await stateOf(flow, KEY)).state).toBe('done');
+    await expectReady(flow);
 
     await flow.app.app.get(CommandService).submit('replay', KEY, { step: 'plan', prompt: 'store it in a column' });
     await flow.app.pipeline.whenIdle(KEY);
@@ -273,6 +281,12 @@ describe('plan answers in result blocks', () => {
     expect(plan.decision).toBe('approve');
   });
 });
+
+/** The run's work is done and it waits on its merge. */
+async function expectReady(flow: Awaited<ReturnType<typeof createFlowHarness>>): Promise<void> {
+  const { state, stateReason } = await stateOf(flow, KEY);
+  expect(waitsOnMerge(state, stateReason)).toBe(true);
+}
 
 /** What the run view shows of the run: its state, the visible reason and the open items. */
 function stateOf(flow: Awaited<ReturnType<typeof createFlowHarness>>, key: string) {

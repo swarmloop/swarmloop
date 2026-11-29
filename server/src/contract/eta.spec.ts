@@ -9,7 +9,7 @@ const reason = (code: string, extra: Partial<StateReason> = {}): StateReason => 
 
 describe('etaPhase', () => {
   it('reads a run that needs a person or is stopped as person', () => {
-    expect(etaPhase('blocked', reason(NEEDS_ANSWERS))).toBe('person');
+    expect(etaPhase('waiting', reason(NEEDS_ANSWERS))).toBe('person');
     expect(etaPhase('stopped', reason(REASON.stopped))).toBe('person');
   });
 
@@ -22,14 +22,15 @@ describe('etaPhase', () => {
   });
 
   it('reads a run that moves by itself as working', () => {
-    expect(etaPhase('running', reason(REASON.agentPlace))).toBe('working');
-    expect(etaPhase('running', reason('SUBTASKS_RUNNING'))).toBe('working');
+    expect(etaPhase('waiting', reason(REASON.agentPlace))).toBe('working');
+    expect(etaPhase('waiting', reason('SUBTASKS_RUNNING'))).toBe('working');
+    expect(etaPhase('working', null)).toBe('working');
   });
 
   it('reads a finished run as ended', () => {
     const ended: EtaPhase = 'ended';
     expect(etaPhase('done', null)).toBe(ended);
-    expect(etaPhase('merged', null)).toBe(ended);
+    expect(etaPhase('waiting', { ...reason(REASON.readyToMerge), on: 'merge' })).toBe(ended);
   });
 
   it('takes the next try from retryAt, then from the limit', () => {

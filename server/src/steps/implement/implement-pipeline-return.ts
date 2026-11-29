@@ -41,7 +41,7 @@ interface UnchangedReturn {
 type UnchangedOutcome = { stop: StepResult } | { value: ImplementationResult; plan: string[] | undefined };
 
 /**
- * A pipeline return the first answer left unchanged on disk: a failure that repeats on the same commit blocks, any
+ * A pipeline return the first answer left unchanged on disk: a failure that repeats on the same commit waits for a person, any
  * other gets one more turn, and when that leaves the files unchanged too, CI runs again on the same commit.
  */
 export async function retryUnchangedPipeline(
@@ -52,9 +52,9 @@ export async function retryUnchangedPipeline(
   const repeated = input.issues.find((issue) => input.unfixed.has(issue.id));
   if (repeated) {
     const explanation = await previousExplanation(input.events, ctx.opened.run.id, input.step);
-    const line = `${ctx.opened.startedAt} ${repeated.title} failed twice on the same commit and the agent changed nothing: ${explanation}`;
+    const line = `${ctx.opened.startedAt} ${repeated.title} failed twice on the same commit and the agent changed nothing: ${explanation}. A person fixes it and presses Resume, or gives instructions and presses Replay.`;
     return {
-      stop: { route: { to: 'block', code: ERROR_CODES.PIPELINE_UNFIXED, reason: line }, summary: line, outputs: [] },
+      stop: { route: { to: 'wait', code: ERROR_CODES.PIPELINE_UNFIXED, reason: line }, summary: line, outputs: [] },
     };
   }
   const answered = await ctx.launch({

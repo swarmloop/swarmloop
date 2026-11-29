@@ -1,10 +1,17 @@
 import type { ConnectionCard, SignInView } from '@contract/connections';
 import type { FlowView, HistoryView, RunSummary, StatsView, StepView } from '@contract/api';
-import { actionsFor } from '@contract/run-state';
+import { actionsFor } from '@contract/run-actions';
 import type { RunState } from '@contract/run-state';
 import { visitKey } from '@contract/visit-key';
 
 const at = '2026-01-01T00:00:00.000Z';
+
+/** The record of a run whose work is done and whose merge requests wait: it waits on its merge. */
+export const READY_TO_MERGE = {
+  code: 'READY_TO_MERGE',
+  message: 'Ready to merge',
+  on: 'merge' as const,
+};
 
 export function runSummary(): RunSummary {
   return {
@@ -18,19 +25,25 @@ export function runSummary(): RunSummary {
     stepStartedAt: null,
     durationMs: 0,
     usd: 0,
-    state: 'running',
+    state: 'working',
     stateReason: null,
+    outcome: null,
   };
 }
 
 /** The state the server derives for a status. A waiting run with open items waits for a person. */
-function stateOf(status: string, open: boolean): RunState {
-  if (status === 'waiting') return open ? 'waiting' : 'idle';
-  return (['running', 'failed', 'done', 'blocked'] as const).find((state) => state === status) ?? 'idle';
+function stateOf(status: string): RunState {
+  if (status === 'running') return 'working';
+  if (status === 'failed') return 'failed';
+  if (status === 'stopped') return 'stopped';
+  if (status === 'done') return 'waiting';
+  return 'waiting';
 }
 
 export function flowView(overrides: Partial<FlowView> = {}): FlowView {
-  const state = overrides.state ?? stateOf(overrides.status ?? 'running', (overrides.items ?? []).length > 0);
+  const state = overrides.state ?? stateOf(overrides.status ?? 'running');
+  const stateReason =
+    overrides.stateReason ?? (overrides.status === 'done' && state === 'waiting' ? READY_TO_MERGE : null);
   return {
     key: 'run-1',
     name: 'Run one',
@@ -43,8 +56,9 @@ export function flowView(overrides: Partial<FlowView> = {}): FlowView {
     stepStartedAt: null,
     resume: 'running',
     state,
-    stateReason: null,
-    actions: actionsFor(state, overrides.stateReason?.code),
+    stateReason,
+    outcome: null,
+    actions: actionsFor(state, stateReason?.code, { outcome: overrides.outcome }),
     revision: 0,
     sentence: 'Run one is running.',
     metrics: {

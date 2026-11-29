@@ -1,12 +1,6 @@
 import { ERROR_CODES } from '../contract/error-codes';
-import {
-  AUTO_RETRY_CODES,
-  NEEDS_PERSON,
-  TIMED_RETRY_CODES,
-  type RunState,
-  REASON,
-  type StateReason,
-} from '../contract/run-state';
+import { type RunState, REASON, type StateReason } from '../contract/run-state';
+import { AUTO_RETRY_CODES, NEEDS_PERSON, TIMED_RETRY_CODES } from '../contract/run-actions';
 import type { AgentExchangeEntity, RunEntity, StepStatEntity } from '../history/entities';
 import { liveState, storedState, writeOpenItemState } from '../history/run-state';
 import { QuestionHolds } from '../steps/shared/question-holds';
@@ -63,14 +57,23 @@ async function storedRules(holds: QuestionHolds, run: RunEntity): Promise<string
 function stateRules(key: string, state: RunState, reason: StateReason | null): string[] {
   const broken: string[] = [];
   const code = reason?.code ?? (state === 'failed' ? ERROR_CODES.STEP_FAILED : null);
-  if ((state === 'failed' || state === 'blocked') && !(code && code in NEEDS_PERSON)) {
+  if (state === 'failed' && !(code && code in NEEDS_PERSON)) {
     broken.push(`${key} is ${state} with ${code ?? 'no code'}, which is not on the needs-a-person list`);
   }
-  if ((state === 'waiting' || state === 'blocked') && !saysWhatNext(code, reason)) {
+  if (state === 'waiting' && reason && !SAYS_NOTHING_NEXT.includes(reason.code) && !saysWhatNext(code, reason)) {
     broken.push(`${key} is ${state} and its reason does not say what happens next`);
   }
   return broken;
 }
+
+/** The waits that are no stop and no outage: a run about to start, one queued, and one whose work is done and waits on its merge. */
+const SAYS_NOTHING_NEXT: readonly string[] = [
+  REASON.returned,
+  REASON.queued,
+  REASON.readyToMerge,
+  REASON.mergeWatchUnavailable,
+  REASON.mergeWatchStopped,
+];
 
 /** A run that holds a parked rebase conflict for implement is with implement or a planner: not blocked on it, not failed at implement. */
 async function conflictRules(
@@ -80,16 +83,16 @@ async function conflictRules(
   reason: StateReason | null,
 ): Promise<string[]> {
   const stopped =
-    (state === 'blocked' && reason?.code === ERROR_CODES.REBASE_CONFLICT) ||
+    (state === 'waiting' && reason?.code === ERROR_CODES.REBASE_CONFLICT) ||
     (state === 'failed' && run.currentStep === 'implement');
   if (!stopped || !(await readParkedConflict(documents, run))) return [];
   return [`${run.key} is ${state} on a rebase conflict that implement or a planner holds`];
 }
 
-/** A started run is not idle without a reason, and every visit that ended has its result. */
+/** A started run is not waiting without a reason, and every visit that ended has its result. */
 function visitRules(key: string, state: RunState, reason: StateReason | null, stats: StepStatEntity[]): string[] {
   const broken: string[] = [];
-  if (state === 'idle' && !reason && stats.length > 0) broken.push(`${key} started and is idle with no reason`);
+  if (state === 'waiting' && !reason && stats.length > 0) broken.push(`${key} started and is idle with no reason`);
   for (const stat of stats) {
     if (!stat.status || !stat.finishedAt) broken.push(`${key} visit ${stat.id} of ${stat.step} has no result`);
   }

@@ -1,7 +1,6 @@
 import type { Agent } from '../../config/agents';
 import type { EffortFields } from '../../contract/effort';
-import type { ErrorCode } from '../../contract/error-codes';
-import type { LimitState, REASON } from '../../contract/run-state';
+import type { LimitState } from '../../contract/run-state';
 import type { AttemptFacts } from '../../contract/step-events';
 import type { StepName } from '../../contract/steps';
 import type { ErrorCategory } from '../../core/swarmloop-error';
@@ -49,16 +48,6 @@ export interface StepFailure {
   answerErrors?: string[];
 }
 
-/** The reason code a block stores: an error code or one of the reasons a block can name. */
-export type BlockCode =
-  | ErrorCode
-  | typeof REASON.stopped
-  | typeof REASON.checkFailed
-  | typeof REASON.loopLimit
-  | typeof REASON.ciLogUnavailable
-  | typeof REASON.ciTimeout
-  | typeof REASON.blocked;
-
 export type Route =
   | { to: 'next' }
   | { to: 'jump'; step: StepName }
@@ -66,12 +55,11 @@ export type Route =
   | {
       to: 'wait';
       reason: string;
-      code?: ErrorCode | typeof REASON.asksPlanner | typeof REASON.sameInput;
+      code?: string;
       limit?: LimitState;
       retryAt?: string;
     }
-  | { to: 'block'; reason: string; code?: BlockCode }
-  | { to: 'fail'; error: StepFailure };
+  | { to: 'fail'; error: StepFailure; code?: string };
 
 export interface ArtifactValue {
   artifact: Artifact<unknown>;

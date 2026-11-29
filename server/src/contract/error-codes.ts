@@ -1,4 +1,4 @@
-/** Stable codes a failure carries. Only `STEP_FAILED` and `INPUT_MISSING` are used so far; the rest are for later parts. */
+/** Stable codes a failure, a stop or a wait carries. A code with a row in `WAITS` (`waits.ts`) ends a run waiting; any other ends it failed. */
 export const ERROR_CODES = {
   RUN_BUSY: 'RUN_BUSY',
   REVISION_CONFLICT: 'REVISION_CONFLICT',

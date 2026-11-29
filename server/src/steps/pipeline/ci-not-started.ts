@@ -1,7 +1,7 @@
 import type { EventRepository } from '../../history/event.repository';
 import { CI_WAIT_COUNTER } from '../../history/loop-detail';
 import { ERROR_CODES } from '../../contract/error-codes';
-import { nextTryAt } from '../../contract/outside-waits';
+import { nextTryAt } from '../../contract/waits';
 import { isHostOutage } from '../../core/swarmloop-error';
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
 import type { StepContext } from '../base-step';
@@ -9,7 +9,7 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { StepResult } from '../contract/step-contract';
 import { mergeRequestDetails, parseMergeRequests } from '../merge-request/merge-request-record';
 import { CI_INFRA_SOURCE, issueOf } from '../shared/handoff';
-import { blockedEnd } from './pipeline-result';
+import { stopEnd } from './pipeline-result';
 import { report } from './pipeline-red';
 
 /** How long after a look the next one happens. */
@@ -106,7 +106,7 @@ export async function waitForCi(input: {
       `link: ${await linkOf(ctx)}`,
       `tried: looked again every ${minutes(CI_LOOK_MS)} minutes for ${minutes(waited)} minutes${tried.length > 0 ? `; ${tried.join('; ')}` : ''}`,
     ].join('\n');
-    const result = blockedEnd(report(ctx.opened, 'CI did not run', `${body}\n`), ERROR_CODES.CI_NOT_RUN, `${body}\n`);
+    const result = stopEnd(report(ctx.opened, 'CI did not run', `${body}\n`), ERROR_CODES.CI_NOT_RUN, `${body}\n`);
     return {
       ...result,
       outputs: [

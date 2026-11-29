@@ -91,7 +91,7 @@ describe('RunReopen', () => {
     try {
       await reopen.reopen(KEY, start);
       const run = (await runs.findRun(KEY))!;
-      expect(storedState(run).state).toBe('merged');
+      expect(storedState(run)).toMatchObject({ state: 'done', outcome: 'merged' });
       expect(run.currentStep).toBe('done');
       expect(await documents.latestBody(KEY, 'merge_request')).toContain('draft: false');
       expect(started).toEqual([]);

@@ -42,6 +42,8 @@ export interface VisitDraft {
   status: string;
   exitCode: number | null;
   killReason: string | null;
+  /** The code of the reason the step ended with, when its end has one. */
+  code?: string;
   tokensIn: number;
   tokensOut: number;
   usd: number;

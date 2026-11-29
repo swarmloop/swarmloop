@@ -27,10 +27,10 @@ describe('filterRuns', () => {
 
   it('counts 1 working, 2 failed and 134 merged runs and shows only the active 3', () => {
     const runs = [
-      run('w', { state: 'running' }),
+      run('w', { state: 'working' }),
       run('f1', { state: 'failed' }),
       run('f2', { state: 'failed' }),
-      ...Array.from({ length: 134 }, (_, n) => run(`m${n}`, { state: 'merged' })),
+      ...Array.from({ length: 134 }, (_, n) => run(`m${n}`, { state: 'done', outcome: 'merged' })),
     ];
 
     const { visible, counts } = filterRuns(runs, '', 'active');
@@ -40,7 +40,7 @@ describe('filterRuns', () => {
   });
 
   it('counts an epic with a running task once, in Active, and keeps its tasks', () => {
-    const runs = [run('e', { state: 'waiting' }), run('e-A', { parentKey: 'e', state: 'running' })];
+    const runs = [run('e', { state: 'waiting' }), run('e-A', { parentKey: 'e', state: 'working' })];
 
     const { visible, counts } = filterRuns(runs, '', 'active');
 
@@ -49,7 +49,7 @@ describe('filterRuns', () => {
   });
 
   it('classes an epic by its parent: a merged parent with a running task is Done', () => {
-    const runs = [run('e', { state: 'merged' }), run('e-A', { parentKey: 'e', state: 'running' })];
+    const runs = [run('e', { state: 'done', outcome: 'merged' }), run('e-A', { parentKey: 'e', state: 'working' })];
 
     expect(filterRuns(runs, '', 'active').counts).toEqual({ active: 0, done: 1, all: 1 });
     expect(keys(filterRuns(runs, '', 'done').visible)).toEqual(['e', 'e-A']);
@@ -57,10 +57,10 @@ describe('filterRuns', () => {
 
   it('matches a word of the name, the key, and the name of an epic task', () => {
     const runs = [
-      run('a', { name: 'Fix the login page', state: 'running' }),
-      run('b', { name: 'Other', state: 'running' }),
-      run('e', { state: 'running' }),
-      run('e-A', { name: 'Rename widget', parentKey: 'e', state: 'running' }),
+      run('a', { name: 'Fix the login page', state: 'working' }),
+      run('b', { name: 'Other', state: 'working' }),
+      run('e', { state: 'working' }),
+      run('e-A', { name: 'Rename widget', parentKey: 'e', state: 'working' }),
     ];
 
     expect(keys(filterRuns(runs, 'login', 'active').visible)).toEqual(['a']);
@@ -69,17 +69,17 @@ describe('filterRuns', () => {
   });
 
   it('trims the query and ignores case', () => {
-    const runs = [run('a', { name: 'Fix the Login page', state: 'running' })];
+    const runs = [run('a', { name: 'Fix the Login page', state: 'working' })];
 
     expect(keys(filterRuns(runs, '  LOGIN ', 'active').visible)).toEqual(['a']);
   });
 
   it('counts the matches in the other part, and none for All', () => {
     const runs = [
-      run('a1', { name: 'shared', state: 'running' }),
-      run('d1', { name: 'shared', state: 'merged' }),
-      run('d2', { name: 'shared', state: 'closed' }),
-      run('d3', { name: 'unrelated', state: 'merged' }),
+      run('a1', { name: 'shared', state: 'working' }),
+      run('d1', { name: 'shared', state: 'done', outcome: 'merged' }),
+      run('d2', { name: 'shared', state: 'done', outcome: 'closed' }),
+      run('d3', { name: 'unrelated', state: 'done', outcome: 'merged' }),
     ];
 
     expect(filterRuns(runs, 'shared', 'active').otherMatches).toBe(2);
@@ -89,7 +89,7 @@ describe('filterRuns', () => {
   });
 
   it('counts a subtask without its parent as a top-level run', () => {
-    const runs = [run('x-A', { parentKey: 'x', state: 'running' })];
+    const runs = [run('x-A', { parentKey: 'x', state: 'working' })];
 
     expect(filterRuns(runs, '', 'active').counts).toEqual({ active: 1, done: 0, all: 1 });
   });

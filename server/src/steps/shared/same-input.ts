@@ -1,5 +1,6 @@
 import { ERROR_CODES } from '../../contract/error-codes';
-import { REASON, TIMED_RETRY_CODES } from '../../contract/run-state';
+import { REASON } from '../../contract/run-state';
+import { TIMED_RETRY_CODES } from '../../contract/run-actions';
 import type { StateReason } from '../../contract/reason-words';
 import type { StepStatEntity } from '../../history/entities';
 import type { VisitStartEntity } from '../../history/visit-start.entity';

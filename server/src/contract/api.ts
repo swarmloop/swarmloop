@@ -1,6 +1,6 @@
 import type { Effort } from './effort';
 import type { RunEta } from './eta';
-import type { MergeOutcome, RunAction, RunState, StateReason } from './run-state';
+import type { MergeOutcome, RunAction, RunOutcome, RunState, StateReason } from './run-state';
 import type { InterruptionNote } from './interruption';
 import type { TaskEntry } from './task-entry';
 import type { SubtaskStatus } from './subtask';
@@ -65,6 +65,8 @@ export interface RunSummary {
   state: RunState;
   /** Why the run is in that state: the limit, the outage or the block. Null when there is nothing to add. */
   stateReason: StateReason | null;
+  /** How a done run ended. Null in every other state. */
+  outcome: RunOutcome | null;
   /** Set on a subtask whose task is in its parent's plan: its place in the plan and its live status. */
   task?: { index: number; status: SubtaskStatus };
   /** Set on a run whose plan has tasks: how many tasks of the whole plan show each status. */
@@ -174,6 +176,8 @@ export interface FlowView {
   resume: 'ready' | 'need-answers' | 'running' | 'blocked' | 'done';
   state: RunState;
   stateReason: StateReason | null;
+  /** How a done run ended. Null in every other state. */
+  outcome: RunOutcome | null;
   /** Set on a done run whose merge requests were merged or closed. */
   merge?: MergeOutcome;
   /** What the server allows now. The buttons follow it. */

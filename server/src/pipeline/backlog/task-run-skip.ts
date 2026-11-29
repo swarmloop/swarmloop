@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SKIPPED_NOTE } from '../../contract/run-state';
+import { waitsOnMerge } from '../../contract/waits';
 import { BacklogRepository } from '../../history/backlog.repository';
 import { DocumentRepository } from '../../history/document.repository';
 import { PlanChatStore } from '../../history/plan-chat.store';
@@ -7,9 +8,6 @@ import { RunRepository } from '../../history/run.repository';
 import { storedState } from '../../history/run-state';
 import { CommandService } from '../command.service';
 import { skipRun } from '../skip-run';
-
-/** A run in one of these states has ended and is left as it is. */
-const ENDED = ['done', 'merged', 'skipped', 'closed'];
 
 /** Ends the run of a skipped backlog task as skipped, through the one path a skipped part takes. */
 @Injectable()
@@ -27,7 +25,10 @@ export class TaskRunSkip {
   /** Skips the run with this key. A missing run and one that has ended are left as they are. */
   async end(runKey: string): Promise<void> {
     const run = await this.runs.findRun(runKey);
-    if (!run || ENDED.includes(storedState(run).state)) return;
+    if (!run) return;
+    // A run that is done, or whose work is done and waits on its merge, has ended and is left as it is.
+    const { state, reason } = storedState(run);
+    if (state === 'done' || waitsOnMerge(state, reason)) return;
     await skipRun(
       { runs: this.runs, documents: this.documents, chat: this.chat },
       async (stopped) => {

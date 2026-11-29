@@ -149,7 +149,14 @@ describe('useRuns', () => {
 });
 
 describe('useRuns pages', () => {
-  const merged = (key: string) => ({ ...runSummary(), key, name: key, title: key, state: 'merged' as const });
+  const merged = (key: string) => ({
+    ...runSummary(),
+    key,
+    name: key,
+    title: key,
+    state: 'done' as const,
+    outcome: 'merged' as const,
+  });
   const counts = { active: 0, done: 2, all: 2 };
 
   function PagesProbe({ part = 'done', q = '' }: { part?: 'active' | 'done'; q?: string }) {
@@ -270,7 +277,14 @@ describe('useRuns clock', () => {
 });
 
 describe('useRuns on a reconnect', () => {
-  const finished = { ...runSummary(), key: 'run-9', name: 'Run nine', title: 'Run nine', state: 'merged' as const };
+  const finished = {
+    ...runSummary(),
+    key: 'run-9',
+    name: 'Run nine',
+    title: 'Run nine',
+    state: 'done' as const,
+    outcome: 'merged' as const,
+  };
 
   function ShownProbe() {
     const { runs } = useRuns();

@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { AppConfig } from '../../config/env';
 import { ERROR_CODES } from '../../contract/error-codes';
 import { etaPhase } from '../../contract/eta';
+import { waitsOnMerge } from '../../contract/waits';
 import { settled } from '../../contract/subtask';
 import { BacklogRepository, type BacklogTaskRecord } from '../../history/backlog.repository';
 import { DocumentRepository } from '../../history/document.repository';
@@ -19,8 +20,10 @@ import { headsOf } from '../../steps/shared/visit-input';
 import { backlogProgress } from './backlog-progress';
 import { heldBack } from './held-back';
 import { readMains } from './main-readings';
-import { backlogTasks, mayStart, type MainReading, type RunFacts } from './task-readiness';
+import { backlogTasks, mayStart, type MainReading } from './task-readiness';
 import { isStarted } from './task-rules';
+import { taskRunState } from '../../steps/shared/task-run-state';
+import type { TaskRunState } from '../../contract/subtask';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 
@@ -74,12 +77,12 @@ export class BacklogEvents {
     const milestones = await this.backlogs.milestones(backlogId);
     const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
     const found = new Map<string, NonNullable<Awaited<ReturnType<RunRepository['findRun']>>>>();
-    const facts = new Map<string, RunFacts>();
+    const facts = new Map<string, TaskRunState>();
     for (const record of records) {
       const run = record.runKey === null ? null : await this.runs.findRun(record.runKey);
       if (!run) continue;
       found.set(run.key, run);
-      facts.set(run.key, { state: storedState(run).state, currentStep: run.currentStep });
+      facts.set(run.key, taskRunState(run));
     }
     const tasks = backlogTasks(records, active, facts);
     const visits = await this.visits.latestVisits([...found.values()].map((run) => run.id));
@@ -101,7 +104,7 @@ export class BacklogEvents {
         // The end is read only for a key not told yet, so a run that keeps waiting makes no git read on later ticks.
         const end = (await this.backlogs.hasEvent(backlogId, key)) ? {} : await this.endFacts(run, reason?.code);
         await this.backlogs.recordEvent(backlogId, key, 'run-needs-person', { ...facts, ...end });
-      } else if (state === 'done' && !(await this.documents.latestBody(run.key, 'merge_request'))) {
+      } else if (waitsOnMerge(state, reason) && !(await this.documents.latestBody(run.key, 'merge_request'))) {
         await this.backlogs.recordEvent(backlogId, `no-request:${run.key}`, 'run-done-without-request', {
           slug: record.slug,
           runKey: run.key,

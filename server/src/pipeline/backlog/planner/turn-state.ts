@@ -8,8 +8,9 @@ import { BacklogRepository, type BacklogTaskRecord } from '../../../history/back
 import type { BacklogEventRecord, MilestoneRecord, RequirementRecord } from '../../../history/backlog-writers';
 import { DocumentRepository } from '../../../history/document.repository';
 import { RunRepository } from '../../../history/run.repository';
-import { storedState } from '../../../history/run-state';
-import { backlogTasks, type RunFacts } from '../task-readiness';
+import { backlogTasks } from '../task-readiness';
+import { taskRunState } from '../../../steps/shared/task-run-state';
+import type { TaskRunState } from '../../../contract/subtask';
 import { EventFacts } from './event-facts';
 import { RunReasons } from './run-reason';
 
@@ -179,12 +180,12 @@ export class BacklogTurnState {
   /** Every task with its shown status, the way the scheduler reads it, and its subtasks when its run split. */
   private async taskStates(milestones: MilestoneRecord[], records: BacklogTaskRecord[]) {
     const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
-    const runFacts = new Map<string, RunFacts>();
+    const runFacts = new Map<string, TaskRunState>();
     const reasons = new Map<string, string | null>();
     for (const record of records) {
       const run = record.runKey === null ? null : await this.runs.findRun(record.runKey);
       if (!run) continue;
-      runFacts.set(run.key, { state: storedState(run).state, currentStep: run.currentStep });
+      runFacts.set(run.key, taskRunState(run));
       reasons.set(run.key, await this.reasons.of(run));
     }
     const shown = new Map(backlogTasks(records, active, runFacts).map((task) => [task.id, task.status]));

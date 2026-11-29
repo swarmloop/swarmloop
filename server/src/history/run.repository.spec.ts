@@ -185,6 +185,31 @@ describe('RunRepository', () => {
     }
   });
 
+  it('stamps since on a wait that a release or a change stores, from its clock', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await runs.openWaiting('run-1', '/target');
+      const copy = await runs.begin('run-1', 'research');
+      const began = db.clock.iso();
+      await runs.release(copy, {
+        status: 'waiting',
+        reason: { code: 'REBASE_CONFLICT', message: 'conflict' },
+      });
+      expect(storedState((await runs.findRun('run-1'))!).reason).toMatchObject({ on: 'person', since: began });
+      db.clock.advance(1000);
+      await runs.change('run-1', (row) =>
+        writeRunState(row, { status: 'waiting', reason: { code: 'GIT_RULES', message: 'rule' } }),
+      );
+      expect(storedState((await runs.findRun('run-1'))!).reason).toMatchObject({
+        code: 'GIT_RULES',
+        since: db.clock.iso(),
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
   it('releases a held copy without setting back a title or generation written since', async () => {
     const db = await repositoryDatabase();
     try {

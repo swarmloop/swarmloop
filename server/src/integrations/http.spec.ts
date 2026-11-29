@@ -1,4 +1,4 @@
-import { nextTryAt } from '../contract/outside-waits';
+import { nextTryAt } from '../contract/waits';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { HostUnavailable, type HttpCallDraft } from '../core/swarmloop-error';
 import { HOST_RETRY_MS, request } from './http';

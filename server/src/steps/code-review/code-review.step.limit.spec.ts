@@ -10,7 +10,7 @@ import type { AgentRunInput, AgentRunResult } from '../../agent/agent-runner';
 import { AGENT_RUNNER } from '../../agent/agent-runner';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { SwarmloopConfigModule } from '../../config/config.module';
-import { nextTryAt } from '../../contract/outside-waits';
+import { nextTryAt } from '../../contract/waits';
 import { Clock } from '../../core/clock';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { storedState } from '../../history/run-state';
@@ -206,10 +206,10 @@ describe('code-review step and a provider limit', () => {
 
       const accept = jest.spyOn(app.get(CommandService), 'accept').mockResolvedValue({} as never);
       const reconciler = app.get(Reconciler);
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       expect(accept).not.toHaveBeenCalled();
       clock.advance(Date.parse('2026-11-08T21:51:00Z') - START);
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       expect(accept).toHaveBeenCalledWith('resume', 'PROJ-302', { by: 'machine', level: null }, expect.anything());
     } finally {
       await app.close();

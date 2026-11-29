@@ -95,13 +95,13 @@ describe('pipeline step', () => {
         }
         if (mode === 'dirty' || mode === 'limit') {
           expect(action).not.toHaveBeenCalled();
-          expect((await runs.findRun(key))?.status).toBe('blocked');
+          expect((await runs.findRun(key))?.status).toBe('waiting');
           return;
         }
         expect(action).toHaveBeenCalledWith(key, false, false, false, false, 'MR has conflicts');
         if (mode === 'failure') {
           expect(result.exitCode).toBe(1);
-          expect((await runs.findRun(key))?.status).toBe('blocked');
+          expect((await runs.findRun(key))?.status).toBe('waiting');
           expect(await documents.latestBody(key, 'error')).toContain('fetch failed');
           return;
         }
@@ -114,7 +114,7 @@ describe('pipeline step', () => {
         const repeated = await app.get(PipelineService).step('pipeline', key);
         expect(repeated.message).not.toContain('already attempted');
         expect(action).toHaveBeenCalledWith(key, false, false, false, false, 'MR has conflicts');
-        expect((await runs.findRun(key))?.status).not.toBe('blocked');
+        expect(JSON.parse((await runs.findRun(key))?.stateReason ?? '{}').code).not.toBe(REASON.loopLimit);
       } finally {
         await app.close();
       }
@@ -143,7 +143,7 @@ describe('pipeline step', () => {
       await documents.putDocument(stuck, 'repos', 'demo\n');
       await documents.putDocument(stuck, 'pipeline_rebases', JSON.stringify([`group/demo@${sha}`]));
       writeRunState(stuck, {
-        status: 'blocked',
+        status: 'waiting',
         reason: {
           code: REASON.loopLimit,
           message: 'MR has conflicts\nautomatic rebase was already attempted for this SHA',
@@ -173,7 +173,7 @@ describe('pipeline step', () => {
       await commands.idle();
       await app.get(PipelineService).whenIdle(key);
       expect(action).toHaveBeenCalledWith(key, false, false, false, false, 'MR has conflicts');
-      expect((await runs.findRun(key))?.status).not.toBe('blocked');
+      expect(JSON.parse((await runs.findRun(key))?.stateReason ?? '{}').code).not.toBe(REASON.loopLimit);
     } finally {
       await app.close();
     }
@@ -487,7 +487,7 @@ describe('pipeline step', () => {
       expect(result.message).toContain('pipeline return limit reached');
       const run = await app.get(RunRepository).findRun('PROJ-316');
       expect(run?.currentStep).toBe('pipeline');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('waiting');
       expect(run?.attemptsPipeline).toBe(6);
       expect(await app.get(DocumentRepository).latestBody('PROJ-316', 'return')).toBeNull();
       expect(await app.get(DocumentRepository).latestBody('PROJ-316', 'pipeline_log')).toContain('result: fail');

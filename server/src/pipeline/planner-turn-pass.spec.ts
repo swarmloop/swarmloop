@@ -38,6 +38,8 @@ describe('PlannerTurnPass', () => {
       expect(run.status).toBe('waiting');
       expect(storedState(run).reason).toEqual({
         code: ERROR_CODES.HOST_UNAVAILABLE,
+        since: expect.any(String),
+        on: 'outside',
         message: down.message,
         retryAt: down.retryAt,
       });

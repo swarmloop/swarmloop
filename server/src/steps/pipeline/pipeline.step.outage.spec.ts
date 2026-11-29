@@ -65,7 +65,7 @@ describe('pipeline step while the host is down', () => {
       await seed(app, 'PROJ-501');
       await app.get(PipelineService).step('pipeline', 'PROJ-501');
       const run = await app.get(RunRepository).findRun('PROJ-501');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('waiting');
       expect(await app.get(DocumentRepository).latestBody('PROJ-501', 'pipeline_log')).toContain('CI_NOT_RUN');
     } finally {
       await app.close();

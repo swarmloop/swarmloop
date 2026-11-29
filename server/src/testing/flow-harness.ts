@@ -204,7 +204,7 @@ export async function createFlowHarness(
       const reconciler = harness.app.app.get(Reconciler);
       await reconciler.reconcileRuns();
       await reconciler.settleEndedRelaunches();
-      await reconciler.resumeOutsideWaits();
+      await reconciler.resumeWaits();
       await reconciler.resumeSubtaskParents();
       await reconciler.watchMerges();
       await reconciler.reconcileCommands();
