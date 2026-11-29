@@ -18,7 +18,7 @@ Code that reads structured data out of an agent's prose is a return: data goes t
 
 Code that shortens text an agent or a person reads must mark the cut and point to the whole; a silent cut is a return.
 
-When the repository has an `ARCHITECTURE.md`, a change that adds a second way to do something that file does once is a return: a second path for a mechanism, a new state or reason of a run, or a new kind of run. So is a change to a mechanism that leaves its section or its `Today` line untrue.
+When the repository has an `ARCHITECTURE.md`, a change that adds a second way to do something that file does once is a return: a second path for a mechanism, a new state or reason of a run, or a new kind of run. So is a change to a rule or the design of a mechanism that leaves that mechanism's architecture file (`ARCHITECTURE.md` or the process file its index links) untrue, and a change that carries out a rule as written but edits an architecture file.
 
 A new file outside the folder of its responsibility, a folder pushed past the project's structure rules, or a file name that repeats its folder is a return.
 
