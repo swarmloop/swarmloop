@@ -1,0 +1,13 @@
+# Merge
+
+Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
+
+**Target.** One merge rule (rule 7) with one queue per target branch:
+- children into the epic's branch, one at a time as they turn green;
+- backlog tasks into `main`, in backlog order, by the backlog's merge mode: `green` merges on green, `ok` waits for the owner. Both wait for a green `main`; a `main` with no CI counts as green: the code host reports no CI for the project (`ciEnabled`), or its CI never ran on the default branch.
+
+Every merge stores the files it changed, as the run's `merged_files` document, before its merge is recorded, so what a merged task changed outside its plan is read from its whole merge. The files are the run's own change, from the base tip it records ([base moves and conflicts](base-moves-and-conflicts.md), `runs.base_tips`) to the head that landed, the same for a squash, a rebase and a merge commit, and whether swarmloop or the host made the merge.
+
+Both queues use one order rule per target branch: ready items are offered to the merge in queue order, and the first ready item that comes back held with a wait, a person or a refusal holds every later ready item of the same target branch for that pass. An item that comes back rebased is running again, so it holds nothing; an item that is not ready never holds.
+
+A run that is not in a backlog is merged by a person on the host. The merge watch reads how every done run's merge requests ended, every `MERGE_WATCH_MIN`, and marks the run merged or closed. A merge method is tried in its order (squash, rebase, merge commit).
