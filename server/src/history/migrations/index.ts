@@ -10,6 +10,7 @@ import { BacklogMessageOffers1798000000000 } from './1798000000000-backlog-messa
 import { StepReasonCode1798100000000 } from './1798100000000-step-reason-code';
 import { RunStateFive1798150000000 } from './1798150000000-run-state-five';
 import { BlockedRowsWait1798200000000 } from './1798200000000-blocked-rows-wait';
+import { NoCiVisitCode1798300000000 } from './1798300000000-no-ci-visit-code';
 import { AgentExchangeChatIndex1797000000002 } from './1797000000002-agent-exchange-chat-index';
 import { BlockedCodes1797100000000 } from './1797100000000-blocked-codes';
 import { ExchangeReportedTotals1797200000000 } from './1797200000000-exchange-reported-totals';
@@ -129,4 +130,5 @@ export const migrations = [
   StepReasonCode1798100000000,
   RunStateFive1798150000000,
   BlockedRowsWait1798200000000,
+  NoCiVisitCode1798300000000,
 ];
