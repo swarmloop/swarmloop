@@ -3,7 +3,7 @@ import { join } from 'path';
 import { checksStillRed, implementFollowUp, implementImproveFollowUp } from '../../implement/implement.prompts';
 import { BACKLOG_ACTIONS_MARK, backlogActionsText } from './backlog-actions-text';
 import { NEAR_TESTS_MARK, NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
-import { PLANNER_CORE_MARK, plannerCore } from '../planning/planner-core';
+import { PLANNER_CORE_MARK, plannerCore, plannerCoreSection } from '../planning/planner-core';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
 import { readerPrompt, skillPrompt, skillSection, skillText } from './skill-prompt';
 
@@ -345,6 +345,16 @@ describe('skillText', () => {
     expect(skillText(['a', PLANNER_CORE_MARK, 'b'].join('\n'), true)).toBe(['a', plannerCore(), 'b'].join('\n'));
   });
 
+  it('swaps a planner core section mark for that section of the core', () => {
+    const heading = "A repository's environment";
+    expect(skillText(['a', `[planner core: ${heading}]`, 'b'].join('\n'), true)).toBe(
+      ['a', plannerCoreSection(heading), 'b'].join('\n'),
+    );
+    expect(plannerCoreSection(heading)).not.toMatch(/^## /m);
+    expect(plannerCoreSection(heading)).not.toContain('Decide what you hold');
+    expect(() => plannerCoreSection('No such heading')).toThrow('No such heading');
+  });
+
   it('swaps the backlog actions mark for the action list', () => {
     expect(skillText(['a', BACKLOG_ACTIONS_MARK, 'b'].join('\n'), true)).toBe(
       ['a', backlogActionsText(), 'b'].join('\n'),
@@ -492,16 +502,33 @@ describe('needs: a task that needs a sibling waits for it', () => {
 describe('the project base pointer', () => {
   const base = '/work/brief/skills/implement/project-base.md';
 
-  it.each(['plan', 'implement', 'code-review/requirements'])(
+  const basePoints = ['400 counted lines', 'CHANGELOG.md', 'Unreleased', 'at most 12'];
+
+  it.each(['implement', 'code-review/requirements'])(
     '%s names the project base file and holds none of its list',
     (name) => {
       const text = skill(name);
       expect(text).toContain(base);
-      for (const point of ['400 counted lines', 'CHANGELOG.md', 'Unreleased', 'at most 12']) {
+      for (const point of basePoints) {
         expect(text).not.toContain(point);
       }
     },
   );
+
+  it('the planner core names the project base file and holds none of its list', () => {
+    expect(plannerCore()).toContain(base);
+    for (const point of basePoints) {
+      expect(plannerCore()).not.toContain(point);
+    }
+  });
+
+  it('the project base takes its environment from the task before it and does not restate that task', () => {
+    const text = readFileSync(join(__dirname, '../../../../../skills/implement/project-base.md'), 'utf8');
+    expect(text).toContain('comes from the task before it');
+    expect(text).toContain('customizations.swarmloop.checks');
+    expect(text).toContain("A repository's environment");
+    expect(text).not.toContain('and no checks yet');
+  });
 
   it('requirements reads every base point against the diff and returns missing points by name', () => {
     const text = skill('code-review/requirements');

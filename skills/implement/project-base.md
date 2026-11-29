@@ -1,6 +1,6 @@
 # Project base
 
-A repository with no CI starts from its base. The base is the best of what swarmloop does in its own repository, said without a language or a tool: each point names what a piece does, and the stack's usual tool fills it.
+A repository with no CI starts from its base, which is the repository's setup. Its environment is the one the repository already has on main; when the repository had none, it comes from the task before it, as the planner core's `A repository's environment` says. The base is the best of what swarmloop does in its own repository, said without a language or a tool: each point names what a piece does, and the stack's usual tool fills it.
 
 The one principle: the base changes no existing code, and every check it adds passes on the code as it is.
 
@@ -10,12 +10,12 @@ When the requirements name no stack, the plan picks one and says why.
 
 ## (a) Files
 
-- The project, initialised for the stack the requirements name, when the repository has none yet.
+- The project, initialised for the stack the requirements name, when the repository has none yet, with the lockfiles its toolchain makes.
 - `.gitignore`.
 - `.env.example` naming every setting with its meaning and no real value. The defaults of the settings are in one place, never scattered through the code. A real `.env` is never committed.
 - `README.md`: what the project is, how to set it up and run it, and the commands of the checks.
 - `CHANGELOG.md` with an `Unreleased` section.
-- `.swarmloop.json` with the image or Dockerfile, the setup, the caches and the checks, each check its own command. A minimal example with placeholders:
+- The checks, each check its own command, added to the environment's own file: `.swarmloop.json`, or `customizations.swarmloop.checks` of the devcontainer when that is the repository's environment, never a `.swarmloop.json` with checks and no image or Dockerfile. A minimal example of a whole `.swarmloop.json`, with placeholders:
 
 ```json
 {
@@ -27,7 +27,7 @@ When the requirements name no stack, the plan picks one and says why.
 }
 ```
 
-- One CI workflow for the repository's code host. It runs on every push to every branch, with no path filter and no branch filter, and it runs exactly the commands of the checks in `.swarmloop.json`, in the same order.
+- One CI workflow for the repository's code host. It runs on every push to every branch, with no path filter and no branch filter, and it runs exactly the commands of the checks, in the same order.
 - `AGENTS.md` (part c).
 
 ## (b) Checks
