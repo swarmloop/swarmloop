@@ -131,7 +131,7 @@ describe('an epic whose started part is skipped while its question is open', () 
   it('goes on by a Resume when the part was stored skipped, its question open and the epic failed at implement', async () => {
     await seedAsking();
     const part = (await runs().findRun(PART))!;
-    writeRunState(part, { status: 'blocked', reason: { code: REASON.skipped, message: SKIPPED_NOTE } });
+    writeRunState(part, { status: 'done', reason: { code: REASON.skipped, message: SKIPPED_NOTE } });
     await storeRun(runs(), part);
     const parent = (await runs().findRun(KEY))!;
     await documents().putDocument(

@@ -98,7 +98,7 @@ describe('an agent that ends before its answer', () => {
     await assertSettled(flow.app);
 
     flow.app.clock.advance(HOST_RETRY_MS);
-    await flow.app.app.get(Reconciler).resumeOutsideWaits();
+    await flow.app.app.get(Reconciler).resumeWaits();
     await settle(flow.app);
 
     expect(waitsOnMerge((await stored()).state, (await stored()).reason)).toBe(true);

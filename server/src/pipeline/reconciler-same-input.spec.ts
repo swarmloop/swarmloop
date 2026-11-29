@@ -93,8 +93,8 @@ describe('a SAME_INPUT wait that a restart left', () => {
     try {
       await app.app.get(PlanChatStore).appendEntry(KEY, ASKED);
 
-      await app.app.get(Reconciler).resumeSameInput();
-      await app.app.get(Reconciler).resumeSameInput();
+      await app.app.get(Reconciler).resumeWaits();
+      await app.app.get(Reconciler).resumeWaits();
       await app.app.get(CommandService).idle();
       await app.pipeline.whenIdle(KEY);
 
@@ -117,12 +117,12 @@ describe('a SAME_INPUT wait that a restart left', () => {
   it('is left alone when no question of the chain is open, and when a process holds the run', async () => {
     const { app, run } = await refusedRun();
     try {
-      await app.app.get(Reconciler).resumeSameInput();
+      await app.app.get(Reconciler).resumeWaits();
       expect(await app.app.get(CommandRepository).listForRun(run.id)).toEqual([]);
 
       await app.app.get(PlanChatStore).appendEntry(KEY, ASKED);
       await app.app.get(Reconciler).start(() => true);
-      await app.app.get(Reconciler).resumeSameInput();
+      await app.app.get(Reconciler).resumeWaits();
 
       expect(await app.app.get(CommandRepository).listForRun(run.id)).toEqual([]);
     } finally {

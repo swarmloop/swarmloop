@@ -29,7 +29,7 @@ async function setup() {
   app.get(CommandService).register('resume', async () => ({ key: 'proj-1', status: 'started' }));
   const run = await save(runs, 'proj-1', 'implement', 'waiting');
   const stop = async () => {
-    writeRunState(run, { status: 'blocked', reason: { code: REASON.stopped, message: 'Stopped.' } });
+    writeRunState(run, { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped.' } });
     await storeRun(runs, run);
   };
   const stored = async () => (await app.get(CommandRepository).listForRun(run.id)).filter((c) => c.type === 'resume');
@@ -303,7 +303,7 @@ describe('StartGate admit', () => {
   it('does not start a machine or planner start of a run a person stopped, and starts a person', async () => {
     const { app, run, runs, admit } = await admitting();
     try {
-      writeRunState(run, { status: 'blocked', reason: { code: REASON.stopped, message: 'Stopped.' } });
+      writeRunState(run, { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped.' } });
       await storeRun(runs, run);
 
       expect((await admit({ startBy: 'machine' })).kind).toBe('blocked');

@@ -201,7 +201,7 @@ describe('CommandService', () => {
       commands.register('resume', jest.fn().mockResolvedValue(started));
       const conflict = await save(runs, 'proj-1', 'prepare', 'blocked');
       writeRunState(conflict, {
-        status: 'blocked',
+        status: 'waiting',
         reason: { code: 'REBASE_CONFLICT', message: 'the rebase stopped at a conflict' },
       });
       await storeRun(runs, conflict);
@@ -213,7 +213,7 @@ describe('CommandService', () => {
 
       const run = await save(runs, 'proj-2', 'implement-improve', 'blocked');
       writeRunState(run, {
-        status: 'blocked',
+        status: 'failed',
         reason: { code: REASON.checkFailed, message: 'a required check failed again' },
       });
       await storeRun(runs, run);
@@ -237,7 +237,7 @@ describe('CommandService', () => {
       const block = async (key: string, marker: string | null, checkpoint: string) => {
         const run = await save(runs, key, 'implement', 'blocked');
         writeRunState(run, {
-          status: 'blocked',
+          status: 'waiting',
           reason: { code: 'REBASE_CONFLICT', message: 'app conflicts with main' },
         });
         await storeRun(runs, run);

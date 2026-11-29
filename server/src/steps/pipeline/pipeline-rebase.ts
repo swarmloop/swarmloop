@@ -32,6 +32,7 @@ export function automaticRebase(input: {
           writeRunState(fresh, {
             status: 'waiting',
             reason: { code: ERROR_CODES.HOST_UNAVAILABLE, message: error.message, retryAt: error.retryAt },
+            at: ctx.clock.iso(),
           });
           fresh.stepStartedAt = null;
         });
@@ -40,7 +41,7 @@ export function automaticRebase(input: {
       if (error instanceof ConflictException && error.message === ERROR_CODES.SUBTASKS_RUNNING) {
         const wait = subtasksWait(ctx.clock.now());
         await runs.change(run.key, (fresh) => {
-          writeRunState(fresh, { status: 'waiting', reason: wait });
+          writeRunState(fresh, { status: 'waiting', reason: wait, at: ctx.clock.iso() });
           fresh.stepStartedAt = null;
         });
         return { ...ended, message: wait.message };
@@ -51,6 +52,7 @@ export function automaticRebase(input: {
         writeRunState(fresh, {
           status: 'waiting',
           reason: { code: ERROR_CODES.REBASE_CONFLICT, message: `${detail}. ${PERSON_ACTION}` },
+          at: ctx.clock.iso(),
         });
         fresh.stepStartedAt = null;
       });

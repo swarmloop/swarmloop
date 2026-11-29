@@ -1,6 +1,6 @@
 import { ERROR_CODES } from './error-codes';
 import { REASON } from './reason-words';
-import { WAITS, nextTryAt, outsideWaitOf, outsideWaitOfRun } from './waits';
+import { WAITS, nextTryAt, outsideWaitOf, outsideWaitOfRun, waitOrFail } from './waits';
 
 const OUTSIDE_CODES = Object.keys(WAITS).filter((code) => WAITS[code].on === 'outside');
 
@@ -59,11 +59,10 @@ describe('outsideWaitOf', () => {
 });
 
 describe('outsideWaitOfRun', () => {
-  it('gives the row of a waiting run, and of a run still stored blocked whose code has a row', () => {
+  it('gives the row of a waiting run, and none for a run in another status', () => {
     expect(outsideWaitOfRun('waiting', 'DISK_LOW')).toEqual({ on: 'outside', end: 'disk' });
-    expect(outsideWaitOfRun('blocked', 'DISK_LOW')).toEqual({ on: 'outside', end: 'disk' });
+    expect(outsideWaitOfRun('failed', 'DISK_LOW')).toBeNull();
     expect(outsideWaitOfRun('waiting', 'GIT_AUTH')).toEqual({ on: 'outside', end: 'connection' });
-    expect(outsideWaitOfRun('blocked', 'GIT_AUTH')).toEqual({ on: 'outside', end: 'connection' });
   });
 
   it('gives nothing for a run in another status or a wait on something else', () => {
@@ -91,5 +90,18 @@ describe('nextTryAt', () => {
   it('gives the next boundary once the interval has passed', () => {
     expect(nextTryAt(start + every, every)).toBe('2026-11-12T10:10:00.000Z');
     expect(nextTryAt(start + every + 1, every)).toBe('2026-11-12T10:10:00.000Z');
+  });
+});
+
+describe('waitOrFail', () => {
+  it('waits for a code with a row and returns the row', () => {
+    expect(waitOrFail(ERROR_CODES.REBASE_CONFLICT)).toEqual({
+      status: 'waiting',
+      wait: WAITS[ERROR_CODES.REBASE_CONFLICT],
+    });
+  });
+
+  it('fails for a code with no row', () => {
+    expect(waitOrFail(ERROR_CODES.WORKSPACE_LOST)).toEqual({ status: 'failed', wait: null });
   });
 });

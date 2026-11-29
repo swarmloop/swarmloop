@@ -33,7 +33,7 @@ describe('RunReasons', () => {
   it('gives a run that waits for a person its stored code and message', () =>
     withReasons(async (h) => {
       await h.addRun('a-1');
-      await h.endRun('a-1', 'blocked', 'implement', 'spent', { code: 'SPEND_LIMIT', message: 'MAX_RUN_USD reached' });
+      await h.endRun('a-1', 'waiting', 'implement', 'spent', { code: 'SPEND_LIMIT', message: 'MAX_RUN_USD reached' });
 
       expect(await reasonOf(h, 'a-1')).toBe('SPEND_LIMIT: MAX_RUN_USD reached');
     }));
@@ -42,14 +42,14 @@ describe('RunReasons', () => {
     withReasons(async (h) => {
       await h.addRun('a-1');
       await h.addRun('a-2');
-      await h.endRun('a-1', 'blocked', 'plan', 'needs an answer', { code: 'NEEDS_ANSWER', message: 'which library?' });
-      await h.endRun('a-2', 'blocked', 'plan', 'needs an answer');
+      await h.endRun('a-1', 'failed', 'plan', 'needs an answer', { code: 'NEEDS_ANSWER', message: 'which library?' });
+      await h.endRun('a-2', 'failed', 'plan', 'needs an answer');
 
       expect(await reasonOf(h, 'a-1')).toBe('plan step: NEEDS_ANSWER: which library?');
       expect(await reasonOf(h, 'a-2')).toBe('plan step: needs an answer');
     }));
 
-  it('gives no reason to a run that is neither failed nor blocked, or whose step recorded no end', () =>
+  it('gives no reason to a run that is neither failed nor waiting on a person, or whose step recorded no end', () =>
     withReasons(async (h) => {
       await h.addRun('a-1');
       await h.addRun('a-2');

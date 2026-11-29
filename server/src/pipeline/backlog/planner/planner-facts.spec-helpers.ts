@@ -73,7 +73,7 @@ export async function plannerFacts() {
     /** A run that ended at `step` in `status`, with the summary its attempt ended with and the stored reason, when given. */
     async endRun(
       key: string,
-      status: 'failed' | 'blocked' | 'running',
+      status: 'failed' | 'waiting' | 'running',
       step: string,
       summary: string,
       reason?: { code: string; message: string },
@@ -92,7 +92,7 @@ export async function plannerFacts() {
           occurredAt: db.clock.iso(),
           parentSpanId: null,
           kind: 'attempt.finished',
-          route: status === 'failed' ? 'failed' : 'blocked',
+          route: status === 'failed' ? 'failed' : 'wait',
           summary,
         } as StepEvent,
       ]);

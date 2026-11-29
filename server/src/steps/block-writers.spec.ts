@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import { REASON, STOP_NOTE } from '../contract/run-state';
 import type { RunState } from '../contract/run-state';
 import { ERROR_CODES } from '../contract/error-codes';
@@ -44,11 +42,11 @@ async function closeEnd(
 ): Promise<StoredEnd> {
   const run = { id: 1, key: 'K-1', status: 'running', currentStep: step } as RunEntity;
   await closeStep({
-    runs: { change: jest.fn(), notify: jest.fn() } as never,
+    runs: { change: jest.fn(), notify: jest.fn(), findRun: jest.fn().mockResolvedValue(null) } as never,
     visits: { finalize: jest.fn().mockResolvedValue(null) } as never,
     flows: { activePhases: jest.fn().mockResolvedValue(['planning', 'implementation', 'review', 'ci']) } as never,
     root: '/tmp',
-    clock: {} as never,
+    clock: new FakeClock(),
     run,
     attemptId: 'attempt-1',
     previousStep: step,
@@ -199,7 +197,7 @@ const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
     async () => {
       const run = storedRun('running', 'x');
       const runs = releasing(run);
-      const ctx = { opened: { run }, write: jest.fn() } as unknown as StepContext;
+      const ctx = { opened: { run }, write: jest.fn(), clock: new FakeClock() } as unknown as StepContext;
       const failing = { rebase: jest.fn().mockRejectedValue(new Error('conflict')) };
       const after = automaticRebase({ ctx, runs: runs as never, rebase: failing, halted: () => false });
       await after({ exitCode: 0, message: 'ok' });
@@ -209,17 +207,6 @@ const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
   ],
 ];
 
-const SRC = join(__dirname, '..');
-const FORMS = [/status: 'blocked'/, /to: 'block'/, /outcome: 'blocked'/, /blockedEnd\(/, /settle\([^)]*'blocked'/];
-
-function productFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'testing' ? [] : productFiles(path);
-    return entry.name.endsWith('.ts') && !/\.spec(-helpers)?\.ts$/.test(entry.name) ? [path] : [];
-  });
-}
-
 describe('every step end in steps and agent', () => {
   it('keeps a Stop note on the StepStopped message', () => {
     expect(new StepStopped().message).toBe(STOP_NOTE);
@@ -227,16 +214,5 @@ describe('every step end in steps and agent', () => {
 
   it.each(WRITERS)('stores its state and code: %s', async (_name, write, expected) => {
     await expect(write()).resolves.toEqual(expected);
-  });
-
-  it('has no product file in steps or agent that writes a blocked status', () => {
-    const writers = productFiles(SRC)
-      .map((path) => relative(SRC, path))
-      .filter((path) => !path.startsWith('pipeline/') && !path.startsWith('api/'))
-      .filter((path) => {
-        const text = readFileSync(join(SRC, path), 'utf8');
-        return FORMS.some((form) => form.test(text));
-      });
-    expect(writers).toEqual([]);
   });
 });

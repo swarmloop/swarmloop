@@ -50,7 +50,6 @@ export const NEEDS_PERSON: Readonly<Record<string, RunAction>> = {
   [ERROR_CODES.GIT_RULES]: 'resume',
   [ERROR_CODES.INPUT_MISSING]: 'replay',
   [ERROR_CODES.RESOURCE_UNKNOWN]: 'replay',
-  [REASON.blocked]: 'replay',
   [ERROR_CODES.STEP_FAILED]: 'resume',
 };
 

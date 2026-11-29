@@ -38,10 +38,10 @@ interface Case {
 const cases: Case[] = [
   { name: 'a done run', status: 'done', visitStatus: 'done', broken: false },
   { name: 'a run that waits on a host with its next try', status: 'waiting', reason: hostDown, broken: false },
-  { name: 'a run blocked on the loop limit', status: 'blocked', reason: loopLimit, broken: false },
+  { name: 'a run blocked on the loop limit', status: 'failed', reason: loopLimit, broken: false },
   {
     name: 'a blocked run with a code that is not on the list',
-    status: 'blocked',
+    status: 'failed',
     reason: { code: 'MYSTERY', message: 'blocked' },
     broken: true,
   },
@@ -266,7 +266,7 @@ describe('assertInvariants', () => {
 
     it('throws for a run blocked REBASE_CONFLICT on a conflict parked for implement', async () => {
       const run = await seed({
-        status: 'blocked',
+        status: 'waiting',
         reason: conflictBlock,
         marker: 'pending-implement\n',
         checkpoint: 'conflict',
@@ -294,13 +294,13 @@ describe('assertInvariants', () => {
     });
 
     it('passes for the block of a recreated worktree, whose journal is at applying', async () => {
-      await seed({ status: 'blocked', reason: conflictBlock, checkpoint: 'applying' });
+      await seed({ status: 'waiting', reason: conflictBlock, checkpoint: 'applying' });
       await expect(assertInvariants(app)).resolves.toBeUndefined();
     });
 
     it('passes for a task blocked under its own code with a parked conflict', async () => {
       await seed({
-        status: 'blocked',
+        status: 'waiting',
         reason: { code: ERROR_CODES.PIPELINE_UNFIXED, message: 'the pipeline stays red; Resume tries again' },
         marker: 'pending-implement\n',
         checkpoint: 'conflict',

@@ -38,7 +38,7 @@ function rows(): StatsRows {
         runtime: 'claude',
         createdAt: '2026-11-08T10:00:00.000Z',
       },
-      { id: 2, key: 'run-b', prompt: null, status: 'blocked', runtime: 'codex', createdAt: '2026-11-09T23:30:00.000Z' },
+      { id: 2, key: 'run-b', prompt: null, status: 'failed', runtime: 'codex', createdAt: '2026-11-09T23:30:00.000Z' },
       {
         id: 3,
         key: 'run-c',
@@ -353,14 +353,8 @@ describe('stats range', () => {
     expect(localDay('2026-11-09T23:30:00.000Z', WARSAW)).toBe('2026-11-10');
   });
 
-  it('counts blocked as failed and waiting as active', () => {
-    expect(['done', 'failed', 'blocked', 'waiting', 'running'].map(outcomeOf)).toEqual([
-      'done',
-      'failed',
-      'failed',
-      'active',
-      'active',
-    ]);
+  it('counts failed as failed and waiting as active', () => {
+    expect(['done', 'failed', 'waiting', 'running'].map(outcomeOf)).toEqual(['done', 'failed', 'active', 'active']);
   });
 
   it('refuses a range that is not a whole number of days', async () => {
@@ -534,7 +528,7 @@ describe('stats range', () => {
     });
 
     it('counts a split run with its subtasks as one task', () => {
-      const runs = [run(1), run(2, { parentRunId: 1 }), run(3, { parentRunId: 1, status: 'blocked' })];
+      const runs = [run(1), run(2, { parentRunId: 1 }), run(3, { parentRunId: 1, status: 'failed' })];
       const steps = [step(1, 'plan', 1, at), step(2, 'implement', 3, at), step(3, 'implement', 3, at)];
       const loops = [{ runId: 2, counter: 'review', reason: 'review_quality', createdAt: at }];
 

@@ -455,7 +455,7 @@ describe('code-review step', () => {
       startedAt: now,
       finishedAt: now,
       durationMs: 0,
-      status: 'blocked',
+      status: 'failed',
       exitCode: 1,
       killReason: null,
       tokensIn: 0,

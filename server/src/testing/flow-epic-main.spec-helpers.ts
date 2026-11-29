@@ -20,6 +20,7 @@ import { createFlowHarness } from './flow-harness';
 import type { BlockAgentRunner } from './result-answer';
 import { git, save } from './runs.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
+import { waitOrFail } from '../contract/waits';
 
 type Flow = Awaited<ReturnType<typeof createFlowHarness>>;
 
@@ -222,7 +223,7 @@ export function epicMainKit(flow: () => Flow) {
 
   async function block(id: string, code: string, step: string): Promise<void> {
     const run = (await runs().findRun(childKey(id)))!;
-    writeRunState(run, { status: 'blocked', currentStep: step, reason: { code, message: 'blocked' } });
+    writeRunState(run, { status: waitOrFail(code).status, currentStep: step, reason: { code, message: 'blocked' } });
     await storeRun(runs(), run);
   }
 

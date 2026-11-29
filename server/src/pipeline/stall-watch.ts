@@ -52,7 +52,7 @@ export class StallWatch {
     if ((await this.commands.pending(run.id)).length > 0) return;
     await this.runs.change(seen.key, (row) => {
       if (row.state !== 'waiting' || row.stateReason !== null) return;
-      writeRunState(row, { status: 'waiting', ownerPid: null, reason });
+      writeRunState(row, { status: 'waiting', ownerPid: null, reason, at: this.clock.iso() });
     });
   }
 

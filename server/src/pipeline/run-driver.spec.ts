@@ -177,7 +177,7 @@ describe('run driver and the parent of a subtask', () => {
       await pass(app);
       const blocked = await child(app, 'a');
       writeRunState(blocked, {
-        status: 'blocked',
+        status: 'waiting',
         currentStep: 'research',
         reason: { code: 'LOOP_LIMIT', message: 'research ran 3 times (MAX_RETURNS); Resume starts another round' },
       });

@@ -143,7 +143,7 @@ describe('pipeline step', () => {
       await documents.putDocument(stuck, 'repos', 'demo\n');
       await documents.putDocument(stuck, 'pipeline_rebases', JSON.stringify([`group/demo@${sha}`]));
       writeRunState(stuck, {
-        status: 'blocked',
+        status: 'waiting',
         reason: {
           code: REASON.loopLimit,
           message: 'MR has conflicts\nautomatic rebase was already attempted for this SHA',

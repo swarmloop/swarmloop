@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { overSpend } from '../../agent/limits';
 import { AppConfig } from '../../config/env';
 import { ERROR_CODES } from '../../contract/error-codes';
-import { waitOf } from '../../contract/waits';
+import { waitOrFail } from '../../contract/waits';
 import type { StepName } from '../../contract/steps';
 import { continuesSameStep } from '../../core/pipeline-result';
 import { AgentCallRepository } from '../../history/agent-call.repository';
@@ -54,7 +54,7 @@ export class SpendLimit {
   /** Releases the run at a step with the reason a person reads: waiting when the code has a row in WAITS, else failed with its code. */
   async block(run: RunEntity, step: StepName, code: string, message: string): Promise<void> {
     await this.runs.release(run, {
-      status: waitOf(code) ? 'waiting' : 'failed',
+      status: waitOrFail(code).status,
       currentStep: step,
       reason: { code, message },
       stepStartedAt: null,

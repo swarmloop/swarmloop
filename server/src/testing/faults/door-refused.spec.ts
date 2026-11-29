@@ -127,7 +127,7 @@ describe('a start refused at the door of an agent start inside the code-review s
     orderReviewers(async () => {
       const runs = flow.app.app.get(RunRepository);
       await runs.release((await runs.findRun(KEY))!, {
-        status: 'blocked',
+        status: 'stopped',
         reason: { code: REASON.stopped, message: 'Stopped.' },
       });
     });

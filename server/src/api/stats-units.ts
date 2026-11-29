@@ -35,7 +35,7 @@ export function outcomeOf(status: string): RunOutcome {
   if (status === 'done') {
     return 'done';
   }
-  return status === 'failed' || status === 'blocked' ? 'failed' : 'active';
+  return status === 'failed' ? 'failed' : 'active';
 }
 
 /**

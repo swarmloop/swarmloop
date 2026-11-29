@@ -4,6 +4,7 @@ import type { MergeOutcome, RunOutcome, RunState, StateReason } from '../contrac
 import { stoppedWords } from '../contract/state-words';
 import { waitOf } from '../contract/waits';
 import type { StoredAgents } from '../contract/api';
+import { waitRecord } from './wait-since';
 import type { RunEntity } from './entities';
 
 /** What the run row alone cannot say. */
@@ -100,14 +101,6 @@ function stoppedState(stored: StateReason | null): Derived {
   };
 }
 
-/** A run stored `blocked` waits when its code has a row in the table, is stopped, or failed with that code. */
-function blockedState(stored: StateReason | null): Derived {
-  const code = stored?.code ?? REASON.blocked;
-  const reason = stored ?? reasonOf(code, 'blocked');
-  if (code === REASON.stopped) return stoppedState(stored);
-  return waitOf(code) ? { state: 'waiting', reason } : { state: 'failed', reason };
-}
-
 /** A run that waits on the done work of its merge requests, with the record its writer stored or the default one. */
 function mergeWait(stored: StateReason | null): Derived {
   return {
@@ -154,8 +147,6 @@ function deriveState(run: StateRow, facts: StateFacts = {}): DerivedState {
         return workingState(stored, facts);
       case 'done':
         return outcome ? { state: 'done', reason: stored } : mergeWait(stored);
-      case 'blocked':
-        return blockedState(stored);
       case 'stopped':
         return stoppedState(stored);
       case 'failed':
@@ -258,6 +249,8 @@ export interface RunStateChange {
   merge?: MergeOutcome;
   /** When the merge watch first saw the run done. Kept like `merge`. */
   doneAt?: string;
+  /** When the change is made: the time a wait begins at, when its code is new. */
+  at?: string;
 }
 
 type StateColumns = Pick<
@@ -276,7 +269,7 @@ type StateColumns = Pick<
 /** The columns of a run row that `change` sets. Used for an insert and for a conditional update. */
 export function stateColumns(
   current: Pick<StateColumns, 'currentStep' | 'ownerInstance' | 'activeAttempt'> &
-    Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt'>> &
+    Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt' | 'stateReason'>> &
     Partial<Pick<RunEntity, 'attemptsReview' | 'attemptsPipeline' | 'attemptsChecks'>>,
   change: RunStateChange,
 ): StateColumns {
@@ -295,7 +288,9 @@ export function stateColumns(
     },
     change.facts,
   );
-  const reason = derived.reason ?? change.reason ?? null;
+  const written = derived.reason ?? change.reason ?? null;
+  const reason =
+    written && derived.state === 'waiting' ? waitRecord(readReason(current.stateReason), written, change.at) : written;
   return {
     status,
     currentStep: change.currentStep ?? current.currentStep,
@@ -316,6 +311,12 @@ export function isReturned(run: StateRow): boolean {
     run.currentStep === 'implement' &&
     ((run.attemptsReview ?? 0) > 0 || (run.attemptsPipeline ?? 0) > 0 || (run.attemptsChecks ?? 0) > 0)
   );
+}
+
+/** Gives the wait record of a waiting run that has no `since` the time `at`: the writer that stored it had no clock. */
+export function stampWaitSince(run: Pick<RunEntity, 'state' | 'stateReason'>, at: string): void {
+  const record = run.state === 'waiting' ? readReason(run.stateReason) : null;
+  if (record && !record.since) run.stateReason = JSON.stringify(waitRecord(null, record, at));
 }
 
 /** Moves a run to a state in memory. Persist it with `change`, `claim` or `finalize`. */

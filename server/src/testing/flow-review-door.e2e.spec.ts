@@ -102,7 +102,7 @@ describe('a reviewer or the report starts only through the door', () => {
     orderReviewers(async () => {
       const runs = flow.app.app.get(RunRepository);
       await runs.release((await runs.findRun(KEY))!, {
-        status: 'blocked',
+        status: 'stopped',
         reason: { code: REASON.stopped, message: 'Stopped.' },
       });
     });
@@ -165,10 +165,10 @@ describe('a reviewer or the report starts only through the door', () => {
 
     const accept = jest.spyOn(flow.app.app.get(CommandService), 'accept').mockResolvedValue({} as never);
     const resumes = flow.app.app.get(Reconciler);
-    await resumes.resumeOutsideWaits();
+    await resumes.resumeWaits();
     expect(accept).not.toHaveBeenCalled();
     flow.app.clock.advance(HOST_RETRY_MS);
-    await resumes.resumeOutsideWaits();
+    await resumes.resumeWaits();
     expect(accept).toHaveBeenCalledWith('resume', KEY, { by: 'machine', level: null }, expect.anything());
 
     const done = await flow.app.pipeline.step('code-review', KEY, { auto: true, startBy: 'machine' });

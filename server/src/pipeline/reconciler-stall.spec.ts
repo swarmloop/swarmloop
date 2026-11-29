@@ -132,6 +132,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await reasonOf()).toEqual({
       code: 'STALLED',
       on: 'person',
+      since: expect.any(String),
       message: 'Stalled 4 times with no reason; Resume to try again',
     });
     expect(await find()).toMatchObject({ status: 'waiting', state: 'waiting' });
@@ -169,6 +170,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await reasonOf()).toEqual({
       code: 'STALLED',
       on: 'person',
+      since: expect.any(String),
       message: 'Stalled 7 times; the server stopped resuming it',
     });
   });
@@ -226,6 +228,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await reasonOf()).toEqual({
       code: 'STALLED',
       on: 'person',
+      since: expect.any(String),
       message: 'Stalled for over 24 hours with no reason; Resume to try again',
     });
   });
@@ -257,7 +260,7 @@ describe('a run that stopped moving with no reason', () => {
     ['a limit', { status: 'waiting', reason: { code: ERROR_CODES.RUNTIME_LIMIT, message: 'limit' } }],
     ['a host', { status: 'waiting', reason: { code: ERROR_CODES.HOST_UNAVAILABLE, message: 'host' } }],
     ['CI', { status: 'waiting', reason: { code: ERROR_CODES.CI_NOT_STARTED, message: 'ci' } }],
-    ['a stop', { status: 'blocked', reason: { code: 'STOPPED', message: 'stopped' } }],
+    ['a stop', { status: 'stopped', reason: { code: 'STOPPED', message: 'stopped' } }],
   ] as [string, RunStateChange][])('is never resumed by this when it waits for %s', async (_name, change) => {
     await stalledAt('implement');
     const run = await find();

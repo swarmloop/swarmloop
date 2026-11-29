@@ -2,6 +2,8 @@ import type { SwarmloopEnv } from '../config/env';
 import type { Clock } from '../core/clock';
 import { ERROR_CODES, IMAGE_ERROR_CODES } from '../contract/error-codes';
 import { REASON } from '../contract/run-state';
+import type { StateReason } from '../contract/run-state';
+import { stoppedWords } from '../contract/state-words';
 import { nextTryAt, outsideWaitOf } from '../contract/waits';
 import { GitAuthError, GitRulesError, isHostOutage, SwarmloopError } from '../core/swarmloop-error';
 import { ChecksStopped } from '../environment/check-pool';
@@ -15,6 +17,15 @@ interface ErrorEnd {
   line: string;
   code?: string;
   retryAt?: string;
+}
+
+/**
+ * The reason of a run whose step ended stopped. A Stop that already stored its reason keeps it, with who stopped the
+ * run and the words that say so; a stop with none stored says what the step saw.
+ */
+export function stoppedEndReason(stored: StateReason | null, text: string): StateReason {
+  if (stored?.code !== REASON.stopped) return { code: REASON.stopped, message: text };
+  return { ...stored, message: stoppedWords(stored.by) };
 }
 
 /** The wait of a docker that does not answer: its code, text and next try. */

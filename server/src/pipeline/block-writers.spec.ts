@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import { REASON, STOP_NOTE } from '../contract/run-state';
 import { ERROR_CODES } from '../contract/error-codes';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
@@ -241,17 +239,6 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
   ],
 ];
 
-const SRC = join(__dirname, '..');
-const FORMS = [/status: 'blocked'/, /to: 'block'/, /outcome: 'blocked'/, /blockedEnd\(/, /settle\([^)]*'blocked'/];
-
-function productFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'testing' ? [] : productFiles(path);
-    return entry.name.endsWith('.ts') && !/\.spec(-helpers)?\.ts$/.test(entry.name) ? [path] : [];
-  });
-}
-
 describe('the stored ends in pipeline and api', () => {
   it('keeps a Stop note on the StepStopped message', () => {
     expect(new StepStopped().message).toBe(STOP_NOTE);
@@ -259,16 +246,5 @@ describe('the stored ends in pipeline and api', () => {
 
   it.each(WRITERS)('stores its end: %s', async (_name, write, expected) => {
     await expect(write()).resolves.toBe(expected);
-  });
-
-  it('has no product file that writes a blocked status', () => {
-    const writers = productFiles(SRC)
-      .map((path) => relative(SRC, path))
-      .filter((path) => path.startsWith('pipeline/') || path.startsWith('api/'))
-      .filter((path) => {
-        const text = readFileSync(join(SRC, path), 'utf8');
-        return FORMS.some((form) => form.test(text));
-      });
-    expect(writers).toEqual([]);
   });
 });

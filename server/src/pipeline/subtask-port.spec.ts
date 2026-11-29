@@ -607,7 +607,7 @@ describe('SubtaskPort rerun', () => {
     let reads = 0;
     const stoppedRun = {
       ...run,
-      status: 'blocked',
+      status: 'stopped',
       state: 'stopped',
       stateReason: JSON.stringify({ code: 'STOPPED', message: 'Stopped.' }),
     };

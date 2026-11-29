@@ -62,7 +62,7 @@ describe('a run that needs a person ends in a state the person clears', () => {
     const run = await flow.begin('pipeline');
     flow.host.ci.pass(head());
     writeRunState(run, {
-      status: 'blocked',
+      status: 'waiting',
       reason: { code: ERROR_CODES.PIPELINE_UNFIXED, message: 'the pipeline is still red after 6 returns' },
     });
     await storeRun(flow.app.app.get(RunRepository), run);

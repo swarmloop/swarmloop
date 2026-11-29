@@ -11,7 +11,7 @@ import { AppConfig } from '../config/env';
 import { Clock } from '../core/clock';
 import { etaPhase } from '../contract/eta';
 import { runTaskStatus } from '../contract/subtask';
-import { waitOf } from '../contract/waits';
+import { waitOf, waitOrFail } from '../contract/waits';
 import { taskRunState } from '../steps/shared/task-run-state';
 import { ERROR_CODES } from '../contract/error-codes';
 import { REASON, type RunOutcome, type RunState } from '../contract/run-state';
@@ -46,6 +46,12 @@ interface Setup {
   /** A document the facts read: its kind and body. */
   document?: [string, string];
   attemptsReview?: number;
+}
+
+/** The status a writer stores for a run that stops on `code`. */
+function endStatus(code: string): string {
+  if (code === REASON.stopped) return 'stopped';
+  return code === REASON.skipped ? 'done' : waitOrFail(code).status;
 }
 
 let app: INestApplicationContext;
@@ -124,7 +130,7 @@ describe('every reader of a run state agrees with the stored state', () => {
     'shows a run stopped on %s as waiting for a person, failed or stopped, whichever reader asks',
     async (code) => {
       const read = await readings({
-        change: { status: 'blocked', currentStep: 'implement', reason: { code, message: code } },
+        change: { status: endStatus(code), currentStep: 'implement', reason: { code, message: code } },
       });
       expect(read.flow.state).toBe(read.column.state);
       expect(read.list).toEqual(read.column);
@@ -137,18 +143,10 @@ describe('every reader of a run state agrees with the stored state', () => {
     },
   );
 
-  it('shows a blocked run with no stored code as failed', async () => {
-    expectAgreement(
-      await readings({ change: { status: 'blocked', currentStep: 'prepare' } }),
-      'failed',
-      REASON.blocked,
-    );
-  });
-
-  it('keeps the code a blocked run stored when its error says another', async () => {
+  it('keeps the code a run stored when its error says another', async () => {
     const read = await readings({
       change: {
-        status: 'blocked',
+        status: 'waiting',
         currentStep: 'implement',
         reason: { code: ERROR_CODES.SPEND_LIMIT, message: 'spend limit' },
       },
@@ -190,7 +188,7 @@ describe('every reader of a run state agrees with the stored state', () => {
     const runs = app.get(RunRepository);
     const run = await runs.begin('proj-agree-watch', 'plan');
     writeRunState(run, {
-      status: 'blocked',
+      status: 'stopped',
       currentStep: 'plan',
       reason: { code: REASON.stopped, message: 'Stopped by request.' },
     });
@@ -224,10 +222,10 @@ describe('the backlog observer agrees with the stored state', () => {
       { status: 'waiting', reason: { code: ERROR_CODES.GIT_AUTH, message: 'the git login was refused' } },
     ],
     [
-      'a blocked run',
-      { status: 'blocked', reason: { code: ERROR_CODES.GIT_RULES, message: 'the branch was refused' } },
+      'a run that waits on a person',
+      { status: 'waiting', reason: { code: ERROR_CODES.GIT_RULES, message: 'the branch was refused' } },
     ],
-    ['a stopped run', { status: 'blocked', reason: { code: REASON.stopped, message: 'Stopped by request.' } }],
+    ['a stopped run', { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped by request.' } }],
   ];
 
   it.each(cases)('writes run-needs-person with the state and reason of the column for %s', async (_name, change) => {
