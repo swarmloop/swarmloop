@@ -39,4 +39,9 @@ describe('code-review skills', () => {
     expect(skill('code')).toContain('one `sections` entry for each section, `quality` and `security`');
     expect(skill('behavior')).toContain('one `sections` entry for each section, `regressions` and `performance`');
   });
+
+  it('has the code skill return a change that leaves the mechanism file untrue, and names no Today line', () => {
+    expect(skill('code')).toContain("leaves that mechanism's architecture file");
+    expect(skill('code')).not.toMatch(/`Today`/);
+  });
 });
