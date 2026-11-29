@@ -6,13 +6,10 @@ import { attemptOutcome, whyOf } from './attempt-outcome';
 import type { AttemptEnd } from './attempt-outcome';
 import { problemOf } from './transcript-problems';
 import type { Problem } from './transcript-problems';
+import { actorNamed, eventActorKind } from './transcript-actors';
+import type { Actor } from './transcript-actors';
 
 export type Side = 'left' | 'right';
-export type ActorKind = 'server' | 'agent' | 'person' | 'pipeline' | 'git';
-export interface Actor {
-  kind: ActorKind;
-  name: string;
-}
 
 type AgentStart = Extract<StepEvent, { kind: 'attempt.started' }>['agent'];
 type CommandEnd = Extract<StepEvent, { kind: 'command.finished' }>;
@@ -101,58 +98,9 @@ export function sideOf(event: StepEvent): Side {
   return event.kind === 'input.received' || event.kind === 'handoff.received' ? 'right' : 'left';
 }
 
-const ACTOR_NAMES: Record<ActorKind, string> = {
-  server: 'Server',
-  agent: 'Agent',
-  person: 'You',
-  pipeline: 'Pipeline',
-  git: 'Git',
-};
-
 /** Who a card speaks for: the server, the agent, a person, the pipeline or git. */
 export function actorOf(item: TranscriptItem): Actor {
-  const { event } = item;
-  let kind: ActorKind;
-  if (item.reads) {
-    kind = 'git';
-  } else {
-    switch (event.kind) {
-      case 'command.started':
-        kind = event.executable === 'git' ? 'git' : event.actor;
-        break;
-      case 'agent.launched':
-      case 'agent.finished':
-      case 'agent.limited':
-      case 'agent.effort_capped':
-      case 'agent.loop_hint':
-      case 'agent.tool':
-      case 'agent.message':
-        kind = 'agent';
-        break;
-      case 'input.received':
-        kind = event.inputKind.startsWith('instructions') ? 'person' : 'pipeline';
-        break;
-      case 'handoff.received':
-      case 'handoff.sent':
-      case 'issue.opened':
-      case 'issue.resolved':
-      case 'attempt.started':
-      case 'attempt.finished':
-      case 'attempt.interrupted':
-        kind = 'pipeline';
-        break;
-      case 'activity.started':
-      case 'activity.finished':
-      case 'artifact.produced':
-      case 'command.finished':
-      case 'context.manifest':
-      case 'http.call':
-      case 'host.suspended':
-      case 'session.changed':
-        kind = 'server';
-    }
-  }
-  return { kind, name: ACTOR_NAMES[kind] };
+  return actorNamed(item.reads ? 'git' : eventActorKind(item.event));
 }
 
 /** Marks a card `grouped` when the one before it has the same side and actor. Apply it to the cards of one attempt. */
@@ -176,6 +124,21 @@ function repeatedIssue(shown: Set<string>, event: StepEvent): boolean {
   keys.forEach((key) => shown.add(key));
   return all;
 }
+
+type HandledEvent = Extract<
+  StepEvent,
+  {
+    kind:
+      | 'session.changed'
+      | 'context.manifest'
+      | 'agent.launched'
+      | 'agent.tool'
+      | 'agent.message'
+      | 'agent.finished'
+      | 'activity.started'
+      | 'command.started';
+  }
+>;
 
 /** Builds the cards of one attempt from its events: the folded kinds feed the card they belong to. */
 class ItemBuilder {
@@ -206,29 +169,28 @@ class ItemBuilder {
   }
 
   private add(event: StepEvent): void {
+    if (event.kind === 'session.changed') {
+      this.session = event;
+    } else if (event.kind === 'context.manifest') {
+      this.context = event;
+    } else if (event.kind === 'agent.launched') {
+      this.launch(event);
+    } else if (event.kind === 'agent.tool' || event.kind === 'agent.message') {
+      this.bubble?.work.push(event);
+    } else if (event.kind === 'agent.finished') {
+      this.finishAgent(event);
+    } else if (event.kind === 'activity.started') {
+      this.openActivity(event);
+    } else if (event.kind === 'command.started') {
+      this.command(event);
+    } else {
+      this.pushOther(event);
+    }
+  }
+
+  /** The kinds that only feed the card of another event show nothing; the rest are cards. The switch is exhaustive: a new event kind does not compile until it is placed. */
+  private pushOther(event: Exclude<StepEvent, HandledEvent>): void {
     switch (event.kind) {
-      case 'session.changed':
-        this.session = event;
-        return;
-      case 'context.manifest':
-        this.context = event;
-        return;
-      case 'agent.launched':
-        this.launch(event);
-        return;
-      case 'agent.tool':
-      case 'agent.message':
-        this.bubble?.work.push(event);
-        return;
-      case 'agent.finished':
-        this.finishAgent(event);
-        return;
-      case 'activity.started':
-        this.openActivity(event);
-        return;
-      case 'command.started':
-        this.command(event);
-        return;
       case 'attempt.started':
       case 'command.finished':
       case 'activity.finished':
@@ -246,9 +208,13 @@ class ItemBuilder {
       case 'agent.limited':
       case 'agent.effort_capped':
       case 'agent.loop_hint':
-        if (!repeatedIssue(this.shown, event)) {
-          this.push({ event, side: sideOf(event), end: null, problem: problemOf(event, null) });
-        }
+        this.pushCard(event);
+    }
+  }
+
+  private pushCard(event: StepEvent): void {
+    if (!repeatedIssue(this.shown, event)) {
+      this.push({ event, side: sideOf(event), end: null, problem: problemOf(event, null) });
     }
   }
 
