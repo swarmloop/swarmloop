@@ -7,7 +7,7 @@ import { PassThrough } from 'stream';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { REBASE_CONFLICT } from '../git/rebase';
-import type { ProjectLaunch, SandboxLaunch } from '../sandbox/sandbox-launch';
+import type { ProjectLaunch, SandboxLaunch } from '../sandbox/launch/launch';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { approvedRun, conflictingRebase } from './implement-flow.spec-helpers';

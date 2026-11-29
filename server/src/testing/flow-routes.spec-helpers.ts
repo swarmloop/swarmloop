@@ -4,7 +4,7 @@ import { mkdtemp } from 'fs/promises';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { AgentRunInput } from '../agent/agent-runner';
+import type { AgentRunInput } from '../agent/run/runner';
 import { PLAN_CHAT_KIND, type PlanChatEntry } from '../contract/backlog/plan-chat';
 import { STEPS, type StepName } from '../contract/steps/steps';
 import { settled, withStatuses } from '../contract/steps/subtask';

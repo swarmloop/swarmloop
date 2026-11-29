@@ -23,9 +23,9 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 
 import { VisitRepository } from '../../history/visits/visit.repository';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 
-import { buildAgentArgs } from '../../agent/agent-args';
+import { buildAgentArgs } from '../../agent/launch/args';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 

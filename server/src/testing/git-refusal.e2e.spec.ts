@@ -9,12 +9,12 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
-import { installOriginHook, type FakeHostSettings, type FakeOriginRules } from './fake-host-rules';
+import { installOriginHook, type FakeHostSettings, type FakeOriginRules } from './fakes/fake-host-rules';
 import { createFlowHarness } from './flow-harness';
 import { git } from './git-fixture';
 import { resultAnswer } from './result-answer';
 import type { FakeAgentRunner } from './test-app';
-import type { AgentRunInput } from '../agent/agent-runner';
+import type { AgentRunInput } from '../agent/run/runner';
 import { result } from '../steps/plan/plan.step.spec-helpers';
 
 const KEY = 'PROJ-630';

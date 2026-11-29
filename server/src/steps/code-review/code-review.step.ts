@@ -12,7 +12,7 @@ import { StepKernel } from '../step-kernel';
 import { realpathSync } from 'fs';
 import { SwarmloopEnv } from '../../config/env/env';
 import { EventRepository } from '../../history/documents/event.repository';
-import { assertInsideWork, workRoots } from '../../sandbox/allowed-path';
+import { assertInsideWork, workRoots } from '../../sandbox/mounts/allowed-path';
 import { root } from '../../history/files/run-paths';
 import { VisitDraft } from '../../history/visits/visit';
 import { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';

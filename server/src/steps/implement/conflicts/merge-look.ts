@@ -5,7 +5,7 @@ import type { Subtask } from '../../../contract/steps/subtask';
 import {
   starterAnswerWithoutEscalate,
   type StarterAnswerResult,
-} from '../../../agent-result/definitions/starter-answer';
+} from '../../../agent-result/definitions/starter/answer';
 import { implementStart } from '../../shared/prompts/look-start';
 import type { MergeMarks } from '../../shared/publishing/merge-marks';
 import type { PlanConversation } from '../../shared/planning/plan-conversation';

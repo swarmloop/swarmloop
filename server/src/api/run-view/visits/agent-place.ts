@@ -1,4 +1,4 @@
-import type { ContainerGate } from '../../../sandbox/container-gate';
+import type { ContainerGate } from '../../../sandbox/containers/container-gate';
 import type { FlowView } from '../../../contract/api';
 
 type AgentWait = ReturnType<ContainerGate['agentWait']>;

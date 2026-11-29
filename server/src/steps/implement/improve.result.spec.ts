@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';

@@ -1,4 +1,4 @@
-import type { ResearchResult } from '../../../agent-result/definitions/research';
+import type { ResearchResult } from '../../../agent-result/definitions/plan/research';
 import { renderImpact } from '../../research/record';
 
 /**

@@ -1,6 +1,6 @@
 import type { SwarmloopEnv } from '../../../config/env/env';
-import type { RunStop } from '../../../agent/run-stop';
-import { assertNotStopped } from '../../../agent/step-stopped';
+import type { RunStop } from '../../../agent/run/stop';
+import { assertNotStopped } from '../../../agent/run/step-stopped';
 import { delay } from '../../../core/runtime/delay';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';

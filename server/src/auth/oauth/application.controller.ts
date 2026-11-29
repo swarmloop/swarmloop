@@ -19,7 +19,7 @@ import { FIRST_RUN_MAKER, takesOverApp } from '../people/first-run-maker';
 import { HostAppsService } from './host-apps.service';
 import { applicationRoutes, routeHost } from './host-routes';
 import { Public } from '../guard/public.decorator';
-import type { LoginProvider } from '../../integrations/code-host/login-provider';
+import type { LoginProvider } from '../../integrations/code-host/login/provider';
 
 type RoutedRequest = { headers: Credentials & { host?: string }; route?: { path?: string } };
 

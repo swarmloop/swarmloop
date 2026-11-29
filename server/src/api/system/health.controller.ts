@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { Public } from '../../auth/guard/public.decorator';
 import type { HealthView } from '../../contract/states/server-pause';
-import { ContainerGate } from '../../sandbox/container-gate';
+import { ContainerGate } from '../../sandbox/containers/container-gate';
 
 @Public()
 @Controller()

@@ -1,4 +1,4 @@
-import { codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
+import { codeHostAdapters } from '../../integrations/code-host/adapters';
 
 /** The paths of a route that goes through the app flow of each host that has one: `<host>/<route>`. */
 export function appFlowRoutes(route: string): string[] {

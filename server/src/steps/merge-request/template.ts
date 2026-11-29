@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'fs';
 import { isAbsolute, join, relative } from 'path';
 import { Injectable, Logger } from '@nestjs/common';
-import { mergeRequestText } from '../../agent-result/definitions/merge-request-text';
+import { mergeRequestText } from '../../agent-result/definitions/implementation/merge-request-text';
 import type { RunEntity } from '../../history/entities';
-import { codeHostAdapter } from '../../integrations/code-host/code-host-adapters';
+import { codeHostAdapter } from '../../integrations/code-host/adapters';
 import { REPORT_START, foldedReport, spliceReport } from '../shared/reports/report-markers';
 import { ImplementChat } from '../shared/visits/implement-chat';
 import type { Tree } from './trees';

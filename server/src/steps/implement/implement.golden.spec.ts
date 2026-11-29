@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { EnvironmentService } from '../../environment/environment.service';
-import { runGit } from '../../git/git-repo.spec-helpers';
+import { runGit } from '../../git/repo.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { goldenRun, type GoldenApp } from './implement.golden.spec-helpers';

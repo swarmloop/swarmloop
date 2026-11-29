@@ -6,10 +6,10 @@ import type { CodeHostEnv } from './abstract-code-host';
 import type { OnModuleDestroy, OnModuleInit, Type } from '@nestjs/common';
 import type { Clock } from '../../core/clock';
 import type { Connection } from '../connection';
-import type { CodeHostAdapter } from './code-host-adapter';
-import { codeHostAdapters } from './code-host-adapters';
+import type { CodeHostAdapter } from './adapter';
+import { codeHostAdapters } from './adapters';
 import { registerSecretSource } from '../../core/files/secret-sources';
-import type { AppFlow, AppSource, LoginProvider } from './login-provider';
+import type { AppFlow, AppSource, LoginProvider } from './login/provider';
 
 export class CodeHostRegistry implements OnModuleInit, OnModuleDestroy {
   private unregisterSecrets: (() => void) | undefined;

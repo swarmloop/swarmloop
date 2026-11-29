@@ -1,6 +1,6 @@
 import type { Subtask } from '../../contract/steps/subtask';
-import { plan } from '../../agent-result/definitions/plan';
-import { starterAnswer } from '../../agent-result/definitions/starter-answer';
+import { plan } from '../../agent-result/definitions/plan/plan';
+import { starterAnswer } from '../../agent-result/definitions/starter/answer';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { LINKED_CONTEXT, TASK_SCOPE } from '../shared/requirement-reads/requirements-brief';
 import { skillSection } from '../shared/prompts/skill-prompt';

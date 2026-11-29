@@ -1,4 +1,4 @@
-import type { PricedRequest } from '../../../agent/request-usage';
+import type { PricedRequest } from '../../../agent/stream/request-usage';
 import type { ModelPrice, ModelUsage, RequestUsage } from '../../../history/agent-calls/agent-call';
 
 const EPSILON = 1e-9;

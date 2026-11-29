@@ -1,6 +1,6 @@
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { RunEntity } from '../../history/entities';
-import type { PlanReplyResult } from '../../agent-result/definitions/plan-reply';
+import type { PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import type { ArtifactValue, StepResult } from '../contract/step-contract';
 import type { ModelStepContext } from '../model-step-context';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';

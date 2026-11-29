@@ -9,7 +9,7 @@ import { writeEnvOverrides } from '../../testing/env.spec-helpers';
 import { DocumentEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 import { resultAnswer } from '../../testing/result-answer';
 import { boot, result, seed, storedTasks } from './plan-improve.step.spec-helpers';
 import { StepEventLog } from '../../history/documents/step-event.log';

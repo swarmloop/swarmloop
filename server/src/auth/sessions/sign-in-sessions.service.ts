@@ -12,7 +12,7 @@ import { redact } from '../../config/env/redact';
 import { rememberSecret } from '../../core/files/secret-sources';
 import type { SignInView } from '../../contract/people/connections';
 import type { Connection, SignInFlow } from '../../integrations/connection';
-import { CliSignIn, type CliSignInRun } from '../../sandbox/cli-sign-in';
+import { CliSignIn, type CliSignInRun } from '../../sandbox/images/cli-sign-in';
 import { ConnectionCatalog, CONNECTIONS, requirePerson } from '../connections/connection-catalog';
 
 /** A session that ended stays for a short time, so the page can read how it ended. */

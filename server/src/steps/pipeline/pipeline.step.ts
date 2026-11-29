@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
 import { RunRebase } from '../run-rebase';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { missingPipeline, missingRuns } from './ci/missing-pipeline';
 import { backToReview, staleGates } from './delivery/stale-gates';
 import { type SwarmloopEnv } from '../../config/env/env';
@@ -13,7 +13,7 @@ import { AwakeTime } from '../../core/runtime/awake-time';
 import type { StepName } from '../../contract/steps/steps';
 import type { CodeHost, PipelineRef } from '../../integrations/code-host/code-host';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { assertNotStopped } from '../../agent/step-stopped';
+import { assertNotStopped } from '../../agent/run/step-stopped';
 import { BaseStep } from '../base-step';
 import type { StepContext } from '../step-core';
 import {

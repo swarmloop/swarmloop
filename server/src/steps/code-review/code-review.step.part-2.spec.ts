@@ -26,7 +26,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 
 import { FlowRepository } from '../../history/documents/flow.repository';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 

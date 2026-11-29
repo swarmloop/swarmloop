@@ -5,7 +5,7 @@ import { ConnectionsService } from '../../auth/connections/connections.service';
 import { AppConfig } from '../../config/env/env';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { markedInterval } from '../../core/output/entered-marks';
 import { Clock } from '../../core/clock';
 import { failedAttemptLaunches, loopMark } from '../../core/errors/pipeline-result';

@@ -1,4 +1,4 @@
-import type { AgentRunResult } from '../../../agent/agent-runner';
+import type { AgentRunResult } from '../../../agent/run/runner';
 import { agentFailure, combineAgentResults, refusedWrite, withRefusal } from './agent-result';
 
 const WRITE_REFUSED = 'Cannot write to /work/x/a.php while in plan mode.';

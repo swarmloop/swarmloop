@@ -8,7 +8,7 @@ import { STALL_COUNTER } from '../../history/visits/loop-detail';
 import { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
 import { VisitRepository } from '../../history/visits/visit.repository';
-import { ContainerGate } from '../../sandbox/container-gate';
+import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { stallDecision, type StallDecision } from './stall-decision';
 
 type Try = Extract<StallDecision, { kind: 'try' }>;

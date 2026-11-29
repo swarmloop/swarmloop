@@ -7,7 +7,7 @@ import { enteredBefore } from '../core/output/entered-marks';
 import { allowHandshake, LiveGateway } from './live.gateway';
 import type { AuthService } from '../auth/sessions/auth.service';
 import { LiveHub } from '../live/live.hub';
-import { ContainerGate } from '../sandbox/container-gate';
+import { ContainerGate } from '../sandbox/containers/container-gate';
 import {
   clientOf,
   doneOf,

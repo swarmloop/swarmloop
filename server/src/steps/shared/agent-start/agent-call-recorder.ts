@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { AgentRunResult } from '../../../agent/agent-result';
-import type { PricedRequest } from '../../../agent/request-usage';
-import type { ChatUsage } from '../../../agent/since-recorded';
-import { NO_USAGE } from '../../../agent/since-recorded';
+import type { AgentRunResult } from '../../../agent/run/result';
+import type { PricedRequest } from '../../../agent/stream/request-usage';
+import type { ChatUsage } from '../../../agent/stream/since-recorded';
+import { NO_USAGE } from '../../../agent/stream/since-recorded';
 import { Clock } from '../../../core/clock';
 import type {
   AgentCallRow,

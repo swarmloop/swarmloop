@@ -2,7 +2,7 @@ import { basename } from 'path';
 import { AppConfig } from '../config/env/env';
 import { testEnv } from '../config/env/env.spec-helpers';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import { makeRepo, runGit, commitFiles } from '../git/git-repo.spec-helpers';
+import { makeRepo, runGit, commitFiles } from '../git/repo.spec-helpers';
 import type { RunEntity } from '../history/entities';
 import type { CheckCommandRepository } from '../history/commands/check-command.repository';
 import type { DocumentRepository } from '../history/documents/document.repository';

@@ -1,9 +1,9 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { backlogTurn } from '../../../../agent-result/definitions/backlog-turn';
 import type { BacklogTurnResult } from '../../../../agent-result/definitions/backlog-turn';
-import type { AgentRunResult } from '../../../../agent/agent-runner';
-import { RunStop } from '../../../../agent/run-stop';
-import { StepStopped } from '../../../../agent/step-stopped';
+import type { AgentRunResult } from '../../../../agent/run/runner';
+import { RunStop } from '../../../../agent/run/stop';
+import { StepStopped } from '../../../../agent/run/step-stopped';
 import { backlogPlanAgents, type Agent } from '../../../../config/agents/agents';
 import { AppConfig } from '../../../../config/env/env';
 import { LiveHub } from '../../../../live/live.hub';

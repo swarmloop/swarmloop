@@ -1,4 +1,4 @@
-import { jiraIssueKey } from '../../../integrations/issue-tracker/jira/jira-url';
+import { jiraIssueKey } from '../../../integrations/issue-tracker/jira/url';
 
 interface BriefNote {
   author?: string;

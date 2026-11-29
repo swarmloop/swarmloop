@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { loadPriceTable } from '../../agent/prices';
-import type { PricedRequest } from '../../agent/request-usage';
-import { requestsOfStream } from '../../agent/stream-requests';
+import { loadPriceTable } from '../../agent/models/prices';
+import type { PricedRequest } from '../../agent/stream/request-usage';
+import { requestsOfStream } from '../../agent/stream/requests';
 import { AppConfig } from '../../config/env/env';
 import { agentFor } from '../../config/agents/agents';
 import { REVIEW_STEPS } from '../../contract/steps/steps';

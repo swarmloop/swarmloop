@@ -20,7 +20,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
 
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
@@ -30,7 +30,7 @@ import { EnvironmentService } from '../../environment/environment.service';
 
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 
-import { RequiredCheckFailed } from '../../environment/project-environments';
+import { RequiredCheckFailed } from '../../environment/project/environments';
 
 import {
   implAnswer,

@@ -23,7 +23,7 @@ import { CheckoutService, leftoverOnly } from '../../steps/shared/git-work/check
 
 /**
  * The kind of the documents that hold the environment record of a repo, with its setup result. It repeats
- * `ENVIRONMENT` of `environment/project-environments.ts`, which the module boundaries do not let `pipeline/` import.
+ * `ENVIRONMENT` of `environment/project/environments.ts`, which the module boundaries do not let `pipeline/` import.
  */
 const ENVIRONMENT = 'environment';
 

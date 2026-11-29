@@ -35,7 +35,7 @@ import { ReadinessController } from '../api/system/readiness.controller';
 import { RunsController } from '../api/runs.controller';
 import { ServerController } from '../api/system/server.controller';
 import { ReadinessModule } from '../readiness/readiness.module';
-import { AGENT_RUNNER, type AgentRunInput } from '../agent/agent-runner';
+import { AGENT_RUNNER, type AgentRunInput } from '../agent/run/runner';
 import { SwarmloopConfigModule } from '../config/config.module';
 import type { SwarmloopEnv } from '../config/env/env';
 import { Clock } from '../core/clock';

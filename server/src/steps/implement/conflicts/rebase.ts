@@ -16,7 +16,10 @@ import { withWorktrees } from '../../../git/worktree-lock';
 import { mountsForStep, worktreePath } from '../../../git/repo-names';
 import { agentWorkplace, projectFor } from '../../shared/agent-start/agent-environment';
 import { runJournal } from '../../shared/publishing/rebase-journal';
-import { rebaseResolution, type RebaseResolutionResult } from '../../../agent-result/definitions/rebase-resolution';
+import {
+  rebaseResolution,
+  type RebaseResolutionResult,
+} from '../../../agent-result/definitions/implementation/rebase-resolution';
 import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import { answersConflict, askConflict, inRound, resolvedResult, type RebaseDeps } from './rebase-resolved';
 import { continueOwnEdits } from './own-conflict';

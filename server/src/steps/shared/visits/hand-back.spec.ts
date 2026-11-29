@@ -1,4 +1,4 @@
-import type { StarterAnswerResult } from '../../../agent-result/definitions/starter-answer';
+import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
 import { handBackErrors, handBackLine } from './hand-back';
 
 const added = {

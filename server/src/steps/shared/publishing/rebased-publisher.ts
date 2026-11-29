@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { existsSync, statSync } from 'fs';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import type { RunHosts } from '../../../integrations/code-host/run-hosts';
-import { pushRejectionOfAnyHost } from '../../../integrations/code-host/code-host-rules';
+import { pushRejectionOfAnyHost } from '../../../integrations/code-host/rules';
 import { root } from '../../../history/files/run-paths';
 import { baseBranch, originRef } from '../../../git/base-ref';
 import { barrier } from '../../../core/runtime/barrier';

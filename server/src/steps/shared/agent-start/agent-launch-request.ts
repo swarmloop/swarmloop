@@ -6,7 +6,7 @@ import type { Agent } from '../../../config/agents/agents';
 import type { StateReason } from '../../../contract/states/run-state';
 import type { VisitDraft } from '../../../history/visits/visit';
 import type { ResultDefinition } from '../../../agent-result/result-definition';
-import type { ManifestHosts, ProjectLaunch } from '../../../sandbox/sandbox-launch';
+import type { ManifestHosts, ProjectLaunch } from '../../../sandbox/launch/launch';
 import type { Tie } from '../../../history/agent-calls/agent-call';
 
 /**

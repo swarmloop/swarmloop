@@ -11,7 +11,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { createFlowHarness } from './flow-harness';
-import type { FakeHostSettings } from './fake-host-rules';
+import type { FakeHostSettings } from './fakes/fake-host-rules';
 import { featureWorktree, git } from './runs.spec-helpers';
 
 const KEY = 'PROJ-620';

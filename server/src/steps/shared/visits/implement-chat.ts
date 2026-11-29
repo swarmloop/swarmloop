@@ -1,7 +1,7 @@
 import { join } from 'path';
 import { Injectable } from '@nestjs/common';
-import { resumableChat } from '../../../agent/agent-session';
-import { StepStopped } from '../../../agent/step-stopped';
+import { resumableChat } from '../../../agent/run/session';
+import { StepStopped } from '../../../agent/run/step-stopped';
 import type { ResultDefinition } from '../../../agent-result/result-definition';
 import { agentFor } from '../../../config/agents/agents';
 import { AppConfig } from '../../../config/env/env';

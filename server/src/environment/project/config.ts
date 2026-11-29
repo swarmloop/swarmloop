@@ -1,0 +1,172 @@
+import { posix } from 'path';
+import Joi from 'joi';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { originUrl } from '../../git/git';
+import { committedFile } from '../image/committed-file';
+import { hostRefusal, remoteHost } from '../../sandbox/launch/hosts';
+import type { AgentNetwork, CheckEntry, EnvironmentConfig, GitSection, ProjectHosts } from '../image/manifest-types';
+import { CACHE_ROOT, isCachePath } from '../image/cache-path';
+import { fromDevcontainer } from '../image/devcontainer-config';
+import { NETWORKS, hostsSchema, projectHosts } from './hosts';
+
+export const SWARMLOOP_FILE = '.swarmloop.json';
+const SWARMLOOP_DIR = '.swarmloop';
+export const DEVCONTAINER_FILES = ['.devcontainer/devcontainer.json', '.devcontainer.json'];
+
+/** The shell command of a check entry. */
+export function checkRun(entry: CheckEntry): string {
+  return typeof entry === 'string' ? entry : entry.run;
+}
+
+const cachePath = Joi.string().custom((value: string, helpers) =>
+  isCachePath(value) ? value : helpers.message({ custom: `"cache" must hold absolute paths under ${CACHE_ROOT}` }),
+);
+
+const dockerfilePath = Joi.string().custom((value: string, helpers) =>
+  value.startsWith(`${SWARMLOOP_DIR}/`) && posix.normalize(value) === value
+    ? value
+    : helpers.message({ custom: `"dockerfile" must be a path under ${SWARMLOOP_DIR}/` }),
+);
+
+/** Keys of the first format. Unknown keys are allowed, so without this they would be dropped without a word. */
+const RENAMED: Record<string, string> = { install: 'setup', verify: 'checks' };
+
+const checkEntry = Joi.alternatives()
+  .try(
+    Joi.string().min(1),
+    Joi.object({
+      run: Joi.string().min(1).required(),
+      name: Joi.string().min(1),
+      paths: Joi.array().items(Joi.string().min(1)).min(1),
+    }),
+  )
+  .messages({
+    'alternatives.match':
+      '"checks" entries must be a command string or an object with "run", and optionally "name" and "paths"',
+    'alternatives.types':
+      '"checks" entries must be a command string or an object with "run", and optionally "name" and "paths"',
+  });
+
+const gitSchema = Joi.object({
+  branch: Joi.string().min(1),
+  commit: Joi.string().min(1),
+  title: Joi.string().min(1),
+  target: Joi.string().min(1),
+}).unknown(true);
+
+const swarmloopKeys = {
+  version: Joi.number().valid(1).required(),
+  image: Joi.string()
+    .min(1)
+    .custom((value: string, helpers) =>
+      value.startsWith('-') ? helpers.message({ custom: '"image" must not start with "-"' }) : value,
+    ),
+  dockerfile: dockerfilePath,
+  setup: Joi.string().min(1),
+  checks: Joi.array().items(checkEntry),
+  cache: Joi.array().items(cachePath),
+  network: Joi.string().valid(...NETWORKS),
+  hosts: hostsSchema,
+  git: gitSchema,
+};
+
+const swarmloopSchema = Joi.object(swarmloopKeys).xor('image', 'dockerfile').unknown(true);
+
+/** A manifest that holds only the version and the git section names no environment: it asks for no image. */
+const gitOnlySchema = Joi.object(swarmloopKeys).unknown(true);
+
+function isGitOnly(raw: unknown): boolean {
+  const keys = typeof raw === 'object' && raw !== null ? Object.keys(raw) : [];
+  return keys.some((key) => key === 'git') && keys.every((key) => key === 'version' || key === 'git');
+}
+/** Reads a committed revision, so worktree edits cannot redefine the environment. */
+export async function readEnvironmentConfig(repoPath: string, ref = 'HEAD'): Promise<EnvironmentConfig | null> {
+  const own = await committedFile(repoPath, SWARMLOOP_FILE, ref);
+  if (own !== null) {
+    const config = fromSwarmloop(own);
+    if (config.image || config.dockerfile) {
+      return withCeiling(repoPath, config);
+    }
+  }
+  for (const file of DEVCONTAINER_FILES) {
+    const text = await committedFile(repoPath, file, ref);
+    if (text !== null) {
+      return withCeiling(repoPath, fromDevcontainer(text, file));
+    }
+  }
+  return null;
+}
+
+/** The hosts of the checkout's remotes, or none. Empty when there is no origin. */
+export async function originHosts(repoPath: string): Promise<string[]> {
+  const url = await originUrl(repoPath, repoPath, 'origin failed');
+  return url ? [remoteHost(url)] : [];
+}
+
+/**
+ * The ceiling needs the origin host, so it is read only when the manifest names hosts: any other manifest costs no git
+ * call. A refused host stops the run, one error for the entries of a manifest.
+ */
+async function withCeiling(repoPath: string, config: EnvironmentConfig): Promise<EnvironmentConfig> {
+  if (config.hosts) {
+    checkHosts(config, await originHosts(repoPath));
+  }
+  return config;
+}
+
+/** Every host of the manifest must pass the ceiling of `sandbox-launch.ts`. Throws one error naming each refused entry. */
+function checkHosts(config: EnvironmentConfig, origins: readonly string[]): void {
+  const refused = (['setup', 'agent'] as const).flatMap((kind) =>
+    (config.hosts?.[kind] ?? []).flatMap((host) => {
+      const reason = hostRefusal(host, kind, origins);
+      return reason ? [`${config.source}: hosts.${kind}: ${host} ${reason}`] : [];
+    }),
+  );
+  if (refused.length > 0) {
+    throw new SwarmloopError(refused.join('; '));
+  }
+}
+
+export function fromSwarmloop(text: string): EnvironmentConfig {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new SwarmloopError(`${SWARMLOOP_FILE}: is not valid JSON`);
+  }
+  const renamed = Object.entries(RENAMED)
+    .filter(([old]) => typeof raw === 'object' && raw !== null && old in raw)
+    .map(([old, now]) => `"${old}" is now "${now}"`);
+  if (renamed.length > 0) {
+    throw new SwarmloopError(`${SWARMLOOP_FILE}: ${renamed.join(', ')}`);
+  }
+  const checked = (isGitOnly(raw) ? gitOnlySchema : swarmloopSchema).validate(raw, { abortEarly: false });
+  if (checked.error) {
+    throw new SwarmloopError(`${SWARMLOOP_FILE}: ${checked.error.details.map((detail) => detail.message).join('; ')}`);
+  }
+  const value = checked.value as {
+    image?: string;
+    dockerfile?: string;
+    setup?: string;
+    checks?: CheckEntry[];
+    cache?: string[];
+    network?: AgentNetwork;
+    hosts?: ProjectHosts;
+    git?: GitSection;
+  };
+  const hosts = projectHosts(value.hosts, value.network, (message) => {
+    throw new SwarmloopError(`${SWARMLOOP_FILE}: ${message}`);
+  });
+  const checks = value.checks ?? [];
+  return {
+    source: SWARMLOOP_FILE,
+    ...(value.image ? { image: value.image } : {}),
+    ...(value.dockerfile ? { dockerfile: value.dockerfile, context: SWARMLOOP_DIR } : {}),
+    ...(value.setup ? { setup: value.setup } : {}),
+    cache: value.cache ?? [],
+    checks,
+    ...(value.network ? { network: value.network } : {}),
+    ...(hosts ? { hosts } : {}),
+    ...(value.git ? { git: value.git } : {}),
+  };
+}

@@ -3,7 +3,7 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { agentFor } from '../../config/agents/agents';
 import { StepName } from '../../contract/steps/steps';
 import { EnvironmentService } from '../../environment/environment.service';
-import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project-environments';
+import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { EventRepository } from '../../history/documents/event.repository';
 import { captureTree } from '../../git/worktree-tree';

@@ -1,12 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { mergeRequestText } from '../../../agent-result/definitions/merge-request-text';
+import { mergeRequestText } from '../../../agent-result/definitions/implementation/merge-request-text';
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import type { AppConfig } from '../../../config/env/env';
 import type { RunEntity } from '../../../history/entities';
 import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
-import { agentStateDir } from '../../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../../sandbox/launch/launch';
 import type { AgentDoor } from '../agent-start/agent-door';
 import type { AgentLaunchRequest } from '../agent-start/agent-launch-request';
 import { ImplementChat } from './implement-chat';

@@ -11,15 +11,21 @@ import { SPLIT_ARTIFACTS } from './artifacts-split';
 import { QUESTION_ARTIFACTS } from './artifacts-questions';
 import type { CoveredRequirement, Requirement } from '../../contract/documents/requirement-list';
 import type { KeepLine } from '../shared/prompts/keep-lines';
-import { research, type ResearchResult } from '../../agent-result/definitions/research';
-import { plan, type PlanResult } from '../../agent-result/definitions/plan';
-import { planImprove, type PlanImproveResult } from '../../agent-result/definitions/plan-improve';
-import { implementationAfterReview, type ImplementationResult } from '../../agent-result/definitions/implementation';
+import { research, type ResearchResult } from '../../agent-result/definitions/plan/research';
+import { plan, type PlanResult } from '../../agent-result/definitions/plan/plan';
+import { planImprove, type PlanImproveResult } from '../../agent-result/definitions/plan/improve';
+import {
+  implementationAfterReview,
+  type ImplementationResult,
+} from '../../agent-result/definitions/implementation/implementation';
 import {
   implementationImproveAfterReview,
   type ImplementationImproveResult,
-} from '../../agent-result/definitions/implementation-improve';
-import { rebaseResolution, type RebaseResolutionResult } from '../../agent-result/definitions/rebase-resolution';
+} from '../../agent-result/definitions/implementation/improve';
+import {
+  rebaseResolution,
+  type RebaseResolutionResult,
+} from '../../agent-result/definitions/implementation/rebase-resolution';
 import { reviewReport, isLegacyReport } from '../../agent-result/definitions/review-report';
 import { reviewReportCodec } from '../../agent-result/review-report-codec';
 import { reviewDefinition, reviewStoredDefinition, type ReviewResult } from '../../agent-result/definitions/review';
@@ -329,10 +335,10 @@ export function reviewResultOf(reviewer: string): Artifact<ReviewResult> {
 
 /** Kinds owned outside `steps`, each with the module that owns it. */
 export const SERVICE_KINDS: Readonly<Record<string, string>> = {
-  environment: 'environment/project-environments',
-  checks_pass: 'environment/project-environments',
-  checks_skipped: 'environment/project-environments',
-  command_passes: 'environment/check-passes',
+  environment: 'environment/project/environments',
+  checks_pass: 'environment/project/environments',
+  checks_skipped: 'environment/project/environments',
+  command_passes: 'environment/checks/check-passes',
   [REBASE_JOURNAL]: 'git/rebase/journal',
   loop_mark: 'pipeline/run-driver',
   spend: 'pipeline/run-driver',

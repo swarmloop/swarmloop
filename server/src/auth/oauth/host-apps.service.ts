@@ -10,8 +10,8 @@ import {
   type HostAppStore,
   type ProviderName,
   type StoredApp,
-} from '../../integrations/code-host/login-provider';
-import { codeHostAdapter, codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
+} from '../../integrations/code-host/login/provider';
+import { codeHostAdapter, codeHostAdapters } from '../../integrations/code-host/adapters';
 import { SecretBox } from '../tokens/secret-box';
 
 /** The app of each host: the one Connect stored, encrypted, else the OAuth app of the environment. */

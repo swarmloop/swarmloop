@@ -1,6 +1,9 @@
 import { root } from '../../../history/files/run-paths';
 import { mountsForStep } from '../../../git/repo-names';
-import { rebaseResolution, type RebaseResolutionResult } from '../../../agent-result/definitions/rebase-resolution';
+import {
+  rebaseResolution,
+  type RebaseResolutionResult,
+} from '../../../agent-result/definitions/implementation/rebase-resolution';
 import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import { agentWorkplace, projectFor } from '../../shared/agent-start/agent-environment';
 import { ARTIFACTS } from '../../contract/artifacts';

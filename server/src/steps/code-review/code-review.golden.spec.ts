@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 import { RunReport } from '../shared/reports/run-report';
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { AppConfig } from '../../config/env/env';

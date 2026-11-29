@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { CodeHost } from '../../integrations/code-host/code-host';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { codeHostLabel } from '../../integrations/code-host/code-host-rules';
+import { codeHostLabel } from '../../integrations/code-host/rules';
 import { pipelineRefs } from '../../integrations/service-context';
 import { renderMergeRequest, type MergeRequestLine } from './record';
 

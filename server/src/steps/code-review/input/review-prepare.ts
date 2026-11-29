@@ -5,7 +5,7 @@ import type { FlowRepository } from '../../../history/documents/flow.repository'
 import type { RunRepository } from '../../../history/runs/run.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { root } from '../../../history/files/run-paths';
-import { assertInsideWork, workRoots } from '../../../sandbox/allowed-path';
+import { assertInsideWork, workRoots } from '../../../sandbox/mounts/allowed-path';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { StepContext } from '../../step-core';
 import type { CheckoutService } from '../../shared/git-work/checkout.service';

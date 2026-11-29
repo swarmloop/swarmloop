@@ -2,7 +2,7 @@ import type { RunEntity } from '../../../history/entities';
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { OpenedStep } from '../../step-run';
 import type { Need } from './needs';
-import type { StarterAnswerResult } from '../../../agent-result/definitions/starter-answer';
+import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
 import type { LookStart } from '../prompts/look-start';
 import type { PlanChange, StarterPlan } from '../../implement/asking/starter-actions';
 import type { PlannerLine } from '../questions/question-parts';

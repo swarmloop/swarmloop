@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { loadPriceTable } from '../../agent/prices';
-import { useCachedModelList } from '../../agent/runtime-model-lists';
+import { loadPriceTable } from '../../agent/models/prices';
+import { useCachedModelList } from '../../agent/models/runtime-model-lists';
 import {
   baseLevelOf,
   knownModels,
@@ -20,7 +20,7 @@ import type { SettingsBody, StoredAgents } from '../../contract/api';
 import type { ServerSetting, SettingsView } from '../../contract/views/settings';
 import { isEffort, type Effort } from '../../contract/steps/effort';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
-import { codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
+import { codeHostAdapters } from '../../integrations/code-host/adapters';
 import { RUNTIME_NAMES, runtimeFor, type RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
 
 const TIERS = ['main', 'subtask', 'backlog'] as const;

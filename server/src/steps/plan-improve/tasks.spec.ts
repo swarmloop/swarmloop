@@ -1,5 +1,5 @@
 import type { Subtask } from '../../contract/steps/subtask';
-import type { SplitFields } from '../../agent-result/definitions/split-fields';
+import type { SplitFields } from '../../agent-result/definitions/plan/split-fields';
 import { buildGraph } from '../plan/tasks';
 import { addedTasksErrors, keepStored } from './tasks';
 

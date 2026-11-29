@@ -1,6 +1,6 @@
 import { storeRun } from './store-run.spec-helpers';
-import { AGENT_RUNNER } from '../agent/agent-runner';
-import { StepStopped } from '../agent/step-stopped';
+import { AGENT_RUNNER } from '../agent/run/runner';
+import { StepStopped } from '../agent/run/step-stopped';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';

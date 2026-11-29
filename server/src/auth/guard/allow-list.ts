@@ -1,6 +1,6 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { codeHostAdapters } from '../../integrations/code-host/code-host-adapters';
-import type { ProviderName } from '../../integrations/code-host/login-provider';
+import { codeHostAdapters } from '../../integrations/code-host/adapters';
+import type { ProviderName } from '../../integrations/code-host/login/provider';
 
 type Kind = 'user' | 'group';
 interface Entry {

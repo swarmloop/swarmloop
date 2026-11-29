@@ -13,18 +13,18 @@ import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { DiskGuard } from '../pipeline/housekeeping/disk-guard';
 import { OwnUseMeter } from '../pipeline/housekeeping/own-use-meter';
-import { imageName } from '../sandbox/image-resolver';
+import { imageName } from '../sandbox/images/image-resolver';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { PersonalCredentials } from '../auth/tokens/personal-credentials.service';
 import { SecretBox } from '../auth/tokens/secret-box';
 import { IntegrationSecretRepository } from '../history/accounts/integration-secret.repository';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { UserSettingRepository } from '../history/accounts/user-setting.repository';
-import { fakeConnection } from '../testing/fake-connection';
-import { ReadinessModelCredential } from './readiness-model-credential';
+import { fakeConnection } from '../testing/fakes/fake-connection';
+import { ReadinessModelCredential } from './model-credential';
 import type { ConnectionsService } from '../auth/connections/connections.service';
-import { ReadinessPaths } from './readiness-paths';
-import { ReadinessStalls } from './readiness-stalls';
+import { ReadinessPaths } from './paths';
+import { ReadinessStalls } from './stalls';
 import { ReadinessService } from './readiness.service';
 
 const GB = 1024 ** 3;

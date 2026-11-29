@@ -5,7 +5,7 @@ import type { AgentProfile, InputSpec, StepCapabilities, StepInput, StepResult }
 import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
 import { root } from '../../history/files/run-paths';
-import { resumableChat } from '../../agent/agent-session';
+import { resumableChat } from '../../agent/run/session';
 import { CONTRACT_KIND, isSubtask } from '../../contract/steps/subtask';
 import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
@@ -23,7 +23,7 @@ import { planFields, readPlan, renderSummary, withPlan } from './record';
 import { renderQuestions } from '../research/record';
 import { buildGraph, isSplit, planItemsFromTasks, splitLimits, splitOutputs } from './tasks';
 import { withNamedFileLines } from './named-file-lines';
-import { completePlan, planFor, type PlanResult } from '../../agent-result/definitions/plan';
+import { completePlan, planFor, type PlanResult } from '../../agent-result/definitions/plan/plan';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { planContinue, planFollowUp } from './plan.prompts';
 import { ARTIFACTS } from '../contract/artifacts';

@@ -14,7 +14,7 @@ import type { CodeHostRegistry } from '../../../integrations/code-host/code-host
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import type { RunNames } from '../../../steps/shared/reports/run-names';
 import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
-import { FakeBacklogHost, pipelineOf } from '../../../testing/fake-backlog-host';
+import { FakeBacklogHost, pipelineOf } from '../../../testing/fakes/fake-backlog-host';
 import { EventFacts } from './facts/event-facts';
 import { plannerDatabase } from './planner.spec-helpers';
 import { RunFacts } from './facts/run-facts';

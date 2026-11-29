@@ -1,4 +1,4 @@
-import type { resumableChat } from '../../agent/agent-session';
+import type { resumableChat } from '../../agent/run/session';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { projectRules } from '../shared/git-work/project-rules';

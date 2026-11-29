@@ -1,7 +1,7 @@
 import type { ConnectionCard, IntegrationCardsView } from '../../contract/people/connections';
 import { DataSource } from 'typeorm';
 import type { Connection } from '../../integrations/connection';
-import { fakeConnection } from '../../testing/fake-connection';
+import { fakeConnection } from '../../testing/fakes/fake-connection';
 import { call, start, type Started } from './connection-catalog.spec-helpers';
 import { SandboxConnectionProbe } from './connection-probe';
 import { ConnectionsService } from './connections.service';

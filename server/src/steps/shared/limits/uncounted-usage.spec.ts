@@ -1,4 +1,4 @@
-import type { PricedRequest } from '../../../agent/request-usage';
+import type { PricedRequest } from '../../../agent/stream/request-usage';
 import { uncountedUsage } from './uncounted-usage';
 
 const PRICE = { inputPerMillion: 10, outputPerMillion: 20, cacheReadPerMillion: 1, cacheWritePerMillion: 5 };

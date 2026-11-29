@@ -1,6 +1,6 @@
 import type { RunEntity } from '../../../history/entities';
 import { isSubtask } from '../../../contract/steps/subtask';
-import type { ImplementationResult } from '../../../agent-result/definitions/implementation';
+import type { ImplementationResult } from '../../../agent-result/definitions/implementation/implementation';
 import type { ModelStepContext } from '../../model-step-context';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { StarterExchange, StarterOutcome } from '../../shared/starters/starter-exchange';

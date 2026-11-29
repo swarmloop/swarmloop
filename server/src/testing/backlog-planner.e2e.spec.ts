@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { attachmentsMount, briefMounts } from '../agent/agent-args';
+import { attachmentsMount, briefMounts } from '../agent/launch/args';
 import { AppConfig } from '../config/env/env';
 import { AttachmentStore } from '../history/files/attachment-store';
 import { attachmentsDir, root } from '../history/files/run-paths';
@@ -21,7 +21,7 @@ import type { BacklogTurnResult } from '../agent-result/definitions/backlog-turn
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { plannerChatKey } from '../pipeline/backlog/planner/chat-key';
 import { sessionFileName, sessionHome } from '../history/accounts/session-group';
-import { agentStateDir } from '../sandbox/sandbox-launch';
+import { agentStateDir } from '../sandbox/launch/launch';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/commands/command.service';
 import { renderMergeRequest } from '../steps/merge-request/record';

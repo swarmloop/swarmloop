@@ -5,7 +5,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { AGENT_RUNNER } from '../agent/agent-runner';
+import { AGENT_RUNNER } from '../agent/run/runner';
 import { STEPS, type StepName } from '../contract/steps/steps';
 import { CommandEntity } from '../history/entities';
 import { RunRepository } from '../history/runs/run.repository';

@@ -2,7 +2,7 @@ import type { StateReason } from '../../contract/states/run-state';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/runs/run.repository';
-import { containerName } from '../../sandbox/sandbox-launch';
+import { containerName } from '../../sandbox/launch/launch';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 
 const LOCK_KIND = 'chat_lock';

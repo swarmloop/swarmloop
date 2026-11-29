@@ -17,7 +17,7 @@ async function found(filePath, code) {
 const TEST_FILES = [
   'server/src/api/stats.spec.ts',
   'server/src/history/repository.spec-helpers.ts',
-  'server/src/testing/fake-ci.ts',
+  'server/src/testing/fakes/fake-ci.ts',
   'dashboard/features/stats/chart.test.tsx',
   'dashboard/test/raw-json.ts',
 ];
@@ -80,7 +80,7 @@ test('lists exactly the specs that keep a real process, and each exists', () => 
 });
 
 test('still reports the clock in a testing file', async () => {
-  assert.equal((await found('server/src/testing/fake-ci.ts', 'export const at = new Date();\n')).length, 1);
+  assert.equal((await found('server/src/testing/fakes/fake-ci.ts', 'export const at = new Date();\n')).length, 1);
 });
 
 test('keeps the dashboard socket and visit-key rules in test files', async () => {

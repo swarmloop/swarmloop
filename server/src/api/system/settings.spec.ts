@@ -16,7 +16,7 @@ import { PersonalCredentials } from '../../auth/tokens/personal-credentials.serv
 import { SecretBox } from '../../auth/tokens/secret-box';
 import { IntegrationSecretRepository } from '../../history/accounts/integration-secret.repository';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
-import { fakeConnection } from '../../testing/fake-connection';
+import { fakeConnection } from '../../testing/fakes/fake-connection';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { SettingsController } from './settings.controller';
 import { PROCESS_ENV_NAMES, SERVER_NAMES, SettingsService } from './settings.service';

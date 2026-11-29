@@ -1,10 +1,10 @@
 import { existsSync, statSync } from 'fs';
 import { join } from 'path';
-import { liveLogFinished, logStillOpen } from '../../../agent/live-output';
+import { liveLogFinished, logStillOpen } from '../../../agent/stream/live-output';
 import type { OutputFiles } from '../../../core/output/attempt-output';
 import { runFileName } from '../../../core/files/run-files';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
-import { launchCount } from '../../../agent/agent-launches';
+import { launchCount } from '../../../agent/launch/launches';
 import { isReviewStep, pipelineStepOf, requireReviewer } from '../../../contract/steps/steps';
 import { reviewLogDecision } from '../../../contract/readable-log/review';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';

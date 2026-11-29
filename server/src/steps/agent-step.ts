@@ -1,11 +1,11 @@
 import { join } from 'path';
 import type { SwarmloopEnv } from '../config/env/env';
 import { root } from '../history/files/run-paths';
-import { resumableChat } from '../agent/agent-session';
+import { resumableChat } from '../agent/run/session';
 import type { RunEntity } from '../history/entities';
 import { effortFields } from '../contract/steps/effort';
 import type { SampleDraft, VisitDraft } from '../history/visits/visit';
-import type { AgentRunResult } from '../agent/agent-runner';
+import type { AgentRunResult } from '../agent/run/runner';
 import { visitStatus } from '../core/errors/pipeline-result';
 import type { StepOptions } from '../core/errors/pipeline-result';
 import type { OpenedStep } from '../steps/step-run';

@@ -4,7 +4,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { REPORT_END, REPORT_START, reportOf } from '../steps/shared/reports/report-markers';
 import { result } from '../steps/plan/plan.step.spec-helpers';
-import type { AgentRunInput } from '../agent/agent-runner';
+import type { AgentRunInput } from '../agent/run/runner';
 import { createFlowHarness } from './flow-harness';
 import { resultAnswer } from './result-answer';
 import type { FakeAgentRunner } from './test-app';

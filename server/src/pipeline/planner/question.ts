@@ -6,7 +6,7 @@ import type { OpenedStep } from '../../steps/step-run';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { replyEscalation } from '../../steps/shared/planning/reply-escalation';
 import { planAnswersStep, planReadsAnswer } from '../../steps/plan/plan.prompts';
-import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan-reply';
+import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 
 /** What the planner left of a step's question: an answer, an escalation for the person, or nothing usable. */

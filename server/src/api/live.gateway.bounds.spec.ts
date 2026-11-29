@@ -3,7 +3,7 @@ import type { AuthService } from '../auth/sessions/auth.service';
 import type { LiveRunUsage } from '../contract/views/live';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { LiveHub } from '../live/live.hub';
-import { ContainerGate } from '../sandbox/container-gate';
+import { ContainerGate } from '../sandbox/containers/container-gate';
 import { LiveGateway } from './live.gateway';
 import { clientOf, noDone, rowsOf, runsOf, serverOf, usageOf } from './live.gateway.spec-helpers';
 import type { RunListRows } from './run-queries/run-list-rows';

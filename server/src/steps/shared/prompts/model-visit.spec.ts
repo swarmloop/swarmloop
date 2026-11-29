@@ -1,4 +1,4 @@
-import type { AgentRunResult } from '../../../agent/agent-runner';
+import type { AgentRunResult } from '../../../agent/run/runner';
 import type { OpenedStep } from '../../step-run';
 import { modelVisit } from './model-visit';
 

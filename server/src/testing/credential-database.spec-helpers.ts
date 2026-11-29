@@ -7,7 +7,7 @@ import { IntegrationSecretRepository } from '../history/accounts/integration-sec
 import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { RunRepository } from '../history/runs/run.repository';
 import { RuntimeCooldownRepository } from '../history/waits/runtime-cooldown.repository';
-import { fakeConnection } from './fake-connection';
+import { fakeConnection } from './fakes/fake-connection';
 
 const claude = fakeConnection({ id: 'claude', fields: ['ANTHROPIC_API_KEY'] });
 

@@ -3,7 +3,7 @@ import 'reflect-metadata';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { AgentRunInput } from '../../agent/agent-runner';
+import type { AgentRunInput } from '../../agent/run/runner';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { readerPrompt } from '../shared/prompts/skill-prompt';

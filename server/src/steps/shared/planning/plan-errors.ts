@@ -1,4 +1,4 @@
-import { planShapeError, type PlanResult } from '../../../agent-result/definitions/plan';
+import { planShapeError, type PlanResult } from '../../../agent-result/definitions/plan/plan';
 import { isSplit, taskErrors, unbounded, type TaskLimits } from '../../plan/tasks';
 
 /** What the server checks on a plan answer after its schema: the shape, which `needs` lifted for a subtask only, and the split. */

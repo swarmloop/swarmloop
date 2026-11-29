@@ -6,7 +6,7 @@ import { parseSubtasks, type Subtask } from '../contract/steps/subtask';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
-import { ContainerGate } from '../sandbox/container-gate';
+import { ContainerGate } from '../sandbox/containers/container-gate';
 import { StartWaits } from '../steps/shared/agent-start/start-waits';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';

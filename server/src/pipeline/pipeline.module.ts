@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { RunStop } from '../agent/run-stop';
+import { RunStop } from '../agent/run/stop';
 import { HaltedRuns } from '../core/errors/halted-runs';
 import { HistoryModule } from '../history/history.module';
 import { ProvidersModule } from '../integrations/providers.module';

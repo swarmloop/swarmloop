@@ -1,7 +1,7 @@
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
-import type { Need } from '../../../agent-result/definitions/research';
+import type { Need } from '../../../agent-result/definitions/plan/research';
 import { parseNeeds } from '../../../agent-result/legacy/needs';
 
 export type { Need };

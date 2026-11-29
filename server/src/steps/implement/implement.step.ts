@@ -5,7 +5,7 @@ import type { AgentProfile, InputSpec, StepInput, StepResult } from '../contract
 import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
 import { root } from '../../history/files/run-paths';
-import { resumableChat } from '../../agent/agent-session';
+import { resumableChat } from '../../agent/run/session';
 import { CONTRACT_KIND, isSubtask } from '../../contract/steps/subtask';
 import { StepOptions } from '../../core/errors/pipeline-result';
 import { StepName } from '../../contract/steps/steps';
@@ -28,10 +28,10 @@ import {
 } from '../shared/visits/handoff';
 import { currentPlan } from '../shared/planning/current-plan';
 import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/record';
-import type { ImplementationResult } from '../../agent-result/definitions/implementation';
+import type { ImplementationResult } from '../../agent-result/definitions/implementation/implementation';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { EnvironmentService } from '../../environment/environment.service';
-import { withEnvironment } from '../../environment/environment-note';
+import { withEnvironment } from '../../environment/project/note';
 import { openWorkplace } from './state/workplace';
 import { storedPlan } from '../step';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';

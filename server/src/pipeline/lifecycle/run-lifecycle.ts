@@ -10,7 +10,7 @@ import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { Clock } from '../../core/clock';
 import type { RequirementsStep } from '../../steps/requirements/requirements.step';
 import type { StepRegistry } from '../../steps/step.registry';
-import type { RunStop } from '../../agent/run-stop';
+import type { RunStop } from '../../agent/run/stop';
 import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import { assertKey, isStep } from '../../core/errors/pipeline-result';
 import { storedState, writeRunState } from '../../history/run-state';

@@ -4,12 +4,12 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../config/env/env';
 import { testEnv } from '../config/env/env.spec-helpers';
-import { ContainerDropped, ContainerGate } from './container-gate';
-import { emptyWorkMount } from './empty-work-mount';
+import { ContainerDropped, ContainerGate } from './containers/container-gate';
+import { emptyWorkMount } from './mounts/empty-work-mount';
 import { SandboxService } from './sandbox.service';
 import type { SandboxChild } from './sandbox.service';
-import type { SandboxLaunch } from './sandbox-types';
-import { CheckPool } from '../environment/check-pool';
+import type { SandboxLaunch } from './launch/types';
+import { CheckPool } from '../environment/checks/check-pool';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 
 const GB = 1024 ** 3;

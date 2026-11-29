@@ -55,7 +55,7 @@ import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
-import type { StarterAnswerResult } from '../../agent-result/definitions/starter-answer';
+import type { StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
 
 /** What the api layer does for the subtasks of a parent. It registers itself at init, so `pipeline` never imports `api`. */
 interface SubtaskStarter {

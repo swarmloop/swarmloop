@@ -1,4 +1,4 @@
-import { countShellEdits } from '../../../agent/shell-edits';
+import { countShellEdits } from '../../../agent/stream/shell-edits';
 import type { DocumentDraft, SampleDraft, VisitDraft } from '../../../history/visits/visit';
 import type { OpenedStep } from '../../step-run';
 import type { StepName } from '../../../contract/steps/steps';
@@ -6,7 +6,7 @@ import { effortFields } from '../../../contract/steps/effort';
 import type { EffortFields } from '../../../contract/steps/effort';
 import type { KillReason } from '../../../core/errors/kill-reason';
 import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
-import type { AgentRunResult } from '../../../agent/agent-runner';
+import type { AgentRunResult } from '../../../agent/run/runner';
 
 /** How a visit killed by its agent's own limit is stored. */
 export function visitKillReason(reason: KillReason): string {

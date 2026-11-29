@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { agentFor } from '../config/agents/agents';
 import { AppConfig } from '../config/env/env';
-import { agentStateDir } from '../sandbox/sandbox-launch';
+import { agentStateDir } from '../sandbox/launch/launch';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { readPlanChat } from '../contract/backlog/plan-chat';
 import type { Subtask } from '../contract/steps/subtask';

@@ -1,9 +1,9 @@
 import type { SwarmloopEnv } from '../../../config/env/env';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
 import type { AwakeTime } from '../../../core/runtime/awake-time';
-import type { RunStop } from '../../../agent/run-stop';
+import type { RunStop } from '../../../agent/run/stop';
 import { delay } from '../../../core/runtime/delay';
-import { assertNotStopped } from '../../../agent/step-stopped';
+import { assertNotStopped } from '../../../agent/run/step-stopped';
 import type { StepContext } from '../../step-core';
 import { missingRuns } from './missing-pipeline';
 import { externalWork, verdictOf, waitingFor, type Seen, type Verdict } from '../report/report';

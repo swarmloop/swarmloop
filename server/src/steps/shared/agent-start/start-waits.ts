@@ -3,7 +3,7 @@ import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { StateReason } from '../../../contract/states/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { startWaitColumns } from '../../../history/run-state';
-import { ContainerGate } from '../../../sandbox/container-gate';
+import { ContainerGate } from '../../../sandbox/containers/container-gate';
 
 /** Where a start's wait is stored when its owner is not a run: a backlog planner's turn keeps it on its own row. */
 type WaitStore = (wait: StateReason | null) => Promise<void>;

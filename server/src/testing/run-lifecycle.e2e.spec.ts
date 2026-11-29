@@ -1,10 +1,10 @@
 import { storeRun } from './store-run.spec-helpers';
 import { mkdirSync } from 'fs';
 import { dirname, join } from 'path';
-import { RunStop } from '../agent/run-stop';
-import { writeSession } from '../agent/agent-session';
-import type { AgentProcessRunner, AgentRunInput } from '../agent/agent-runner';
-import type { AgentRunResult } from '../agent/agent-result';
+import { RunStop } from '../agent/run/stop';
+import { writeSession } from '../agent/run/session';
+import type { AgentProcessRunner, AgentRunInput } from '../agent/run/runner';
+import type { AgentRunResult } from '../agent/run/result';
 import type { StepEvent } from '../contract/steps/step-events';
 import type { StepName } from '../contract/steps/steps';
 import { DocumentRepository } from '../history/documents/document.repository';

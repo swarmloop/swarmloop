@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { AgentProcessRunner } from '../../../agent/agent-runner';
-import { RunStop } from '../../../agent/run-stop';
+import { AgentProcessRunner } from '../../../agent/run/runner';
+import { RunStop } from '../../../agent/run/stop';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { StepEventDraft } from '../../../contract/steps/step-events';

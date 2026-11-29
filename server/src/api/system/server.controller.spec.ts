@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { PeopleService } from '../../auth/people/people.service';
-import { ContainerGate } from '../../sandbox/container-gate';
+import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { ServerController } from './server.controller';
 
 const people = { isAdmin: async (login: string) => login === 'ada' } as PeopleService;

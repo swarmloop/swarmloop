@@ -5,7 +5,7 @@ import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { SandboxService } from '../../sandbox/sandbox.service';
-import { FakeCliSandbox } from '../../testing/fake-cli';
+import { FakeCliSandbox } from '../../testing/fakes/fake-cli';
 import { SandboxConnectionProbe } from './connection-probe';
 
 describe('SandboxConnectionProbe.check', () => {

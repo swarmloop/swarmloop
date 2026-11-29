@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { ContainerGate } from '../../sandbox/container-gate';
+import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { HealthController } from './health.controller';
 
 describe('HealthController', () => {

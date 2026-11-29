@@ -1,5 +1,5 @@
 import { shownTaskState, type Subtask, type SubtaskStatus, type TaskRunState } from '../../../contract/steps/subtask';
-import type { ContractItem } from '../../../agent-result/definitions/split-fields';
+import type { ContractItem } from '../../../agent-result/definitions/plan/split-fields';
 
 /** The own state of a task's run, by task id. */
 export type TaskRuns = Record<string, TaskRunState>;

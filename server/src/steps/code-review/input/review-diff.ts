@@ -3,7 +3,7 @@ import { basename, join } from 'path';
 import { REVIEW_STEPS } from '../../../contract/steps/steps';
 import { sessionHome } from '../../../history/accounts/session-group';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
-import { agentStateDir } from '../../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../../sandbox/launch/launch';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { isDenied } from '../../../git/commit-paths';
 import { baseBranch, originRef } from '../../../git/base-ref';

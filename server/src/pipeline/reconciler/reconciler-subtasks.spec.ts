@@ -17,7 +17,7 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
 import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
-import { agentStateDir } from '../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../sandbox/launch/launch';
 import { Reconciler } from './reconciler';
 import { launchingDoor } from '../../testing/agent-door.spec-helpers';
 import { SubtaskPort } from '../subtasks/port';

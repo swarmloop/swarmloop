@@ -4,7 +4,7 @@ import { AppConfig, type SwarmloopEnv } from '../../../../config/env/env';
 import type { StoredAgents } from '../../../../contract/api';
 import { attachmentsDir, root } from '../../../../history/files/run-paths';
 import { sessionHome } from '../../../../history/accounts/session-group';
-import { agentStateDir } from '../../../../sandbox/sandbox-launch';
+import { agentStateDir } from '../../../../sandbox/launch/launch';
 import { plannerChatKey } from '../chat-key';
 import { repositoryVisit } from '../../../../history/repository.spec-helpers';
 import { VisitRepository } from '../../../../history/visits/visit.repository';

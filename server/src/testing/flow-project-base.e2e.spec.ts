@@ -3,7 +3,7 @@ import 'reflect-metadata';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
-import { checkRun, fromSwarmloop } from '../environment/environment-config';
+import { checkRun, fromSwarmloop } from '../environment/project/config';
 import { EnvironmentService } from '../environment/environment.service';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { storedState } from '../history/run-state';

@@ -9,7 +9,7 @@ import { AppConfig } from '../../config/env/env';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';

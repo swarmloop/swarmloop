@@ -3,7 +3,7 @@ import { PersonalCredentials } from '../auth/tokens/personal-credentials.service
 import { HostAppsService } from '../auth/oauth/host-apps.service';
 import { AppConfig } from '../config/env/env';
 import { redact } from '../config/env/redact';
-import { codeHostAdapters } from '../integrations/code-host/code-host-adapters';
+import { codeHostAdapters } from '../integrations/code-host/adapters';
 import { runtimeConnections } from '../integrations/agent-runtime/agent-runtime.registry';
 import { createTestApp, type TestApp } from './test-app';
 

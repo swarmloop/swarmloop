@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
-import { RunStop } from '../../agent/run-stop';
-import { assertNotStopped } from '../../agent/step-stopped';
+import { RunStop } from '../../agent/run/stop';
+import { assertNotStopped } from '../../agent/run/step-stopped';
 import { PhaseName, StepName } from '../../contract/steps/steps';
 import { CodeHost, MergeRequestRecord } from '../../integrations/code-host/code-host';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';

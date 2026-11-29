@@ -1,6 +1,6 @@
 import type { AppConfig } from '../../../config/env/env';
 import { agentFor } from '../../../config/agents/agents';
-import { logStillOpen } from '../../../agent/live-output';
+import { logStillOpen } from '../../../agent/stream/live-output';
 import type { StepView, VisitView } from '../../../contract/api';
 import type { LiveSample } from '../../../contract/views/live';
 import { visitKey } from '../../../contract/steps/visit-key';

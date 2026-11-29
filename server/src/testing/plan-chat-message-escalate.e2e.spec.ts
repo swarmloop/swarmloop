@@ -5,7 +5,7 @@ import { RunAnswersService } from '../api/run-commands/run-answers.service';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { agentFor } from '../config/agents/agents';
 import { AppConfig } from '../config/env/env';
-import { agentStateDir } from '../sandbox/sandbox-launch';
+import { agentStateDir } from '../sandbox/launch/launch';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';

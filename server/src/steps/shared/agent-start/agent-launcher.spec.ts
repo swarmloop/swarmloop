@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AgentLaunch } from '../../../agent/agent-launch';
-import { AgentProcessRunner } from '../../../agent/agent-runner';
-import { RunStop } from '../../../agent/run-stop';
+import { AgentLaunch } from '../../../agent/launch/launch';
+import { AgentProcessRunner } from '../../../agent/run/runner';
+import { RunStop } from '../../../agent/run/stop';
 import type { Agent } from '../../../config/agents/agents';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';

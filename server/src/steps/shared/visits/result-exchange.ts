@@ -1,6 +1,6 @@
 import { readResult } from '../../../agent-result/read-result';
 import { resultFollowUp } from '../../../agent-result/result-follow-up';
-import type { AgentRunResult } from '../../../agent/agent-runner';
+import type { AgentRunResult } from '../../../agent/run/runner';
 import { ResultInvalid } from '../questions/answer-errors';
 import { combineAgentResults } from '../agent-start/agent-result';
 import type { AgentLaunchRequest } from '../agent-start/agent-launch-request';

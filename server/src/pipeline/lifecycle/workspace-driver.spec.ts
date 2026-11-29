@@ -1,12 +1,12 @@
 import 'reflect-metadata';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import type { AgentRunInput } from '../../agent/agent-runner';
-import type { AgentRunResult } from '../../agent/agent-result';
+import type { AgentRunInput } from '../../agent/run/runner';
+import type { AgentRunResult } from '../../agent/run/result';
 import type { StepEventDraft } from '../../contract/steps/step-events';
 import { runInStepScope } from '../../core/output/step-event-scope';
 import { AgentLauncher } from '../../steps/shared/agent-start/agent-launcher';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { DocumentRepository } from '../../history/documents/document.repository';

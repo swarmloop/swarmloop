@@ -6,7 +6,7 @@ import { rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import type { AgentRunInput } from '../../../agent/agent-runner';
+import type { AgentRunInput } from '../../../agent/run/runner';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../../history/runs/run.repository';

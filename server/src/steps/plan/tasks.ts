@@ -3,7 +3,7 @@ import { isSubtask, type Subtask } from '../../contract/steps/subtask';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue } from '../contract/step-contract';
-import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/split-fields';
+import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/plan/split-fields';
 import { isPartId, PART_ID_MAX_LENGTH } from '../../core/errors/pipeline-result';
 import { keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
 

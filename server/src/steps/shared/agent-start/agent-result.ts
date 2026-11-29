@@ -1,4 +1,4 @@
-import type { AgentRunResult } from '../../../agent/agent-runner';
+import type { AgentRunResult } from '../../../agent/run/runner';
 
 export function combineAgentResults(results: AgentRunResult[]): AgentRunResult | null {
   if (results.length === 0) {

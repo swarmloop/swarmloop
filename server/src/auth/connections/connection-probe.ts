@@ -1,15 +1,15 @@
 import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
-import { sandboxModelLister, saveModelList } from '../../agent/model-list';
+import { sandboxModelLister, saveModelList } from '../../agent/models/model-list';
 import { AppConfig } from '../../config/env/env';
 import { resolveRepoRoot } from '../../config/env/repo-root';
 import { Clock } from '../../core/clock';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { ConnectionProbe } from '../../integrations/connection';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
-import { modelApiHosts, sandboxUserId } from '../../sandbox/sandbox-launch';
+import { modelApiHosts, sandboxUserId } from '../../sandbox/launch/launch';
 import { SandboxService } from '../../sandbox/sandbox.service';
-import { emptyWorkMount } from '../../sandbox/empty-work-mount';
+import { emptyWorkMount } from '../../sandbox/mounts/empty-work-mount';
 import { NO_KEYS } from '../tokens/personal-credentials.service';
 
 /** A test of a credential answers at once, so a request that hangs ends after this long. */

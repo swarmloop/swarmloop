@@ -52,9 +52,9 @@ done
 docker compose exec -T server node - <<'NODE'
 const { execFileSync } = require('child_process');
 const { mkdirSync, rmSync } = require('fs');
-const { sandboxArgs, sandboxUserId } = require('/app/server/dist/sandbox/sandbox-launch');
-const { prepareRunTmp, runTmpDir } = require('/app/server/dist/sandbox/run-tmp');
-const { OwnMounts } = require('/app/server/dist/sandbox/own-mounts');
+const { sandboxArgs, sandboxUserId } = require('/app/server/dist/sandbox/launch/launch');
+const { prepareRunTmp, runTmpDir } = require('/app/server/dist/sandbox/mounts/run-tmp');
+const { OwnMounts } = require('/app/server/dist/sandbox/mounts/own-mounts');
 
 const docker = (args) => Promise.resolve(execFileSync('docker', args, { encoding: 'utf8' }));
 const work = '/app/worktrees/ci-tmp/demo';

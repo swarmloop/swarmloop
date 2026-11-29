@@ -23,8 +23,8 @@ import { AppReplacePolicy } from '../oauth/app-replace-policy';
 import { appFlowApps, appFlowRoutes, routeHost } from '../oauth/host-routes';
 import { HostAppsService } from '../oauth/host-apps.service';
 import { LoginStates } from '../sessions/login-states';
-import { codeHostAdapter, codeHostAdapters, codeHostBaseUrl } from '../../integrations/code-host/code-host-adapters';
-import type { AppFlow, LoginProvider, ManifestForm, ProviderName } from '../../integrations/code-host/login-provider';
+import { codeHostAdapter, codeHostAdapters, codeHostBaseUrl } from '../../integrations/code-host/adapters';
+import type { AppFlow, LoginProvider, ManifestForm, ProviderName } from '../../integrations/code-host/login/provider';
 
 const HOSTS: readonly ProviderName[] = codeHostAdapters().map((adapter) => adapter.name);
 

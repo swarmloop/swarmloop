@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { RunStop } from '../../agent/run-stop';
+import { RunStop } from '../../agent/run/stop';
 import { StepKernel } from '../step-kernel';
 import { mkdirSync, writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
@@ -14,7 +14,7 @@ import { AppConfig } from '../../config/env/env';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { Clock } from '../../core/clock';
 import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
-import { runGit } from '../../git/git-repo.spec-helpers';
+import { runGit } from '../../git/repo.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { stampStored } from '../shared/visits/gate.spec-helpers';

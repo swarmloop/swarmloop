@@ -1,4 +1,4 @@
-import type { GitChange, GitRules } from '../../../agent-result/definitions/git-change';
+import type { GitChange, GitRules } from '../../../agent-result/definitions/implementation/git-change';
 
 /** What the implement agent answered to a host's refusal of a name. */
 export interface RefusalAnswer {

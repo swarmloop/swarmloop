@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { RunStop } from '../../../agent/run-stop';
+import { RunStop } from '../../../agent/run/stop';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';

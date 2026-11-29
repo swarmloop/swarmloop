@@ -12,7 +12,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import { CommandService } from '../pipeline/commands/command.service';
-import { agentStateDir } from '../sandbox/sandbox-launch';
+import { agentStateDir } from '../sandbox/launch/launch';
 import { handoffText } from '../steps/shared/visits/handoff';
 import type { checkDocker } from './check-docker.spec-helpers';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';

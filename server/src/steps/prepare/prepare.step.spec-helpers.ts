@@ -19,7 +19,7 @@ import { DocumentEntity } from '../../history/entities';
 
 import { RunRepository } from '../../history/runs/run.repository';
 
-import { AGENT_RUNNER } from '../../agent/agent-runner';
+import { AGENT_RUNNER } from '../../agent/run/runner';
 
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { git, repoTemplate } from '../../testing/git-fixture';

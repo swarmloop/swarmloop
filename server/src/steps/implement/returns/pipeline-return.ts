@@ -2,9 +2,12 @@ import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import type { StepName } from '../../../contract/steps/steps';
 import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
-import { implementation, type ImplementationResult } from '../../../agent-result/definitions/implementation';
+import {
+  implementation,
+  type ImplementationResult,
+} from '../../../agent-result/definitions/implementation/implementation';
 import { resultPromptFor } from '../../../agent-result/result-prompt';
-import { withEnvironment } from '../../../environment/environment-note';
+import { withEnvironment } from '../../../environment/project/note';
 import { staleRepos } from '../../pipeline/report/report';
 import { pipelineRefRepos } from '../../pipeline/delivery/ref-repos';
 import { ARTIFACTS } from '../../contract/artifacts';

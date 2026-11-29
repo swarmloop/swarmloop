@@ -1,5 +1,5 @@
-import type { OutOfScope } from '../../../agent-result/definitions/starter-fields';
-import type { StarterAnswerResult } from '../../../agent-result/definitions/starter-answer';
+import type { OutOfScope } from '../../../agent-result/definitions/starter/fields';
+import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
 
 const HANDS_BACK = 'hands back';
 const NEEDED = ' (the task cannot go on without it)';
