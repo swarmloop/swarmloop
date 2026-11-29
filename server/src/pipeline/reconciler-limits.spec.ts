@@ -53,17 +53,17 @@ async function setup() {
     });
     return storeRun(fixture.runs, run);
   };
-  /** A run that a step of the machine left blocked at the spend limit. */
-  const blockedOnSpend = async (key: string) => {
+  /** A run that a step of the machine left waiting on a person at the spend limit. */
+  const waitingOnSpend = async (key: string) => {
     const run = await fixture.run(key, null);
     writeRunState(run, {
-      status: 'blocked',
+      status: 'waiting',
       currentStep: 'implement',
       reason: { code: ERROR_CODES.SPEND_LIMIT, message: 'spent' },
     });
     return storeRun(fixture.runs, run);
   };
-  return { ...fixture, accepted, reconciler, waiting, blockedOnSpend, spend };
+  return { ...fixture, accepted, reconciler, waiting, waitingOnSpend, spend };
 }
 
 describe('reconciler and the limits of a credential', () => {
@@ -123,10 +123,10 @@ describe('reconciler and the limits of a credential', () => {
     }
   });
 
-  it('resumes a run blocked at the spend limit once, when its spend is under MAX_RUN_USD again', async () => {
-    const { db, config, accepted, reconciler, blockedOnSpend, spend } = await setup();
+  it('resumes a run waiting at the spend limit once, when its spend is under MAX_RUN_USD again', async () => {
+    const { db, config, accepted, reconciler, waitingOnSpend, spend } = await setup();
     try {
-      const run = await blockedOnSpend('S-1');
+      const run = await waitingOnSpend('S-1');
       await reconciler.resumeUnderSpendLimit();
       expect(accepted).toEqual([]);
 

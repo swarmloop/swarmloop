@@ -164,7 +164,7 @@ describe('missingPipeline', () => {
     const result = await look(w, CONFLICT, 6);
 
     expect(result.route).toMatchObject({
-      to: 'block',
+      to: 'wait',
       reason: expect.stringContaining('automatic rebase limit reached after 6 automatic rebases'),
     });
     expect(w.run.attemptsPipeline).toBe(6);
@@ -177,7 +177,7 @@ describe('missingPipeline', () => {
     const result = await look(w, CONFLICT);
 
     expect(result.route).toMatchObject({
-      to: 'block',
+      to: 'wait',
       reason: expect.stringContaining('published SHA, local branch or working files changed'),
     });
     expect(w.run.attemptsPipeline).toBe(0);

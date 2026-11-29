@@ -54,7 +54,7 @@ export class StartRefused extends SwarmloopError {
 
 /** The route a step takes when the door refused its start. Write tools are no step's route: the caller's code is wrong. */
 export function refusedRoute(error: StartRefused): Route {
-  if (error.kind === 'limit') return { to: 'block', code: ERROR_CODES.SPEND_LIMIT, reason: error.message };
+  if (error.kind === 'limit') return { to: 'wait', code: ERROR_CODES.SPEND_LIMIT, reason: error.message };
   if (error.kind === 'same-input') return { to: 'wait', code: REASON.sameInput, reason: error.message };
   throw error;
 }

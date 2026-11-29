@@ -566,7 +566,7 @@ describe('agent step whose start the door refused', () => {
 
   it('blocks the run on the limit and stores a waiting visit when the door refused for a limit', async () => {
     const ended = await refusedRun(StartRefused.limit('PROJ-33 is over the spend limit. research was not started'));
-    expect(ended.status).toBe('blocked');
+    expect(ended.status).toBe('waiting');
     expect(ended.reason?.code).toBe(ERROR_CODES.SPEND_LIMIT);
     expect(ended.visits).toEqual(['waiting']);
   });

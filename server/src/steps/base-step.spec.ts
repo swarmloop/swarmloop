@@ -246,7 +246,7 @@ describe('base step', () => {
       app.get(StubStep).thrown = new SwarmloopError('image is missing', { code: ERROR_CODES.IMAGE_MISSING });
       await app.get(StubStep).execute('BASE-11');
       const run = await app.get(RunRepository).findRun('BASE-11');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('failed');
       expect(run?.state).toBe('failed');
       expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'IMAGE_MISSING' });
       expect(actionsFor('failed', 'IMAGE_MISSING')).toContain('resume');
@@ -397,7 +397,7 @@ describe('base step', () => {
 
     it.each<[string, string, number, Route]>([
       ['wait', 'waiting', 0, { to: 'wait', reason: 'later' }],
-      ['block', 'blocked', 1, { to: 'block', reason: 'stuck' }],
+      ['person wait', 'waiting', 1, { to: 'wait', reason: 'stuck', code: 'SUBTASK_BLOCKED' }],
       ['fail', 'failed', 1, { to: 'fail', error: { code: 'x', message: 'broke' } }],
     ])('ends a %s route as a %s run with exit code %s', async (name, status, exitCode, route) => {
       const { app, result, stored } = await run(`BASE-2${name}`, route);

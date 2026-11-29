@@ -28,19 +28,18 @@ interface SplitRouteDeps {
   visits: VisitRepository;
 }
 
-/** What the epic does after a pass: wait with the reason, block, or finish when every task is settled. */
+/** What the epic does after a pass: wait with the reason, or finish when every task is settled. */
 export class SplitRoute {
   constructor(private readonly deps: SplitRouteDeps) {}
 
-  /** The note of a worktree that kept its commits goes into the summary, and into the reason of a wait or a block. */
+  /** The note of a worktree that kept its commits goes into the summary, and into the reason of a wait. */
   withUnmoved(result: StepResult, unmoved: string): StepResult {
     const { route } = result;
-    const noted =
-      route.to === 'wait' || route.to === 'block' ? { ...route, reason: `${route.reason}; ${unmoved}` } : route;
+    const noted = route.to === 'wait' ? { ...route, reason: `${route.reason}; ${unmoved}` } : route;
     return { ...result, route: noted, summary: `${result.summary}; ${unmoved}` };
   }
 
-  /** What the parent does after the pass: wait with the reason, block, or finish when every task is settled. */
+  /** What the parent does after the pass: wait with the reason, or finish when every task is settled. */
   async route(
     ctx: StepContext,
     tasks: Subtask[],
@@ -63,7 +62,11 @@ export class SplitRoute {
     }
     if ((blocked.length > 0 || refusal) && !this.canMove(tasks, refusal)) {
       const text = `${startedAt} ${refusal ?? blockedNames(blocked)}: ${line}${blocked.length > 0 ? `; ${BLOCKED_ACTION}` : ''}`;
-      return { route: { to: 'block', reason: text, code: ERROR_CODES.SUBTASK_BLOCKED }, summary: text, outputs };
+      return {
+        route: { to: 'wait', reason: text, code: ERROR_CODES.SUBTASK_BLOCKED },
+        summary: text,
+        outputs,
+      };
     }
     if (tasks.every(settled) && open.length === 0) {
       return this.finish(run, tasks, ctx, outputs);

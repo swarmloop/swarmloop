@@ -72,7 +72,7 @@ describe('pipeline step', () => {
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
       const run = await runs.findRun('PROJ-309');
-      expect(run?.status).toBe('blocked');
+      expect(run?.status).toBe('waiting');
       expect(run?.currentStep).toBe('pipeline');
       expect(run?.attemptsPipeline).toBe(0);
       const log = (await documents.latestBody('PROJ-309', 'pipeline_log')) ?? '';

@@ -10,12 +10,12 @@ import type { ArtifactValue } from '../contract/step-contract';
 export interface RequirementsFinish {
   written: RequirementsWrite;
   calls: HttpCallDraft[];
-  outcome: 'ok' | 'failed' | 'blocked' | 'waiting';
+  outcome: 'ok' | 'failed' | 'waiting';
   exitCode: number;
   message: string;
   /** Lines the handoff carries after the message. */
   notes?: string[];
-  /** The error code of a block or of a wait with a next try. */
+  /** The error code of a failure or of a wait with a next try. */
   code?: ErrorCode;
   /** When the next automatic try happens, with `code` `HOST_UNAVAILABLE`. */
   retryAt?: string;
@@ -47,7 +47,7 @@ export function stopReason(
   written: RequirementsWrite,
 ): Pick<RequirementsFinish, 'outcome' | 'message'> | null {
   if (ceiling(written.killReason)) {
-    return { outcome: 'blocked', message: `${key} blocked: ${written.killReason}` };
+    return { outcome: 'failed', message: `${key} requirements stopped: ${written.killReason}` };
   }
   if (written.killReason === 'time' || written.killReason === 'idle') {
     return { outcome: 'failed', message: `${key} requirements killed: ${written.killReason}` };
