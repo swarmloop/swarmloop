@@ -33,7 +33,7 @@ describe('DoneLately', () => {
     expect(within(first).getByText('Title of run-1').closest('a')).toHaveAttribute('href', '/runs/run-1');
     expect(within(first).getByText('12h 04m')).toBeInTheDocument();
     expect(within(first).getByText('$1.50')).toBeInTheDocument();
-    expect(within(first).getByRole('link', { name: 'Merge request' })).toHaveAttribute(
+    expect(await within(first).findByRole('link', { name: 'Merge request' })).toHaveAttribute(
       'href',
       'https://example.test/run-1/pull/1',
     );

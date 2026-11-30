@@ -94,7 +94,7 @@ export function DoneLately(): ReactElement | null {
       ) : null}
       {state === 'failed' ? <LoadFailed what="what got done" /> : null}
       {state === 'ready' ? (
-        <Box sx={{ overflowX: { xs: 'auto', md: 'visible' } }} data-testid="done-scroll">
+        <Box sx={{ overflowX: 'auto' }} data-testid="done-scroll">
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, minWidth: { xs: 560, md: 0 } }}>
             {lines.map((item) => (
               <DoneLine key={item.key} item={item} />
