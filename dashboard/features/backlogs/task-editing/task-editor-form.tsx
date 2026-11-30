@@ -1,10 +1,6 @@
 import { useState, type ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
 import MenuItem from '@mui/material/MenuItem';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
@@ -48,19 +44,19 @@ function changes(
   return body;
 }
 
-/** One dialog for Edit (a task is given) and + Task (only a preset milestone). */
-export function TaskEditorDialog({
+/** The task editor's fields with their Save and Cancel bar; Edit (a task is given) and + Task (only a preset milestone) both use it. */
+export function TaskEditorForm({
   view,
   task,
   milestone,
   onView,
-  onClose,
+  onDone,
 }: {
   view: BacklogView;
   task?: Task;
   milestone: number | null;
   onView: (view: BacklogView) => void;
-  onClose: () => void;
+  onDone: () => void;
 }): ReactElement {
   // The task as the dialog opened with: the form, the diff and the revision all stay on it while the view reloads.
   const [opened] = useState(task);
@@ -102,7 +98,7 @@ export function TaskEditorDialog({
               },
             ]),
       );
-      onClose();
+      onDone();
     } catch (error) {
       setRefusal(error instanceof Error ? error.message : 'The task was refused.');
     } finally {
@@ -110,124 +106,98 @@ export function TaskEditorDialog({
     }
   };
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="task-editor-title">
-      <DialogTitle id="task-editor-title">{task ? 'Edit task' : 'New task'}</DialogTitle>
-      <DialogContent sx={{ display: 'grid', gap: 2, pt: 1 }}>
-        <TextField
-          label="Title"
-          size="small"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          sx={{ mt: 1 }}
-        />
-        <Box>
-          <Tabs value={preview ? 1 : 0} onChange={(_event, value: number) => setPreview(value === 1)}>
-            <Tab label="Write" />
-            <Tab label="Preview" />
-          </Tabs>
-          {preview ? (
-            <MarkdownBody text={description} />
-          ) : (
-            <TextField
-              label="Description"
-              multiline
-              minRows={4}
-              fullWidth
-              size="small"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              sx={{ mt: 1 }}
-            />
-          )}
-        </Box>
-        <TextField
-          select
-          label="Repositories"
-          size="small"
-          value={repositories}
-          slotProps={{ select: { multiple: true } }}
-          onChange={(event) => setRepositories(event.target.value as unknown as string[])}
-        >
-          {view.repositories.map((name) => (
-            <MenuItem key={name} value={name}>
-              {name}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          select
-          label="Dependencies"
-          size="small"
-          value={depends}
-          slotProps={{ select: { multiple: true } }}
-          onChange={(event) => setDepends(event.target.value as unknown as string[])}
-        >
-          {others.map((item) => (
-            <MenuItem key={item.slug} value={item.slug}>
-              {item.title}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          label="Files"
-          helperText="Every file the task changes, docs included, one path per line"
-          multiline
-          minRows={2}
-          size="small"
-          value={filesText}
-          onChange={(event) => setFilesText(event.target.value)}
-        />
-        <TextField
-          select
-          label="Milestone"
-          size="small"
-          value={target === null ? NONE : String(target)}
-          onChange={(event) => setTarget(event.target.value === NONE ? null : Number(event.target.value))}
-        >
-          <MenuItem value={NONE}>Backlog items</MenuItem>
-          {openMilestones(view).map((item) => (
-            <MenuItem key={item.number} value={String(item.number)}>
-              {`M${item.number} · ${item.title}`}
-            </MenuItem>
-          ))}
-        </TextField>
-        {refusal !== '' ? (
-          <Typography role="alert" variant="body2" color="error">
-            {refusal}
-          </Typography>
-        ) : null}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={busy}>
+    <Box sx={{ display: 'grid', gap: 2 }}>
+      <TextField
+        label="Title"
+        size="small"
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        sx={{ mt: 1 }}
+      />
+      <Box>
+        <Tabs value={preview ? 1 : 0} onChange={(_event, value: number) => setPreview(value === 1)}>
+          <Tab label="Write" />
+          <Tab label="Preview" />
+        </Tabs>
+        {preview ? (
+          <MarkdownBody text={description} />
+        ) : (
+          <TextField
+            label="Description"
+            multiline
+            minRows={4}
+            fullWidth
+            size="small"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            sx={{ mt: 1 }}
+          />
+        )}
+      </Box>
+      <TextField
+        select
+        label="Repositories"
+        size="small"
+        value={repositories}
+        slotProps={{ select: { multiple: true } }}
+        onChange={(event) => setRepositories(event.target.value as unknown as string[])}
+      >
+        {view.repositories.map((name) => (
+          <MenuItem key={name} value={name}>
+            {name}
+          </MenuItem>
+        ))}
+      </TextField>
+      <TextField
+        select
+        label="Dependencies"
+        size="small"
+        value={depends}
+        slotProps={{ select: { multiple: true } }}
+        onChange={(event) => setDepends(event.target.value as unknown as string[])}
+      >
+        {others.map((item) => (
+          <MenuItem key={item.slug} value={item.slug}>
+            {item.title}
+          </MenuItem>
+        ))}
+      </TextField>
+      <TextField
+        label="Files"
+        helperText="Every file the task changes, docs included, one path per line"
+        multiline
+        minRows={2}
+        size="small"
+        value={filesText}
+        onChange={(event) => setFilesText(event.target.value)}
+      />
+      <TextField
+        select
+        label="Milestone"
+        size="small"
+        value={target === null ? NONE : String(target)}
+        onChange={(event) => setTarget(event.target.value === NONE ? null : Number(event.target.value))}
+      >
+        <MenuItem value={NONE}>Backlog items</MenuItem>
+        {openMilestones(view).map((item) => (
+          <MenuItem key={item.number} value={String(item.number)}>
+            {`M${item.number} · ${item.title}`}
+          </MenuItem>
+        ))}
+      </TextField>
+      {refusal !== '' ? (
+        <Typography role="alert" variant="body2" color="error">
+          {refusal}
+        </Typography>
+      ) : null}
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+        <Button onClick={onDone} disabled={busy}>
           Cancel
         </Button>
         <Button variant="contained" disabled={busy || title.trim() === ''} onClick={() => void save()}>
           Save
         </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
-/** The + Task button: opens the editor with the milestone preset. */
-export function AddTaskButton({
-  view,
-  milestone,
-  onView,
-}: {
-  view: BacklogView;
-  milestone: number | null;
-  onView: (view: BacklogView) => void;
-}): ReactElement {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button size="small" onClick={() => setOpen(true)}>
-        + Task
-      </Button>
-      {open ? (
-        <TaskEditorDialog view={view} milestone={milestone} onView={onView} onClose={() => setOpen(false)} />
-      ) : null}
-    </>
+      </Box>
+    </Box>
   );
 }

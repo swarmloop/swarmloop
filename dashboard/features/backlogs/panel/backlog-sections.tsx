@@ -8,7 +8,7 @@ import { runBacklog, runMilestone } from '../../../lib/endpoints/backlog-endpoin
 import { localTime } from '../../../lib/format/format';
 import { BacklogTaskRow } from './backlog-task-row';
 import { FoldedSection } from './folded-section';
-import { AddTaskButton } from './task-editor';
+import { AddTaskButton } from '../task-editing/task-editor';
 import { useTaskDrop } from './use-task-drop';
 import { MilestoneDetails } from './milestone-details';
 import { plannedMilestones } from './planned-order';

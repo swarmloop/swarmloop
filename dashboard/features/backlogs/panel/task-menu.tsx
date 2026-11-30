@@ -14,7 +14,8 @@ import {
   skipBacklogTask,
 } from '../../../lib/endpoints/backlog-endpoints';
 import { ConfirmDialog } from '../../shell';
-import { TaskEditorDialog, openMilestones } from './task-editor';
+import { TaskEditorDialog } from '../task-editing/task-editor';
+import { openMilestones } from '../task-editing/task-editor-form';
 
 type Task = BacklogView['tasks'][number];
 type Dialog = 'edit' | 'delete' | 'skip' | null;
