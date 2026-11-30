@@ -1,0 +1,50 @@
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import { renderReferences } from './references';
+import { mockupRenderIn, SCREENS_ENVIRONMENT } from './mockups.spec-helpers';
+
+describe('rendering the references of a plan', () => {
+  const made = mockupRenderIn();
+  beforeEach(() => {
+    made.capture.mockupCalls.length = 0;
+    mkdirSync(join(made.render.tree, 'design/mockups'), { recursive: true });
+    rmSync(join(made.render.tree, 'design/mockups/overview.html'), { force: true });
+    writeFileSync(join(made.render.tree, 'design/mockups/overview.html'), '<html></html>');
+  });
+  afterAll(made.remove);
+
+  it('renders the committed mockup of a touched screen as a reference under the visit', async () => {
+    await renderReferences(made.render, ['dashboard/overview/card.tsx'], []);
+    expect(made.capture.mockupCalls).toEqual([
+      expect.objectContaining({
+        step: 'plan',
+        round: '7',
+        screen: 'overview',
+        html: 'design/mockups/overview.html',
+        kind: 'reference',
+      }),
+    ]);
+  });
+
+  it('renders nothing for a touched screen without a mockup, an untouched screen or a screen drawn in this plan', async () => {
+    await renderReferences(made.render, ['dashboard/settings/page.tsx'], []);
+    await renderReferences(made.render, ['server/src/api.ts'], []);
+    await renderReferences(made.render, ['dashboard/overview/card.tsx'], ['overview']);
+    expect(made.capture.mockupCalls).toEqual([]);
+  });
+
+  it('renders nothing for a mockup that is a symbolic link', async () => {
+    const real = join(made.render.tree, 'real.html');
+    writeFileSync(real, '<html></html>');
+    rmSync(join(made.render.tree, 'design/mockups/overview.html'));
+    symlinkSync(real, join(made.render.tree, 'design/mockups/overview.html'));
+    await renderReferences(made.render, ['dashboard/overview/card.tsx'], []);
+    expect(made.capture.mockupCalls).toEqual([]);
+  });
+
+  it('renders nothing for a project without screens', async () => {
+    const environment = { ...SCREENS_ENVIRONMENT, screens: undefined };
+    await renderReferences({ ...made.render, environment }, ['dashboard/overview/card.tsx'], []);
+    expect(made.capture.mockupCalls).toEqual([]);
+  });
+});
