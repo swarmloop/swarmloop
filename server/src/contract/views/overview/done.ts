@@ -1,4 +1,4 @@
-import type { RunSummary } from '../api';
+import type { RunSummary } from '../../api';
 
 /** How many items Done lately shows. */
 export const DONE_SHOWN = 5;

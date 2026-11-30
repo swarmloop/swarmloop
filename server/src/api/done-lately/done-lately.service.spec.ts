@@ -3,7 +3,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { DONE_SHOWN } from '../../contract/views/overview-done';
+import { DONE_SHOWN } from '../../contract/views/overview/done';
 import { DoneLatelyController } from './done-lately.controller';
 import { doneLately, seedAcceptedMilestone, seedFinished, seedFinishedList } from './done-lately.spec-helpers';
 import { meterDatabase } from '../sqlite-meter.spec-helpers';

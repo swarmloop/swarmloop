@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { RunsView } from '../../contract/api';
-import type { DoneLatelyItem } from '../../contract/views/overview-done';
+import type { DoneLatelyItem } from '../../contract/views/overview/done';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import { doneItems } from './done-items';
