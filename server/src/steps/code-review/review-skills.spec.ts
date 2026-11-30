@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { skillPrompt } from '../shared/prompts/skill-prompt';
 
 const skill = (name: string) =>
   readFileSync(join(__dirname, `../../../../skills/code-review/${name}/SKILL.md`), 'utf8');
@@ -43,5 +44,16 @@ describe('code-review skills', () => {
   it('has the code skill return a change that leaves the mechanism file untrue, and names no Today line', () => {
     expect(skill('code')).toContain("leaves that mechanism's architecture file");
     expect(skill('code')).not.toMatch(/`Today`/);
+  });
+
+  it('has the requirements skill judge screen requirements against the images, in a section only a screens prompt keeps', () => {
+    const text = skill('requirements');
+    expect(text).toContain('\n## Screens\n');
+    expect(text).toContain('what the reference shows and the screen lacks');
+    const plain = skillPrompt('code-review/requirements', 'x', ['repo']);
+    expect(plain).not.toContain('what the reference shows and the screen lacks');
+    expect(skillPrompt('code-review/requirements', 'x', ['repo'], [], [], { screens: true })).toContain(
+      'what the reference shows and the screen lacks',
+    );
   });
 });

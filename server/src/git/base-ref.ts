@@ -1,4 +1,5 @@
 import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { gitRaw } from './git';
 
 const UNSAFE = /[~^:?*[\\\s]/;
 
@@ -46,4 +47,30 @@ function namedBranch(raw: string): string | null {
     return null;
   }
   return name;
+}
+
+/** The ref a branch is compared with: the named origin branch, else origin/main or origin/master. Null when none exists. */
+export async function baseRef(cwd: string, named: string | null): Promise<string | null> {
+  if (named) {
+    return (await hasRef(cwd, originRef(named))) ? originRef(named) : null;
+  }
+  if (await hasRef(cwd, 'origin/main')) {
+    return 'origin/main';
+  }
+  if (await hasRef(cwd, 'origin/master')) {
+    return 'origin/master';
+  }
+  return null;
+}
+
+async function hasRef(cwd: string, ref: string): Promise<boolean> {
+  try {
+    return (
+      (
+        await gitRaw(['-C', cwd, 'rev-parse', '--verify', '--quiet', ref], undefined, undefined, { answers: [1] })
+      ).trim().length > 0
+    );
+  } catch {
+    return false;
+  }
 }

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { receive } from '../../../../test/fake-socket';
 import { QueryWrapper } from '../../../../test/query-wrapper';
-import { getRunLog, getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
+import { getRunFiles, getRunLog, getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
 import type { CheckCommandView } from '@contract/api';
 import { stepView, visitView } from '../../../../test/fixtures';
 import { commandEvents, stepEvent } from '../../../../test/step-events';
@@ -23,6 +23,7 @@ const input = stepEvent(1, {
 });
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
+  getRunFiles: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   getRunLog: vi.fn(),
@@ -64,6 +65,7 @@ function Wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => {
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
   vi.mocked(getStep).mockResolvedValue(stepView());
+  vi.mocked(getRunFiles).mockResolvedValue({ images: [], attachments: [] });
 });
 
 describe('StepDetail', () => {

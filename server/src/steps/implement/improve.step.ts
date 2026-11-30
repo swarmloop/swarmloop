@@ -32,6 +32,7 @@ import { StarterExchange } from '../shared/starters/starter-exchange';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { firstPass, gitRulesNoteOutputs, renderCause, renderImplementation, withReturnNotes } from './state/record';
 import { ARTIFACTS } from '../contract/artifacts';
+import { designRulesOf } from '../shared/git-work/project-rules';
 import { fullPromptBuilder, receivedOf } from './visit-prompt';
 
 const INPUTS = {
@@ -112,7 +113,8 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const continued = await resumableChat(root(this.config), key, 'implement-improve', runtime);
     const subtask = isSubtask(ctx.opened.run);
     const ask = implementImproveAsk(returned, subtask);
-    const fullFor = fullPromptBuilder('implement-improve', input.requirements, names, sections, mounts, ask);
+    const design = await designRulesOf(names, mounts);
+    const fullFor = fullPromptBuilder('implement-improve', input.requirements, names, sections, mounts, ask, design);
     const full = fullFor(runtime);
     const received = receivedOf(continued);
     const followUp = answer

@@ -1,8 +1,10 @@
-import { randomInt } from 'crypto';
-import { chownSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { Logger } from '@nestjs/common';
+import { randomBytes, randomInt } from 'crypto';
+import { chownSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { imageMissing, imageName } from '../images/image-resolver';
+import { dropExpired, removePolicyFile, writePolicyFile } from './egress-lease-files';
 
 /** The internal network every sandbox lives on. It has no route out: the egress proxy is the only way. */
 export const EGRESS_NETWORK = 'swarmloop-sandbox';
@@ -10,12 +12,21 @@ export const EGRESS_SUBNET = '198.18.0.0/16';
 export const EGRESS_IP = '198.18.0.2';
 export const EGRESS_CONTAINER = 'swarmloop-egress';
 const EGRESS_PROXY = `http://${EGRESS_IP}:3128`;
+/**
+ * The internal network the renderer shares with the server (compose.yml names it and the two addresses). The proxy
+ * joins it at the address below, so the renderer's only way out is the proxy.
+ */
+export const RENDER_NETWORK = 'swarmloop-render';
+const RENDER_PROXY_IP = '198.19.0.2';
+export const RENDER_PROXY_URL = `http://${RENDER_PROXY_IP}:3128`;
 /** The model API on the proxy. A CLI pointed here sends a placeholder key; the proxy sends the real one. */
 export const EGRESS_API = `http://${EGRESS_IP}:3129`;
 /** Long enough for the longest step; a policy left by a crashed server expires on its own. */
 const POLICY_TTL_MS = 26 * 60 * 60_000;
 /** Time between writing a policy and its container joining the network, with room for a slow image pull. */
 const POLICY_GRACE_MS = 10 * 60_000;
+/** The proxy writes the request log of a credential lease next to its policy, so the mount is writable. */
+const POLICIES_MOUNT = 'rw';
 
 type EgressMode = 'proxy' | 'open';
 
@@ -33,6 +44,13 @@ export interface EgressPolicy {
 interface EgressLease {
   ip: string;
   release: () => void;
+}
+
+interface CredentialLease {
+  username: string;
+  password: string;
+  /** Removes the lease and returns the proxy's log of its requests, one line each. */
+  release: () => string;
 }
 
 type Docker = (args: string[], timeoutMs?: number) => Promise<string>;
@@ -75,7 +93,7 @@ export function isLeaseIp(ip: string): boolean {
 
 interface EgressDeps {
   docker: Docker;
-  /** Where the server keeps the policies. The proxy container gets this directory read-only. */
+  /** Where the server keeps the policies. The proxy container gets this directory, and writes request logs in it. */
   policyDir: string;
   /** The same directory as the Docker daemon sees it. */
   daemonPath: (dir: string) => Promise<string>;
@@ -98,9 +116,11 @@ export class Egress {
 
   /** Checked before every lease, so a proxy that was removed or stopped comes back for the next step. */
   ensure(): Promise<void> {
-    this.ready ??= this.setUp().finally(() => {
-      this.ready = null;
-    });
+    this.ready ??= this.setUp()
+      .then(() => this.joinRenderNetwork())
+      .finally(() => {
+        this.ready = null;
+      });
     return this.ready;
   }
 
@@ -113,47 +133,51 @@ export class Egress {
     for (let attempt = 0; attempt < 64; attempt += 1) {
       const ip = `198.18.${randomInt(1, 251)}.${randomInt(1, 255)}`;
       const file = join(this.deps.policyDir, `${ip}.json`);
-      try {
-        writeFileSync(file, body, { flag: 'wx', mode: 0o600 });
-      } catch {
-        continue;
+      if (writePolicyFile(file, body, this.reader, this.deps.own)) {
+        return { ip, release: () => removePolicyFile(file) };
       }
-      if (this.reader !== this.deps.own) {
-        chownSync(file, this.reader, this.reader);
-      }
-      return { ip, release: () => rmSync(file, { force: true }) };
     }
     throw new SwarmloopError('no free sandbox address');
   }
 
   /**
-   * Drops policies that expired, and those of containers that are gone: a server killed mid-step leaves its files
-   * behind. A fresh file is kept, because its container may not have started yet.
+   * A lease for a client that sends proxy credentials, such as the renderer's browser, instead of having an address
+   * of its own. The proxy logs each request of the lease; release returns that log and removes the lease.
    */
-  private async dropStale(): Promise<void> {
+  async leaseByCredentials(policy: { hosts: string[]; run: string }): Promise<CredentialLease> {
+    await this.ensure();
+    await this.dropStale();
     const now = this.deps.now();
-    const idle: { file: string; ip: string }[] = [];
-    for (const name of readdirSync(this.deps.policyDir)) {
-      const file = join(this.deps.policyDir, name);
-      try {
-        const policy = JSON.parse(readFileSync(file, 'utf8')) as { issued?: number; expires?: number };
-        const expires = policy.expires ?? 0;
-        if (expires < now) {
-          rmSync(file, { force: true });
-        } else if ((policy.issued ?? expires - POLICY_TTL_MS) < now - POLICY_GRACE_MS) {
-          idle.push({ file, ip: name.replace(/\.json$/, '') });
-        }
-      } catch {
-        continue;
-      }
+    const username = `lease-${randomBytes(9).toString('base64url')}`;
+    const password = randomBytes(24).toString('base64url');
+    const body = `${JSON.stringify({ ...policy, password, issued: now, expires: now + POLICY_TTL_MS })}\n`;
+    const file = join(this.deps.policyDir, `${username}.json`);
+    if (!writePolicyFile(file, body, this.reader, this.deps.own)) {
+      throw new SwarmloopError('the egress lease already exists');
     }
+    const log = join(this.deps.policyDir, `${username}.log`);
+    return {
+      username,
+      password,
+      release: () => {
+        const text = existsSync(log) ? readFileSync(log, 'utf8') : '';
+        removePolicyFile(file);
+        removePolicyFile(log);
+        return text;
+      },
+    };
+  }
+
+  /** Drops policies that expired, and those of containers that are gone. */
+  private async dropStale(): Promise<void> {
+    const idle = dropExpired(this.deps.policyDir, this.deps.now(), POLICY_TTL_MS, POLICY_GRACE_MS);
     if (idle.length === 0) {
       return;
     }
     const attached = await this.attachedAddresses();
     for (const item of idle) {
       if (attached !== null && !attached.has(item.ip)) {
-        rmSync(item.file, { force: true });
+        removePolicyFile(item.file);
       }
     }
   }
@@ -212,8 +236,10 @@ export class Egress {
         `swarmloop.image=${imageId}`,
         '--label',
         `swarmloop.user=${this.reader}`,
+        '--label',
+        `swarmloop.policies=${POLICIES_MOUNT}`,
         '--mount',
-        `type=bind,src=${policies},dst=/policies,readonly=true`,
+        `type=bind,src=${policies},dst=/policies`,
         '--network',
         EGRESS_NETWORK,
         '--ip',
@@ -231,6 +257,31 @@ export class Egress {
       await this.listening();
     } catch (error) {
       throw new SwarmloopError(`egress proxy cannot start: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /**
+   * The proxy joins the render network when compose made it. Without that network (a server outside compose) there is
+   * no renderer to serve, so nothing is attached and nothing fails.
+   */
+  private async joinRenderNetwork(): Promise<void> {
+    let raw: string;
+    try {
+      raw = await this.deps.docker(['network', 'inspect', '--format', '{{json .Containers}}', RENDER_NETWORK]);
+    } catch {
+      return;
+    }
+    const containers = (JSON.parse(raw.trim() || '{}') ?? {}) as Record<string, { Name?: string }>;
+    if (Object.values(containers).some((item) => item.Name === EGRESS_CONTAINER)) {
+      return;
+    }
+    try {
+      await this.deps.docker(['network', 'connect', '--ip', RENDER_PROXY_IP, RENDER_NETWORK, EGRESS_CONTAINER]);
+    } catch (error) {
+      // Only the renderer needs this network; a sandbox must still start, and the renderer's own outage is a wait.
+      new Logger('Egress').warn(
+        `the proxy cannot join ${RENDER_NETWORK}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 
@@ -263,6 +314,7 @@ export class Egress {
         running === true &&
         (labels as Record<string, string> | null)?.['swarmloop.image'] === imageId &&
         (labels as Record<string, string>)['swarmloop.user'] === String(this.reader) &&
+        (labels as Record<string, string>)['swarmloop.policies'] === POLICIES_MOUNT &&
         nets[EGRESS_NETWORK]?.IPAddress === EGRESS_IP &&
         nets.bridge !== undefined
       );

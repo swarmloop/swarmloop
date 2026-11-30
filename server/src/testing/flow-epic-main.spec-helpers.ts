@@ -177,6 +177,7 @@ export function epicMainKit(flow: () => Flow) {
       depends: [],
       files: [],
       proof: [],
+      attachments: [],
       manual: false,
       fixesMain: null,
       status: 'waiting',

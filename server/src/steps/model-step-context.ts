@@ -36,7 +36,7 @@ export interface ModelStepContext {
     /** The result block the answer must end with. The launch returns its validated object as `resultValue`. */
     result?: ResultDefinition;
     /** Checks the validated object. Each message goes back to the agent in the follow-up. */
-    check?: (value: unknown) => string[];
+    check?: (value: unknown) => string[] | Promise<string[]>;
     /** What the log records of the call beyond the request. */
     call?: CallContextHints;
   }) => Promise<LaunchResult>;

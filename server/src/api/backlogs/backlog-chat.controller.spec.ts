@@ -9,6 +9,7 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { AttachmentStore } from '../../history/files/attachment-store';
+import { backlogMessageKey } from '../../history/backlog/message-key';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import type { BacklogMessageRecord, BacklogTurnRecord } from '../../history/backlog/writers';
@@ -98,14 +99,16 @@ describe('BacklogChatController', () => {
   });
 
   it('keeps the files with the message, once per request, and shows them in the view', async () => {
-    const { routes, files, messages } = setup();
+    const { routes, files, messages, shown: pushed } = setup();
     const file = await files.stage('shot.png', Buffer.from('png'));
     const first = await routes.post('ada', 'shop', { text: 'see', attachments: [file.id] }, 'req-2');
     const again = await routes.post('ada', 'shop', { text: 'see', attachments: [file.id] }, 'req-2');
     expect(messages).toHaveLength(1);
     expect(messages[0].attachments).toEqual([file]);
-    expect(first.messages[0].attachments).toEqual([file]);
-    expect(again.messages[0].attachments).toEqual([file]);
+    const shown = [{ ...file, path: `/files/${backlogMessageKey(7)}/attachments/shot.png` }];
+    expect(pushed[0]?.message?.attachments).toEqual(shown);
+    expect(first.messages[0].attachments).toEqual(shown);
+    expect(again.messages[0].attachments).toEqual(shown);
     await routes.post('ada', 'shop', { text: 'plain' });
     expect((await routes.messages('shop')).messages[1]).not.toHaveProperty('attachments');
   });

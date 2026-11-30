@@ -13,6 +13,7 @@ export interface ImplementationResult {
   needs?: Need[];
   rejected?: RejectedFinding[];
   question?: string;
+  render?: string[];
   change?: GitChange;
   gitRules?: GitRules;
   decisions?: StarterDecision[];
@@ -51,6 +52,13 @@ const keys = {
   gitRules: GIT_RULES_KEY,
 };
 
+/** Asked only of a pass whose plan touches a screen of the project. */
+const RENDER = Joi.array()
+  .items(Joi.string())
+  .description(
+    'Names of the screens of your change to have rendered; the server sends you the images to open; leave out when none',
+  );
+
 const base = Joi.object(keys);
 
 export const implementation = defineResult('implementation', base);
@@ -71,16 +79,17 @@ export const REJECTED = Joi.array()
 /** Every field of an implement answer: the definition its stored kind is read with. */
 export const implementationAfterReview = defineResult(
   'implementation',
-  Joi.object({ ...keys, rejected: REJECTED, ...starterKeys() }),
+  Joi.object({ ...keys, render: RENDER, rejected: REJECTED, ...starterKeys() }),
 );
 
 /**
  * The implement answer a run is asked for: the pass that answers a code review return also reports the findings it
- * leaves unfixed, and only a subtask is told about `decisions` and `outOfScope`. The kind is the same.
+ * leaves unfixed, only a pass whose plan touches a screen is told about `render`, and only a subtask is told about `decisions` and `outOfScope`. The kind is the same.
  */
-export function implementationFor(shape: { subtask: boolean; review: boolean }): ResultDefinition {
+export function implementationFor(shape: { subtask: boolean; review: boolean; render?: boolean }): ResultDefinition {
   const asked = {
     ...keys,
+    ...(shape.render ? { render: RENDER } : {}),
     ...(shape.review ? { rejected: REJECTED } : {}),
     ...(shape.subtask ? starterKeys() : {}),
   };

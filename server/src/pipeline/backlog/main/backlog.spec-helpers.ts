@@ -7,6 +7,8 @@ import type { MergeMode, MilestoneStatus, RequirementStatus } from '../../../con
 import type { PipelineCheck } from '../../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import { AppConfig } from '../../../config/env/env';
+import { AttachmentStore } from '../../../history/files/attachment-store';
+import { TaskAttachments } from '../actions/task-attachments';
 import { HostUnavailable, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
@@ -116,13 +118,15 @@ function actionParts(
     db.app.get(PlanChatStore),
     commands,
   );
-  const taskActions = new BacklogTaskActions(backlogs, queries, taskRun, db.clock, support);
+  const files = new AttachmentStore(config, db.clock);
+  const taskActions = new BacklogTaskActions(backlogs, queries, taskRun, db.clock, support, new TaskAttachments(files));
   const requirementActions = new BacklogRequirementActions(queries, support);
   return {
     hub,
     queries,
     stops,
     taskRun,
+    files,
     actions: new BacklogActions(
       backlogs,
       queries,
@@ -370,6 +374,7 @@ export async function backlogHarness(parallel = 3) {
         depends: [],
         files: [`${slug}.ts`],
         proof: [],
+        attachments: [],
         manual: false,
         fixesMain: null,
         status: 'waiting',
@@ -417,13 +422,15 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
   for (const project of projects) mkdirSync(join(checkouts, project, '.git'), { recursive: true });
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: db.root, CHECKOUTS_ROOT: checkouts }));
   const backlogs = db.app.get(BacklogRepository);
-  const { queries, actions, stops, hub } = actionParts(db, config, remoteOf(checkouts, REMOTE_REPOSITORIES));
+  const { queries, actions, stops, hub, files } = actionParts(db, config, remoteOf(checkouts, REMOTE_REPOSITORIES));
   return {
     backlogs,
     /** The live hub the actions tell after a person's write. */
     hub,
     queries,
     actions,
+    /** The attachment store the task actions claim files from. */
+    files,
     /** The stop commands the actions asked for, as `stop <run key>`. */
     stops,
     runs: db.app.get(RunRepository),

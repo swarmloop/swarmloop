@@ -1,4 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
+import type { QuestionParts } from '../../../contract/api';
 import type { Subtask } from '../../../contract/steps/subtask';
 import { renderQuestions } from '../../research/record';
 import { answered, openQuestions } from '../../shared/questions/answers';
@@ -33,11 +34,12 @@ export function askedQuestion(
   question: string,
   askedAt: string,
   lines: PlannerLine[] = [],
+  shown: Pick<QuestionParts, 'attachments' | 'approval'> = {},
 ): StoredQuestion {
   const words = lines.find((line) => line.who === 'epic planner' && line.text !== NO_PLANNER_WORDS)?.text;
   return {
     question: questionFor(taskId, question, askedAt, words),
-    parts: askedParts(question, askedAt, { asker: `subtask:${taskId}` }, lines),
+    parts: askedParts(question, askedAt, { asker: `subtask:${taskId}`, ...shown }, lines),
   };
 }
 

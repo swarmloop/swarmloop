@@ -1,13 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { readdirSync } from 'fs';
+import { existsSync, readdirSync } from 'fs';
 import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'fs/promises';
 import { basename, join, resolve, sep } from 'path';
 import { AppConfig } from '../../config/env/env';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { Clock } from '../../core/clock';
 import { cleanFileName } from '../../core/files/clean-file-name';
-import { attachmentsDir, uploadsDir } from './run-paths';
+import { attachmentsDir, imagesDir, uploadsDir } from './run-paths';
 
 const DAY_MS = 86_400_000;
 const UPLOAD_ID = /^[0-9a-f]{32}$/;
@@ -58,9 +58,10 @@ export class AttachmentStore {
 
   /**
    * Moves the staged files into the run's attachments folder. A file the same run already took answers again with
-   * the same ref, so a replayed command is safe; a file that is unknown, or taken by another run, is refused.
+   * the same ref, so a replayed command is safe; a file that is unknown, or taken by another run, is refused. A file
+   * that `shared` took is copied instead and stays with `shared`: the files of a chat go on a task and stay in the chat.
    */
-  claim(key: string, ids: readonly string[] | undefined): Promise<AttachmentRef[]> {
+  claim(key: string, ids: readonly string[] | undefined, shared?: string): Promise<AttachmentRef[]> {
     const wanted: string[] = [
       ...new Set<string>(
         Array.isArray(ids) ? (ids as readonly unknown[]).filter((id): id is string => typeof id === 'string') : [],
@@ -69,7 +70,7 @@ export class AttachmentStore {
     if (wanted.length === 0) {
       return Promise.resolve([]);
     }
-    const run = (this.tails.get(key) ?? Promise.resolve()).then(() => this.claimAll(key, wanted));
+    const run = (this.tails.get(key) ?? Promise.resolve()).then(() => this.claimAll(key, wanted, shared));
     this.tails.set(
       key,
       run.catch(() => undefined),
@@ -88,6 +89,41 @@ export class AttachmentStore {
       run.catch(() => undefined),
     );
     return run;
+  }
+
+  /**
+   * Moves the named files of one key's attachments folder into another key's folder, with the same names. A file whose
+   * source is gone was moved before, so a replayed move changes nothing.
+   */
+  move(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
+    return this.queued(toKey, () => this.moveAll(fromKey, toKey, names));
+  }
+
+  /**
+   * Copies one picture of a run (`<step>/<round>/<file>` in its images folder) into one key's attachments folder as
+   * `name`, so a chat can show it. The run's picture stays in place.
+   */
+  copyImage(runKey: string, picture: string, toKey: string, name: string): Promise<void> {
+    return this.queued(toKey, async () => {
+      const source = resolve(imagesDir(this.config, runKey), picture);
+      if (!source.startsWith(`${imagesDir(this.config, runKey)}${sep}`)) {
+        throw new BadRequestException('the picture is not in the run images');
+      }
+      const target = attachmentsDir(this.config, toKey);
+      await mkdir(target, { recursive: true, mode: 0o755 });
+      await chmod(target, 0o755);
+      await copyFile(source, join(target, basename(name)));
+      await chmod(join(target, basename(name)), 0o644);
+    });
+  }
+
+  /** Removes the named files from one key's attachments folder; a file that is not there stays gone. */
+  drop(key: string, names: readonly string[]): Promise<void> {
+    return this.queued(key, async () => {
+      for (const name of names) {
+        await rm(join(attachmentsDir(this.config, key), basename(name)), { force: true });
+      }
+    });
   }
 
   /** Writes one text file into one key's attachments folder, read only, after the earlier writes to that folder. */
@@ -133,13 +169,33 @@ export class AttachmentStore {
     await this.writeReadable(join(dir, name), Buffer.from(text, 'utf8'));
   }
 
-  private async claimAll(key: string, ids: string[]): Promise<AttachmentRef[]> {
-    const metas = await Promise.all(ids.map((id) => this.known(id, key)));
+  private async claimAll(key: string, ids: string[], shared: string | undefined): Promise<AttachmentRef[]> {
+    const metas = await Promise.all(ids.map((id) => this.known(id, key, shared)));
     const refs: AttachmentRef[] = [];
     for (const meta of metas) {
-      refs.push(meta.key ? meta.ref : await this.move(key, meta));
+      if (meta.key === key) refs.push(meta.ref);
+      else
+        refs.push(meta.key === undefined ? await this.adopt(key, meta) : await this.lend(shared as string, key, meta));
     }
     return refs;
+  }
+
+  private queued(key: string, work: () => Promise<void>): Promise<void> {
+    const run = (this.tails.get(key) ?? Promise.resolve()).then(work);
+    this.tails.set(
+      key,
+      run.catch(() => undefined),
+    );
+    return run;
+  }
+
+  private async moveAll(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
+    const source = attachmentsDir(this.config, fromKey);
+    const present = names.map((name) => basename(name)).filter((file) => existsSync(join(source, file)));
+    await this.copyAll(fromKey, toKey, present);
+    for (const file of present) {
+      await rm(join(source, file), { force: true });
+    }
   }
 
   private async copyAll(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
@@ -154,15 +210,15 @@ export class AttachmentStore {
     }
   }
 
-  private async known(id: string, key: string): Promise<StagedMeta> {
+  private async known(id: string, key: string, shared: string | undefined): Promise<StagedMeta> {
     const meta = UPLOAD_ID.test(id) ? await this.readMeta(id) : null;
-    if (!meta || (meta.key !== undefined && meta.key !== key)) {
+    if (!meta || (meta.key !== undefined && meta.key !== key && meta.key !== shared)) {
       throw new BadRequestException(`the file ${id} is not known. Send it again.`);
     }
     return meta;
   }
 
-  private async move(key: string, meta: StagedMeta): Promise<AttachmentRef> {
+  private async adopt(key: string, meta: StagedMeta): Promise<AttachmentRef> {
     const target = attachmentsDir(this.config, key);
     await mkdir(target, { recursive: true, mode: 0o755 });
     await chmod(target, 0o755);
@@ -174,6 +230,17 @@ export class AttachmentStore {
     const ref = { ...meta.ref, name };
     await this.writeMeta(ref.id, { at: meta.at, ref, key });
     return ref;
+  }
+
+  /** Copies a file of the shared key into the key's folder; the file stays with the shared key. */
+  private async lend(shared: string, key: string, meta: StagedMeta): Promise<AttachmentRef> {
+    const target = attachmentsDir(this.config, key);
+    await mkdir(target, { recursive: true, mode: 0o755 });
+    await chmod(target, 0o755);
+    const name = await this.freeName(target, basename(meta.ref.name));
+    await copyFile(join(attachmentsDir(this.config, shared), basename(meta.ref.name)), join(target, name));
+    await chmod(join(target, name), 0o644);
+    return { ...meta.ref, name };
   }
 
   /** The name, or the name with a number before its extension when the folder has it already. */

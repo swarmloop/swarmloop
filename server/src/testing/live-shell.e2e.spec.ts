@@ -233,6 +233,7 @@ describe('the shell follows the server', () => {
       depends: [],
       files: [],
       proof: [],
+      attachments: [],
       manual: false,
       fixesMain: null,
       status: 'running',

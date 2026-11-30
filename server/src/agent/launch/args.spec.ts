@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { briefMounts, readOnlyTree } from './args';
+import { briefMounts, imagesMount, readOnlyTree } from './args';
 import { buildAgentArgs, reviewBriefMount, spillPrompt } from '../run/runner';
 
 describe('buildAgentArgs', () => {
@@ -151,5 +151,26 @@ describe('readOnlyTree', () => {
 
   it('keeps the tree writable for another runtime in plan mode', () => {
     expect(readOnlyTree('cursor', 'plan')).toBe(false);
+  });
+});
+
+describe('images mount', () => {
+  it('mounts a folder with pictures read only at /work/brief/images', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'swarmloop-images-'));
+    mkdirSync(join(dir, 'plan'));
+    writeFileSync(join(dir, 'plan', 'a.png'), 'x');
+    expect(imagesMount(dir)).toEqual({ hostPath: dir, containerPath: '/work/brief/images', readonly: true });
+  });
+
+  it('mounts nothing for an empty or missing folder', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'swarmloop-images-'));
+    expect(imagesMount(dir)).toBeNull();
+    expect(imagesMount(join(dir, 'missing'))).toBeNull();
+  });
+
+  it('makes an empty images folder in the brief, as a mount point', () => {
+    const state = mkdtempSync(join(tmpdir(), 'swarmloop-brief-'));
+    spillPrompt('x'.repeat(100_001), state, 'implement');
+    expect(existsSync(join(state, 'briefs', 'images'))).toBe(true);
   });
 });

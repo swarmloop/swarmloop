@@ -1,6 +1,6 @@
 import { agentFor } from '../../config/agents/agents';
 import type { RunEntity } from '../../history/entities';
-import { Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { AgentProfile, InputSpec, StepCapabilities, StepInput, StepResult } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
@@ -10,13 +10,9 @@ import { CONTRACT_KIND, isSubtask } from '../../contract/steps/subtask';
 import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
-import { projectRules } from '../shared/git-work/project-rules';
 import { AgentDoor } from '../shared/agent-start/agent-door';
-import { appendImpact, assumptions, withHandoff, withImpact } from '../shared/visits/handoff';
-import { skillPrompt } from '../shared/prompts/skill-prompt';
-import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
+import { assumptions, withHandoff, withImpact } from '../shared/visits/handoff';
 import { unanswered } from '../shared/questions/answers';
-import { askedAgain } from '../shared/questions/question-parts';
 import { storedImpact } from '../shared/requirement-reads/research-reads';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { planFields, readPlan, renderSummary, withPlan } from './record';
@@ -24,20 +20,28 @@ import { renderQuestions } from '../research/record';
 import { buildGraph, isSplit, planItemsFromTasks, splitLimits, splitOutputs } from './tasks';
 import { withNamedFileLines } from './named-file-lines';
 import { completePlan, planFor, type PlanResult } from '../../agent-result/definitions/plan/plan';
-import { resultPromptFor } from '../../agent-result/result-prompt';
-import { planContinue, planFollowUp } from './plan.prompts';
+import { planContinue } from './plan.prompts';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { Requirement } from '../../contract/documents/requirement-list';
-import { correctCoverage, gapLines, requirementsSection } from '../shared/planning/coverage-correction';
+import { correctCoverage, gapLines } from '../shared/planning/coverage-correction';
 import { coverageOf } from '../shared/requirement-reads/requirement-coverage';
 import { coverageUnits } from './coverage';
-import { planErrors } from '../shared/planning/plan-errors';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { PlanConversation } from '../shared/planning/plan-conversation';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { splitFacts } from './task-depth';
-import { answerMessages, finished, type MessageDeps } from './messages';
+import { answerMessages, type MessageDeps } from './messages';
+import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
+import { imagesDir } from '../../history/files/run-paths';
+import { planItemParts } from '../../contract/documents/plan-item';
+import { mockupRender } from './mockups/draw';
+import { designRulesOf } from '../shared/git-work/project-rules';
+import { repositoryScreens } from '../shared/screens/repository-screens';
+import { askApproval } from './mockups/approval';
+import { renderReferences } from './mockups/references';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
+import { launchPlan, type PlanLaunchDeps } from './visit-launch';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -74,8 +78,10 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     kernel: StepKernel,
     sandbox: SandboxService,
     door: AgentDoor,
+    @Inject(SCREEN_CAPTURE) private readonly capture: ScreenCapture,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() private readonly conversation?: PlanConversation,
+    @Optional() private readonly subtasks?: SubtaskOps,
   ) {
     super(kernel, sandbox, door);
   }
@@ -95,7 +101,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const early = await this.earlyResult(input, ctx, reads);
     if (early) return early;
     const visit = await this.visitOf(input, ctx, reads);
-    const launch = await this.launchPlan(input, ctx, reads, visit);
+    const launch = await launchPlan(this.launchDeps(), input.requirements, ctx, reads, visit);
     const outcome = await this.subtaskExchange(ctx, reads, visit, launch.exchange, launch.result);
     if (outcome?.wait) {
       return outcome.wait;
@@ -103,6 +109,10 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const waiting = this.waitingForAnswers(ctx, visit, launch.result);
     if (waiting) {
       return waiting;
+    }
+    const approval = await this.mockupApproval(ctx, visit, launch, reads);
+    if (approval) {
+      return approval;
     }
     const coverage = visit.list ? await this.checkedCoverage(ctx, visit, launch, visit.list) : null;
     return this.done(input, ctx, visit, coverage, launch.result, outcome?.assumed ?? []);
@@ -160,75 +170,25 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const subtask = isSubtask(ctx.opened.run);
-    const asked = planFor({ split: limits.maySplit, subtask });
-    return { names, mounts, impact, sections, session, limits, added, list, subtask, asked };
-  }
-
-  /** The first prompt of the visit and the full prompt for another runtime, both ending with the added repos. */
-  private promptsOf(
-    input: StepInput<typeof INPUTS>,
-    ctx: ModelStepContext,
-    reads: PlanReads,
-    visit: PlanVisit,
-  ): { first: string; briefFor: (target: string) => string } {
-    const { names, mounts, impact, sections, session, limits, added, list, subtask, asked } = visit;
-    const agents = plannerAgentsSection(this.config.env, ctx.opened.run, limits.maySplit);
-    const fullFor = (target: string, chatReceived: string | null, resumed = false): string =>
-      [
-        skillPrompt(
-          'plan',
-          input.requirements,
-          names,
-          [...listed(sections, list, resumed && !subtask), agents],
-          mounts,
-          { split: limits.maySplit, rules: projectRules(names, mounts, target, resumed) },
-        ),
-        resultPromptFor(asked, chatReceived),
-      ].join('\n\n');
-    const chosen = session.goesOn
-      ? appendAgents(
-          appendImpact(planFollowUp(reads.answers, resultPromptFor(asked, session.received)), impact),
-          this.config.env,
-          ctx.opened.run,
-          limits.maySplit,
-        )
-      : fullFor(session.runtime, session.received, Boolean(session.chat?.chatId));
+    const environment = mounts[0] ? (await repositoryScreens(mounts[0].hostPath))?.environment : undefined;
+    const design = await designRulesOf(names, mounts);
+    const round = await this.roundOf(ctx.opened.run);
+    const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
     return {
-      first: finished(chosen, added),
-      briefFor: (other) => finished(fullFor(other, null), added),
+      names,
+      mounts,
+      impact,
+      sections,
+      session,
+      limits,
+      added,
+      list,
+      subtask,
+      asked,
+      environment,
+      design,
+      round,
     };
-  }
-
-  private async launchPlan(
-    input: StepInput<typeof INPUTS>,
-    ctx: ModelStepContext,
-    reads: PlanReads,
-    visit: PlanVisit,
-  ): Promise<PlanLaunch> {
-    const { limits, subtask } = visit;
-    const prompts = this.promptsOf(input, ctx, reads, visit);
-    const exchange = new StarterExchange(undefined, this.clock);
-    const contract = subtask ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
-    // A question the person answered before is not asked again: the agent is told the answer.
-    const record = await this.answeredQuestions(ctx.opened.run, reads.answers);
-    const check = (value: unknown): string[] => {
-      const read = completePlan(value as Partial<PlanResult>);
-      return [
-        ...planErrors(read, limits, subtask),
-        ...exchange.check(ctx.opened.run, read, contract),
-        ...(subtask ? [] : askedAgain(read.questions, record, this.name)),
-      ];
-    };
-    const first = await ctx.launch({
-      prompt: prompts.first,
-      briefFor: prompts.briefFor,
-      mounts: visit.mounts,
-      continuePrompt: planContinue(),
-      briefing: { continued: visit.session.goesOn },
-      result: visit.asked,
-      check,
-    });
-    return { result: completePlan(first.resultValue as Partial<PlanResult>), check, exchange };
   }
 
   /** A subtask hands back what it asks, decides and leaves out through the one exchange; a run that is not a subtask asks a person. */
@@ -254,6 +214,34 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     return outcome;
   }
 
+  /** Renders the committed mockups of the screens the plan touches, for the steps after it. */
+  private async references(
+    ctx: ModelStepContext,
+    visit: PlanVisit,
+    result: PlanResult,
+    items: string[],
+  ): Promise<string[]> {
+    const render = mockupRender(this.capture, ctx, visit);
+    if (!render) return [];
+    const files = items.flatMap((item) => planItemParts(item).files);
+    return renderReferences(
+      render,
+      files,
+      (result.mockups ?? []).map((mockup) => mockup.screen),
+    );
+  }
+
+  private launchDeps(): PlanLaunchDeps {
+    return {
+      env: this.config.env,
+      clock: this.clock,
+      step: this.name,
+      capture: this.capture,
+      parentDocument: (run, kind) => this.parentDocument(run, kind),
+      answeredQuestions: (run, answers) => this.answeredQuestions(run, answers),
+    };
+  }
+
   /** The wait of a run that is not a subtask and has questions for a person. */
   private waitingForAnswers(ctx: ModelStepContext, visit: PlanVisit, result: PlanResult): StepResult | null {
     const questionText = visit.subtask ? '' : renderQuestions(result.questions);
@@ -265,6 +253,40 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
         { artifact: ARTIFACTS.questions, value: questionText },
         { artifact: ARTIFACTS.planResult, value: result },
       ],
+    };
+  }
+
+  /**
+   * The OK of the screens the plan drew, asked through the one question path. A question that waits for the person
+   * leaves the run waiting on it. The planner's own answer is recorded as the person's would be, and the visit repeats,
+   * so the agent keeps the mockup on an OK and redraws it on asked changes.
+   */
+  private async mockupApproval(
+    ctx: ModelStepContext,
+    visit: PlanVisit,
+    launch: PlanLaunch,
+    reads: PlanReads,
+  ): Promise<StepResult | null> {
+    const approval = visit.environment?.design?.approval;
+    const { run, startedAt } = ctx.opened;
+    const asks = launch.drawn().some(({ mockup }) => mockup.change !== 'small');
+    if (!this.subtasks || !asks || (approval !== 'person' && approval !== 'planner')) return null;
+    // Every question left from an earlier visit is answered by now, so a new ask is the only open one.
+    if (reads.questions.trim()) await ctx.write(ARTIFACTS.questions, '');
+    const ask = { run, approval, ops: this.subtasks, imagesRoot: imagesDir(this.config, run.key) };
+    const asked = await askApproval(ask, launch.drawn());
+    if (asked.kind === 'none') return null;
+    if (asked.kind === 'waiting') {
+      return {
+        route: { to: 'wait', reason: 'questions are open' },
+        summary: `${startedAt} the mockups wait for an OK`,
+        outputs: [],
+      };
+    }
+    return {
+      route: { to: 'jump', step: 'plan' },
+      summary: `${startedAt} the planner answered the mockups`,
+      outputs: [],
     };
   }
 
@@ -289,14 +311,14 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     );
   }
 
-  private done(
+  private async done(
     input: StepInput<typeof INPUTS>,
     ctx: ModelStepContext,
     visit: PlanVisit,
     coverage: Awaited<ReturnType<typeof correctCoverage<PlanResult>>> | null,
     first: PlanResult,
     assumedQuestions: Parameters<typeof renderQuestions>[0],
-  ): StepResult {
+  ): Promise<StepResult> {
     const { limits } = visit;
     const result = coverage?.value ?? first;
     const gaps = gapLines(coverage?.problems ?? []);
@@ -304,12 +326,13 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks))
       : planFields(result.plan, result.name, result.overview);
+    const missed = await this.references(ctx, visit, result, fields.items);
     const summary = renderSummary(result.summary, fields.items);
     const assumed = assumedQuestions?.length ? assumptions(renderQuestions(assumedQuestions)) : '';
-    const notes = [...gaps, ...(assumed ? [assumed] : [])];
+    const notes = [...gaps, ...missed, ...(assumed ? [assumed] : [])];
     return {
       route: { to: 'next' },
-      summary: [`${ctx.opened.startedAt} plan done`, ...fields.items, ...gaps].join('\n'),
+      summary: [`${ctx.opened.startedAt} plan done`, ...fields.items, ...gaps, ...missed].join('\n'),
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, fields) },
         { artifact: ARTIFACTS.planResult, value: result },
@@ -342,6 +365,12 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     };
   }
 
+  /** The number of this plan visit as text: the pictures of one visit share it. */
+  private async roundOf(run: RunEntity): Promise<string> {
+    const stats = await this.visits.listStats(run.id);
+    return String(stats.filter((stat) => stat.step === this.name).length + 1);
+  }
+
   /** A stored visit of the plan step itself makes this a re-plan (a planner's turn in the chat is no plan visit); the session records the last definition sent into the shared chat. */
   private async sessionFor(run: RunEntity) {
     const { runtime } = this.profile(this.config.env, run);
@@ -351,16 +380,4 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const received = chat?.chatId ? (chat.resultName ?? null) : null;
     return { runtime, chat, received, goesOn: Boolean(continued?.chatId) };
   }
-}
-
-/**
- * The sections with the requirements list, unless the prompt resumes a chat that already holds it. Research answers the
- * list of a run in the chat the plan resumes; a subtask's list is built by the server, so that chat never held it.
- */
-function listed(
-  sections: { heading: string; body: string }[],
-  list: Requirement[] | null | undefined,
-  resumed: boolean,
-): { heading: string; body: string }[] {
-  return list && !resumed ? [...sections, requirementsSection(list)] : sections;
 }

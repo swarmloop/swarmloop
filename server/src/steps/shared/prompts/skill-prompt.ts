@@ -118,6 +118,9 @@ export function readerPrompt(): string {
   }
 }
 
+/** The `## Screens` section of a skill, up to the next heading or the end. */
+const SCREENS_SECTION = /^## Screens\n[\s\S]*?(?=^## |(?![\s\S]))/m;
+
 /** The section of a skill that is for the chat with a person. A first prompt does not carry it. */
 const ANSWER_HEADING = '## Answer a person';
 
@@ -146,6 +149,8 @@ export function skillPrompt(
     planTool?: boolean;
     rules?: { heading: string; body: string }[];
     reads?: OutsideRead[];
+    /** The project names screens: the skill keeps its `## Screens` section. */
+    screens?: boolean;
   } = {},
 ): string {
   const file = join(__dirname, '../../../../../skills', skill, 'SKILL.md');
@@ -157,7 +162,8 @@ export function skillPrompt(
   }
   // The `## Split` section of a skill is for a run that may split. Any other run reads the text before it.
   const first = text.split(new RegExp(`^${ANSWER_HEADING}$`, 'm'))[0] ?? text;
-  const body = options.split ? first : (first.split(/^## Split$/m)[0] ?? first);
+  const whole = options.split ? first : (first.split(/^## Split$/m)[0] ?? first);
+  const body = options.screens ? whole : whole.replace(SCREENS_SECTION, '');
   const reads = [...(options.reads ?? []), ...skillFileReads(body)];
   const where =
     mounts.length > 0

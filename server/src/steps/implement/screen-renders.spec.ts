@@ -1,0 +1,190 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { AppConfig } from '../../config/env/env';
+import { testEnv } from '../../config/env/env.spec-helpers';
+import { imagesMount } from '../../agent/launch/args';
+import { imagesDir } from '../../history/files/run-paths';
+import type { EnvironmentConfig } from '../../environment/image/manifest-types';
+import type { ModelStepContext } from '../agent-step';
+import {
+  implementationFor,
+  type ImplementationResult,
+} from '../../agent-result/definitions/implementation/implementation';
+import { git } from '../../testing/git-fixture';
+import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
+import {
+  RENDER_REQUESTS_PER_VISIT,
+  answerRenders,
+  referenceImages,
+  renderOffer,
+  type RenderOffer,
+} from './screen-renders';
+
+const KEY = 'PROJ-1';
+const environment: EnvironmentConfig = {
+  source: '.swarmloop.json',
+  cache: [],
+  checks: [],
+  screens: {
+    serve: 'x',
+    url: 'http://localhost:1',
+    pages: [
+      { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] },
+      { name: 'backlog', path: '/backlog', sizes: [{ width: 8, height: 16 }], paths: ['src/backlog/'] },
+    ],
+  },
+};
+const offer: RenderOffer = { tree: '/tree', environment, pages: ['overview'], references: [] };
+const asked = (value: unknown): string[] => (value ? [] : ['no value']);
+
+let root = '';
+let config: AppConfig;
+let capture: FakeScreenCapture;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'swarmloop-renders-'));
+  config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
+  capture = new FakeScreenCapture(config);
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+/** The agent's chat: each launch gets the next result, and records the prompt and the images mount a launch would build. */
+function chat(results: Partial<ImplementationResult>[]) {
+  const launches: { prompt: string; images: ReturnType<typeof imagesMount>; freshPrompt?: string }[] = [];
+  const ctx = {
+    launch: jest.fn((launch: { prompt: string; freshPrompt?: string }) => {
+      launches.push({
+        prompt: launch.prompt,
+        freshPrompt: launch.freshPrompt,
+        images: imagesMount(imagesDir(config, KEY)),
+      });
+      return Promise.resolve({ resultValue: results[launches.length - 1] });
+    }),
+  } as unknown as ModelStepContext;
+  return { ctx, launches };
+}
+
+async function run(requests: Partial<ImplementationResult>[], first: Partial<ImplementationResult>) {
+  const { ctx, launches } = chat(requests);
+  const workplace = { sameWorkplace: { mounts: [] }, executionRules: [] } as never;
+  const prompt = {
+    ask: { definition: implementationFor({ subtask: false, review: false, render: true }) },
+    full: 'FULL',
+    added: null,
+  };
+  const value = await answerRenders({ capture, offer }, ctx, KEY, prompt, {
+    workplace,
+    asked,
+    value: { implementation: [], summary: [], ...first },
+  });
+  return { value, launches };
+}
+
+describe('answerRenders', () => {
+  it('captures the asked pages and continues the chat with the PNG paths and the images mount', async () => {
+    expect(imagesMount(imagesDir(config, KEY))).toBeNull();
+    const { value, launches } = await run([{ summary: ['done'] }], { render: ['overview'] });
+    expect(capture.pageCalls).toEqual([
+      expect.objectContaining({ key: KEY, step: 'implement', round: '1', pages: ['overview'] }),
+    ]);
+    expect(launches).toHaveLength(1);
+    expect(launches[0]?.prompt).toContain('/work/brief/images/implement/1/overview-20x10.png');
+    expect(launches[0]?.freshPrompt).toContain('FULL');
+    expect(launches[0]?.images).toMatchObject({ containerPath: '/work/brief/images', readonly: true });
+    expect(value.summary).toEqual(['done']);
+  });
+
+  it('keeps the corrected checklist of an earlier result that a later result leaves out', async () => {
+    const { value } = await run([{ summary: ['done'] }], { render: ['overview'], plan: ['- new item'] });
+    expect(value.plan).toEqual(['- new item']);
+  });
+
+  it('sends the log when the render failed', async () => {
+    capture.failWith = 'font Inter did not load';
+    const { launches } = await run([{}], { render: ['overview'] });
+    expect(launches[0]?.prompt).toContain('font Inter did not load');
+  });
+
+  it('names an unknown page and still renders the known one', async () => {
+    const { launches } = await run([{}], { render: ['overview', 'billing'] });
+    expect(launches[0]?.prompt).toContain('There is no page named billing');
+    expect(capture.pageCalls[0]?.pages).toEqual(['overview']);
+  });
+
+  it('refuses the request after the last one in words and ends there', async () => {
+    const again = { render: ['overview'] };
+    const { value, launches } = await run([again, again, again, again, again], again);
+    expect(capture.pageCalls).toHaveLength(RENDER_REQUESTS_PER_VISIT);
+    expect(launches).toHaveLength(RENDER_REQUESTS_PER_VISIT + 1);
+    expect(launches[RENDER_REQUESTS_PER_VISIT]?.prompt).toContain('No more renders');
+    expect(value.render).toEqual(['overview']);
+  });
+
+  it('makes no capture for a result without render', async () => {
+    const { launches } = await run([], {});
+    expect(capture.pageCalls).toEqual([]);
+    expect(launches).toEqual([]);
+  });
+
+  it('lets an unreachable renderer through to the wait', async () => {
+    capture.capturePages = () => Promise.reject(new Error('DOCKER_UNAVAILABLE'));
+    await expect(run([{}], { render: ['overview'] })).rejects.toThrow('DOCKER_UNAVAILABLE');
+  });
+});
+
+describe('renderOffer', () => {
+  function project(manifest: object): string {
+    const repo = join(root, 'repo');
+    mkdirSync(repo);
+    git(repo, ['init', '-b', 'main']);
+    writeFileSync(join(repo, '.swarmloop.json'), JSON.stringify(manifest));
+    git(repo, ['add', '.']);
+    git(repo, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'x']);
+    return repo;
+  }
+
+  const screens = {
+    serve: 'x',
+    url: 'http://localhost:1',
+    pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+  };
+
+  it('names the touched pages of a project with screens', async () => {
+    const repo = project({ version: 1, image: 'node:22', screens });
+    const made = await renderOffer([{ hostPath: repo, containerPath: '/work/repo' }], ['src/overview/page.ts'], () =>
+      Promise.resolve(['/work/brief/images/plan/1/reference-overview-20x10.png']),
+    );
+    expect(made).toMatchObject({
+      pages: ['overview'],
+      references: ['/work/brief/images/plan/1/reference-overview-20x10.png'],
+    });
+  });
+
+  it('gives none for a plan that touches no page or a project without screens', async () => {
+    const withScreens = project({ version: 1, image: 'node:22', screens });
+    const mounts = [{ hostPath: withScreens, containerPath: '/work/repo' }];
+    expect(await renderOffer(mounts, ['docs/a.md'], () => Promise.resolve([]))).toBeNull();
+    rmSync(withScreens, { recursive: true, force: true });
+    const plain = project({ version: 1, image: 'node:22' });
+    expect(
+      await renderOffer([{ hostPath: plain, containerPath: '/work/repo' }], ['src/overview/a.ts'], () =>
+        Promise.resolve([]),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('referenceImages', () => {
+  it('lists the references and mockups of the run under the images mount', async () => {
+    const folder = join(imagesDir(config, KEY), 'plan', '1');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'reference-overview-20x10.png'), '');
+    writeFileSync(join(folder, 'overview-20x10.png'), '');
+    expect(await referenceImages(config, KEY)).toEqual(['/work/brief/images/plan/1/reference-overview-20x10.png']);
+    expect(await referenceImages(config, 'PROJ-2')).toEqual([]);
+  });
+});

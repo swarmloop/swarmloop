@@ -84,6 +84,7 @@ export const SYNC_DIRECTORY_ALLOWLIST = {
   'server/src/pipeline/backlog/planner/turns/turn-workspace.ts': 'prepares a small turn folder in a sync function',
   'server/src/pipeline/lifecycle/workspace-guard.ts': 'checks a workspace folder in a sync function',
   'server/src/sandbox/containers/egress.ts': 'writes the proxy files at container start in a sync function',
+  'server/src/sandbox/containers/egress-lease-files.ts': 'lists and removes the proxy policy files in a sync function',
   'server/src/sandbox/mounts/project-git.ts': 'copies the small git metadata of a container start in a sync function',
   'server/src/sandbox/launch/launch.ts': 'prepares the state folder of one launch in a sync function',
   'server/src/steps/prepare/prepare.step.ts': 'lists the project files while preparing in a sync function',

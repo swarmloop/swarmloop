@@ -25,6 +25,11 @@ services:
     build:
       context: ./docker/egress
 
+  renderer:
+    image: swarmloop-renderer
+    build:
+      context: ./docker/renderer
+
   server:
     image: swarmloop-server
     pull_policy: build

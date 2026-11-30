@@ -109,6 +109,7 @@ export async function plannerFacts() {
         depends: [],
         files: [`${slug}.ts`],
         proof: [],
+        attachments: [],
         manual: false,
         fixesMain: null,
         status: 'waiting',

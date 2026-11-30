@@ -26,10 +26,12 @@ export interface AnsweredQuestion {
   decide: string;
   answer: string;
   at: string;
+  /** The routes of the images the question showed, joined; missing for a question with none. */
+  images?: string;
 }
 
 /** Who asked and the plan chat entry the question came from. */
-type QuestionSource = Pick<QuestionParts, 'asker' | 'entry'>;
+type QuestionSource = Pick<QuestionParts, 'asker' | 'entry' | 'attachments' | 'approval'>;
 
 const NO_ANSWER = 'Implement did not answer this point';
 
@@ -92,10 +94,17 @@ function collapsed(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+/** The routes of the images a question shows, joined: what tells the same words over other images apart. */
+export function imagesOf(parts: Pick<QuestionParts, 'attachments'>): string {
+  return (parts.attachments ?? []).map((file) => file.path ?? file.name).join('\n');
+}
+
 /** The answer already given to this asker's question, matched on the decide text without its whitespace; else null. */
-export function answeredBefore(record: AnsweredQuestion[], asker: string, decide: string): string | null {
+export function answeredBefore(record: AnsweredQuestion[], asker: string, decide: string, images = ''): string | null {
   const wanted = collapsed(decide);
-  return record.find((item) => item.asker === asker && collapsed(item.decide) === wanted)?.answer ?? null;
+  const same = (item: AnsweredQuestion): boolean =>
+    item.asker === asker && collapsed(item.decide) === wanted && (item.images ?? '') === images;
+  return record.find(same)?.answer ?? null;
 }
 
 /**

@@ -91,6 +91,10 @@ export interface ConversationQuestion {
   answer: string;
   /** ISO time the question was asked. Missing when it is not known. */
   askedAt?: string;
+  /** Run files that show what the question is about, each with its `path`. */
+  attachments?: AttachmentRef[];
+  /** `person`: the person decides; `planner`: the top planner decides and never passes it on. */
+  approval?: 'person' | 'planner';
 }
 
 /** The conversation of a run as the server fills it. */

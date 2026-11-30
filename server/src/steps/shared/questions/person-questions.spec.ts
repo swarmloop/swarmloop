@@ -56,4 +56,22 @@ describe('askPerson', () => {
       parts: [other],
     });
   });
+
+  it('answers a question over the same images from the record, and asks the same words over other images again', () => {
+    const image = { id: 'a.png', name: 'a.png', size: 3, path: '/files/R/images/plan/1/a.png' };
+    const other = { ...image, path: '/files/R/images/plan/2/a.png' };
+    const record: AnsweredQuestion[] = [
+      { asker: 'plan', decide: 'Approve?', answer: 'Wider', at: AT, images: image.path },
+    ];
+    const shown = (file: typeof image) => ({
+      question: 'plan asks: Approve?',
+      parts: askedParts('Approve?', AT, { asker: 'plan', attachments: [file] }),
+    });
+
+    expect(askPerson({ lines: [], parts: [], answered: record }, shown(image))).toEqual({
+      kind: 'answered',
+      answer: 'Wider',
+    });
+    expect(askPerson({ lines: [], parts: [], answered: record }, shown(other))).toMatchObject({ kind: 'asked' });
+  });
 });

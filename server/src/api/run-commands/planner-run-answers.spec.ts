@@ -122,6 +122,7 @@ describe('the planner answering a run that waits on a question', () => {
         depends: [],
         files: [],
         proof: [],
+        attachments: [],
         manual: false,
         status: 'waiting' as const,
         note: '',
