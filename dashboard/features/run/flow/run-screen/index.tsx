@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { usePhone } from '../../../../lib/appearance/use-phone';
 import { useDocumentTitle } from '../../../../lib/appearance/document-title';
+import { usePanelPage } from '../../../shell';
 import { useRunFlow } from '../../use-run-flow';
 import { expandReviewPhases } from '../../status/phases';
 import { FlowBoard } from '../board';
@@ -43,6 +44,7 @@ export function RunScreen({ runKey }: { runKey: string }): ReactElement {
   const [wide, setWide] = useWideConversation();
   const sideBySide = !usePhone();
   useDocumentTitle(flow?.title ?? null);
+  usePanelPage({ backlog: flow?.backlog?.name ?? null, task: flow?.backlog?.task ?? null });
 
   if (!flow) {
     return <MissingFlow error={error} reload={reload} />;

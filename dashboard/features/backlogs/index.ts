@@ -1,3 +1,4 @@
+export { useBacklog } from './use-backlog';
 export { useBacklogs } from './use-backlogs';
 export { BacklogList } from './backlog-list';
 export { BacklogScreen } from './backlog-screen';

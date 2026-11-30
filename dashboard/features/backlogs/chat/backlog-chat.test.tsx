@@ -347,4 +347,54 @@ describe('BacklogChat message box', () => {
     expect(screen.getByText('Only ada writes to this planner.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
+
+  it('carries a removable chip for the task and sends About <slug>: <text> while it stays', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(sendBacklogMessage).mockResolvedValue(backlogChatView());
+    render(
+      <BacklogChat
+        view={backlogView()}
+        chat={backlogChatView()}
+        login="ada"
+        about="b04"
+        onView={onView}
+        onChat={onChat}
+      />,
+    );
+    expect(screen.getByText('about b04')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message to the planner' }), {
+      target: { value: 'Split it' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(onChat).toHaveBeenCalled());
+    expect(sendBacklogMessage).toHaveBeenCalledWith('swarmloop', 'About b04: Split it', [], expect.any(String));
+  });
+
+  it('sends the text unchanged once the chip is removed, and shows no chip without a task', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(sendBacklogMessage).mockResolvedValue(backlogChatView());
+    render(
+      <BacklogChat
+        view={backlogView()}
+        chat={backlogChatView()}
+        login="ada"
+        about="b04"
+        onView={onView}
+        onChat={onChat}
+      />,
+    );
+    await user.click(within(screen.getByText('about b04').parentElement as HTMLElement).getByTestId('CancelIcon'));
+    expect(screen.queryByText('about b04')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message to the planner' }), {
+      target: { value: 'Split it' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() =>
+      expect(sendBacklogMessage).toHaveBeenCalledWith('swarmloop', 'Split it', [], expect.any(String)),
+    );
+  });
 });

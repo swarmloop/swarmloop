@@ -12,7 +12,7 @@ import {
   skipTask,
   getSession,
 } from '../../../../lib/endpoints/endpoints';
-import { LiveBridgeProvider } from '../../../shell';
+import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../../../shell';
 import { QueryWrapper } from '../../../../test/query-wrapper';
 import { flowView, stepView, visitView } from '../../../../test/fixtures';
 import { RunScreen } from './index';
@@ -39,7 +39,9 @@ vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake
 function Wrapper({ children }: { children: ReactNode }) {
   return (
     <QueryWrapper>
-      <LiveBridgeProvider>{children}</LiveBridgeProvider>
+      <LiveBridgeProvider>
+        <SidePanelProvider>{children}</SidePanelProvider>
+      </LiveBridgeProvider>
     </QueryWrapper>
   );
 }
@@ -60,7 +62,35 @@ beforeEach(() => {
   });
 });
 
+/** Opens the planner the way the header does, to show which backlog and task the run page named for it. */
+function PlannerProbe(): React.ReactElement {
+  const { panel, openPlanner } = useSidePanel();
+  return (
+    <>
+      <button onClick={() => openPlanner()}>open planner</button>
+      <p>{panel?.kind === 'planner' ? `planner of ${panel.backlog} about ${panel.about}` : 'planner closed'}</p>
+    </>
+  );
+}
+
 describe('RunScreen', () => {
+  it('lets the planner open on the backlog and task of the run', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(getFlow).mockResolvedValue(flowView({ backlog: { name: 'swarmloop', milestone: 1, task: 'b04' } }));
+    render(
+      <>
+        <RunScreen runKey="run-1" />
+        <PlannerProbe />
+      </>,
+      { wrapper: Wrapper },
+    );
+    await screen.findByText('Run one');
+
+    await user.click(screen.getByText('open planner'));
+
+    expect(screen.getByText('planner of swarmloop about b04')).toBeInTheDocument();
+  });
+
   it('says at the top of the page that the run waits for a provider limit', async () => {
     const limit = { runtime: 'claude', resetsAt: '2026-11-08T21:50:00.000Z', resumesAt: '2026-11-08T21:51:00.000Z' };
     vi.mocked(getFlow).mockResolvedValue(
