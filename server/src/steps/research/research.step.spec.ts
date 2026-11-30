@@ -154,22 +154,27 @@ describe('research step', () => {
     }
   });
 
-  it('stores the title of the result within 70 characters, and stores none when the result has no title', async () => {
+  it('stores the title of the result within 70 characters on a run with none, stores none when the result has no title, and keeps a stored title', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-research-title-'));
     await writeEnv(root);
     mkdirSync(join(root, 'worktrees', 'PROJ-22', 'billing-api'), { recursive: true });
     mkdirSync(join(root, 'worktrees', 'PROJ-23', 'billing-api'), { recursive: true });
+    mkdirSync(join(root, 'worktrees', 'PROJ-24', 'billing-api'), { recursive: true });
     const longTitle = 'Show a short title in the run list and the run page instead of the first words of the prompt';
     const agent = jest
       .fn()
       .mockResolvedValueOnce(answer({ title: longTitle }))
-      .mockResolvedValueOnce(answer());
+      .mockResolvedValueOnce(answer())
+      .mockResolvedValueOnce(answer({ title: 'A title from research' }));
     const app = await boot(root, agent);
     const runs = app.get(RunRepository);
     const documents = app.get(DocumentRepository);
     try {
-      for (const key of ['PROJ-22', 'PROJ-23']) {
+      for (const key of ['PROJ-22', 'PROJ-23', 'PROJ-24']) {
         const seeded = await runs.begin(key, 'prepare');
+        if (key === 'PROJ-24') {
+          seeded.title = 'Title of the backlog task';
+        }
         seeded.status = 'waiting';
         seeded.currentStep = 'research';
         await storeRun(runs, seeded);
@@ -180,6 +185,7 @@ describe('research step', () => {
       expect(titled).toBe('Show a short title in the run list and the run page instead of the…');
       expect(titled.length).toBeLessThanOrEqual(70);
       expect((await runs.findRun('PROJ-23'))?.title).toBeNull();
+      expect((await runs.findRun('PROJ-24'))?.title).toBe('Title of the backlog task');
     } finally {
       await app.close();
     }
