@@ -10,9 +10,10 @@ import {
   skipBacklogTask,
 } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogChatView, backlogView, milestone, task } from '../../../test/backlog-fixtures';
-import { BacklogSections } from './backlog-sections';
-import { MilestonePanel } from './milestone-panel';
+import { BacklogSections } from '../panel/backlog-sections';
+import { MilestonePanel } from '../panel/milestone-panel';
 import { TaskEditorDialog } from './task-editor';
+import { TaskEditorForm } from './task-editor-form';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
@@ -183,6 +184,24 @@ describe('task editing', () => {
       files: ['checkout/card-form.tsx', 'skills/pay/SKILL.md'],
       expectedRevision: 4,
     });
+  });
+
+  it('saves an edit through the form alone and tells its page it is done', async () => {
+    vi.mocked(changeBacklogTask).mockResolvedValueOnce(answer);
+    const onView = vi.fn();
+    const onDone = vi.fn();
+    const opened = task({ slug: 'pay', title: 'Pay by card', revision: 4 });
+    render(<TaskEditorForm view={view} task={opened} milestone={null} onView={onView} onDone={onDone} />);
+    await user.click(screen.getByLabelText('Title'));
+    await user.paste(' now');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', {
+      title: 'Pay by card now',
+      expectedRevision: 4,
+    });
+    expect(onView).toHaveBeenCalledWith(answer);
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('shows the refusal of a stale save in the editor and keeps it open', async () => {

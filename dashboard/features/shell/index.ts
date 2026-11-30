@@ -6,3 +6,5 @@ export { Shell, useNewRun } from './shell';
 export { useCommandOutcome } from './live/use-command-outcome';
 export { LiveBridgeProvider, useBacklogStamp, useCommandEnds, useLiveActions, useLiveBridge } from './use-live-bridge';
 export { useOnReconnect } from './live/use-on-reconnect';
+export { SIDE_PANEL_WIDTH, SidePanelHost, SidePanelProvider, SidePanelSlot } from './side-panel/side-panel';
+export { usePanelPage, useSidePanel } from './side-panel/use-side-panel';
