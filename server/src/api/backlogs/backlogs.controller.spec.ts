@@ -3,6 +3,8 @@ import type { BacklogActions } from '../../pipeline/backlog/actions/actions';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
+import type { TaskFigures } from '../../pipeline/backlog/task-figures';
+import type { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { BacklogsController } from './backlogs.controller';
 
 const VIEW = { name: 'shop' };
@@ -102,7 +104,14 @@ function queriesOver(
     events: async () => [],
   };
   const runs = { findRun: async (key: string) => runRows[key] ?? null };
-  return new BacklogQueries(repository as unknown as BacklogRepository, runs as unknown as RunRepository);
+  const chat = { usdByMilestone: async () => new Map() };
+  const figures = { of: async () => ({ byRun: new Map(), milestoneEta: () => null }) };
+  return new BacklogQueries(
+    repository as unknown as BacklogRepository,
+    runs as unknown as RunRepository,
+    chat as unknown as BacklogChatRepository,
+    figures as unknown as TaskFigures,
+  );
 }
 
 const requirement = (ref: string, status: string): Row => ({ ref, milestoneId: 10, text: ref, status });

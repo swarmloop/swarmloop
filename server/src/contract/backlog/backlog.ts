@@ -36,13 +36,24 @@ export function backlogLine(label: RunBacklog): string {
   return label.milestone === null ? label.name : `${label.name} · M${label.milestone}`;
 }
 
-interface BacklogMilestoneView {
+/** What a milestone cost: its tasks' runs and the planner turns that ran while it was active, in dollars. */
+interface BacklogMilestoneCost {
+  usd: number;
+  tasksUsd: number;
+  plannerUsd: number;
+}
+
+export interface BacklogMilestoneView {
   number: number;
   title: string;
   goal: string;
   status: MilestoneStatus;
   /** The number of the milestone whose acceptance starts this queued one; null when it is not queued. */
   queuedAfter: number | null;
+  /** The time left for its open tasks in milliseconds; null when none is open or one waits for a person. */
+  etaMs: number | null;
+  /** Its tasks' spend (subtasks included) and the planner turns stored with it; no task's cost includes a turn. */
+  cost: BacklogMilestoneCost;
 }
 
 interface BacklogRequirementView {
@@ -54,7 +65,19 @@ interface BacklogRequirementView {
   closedBy: string[];
 }
 
+/** A subtask of a task's run, as the board lists it under the task. */
+export interface BacklogSubtaskView {
+  title: string;
+  state: RunState;
+  step: string | null;
+  runKey: string;
+  usd: number;
+  elapsedMs: number;
+}
+
 export interface BacklogTaskView {
+  /** The key of the task's run, from the moment the task is added. */
+  key: string;
   slug: string;
   title: string;
   /** What the task is to do, as markdown. */
@@ -81,6 +104,20 @@ export interface BacklogTaskView {
   revision: number;
   /** The files the task carries into its run. */
   attachments: AttachmentRef[];
+  /** Its place among the tasks of its group. */
+  position: number;
+  /** The step its run is in; null until the run has started. */
+  step: string | null;
+  /** What its run and its subtasks' runs cost; no planner turn is in it. */
+  usd: number;
+  /** How long its run has been going, or took once done; 0 until it starts. */
+  elapsedMs: number;
+  /** The time left for its run in milliseconds; null when it has ended, waits for a person or has not started. */
+  etaMs: number | null;
+  /** The merge requests of its run. */
+  mergeRequests: string[];
+  /** The subtasks of its run; empty when it has not split. */
+  subtasks: BacklogSubtaskView[];
 }
 
 interface BacklogDecisionView {

@@ -338,7 +338,15 @@ describe('BacklogActions', () => {
       const view = await harness.queries.view('shop');
       expect(view.events.map((event) => event.kind)).toEqual(['action', 'action']);
       expect(view.milestones).toEqual([
-        { number: 1, title: 'Part 1', goal: 'Goal', status: 'proposed', queuedAfter: null },
+        {
+          number: 1,
+          title: 'Part 1',
+          goal: 'Goal',
+          status: 'proposed',
+          queuedAfter: null,
+          etaMs: null,
+          cost: { usd: 0, tasksUsd: 0, plannerUsd: 0 },
+        },
       ]);
     }));
 

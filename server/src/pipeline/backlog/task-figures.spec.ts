@@ -1,0 +1,172 @@
+import { writeRunState, type RunStateChange } from '../../history/run-state';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import type { CallStart } from '../../history/agent-calls/agent-call';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { repositoryDatabase } from '../../history/repository.spec-helpers';
+import { noFigures, type TaskFigures } from './task-figures';
+import { taskFiguresOn } from './queries.spec-helpers';
+
+const SECOND = 1000;
+/** A run is done once its merge requests have an outcome. */
+const DONE: RunStateChange = {
+  status: 'done',
+  merge: { closed: { repo: 'web', by: null, at: '2026-01-01T00:00:00.000Z' } },
+};
+
+async function withFigures(
+  test: (parts: {
+    figures: TaskFigures;
+    runs: RunRepository;
+    spend: (runKey: string | undefined, usd: number, turnKey?: string) => Promise<void>;
+    advance: (ms: number) => void;
+    put: (key: string, kind: string, body: string) => Promise<void>;
+  }) => Promise<void>,
+): Promise<void> {
+  const db = await repositoryDatabase();
+  try {
+    const runs = db.app.get(RunRepository);
+    const calls = db.app.get(AgentCallRepository);
+    const documents = db.app.get(DocumentRepository);
+    const figures = taskFiguresOn(db.app, db.clock);
+    let chats = 0;
+    await test({
+      figures,
+      runs,
+      advance: (ms) => db.clock.advance(ms),
+      spend: async (runKey, usd, turnKey) => {
+        const start: CallStart = {
+          kind: 'call',
+          startedAt: db.clock.iso(),
+          resumed: false,
+          runtime: 'claude',
+          model: 'claude-opus-5-5',
+          requestText: 'do it',
+          chatId: `chat-${(chats += 1)}`,
+          ...(runKey ? { runKey, step: 'implement' } : { turnKey }),
+        };
+        const id = await calls.open(start);
+        await calls.addRequest(id, {
+          model: 'claude-opus-5-5',
+          input: 1,
+          cacheRead: 0,
+          cacheWrite: 0,
+          output: 1,
+          usd,
+          price: { input: 5, output: 25 },
+        });
+      },
+      put: async (key, kind, body) => {
+        await documents.putDocument((await runs.findRun(key))!, kind, body);
+      },
+    });
+  } finally {
+    await db.close();
+  }
+}
+
+async function open(runs: RunRepository, key: string, change: RunStateChange = { status: 'running' }, split = false) {
+  const run = await runs.insertRun(runs.newWaitingRun(key, null, 'ada'));
+  return runs.change(run.key, (row) => {
+    row.split = split;
+    writeRunState(row, change);
+    row.currentStep = 'implement';
+  });
+}
+
+async function openChild(runs: RunRepository, parentId: number, key: string, title: string, change: RunStateChange) {
+  const child = await runs.openSubtask(key, parentId, key);
+  await runs.change(child.key, (row) => {
+    row.title = title;
+    row.currentStep = 'checks';
+    writeRunState(row, change);
+  });
+}
+
+describe('TaskFigures', () => {
+  it('lists the subtasks of a split task and counts their spend in its cost', () =>
+    withFigures(async ({ figures, runs, spend, advance }) => {
+      const parent = await open(runs, 'epic-1', { status: 'running' }, true);
+      await openChild(runs, parent.id, 'sub-a', 'First part', DONE);
+      await openChild(runs, parent.id, 'sub-b', 'Second part', { status: 'running' });
+      await spend('epic-1', 1);
+      await spend('sub-a', 2);
+      await spend('sub-b', 0.5);
+      advance(90 * SECOND);
+
+      const found = (await figures.of(new Map([['epic-1', (await runs.findRun('epic-1'))!]]))).byRun.get('epic-1');
+
+      expect(found?.usd).toBe(3.5);
+      expect(found?.subtasks).toEqual([
+        { title: 'First part', state: 'done', step: 'checks', runKey: 'sub-a', usd: 2, elapsedMs: 90 * SECOND },
+        { title: 'Second part', state: 'working', step: 'checks', runKey: 'sub-b', usd: 0.5, elapsedMs: 90 * SECOND },
+      ]);
+    }));
+
+  it('gives a task that has not split no subtasks, and leaves a planner turn out of its cost', () =>
+    withFigures(async ({ figures, runs, spend }) => {
+      await open(runs, 'plain-1');
+      await spend('plain-1', 1.25);
+      await spend(undefined, 9, 'turn-1');
+
+      const found = (await figures.of(new Map([['plain-1', (await runs.findRun('plain-1'))!]]))).byRun.get('plain-1');
+
+      expect(found?.subtasks).toEqual([]);
+      expect(found?.usd).toBe(1.25);
+    }));
+
+  it('counts a running task from its start to now, and a done one from its start to its end', () =>
+    withFigures(async ({ figures, runs, advance }) => {
+      await open(runs, 'going-1');
+      await open(runs, 'ended-1');
+      advance(60 * SECOND);
+      const ended = await runs.change('ended-1', (row) => {
+        writeRunState(row, DONE);
+        row.doneAt = new Date(Date.parse(row.createdAt) + 30 * SECOND).toISOString();
+      });
+      advance(60 * SECOND);
+
+      const found = (
+        await figures.of(
+          new Map([
+            ['going-1', (await runs.findRun('going-1'))!],
+            ['ended-1', ended],
+          ]),
+        )
+      ).byRun;
+
+      expect(found.get('going-1')).toMatchObject({ elapsedMs: 120 * SECOND, step: 'implement' });
+      expect(found.get('going-1')?.etaMs).toBeGreaterThan(0);
+      expect(found.get('ended-1')).toMatchObject({ elapsedMs: 30 * SECOND, etaMs: null });
+    }));
+
+  it('lists the merge requests of the run', () =>
+    withFigures(async ({ figures, runs, put }) => {
+      await open(runs, 'merged-1');
+      await put(
+        'merged-1',
+        'merge_request',
+        'project: acme/web\niid: 7\nurl: https://host.example/acme/web/7\ndraft: false\n',
+      );
+
+      const found = (await figures.of(new Map([['merged-1', (await runs.findRun('merged-1'))!]]))).byRun.get(
+        'merged-1',
+      );
+
+      expect(found?.mergeRequests).toEqual(['https://host.example/acme/web/7']);
+    }));
+
+  it('gives the time left of the open tasks of a milestone, and none when every task is merged', () =>
+    withFigures(async ({ figures, runs }) => {
+      await open(runs, 'going-1');
+      const { milestoneEta } = await figures.of(new Map([['going-1', (await runs.findRun('going-1'))!]]));
+      const task = { slug: 'going', status: 'running' as const, depends: [], runKey: 'going-1' };
+
+      expect(milestoneEta([task])).toBeGreaterThan(0);
+      expect(milestoneEta([{ ...task, status: 'merged' }])).toBeNull();
+    }));
+
+  it('shows a task whose run has not started as zeros', () => {
+    expect(noFigures()).toEqual({ step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtasks: [] });
+  });
+});
