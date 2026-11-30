@@ -16,7 +16,7 @@ import {
 interface State {
   network?: { internal: boolean; subnet: string };
   image?: string;
-  proxy?: { running: boolean; image: string; user: string; ip: string; bridge: boolean };
+  proxy?: { running: boolean; image: string; user: string; ip: string; bridge: boolean; policies?: string };
   attached?: string[];
 }
 
@@ -54,7 +54,7 @@ function fakeDocker(state: State) {
         networks.bridge = { IPAddress: '172.17.0.5' };
       }
       return Promise.resolve(
-        `${JSON.stringify(state.proxy.running)} ${JSON.stringify({ 'swarmloop.image': state.proxy.image, 'swarmloop.user': state.proxy.user })} ${JSON.stringify(networks)}\n`,
+        `${JSON.stringify(state.proxy.running)} ${JSON.stringify({ 'swarmloop.image': state.proxy.image, 'swarmloop.user': state.proxy.user, 'swarmloop.policies': state.proxy.policies })} ${JSON.stringify(networks)}\n`,
       );
     }
     if (first === 'logs') {
@@ -73,6 +73,7 @@ function fakeDocker(state: State) {
         user: (args[args.indexOf('--user') + 1] ?? '').split(':')[0] ?? '',
         ip: args[args.indexOf('--ip') + 1] ?? '',
         bridge: false,
+        policies: args.includes('swarmloop.policies=rw') ? 'rw' : undefined,
       };
       return Promise.resolve('id\n');
     }
@@ -120,7 +121,9 @@ describe('Egress', () => {
         EGRESS_IP,
       ]),
     );
-    expect(run.join(' ')).toContain(`type=bind,src=/host${policyDir},dst=/policies,readonly=true`);
+    expect(run.join(' ')).toContain(`type=bind,src=/host${policyDir},dst=/policies`);
+    expect(run.join(' ')).not.toContain('readonly=true');
+    expect(run).toContain('swarmloop.policies=rw');
     expect(run.join(' ')).toContain('swarmloop.image=sha256:abc');
     expect(calls).toContainEqual(['network', 'connect', 'bridge', EGRESS_CONTAINER]);
   });
@@ -129,7 +132,7 @@ describe('Egress', () => {
     const { egress, calls } = setup({
       network: { internal: true, subnet: EGRESS_SUBNET },
       image: 'sha256:abc',
-      proxy: { running: true, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: true },
+      proxy: { running: true, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: true, policies: 'rw' },
     });
     await egress.ensure();
     expect(calls.some((call) => call[0] === 'run' || call[0] === 'rm')).toBe(false);
@@ -157,10 +160,11 @@ describe('Egress', () => {
 
   it('starts the proxy again after a rebuild of its image or when it lost its way out', async () => {
     for (const proxy of [
-      { running: true, image: 'sha256:old', user: '501', ip: EGRESS_IP, bridge: true },
-      { running: true, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: false },
-      { running: false, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: true },
-      { running: true, image: 'sha256:abc', user: '0', ip: EGRESS_IP, bridge: true },
+      { running: true, image: 'sha256:old', user: '501', ip: EGRESS_IP, bridge: true, policies: 'rw' },
+      { running: true, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: false, policies: 'rw' },
+      { running: false, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: true, policies: 'rw' },
+      { running: true, image: 'sha256:abc', user: '0', ip: EGRESS_IP, bridge: true, policies: 'rw' },
+      { running: true, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: true },
     ]) {
       const { egress, calls } = setup({
         network: { internal: true, subnet: EGRESS_SUBNET },
@@ -241,6 +245,46 @@ describe('Egress', () => {
     expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ hosts: ['registry.npmjs.org'] });
     first?.release();
     expect(readdirSync(policyDir)).toHaveLength(19);
+  });
+
+  it('writes a private policy named for a credential lease, and release returns its log and removes both files', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const lease = await egress.leaseByCredentials({ hosts: ['fonts.example'], run: 'run-1' });
+    const file = join(policyDir, `${lease.username}.json`);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+      hosts: ['fonts.example'],
+      run: 'run-1',
+      password: lease.password,
+    });
+    expect(lease.password.length).toBeGreaterThanOrEqual(24);
+    writeFileSync(join(policyDir, `${lease.username}.log`), '{"verdict":"refused"}\n');
+    expect(lease.release()).toBe('{"verdict":"refused"}\n');
+    expect(readdirSync(policyDir)).toEqual([]);
+  });
+
+  it('releases a credential lease that has no log as empty text', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const lease = await egress.leaseByCredentials({ hosts: [], run: 'run-1' });
+    expect(lease.release()).toBe('');
+    expect(readdirSync(policyDir)).toEqual([]);
+  });
+
+  it('sweeps an expired credential policy with its log, and keeps a live one past the idle time', async () => {
+    const { egress, policyDir, tick } = setup({ image: 'sha256:abc' });
+    const live = await egress.leaseByCredentials({ hosts: [], run: 'a' });
+    const old = await egress.leaseByCredentials({ hosts: [], run: 'b' });
+    writeFileSync(join(policyDir, `${old.username}.log`), 'x\n');
+    tick(11 * 60_000);
+    await egress.lease({ hosts: [] });
+    writeFileSync(join(policyDir, `${live.username}.log`), '{"verdict":"allowed"}\n');
+    await egress.lease({ hosts: [] });
+    expect(readdirSync(policyDir)).toContain(`${live.username}.json`);
+    expect(readdirSync(policyDir)).toContain(`${live.username}.log`);
+    tick(27 * 60 * 60_000);
+    await egress.lease({ hosts: [] });
+    const left = readdirSync(policyDir);
+    expect(left.filter((name) => name.startsWith('lease-'))).toEqual([]);
   });
 
   it('drops a policy that a crashed server left behind once it has expired', async () => {

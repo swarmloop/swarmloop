@@ -1,8 +1,9 @@
-import { randomInt } from 'crypto';
-import { chownSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { randomBytes, randomInt } from 'crypto';
+import { chownSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { imageMissing, imageName } from '../images/image-resolver';
+import { dropExpired, removePolicyFile, writePolicyFile } from './egress-lease-files';
 
 /** The internal network every sandbox lives on. It has no route out: the egress proxy is the only way. */
 export const EGRESS_NETWORK = 'swarmloop-sandbox';
@@ -16,6 +17,8 @@ export const EGRESS_API = `http://${EGRESS_IP}:3129`;
 const POLICY_TTL_MS = 26 * 60 * 60_000;
 /** Time between writing a policy and its container joining the network, with room for a slow image pull. */
 const POLICY_GRACE_MS = 10 * 60_000;
+/** The proxy writes the request log of a credential lease next to its policy, so the mount is writable. */
+const POLICIES_MOUNT = 'rw';
 
 type EgressMode = 'proxy' | 'open';
 
@@ -33,6 +36,13 @@ export interface EgressPolicy {
 interface EgressLease {
   ip: string;
   release: () => void;
+}
+
+interface CredentialLease {
+  username: string;
+  password: string;
+  /** Removes the lease and returns the proxy's log of its requests, one line each. */
+  release: () => string;
 }
 
 type Docker = (args: string[], timeoutMs?: number) => Promise<string>;
@@ -75,7 +85,7 @@ export function isLeaseIp(ip: string): boolean {
 
 interface EgressDeps {
   docker: Docker;
-  /** Where the server keeps the policies. The proxy container gets this directory read-only. */
+  /** Where the server keeps the policies. The proxy container gets this directory, and writes request logs in it. */
   policyDir: string;
   /** The same directory as the Docker daemon sees it. */
   daemonPath: (dir: string) => Promise<string>;
@@ -113,47 +123,51 @@ export class Egress {
     for (let attempt = 0; attempt < 64; attempt += 1) {
       const ip = `198.18.${randomInt(1, 251)}.${randomInt(1, 255)}`;
       const file = join(this.deps.policyDir, `${ip}.json`);
-      try {
-        writeFileSync(file, body, { flag: 'wx', mode: 0o600 });
-      } catch {
-        continue;
+      if (writePolicyFile(file, body, this.reader, this.deps.own)) {
+        return { ip, release: () => removePolicyFile(file) };
       }
-      if (this.reader !== this.deps.own) {
-        chownSync(file, this.reader, this.reader);
-      }
-      return { ip, release: () => rmSync(file, { force: true }) };
     }
     throw new SwarmloopError('no free sandbox address');
   }
 
   /**
-   * Drops policies that expired, and those of containers that are gone: a server killed mid-step leaves its files
-   * behind. A fresh file is kept, because its container may not have started yet.
+   * A lease for a client that sends proxy credentials, such as the renderer's browser, instead of having an address
+   * of its own. The proxy logs each request of the lease; release returns that log and removes the lease.
    */
-  private async dropStale(): Promise<void> {
+  async leaseByCredentials(policy: { hosts: string[]; run: string }): Promise<CredentialLease> {
+    await this.ensure();
+    await this.dropStale();
     const now = this.deps.now();
-    const idle: { file: string; ip: string }[] = [];
-    for (const name of readdirSync(this.deps.policyDir)) {
-      const file = join(this.deps.policyDir, name);
-      try {
-        const policy = JSON.parse(readFileSync(file, 'utf8')) as { issued?: number; expires?: number };
-        const expires = policy.expires ?? 0;
-        if (expires < now) {
-          rmSync(file, { force: true });
-        } else if ((policy.issued ?? expires - POLICY_TTL_MS) < now - POLICY_GRACE_MS) {
-          idle.push({ file, ip: name.replace(/\.json$/, '') });
-        }
-      } catch {
-        continue;
-      }
+    const username = `lease-${randomBytes(9).toString('base64url')}`;
+    const password = randomBytes(24).toString('base64url');
+    const body = `${JSON.stringify({ ...policy, password, issued: now, expires: now + POLICY_TTL_MS })}\n`;
+    const file = join(this.deps.policyDir, `${username}.json`);
+    if (!writePolicyFile(file, body, this.reader, this.deps.own)) {
+      throw new SwarmloopError('the egress lease already exists');
     }
+    const log = join(this.deps.policyDir, `${username}.log`);
+    return {
+      username,
+      password,
+      release: () => {
+        const text = existsSync(log) ? readFileSync(log, 'utf8') : '';
+        removePolicyFile(file);
+        removePolicyFile(log);
+        return text;
+      },
+    };
+  }
+
+  /** Drops policies that expired, and those of containers that are gone. */
+  private async dropStale(): Promise<void> {
+    const idle = dropExpired(this.deps.policyDir, this.deps.now(), POLICY_TTL_MS, POLICY_GRACE_MS);
     if (idle.length === 0) {
       return;
     }
     const attached = await this.attachedAddresses();
     for (const item of idle) {
       if (attached !== null && !attached.has(item.ip)) {
-        rmSync(item.file, { force: true });
+        removePolicyFile(item.file);
       }
     }
   }
@@ -212,8 +226,10 @@ export class Egress {
         `swarmloop.image=${imageId}`,
         '--label',
         `swarmloop.user=${this.reader}`,
+        '--label',
+        `swarmloop.policies=${POLICIES_MOUNT}`,
         '--mount',
-        `type=bind,src=${policies},dst=/policies,readonly=true`,
+        `type=bind,src=${policies},dst=/policies`,
         '--network',
         EGRESS_NETWORK,
         '--ip',
@@ -263,6 +279,7 @@ export class Egress {
         running === true &&
         (labels as Record<string, string> | null)?.['swarmloop.image'] === imageId &&
         (labels as Record<string, string>)['swarmloop.user'] === String(this.reader) &&
+        (labels as Record<string, string>)['swarmloop.policies'] === POLICIES_MOUNT &&
         nets[EGRESS_NETWORK]?.IPAddress === EGRESS_IP &&
         nets.bridge !== undefined
       );
