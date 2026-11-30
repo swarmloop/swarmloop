@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { OPEN_PACKET, OPCODE, acceptKey, answerPacket, decodeFrames, encodeFrame } from './fixture-socket';
+
+/** A client frame: masked, as RFC 6455 requires of a client. */
+function clientFrame(opcode: number, text: string, mask = Buffer.from([1, 2, 3, 4])): Buffer {
+  const body = Buffer.from(text).map((byte, index) => byte ^ mask[index % 4]);
+  return Buffer.concat([Buffer.from([0x80 | opcode, 0x80 | body.length]), mask, body]);
+}
+
+describe('the fixture socket', () => {
+  it('answers a handshake key as RFC 6455 does', () => {
+    expect(acceptKey('dGhlIHNhbXBsZSBub25jZQ==')).toBe('s3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
+  });
+
+  it('decodes a masked text frame of a client', () => {
+    const { frames, rest } = decodeFrames(clientFrame(OPCODE.text, '40'));
+    expect(frames.map((frame) => [frame.opcode, frame.payload.toString()])).toEqual([[OPCODE.text, '40']]);
+    expect(rest).toHaveLength(0);
+  });
+
+  it('keeps the bytes of a frame that has not fully come', () => {
+    const whole = clientFrame(OPCODE.text, 'hello');
+    const { frames, rest } = decodeFrames(whole.subarray(0, whole.length - 1));
+    expect(frames).toEqual([]);
+    expect(rest).toHaveLength(whole.length - 1);
+  });
+
+  it('round-trips a server frame of any length up to 64 KiB', () => {
+    const text = 'x'.repeat(300);
+    const bytes = encodeFrame(OPCODE.text, text);
+    const { frames } = decodeFrames(bytes);
+    expect(frames[0].payload.toString()).toBe(text);
+  });
+
+  it('opens with the Engine.IO open packet and answers a Socket.IO connect with its connect', () => {
+    expect(OPEN_PACKET.startsWith('0{')).toBe(true);
+    expect(JSON.parse(OPEN_PACKET.slice(1))).toMatchObject({ upgrades: [] });
+    expect(answerPacket('40')).toMatch(/^40\{"sid":"[^"]+"\}$/);
+  });
+
+  it('answers a ping with a pong and ignores an event', () => {
+    expect(answerPacket('2')).toBe('3');
+    expect(answerPacket('42["watch","run-1"]')).toBeNull();
+  });
+});
