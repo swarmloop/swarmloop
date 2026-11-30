@@ -3,7 +3,9 @@ import { storeRun } from './store-run.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { CommandService } from '../pipeline/commands/command.service';
+import { BacklogQueries } from '../pipeline/backlog/queries';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
+import { AttachmentStore } from '../history/files/attachment-store';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
@@ -172,5 +174,40 @@ describe('a backlog with one milestone carries every task to the default branch'
     ]);
     expect(new Set(actions.map((facts) => facts.who))).toEqual(new Set([OWNER]));
     expect(new Set(accepted)).toEqual(new Set(['start']));
+  });
+
+  it('starts a task that carries attachments with its files in the run, where every agent finds them', async () => {
+    const files = flow.app.app.get(AttachmentStore);
+    const { actions } = flow.backlog();
+    await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
+    await actions.proposeMilestone(OWNER, BACKLOG, { title: 'Ship the shop', goal: 'Customers can order.' });
+    await actions.addRequirements(OWNER, BACKLOG, 1, { texts: ['Orders can be placed'] });
+    const mockup = await files.stage('mockup.png', Buffer.from('png'));
+    await actions.addTasks(OWNER, BACKLOG, [
+      {
+        id: 'a',
+        title: 'Task a',
+        description: 'Do a.',
+        repositories: ['demo'],
+        files: [FILES.a],
+        proof: ['a.spec.ts'],
+        milestone: 1,
+        covers: ['M1.R1'],
+        attachments: [mockup.id],
+      },
+    ]);
+    await actions.runMilestone(OWNER, BACKLOG, 1);
+    const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
+    const [before] = await backlogs().tasks(id);
+    expect(files.names(`backlog-task-${before.id}`)).toEqual(['mockup.png']);
+
+    await flow.backlog().scheduler.tick();
+
+    const [started] = await backlogs().tasks(id);
+    expect(started.runKey).not.toBeNull();
+    expect(files.names(started.runKey as string)).toEqual(['mockup.png']);
+    expect(files.names(`backlog-task-${started.id}`)).toEqual([]);
+    const view = await flow.app.app.get(BacklogQueries).view(BACKLOG);
+    expect(view.tasks[0].attachments).toEqual([{ ...mockup, path: `/files/${started.runKey}/attachments/mockup.png` }]);
   });
 });

@@ -14,6 +14,7 @@ function record(slug: string, position: number, overrides: Partial<BacklogTaskRe
     depends: [],
     files: [`${slug}.ts`],
     proof: [],
+    attachments: [],
     manual: false,
     fixesMain: null,
     status: 'waiting',

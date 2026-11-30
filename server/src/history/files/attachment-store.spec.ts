@@ -35,6 +35,42 @@ describe('AttachmentStore', () => {
     expect(store.names('messages')).toEqual(['a.txt']);
   });
 
+  it('moves named files into another key and removes them from the source; a replayed move changes nothing', async () => {
+    const { store, config } = setup();
+    const one = await store.stage('a.txt', Buffer.from('one'));
+    const two = await store.stage('b.txt', Buffer.from('two'));
+    await store.claim('backlog-task-1', [one.id, two.id]);
+    await store.move('backlog-task-1', 'run-1', ['a.txt', 'b.txt']);
+    expect(store.names('run-1')).toEqual(['a.txt', 'b.txt']);
+    expect(store.names('backlog-task-1')).toEqual([]);
+    expect(statSync(join(attachmentsDir(config, 'run-1'), 'a.txt')).mode & 0o777).toBe(0o644);
+    expect(readFileSync(join(attachmentsDir(config, 'run-1'), 'b.txt'), 'utf8')).toBe('two');
+    await store.move('backlog-task-1', 'run-1', ['a.txt', 'b.txt']);
+    expect(store.names('run-1')).toEqual(['a.txt', 'b.txt']);
+  });
+
+  it('copies a file that the shared key took, which stays there, and refuses one that another key took', async () => {
+    const { store } = setup();
+    const sent = await store.stage('a.txt', Buffer.from('one'));
+    const other = await store.stage('b.txt', Buffer.from('two'));
+    await store.claim('chat', [sent.id]);
+    await store.claim('run-2', [other.id]);
+    await expect(store.claim('task', [sent.id])).rejects.toBeInstanceOf(BadRequestException);
+    await expect(store.claim('task', [other.id], 'chat')).rejects.toBeInstanceOf(BadRequestException);
+    expect(await store.claim('task', [sent.id], 'chat')).toEqual([sent]);
+    expect(store.names('task')).toEqual(['a.txt']);
+    expect(store.names('chat')).toEqual(['a.txt']);
+  });
+
+  it('drops only the named files of a key and ignores one that is gone', async () => {
+    const { store } = setup();
+    const one = await store.stage('a.txt', Buffer.from('one'));
+    const two = await store.stage('b.txt', Buffer.from('two'));
+    await store.claim('backlog-task-1', [one.id, two.id]);
+    await store.drop('backlog-task-1', ['a.txt', 'missing.txt']);
+    expect(store.names('backlog-task-1')).toEqual(['b.txt']);
+  });
+
   it('stages a file under a clean name and answers its id, name and size', async () => {
     const { store, config } = setup();
     const ref = await store.stage('my notes (1).txt', Buffer.from('hello'));

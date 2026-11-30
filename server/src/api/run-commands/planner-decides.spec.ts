@@ -58,6 +58,7 @@ async function seedWaitingRun(app: Parts['app']) {
     depends: [],
     files: [],
     proof: [],
+    attachments: [],
     manual: false,
     fixesMain: null,
     status: 'running',

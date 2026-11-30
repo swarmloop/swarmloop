@@ -88,6 +88,7 @@ export async function seedAcceptedMilestone(
       depends: [],
       files: [],
       proof: [],
+      attachments: [],
       manual: false,
       fixesMain: null,
       status: 'merged',

@@ -14,6 +14,8 @@ export type Milestone = Awaited<ReturnType<BacklogRepository['milestones']>>[num
 export interface PlannerContext {
   turn: string;
   writers: BacklogWriters;
+  /** Work that must not run before the turn's writes are committed, such as removing files; a turn that is only checked drops it. */
+  afterCommit: (() => Promise<void>)[];
 }
 
 /** What an action answers: the view of the backlog for a route, nothing for the planner, which reads its own state. */
@@ -58,6 +60,15 @@ export class BacklogActionSupport {
     const result = await this.backlogs.transaction(work);
     this.hub?.backlogWritten();
     return result;
+  }
+
+  /** Runs work that must follow a commit: at once after a person's write, or once the planner's turn has committed. */
+  async afterCommit(context: PlannerContext | undefined, work: (() => Promise<void>)[]): Promise<void> {
+    if (context) {
+      context.afterCommit.push(...work);
+      return;
+    }
+    for (const run of work) await run();
   }
 
   async load(name: string, context?: PlannerContext): Promise<Backlog> {

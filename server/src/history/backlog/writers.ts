@@ -8,7 +8,6 @@ import type {
   RequirementStatus,
   TaskMadeBy,
 } from '../../contract/backlog/backlog';
-import type { MessageAuthor, MessageKind, StartOffer, TurnStatus } from '../../contract/backlog/chat';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import type { SubtaskStatus } from '../../contract/steps/subtask';
 import { conditionalUpdate } from '../runs/conditional-write';
@@ -20,7 +19,10 @@ import {
   MilestoneEntity,
   RequirementEntity,
 } from './backlog.entities';
-import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
+import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } from './message-writers';
+import { saveRow } from './save-row';
+
+export type { BacklogMessageRecord, BacklogTurnRecord };
 
 export type Facts = Record<string, string>;
 
@@ -70,6 +72,8 @@ export interface BacklogTaskRecord {
   fixesMain: string | null;
   status: SubtaskStatus;
   runKey: string | null;
+  /** The files a person or the planner put on the task; they move into the run when it starts. */
+  attachments: AttachmentRef[];
   /** What the scheduler says about the task, in words. */
   note: string;
   /** The owner asked to run the task now: it joins the scheduler whatever its milestone. */
@@ -100,47 +104,6 @@ export interface BacklogEventRecord {
   facts: Facts;
   turn: string | null;
   createdAt: string;
-}
-
-export interface BacklogMessageRecord {
-  id?: number;
-  backlogId: number;
-  /** One message is written once per backlog and key. */
-  messageKey: string;
-  author: MessageAuthor;
-  kind: MessageKind;
-  text: string;
-  /** The number of the milestone the planner offers to run with this message. */
-  proposes: number | null;
-  /** The key of the turn the message belongs to; empty while it waits. */
-  turn: string | null;
-  /** The files a person sent with the message; planner messages have none. */
-  attachments: AttachmentRef[];
-  /** The starts the planner offers with the message; a person's message has none. */
-  offers: StartOffer[];
-  createdAt: string;
-}
-
-export interface BacklogTurnRecord {
-  id?: number;
-  backlogId: number;
-  turnKey: string;
-  status: TurnStatus;
-  /** Why a turn failed or waits, in plain words. */
-  reason: string;
-  nextTryAt: string | null;
-  createdAt: string;
-  /** What the turn's agent visits used; unset until the turn launches. */
-  runtime?: string;
-  model?: string;
-  effort?: string | null;
-  tokensIn?: number;
-  tokensOut?: number;
-  usd?: number;
-  durationMs?: number;
-  transcript?: string;
-  /** The state the planner chat has seen once this turn is answered; null on a turn that never set it. */
-  seenState?: string | null;
 }
 
 /** The writes of a backlog, and the reads its actions use; the same ones run alone or inside one transaction. */
@@ -184,7 +147,7 @@ export function toRequirement(row: RequirementEntity): RequirementRecord {
 /** A task row as a whole-row write returns it: the revision is the store's own and a write does not name it. */
 type TaskRow = Omit<BacklogTaskEntity, 'revision'> & { revision?: number };
 
-export function toTask({ attachments: _attachments, ...row }: TaskRow): BacklogTaskRecord {
+export function toTask(row: TaskRow): BacklogTaskRecord {
   return {
     ...row,
     repositories: JSON.parse(row.repositories) as string[],
@@ -193,6 +156,7 @@ export function toTask({ attachments: _attachments, ...row }: TaskRow): BacklogT
     files: JSON.parse(row.files) as string[],
     proof: JSON.parse(row.proof) as string[],
     merged: JSON.parse(row.merged) as Record<string, string>,
+    attachments: JSON.parse(row.attachments ?? '[]') as AttachmentRef[],
     status: row.status as SubtaskStatus,
     madeBy: row.madeBy as TaskMadeBy,
   };
@@ -209,39 +173,12 @@ function fromTask({ revision: _revision, ...record }: BacklogTaskRecord): Omit<B
     files: JSON.stringify(record.files),
     proof: JSON.stringify(record.proof),
     merged: JSON.stringify(record.merged),
+    attachments: JSON.stringify(record.attachments),
   };
 }
 
 export function toEvent(row: BacklogEventEntity): BacklogEventRecord {
   return { ...row, kind: row.kind as BacklogEventKind, facts: JSON.parse(row.facts) as Facts };
-}
-
-export function toMessage(row: BacklogMessageEntity): BacklogMessageRecord {
-  return {
-    ...row,
-    author: row.author as MessageAuthor,
-    kind: row.kind as MessageKind,
-    attachments: JSON.parse(row.attachments) as AttachmentRef[],
-    offers: JSON.parse(row.offers) as StartOffer[],
-  };
-}
-
-export function toTurn(row: BacklogTurnEntity): BacklogTurnRecord {
-  return { ...row, status: row.status as TurnStatus };
-}
-
-async function saveRow<Row extends { id: number }, Left extends keyof Row = never>(
-  manager: EntityManager,
-  target: new () => Row,
-  row: Omit<Row, Left>,
-): Promise<Omit<Row, Left>> {
-  const { id, ...fields } = row as unknown as { id: number };
-  if (id) {
-    await manager.update(target, id, fields);
-    return row;
-  }
-  const inserted = await manager.insert(target, fields);
-  return { ...row, id: Number(inserted.identifiers[0]?.id) };
 }
 
 export function writersOn(manager: EntityManager, clock: Clock): BacklogWriters {
@@ -297,25 +234,7 @@ export function writersOn(manager: EntityManager, clock: Clock): BacklogWriters 
       }
       return true;
     },
-    async addMessage(record) {
-      try {
-        await manager.insert(BacklogMessageEntity, {
-          ...record,
-          attachments: JSON.stringify(record.attachments),
-          offers: JSON.stringify(record.offers),
-        });
-      } catch (error) {
-        if ((error as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') return false;
-        throw error;
-      }
-      return true;
-    },
-    async saveTurn(record) {
-      // A field a turn does not set yet stays out of the insert, so the column keeps its default.
-      return toTurn(
-        await saveRow(manager, BacklogTurnEntity, { ...record, id: record.id as number } as BacklogTurnEntity),
-      );
-    },
+    ...messageWritersOn(manager),
     async findBacklog(name) {
       const row = await manager.findOne(BacklogEntity, { where: { name } });
       return row ? toBacklog(row) : null;

@@ -8,6 +8,10 @@ export interface BacklogStart {
   projects: string[];
   /** The person the run is started for. */
   owner: string;
+  /** The owner key of the files the task holds; the run takes them when it starts. */
+  from: string;
+  /** The names of the files the task lists; only these move into the run. */
+  files: string[];
 }
 
 type BacklogStartFunction = (start: BacklogStart) => Promise<string>;
