@@ -72,6 +72,7 @@ import { DropPersonalSplit1795600000000 } from './1795600000000-drop-personal-sp
 // from its own file, and append it here. Migrations run in list order at startup.
 import { FlakyTests1795700000000 } from './1795700000000-flaky-tests';
 import { CheckCommandsAttemptIndex1795800000000 } from './1795800000000-check-commands-attempt-index';
+import { TurnFinishedAt1799100000000 } from './1799100000000-turn-finished-at';
 
 export const migrations = [
   InitialSchema1793664000000,
@@ -145,4 +146,5 @@ export const migrations = [
   BacklogTasksIntoRuns1798800000000,
   TurnMilestoneChain1798900000000,
   TaskSlugUnique1799000000000,
+  TurnFinishedAt1799100000000,
 ];

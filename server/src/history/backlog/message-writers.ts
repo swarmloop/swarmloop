@@ -45,6 +45,8 @@ export interface BacklogTurnRecord {
   seenState?: string | null;
   /** The id of the milestone that was active when the turn started; null when none was. */
   milestoneId?: number | null;
+  /** When the turn's last launch ended; null or unset for a turn saved before it. */
+  finishedAt?: string | null;
 }
 
 export function toMessage(row: BacklogMessageEntity): BacklogMessageRecord {
