@@ -1,7 +1,7 @@
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall, seedPingCall } from '../agent-calls/agent-call.spec-helpers';
-import { BacklogMessageEntity } from '../backlog/planner.entities';
+import { BacklogMessageEntity, BacklogTurnEntity } from '../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
@@ -56,7 +56,8 @@ describe('StatsRepository', () => {
       const since = await stats.rows('2026-11-01T00:00:00.000Z');
       expect(since.firstRunAt).toBe('2026-10-01T00:00:00.000Z');
       expect(since.runs.map((row) => row.key)).toEqual(['recent']);
-      expect(since.steps.map((row) => row.usd)).toEqual([2]);
+      // The old run's step finished inside the range, so it counts there.
+      expect(since.steps.map((row) => row.usd)).toEqual([1, 2]);
       expect(since.loops.map((row) => row.counter)).toEqual(['pipeline']);
 
       const all = await stats.rows(null);
@@ -66,7 +67,9 @@ describe('StatsRepository', () => {
       expect(await stats.rows('2027-01-01T00:00:00.000Z')).toEqual({
         firstRunAt: '2026-10-01T00:00:00.000Z',
         runs: [],
+        doneRuns: [],
         steps: [],
+        turns: [],
         loops: [],
         stalls: [],
         person: { answers: [], planChats: [], backlogMessages: [] },
@@ -340,6 +343,90 @@ describe('StatsRepository', () => {
         ['planned', 1],
         ['waiting', 0],
         ['plain', 0],
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the backlog turns that ended in the range, a turn with no end at its creation, and the turns of the milestones asked for', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const turn = (
+        key: string,
+        createdAt: string,
+        extra: Partial<BacklogTurnEntity> = {},
+      ): Partial<BacklogTurnEntity> => ({
+        backlogId: 1,
+        turnKey: key,
+        status: 'done',
+        runtime: 'claude',
+        model: 'm',
+        usd: 2,
+        milestoneId: null,
+        finishedAt: null,
+        createdAt,
+        ...extra,
+      });
+      await db.app
+        .get(DataSource)
+        .getRepository(BacklogTurnEntity)
+        .save([
+          turn('ended-inside', '2026-10-01T00:00:00.000Z', { finishedAt: '2026-11-05T00:00:00.000Z' }),
+          turn('ended-before', '2026-11-04T00:00:00.000Z', { finishedAt: '2026-10-05T00:00:00.000Z' }),
+          turn('no-end-inside', '2026-11-06T00:00:00.000Z'),
+          turn('no-end-before', '2026-10-06T00:00:00.000Z'),
+          turn('of-milestone', '2026-10-07T00:00:00.000Z', { milestoneId: 7, effort: 'high' }),
+        ]);
+      const stats = db.app.get(StatsRepository);
+      const since = '2026-11-01T00:00:00.000Z';
+
+      const inRange = await stats.read(since);
+      const withMilestone = await stats.read(since, () => [], [7]);
+
+      expect(inRange.turns.map((row) => row.finishedAt)).toEqual([
+        '2026-11-05T00:00:00.000Z',
+        '2026-11-06T00:00:00.000Z',
+      ]);
+      expect(withMilestone.turns.map((row) => [row.finishedAt, row.milestoneId])).toEqual([
+        ['2026-11-05T00:00:00.000Z', null],
+        ['2026-11-06T00:00:00.000Z', null],
+        ['2026-10-07T00:00:00.000Z', 7],
+      ]);
+      expect(withMilestone.turns[2]).toMatchObject({ runtime: 'claude', model: 'm', effort: 'high', usd: 2 });
+      expect((await stats.read(null)).turns).toHaveLength(5);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the top-level runs done in the range whenever they were created, and no planned run', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const reason = JSON.stringify({ code: 'NOT_STARTED', message: 'Waits for f95', on: 'backlog' });
+      const [parent] = await db.app
+        .get(DataSource)
+        .getRepository(RunEntity)
+        .save([{ ...run('parent', '2026-10-01T00:00:00.000Z'), state: 'done', doneAt: '2026-11-05T00:00:00.000Z' }]);
+      await db.app
+        .get(DataSource)
+        .getRepository(RunEntity)
+        .save([
+          { ...run('child', '2026-10-01T00:00:00.000Z'), parentRunId: parent.id, doneAt: '2026-11-05T00:00:00.000Z' },
+          { ...run('earlier', '2026-10-01T00:00:00.000Z'), state: 'done', doneAt: '2026-10-05T00:00:00.000Z' },
+          { ...run('open', '2026-10-01T00:00:00.000Z'), doneAt: null },
+          {
+            ...run('planned', '2026-10-01T00:00:00.000Z'),
+            state: 'waiting',
+            stateReason: reason,
+            doneAt: '2026-11-05T00:00:00.000Z',
+          },
+        ]);
+
+      const { doneRuns } = await db.app.get(StatsRepository).read('2026-11-01T00:00:00.000Z');
+
+      expect(doneRuns).toEqual([
+        { id: parent.id, state: 'done', mergeOutcome: null, doneAt: '2026-11-05T00:00:00.000Z' },
       ]);
     } finally {
       await db.close();

@@ -2,13 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, MoreThanOrEqual, Not, Repository } from 'typeorm';
 import { PLAN_CHAT_KIND } from '../../contract/backlog/plan-chat';
-import { BacklogMessageEntity } from '../backlog/planner.entities';
+import { BacklogMessageEntity, BacklogTurnEntity } from '../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
 import type { DurationRows } from '../runs/run-durations';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { plannedColumn } from '../run-state';
 import { placeholders } from '../database/sql-placeholders';
 import { statsDocuments, type StatsDocument, type WantedDocuments } from './documents';
+import { statsTurns, type StatsTurnRow } from './turns';
 import { TITLE_MARK_CHARACTERS } from '../documents/title-marks';
 
 /** How much of a prompt is read for the name and the title: both use only its first lines. */
@@ -60,6 +61,9 @@ export type StatsStepRow = Pick<
   ping?: true;
 };
 
+/** A top-level run done in the range, with what a merge counts at its done time. A planned run is never one. */
+export type StatsDoneRow = Pick<StatsRunRow, 'id'> & Pick<StatsRunRow, 'state' | 'mergeOutcome' | 'doneAt'>;
+
 export type StatsLoopRow = Pick<LoopEventEntity, 'runId' | 'counter' | 'reason' | 'createdAt'> &
   Partial<Pick<LoopEventEntity, 'detail'>>;
 
@@ -86,7 +90,12 @@ export interface StatsRows {
   /** When the first run of all started, or null before any. A range never reaches back past it. */
   firstRunAt: string | null;
   runs: StatsRunRow[];
+  /** The top-level runs done at the range's start or later, whenever they were created. */
+  doneRuns: StatsDoneRow[];
+  /** The step rows that finished in the range, and every step row of the runs listed. */
   steps: StatsStepRow[];
+  /** The backlog planner's turns that ended in the range, and those of the milestones asked for. */
+  turns: StatsTurnRow[];
   loops: StatsLoopRow[];
   stalls: StatsStallRow[];
   person: StatsPersonRows;
@@ -103,23 +112,31 @@ export class StatsRepository {
     @InjectRepository(CommandEntity) private readonly commands: Repository<CommandEntity>,
     @InjectRepository(DocumentEntity) private readonly documents: Repository<DocumentEntity>,
     @InjectRepository(BacklogMessageEntity) private readonly backlogMessages: Repository<BacklogMessageEntity>,
+    @InjectRepository(BacklogTurnEntity) private readonly turns: Repository<BacklogTurnEntity>,
   ) {}
 
-  /** The runs created at `since` or later (every run when null), with their steps and their returns. */
+  /**
+   * The runs created at `since` or later (every run when null), with their returns, the step rows that finished at
+   * `since` or later besides their own, the runs done since, and the backlog planner's turns that ended since.
+   */
   async rows(since: string | null): Promise<StatsRows> {
-    const { firstRunAt, runs, steps, loops, stalls, person } = await this.read(since);
-    return { firstRunAt, runs, steps, loops, stalls, person };
+    const { firstRunAt, runs, doneRuns, steps, turns, loops, stalls, person } = await this.read(since);
+    return { firstRunAt, runs, doneRuns, steps, turns, loops, stalls, person };
   }
 
   /**
    * What `rows` gives, and with it the step rows' times for the working time and the documents. `wanted` names, from
-   * the runs read, the documents to read besides the plan chats: all of them come in one statement.
+   * the runs read, the documents to read besides the plan chats: all of them come in one statement. `milestoneIds` adds
+   * the turns of those milestones to the turns read.
    */
   async read(
     since: string | null,
     wanted: (runs: StatsRunRow[]) => WantedDocuments[] = () => [],
+    milestoneIds: number[] = [],
   ): Promise<StatsReading> {
     const { firstRunAt, runs } = await this.runRows(since);
+    const doneRuns = await this.doneRunRows(since);
+    const turns = await statsTurns(this.turns, since, milestoneIds);
     const stalls = await this.stalls.find({
       select: { startedAt: true, durationMs: true, kind: true },
       where: since === null ? {} : { startedAt: MoreThanOrEqual(since) },
@@ -130,17 +147,18 @@ export class StatsRepository {
     const planChats = read.filter(({ kind }) => kind === PLAN_CHAT_KIND).map(({ body }) => body);
     const documents = read.filter(({ kind }) => kind !== PLAN_CHAT_KIND);
     const withPeople = { ...person, planChats };
-    if (runs.length === 0) {
-      const durationRows = { stats: [], reportMs: new Map<number, number>() };
-      return { firstRunAt, runs, steps: [], loops: [], stalls, person: withPeople, durationRows, documents };
-    }
-    const scope = since === null ? {} : { runId: In(runs.map((run) => run.id)) };
-    const { steps, durationRows } = await this.stepRows(since === null ? null : runs.map((run) => run.id));
-    const loops = await this.loops.find({
-      select: { runId: true, counter: true, reason: true, detail: true, createdAt: true },
-      where: scope,
-    });
-    return { firstRunAt, runs, steps, loops, stalls, person: withPeople, durationRows, documents };
+    const { steps, durationRows } = await this.stepRows(
+      since,
+      runs.map((run) => run.id),
+    );
+    const loops =
+      runs.length === 0
+        ? []
+        : await this.loops.find({
+            select: { runId: true, counter: true, reason: true, detail: true, createdAt: true },
+            where: since === null ? {} : { runId: In(runs.map((run) => run.id)) },
+          });
+    return { firstRunAt, runs, doneRuns, steps, turns, loops, stalls, person: withPeople, durationRows, documents };
   }
 
   /**
@@ -161,6 +179,19 @@ export class StatsRepository {
     return { firstRunAt: found[0]?.firstRunAt ?? null, runs };
   }
 
+  /** The top-level runs done at `since` or later (every done run when null), planned runs left out, in one statement. */
+  private async doneRunRows(since: string | null): Promise<StatsDoneRow[]> {
+    const found: (StatsDoneRow & { planned: number })[] = await this.runs.manager.query(
+      `SELECT run.id AS id, run.state AS state, run.merge_outcome AS mergeOutcome, run.done_at AS doneAt,
+         ${plannedColumn('run')}
+       FROM runs run WHERE run.parent_run_id IS NULL AND run.done_at IS NOT NULL
+         AND ${since === null ? '1' : 'run.done_at >= ?'}
+       ORDER BY run.id`,
+      since === null ? [] : [since],
+    );
+    return found.filter(({ planned }) => !planned).map(({ planned: _planned, ...run }) => run);
+  }
+
   /** What people wrote at `since` or later (ever when null): answers and backlog messages. The plan chats come with the documents. */
   private async personRows(since: string | null): Promise<Omit<StatsPersonRows, 'planChats'>> {
     const recent = since === null ? {} : { createdAt: MoreThanOrEqual(since) };
@@ -178,18 +209,21 @@ export class StatsRepository {
   }
 
   /**
-   * The step rows of the runs with these ids (of every run for null), in one statement, as plain rows: no entity is
-   * built for each of thousands. A visit's cost and tokens are the sums of the log rows linked to it, and its
+   * The step rows that finished at `since` or later and those of the runs with these ids (every step row for a null
+   * `since`), in one statement, as plain rows: no entity is built for each of thousands. A visit's cost and tokens are the sums of the log rows linked to it, and its
    * code-review report time the sum of the exchanges that are no helper's. The run's pings follow the visits, one row
    * each. The visits also come as the rows the working time is summed from.
    */
-  private async stepRows(runIds: number[] | null): Promise<{ steps: StatsStepRow[]; durationRows: DurationRows }> {
-    const logScope =
-      runIds === null
-        ? ''
-        : ` AND step_stat_id IN (SELECT id FROM step_stats WHERE run_id IN (${placeholders(runIds)}))`;
-    const visitScope = runIds === null ? '' : ` WHERE step.run_id IN (${placeholders(runIds)})`;
-    const pingScope = runIds === null ? '' : ` AND run.id IN (${placeholders(runIds)})`;
+  private async stepRows(
+    since: string | null,
+    runIds: number[],
+  ): Promise<{ steps: StatsStepRow[]; durationRows: DurationRows }> {
+    const listed = placeholders(runIds);
+    const pingFinished = `CASE WHEN call.finished_at = '' THEN call.started_at ELSE call.finished_at END`;
+    const wantedSteps = `SELECT id FROM step_stats WHERE run_id IN (${listed}) OR finished_at >= ?`;
+    const logScope = since === null ? '' : ` AND step_stat_id IN (${wantedSteps})`;
+    const visitScope = since === null ? '' : ` WHERE step.id IN (${wantedSteps})`;
+    const pingScope = since === null ? '' : ` AND (run.id IN (${listed}) OR ${pingFinished} >= ?)`;
     const rows: (Omit<StatsStepRow, 'ping'> & StepRowExtras)[] = await this.steps.manager.query(
       `SELECT 0 AS ping, step.id AS statId, 0 AS callId, step.run_id AS runId, step.step AS step, step.runtime AS runtime,
          step.model AS model, step.effort AS effort, step.status AS status, step.kill_reason AS killReason,
@@ -206,11 +240,11 @@ export class StatsRepository {
        UNION ALL
        SELECT 1, 0, call.id, run.id, COALESCE(call.step, ''), call.runtime, call.model, call.effort, 'done', NULL,
          call.own_usd, call.input_tokens + call.cache_read_tokens + call.cache_write_tokens, call.output_tokens,
-         0, CASE WHEN call.finished_at = '' THEN call.started_at ELSE call.finished_at END, 0, NULL, NULL, NULL
+         0, ${pingFinished}, 0, NULL, NULL, NULL
        FROM agent_exchanges call JOIN runs run ON run.key = call.run_key
        WHERE call.kind = 'ping'${pingScope}
        ORDER BY ping, statId, callId`,
-      runIds === null ? [] : [...runIds, ...runIds, ...runIds],
+      since === null ? [] : [...runIds, since, ...runIds, since, ...runIds, since],
     );
     const steps: StatsStepRow[] = [];
     const stats: DurationRows['stats'] = [];

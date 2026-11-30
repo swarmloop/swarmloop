@@ -5,6 +5,7 @@ import { readOutcome } from '../../history/run-state';
 import { runName } from '../run-view/flow/flow';
 import { viewTitle } from '../run-view/run-title';
 import { localDay, MINUTE_MS } from '../done-lately/local-day';
+import { bucketsOf, shiftDay, totalOf } from './counting';
 import { stallsOf } from './stalls';
 import { personMessagesOf } from './person';
 import { requirementsOf } from './requirements';
@@ -14,7 +15,6 @@ import { countedRunsOf, endedBy, median, outcomeOf, subtaskTasksOf, sumOver, uni
 
 export { localDay, outcomeOf };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const RETURN_BUCKETS = ['0', '1', '2', '3', '4+'];
 
 /** The last `days` local days, or every day when `days` is 0. Either way the days start no earlier than the first run. */
@@ -22,10 +22,6 @@ export interface StatsRange {
   days: number;
   /** Minutes the viewer's clock is behind UTC, as `Date.getTimezoneOffset` gives them (Warsaw in winter: -60). */
   tzOffset: number;
-}
-
-function shiftDay(day: string, by: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
 }
 
 /** The UTC time the first day of the range starts at, or null for every run. */
@@ -84,11 +80,21 @@ export function buildStats(
   mergedDocuments: { runId: number; kind: string; body: string }[] = [],
 ): StatsView {
   const to = localDay(now, range.tzOffset);
-  const firstDay = rows.firstRunAt === null ? to : [localDay(rows.firstRunAt, range.tzOffset), to].sort()[0];
+  // Planning often comes before the first run: a turn that ended earlier still has its day, so no spend is left out of the days.
+  const instants = [
+    ...(rows.firstRunAt === null ? [] : [rows.firstRunAt]),
+    ...rows.turns.map((turn) => turn.finishedAt),
+  ];
+  const firstDay = [to, ...instants.map((at) => localDay(at, range.tzOffset))].sort()[0];
   const from = range.days > 0 ? [shiftDay(to, 1 - range.days), firstDay].sort()[1] : firstDay;
   const days = emptyDays(from, to);
-  const spend = spendOf(rows.steps, days, range.tzOffset, new Map(rows.runs.map((run) => [run.id, run.runtime])));
-  const returns = returnsOf(rows.loops, days, range.tzOffset);
+  const spend = spendOf(rows.steps, rows.turns, new Map(rows.runs.map((run) => [run.id, run.runtime])));
+  const returns = returnsOf(rows.loops);
+  const daily = bucketsOf(rows, { from, to, tzOffset: range.tzOffset, unit: 'day' });
+  for (const { key, usd, returns: back, merged } of daily) {
+    Object.assign(days.get(key) as StatsDay, { usd, returns: back, merged });
+  }
+  const inRange = totalOf(daily);
   stallsOf(rows.stalls, days, range.tzOffset);
 
   const agents = new Map<string, StatsShare>();
@@ -97,7 +103,7 @@ export function buildStats(
   const doneDurations: number[] = [];
   const toMerge: number[] = [];
   const toMergeByDay = new Map<string, number[]>();
-  const ended = { merged: 0, closed: 0 };
+  let closed = 0;
   const mergedIds: number[] = [];
   let caughtAndFixed = 0;
   let firstPass = 0;
@@ -107,7 +113,17 @@ export function buildStats(
       share(agents, runtime, agent.usd, agent.tokens);
     }
   }
-  const counted = countedRunsOf(rows.runs);
+  // What steps of runs created before the range spent inside it is of no run of the range: a share with no run.
+  const listed = new Set(rows.runs.map((run) => run.id));
+  for (const [runId, byRuntime] of spend.byAgent) {
+    for (const [runtime, agent] of listed.has(runId) ? [] : byRuntime) {
+      share(agents, runtime, agent.usd, agent.tokens, 0);
+    }
+  }
+  for (const [runtime, agent] of spend.turnAgents) {
+    share(agents, runtime, agent.usd, agent.tokens, 0);
+  }
+  const countedRuns = countedRunsOf(rows.runs);
   /** A run as the table shows it: its own figures, and its subtasks' when it has any. */
   const rowOf = (run: StatsRunRow, ids: number[]): StatsRun => ({
     key: run.key,
@@ -122,7 +138,7 @@ export function buildStats(
     durationMs: sumOver(ids, (id) => durations.get(id) ?? 0),
     createdAt: run.createdAt,
   });
-  const runs: StatsRun[] = counted.map(({ run, ids }) => {
+  const runs: StatsRun[] = countedRuns.map(({ run, ids }) => {
     const row = rowOf(run, ids);
     const { outcome, returns: backs, durationMs } = row;
     counts[outcome] += 1;
@@ -143,9 +159,11 @@ export function buildStats(
       day[outcome] += 1;
     }
     if (outcome === 'done' && (ending === 'merged' || ending === 'closed')) {
-      ended[ending] += 1;
-      if (day) {
-        day[ending] += 1;
+      if (ending === 'closed') {
+        closed += 1;
+        if (day) {
+          day.closed += 1;
+        }
       }
       const ms = toMergeMs(run);
       if (ms !== null) {
@@ -172,9 +190,9 @@ export function buildStats(
     epics: units.epics,
     tasks: units.tasks,
     totals: {
-      runs: counted.length,
+      runs: countedRuns.length,
       ...counts,
-      usd: round(spend.totals.usd),
+      usd: round(inRange.usd),
       tokensIn: spend.totals.tokensIn,
       tokensOut: spend.totals.tokensOut,
       reviewReturns: returns.review,
@@ -184,7 +202,8 @@ export function buildStats(
       limits: rows.steps.filter(limited).length,
       agentMs: spend.totals.agentMs,
       medianDoneMs: median(doneDurations),
-      ...ended,
+      merged: inRange.merged,
+      closed,
       medianToMergeMs: median(toMerge),
       requirementsMet: requirementsSum.met,
       requirementsTotal: requirementsSum.total,

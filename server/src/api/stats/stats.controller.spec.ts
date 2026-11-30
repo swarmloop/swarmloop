@@ -92,7 +92,7 @@ describe('StatsController', () => {
     expect(one.sources).toEqual(['SELECT 1']);
   });
 
-  it('reads the step rows and the documents once, grows at most linearly with the runs of the range and reads no body of a run outside it', async () => {
+  it('reads the step rows, the backlog turns and the documents once, grows at most linearly with the runs of the range and reads no body of a run outside it', async () => {
     const small = await metered(50);
     try {
       for (const days of [30, 0]) {
@@ -102,6 +102,7 @@ describe('StatsController', () => {
 
         for (const measure of [big, few]) {
           expect(statementsReading(measure.sources, 'step_stats')).toHaveLength(1);
+          expect(statementsReading(measure.sources, 'backlog_turns')).toHaveLength(1);
           expect(statementsReading(measure.sources, 'documents').length).toBeLessThanOrEqual(1);
         }
         expect(big.characters).toBeLessThanOrEqual(MAX_RUN_CHARACTERS * bigRuns);
