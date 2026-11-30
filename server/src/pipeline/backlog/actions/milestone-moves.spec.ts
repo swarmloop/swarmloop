@@ -43,11 +43,15 @@ describe('MilestoneMoves', () => {
       expect(await links(harness)).toEqual([null, 1, 2]);
     }));
 
-  it('records a move milestone event with the milestone', () =>
-    withMilestones(2, async (harness) => {
+  it('records a move milestone event with the milestone and the place it went to', () =>
+    withMilestones(3, async (harness) => {
       await harness.actions.moveMilestone('ada', 'shop', 2, { after: null });
+      await harness.actions.moveMilestone('ada', 'shop', 1, { after: 2 });
       const events = (await harness.actionEvents('shop')).filter((event) => event.facts.action === 'move milestone');
-      expect(events.map((event) => [event.facts.milestone, event.facts.who])).toEqual([['M2', 'ada']]);
+      expect(events.map((event) => [event.facts.milestone, event.facts.after, event.facts.who])).toEqual([
+        ['M2', 'first', 'ada'],
+        ['M1', 'M2', 'ada'],
+      ]);
     }));
 
   it('refuses a person who does not own the backlog, and writes nothing', () =>
