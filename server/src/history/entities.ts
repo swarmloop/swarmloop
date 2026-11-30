@@ -7,7 +7,6 @@ import {
 import {
   BacklogEntity,
   BacklogEventEntity,
-  BacklogTaskEntity,
   DecisionEntity,
   MilestoneEntity,
   RequirementEntity,
@@ -342,7 +341,6 @@ export const entities = [
   BacklogEntity,
   MilestoneEntity,
   RequirementEntity,
-  BacklogTaskEntity,
   DecisionEntity,
   BacklogEventEntity,
   BacklogMessageEntity,

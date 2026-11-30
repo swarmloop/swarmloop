@@ -1,28 +1,35 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
-import { In } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
+import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import type { BacklogEventKind, RunBacklog } from '../../contract/backlog/backlog';
-import type { SubtaskStatus } from '../../contract/steps/subtask';
+import { RunEntity } from '../entities';
+import { waitingRow } from '../runs/run-new-rows';
 import {
   BacklogEntity,
   BacklogEventEntity,
-  BacklogTaskEntity,
   DecisionEntity,
   MilestoneEntity,
   RequirementEntity,
 } from './backlog.entities';
 import { LiveHub } from '../../live/live.hub';
+import { plannedRunCondition } from '../run-state';
+import { isPlannedRun } from './task-rows';
 import {
+  freeKey,
+  tasksOn,
+  toTasks,
   toBacklog,
   toEvent,
   toMilestone,
   toRequirement,
-  toTask,
   writersOn,
+  type PlannedRun,
   type BacklogEventRecord,
   type BacklogMessageRecord,
+  type BacklogTaskInput,
   type BacklogRecord,
   type BacklogTaskRecord,
   type BacklogTurnRecord,
@@ -36,22 +43,19 @@ import { transaction } from '../database/transaction';
 
 export type { BacklogTaskRecord };
 
-const FINISHED: SubtaskStatus[] = ['merged', 'skipped'];
-
 /** `touched` hears the key of each run whose label a task write may change. */
 function touching(base: BacklogWriters, manager: EntityManager, touched: (runKey: string) => void): BacklogWriters {
   return {
     ...base,
     async saveTask(record) {
-      const before = record.id ? await manager.findOne(BacklogTaskEntity, { where: { id: record.id } }) : null;
       const saved = await base.saveTask(record);
-      for (const key of [saved.runKey, before?.runKey]) if (key) touched(key);
+      touched(saved.key);
       return saved;
     },
     async deleteTask(id) {
-      const before = await manager.findOne(BacklogTaskEntity, { where: { id } });
+      const before = await manager.findOne(RunEntity, { where: { id } });
       await base.deleteTask(id);
-      if (before?.runKey) touched(before.runKey);
+      if (before) touched(before.key);
     },
   };
 }
@@ -64,9 +68,25 @@ export class BacklogRepository implements BacklogWriters {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly clock: Clock,
+    private readonly config: AppConfig,
     @Optional() private readonly live?: LiveHub,
   ) {
-    this.writers = touching(writersOn(dataSource.manager, clock), dataSource.manager, (key) => this.live?.changed(key));
+    this.writers = touching(this.writersOn(dataSource.manager), dataSource.manager, (key) => this.live?.changed(key));
+  }
+
+  /** The writers over a manager: a new task is inserted as the planned run that `waitingRow` makes. */
+  private writersOn(manager: EntityManager): BacklogWriters {
+    const plannedRun: PlannedRun = (key, startedBy) =>
+      waitingRow(
+        (row) => manager.getRepository(RunEntity).create(row),
+        this.config,
+        this.clock,
+        key,
+        null,
+        startedBy,
+        null,
+      );
+    return writersOn(manager, this.clock, plannedRun);
   }
 
   async listBacklogs(): Promise<BacklogRecord[]> {
@@ -96,18 +116,21 @@ export class BacklogRepository implements BacklogWriters {
     return rows.map(toRequirement);
   }
 
-  /** The tasks of a backlog in plan order. */
-  async tasks(backlogId: number): Promise<BacklogTaskRecord[]> {
-    const rows = await this.dataSource.manager.find(BacklogTaskEntity, {
-      where: { backlogId },
-      order: { position: 'ASC', id: 'ASC' },
-    });
-    return rows.map(toTask);
+  /** The key a new task's run is added under: `base`, or `base--2` and on when a run holds it. */
+  freeKey(base: string): Promise<string> {
+    return freeKey(this.dataSource.manager, base);
   }
 
+  /** The tasks of a backlog in plan order. */
+  tasks(backlogId: number): Promise<BacklogTaskRecord[]> {
+    return tasksOn(this.dataSource.manager, backlogId);
+  }
+
+  /** The task whose started run has this key; a task whose run is still planned has no run key. */
   async findTaskByRunKey(runKey: string): Promise<BacklogTaskRecord | null> {
-    const row = await this.dataSource.manager.findOne(BacklogTaskEntity, { where: { runKey } });
-    return row ? toTask(row) : null;
+    const row = await this.dataSource.manager.findOne(RunEntity, { where: { key: runKey, backlogId: Not(IsNull()) } });
+    if (!row || isPlannedRun(row)) return null;
+    return (await toTasks(this.dataSource.manager, [row]))[0];
   }
 
   /** The backlog, milestone and task slug of each run key that a task holds; other keys are left out. */
@@ -115,16 +138,16 @@ export class BacklogRepository implements BacklogWriters {
     const labels = new Map<string, RunBacklog>();
     if (runKeys.length === 0) return labels;
     const manager = this.dataSource.manager;
-    const tasks = await manager.find(BacklogTaskEntity, { where: { runKey: In(runKeys) } });
+    const runs = await manager.find(RunEntity, { where: { key: In(runKeys), backlogId: Not(IsNull()) } });
     const backlogs = new Map((await manager.find(BacklogEntity)).map((row) => [row.id, row.name]));
     const milestones = new Map((await manager.find(MilestoneEntity)).map((row) => [row.id, row.number]));
-    for (const task of tasks) {
-      const name = backlogs.get(task.backlogId);
-      if (task.runKey === null || name === undefined) continue;
-      labels.set(task.runKey, {
+    for (const run of runs) {
+      const name = backlogs.get(run.backlogId as number);
+      if (name === undefined) continue;
+      labels.set(run.key, {
         name,
-        milestone: task.milestoneId === null ? null : (milestones.get(task.milestoneId) ?? null),
-        task: task.slug,
+        milestone: run.milestoneId === null ? null : (milestones.get(run.milestoneId) ?? null),
+        task: run.taskId as string,
       });
     }
     return labels;
@@ -161,12 +184,14 @@ export class BacklogRepository implements BacklogWriters {
     return row === null ? null : (row.kind as 'main-red' | 'main-green');
   }
 
-  /** Tasks on the whole server that have a run and are not merged or skipped. */
+  /** Tasks on the whole server whose run has started and that are not merged or skipped. */
   startedUnmergedCount(): Promise<number> {
+    const planned = plannedRunCondition('run');
     return this.dataSource.manager
-      .createQueryBuilder(BacklogTaskEntity, 'task')
-      .where('task.run_key IS NOT NULL')
-      .andWhere('task.status NOT IN (:...finished)', { finished: FINISHED })
+      .createQueryBuilder(RunEntity, 'run')
+      .where('run.backlogId IS NOT NULL')
+      .andWhere('run.taskStatus IS NULL')
+      .andWhere(`NOT ${planned.sql}`, planned.parameters)
       .getCount();
   }
 
@@ -182,8 +207,9 @@ export class BacklogRepository implements BacklogWriters {
     return this.writers.saveRequirement(record);
   }
 
-  saveTask(record: BacklogTaskRecord): Promise<BacklogTaskRecord> {
-    return this.writers.saveTask(record);
+  /** A task is several writes (its run, its flow, its dependencies): they are one transaction, one after another. */
+  saveTask(record: BacklogTaskInput): Promise<BacklogTaskRecord> {
+    return this.transaction((writers) => writers.saveTask(record));
   }
 
   addDecision(record: DecisionRecord): Promise<DecisionRecord> {
@@ -191,7 +217,7 @@ export class BacklogRepository implements BacklogWriters {
   }
 
   deleteTask(id: number): Promise<void> {
-    return this.writers.deleteTask(id);
+    return this.transaction((writers) => writers.deleteTask(id));
   }
 
   claimTask(id: number, expectedRevision: number): Promise<boolean> {
@@ -214,7 +240,7 @@ export class BacklogRepository implements BacklogWriters {
   async transaction<T>(work: (writers: BacklogWriters) => Promise<T>): Promise<T> {
     const touched = new Set<string>();
     const result = await transaction(this.dataSource, (manager) =>
-      work(touching(writersOn(manager, this.clock), manager, (key) => touched.add(key))),
+      work(touching(this.writersOn(manager), manager, (key) => touched.add(key))),
     );
     for (const key of touched) this.live?.changed(key);
     return result;

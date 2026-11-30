@@ -1,11 +1,15 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { AttachmentRef } from '../../../contract/documents/attachments';
 import { backlogMessageKey } from '../../../history/backlog/message-key';
-import { backlogTaskKey } from '../../../history/backlog/task-key';
 import type { BacklogTaskRecord } from '../../../history/backlog/writers';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 
-/** The files of a backlog task that has not started: they are kept under the task's own key until its run takes them. */
+/** The key that holds a task's files: its file owner, else its own key. */
+function ownerOf(task: Pick<BacklogTaskRecord, 'attachmentsOwner' | 'key'>): string {
+  return task.attachmentsOwner ?? task.key;
+}
+
+/** The files of a backlog task that has not started: they are kept under the task's file owner until its run takes them. */
 @Injectable()
 export class TaskAttachments {
   constructor(private readonly store: AttachmentStore) {}
@@ -19,7 +23,7 @@ export class TaskAttachments {
     const held = new Map(task.attachments.map((ref) => [ref.id, ref]));
     const wanted = [...new Set(ids.filter((id) => typeof id === 'string'))];
     const fresh = wanted.filter((id) => !held.has(id));
-    const claimed = await this.store.claim(backlogTaskKey(task.id as number), fresh, backlogMessageKey(task.backlogId));
+    const claimed = await this.store.claim(ownerOf(task), fresh, backlogMessageKey(task.backlogId));
     const refs = new Map([...held, ...claimed.map((ref) => [ref.id, ref] as const)]);
     return wanted.map((id) => refs.get(id) as AttachmentRef);
   }
@@ -35,13 +39,13 @@ export class TaskAttachments {
 
   /** Removes every file in a task's folder, claimed files that no ref names included. */
   removeAll(task: BacklogTaskRecord): Promise<void> {
-    const key = backlogTaskKey(task.id as number);
-    return this.store.drop(key, this.store.names(key));
+    const owner = ownerOf(task);
+    return this.store.drop(owner, this.store.names(owner));
   }
 
   private removeFiles(task: BacklogTaskRecord, refs: readonly AttachmentRef[]): Promise<void> {
     return this.store.drop(
-      backlogTaskKey(task.id as number),
+      ownerOf(task),
       refs.map(({ name }) => name),
     );
   }

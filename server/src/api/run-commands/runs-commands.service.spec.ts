@@ -57,6 +57,21 @@ describe('runs api', () => {
     }
   });
 
+  it('plans the row that holds the key, without opening the next session, when asked to keep the key', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-keep-'));
+    const app = await seededBoot(root);
+    try {
+      await app.get(RunRepository).openWaiting('task-1', '/target');
+      const runs = app.get(RunCommandsService);
+      expect((await runs.plan({ key: 'task-1', prompt: 'Ship it', projects: ['demo'] })).key).toBe('task-1--2');
+      expect((await runs.plan({ key: 'task-1', prompt: 'Ship it', projects: ['demo'] }, null, true)).key).toBe(
+        'task-1',
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
   it('asks the tracker for the keys of the person who plans a run', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-actor-'));
     const app = await seededBoot(root);

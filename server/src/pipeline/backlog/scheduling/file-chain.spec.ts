@@ -4,6 +4,8 @@ import { chainBacklog } from './file-chain';
 
 function record(slug: string, position: number, overrides: Partial<BacklogTaskRecord> = {}): BacklogTaskRecord {
   return {
+    key: slug,
+    attachmentsOwner: null,
     backlogId: 1,
     milestoneId: null,
     slug,

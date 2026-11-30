@@ -39,6 +39,10 @@ describe('a question of a backlog run while the planner turn that holds it waits
   async function asking(): Promise<string> {
     boot = await bootPlanner({ research: [{ block: { ...DEFAULT_RESEARCH, questions: [QUESTION] } }] });
     const runKey = await boot.startRun(await boot.backlogWithTask());
+    // The spec drives research without prepare, so the run holds no project to find a worktree for.
+    await get(RunRepository).change(runKey, (run) => {
+      run.projects = null;
+    });
     await remember(get(RunRepository), get(DocumentRepository), runKey, 'research', 'waiting');
     await boot.flow.app.pipeline.step('research', runKey);
     await boot.flow.app.pipeline.whenIdle(runKey);

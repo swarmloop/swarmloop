@@ -3,7 +3,6 @@ import type { BacklogTaskView, BacklogView } from '../../contract/backlog/backlo
 import type { AcceptedMilestone } from '../../contract/views/overview-done';
 import { fileRoute } from '../../contract/documents/run-files';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
-import { backlogTaskKey } from '../../history/backlog/task-key';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { shownFacts } from './planner/facts/record-facts';
@@ -106,7 +105,7 @@ export class BacklogQueries {
         revision: task.revision ?? 0,
         attachments: task.attachments.map((ref) => ({
           ...ref,
-          path: fileRoute(task.runKey ?? backlogTaskKey(task.id as number), 'attachments', ref.name),
+          path: fileRoute(task.runKey ?? task.attachmentsOwner ?? task.key, 'attachments', ref.name),
         })),
       })),
       decisions: decisions.map(({ text, who, createdAt }) => ({ text, who, at: createdAt })),

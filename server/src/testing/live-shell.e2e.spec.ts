@@ -228,6 +228,8 @@ describe('the shell follows the server', () => {
 
   describe('a backlog', () => {
     const task = (backlogId: number, runKey: string): BacklogTaskRecord => ({
+      key: runKey,
+      attachmentsOwner: null,
       backlogId,
       milestoneId: null,
       slug: 'ship',
