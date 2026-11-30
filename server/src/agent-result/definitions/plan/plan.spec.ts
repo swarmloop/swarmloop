@@ -44,6 +44,27 @@ describe('plan result', () => {
     expect(split.ok === false && split.errors).toEqual([`result: ${rule}`]);
   });
 
+  it('reads mockups and names a wrong change, a missing html and a bad screen name', () => {
+    const mockup = { screen: 'overview', change: 'new', html: '<html></html>' };
+    expect(readResult(plan, block({ ...PLAN, mockups: [mockup] })).ok).toBe(true);
+    const bad = readResult(
+      plan,
+      block({
+        ...PLAN,
+        mockups: [
+          { ...mockup, change: 'big' },
+          { screen: 'overview', change: 'new' },
+          { ...mockup, screen: '../Overview' },
+        ],
+      }),
+    );
+    expect(bad.ok === false && bad.errors).toEqual([
+      expect.stringContaining('mockups.0.change: '),
+      expect.stringContaining('mockups.1.html: '),
+      expect.stringContaining('mockups.2.screen: '),
+    ]);
+  });
+
   it('lets a subtask send needs in place of all three', () => {
     expect(readResult(plan, block({ summary: [], needs: [{ id: 't0', what: 'the policy' }] })).ok).toBe(true);
   });
@@ -111,6 +132,8 @@ describe('plan result', () => {
     expect(plain).toContain('- plan (array of string, optional)');
     expect(plain).not.toContain('tasks');
     expect(plain).not.toContain('needs');
+    expect(plain).not.toContain('mockups');
+    expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain('- mockups[].html');
     expect(resultPrompt(planFor({ split: true, subtask: false }))).toContain(
       '- tasks[].files (array of string, required)',
     );

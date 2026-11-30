@@ -9,7 +9,7 @@ import { coverageProblems, type CoverageUnit } from '../requirement-reads/requir
 interface CoverageRequest<T> {
   mounts: SandboxMount[];
   result: ResultDefinition;
-  check: (value: unknown) => string[];
+  check: (value: unknown) => string[] | Promise<string[]>;
   continuePrompt?: string;
   /** Reads the validated object of a launch into the step's own result. */
   read: (value: unknown) => T;

@@ -34,6 +34,10 @@ The checklist goes in the result block, and only there. A later pass replaces th
 
 [reading with a reader]
 
+## Screens
+
+When the task creates or reworks a screen and no mockup of it exists in the repository or among the run's reference images, draw one: a single HTML file that follows the project's design rules and uses the project's fonts, sent as an entry of `mockups` with the screen's name and its `html`. Set `change` honestly: `new` for a screen that does not exist yet, `redesign` for a screen whose look changes, `small` for a small change to a screen that already has a mockup or reference. List the mockup file in the `files` of the plan items that build the screen. A task that does not touch a screen sends no `mockups`.
+
 ## Split
 
 This section applies only because this run may split into subtasks.
