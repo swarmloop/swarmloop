@@ -20,17 +20,6 @@ export function longDuration(ms: number): string {
   return duration(ms).replace(/^(\d+h) (\d)m$/, '$1 0$2m');
 }
 
-/** The returns of a run in words. Only a merged or done run says its returns were fixed. */
-export function returnsWords(returns: number, finished: boolean): string {
-  if (returns === 0) {
-    return 'first pass';
-  }
-  if (!finished) {
-    return returns === 1 ? '1 return' : `${returns} returns`;
-  }
-  return returns === 1 ? '1 return, fixed' : `${returns} returns, all fixed`;
-}
-
 /** The one monospace style of every figure of the Overview parts; the theme has no mono token. */
 export const figureSx = { fontFamily: '"IBM Plex Mono", ui-monospace, monospace' } as const;
 
