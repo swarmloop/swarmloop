@@ -16,7 +16,9 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import { resultAnswer } from '../../testing/result-answer';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
-import { SCREEN_CAPTURE, UnsetScreenCapture, type ScreenCapture } from '../shared/screens/screen-capture';
+import { AppConfig } from '../../config/env/env';
+import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
+import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 export function result(responseText: string): AgentRunResult {
@@ -59,7 +61,10 @@ export async function boot(root: string, agent: jest.Mock, sandboxError?: Error,
     .overrideProvider(SandboxService)
     .useValue({ assertReady })
     .overrideProvider(SCREEN_CAPTURE)
-    .useValue(screenCapture ?? new UnsetScreenCapture())
+    .useFactory({
+      factory: (config: AppConfig) => screenCapture ?? new FakeScreenCapture(config),
+      inject: [AppConfig],
+    })
     .compile();
 }
 

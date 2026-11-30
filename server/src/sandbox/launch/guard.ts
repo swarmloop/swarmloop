@@ -1,5 +1,6 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { MODEL_HOSTS, REGISTRIES, SETUP_DOWNLOADS, hostName, hostRefusal, isLocalHost, matchesHost } from './hosts';
+import { CHECK_NETWORK_PATTERN } from '../containers/check-network';
 import { EGRESS_API, isLeaseIp } from '../containers/egress';
 import { assertDaemonPath, assertMount, assertProject } from './checks';
 import type { SandboxLaunch } from './types';
@@ -29,6 +30,16 @@ function assertHostsAllowed(launch: SandboxLaunch): void {
   }
 }
 
+/** A check network belongs to a project container that has no hosts and no egress address: nothing else may join one. */
+function assertCheckNetwork(launch: SandboxLaunch): void {
+  if (launch.network === undefined) {
+    return;
+  }
+  if (!CHECK_NETWORK_PATTERN.test(launch.network) || !launch.project || launch.allowHosts.length > 0 || launch.egress) {
+    throw new SwarmloopError('sandbox network is not allowed');
+  }
+}
+
 /** Refuses a launch that would run as root, mount what it must not, or reach a host it must not. */
 export function assertLaunchAllowed(launch: SandboxLaunch, home: string): void {
   if (launch.userId <= 0) {
@@ -38,6 +49,7 @@ export function assertLaunchAllowed(launch: SandboxLaunch, home: string): void {
     throw new SwarmloopError('sandbox mount is missing');
   }
   assertHostsAllowed(launch);
+  assertCheckNetwork(launch);
   if (launch.egress && !isLeaseIp(launch.egress.ip)) {
     throw new SwarmloopError('sandbox address is not allowed');
   }

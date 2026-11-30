@@ -7,6 +7,8 @@ import type { RunEntity } from '../history/entities';
 import type { CheckCommandRepository } from '../history/commands/check-command.repository';
 import type { DocumentRepository } from '../history/documents/document.repository';
 import type { SandboxService } from '../sandbox/sandbox.service';
+import { setup } from './project/environments.spec-helpers';
+import { sharedRepo } from './project/repo.spec-helpers';
 import { EnvironmentService } from './environment.service';
 
 describe('rebase environment refresh', () => {
@@ -62,5 +64,43 @@ describe('rebase environment refresh', () => {
         mounts: [{ hostPath: repo, containerPath: '/work' }],
       }),
     ).toBeNull();
+  });
+});
+
+describe('the check image', () => {
+  function serviceOf() {
+    const { sandbox, input, root } = setup();
+    const stored = new Map<string, string>();
+    const documents = {
+      latestBody: async (_key: string, kind: string) => stored.get(kind) ?? null,
+      putDocument: async (_run: RunEntity, kind: string, body: string) => {
+        stored.set(kind, body);
+      },
+    };
+    const agents = 'codex:m';
+    const config = new AppConfig(
+      testEnv({ AGENTS_PLAN: agents, AGENTS_IMPLEMENT: agents, AGENTS_REVIEW: agents, SWARMLOOP_ROOT: root }),
+    );
+    const service = new EnvironmentService(
+      config,
+      new FakeClock(),
+      sandbox as unknown as SandboxService,
+      documents as unknown as DocumentRepository,
+      {} as CheckCommandRepository,
+    );
+    return { service, input };
+  }
+
+  it('is the image of the repository environment, ready to launch', async () => {
+    const { service, input } = serviceOf();
+    const prepared = await service.checkImage(input);
+    expect(prepared?.launch).toMatchObject({ image: 'node:22-bookworm-slim', cliVolume: expect.any(String) });
+    expect(prepared?.record.config.checks).toEqual(['npm test']);
+  });
+
+  it('is null for a repository without an environment', async () => {
+    const { service, input } = serviceOf();
+    const bare = { ...input, mounts: [{ hostPath: sharedRepo({ 'README.md': 'x\n' }), containerPath: '/work' }] };
+    expect(await service.checkImage(bare)).toBeNull();
   });
 });

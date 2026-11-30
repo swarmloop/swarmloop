@@ -9,7 +9,8 @@ import { CommitStep } from '../steps/commit/commit.step';
 import { CommitPublish } from '../steps/commit/publish';
 import { GitRefusal } from '../steps/shared/git-work/git-refusal';
 import { BranchCheckout } from '../steps/shared/git-work/branch-checkout';
-import { SCREEN_CAPTURE, UnsetScreenCapture } from '../steps/shared/screens/screen-capture';
+import { CaptureService } from '../environment/screens/capture-service';
+import { SCREEN_CAPTURE } from '../steps/shared/screens/screen-capture';
 import { RunNames } from '../steps/shared/reports/run-names';
 import { RunAuthor } from '../steps/shared/reports/run-author';
 import { SubtaskRequestCloser } from '../steps/shared/subtasks/subtask-requests-close';
@@ -234,7 +235,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     { provide: RunRebaseEnvironment, useExisting: EnvironmentService },
     EnvironmentService,
     { provide: HaltedRuns, useExisting: RunStop },
-    { provide: SCREEN_CAPTURE, useClass: UnsetScreenCapture },
+    { provide: SCREEN_CAPTURE, useClass: CaptureService },
   ],
   exports: [
     SCREEN_CAPTURE,

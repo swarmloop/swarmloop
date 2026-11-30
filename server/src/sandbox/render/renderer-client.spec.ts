@@ -31,6 +31,8 @@ interface FakeOptions {
   faces?: FontFace[];
   gotoError?: Error;
   dropped?: boolean;
+  /** A selector the page does not have. */
+  missingSelector?: string;
 }
 
 function fakeBrowser(options: FakeOptions = {}) {
@@ -40,6 +42,8 @@ function fakeBrowser(options: FakeOptions = {}) {
     html: [] as string[],
     closed: 0,
     routes: [] as Route[],
+    /** What the page was asked to do, in order. */
+    events: [] as string[],
   };
   let viewport = { width: 0, height: 0 };
   let connected = true;
@@ -61,7 +65,22 @@ function fakeBrowser(options: FakeOptions = {}) {
       return Promise.resolve();
     },
     evaluate: () => Promise.resolve(options.faces ?? []),
-    screenshot: () => Promise.resolve(png(viewport.width, viewport.height)),
+    screenshot: () => {
+      seen.events.push('screenshot');
+      return Promise.resolve(png(viewport.width, viewport.height));
+    },
+    fill: (selector: string, value: string) => {
+      if (selector === options.missingSelector) {
+        return Promise.reject(new Error(`waiting for locator('${selector}')`));
+      }
+      seen.events.push(`fill ${selector}=${value}`);
+      return Promise.resolve();
+    },
+    click: (selector: string) => {
+      seen.events.push(`click ${selector}`);
+      return Promise.resolve();
+    },
+    waitForLoadState: () => Promise.resolve(),
   };
   const browser: RenderBrowser = {
     isConnected: () => connected,
@@ -147,6 +166,59 @@ describe('RendererClient', () => {
       { proxy: { server: 'http://198.19.0.2:3128', username: 'lease-a', password: 'secret' } },
     ]);
     expect(lease.leased).toEqual([{ hosts: ['localhost:3921'], run: 'run-1' }]);
+  });
+
+  describe('signing in', () => {
+    const form = { url: 'http://10.9.0.7:3921/login', fields: { '#user': 'test', '#pass': 'fixture' }, submit: '#go' };
+    const request = (dir: string, patch: object = {}) => ({
+      run: 'run-1',
+      source: { url: 'http://10.9.0.7:3921/' },
+      sizes: sizes(dir),
+      hosts: ['10.9.0.7:3921'],
+      fonts: [],
+      ...patch,
+    });
+
+    it('fills the fields and submits the form before the first screenshot', async () => {
+      const { client, fake, dir } = setup();
+      const result = await client.render(request(dir, { signIn: form }));
+      expect(result.ok).toBe(true);
+      expect(fake.seen.events).toEqual([
+        'fill #user=test',
+        'fill #pass=fixture',
+        'click #go',
+        'screenshot',
+        'screenshot',
+      ]);
+      expect(fake.seen.opened[0]).toBe(form.url);
+    });
+
+    it('starts the context with the saved session', async () => {
+      const { client, fake, dir } = setup();
+      const session = { cookies: [{ name: 'sid', value: 'test' }], origins: [] };
+      await client.render(request(dir, { session }));
+      expect(fake.seen.contexts).toEqual([
+        { proxy: { server: 'http://198.19.0.2:3128', username: 'lease-a', password: 'secret' }, storageState: session },
+      ]);
+    });
+
+    it('fails with the reason in the log when the form has no such field, and takes no picture', async () => {
+      const { client, fake, lease, dir } = setup({ missingSelector: '#pass' });
+      const result = await client.render(request(dir, { signIn: form }));
+      expect(result.ok).toBe(false);
+      expect(result.log).toContain('sign-in failed');
+      expect(result.log).toContain('#pass');
+      expect(fake.seen.events).not.toContain('screenshot');
+      expect(lease.released).toBe(1);
+    });
+
+    it('refuses a sign-in page outside the lease before it leases', async () => {
+      const { client, lease, dir } = setup();
+      const result = await client.render(request(dir, { signIn: { ...form, url: 'http://server:3920/login' } }));
+      expect(result.ok).toBe(false);
+      expect(result.log).toContain('server:3920');
+      expect(lease.leased).toEqual([]);
+    });
   });
 
   it('refuses a URL outside the lease before it leases or connects, and writes nothing', async () => {
