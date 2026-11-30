@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints/endpoints';
 import { receive } from '../test/fake-socket';
 import { runSummary } from '../test/fixtures';
+import { QueryWrapper } from '../test/query-wrapper';
 import { listRunsFrom } from '../test/runs-page';
 import { fakeIntersectionObserver } from '../test/intersection-observer';
 import { mediaWidth } from '../test/viewport';
@@ -22,6 +24,7 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getSession: vi.fn(),
   logout: vi.fn(),
 }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
 
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });
@@ -31,15 +34,18 @@ const replace = vi.fn();
 function renderShell(): void {
   render(
     <ThemeProvider theme={theme}>
-      <DashboardShell>
-        <p>page content</p>
-      </DashboardShell>
+      <QueryWrapper>
+        <DashboardShell>
+          <p>page content</p>
+        </DashboardShell>
+      </QueryWrapper>
     </ThemeProvider>,
   );
 }
 
 beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: null });
+  vi.mocked(listBacklogs).mockResolvedValue([]);
   vi.mocked(usePathname).mockReturnValue('/');
   vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as unknown as ReturnType<typeof useSearchParams>);
   vi.mocked(useRouter).mockReturnValue({ push, replace } as unknown as ReturnType<typeof useRouter>);
@@ -337,6 +343,14 @@ describe('Shell at 375 px', () => {
 
     expect(within(await screen.findByRole('dialog')).getByRole('heading', { name: 'New run' })).toBeInTheDocument();
   });
+
+  it('has the Planner icon button in the header, and it opens the planner as a sheet', async () => {
+    renderShell();
+
+    await userEvent.setup({ delay: null }).click(await screen.findByRole('button', { name: 'Planner' }));
+
+    expect(await screen.findByText('There is no backlog to talk to yet.')).toBeInTheDocument();
+  });
 });
 
 describe('Shell at 1280 px', () => {
@@ -350,5 +364,13 @@ describe('Shell at 1280 px', () => {
     expect(screen.queryByRole('button', { name: 'Open the list of runs' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New run' })).toHaveClass('MuiButton-contained');
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+  });
+
+  it('has the Planner button in the header, and it opens the planner beside the page', async () => {
+    renderShell();
+
+    await userEvent.setup({ delay: null }).click(await screen.findByRole('button', { name: 'Planner' }));
+
+    expect(await screen.findByText('There is no backlog to talk to yet.')).toBeInTheDocument();
   });
 });

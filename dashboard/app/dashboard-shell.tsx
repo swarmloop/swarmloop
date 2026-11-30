@@ -11,6 +11,7 @@ import type { RunSummary } from '@contract/api';
 import { BacklogList } from '../features/backlogs';
 import { usePhone } from '../lib/appearance/use-phone';
 import { ReadinessStatus, useReadiness } from '../features/readiness';
+import { PlannerPanel } from '../features/planner';
 import { NewRunDialog } from '../features/run';
 import { RemoveRunDialog, RunColumn, useRuns } from '../features/runs';
 import {
@@ -171,6 +172,7 @@ function DashboardFrame({
         <Box sx={{ px: { xs: 2, md: 4 }, py: 3, maxWidth: 1180, minWidth: 0 }}>{children}</Box>
       </Box>
       <SidePanelHost />
+      <PlannerPanel />
       <RemoveRunDialog
         run={pendingRemove?.run ?? null}
         onClose={() => setPendingRemove(null)}
