@@ -1,6 +1,7 @@
 import { apiBaseUrl } from './runtime-config';
 
-function apiUrl(path: string): string {
+/** The address of an API path: through the dashboard's proxy in the browser, straight to the API on the server. */
+export function apiUrl(path: string): string {
   const suffix = path.startsWith('/') ? path : `/${path}`;
   if (typeof window === 'undefined') {
     return `${apiBaseUrl()}${suffix}`;

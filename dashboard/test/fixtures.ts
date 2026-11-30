@@ -1,6 +1,7 @@
 import type { ConnectionCard, SignInView } from '@contract/people/connections';
 import type { FlowView, HistoryView, RunSummary, StatsView, StepView } from '@contract/api';
 import { actionsFor } from '@contract/commands/run-actions';
+import type { RunFilesView, RunImageView } from '@contract/documents/run-files';
 import type { RunState } from '@contract/states/run-state';
 import { visitKey } from '@contract/steps/visit-key';
 
@@ -122,6 +123,51 @@ export function stepView(overrides: Partial<StepView> = {}): StepView {
     checks: [],
     descriptor: { name: 'implement', kind: 'agent' },
     eventsCursor: 0,
+    ...overrides,
+  };
+}
+
+export function runImage(overrides: Partial<RunImageView> = {}): RunImageView {
+  const screen = overrides.screen ?? 'home';
+  const width = overrides.width ?? 1440;
+  const height = overrides.height ?? 900;
+  const step = overrides.step ?? 'checks';
+  const round = overrides.round ?? '1';
+  return {
+    step,
+    round,
+    kind: 'screenshot',
+    screen,
+    width,
+    height,
+    path: `/files/run-1/images/${step}/${round}/${screen}-${width}x${height}.png`,
+    ...overrides,
+  };
+}
+
+/** The files of a run: a picture sent with the task, a mockup of the plan and the screenshots of two rounds, a PDF and a file without a path. */
+export function runFilesView(overrides: Partial<RunFilesView> = {}): RunFilesView {
+  return {
+    images: [
+      runImage({
+        step: 'start',
+        round: '0',
+        kind: 'reference',
+        screen: 'sketch.png',
+        width: 800,
+        height: 600,
+        path: '/files/run-1/attachments/sketch.png',
+      }),
+      runImage({ step: 'plan', round: '1', kind: 'mockup', screen: 'home' }),
+      runImage({ step: 'implement', round: '1' }),
+      runImage({ step: 'checks', round: '1' }),
+      runImage({ step: 'checks', round: '2' }),
+      runImage({ step: 'checks', round: '2', screen: 'home', width: 390, height: 844 }),
+    ],
+    attachments: [
+      { id: 'sketch.png', name: 'sketch.png', size: 10, path: '/files/run-1/attachments/sketch.png' },
+      { id: 'brief.pdf', name: 'brief.pdf', size: 10, path: '/files/run-1/attachments/brief.pdf' },
+    ],
     ...overrides,
   };
 }
