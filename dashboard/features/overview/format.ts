@@ -5,11 +5,6 @@ export function compactCount(value: number): string {
   return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value).replace('K', 'k');
 }
 
-/** Dollars without cents: `$142`. */
-export function wholeDollars(usd: number): string {
-  return `$${new Intl.NumberFormat('en', { maximumFractionDigits: 0 }).format(usd)}`;
-}
-
 /** A share between 0 and 1 with one decimal: `86.2%`; `100%` only when the share is 1 (a share that rounds up to it reads `99.9%`). */
 export function percent(share: number): string {
   if (share === 1) {

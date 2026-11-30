@@ -12,7 +12,8 @@ import Typography from '@mui/material/Typography';
 import type { StatsView } from '@contract/api';
 import { getStats } from '../../lib/endpoints/endpoints';
 import { useStatsVersion } from '../stats';
-import { compactCount, wholeDollars } from './format';
+import { wholeDollars } from '../../lib/format/format';
+import { compactCount } from './format';
 import { OVERVIEW_RANGES, useOverviewRange } from './range';
 
 interface Tile {
