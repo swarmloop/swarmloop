@@ -1,0 +1,74 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { AppConfig } from '../../config/env/env';
+import { testEnv } from '../../config/env/env.spec-helpers';
+import { listRunImages } from './run-image-list';
+import { imagesDir } from './run-paths';
+
+function setup() {
+  const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: mkdtempSync(join(tmpdir(), 'run-image-list-')) }));
+  const put = (key: string, path: string): void => {
+    const file = join(imagesDir(config, key), path);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, 'x');
+  };
+  return { config, put };
+}
+
+describe('listRunImages', () => {
+  it('lists the pictures with their kind, step, round, screen, size and route, in order', async () => {
+    const { config, put } = setup();
+    put('run-1', 'checks/2/overview-390x844.png');
+    put('run-1', 'checks/2/overview-1440x900.png');
+    put('run-1', 'plan/1/mockup-overview-1440x900.png');
+    put('run-1', 'plan/1/reference-sign in-390x844.png');
+    expect(await listRunImages(config, 'run-1')).toEqual([
+      {
+        step: 'checks',
+        round: '2',
+        kind: 'screenshot',
+        screen: 'overview',
+        width: 1440,
+        height: 900,
+        path: '/files/run-1/images/checks/2/overview-1440x900.png',
+      },
+      {
+        step: 'checks',
+        round: '2',
+        kind: 'screenshot',
+        screen: 'overview',
+        width: 390,
+        height: 844,
+        path: '/files/run-1/images/checks/2/overview-390x844.png',
+      },
+      {
+        step: 'plan',
+        round: '1',
+        kind: 'mockup',
+        screen: 'overview',
+        width: 1440,
+        height: 900,
+        path: '/files/run-1/images/plan/1/mockup-overview-1440x900.png',
+      },
+      {
+        step: 'plan',
+        round: '1',
+        kind: 'reference',
+        screen: 'sign in',
+        width: 390,
+        height: 844,
+        path: '/files/run-1/images/plan/1/reference-sign%20in-390x844.png',
+      },
+    ]);
+  });
+
+  it('ignores files that are not pictures and answers an empty list for a missing folder', async () => {
+    const { config, put } = setup();
+    put('run-2', 'checks/1/log.txt');
+    put('run-2', 'checks/1/notes.png');
+    put('run-2', 'stray-1x1.png');
+    expect(await listRunImages(config, 'run-2')).toEqual([]);
+    expect(await listRunImages(config, 'run-3')).toEqual([]);
+  });
+});
