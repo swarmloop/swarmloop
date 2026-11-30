@@ -35,7 +35,7 @@ import { BacklogActionSupport } from '../actions/action-support';
 import { BacklogActions } from '../actions/actions';
 import { holdServices } from '../../../steps/shared/questions/question-holds.spec-helpers';
 import { BacklogEvents } from '../events';
-import { BacklogQueries } from '../queries';
+import { backlogQueriesOn } from '../queries.spec-helpers';
 import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
@@ -103,7 +103,7 @@ function actionParts(
   remote: RemoteRepositories,
 ) {
   const backlogs = db.app.get(BacklogRepository);
-  const queries = new BacklogQueries(backlogs, db.app.get(RunRepository));
+  const queries = backlogQueriesOn(db.app, db.clock);
   const hub = new LiveHub();
   const support = new BacklogActionSupport(backlogs, db.clock, hub);
   const stops: string[] = [];

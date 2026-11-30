@@ -6,7 +6,16 @@ type Requirement = BacklogView['requirements'][number];
 type Task = BacklogView['tasks'][number];
 
 export function milestone(overrides: Partial<Milestone> = {}): Milestone {
-  return { number: 3, title: 'Checkout', goal: 'A shopper can pay', status: 'active', queuedAfter: null, ...overrides };
+  return {
+    number: 3,
+    title: 'Checkout',
+    goal: 'A shopper can pay',
+    status: 'active',
+    queuedAfter: null,
+    etaMs: null,
+    cost: { usd: 0, tasksUsd: 0, plannerUsd: 0 },
+    ...overrides,
+  };
 }
 
 export function requirement(overrides: Partial<Requirement> = {}): Requirement {
@@ -15,6 +24,7 @@ export function requirement(overrides: Partial<Requirement> = {}): Requirement {
 
 export function task(overrides: Partial<Task> = {}): Task {
   return {
+    key: 'pay-by-card-mx1',
     slug: 'pay-by-card',
     title: 'Pay by card',
     description: 'Add the card form.',
@@ -31,6 +41,13 @@ export function task(overrides: Partial<Task> = {}): Task {
     merged: {},
     revision: 0,
     attachments: [],
+    position: 0,
+    step: null,
+    usd: 0,
+    elapsedMs: 0,
+    etaMs: null,
+    mergeRequests: [],
+    subtasks: [],
     ...overrides,
   };
 }

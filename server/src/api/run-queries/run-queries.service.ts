@@ -55,7 +55,7 @@ import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { viewTitle } from '../run-view/run-title';
 import type { Part, RunsPage } from '../../contract/views/run-list';
 import { RunListRows } from './run-list-rows';
-import { EtaSummary } from '../eta-summary';
+import { EtaSummary } from '../../pipeline/eta-summary';
 import { tasksAndEta, type TaskSection, type TaskSources } from './tasks';
 import { pageOf } from './run-list-page';
 import { readHistory } from './history';
