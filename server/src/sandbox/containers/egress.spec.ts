@@ -7,6 +7,7 @@ import {
   EGRESS_IP,
   EGRESS_NETWORK,
   EGRESS_SUBNET,
+  RENDER_NETWORK,
   Egress,
   egressEnv,
   egressMode,
@@ -18,6 +19,8 @@ interface State {
   image?: string;
   proxy?: { running: boolean; image: string; user: string; ip: string; bridge: boolean; policies?: string };
   attached?: string[];
+  /** The render network compose made: whether the proxy is already on it. */
+  render?: { proxyOn: boolean };
 }
 
 function fakeDocker(state: State) {
@@ -25,6 +28,15 @@ function fakeDocker(state: State) {
   const docker = jest.fn((args: string[]) => {
     calls.push(args);
     const [first, second] = args;
+    if (first === 'network' && second === 'inspect' && args.includes(RENDER_NETWORK)) {
+      if (!state.render) {
+        return Promise.reject(new Error('No such network'));
+      }
+      const containers = state.render.proxyOn
+        ? { abc: { Name: EGRESS_CONTAINER } }
+        : { def: { Name: 'swarmloop-server' } };
+      return Promise.resolve(`${JSON.stringify(containers)}\n`);
+    }
     if (first === 'network' && second === 'inspect' && args.includes('{{json .Containers}}')) {
       const containers = Object.fromEntries(
         (state.attached ?? []).map((ip, index) => [`c${index}`, { IPv4Address: `${ip}/16` }]),
@@ -126,6 +138,35 @@ describe('Egress', () => {
     expect(run).toContain('swarmloop.policies=rw');
     expect(run.join(' ')).toContain('swarmloop.image=sha256:abc');
     expect(calls).toContainEqual(['network', 'connect', 'bridge', EGRESS_CONTAINER]);
+  });
+
+  it('connects the proxy to the render network at its address when compose made it', async () => {
+    const { egress, calls } = setup({ image: 'sha256:abc', render: { proxyOn: false } });
+    await egress.ensure();
+    expect(calls).toContainEqual(['network', 'connect', '--ip', '198.19.0.2', RENDER_NETWORK, EGRESS_CONTAINER]);
+  });
+
+  it('still starts sandboxes when the proxy cannot join the render network', async () => {
+    const { egress, docker } = setup({ image: 'sha256:abc', render: { proxyOn: false } });
+    const original = docker.getMockImplementation();
+    docker.mockImplementation((args: string[]) =>
+      args.includes(RENDER_NETWORK) && args[1] === 'connect'
+        ? Promise.reject(new Error('address in use'))
+        : original!(args),
+    );
+    await expect(egress.ensure()).resolves.toBeUndefined();
+  });
+
+  it('does not connect the proxy to the render network twice', async () => {
+    const { egress, calls } = setup({ image: 'sha256:abc', render: { proxyOn: true } });
+    await egress.ensure();
+    expect(calls.some((call) => call.includes(RENDER_NETWORK) && call[1] === 'connect')).toBe(false);
+  });
+
+  it('starts without the render network when there is none', async () => {
+    const { egress, calls } = setup({ image: 'sha256:abc' });
+    await egress.ensure();
+    expect(calls.some((call) => call.includes(RENDER_NETWORK) && call[1] === 'connect')).toBe(false);
   });
 
   it('leaves a running proxy of the current image alone', async () => {

@@ -108,6 +108,7 @@ export const envSchema = Joi.object({
   SWARMLOOP_API_PORT: Joi.number(),
   SWARMLOOP_API_HOST: Joi.string(),
   SWARMLOOP_PUBLIC_URL: Joi.string().uri(),
+  RENDERER_CDP_URL: Joi.string().uri(),
   SWARMLOOP_REPOS: Joi.string().allow(''),
   GITHUB_OAUTH_CLIENT_ID: Joi.string().allow(''),
   GITHUB_OAUTH_CLIENT_SECRET: Joi.string().allow(''),

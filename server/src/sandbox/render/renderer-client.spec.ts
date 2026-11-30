@@ -1,0 +1,269 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { Egress } from '../containers/egress';
+import type { FontFace } from './font-check';
+import { RendererClient, type RenderBrowser } from './renderer-client';
+
+/** A PNG of the viewport's size: the signature and an IHDR chunk are all a header check reads. */
+function png(width: number, height: number): Buffer {
+  const header = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header);
+  header.write('IHDR', 12);
+  header.writeUInt32BE(width, 16);
+  header.writeUInt32BE(height, 20);
+  return header;
+}
+
+function dimensions(file: string): string {
+  const bytes = readFileSync(file);
+  return `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`;
+}
+
+interface Route {
+  matches: (url: URL) => boolean;
+  handle: (route: { request(): { url(): string }; fulfill(options: { path: string }): Promise<void> }) => Promise<void>;
+}
+
+interface FakeOptions {
+  faces?: FontFace[];
+  gotoError?: Error;
+  dropped?: boolean;
+}
+
+function fakeBrowser(options: FakeOptions = {}) {
+  const seen = {
+    contexts: [] as unknown[],
+    opened: [] as string[],
+    html: [] as string[],
+    closed: 0,
+    routes: [] as Route[],
+  };
+  let viewport = { width: 0, height: 0 };
+  let connected = true;
+  const page = {
+    setViewportSize: (size: { width: number; height: number }) => {
+      viewport = size;
+      return Promise.resolve();
+    },
+    goto: (url: string) => {
+      if (options.gotoError) {
+        connected = !options.dropped;
+        return Promise.reject(options.gotoError);
+      }
+      seen.opened.push(url);
+      return Promise.resolve(null);
+    },
+    setContent: (html: string) => {
+      seen.html.push(html);
+      return Promise.resolve();
+    },
+    evaluate: () => Promise.resolve(options.faces ?? []),
+    screenshot: () => Promise.resolve(png(viewport.width, viewport.height)),
+  };
+  const browser: RenderBrowser = {
+    isConnected: () => connected,
+    newContext: (contextOptions) => {
+      seen.contexts.push(contextOptions);
+      return Promise.resolve({
+        route: (matches: Route['matches'], handle: Route['handle']) => {
+          seen.routes.push({ matches, handle });
+          return Promise.resolve();
+        },
+        newPage: () => Promise.resolve(page),
+        close: () => Promise.resolve(),
+      });
+    },
+    close: () => {
+      seen.closed += 1;
+      return Promise.resolve();
+    },
+  };
+  return { browser, seen };
+}
+
+function setup(options: FakeOptions = {}, connectError?: Error) {
+  const fake = fakeBrowser(options);
+  const lease = { leased: [] as { hosts: string[]; run: string }[], released: 0 };
+  const egress = {
+    leaseByCredentials: (policy: { hosts: string[]; run: string }) => {
+      lease.leased.push(policy);
+      return Promise.resolve({
+        username: 'lease-a',
+        password: 'secret',
+        release: () => {
+          lease.released += 1;
+          return '2026-11-30T10:00:00Z CONNECT localhost:3921 allowed run-1\n';
+        },
+      });
+    },
+  } as unknown as Egress;
+  const client = new RendererClient({
+    cdpUrl: 'http://198.19.0.3:9222',
+    egress: () => egress,
+    connect: () => (connectError ? Promise.reject(connectError) : Promise.resolve(fake.browser)),
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'swarmloop-render-'));
+  return { client, fake, lease, dir };
+}
+
+const sizes = (dir: string) => [
+  { width: 1440, height: 900, output: join(dir, 'out', 'desktop.png') },
+  { width: 390, height: 844, output: join(dir, 'out', 'phone.png') },
+];
+
+describe('RendererClient', () => {
+  it('renders an HTML file at each size into a PNG of that size', async () => {
+    const { client, fake, dir } = setup();
+    const htmlFile = join(dir, 'page.html');
+    writeFileSync(htmlFile, '<h1>Overview</h1>');
+    const result = await client.render({
+      run: 'run-1',
+      source: { htmlFile },
+      sizes: sizes(dir),
+      hosts: [],
+      fonts: [],
+    });
+    expect(result.ok).toBe(true);
+    expect(dimensions(join(dir, 'out', 'desktop.png'))).toBe('1440x900');
+    expect(dimensions(join(dir, 'out', 'phone.png'))).toBe('390x844');
+    expect(fake.seen.html).toEqual(['<h1>Overview</h1>', '<h1>Overview</h1>']);
+  });
+
+  it('opens a URL of the lease in a context whose proxy carries the lease credentials', async () => {
+    const { client, fake, lease, dir } = setup();
+    const result = await client.render({
+      run: 'run-1',
+      source: { url: 'http://localhost:3921/' },
+      sizes: sizes(dir),
+      hosts: ['localhost:3921'],
+      fonts: [],
+    });
+    expect(result.ok).toBe(true);
+    expect(fake.seen.opened).toEqual(['http://localhost:3921/', 'http://localhost:3921/']);
+    expect(fake.seen.contexts).toEqual([
+      { proxy: { server: 'http://198.19.0.2:3128', username: 'lease-a', password: 'secret' } },
+    ]);
+    expect(lease.leased).toEqual([{ hosts: ['localhost:3921'], run: 'run-1' }]);
+  });
+
+  it('refuses a URL outside the lease before it leases or connects, and writes nothing', async () => {
+    const { client, fake, lease, dir } = setup();
+    const result = await client.render({
+      run: 'run-1',
+      source: { url: 'http://server:3920/runs' },
+      sizes: sizes(dir),
+      hosts: ['localhost:3921'],
+      fonts: [],
+    });
+    expect(result.ok).toBe(false);
+    expect(result.log).toContain('server:3920');
+    expect(lease.leased).toEqual([]);
+    expect(fake.seen.contexts).toEqual([]);
+  });
+
+  it('puts the lease log into the log of the result and releases the lease', async () => {
+    const { client, lease, dir } = setup();
+    const result = await client.render({
+      run: 'run-1',
+      source: { url: 'http://localhost:3921/' },
+      sizes: sizes(dir),
+      hosts: ['localhost:3921'],
+      fonts: [],
+    });
+    expect(result.log).toContain('CONNECT localhost:3921 allowed run-1');
+    expect(lease.released).toBe(1);
+  });
+
+  it('throws DOCKER_UNAVAILABLE when the browser cannot be reached, and releases the lease', async () => {
+    const { client, lease, dir } = setup({}, new Error('ECONNREFUSED'));
+    const call = client.render({
+      run: 'run-1',
+      source: { url: 'http://a/' },
+      sizes: sizes(dir),
+      hosts: ['a'],
+      fonts: [],
+    });
+    await expect(call).rejects.toMatchObject({ code: ERROR_CODES.DOCKER_UNAVAILABLE });
+    expect(lease.released).toBe(1);
+  });
+
+  it('throws DOCKER_UNAVAILABLE when the browser goes away during the call', async () => {
+    const { client, dir } = setup({ gotoError: new Error('Target closed'), dropped: true });
+    const call = client.render({
+      run: 'run-1',
+      source: { url: 'http://a/' },
+      sizes: sizes(dir),
+      hosts: ['a'],
+      fonts: [],
+    });
+    await expect(call).rejects.toBeInstanceOf(SwarmloopError);
+    await expect(call).rejects.toMatchObject({ code: ERROR_CODES.DOCKER_UNAVAILABLE });
+  });
+
+  it('fails a page the proxy refused with the reason in the log, not as an outage', async () => {
+    const { client, lease, dir } = setup({ gotoError: new Error('net::ERR_TUNNEL_CONNECTION_FAILED') });
+    const result = await client.render({
+      run: 'run-1',
+      source: { url: 'http://a/' },
+      sizes: sizes(dir),
+      hosts: ['a'],
+      fonts: [],
+    });
+    expect(result.ok).toBe(false);
+    expect(result.log).toContain('ERR_TUNNEL_CONNECTION_FAILED');
+    expect(lease.released).toBe(1);
+  });
+
+  it('fails with the family name of a font face that did not load', async () => {
+    const { client, dir } = setup({ faces: [{ family: 'IBM Plex Mono', status: 'error' }] });
+    const htmlFile = join(dir, 'page.html');
+    writeFileSync(htmlFile, '<p>x</p>');
+    const result = await client.render({ run: 'run-1', source: { htmlFile }, sizes: sizes(dir), hosts: [], fonts: [] });
+    expect(result.ok).toBe(false);
+    expect(result.log).toContain('IBM Plex Mono');
+  });
+
+  it('answers a request for a repository font file from that file, and leaves other requests alone', async () => {
+    const { client, fake, dir } = setup();
+    const htmlFile = join(dir, 'page.html');
+    writeFileSync(htmlFile, '<p>x</p>');
+    await client.render({
+      run: 'run-1',
+      source: { htmlFile },
+      sizes: sizes(dir),
+      hosts: [],
+      fonts: ['/work/fonts/IBM Plex Sans.woff2'],
+    });
+    const [route] = fake.seen.routes;
+    expect(fake.seen.routes).toHaveLength(1);
+    expect(route?.matches(new URL('http://localhost:3921/assets/IBM%20Plex%20Sans.woff2'))).toBe(true);
+    expect(route?.matches(new URL('http://localhost:3921/assets/other.woff2'))).toBe(false);
+    const served: string[] = [];
+    await route?.handle({
+      request: () => ({ url: () => 'http://localhost:3921/assets/IBM%20Plex%20Sans.woff2' }),
+      fulfill: (options) => {
+        served.push(options.path);
+        return Promise.resolve();
+      },
+    });
+    expect(served).toEqual(['/work/fonts/IBM Plex Sans.woff2']);
+  });
+
+  it('routes no requests when the project names no font files', async () => {
+    const { client, fake, dir } = setup();
+    const htmlFile = join(dir, 'page.html');
+    writeFileSync(htmlFile, '<p>x</p>');
+    await client.render({ run: 'run-1', source: { htmlFile }, sizes: sizes(dir), hosts: [], fonts: [] });
+    expect(fake.seen.routes).toEqual([]);
+  });
+
+  it('refuses to render without the egress proxy', async () => {
+    const client = new RendererClient({ cdpUrl: 'http://x:9222', egress: () => null });
+    await expect(
+      client.render({ run: 'run-1', source: { url: 'http://a/' }, sizes: [], hosts: ['a'], fonts: [] }),
+    ).rejects.toThrow('needs the egress proxy');
+  });
+});

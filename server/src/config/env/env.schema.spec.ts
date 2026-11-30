@@ -148,6 +148,13 @@ describe('env schema', () => {
     expect(bad.error?.message).toContain('RETAIN_DONE_DAYS');
   });
 
+  it('defaults the renderer address to its fixed one and rejects a value that is not a URL', () => {
+    const { value } = validateSettings(complete, { abortEarly: false, convert: true });
+    expect(value.RENDERER_CDP_URL).toBe('http://198.19.0.3:9222');
+    const bad = validateSettings({ ...complete, RENDERER_CDP_URL: 'renderer' }, { convert: true });
+    expect(bad.error?.message).toContain('RENDERER_CDP_URL');
+  });
+
   it('defaults the parallel check commands to 3 and rejects zero', () => {
     const { value } = validateSettings(complete, { abortEarly: false, convert: true });
     expect(value.CHECKS_PARALLEL).toBe(3);
