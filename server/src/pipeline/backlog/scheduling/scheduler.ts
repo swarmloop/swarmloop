@@ -5,6 +5,7 @@ import { markedInterval } from '../../../core/output/entered-marks';
 import { Clock } from '../../../core/clock';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { backlogTaskKey } from '../../../history/backlog/task-key';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
 import type { TaskRunState } from '../../../contract/steps/subtask';
@@ -229,6 +230,7 @@ export class BacklogScheduler implements OnModuleDestroy {
 
   /** Saves the key of the run, then starts it, and keeps the key the server opened when it differs. A start that throws keeps the first key, so the next tick asks the server whether it arrived. */
   private async start(pass: BacklogPass, task: BacklogTask, key: string): Promise<void> {
+    const record = pass.records.get(task.id) as BacklogTaskRecord;
     await this.update(pass, task.id, { runKey: key });
     try {
       const opened = await this.port.start({
@@ -236,6 +238,8 @@ export class BacklogScheduler implements OnModuleDestroy {
         prompt: task.description,
         projects: task.repositories,
         owner: pass.owner,
+        from: backlogTaskKey(record.id as number),
+        files: record.attachments.map(({ name }) => name),
       });
       await this.update(pass, task.id, { runKey: opened });
     } catch (error) {

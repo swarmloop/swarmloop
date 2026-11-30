@@ -115,6 +115,7 @@ const task = (slug: string, overrides: Row = {}): Row => ({
   repositories: ['r'],
   merged: {},
   covers: [],
+  attachments: [],
   depends: [],
   manual: false,
   mergeOk: false,

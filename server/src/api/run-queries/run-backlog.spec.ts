@@ -49,6 +49,7 @@ async function seedTaskRun(app: Awaited<ReturnType<typeof seededBoot>>): Promise
     depends: [],
     files: [],
     proof: [],
+    attachments: [],
     manual: false,
     fixesMain: null,
     status: 'running',

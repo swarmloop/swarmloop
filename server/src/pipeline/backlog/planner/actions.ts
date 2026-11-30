@@ -29,6 +29,8 @@ interface Evaluation {
   dropped: Dropped[];
   /** The reasons the planner gave for the answers it wrote itself. */
   infos: { index: number; text: string }[];
+  /** The work the actions left for once the turn has committed. */
+  afterCommit: (() => Promise<void>)[];
 }
 
 /** An action whose reason is shown to the person as an info line: a decision of the planner, or why it passed a question on. */
@@ -83,8 +85,10 @@ export class PlannerTurnActions {
 
   private async write(backlog: BacklogRecord, turnKey: string, value: BacklogTurnResult): Promise<void> {
     const turn = await this.chat.findTurn(turnKey);
+    const afterCommit: (() => Promise<void>)[] = [];
     await this.backlogs.transaction(async (writers) => {
       const evaluation = await this.evaluate(backlog, turnKey, value, writers);
+      afterCommit.push(...evaluation.afterCommit);
       await this.lines(writers, backlog, turnKey, value, evaluation);
       await writers.saveTurn({
         backlogId: backlog.id as number,
@@ -96,6 +100,7 @@ export class PlannerTurnActions {
         status: 'applied',
       });
     });
+    for (const run of afterCommit) await run();
   }
 
   /** The recorded commands go out with the key of their place in the turn, so a resend runs none twice. */
@@ -161,8 +166,9 @@ export class PlannerTurnActions {
     value: BacklogTurnResult,
     writers: BacklogWriters,
   ): Promise<Evaluation> {
-    const call = { owner: backlog.owner, backlog, context: { turn, writers } };
-    const result: Evaluation = { proposed: null, offers: [], dropped: [], infos: [] };
+    const afterCommit: (() => Promise<void>)[] = [];
+    const call = { owner: backlog.owner, backlog, context: { turn, writers, afterCommit } };
+    const result: Evaluation = { proposed: null, offers: [], dropped: [], infos: [], afterCommit };
     for (const [index, given] of value.actions.entries()) {
       try {
         const judged = await this.rules.judge(writers, backlog, given);

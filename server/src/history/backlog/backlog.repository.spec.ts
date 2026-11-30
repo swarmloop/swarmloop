@@ -28,6 +28,7 @@ function task(backlogId: number, slug: string, overrides: Partial<BacklogTaskRec
     depends: ['other'],
     files: ['a.ts', 'b.ts'],
     proof: ['a.spec.ts'],
+    attachments: [],
     manual: true,
     fixesMain: 'web',
     status: 'pending',
@@ -119,6 +120,16 @@ describe('BacklogRepository', () => {
       expect(tasks[1]).toMatchObject({ status: 'running', runKey: 'b-1' });
       expect(await backlogs.findTaskByRunKey('b-1')).toMatchObject({ slug: 'b' });
       expect(await backlogs.findTaskByRunKey('missing')).toBeNull();
+    }));
+
+  it('round-trips the attachments of a task and reads none as an empty list', () =>
+    withBacklogs(async (backlogs) => {
+      const backlog = await seedBacklog(backlogs);
+      const refs = [{ id: 'a'.repeat(32), name: 'mockup.png', size: 3 }];
+      await backlogs.saveTask(task(backlog.id as number, 'with', { attachments: refs, position: 1 }));
+      await backlogs.saveTask(task(backlog.id as number, 'without', { position: 2 }));
+      const tasks = await backlogs.tasks(backlog.id as number);
+      expect(tasks.map((record) => record.attachments)).toEqual([refs, []]);
     }));
 
   it('reads a new task at revision 0 and keeps the stored revision when a task read before a claim is saved', () =>

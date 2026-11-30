@@ -39,6 +39,7 @@ export async function seedBacklogTask(app: { get<T>(token: Type<T>): T }, runKey
     depends: [],
     files: [],
     proof: [],
+    attachments: [],
     manual: false,
     fixesMain: null,
     status: 'running',
