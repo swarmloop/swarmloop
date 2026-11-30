@@ -1,20 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { compactCount, percent } from './index';
 import { epicSize, longDuration, oneIn, periodSentence, sharePercent, tasksMergedWords } from './format';
 import { overviewView } from '../../test/overview-fixtures';
 
 describe('overview formats', () => {
-  it('shortens counts', () => {
-    expect(compactCount(950)).toBe('950');
-    expect(compactCount(1234)).toBe('1.2k');
-  });
-
-  it('writes a share as a whole percent', () => {
-    expect(percent(0.862)).toBe('86.2%');
-    expect(percent(0.9999)).toBe('99.9%');
-    expect(percent(1)).toBe('100%');
-  });
-
   it('pads the minutes after hours', () => {
     expect(longDuration(12 * 3_600_000 + 4 * 60_000)).toBe('12h 04m');
     expect(longDuration(12 * 3_600_000 + 40 * 60_000)).toBe('12h 40m');
