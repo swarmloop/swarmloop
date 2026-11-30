@@ -13,7 +13,10 @@ import { RunFiles } from './run-files';
 async function fileInside(folder: string, name: string): Promise<string | null> {
   try {
     const base = await realpath(folder);
-    const file = await realpath(resolve(base, name));
+    const target = resolve(base, name);
+    // The name is judged before the file system is touched, then again after links are followed.
+    if (!target.startsWith(`${base}${sep}`)) return null;
+    const file = await realpath(target);
     return file.startsWith(`${base}${sep}`) && (await stat(file)).isFile() ? file : null;
   } catch {
     return null;

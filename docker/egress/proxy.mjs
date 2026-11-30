@@ -4,7 +4,7 @@
 //
 // :3128  forward proxy. CONNECT host:443 (and plain http:// requests) only to the hosts of the policy.
 // :3129  model API. Requests are sent to the policy's upstream with the real key in place of the placeholder.
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import { lookup as resolveName } from 'node:dns/promises';
 import { appendFileSync, readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -100,7 +100,15 @@ export async function pinnedLookup(host, lookup, networks = attachedNetworks) {
     options.all ? callback(null, addresses) : callback(null, addresses[0].address, addresses[0].family);
 }
 
-const sha = (text) => createHash('sha256').update(text).digest();
+/**
+ * Whether the secret a request sent is the lease's. The secret is a random token of a fixed length, so its length is no
+ * secret; equal lengths are compared in constant time.
+ */
+function sameSecret(expected, given) {
+  const a = Buffer.from(expected);
+  const b = Buffer.from(given);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /** The lease named by `Proxy-Authorization: Basic` and its policy, or null when it is unknown, expired or wrong. */
 function leaseFor(header, dir, now) {
@@ -117,7 +125,7 @@ function leaseFor(header, dir, now) {
     if (expired || typeof policy.password !== 'string') {
       return null;
     }
-    return timingSafeEqual(sha(policy.password), sha(text.slice(cut + 1))) ? { name, policy } : null;
+    return sameSecret(policy.password, text.slice(cut + 1)) ? { name, policy } : null;
   } catch {
     return null;
   }
