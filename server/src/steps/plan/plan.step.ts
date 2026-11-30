@@ -32,8 +32,11 @@ import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { splitFacts } from './task-depth';
 import { answerMessages, type MessageDeps } from './messages';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
+import { SubtaskOps } from '../shared/subtasks/subtask-ops';
+import { imagesDir } from '../../history/files/run-paths';
 import { planItemParts } from '../../contract/documents/plan-item';
 import { mockupRender } from './mockups/draw';
+import { askApproval } from './mockups/approval';
 import { renderReferences } from './mockups/references';
 import { screensEnvironment } from './mockups/screens-environment';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
@@ -77,6 +80,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     @Inject(SCREEN_CAPTURE) private readonly capture: ScreenCapture,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() private readonly conversation?: PlanConversation,
+    @Optional() private readonly subtasks?: SubtaskOps,
   ) {
     super(kernel, sandbox, door);
   }
@@ -104,6 +108,10 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const waiting = this.waitingForAnswers(ctx, visit, launch.result);
     if (waiting) {
       return waiting;
+    }
+    const approval = await this.mockupApproval(ctx, visit, launch, reads);
+    if (approval) {
+      return approval;
     }
     const coverage = visit.list ? await this.checkedCoverage(ctx, visit, launch, visit.list) : null;
     return this.done(input, ctx, visit, coverage, launch.result, outcome?.assumed ?? []);
@@ -229,6 +237,40 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
         { artifact: ARTIFACTS.questions, value: questionText },
         { artifact: ARTIFACTS.planResult, value: result },
       ],
+    };
+  }
+
+  /**
+   * The OK of the screens the plan drew, asked through the one question path. A question that waits for the person
+   * leaves the run waiting on it. The planner's own answer is recorded as the person's would be, and the visit repeats,
+   * so the agent keeps the mockup on an OK and redraws it on asked changes.
+   */
+  private async mockupApproval(
+    ctx: ModelStepContext,
+    visit: PlanVisit,
+    launch: PlanLaunch,
+    reads: PlanReads,
+  ): Promise<StepResult | null> {
+    const approval = visit.environment?.design?.approval;
+    const { run, startedAt } = ctx.opened;
+    const asks = launch.drawn().some(({ mockup }) => mockup.change !== 'small');
+    if (!this.subtasks || !asks || (approval !== 'person' && approval !== 'planner')) return null;
+    // Every question left from an earlier visit is answered by now, so a new ask is the only open one.
+    if (reads.questions.trim()) await ctx.write(ARTIFACTS.questions, '');
+    const ask = { run, approval, ops: this.subtasks, imagesRoot: imagesDir(this.config, run.key) };
+    const asked = await askApproval(ask, launch.drawn());
+    if (asked.kind === 'none') return null;
+    if (asked.kind === 'waiting') {
+      return {
+        route: { to: 'wait', reason: 'questions are open' },
+        summary: `${startedAt} the mockups wait for an OK`,
+        outputs: [],
+      };
+    }
+    return {
+      route: { to: 'jump', step: 'plan' },
+      summary: `${startedAt} the planner answered the mockups`,
+      outputs: [],
     };
   }
 

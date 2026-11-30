@@ -1,10 +1,9 @@
 import { mkdir, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import type { PlanMockup } from '../../../agent-result/definitions/plan/plan';
-import type { RunImageView } from '../../../contract/documents/run-files';
 import type { EnvironmentConfig } from '../../../environment/image/manifest-types';
 import type { ModelStepContext } from '../../agent-step';
-import type { PlanVisit } from '../visit-state';
+import type { DrawnMockup, PlanVisit } from '../visit-state';
 import { freeOfLinks } from './worktree-path';
 import { designFiles } from '../../shared/screens/design-files';
 import type { ScreenCapture } from '../../shared/screens/screen-capture';
@@ -30,11 +29,6 @@ export function mockupRender(capture: ScreenCapture, ctx: ModelStepContext, visi
     environment,
     tree: mounts[0].hostPath,
   };
-}
-
-interface DrawnMockup {
-  mockup: PlanMockup;
-  images: RunImageView[];
 }
 
 /**

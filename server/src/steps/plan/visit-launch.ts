@@ -20,7 +20,7 @@ import { drawMockups, mockupRender } from './mockups/draw';
 import { mockupPromptLines } from './mockups/prompt-lines';
 import { planContinue, planFollowUp } from './plan.prompts';
 import { finished } from './messages';
-import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
+import type { DrawnMockup, PlanLaunch, PlanReads, PlanVisit } from './visit-state';
 
 /** What the plan step lends to the launch of a visit. */
 export interface PlanLaunchDeps {
@@ -80,6 +80,7 @@ export async function launchPlan(
   const contract = subtask ? await deps.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
   // A question the person answered before is not asked again: the agent is told the answer.
   const record = await deps.answeredQuestions(ctx.opened.run, reads.answers);
+  let made: DrawnMockup[] = [];
   const check = async (value: unknown): Promise<string[]> => {
     const read = completePlan(value as Partial<PlanResult>);
     const errors = [
@@ -88,7 +89,10 @@ export async function launchPlan(
       ...(subtask ? [] : askedAgain(read.questions, record, deps.step)),
     ];
     // A page that fails to render goes back to the agent, so it redraws in the same launch.
-    return errors.length > 0 ? errors : drawn(deps, ctx, visit, read);
+    if (errors.length > 0) return errors;
+    const drew = await drawn(deps, ctx, visit, read);
+    made = drew.drawn;
+    return drew.errors;
   };
   const first = await ctx.launch({
     prompt: prompts.first,
@@ -99,19 +103,19 @@ export async function launchPlan(
     result: visit.asked,
     check,
   });
-  return { result: completePlan(first.resultValue as Partial<PlanResult>), check, exchange };
+  return { result: completePlan(first.resultValue as Partial<PlanResult>), check, exchange, drawn: () => made };
 }
 
-/** The error lines of the mockups a result draws; none for a project without screens or a result without mockups. */
+/** The mockups a result draws and the error lines of those that failed; none for a project without screens or a result without mockups. */
 async function drawn(
   deps: PlanLaunchDeps,
   ctx: ModelStepContext,
   visit: PlanVisit,
   read: PlanResult,
-): Promise<string[]> {
+): Promise<{ drawn: DrawnMockup[]; errors: string[] }> {
   const render = mockupRender(deps.capture, ctx, visit);
-  if (!render || !read.mockups?.length) return [];
-  return (await drawMockups(render, read.mockups)).errors;
+  if (!render || !read.mockups?.length) return { drawn: [], errors: [] };
+  return drawMockups(render, read.mockups);
 }
 
 /**

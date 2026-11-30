@@ -555,6 +555,8 @@ describe('plan step in a project with screens', () => {
       url: 'http://localhost:3000',
       pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['dashboard/overview'] }],
     },
+    // These cases are about drawing; the OK of a mockup is proved in approval.spec.ts.
+    design: { approval: 'agent' },
   });
 
   async function planWith(manifest: string | null, answer: string, committedMockup = false, failure?: string) {

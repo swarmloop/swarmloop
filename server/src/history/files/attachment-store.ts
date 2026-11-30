@@ -7,7 +7,7 @@ import { AppConfig } from '../../config/env/env';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { Clock } from '../../core/clock';
 import { cleanFileName } from '../../core/files/clean-file-name';
-import { attachmentsDir, uploadsDir } from './run-paths';
+import { attachmentsDir, imagesDir, uploadsDir } from './run-paths';
 
 const DAY_MS = 86_400_000;
 const UPLOAD_ID = /^[0-9a-f]{32}$/;
@@ -97,6 +97,24 @@ export class AttachmentStore {
    */
   move(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
     return this.queued(toKey, () => this.moveAll(fromKey, toKey, names));
+  }
+
+  /**
+   * Copies one picture of a run (`<step>/<round>/<file>` in its images folder) into one key's attachments folder as
+   * `name`, so a chat can show it. The run's picture stays in place.
+   */
+  copyImage(runKey: string, picture: string, toKey: string, name: string): Promise<void> {
+    return this.queued(toKey, async () => {
+      const source = resolve(imagesDir(this.config, runKey), picture);
+      if (!source.startsWith(`${imagesDir(this.config, runKey)}${sep}`)) {
+        throw new BadRequestException('the picture is not in the run images');
+      }
+      const target = attachmentsDir(this.config, toKey);
+      await mkdir(target, { recursive: true, mode: 0o755 });
+      await chmod(target, 0o755);
+      await copyFile(source, join(target, basename(name)));
+      await chmod(join(target, basename(name)), 0o644);
+    });
   }
 
   /** Removes the named files from one key's attachments folder; a file that is not there stays gone. */

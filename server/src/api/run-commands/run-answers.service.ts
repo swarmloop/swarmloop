@@ -9,7 +9,7 @@ import { AnswersBody, FlowItem, FlowView } from '../../contract/api';
 import { requireRun, RunQueriesService } from '../run-queries/run-queries.service';
 import { Clock } from '../../core/clock';
 import { renderAnswers } from '../../steps/shared/questions/answers';
-import { readAnsweredQuestions, type AnsweredQuestion } from '../../steps/shared/questions/question-parts';
+import { imagesOf, readAnsweredQuestions, type AnsweredQuestion } from '../../steps/shared/questions/question-parts';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { RedMainWait } from '../../pipeline/backlog/main/red-main-wait';
 import { RunCommandsService } from './run-commands.service';
@@ -102,13 +102,22 @@ export class RunAnswersService {
   private async recordAnswered(run: RunEntity, pairs: string[][], items: FlowItem[]): Promise<void> {
     const given: AnsweredQuestion[] = pairs.flatMap(([question, answer]) => {
       const parts = items.find((item) => item.kind === 'question' && item.id === question)?.parts;
-      return parts ? [{ asker: parts.asker ?? '', decide: parts.decide, answer, at: this.clock.iso() }] : [];
+      if (!parts) return [];
+      const images = imagesOf(parts);
+      return [
+        { asker: parts.asker ?? '', decide: parts.decide, answer, at: this.clock.iso(), ...(images ? { images } : {}) },
+      ];
     });
     if (given.length === 0) return;
     const before = readAnsweredQuestions(
       (await this.documents.latestBody(run.key, ARTIFACTS.answeredQuestions.kind)) ?? '',
     );
-    const kept = before.filter((item) => !given.some((one) => one.asker === item.asker && one.decide === item.decide));
+    const kept = before.filter(
+      (item) =>
+        !given.some(
+          (one) => one.asker === item.asker && one.decide === item.decide && (one.images ?? '') === (item.images ?? ''),
+        ),
+    );
     await this.documents.putDocument(
       run,
       ARTIFACTS.answeredQuestions.kind,

@@ -79,6 +79,32 @@ describe('EventFacts', () => {
       });
     }));
 
+  it('shows who approves a question and where its images are', () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      const image = { id: 'a.png', name: 'a.png', size: 3, path: '/files/a-1/images/plan/1/a.png' };
+      const parts = {
+        decide: 'Approve home?',
+        sides: [],
+        full: '',
+        askedAt: '',
+        approval: 'person',
+        attachments: [image],
+      };
+      await h.addRun('a-1', { question_parts: JSON.stringify([{ question: 'Q1', parts }]) });
+      const event = await eventOf(h, id, 'run-asks-planner', {
+        slug: 'a',
+        runKey: 'a-1',
+        questionId: 'Q1',
+        question: 'Q1',
+      });
+
+      expect(await facts.of('owner', event, 'turn-1')).toMatchObject({
+        approval: 'person',
+        images: '/files/a-1/images/plan/1/a.png',
+      });
+    }));
+
   it('falls back to the questions document, and says so when the run stored none', () =>
     withFacts(async (h, facts) => {
       const id = await h.addBacklog();
