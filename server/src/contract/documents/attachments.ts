@@ -6,6 +6,8 @@ export interface AttachmentRef {
   id: string;
   name: string;
   size: number;
+  /** The route that serves the file; views fill it in. */
+  path?: string;
 }
 
 /** What `POST /uploads` answers: the staged file, to be sent by id with a message or a new run. */

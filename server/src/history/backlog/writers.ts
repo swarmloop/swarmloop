@@ -184,7 +184,7 @@ export function toRequirement(row: RequirementEntity): RequirementRecord {
 /** A task row as a whole-row write returns it: the revision is the store's own and a write does not name it. */
 type TaskRow = Omit<BacklogTaskEntity, 'revision'> & { revision?: number };
 
-export function toTask(row: TaskRow): BacklogTaskRecord {
+export function toTask({ attachments: _attachments, ...row }: TaskRow): BacklogTaskRecord {
   return {
     ...row,
     repositories: JSON.parse(row.repositories) as string[],
