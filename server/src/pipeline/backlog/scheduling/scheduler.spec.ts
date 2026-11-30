@@ -88,6 +88,31 @@ describe('BacklogScheduler', () => {
       expect((await h.backlogs.milestones(id)).map((milestone) => milestone.status)).toEqual(['active', 'queued']);
     }));
 
+  it('starts the ready tasks by position within the start rules, whatever order they were added in', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h, 'one', 'ada');
+      await h.seedTask(id, 'last', { milestoneId, position: 30 });
+      await h.seedTask(id, 'dependent', { milestoneId, position: 1, depends: ['first'] });
+      await h.seedTask(id, 'bare', { milestoneId, position: 2, files: [] });
+      await h.seedTask(id, 'second', { milestoneId, position: 3 });
+      await h.seedTask(id, 'first', { milestoneId, position: 20 });
+      await h.tick();
+      // The dependent is first by position but waits for `first`, and the task with no files never starts.
+      expect(h.started()).toEqual(['second', 'first', 'last']);
+      expect((await h.task(id, 'dependent')).note).toBe('waiting for first');
+      expect((await h.task(id, 'bare')).note).toBe('waits for its files');
+    }));
+
+  it('does not start a task of a later milestone before the active one, whatever its position', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      const later = (await h.seedMilestone(id, 2)).id as number;
+      await h.seedTask(id, 'early', { milestoneId: later, position: 1 });
+      await h.seedTask(id, 'now', { milestoneId, position: 9 });
+      await h.tick();
+      expect(h.started()).toEqual(['now']);
+    }));
+
   it('starts nothing behind a blocked task', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);

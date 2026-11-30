@@ -9,6 +9,7 @@ import type {
   CloseRequirementBody,
   CreateBacklogBody,
   MoveItemBody,
+  MoveMilestoneBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
 } from '../../../contract/commands/backlog-actions';
@@ -16,6 +17,7 @@ import { Clock } from '../../../core/clock';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogActionSupport, outcome, type Milestone, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
+import { MilestoneMoves } from './milestone-moves';
 import { BacklogRequirementActions } from './requirement-actions';
 import { BacklogScopeActions } from './scope-actions';
 import { BacklogTaskActions } from './task-actions';
@@ -32,6 +34,7 @@ export class BacklogActions {
     private readonly scope: BacklogScopeActions,
     private readonly taskActions: BacklogTaskActions,
     private readonly requirementActions: BacklogRequirementActions,
+    private readonly milestoneMoves: MilestoneMoves,
   ) {}
 
   createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogView> {
@@ -105,6 +108,10 @@ export class BacklogActions {
       );
     });
     return outcome(this.queries, name, context);
+  }
+
+  moveMilestone(actor: string | null, name: string, number: number, body: MoveMilestoneBody): Promise<BacklogView> {
+    return this.milestoneMoves.moveMilestone(actor, name, number, body);
   }
 
   /** Starts the milestone when none is active; while one is active it queues behind the end of the queue, by the rule Run backlog uses. */
