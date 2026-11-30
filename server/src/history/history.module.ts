@@ -21,6 +21,7 @@ import { FlowRepository } from './documents/flow.repository';
 import { EventRepository } from './documents/event.repository';
 import { CheckoutRepository } from './accounts/checkout.repository';
 import { StatsRepository } from './stats/stats.repository';
+import { FactsRepository } from './stats/facts.repository';
 import { StepEventLog } from './documents/step-event.log';
 import { FlakyTestRepository } from './stats/flaky-test.repository';
 import { RuntimeCooldownRepository } from './waits/runtime-cooldown.repository';
@@ -95,6 +96,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     CommandRepository,
     CheckCommandRepository,
     StatsRepository,
+    FactsRepository,
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
@@ -125,6 +127,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     CommandRepository,
     CheckCommandRepository,
     StatsRepository,
+    FactsRepository,
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
