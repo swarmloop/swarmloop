@@ -50,7 +50,10 @@ export class MilestoneMoves {
         const link = index === 0 ? first : ordered[index - 1].id;
         if ((placed.queuedAfterId ?? null) !== link) await writers.saveMilestone({ ...placed, queuedAfterId: link });
       }
-      await this.support.record(writers, backlog.id as number, who, 'move milestone', { milestone: `M${number}` });
+      await this.support.record(writers, backlog.id as number, who, 'move milestone', {
+        milestone: `M${number}`,
+        after: after === null ? 'first' : `M${after.number}`,
+      });
     });
     return this.queries.view(name);
   }
