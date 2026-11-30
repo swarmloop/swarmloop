@@ -23,6 +23,8 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
+import { git } from '../../testing/git-fixture';
+import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 import { planContinue } from './plan.prompts';
 import { RULES, runSplit, writeChat, type SplitOptions } from './plan.step.spec-helpers';
 import { boot, planBlock, questionsBlock, result, seed, writeEnv } from './plan.step.spec-helpers';
@@ -564,7 +566,13 @@ describe('plan step in a project with screens', () => {
     await writeEnv(root);
     const tree = join(root, 'worktrees', 'PROJ-50', 'billing-api');
     mkdirSync(join(tree, 'design', 'mockups'), { recursive: true });
-    if (manifest) writeFileSync(join(tree, '.swarmloop.json'), manifest);
+    if (manifest) {
+      // The steps read the committed manifest.
+      gitWorktree(tree);
+      writeFileSync(join(tree, '.swarmloop.json'), manifest);
+      git(tree, ['add', '.swarmloop.json']);
+      git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-q', '-m', 'manifest']);
+    }
     if (committedMockup) writeFileSync(join(tree, 'design', 'mockups', 'overview.html'), '<html></html>');
     const capture = new FakeScreenCapture(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })));
     const agent = jest.fn().mockImplementation(() => {

@@ -224,6 +224,31 @@ describe('BacklogChat turns and lines', () => {
     expect(log).not.toHaveTextContent(/[{}]|"facts"|pay-by-card/);
   });
 
+  it('shows the images of an info line that passes a question on, and opens one full size', async () => {
+    const files = [
+      { id: 'home.png', name: 'home.png', size: 3, path: '/files/backlog-message-1/attachments/home.png' },
+    ];
+    show(
+      backlogChatView({
+        messages: [
+          chatMessage({
+            id: 1,
+            author: 'planner',
+            kind: 'info',
+            text: 'Run 7 asks you to approve a mockup.',
+            attachments: files,
+          }),
+        ],
+      }),
+    );
+
+    expect(screen.getByText('Run 7 asks you to approve a mockup.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'home.png' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'home.png' })).getByRole('img', { name: 'home.png' }),
+    ).toHaveAttribute('src', '/swarmloop-api/files/backlog-message-1/attachments/home.png');
+  });
+
   it('ends the feed with a thinking row and its start time while the planner works, and has no caption', () => {
     const startedAt = '2026-01-01T10:00:00.000Z';
     const { rerender } = render(

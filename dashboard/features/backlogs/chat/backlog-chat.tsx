@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
+import { AttachedFiles } from '../../../components/images/attached-files';
 import { resumeBacklogTurn } from '../../../lib/endpoints/backlog-endpoints';
 import { FeedLog, InfoLine, MessageBubble, ProblemCard } from '../../run';
 import { BacklogMessageBox } from './backlog-message-box';
@@ -36,8 +37,18 @@ export function BacklogChat({ view, chat, login, onView, onChat }: BacklogChatPr
   const draw = (row: ChatRow): ReactElement | null => {
     switch (row.type) {
       case 'older':
-      case 'info':
         return <InfoLine key={row.key} sentence={row.sentence} />;
+      case 'info':
+        return (
+          <Box key={row.key}>
+            <InfoLine sentence={row.sentence} />
+            {row.attachments ? (
+              <Box sx={{ px: 1 }}>
+                <AttachedFiles files={row.attachments} />
+              </Box>
+            ) : null}
+          </Box>
+        );
       case 'message':
         return (
           <MessageBubble key={row.key} entry={toEntry(row.message)} meta={stateWord(row.message)}>

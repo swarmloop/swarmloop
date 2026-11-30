@@ -2,7 +2,8 @@ import { chmodSync, mkdirSync, symlinkSync, mkdtempSync, rmSync, writeFileSync }
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
-import { projectRules } from './project-rules';
+import { git } from '../../../testing/git-fixture';
+import { designRulesOf, projectRules } from './project-rules';
 
 let dir = '';
 
@@ -73,71 +74,88 @@ describe('projectRules', () => {
       pages: [{ name: 'home', path: '/', sizes: [{ width: 1, height: 1 }], paths: ['web/'] }],
     };
 
-    function withScreens(name: string, extra: object = {}, design = 'colors'): SandboxMount {
+    /** A repository whose committed manifest is `manifest`, with a design file in its worktree. */
+    function withScreens(name: string, extra: object | string = {}, design = 'colors'): SandboxMount {
       const made = mount(name, 'rules');
-      writeFileSync(join(made.hostPath, '.swarmloop.json'), JSON.stringify({ version: 1, image: 'a', ...extra }));
+      const manifest = typeof extra === 'string' ? extra : JSON.stringify({ version: 1, image: 'a', ...extra });
+      writeFileSync(join(made.hostPath, '.swarmloop.json'), manifest);
       writeFileSync(join(made.hostPath, 'DESIGN.md'), design);
+      git(made.hostPath, ['init', '-b', 'main']);
+      git(made.hostPath, ['add', '.swarmloop.json']);
+      git(made.hostPath, ['-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'manifest']);
       return made;
     }
 
-    it('follows AGENTS.md when the project names screens and no files are given', () => {
-      const entries = projectRules(['api'], [withScreens('api', { screens })], 'claude', false);
+    const rulesOf = async (
+      names: string[],
+      mounts: SandboxMount[],
+      runtime: string,
+      received: boolean,
+      files?: string[],
+    ) => projectRules(names, mounts, runtime, received, await designRulesOf(names, mounts, files));
+
+    it('follows AGENTS.md when the project names screens and no files are given', async () => {
+      const entries = await rulesOf(['api'], [withScreens('api', { screens })], 'claude', false);
       expect(entries).toEqual([
         { heading: 'Project rules (api)', body: 'rules' },
         { heading: 'Design rules (DESIGN.md)', body: 'colors' },
       ]);
     });
 
-    it('is given when a touched file is in a page path, and not when none is', () => {
+    it('is given when a touched file is in a page path, and not when none is', async () => {
       const mounts = [withScreens('api', { screens })];
-      expect(projectRules(['api'], mounts, 'claude', false, ['web/a.ts'])).toHaveLength(2);
-      expect(projectRules(['api'], mounts, 'claude', false, ['server/a.ts'])).toHaveLength(1);
+      expect(await rulesOf(['api'], mounts, 'claude', false, ['web/a.ts'])).toHaveLength(2);
+      expect(await rulesOf(['api'], mounts, 'claude', false, ['server/a.ts'])).toHaveLength(1);
     });
 
-    it('matches the files of a diff over several repositories, named <repository>/<path>, each to its own repository', () => {
+    it('matches the files of a diff over several repositories, named <repository>/<path>, each to its own repository', async () => {
       const mounts = [withScreens('api', { screens }), withScreens('site', { screens })];
       const names = ['api', 'site'];
-      const designs = (files: string[]) =>
-        projectRules(names, mounts, 'claude', false, files).filter((entry) => entry.heading.startsWith('Design'));
-      expect(designs(['site/web/a.ts'])).toHaveLength(1);
-      expect(designs(['other/web/a.ts'])).toHaveLength(0);
+      const designs = async (files: string[]) =>
+        (await rulesOf(names, mounts, 'claude', false, files)).filter((entry) => entry.heading.startsWith('Design'));
+      expect(await designs(['site/web/a.ts'])).toHaveLength(1);
+      expect(await designs(['other/web/a.ts'])).toHaveLength(0);
     });
 
-    it('reads the file the manifest names', () => {
+    it('reads the file the manifest names', async () => {
       const made = withScreens('api', { screens, design: { rules: 'ui.md' } });
       writeFileSync(join(made.hostPath, 'ui.md'), 'ui rules');
-      expect(projectRules(['api'], [made], 'claude', false)[1]).toEqual({
+      expect((await rulesOf(['api'], [made], 'claude', false))[1]).toEqual({
         heading: 'Design rules (ui.md)',
         body: 'ui rules',
       });
     });
 
-    it('is given for the first repository when the runtime loads AGENTS.md itself', () => {
-      expect(projectRules(['api'], [withScreens('api', { screens })], 'codex', false)).toEqual([
+    it('is given for the first repository when the runtime loads AGENTS.md itself', async () => {
+      expect(await rulesOf(['api'], [withScreens('api', { screens })], 'codex', false)).toEqual([
         { heading: 'Design rules (DESIGN.md)', body: 'colors' },
       ]);
     });
 
-    it('is absent without screens, with an unreadable manifest, and for a chat that received them', () => {
-      expect(projectRules(['api'], [withScreens('api', { design: {} })], 'claude', false)).toHaveLength(1);
-      const broken = withScreens('b');
-      writeFileSync(join(broken.hostPath, '.swarmloop.json'), '{');
-      expect(projectRules(['b'], [broken], 'claude', false)).toHaveLength(1);
-      expect(projectRules(['api'], [withScreens('c', { screens })], 'claude', true)).toEqual([]);
+    it('is absent without screens, with an unreadable manifest, and for a chat that received them', async () => {
+      expect(await rulesOf(['api'], [withScreens('api', { design: {} })], 'claude', false)).toHaveLength(1);
+      expect(await rulesOf(['b'], [withScreens('b', '{')], 'claude', false)).toHaveLength(1);
+      expect(await rulesOf(['api'], [withScreens('c', { screens })], 'claude', true)).toEqual([]);
     });
 
-    it('adds nothing for a design file in a folder that links outside the mount', () => {
+    it('takes the screens from the committed manifest, not from an edit of the worktree', async () => {
+      const made = withScreens('api', { image: 'a' });
+      writeFileSync(join(made.hostPath, '.swarmloop.json'), JSON.stringify({ version: 1, image: 'a', screens }));
+      expect(await rulesOf(['api'], [made], 'claude', false)).toHaveLength(1);
+    });
+
+    it('adds nothing for a design file in a folder that links outside the mount', async () => {
       const outside = join(dir, 'outside');
       mkdirSync(outside);
       writeFileSync(join(outside, 'D.md'), 'host secret');
       const made = withScreens('api', { screens, design: { rules: 'docs/D.md' } });
       symlinkSync(outside, join(made.hostPath, 'docs'));
-      expect(projectRules(['api'], [made], 'claude', false)).toHaveLength(1);
+      expect(await rulesOf(['api'], [made], 'claude', false)).toHaveLength(1);
     });
 
-    it('cuts a long design file and says where the whole is', () => {
+    it('cuts a long design file and says where the whole is', async () => {
       const long = withScreens('api', { screens }, 'x'.repeat(40 * 1024));
-      const entry = projectRules(['api'], [long], 'claude', false)[1];
+      const entry = (await rulesOf(['api'], [long], 'claude', false))[1];
       expect(entry?.body).toBe(
         `${'x'.repeat(32 * 1024)}\nThis file was cut at 32 KiB. The full file is /work/api/DESIGN.md.`,
       );

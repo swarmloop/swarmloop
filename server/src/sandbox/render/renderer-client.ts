@@ -1,11 +1,11 @@
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import { basename, dirname } from 'path';
 import { chromium } from 'playwright-core';
-import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RENDER_PROXY_URL, type Egress } from '../containers/egress';
 import { missingFonts, type FontFace } from './font-check';
 import { submitSignIn, type SignInForm, type SignInPage, type StorageState } from './sign-in-form';
+import { RendererUnavailable } from './renderer-unavailable';
 import { checkTarget } from './target-check';
 
 /** The part of a browser page the client uses. A fake of it stands in for Chromium in specs. */
@@ -94,13 +94,6 @@ async function declaredFaces(): Promise<FontFace[]> {
   }));
 }
 
-function unavailable(reason: string): SwarmloopError {
-  return new SwarmloopError(`the renderer did not answer: ${reason}`, {
-    code: ERROR_CODES.DOCKER_UNAVAILABLE,
-    category: 'environment',
-  });
-}
-
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -110,6 +103,9 @@ function messageOf(error: unknown): string {
  * the egress proxy under a lease of its own. Only the screen capture calls it.
  */
 export class RendererClient {
+  /** Why the last attempt to reach the renderer failed; null while the last one went through. */
+  private failure: string | null = null;
+
   constructor(
     private readonly deps: {
       cdpUrl: string;
@@ -118,6 +114,23 @@ export class RendererClient {
       connect?: ConnectBrowser;
     },
   ) {}
+
+  /**
+   * Whether the renderer, once it did not answer, still does not: its words, or null when it answers or never failed.
+   * A run that waits on the outage tries the renderer here, so it starts nothing while the renderer is down.
+   */
+  async stillDown(): Promise<string | null> {
+    if (this.failure === null) {
+      return null;
+    }
+    try {
+      const browser = await this.connect();
+      await browser.close().catch(() => undefined);
+    } catch (error) {
+      return error instanceof RendererUnavailable ? error.detail : messageOf(error);
+    }
+    return null;
+  }
 
   async render(request: RenderRequest): Promise<RenderResult> {
     const egress = this.deps.egress();
@@ -148,18 +161,29 @@ export class RendererClient {
     };
   }
 
-  private async capture(lease: Lease, request: RenderRequest): Promise<RenderResult> {
-    let browser: RenderBrowser;
+  /** A connection to the renderer's browser, or the outage that says why there is none. */
+  private async connect(): Promise<RenderBrowser> {
     try {
-      browser = await (this.deps.connect ?? defaultConnect)(this.deps.cdpUrl);
+      const browser = await (this.deps.connect ?? defaultConnect)(this.deps.cdpUrl);
+      this.failure = null;
+      return browser;
     } catch (error) {
-      throw unavailable(`${this.deps.cdpUrl}: ${messageOf(error)}`);
+      throw this.down(`${this.deps.cdpUrl}: ${messageOf(error)}`);
     }
+  }
+
+  private down(detail: string): RendererUnavailable {
+    this.failure = detail;
+    return new RendererUnavailable(detail);
+  }
+
+  private async capture(lease: Lease, request: RenderRequest): Promise<RenderResult> {
+    const browser = await this.connect();
     try {
       return await this.inContext(browser, lease, request);
     } catch (error) {
       if (!browser.isConnected()) {
-        throw unavailable(`the browser went away: ${messageOf(error)}`);
+        throw this.down(`the browser went away: ${messageOf(error)}`);
       }
       return { ok: false, log: `the page failed: ${messageOf(error)}` };
     } finally {

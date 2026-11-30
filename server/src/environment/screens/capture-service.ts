@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { realpathSync } from 'fs';
-import { basename, join, sep } from 'path';
+import { mkdir, writeFile } from 'fs/promises';
+import { basename, dirname, join, sep } from 'path';
 import { AppConfig } from '../../config/env/env';
 import { agentFor } from '../../config/agents/agents';
 import { fileRoute, type RunImageView } from '../../contract/documents/run-files';
@@ -80,6 +81,29 @@ export class CaptureService implements ScreenCapture {
   ) {}
 
   async capturePages(input: CapturePagesInput): Promise<CaptureResult> {
+    return this.kept(input, 'pages', await this.pagesOf(input));
+  }
+
+  async renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
+    return this.kept(input, `${input.kind}-${input.screen}`, await this.mockupOf(input));
+  }
+
+  /**
+   * Keeps the log of a call, with the requests the renderer made or was refused, beside the call's images in the run's
+   * folder, so a render that went through is as readable afterwards as one that failed. A call that raised an outage has none.
+   */
+  private async kept(
+    at: { key: string; step: string; round: string },
+    name: string,
+    result: CaptureResult,
+  ): Promise<CaptureResult> {
+    const file = join(imagesDir(this.config, at.key), at.step, at.round, `${name}.log`);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, `${result.log}\n`);
+    return result;
+  }
+
+  private async pagesOf(input: CapturePagesInput): Promise<CaptureResult> {
     const { key, environment } = input;
     const screens = environment.screens;
     const known = new Set((screens?.pages ?? []).map((page) => page.name));
@@ -143,7 +167,7 @@ export class CaptureService implements ScreenCapture {
     return { mounts, place, prepared: await this.environments.checkImage({ ...place, run }) };
   }
 
-  async renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
+  private async mockupOf(input: RenderMockupInput): Promise<CaptureResult> {
     const { key, tree, screen } = input;
     const screens = input.environment.screens;
     const html = inside(tree, input.html);

@@ -18,6 +18,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { RuntimeCooldownRepository } from '../../history/waits/runtime-cooldown.repository';
 import { DiskGuard } from '../housekeeping/disk-guard';
+import { RendererClient } from '../../sandbox/render/renderer-client';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { releaseLegacyChatLock } from '../housekeeping/legacy-chat-lock';
 import { CommandService } from '../commands/command.service';
@@ -74,6 +75,7 @@ export class Reconciler implements OnModuleDestroy {
     @Optional() credentials?: PersonalCredentials,
     @Optional() planChat?: PlanChatStore,
     @Optional() modules?: ModuleRef,
+    @Optional() renderer?: RendererClient,
   ) {
     this.cleanup = new StoppedCleanup(runs, documents, sandbox, config);
     this.leftovers = new EpicLeftovers(runs, documents, subtasks);
@@ -100,6 +102,7 @@ export class Reconciler implements OnModuleDestroy {
             return Promise.resolve();
           }
         : undefined,
+      renderer,
     );
   }
 

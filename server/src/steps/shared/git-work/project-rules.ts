@@ -2,8 +2,7 @@ import { lstatSync, readFileSync, realpathSync } from 'fs';
 import { join, sep } from 'path';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
-import { fromSwarmloop, SWARMLOOP_FILE } from '../../../environment/project/config';
-import type { ScreensConfig } from '../../../environment/image/manifest-types';
+import { repositoryScreens } from '../screens/repository-screens';
 import { touchedPages } from '../screens/touched-pages';
 import { mountLabel } from '../prompts/skill-prompt';
 
@@ -32,23 +31,6 @@ function readRules(mount: SandboxMount, name: string): string | null {
     : text;
 }
 
-/** The design rules of the mount, when its committed manifest names screens. An unreadable or invalid manifest gives none. */
-function designRules(
-  mount: SandboxMount,
-  files: string[] | undefined,
-): { path: string; screens: ScreensConfig } | null {
-  try {
-    const manifest = readFileSync(join(mount.hostPath, SWARMLOOP_FILE), 'utf8');
-    const { screens, design } = fromSwarmloop(manifest);
-    if (!screens || !design || (files && touchedPages(screens, files).length === 0)) {
-      return null;
-    }
-    return { path: design.rules, screens };
-  } catch {
-    return null;
-  }
-}
-
 /** The files of one repository. With several repositories a diff names each file as `<repository>/<path>`. */
 function ownFiles(files: string[] | undefined, label: string, prefixed: boolean): string[] | undefined {
   if (!files || !prefixed) {
@@ -57,18 +39,54 @@ function ownFiles(files: string[] | undefined, label: string, prefixed: boolean)
   return files.filter((file) => file.startsWith(`${label}/`)).map((file) => file.slice(label.length + 1));
 }
 
+/** The design rules file of a repository that names screens: where it is and what it says. */
+export interface DesignRules {
+  path: string;
+  body: string;
+}
+
+/**
+ * The design rules of each mounted repository, in the order of the mounts, or null where there are none: the
+ * repository's committed manifest names screens, and either no `files` are given or a file touches one of its pages.
+ * An unreadable or invalid manifest gives none.
+ */
+export async function designRulesOf(
+  names: string[],
+  mounts: SandboxMount[],
+  files?: string[],
+): Promise<(DesignRules | null)[]> {
+  return Promise.all(
+    mounts.map(async (mount, index) => {
+      try {
+        const environment = (await repositoryScreens(mount.hostPath))?.environment;
+        const own = ownFiles(files, mountLabel(names, mount, index), mounts.length > 1);
+        if (
+          !environment?.screens ||
+          !environment.design ||
+          (own && touchedPages(environment.screens, own).length === 0)
+        ) {
+          return null;
+        }
+        const body = readRules(mount, environment.design.rules);
+        return body === null ? null : { path: environment.design.rules, body };
+      } catch {
+        return null;
+      }
+    }),
+  );
+}
+
 /**
  * The `AGENTS.md` of each mounted repository, one section each, and after it the design rules of a repository that
- * names screens: always when no `files` are given, else when a file touches one of its pages. The CLI loads the file
- * of the working directory (the first mount) by itself when its runtime says so, and a chat that already got the
- * sections gets none again.
+ * has them (see `designRulesOf`). The CLI loads the file of the working directory (the first mount) by itself when its
+ * runtime says so, and a chat that already got the sections gets none again.
  */
 export function projectRules(
   names: string[],
   mounts: SandboxMount[],
   runtime: string,
   received: boolean,
-  files?: string[],
+  design: (DesignRules | null)[] = [],
 ): { heading: string; body: string }[] {
   if (received) {
     return [];
@@ -80,10 +98,9 @@ export function projectRules(
     if (rules !== null) {
       entries.push({ heading: `Project rules (${mountLabel(names, mount, index)})`, body: rules });
     }
-    const design = designRules(mount, ownFiles(files, mountLabel(names, mount, index), mounts.length > 1));
-    const designBody = design ? readRules(mount, design.path) : null;
-    if (design && designBody !== null) {
-      entries.push({ heading: `Design rules (${design.path})`, body: designBody });
+    const own = design[index];
+    if (own) {
+      entries.push({ heading: `Design rules (${own.path})`, body: own.body });
     }
     return entries;
   });

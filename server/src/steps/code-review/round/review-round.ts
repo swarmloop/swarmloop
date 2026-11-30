@@ -39,7 +39,7 @@ import { requirementsCheck } from '../input/requirements-check';
 import { readContract } from '../../shared/planning/contract-items';
 import { closeReview, recordAngle, type ReportCall } from '../report/review-report';
 import type { Finished, Reviewer, ReviewDeps, Usage } from '../report/reviewer';
-import { projectRules } from '../../shared/git-work/project-rules';
+import { designRulesOf, projectRules, type DesignRules } from '../../shared/git-work/project-rules';
 import { REVIEWERS, runJob } from '../report/reviewer';
 import { mayAsk } from '../../implement/asking/question';
 import { ARTIFACTS, REVIEWS } from '../../contract/artifacts';
@@ -82,7 +82,9 @@ export async function runRound(deps: ReviewDeps, input: RoundInput): Promise<Fin
   const documents = await deps.documents.listDocuments(input.opened.run.id);
   const changes = planChangesOf(documents);
   const may = await mayAsk(input.opened.run, deps.chat, { root: deps.root, env: input.env });
-  const jobs = input.pending.map((reviewer) => reviewJob(reviewer, input, changes, may));
+  const names = input.mounts.map((mount) => basename(mount.hostPath));
+  const design = await designRulesOf(names, input.mounts, input.diff.files);
+  const jobs = input.pending.map((reviewer) => reviewJob(reviewer, input, changes, may, design));
   const fix = fixNotes(documents, input.handoff);
   const finished = await Promise.all(
     jobs.map((job) =>
@@ -195,7 +197,13 @@ export async function returnToImplement(
 }
 
 /** `asks` is true when the reviewer may ask the planner a question: the run has a planner of its own. */
-function reviewJob(reviewer: Reviewer, input: RoundInput, changes: PlanChangesSection | null, asks: boolean) {
+function reviewJob(
+  reviewer: Reviewer,
+  input: RoundInput,
+  changes: PlanChangesSection | null,
+  asks: boolean,
+  design: (DesignRules | null)[],
+) {
   const names = input.mounts.map((mount) => basename(mount.hostPath));
   const notesSection = input.notes?.trim() ? [{ heading: 'Implementation', body: input.notes }] : [];
   const listSection = input.list ? [requirementsSection(input.list)] : [];
@@ -242,7 +250,7 @@ function reviewJob(reviewer: Reviewer, input: RoundInput, changes: PlanChangesSe
   const promptFor = (runtime: string): string =>
     [
       skillPrompt(`code-review/${reviewer.name}`, input.requirements, names, exchanged, input.mounts, {
-        rules: projectRules(names, input.mounts, runtime, false, input.diff.files),
+        rules: projectRules(names, input.mounts, runtime, false, design),
         reads: looks ? [REVIEW_DIFF_READ, ...IMAGE_READS] : [REVIEW_DIFF_READ],
         screens: looks !== null,
       }),

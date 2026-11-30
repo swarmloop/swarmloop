@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
@@ -107,6 +107,16 @@ describe('CaptureService', () => {
       expect(sent(render).source).toEqual({ url: `http://${ADDRESS}:3921/` });
       expect(detachedImage).toHaveBeenCalledTimes(1);
       expect(checkImage).not.toHaveBeenCalled();
+    });
+
+    it('keeps the requests of a render that went through with the run, next to its images', async () => {
+      const { call, root } = setup({
+        render: () => Promise.resolve({ ok: true, log: 'requests of the render:\nGET cdn.example.com refused r1' }),
+      });
+      const result = await call();
+      expect(result.ok).toBe(true);
+      const kept = readFileSync(join(root, 'data', 'agent-state', 'r1', 'images', 'checks', '1', 'pages.log'), 'utf8');
+      expect(kept).toContain('GET cdn.example.com refused r1');
     });
 
     it('still refuses a key that is not a run when the call is not detached', async () => {
@@ -300,6 +310,19 @@ describe('CaptureService', () => {
       expect(request.hosts).toEqual([]);
       expect(docker).toEqual([]);
       expect(sandbox.spawn).not.toHaveBeenCalled();
+    });
+
+    it('keeps the requests of a mockup render with the run, a failed one too', async () => {
+      const { service, tree, environment, root } = setup({
+        render: () => Promise.resolve({ ok: false, log: 'font did not load: Plex Sans' }),
+      });
+      writeFileSync(join(tree, 'other.html'), '<h1>x</h1>');
+      await service.renderMockup({ ...mockup('other', 'other.html'), environment, tree });
+      const kept = readFileSync(
+        join(root, 'data', 'agent-state', 'r1', 'images', 'plan', '2', 'mockup-other.log'),
+        'utf8',
+      );
+      expect(kept).toContain('font did not load: Plex Sans');
     });
 
     it('renders a screen that has no page at 1440x900 and 390x844, named as a reference when asked', async () => {
