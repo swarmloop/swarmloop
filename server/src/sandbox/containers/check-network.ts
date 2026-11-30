@@ -1,4 +1,5 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import { EGRESS_CONTAINER, type Egress } from './egress';
 
 type Docker = (args: string[], timeoutMs?: number) => Promise<string>;
@@ -18,6 +19,20 @@ function escaped(text: string): string {
 }
 
 /**
+ * The error of a docker command that failed. It asks docker whether it answers: when it does not, `ready` throws the
+ * docker outage (a wait). When it does, the failure is the command's own, and the error names the command.
+ */
+export async function dockerFailure(
+  ready: () => Promise<void>,
+  command: string,
+  error: unknown,
+): Promise<SwarmloopError> {
+  await ready();
+  const reason = error instanceof Error ? error.message : String(error);
+  return new SwarmloopError(`${command} failed: ${reason}`);
+}
+
+/**
  * One internal docker network per call, with no route out. The egress proxy is connected to it for the call, so it
  * is the only thing that reaches the containers on it, and the network is removed when the call ends, also on failure.
  */
@@ -29,10 +44,12 @@ export class CheckNetworks {
       docker: Docker;
       /** The egress proxy, or null when SANDBOX_EGRESS=open. */
       egress: () => Egress | null;
+      /** Throws the docker outage when docker does not answer for this runtime. */
+      ready: (runtime: RuntimeName) => Promise<void>;
     },
   ) {}
 
-  async withNetwork<T>(key: string, use: (network: CheckNetwork) => Promise<T>): Promise<T> {
+  async withNetwork<T>(key: string, runtime: RuntimeName, use: (network: CheckNetwork) => Promise<T>): Promise<T> {
     const egress = this.deps.egress();
     if (!egress) {
       throw new SwarmloopError('a screen capture needs the egress proxy: set SANDBOX_EGRESS to proxy');
@@ -41,9 +58,14 @@ export class CheckNetworks {
     await this.removeLeftovers(key);
     this.counter += 1;
     const name = `${PREFIX}${key}-${this.counter}`;
-    await this.deps.docker(['network', 'create', '--internal', name]);
+    const ready = () => this.deps.ready(runtime);
     try {
-      await this.deps.docker(['network', 'connect', name, EGRESS_CONTAINER]);
+      await this.deps.docker(['network', 'create', '--internal', name]).catch(async (error: unknown) => {
+        throw await dockerFailure(ready, `docker network create ${name}`, error);
+      });
+      await this.deps.docker(['network', 'connect', name, EGRESS_CONTAINER]).catch(async (error: unknown) => {
+        throw await dockerFailure(ready, `docker network connect ${name} ${EGRESS_CONTAINER}`, error);
+      });
       return await use({ name, addressOf: (container) => this.addressOf(name, container) });
     } finally {
       await this.drop(name);

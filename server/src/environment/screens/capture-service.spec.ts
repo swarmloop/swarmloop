@@ -37,6 +37,7 @@ function setup(options: Options = {}) {
       return Promise.resolve(args[0] === 'inspect' ? `${ADDRESS}\n` : '');
     },
     egress: () => (options.egress === false ? null : ({ ensure: () => Promise.resolve() } as unknown as Egress)),
+    ready: () => Promise.resolve(),
   });
   const answer = options.render ?? (() => Promise.resolve({ ok: true, log: 'rendered' }));
   const render = jest.fn<ReturnType<NonNullable<Options['render']>>, [RenderRequest]>(answer);
@@ -113,6 +114,23 @@ describe('CaptureService', () => {
       expect(sent(render, 1).source).toEqual({
         url: `http://${ADDRESS}:3921/runs/1`,
       });
+    });
+
+    it('renders the known page and names the unknown one in the log', async () => {
+      const { call, render } = setup();
+      const result = await call(['home', 'missing']);
+      expect(result.ok).toBe(true);
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(result.images.map((image) => image.screen)).toEqual(['home']);
+      expect(result.log).toContain('the project names no screen page: missing');
+    });
+
+    it('keeps ok false and names every page when only unknown pages are asked', async () => {
+      const { call, render } = setup();
+      const result = await call(['gone', 'missing']);
+      expect(result.ok).toBe(false);
+      expect(render).not.toHaveBeenCalled();
+      expect(result.log).toContain('gone, missing');
     });
 
     it('serves the pages on a check network of its own that is gone, with the container, after the call', async () => {

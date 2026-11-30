@@ -23,6 +23,13 @@ export interface ServingOptions {
   failures?: number;
   /** The serve command prints this and exits with the code. */
   exits?: { output: string; code: number };
+  /** The spawn rejects with this, or the child emits it as an 'error' event. */
+  spawnFails?: Error;
+  childError?: Error;
+  /** Docker does not answer: assertReady rejects with this. */
+  dockerDown?: Error;
+  /** The `docker kill` rejects with this. */
+  killFails?: Error;
 }
 
 export function setupServing(options: ServingOptions = {}) {
@@ -44,6 +51,13 @@ export function setupServing(options: ServingOptions = {}) {
   const sandbox = {
     spawn: jest.fn((launch: SandboxLaunch) => {
       launches.push(launch);
+      if (options.spawnFails) {
+        return Promise.reject(options.spawnFails);
+      }
+      if (options.childError) {
+        const failure = options.childError;
+        setImmediate(() => child.emit('error', failure));
+      }
       if (options.exits) {
         const { output, code } = options.exits;
         setImmediate(() => {
@@ -62,8 +76,9 @@ export function setupServing(options: ServingOptions = {}) {
         events.push('closed');
         child.emit('close', 137);
       });
-      return Promise.resolve();
+      return options.killFails ? Promise.reject(options.killFails) : Promise.resolve();
     }),
+    assertReady: jest.fn(() => (options.dockerDown ? Promise.reject(options.dockerDown) : Promise.resolve())),
     run: jest.fn((args: string[]) => {
       calls.push(args);
       if (args[0] !== 'exec') {

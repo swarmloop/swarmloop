@@ -1,10 +1,9 @@
-import { readFile } from 'fs/promises';
 import { basename, join } from 'path';
 import type { Clock } from '../../core/clock';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { runLogPath } from '../../core/output/run-logs';
 import { delay } from '../../core/runtime/delay';
-import type { CheckNetwork } from '../../sandbox/containers/check-network';
+import { dockerFailure, type CheckNetwork } from '../../sandbox/containers/check-network';
 import { agentStateDir, sandboxUserId, type ProjectLaunch } from '../../sandbox/launch/launch';
 import { prepareRunTmp, runTmpDir } from '../../sandbox/mounts/run-tmp';
 import type { SandboxService } from '../../sandbox/sandbox.service';
@@ -34,7 +33,7 @@ fi`;
 export interface ServeDeps {
   root: string;
   clock: Clock;
-  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill'>;
+  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady'>;
   /** The run and its mounts. The container is named after the step with `-screens` added. */
   input: ShellInput;
   /** The check image, as the checks launch it. */
@@ -57,7 +56,7 @@ export interface Served {
   exec: ServeExec;
   /** The output of the serve command and of the commands run in the container, its end marked when it is cut. */
   log: () => string;
-  session: { containerPath: string; read: () => Promise<string> };
+  session: { containerPath: string; hostPath: string };
 }
 
 type ServeOutcome<T> = { ok: true; value: T } | { ok: false; log: string };
@@ -97,6 +96,7 @@ export async function serveOn<T>(
   const tmp = await prepareRunTmp(runTmpDir(root, input.key, unit), userId, true);
   const log = new ServeLog(runLogPath(root, input.key, `${input.step}-screens-${deps.round}`));
   log.add(`$ ${screens.serve}`);
+  const dockerAnswers = () => sandbox.assertReady(input.runtime);
   const child = await startShell(
     sandbox,
     {
@@ -112,11 +112,15 @@ export async function serveOn<T>(
     },
     () => undefined,
     () => log.end(),
-  );
+  ).catch(async (error: unknown) => {
+    throw await dockerFailure(dockerAnswers, `docker run ${deps.launch.image}`, error);
+  });
+  const start: { error?: Error } = {};
   let exited: number | null = null;
   const closed = new Promise<void>((resolve) => {
     child.once('error', (error: Error) => {
       log.add(`docker could not start: ${error.message}`);
+      start.error = error;
       exited = 1;
       resolve();
     });
@@ -147,6 +151,9 @@ export async function serveOn<T>(
   try {
     const ready = await untilAnswering({ ...deps, name, network, exited: () => exited, log });
     if (!ready.ok) {
+      if (start.error) {
+        throw await dockerFailure(dockerAnswers, `docker run ${deps.launch.image}`, start.error);
+      }
       return ready;
     }
     const served: Served = {
@@ -156,12 +163,16 @@ export async function serveOn<T>(
       log: () => log.tail(),
       session: {
         containerPath: `/tmp/${SESSION_FILE}`,
-        read: () => readFile(join(tmp.hostPath, SESSION_FILE), 'utf8'),
+        hostPath: join(tmp.hostPath, SESSION_FILE),
       },
     };
     return { ok: true, value: await use(served) };
   } finally {
-    await sandbox.kill(name);
+    try {
+      await sandbox.kill(name);
+    } catch (error) {
+      log.add(`docker kill ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     await closed;
     await log.end();
   }

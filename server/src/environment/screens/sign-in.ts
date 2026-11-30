@@ -1,3 +1,4 @@
+import { lstat, readFile } from 'fs/promises';
 import type { ScreensConfig } from '../image/manifest-types';
 import type { SignInForm, StorageState } from '../../sandbox/render/sign-in-form';
 
@@ -17,7 +18,7 @@ interface SignInDeps {
   base: string;
   exec: ServeExec;
   /** The file a sign-in command writes the browser's storage state to. */
-  session: { containerPath: string; read: () => Promise<string> };
+  session: { containerPath: string; hostPath: string };
 }
 
 async function runCommand(command: string, deps: SignInDeps): Promise<SignInResult> {
@@ -27,7 +28,13 @@ async function runCommand(command: string, deps: SignInDeps): Promise<SignInResu
   }
   let text: string;
   try {
-    text = await deps.session.read();
+    if ((await lstat(deps.session.hostPath)).isSymbolicLink()) {
+      return {
+        ok: false,
+        log: `sign-in command wrote a session file that is a symlink, refused:\n${done.tail}`,
+      };
+    }
+    text = await readFile(deps.session.hostPath, 'utf8');
   } catch {
     return { ok: false, log: `sign-in command wrote no session file (${deps.session.containerPath}):\n${done.tail}` };
   }
