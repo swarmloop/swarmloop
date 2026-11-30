@@ -1,4 +1,3 @@
-import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { SKIPPED_NOTE } from '../../../contract/states/run-state';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
@@ -32,8 +31,7 @@ describe('BacklogScheduler', () => {
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'old', { milestoneId, status: 'skipped', runKey: 'old-1' });
-      const run = await storeRun(h.runs, h.runs.newWaitingRun('old-1', null, 'ada'));
-      await h.runs.change('old-1', (row) => {
+      const run = await h.runs.change('old-1', (row) => {
         row.currentStep = 'research';
       });
       const documents = h.db.app.get(DocumentRepository);
@@ -233,23 +231,59 @@ describe('BacklogScheduler', () => {
   it('starts a stored key that the server does not know once again, with the same key, once main is green', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
-      await h.seedTask(id, 'a', { milestoneId });
+      const saved = await h.seedTask(id, 'a', { milestoneId });
       h.startMode('lost');
       await h.tick();
-      const key = (await h.task(id, 'a')).runKey;
+      expect(await h.task(id, 'a')).toMatchObject({
+        runKey: null,
+        note: 'could not start: start request failed; next try on the next tick',
+      });
       h.startMode('ok');
       h.setMain('web', 'red');
-      h.restart();
       await h.tick();
       expect(h.starts).toHaveLength(1);
       expect((await h.task(id, 'a')).note).toBe('waits for a green main of web');
       h.setMain('web');
       await h.tick();
-      expect(h.starts.map((start) => start.key)).toEqual([key, key]);
-      expect((await h.task(id, 'a')).note).toBe('');
+      expect(h.starts.map((start) => start.key)).toEqual([saved.key, saved.key]);
+      expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, note: '' });
       await h.tick();
       expect(h.starts).toHaveLength(2);
     }));
+
+  it('starts the row the task already is with its title, its key and its files owner', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      const saved = await h.seedTask(id, 'a', { milestoneId, title: 'The title' });
+      const rows = async () => (await h.runs.listRuns()).length;
+      const before = await rows();
+      await h.tick();
+      expect(h.starts).toEqual([
+        {
+          key: saved.key,
+          title: 'The title',
+          prompt: 'Do a',
+          projects: ['web'],
+          owner: 'ada',
+          from: saved.key,
+          files: [],
+        },
+      ]);
+      expect(await rows()).toBe(before);
+      expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, attachmentsOwner: null });
+    }));
+
+  it('counts a planned run in neither the started tasks nor the places', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      await h.seedTask(id, 'a', { milestoneId });
+      await h.seedTask(id, 'b', { milestoneId, depends: ['a'] });
+      await h.seedTask(id, 'c', { milestoneId });
+      await h.tick();
+      expect(h.started()).toEqual(['a', 'c']);
+      expect(await h.backlogs.startedUnmergedCount()).toBe(2);
+      expect(await h.task(id, 'b')).toMatchObject({ runKey: null, note: 'waiting for a' });
+    }, 2));
 
   it('starts nothing for a paused backlog', () =>
     withHarness(async (h) => {
@@ -312,19 +346,6 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
       await h.tick();
       expect(await h.task(first.id, 'setup')).toMatchObject({ status: 'blocked' });
       expect(await h.task(second.id, 'setup')).not.toMatchObject({ status: 'blocked' });
-    }));
-
-  it('stores the --2 key the server opened when the key is taken, and follows that run', () =>
-    withHarness(async (h) => {
-      const { id, milestoneId } = await activeBacklog(h);
-      const taken = `a-${h.db.clock.now().toString(36)}`;
-      await storeRun(h.runs, h.runs.newWaitingRun(taken, null, 'ada'));
-      await h.seedTask(id, 'a', { milestoneId });
-      await h.tick();
-      expect((await h.task(id, 'a')).runKey).toBe(`${taken}--2`);
-      await h.moveRun(`${taken}--2`, { status: 'failed', currentStep: 'implement' });
-      await h.tick();
-      expect(await h.task(id, 'a')).toMatchObject({ status: 'blocked' });
     }));
 
   it('shows a stored cycle through requirements on its tasks and starts none of them', () =>

@@ -145,6 +145,8 @@ describe('a backlog with one milestone carries every task to the default branch'
       ['b', 'merged'],
       ['c', 'merged'],
     ]);
+    // The run keeps the title of its task from the add on: research titles only a run that has none.
+    for (const task of tasks) expect((await runs().findRun(task.runKey as string))?.title).toBe(`Task ${task.slug}`);
     // One run and one merge request each.
     expect(new Set(tasks.map((task) => task.runKey)).size).toBe(3);
     expect(flow.host.opened).toBe(3);
@@ -199,7 +201,7 @@ describe('a backlog with one milestone carries every task to the default branch'
     await actions.runMilestone(OWNER, BACKLOG, 1);
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
     const [before] = await backlogs().tasks(id);
-    expect(files.names(`backlog-task-${before.id}`)).toEqual(['mockup.png']);
+    expect(files.names(before.key)).toEqual(['mockup.png']);
 
     await flow.backlog().scheduler.tick();
 

@@ -5,7 +5,6 @@ import { markedInterval } from '../../../core/output/entered-marks';
 import { Clock } from '../../../core/clock';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
-import { backlogTaskKey } from '../../../history/backlog/task-key';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
 import type { TaskRunState } from '../../../contract/steps/subtask';
@@ -40,8 +39,6 @@ interface BacklogPass {
   tasks: BacklogTask[];
   /** The tasks that may start now, in plan order, after the main of their repositories was read. */
   queue: BacklogTask[];
-  /** Tasks whose stored key the server does not know: the start never arrived. */
-  restarts: BacklogTask[];
 }
 
 /**
@@ -131,7 +128,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     const open = passes.filter((pass) => !pass.paused);
     for (const pass of open) {
       pass.queue = candidates(pass.tasks);
-      await readMains(this.host, repositoriesOf([...pass.queue, ...pass.restarts]), pass.owner, mains);
+      await readMains(this.host, repositoriesOf(pass.queue), pass.owner, mains);
       pass.queue = pass.queue.filter((task) => mainWait(task, pass.tasks, mains) === null);
     }
     const started = await this.backlogs.startedUnmergedCount();
@@ -148,10 +145,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     for (const pass of open) {
       const mine = chosen.get(pass.id) ?? [];
       await this.say(pass, mains, mine, started + taken);
-      for (const task of pass.restarts) {
-        if (mainWait(task, pass.tasks, mains) === null) await this.start(pass, task, task.runKey as string);
-      }
-      for (const task of mine) await this.start(pass, task, `${task.id}-${this.clock.now().toString(36)}`);
+      for (const task of mine) await this.start(pass, task);
     }
   }
 
@@ -166,7 +160,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     }
   }
 
-  /** The backlog's tasks, with the shown status of each one's run stored when it changed. */
+  /** The backlog's tasks as their runs show them. */
   private async read(backlog: { id?: number; owner: string; paused: boolean }): Promise<BacklogPass> {
     const id = backlog.id as number;
     const [stored, milestones] = [await this.backlogs.tasks(id), await this.backlogs.milestones(id)];
@@ -186,14 +180,7 @@ export class BacklogScheduler implements OnModuleDestroy {
       records,
       tasks,
       queue: [],
-      restarts: [],
     };
-    for (const task of tasks) {
-      await this.update(pass, task.id, { status: task.status });
-    }
-    pass.restarts = tasks.filter(
-      (task) => task.runKey !== null && !facts.has(task.runKey) && task.status === 'waiting',
-    );
     return pass;
   }
 
@@ -204,7 +191,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     pass.records.set(slug, await this.backlogs.saveTask({ ...record, ...patch }));
   }
 
-  /** What each waiting task of the backlog waits for. A ready task that took no place waits for one. A task whose run is known keeps the note the merge wrote; one whose start never arrived waits only for a green main. */
+  /** What each planned task of the backlog waits for, written as its run's wait. A ready task that took no place waits for one. */
   private async say(
     pass: BacklogPass,
     mains: Map<string, MainReading>,
@@ -213,35 +200,32 @@ export class BacklogScheduler implements OnModuleDestroy {
   ): Promise<void> {
     const taken = new Set(chosen.map((task) => task.id));
     for (const task of pass.tasks) {
-      if (task.runKey !== null && !pass.restarts.includes(task)) continue;
-      const lost = task.runKey !== null;
-      const waiting = lost || (task.mayStart && task.status === 'waiting');
-      const note = !waiting
-        ? ''
-        : lost
-          ? (mainWait(task, pass.tasks, mains) ?? '')
-          : (filesWait(task) ??
+      if (task.runKey !== null) continue;
+      const note =
+        task.mayStart && task.status === 'waiting'
+          ? (filesWait(task) ??
             dependencyWait(task, pass.tasks) ??
             mainWait(task, pass.tasks, mains) ??
-            (taken.has(task.id) ? '' : placeWait(started)));
+            (taken.has(task.id) ? '' : placeWait(started)))
+          : '';
       await this.update(pass, task.id, { note });
     }
   }
 
-  /** Saves the key of the run, then starts it, and keeps the key the server opened when it differs. A start that throws keeps the first key, so the next tick asks the server whether it arrived. */
-  private async start(pass: BacklogPass, task: BacklogTask, key: string): Promise<void> {
+  /** Starts the planned run of the task. A start that throws leaves the run planned, and the next tick tries again. */
+  private async start(pass: BacklogPass, task: BacklogTask): Promise<void> {
     const record = pass.records.get(task.id) as BacklogTaskRecord;
-    await this.update(pass, task.id, { runKey: key });
     try {
-      const opened = await this.port.start({
-        key,
-        prompt: task.description,
-        projects: task.repositories,
+      await this.port.start({
+        key: record.key,
+        title: record.title,
+        prompt: record.description,
+        projects: record.repositories,
         owner: pass.owner,
-        from: backlogTaskKey(record.id as number),
+        from: record.attachmentsOwner ?? record.key,
         files: record.attachments.map(({ name }) => name),
       });
-      await this.update(pass, task.id, { runKey: opened });
+      await this.update(pass, task.id, { attachmentsOwner: null });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       await this.update(pass, task.id, { note: `could not start: ${reason}; next try on the next tick` });

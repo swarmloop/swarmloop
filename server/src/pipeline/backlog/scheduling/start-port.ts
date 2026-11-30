@@ -3,18 +3,21 @@ import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 /** What the scheduler asks for when it starts a task: a run like the one New run makes. */
 export interface BacklogStart {
+  /** The key of the planned run the task already is: the start goes on in that run, not in a new one. */
   key: string;
+  /** The task's title, which names the run when it has none. */
+  title: string;
   prompt: string;
   projects: string[];
   /** The person the run is started for. */
   owner: string;
-  /** The owner key of the files the task holds; the run takes them when it starts. */
+  /** The owner key of the files the task holds; the run takes them when it starts, unless it is the run's own key. */
   from: string;
   /** The names of the files the task lists; only these move into the run. */
   files: string[];
 }
 
-type BacklogStartFunction = (start: BacklogStart) => Promise<string>;
+type BacklogStartFunction = (start: BacklogStart) => Promise<void>;
 
 /** The start of a task's run. The API layer registers the function, so the pipeline layer does not import it. */
 @Injectable()
@@ -25,8 +28,8 @@ export class BacklogStartPort {
     this.starter = starter;
   }
 
-  /** Resolves to the key of the run the server opened, which differs from the asked key when that key was taken. */
-  start(start: BacklogStart): Promise<string> {
+  /** Starts the planned run with this key. */
+  start(start: BacklogStart): Promise<void> {
     if (!this.starter) {
       return Promise.reject(new SwarmloopError('the server cannot start a backlog task here'));
     }

@@ -225,8 +225,8 @@ describe('PlannerChain', () => {
   it('leaves the question no level answers with the backlog planner when the run is a backlog task run', async () => {
     const h = await setup();
     try {
-      await seedBacklogTask(h.db.app, 'ALONE-1');
       await storeRun(h.runs, { ...h.alone, currentStep: 'implement' });
+      await seedBacklogTask(h.db.app, 'ALONE-1');
       h.turns.push(null);
 
       await h.chain.askUp(h.alone, question, 0);
@@ -241,8 +241,8 @@ describe('PlannerChain', () => {
   it('leaves the question a subtask hands up to a backlog epic with the backlog planner', async () => {
     const h = await setup();
     try {
-      await seedBacklogTask(h.db.app, 'EPIC-1');
       await storeRun(h.runs, { ...h.epic, split: true, currentStep: 'implement' });
+      await seedBacklogTask(h.db.app, 'EPIC-1');
       h.epicAnswers.push(null);
 
       await h.chain.askUp(h.task, question, 1);
@@ -351,8 +351,8 @@ describe('PlannerChain', () => {
     it('leaves a question the planner approves in a backlog run with the backlog planner, undecided', async () => {
       const h = await setup();
       try {
-        await seedBacklogTask(h.db.app, 'ALONE-1');
         await storeRun(h.runs, { ...h.alone, currentStep: 'plan' });
+        await seedBacklogTask(h.db.app, 'ALONE-1');
         h.turns.push({ reply: 'Never asked.' });
 
         const asked = await h.chain.askUp(h.alone, mockup('planner'), 0);

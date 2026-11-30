@@ -113,7 +113,7 @@ describe('DocumentRepository', () => {
   describe('stores the state with a document of an open-item kind', () => {
     const waitingAtResearch = async (db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string) => {
       const runs = db.app.get(RunRepository);
-      await runs.openWaiting(key, '/target');
+      if (!(await runs.findRun(key))) await runs.openWaiting(key, '/target');
       return runs.change(key, (run) => {
         run.currentStep = 'research';
       });
