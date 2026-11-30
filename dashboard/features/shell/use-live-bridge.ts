@@ -24,7 +24,7 @@ interface LiveSnapshot {
   connected: boolean;
   /** How many times the socket has connected; it moves on every connect, even one that follows a disconnect in the same render batch. */
   connects: number;
-  /** The counts of the three parts, from the server. */
+  /** The counts of the parts, from the server. */
   counts: PartCounts;
   /** The part and the filter text the list shows. */
   view: ListView;
@@ -38,6 +38,8 @@ interface LiveSnapshot {
   statusStamp: number;
   /** Per backlog, a number that moves when its conversation or one of its runs changes. */
   backlogStamps: Record<string, number>;
+  /** Per backlog, when its newest planner or person message was written, from the `backlog` events that carried one. */
+  lastMessageAt: Record<string, string>;
   /** The flow of the watched run. */
   flow: FlowView | null;
   /** The latest log per step, and per command for the checks step, of the watched run; the newest entry is last. */
@@ -80,13 +82,14 @@ function createStore(): LiveStore {
     loaded: false,
     connected: false,
     connects: 0,
-    counts: { active: 0, done: 0, all: 0 },
+    counts: { active: 0, done: 0, planned: 0, all: 0 },
     view: { part: 'active', q: '' },
     next: null,
     otherMatches: 0,
     listing: false,
     statusStamp: 0,
     backlogStamps: {},
+    lastMessageAt: {},
     flow: null,
     logs: [],
     events: null,
@@ -215,7 +218,12 @@ function createStore(): LiveStore {
       const onUsage = (entry: LiveRunUsage): void =>
         update({ runs: applyUsage(snapshot.runs, entry), usage: { ...snapshot.usage, [entry.key]: entry } });
       const onBacklog = (entry: LiveBacklog): void =>
-        update({ backlogStamps: bumped(snapshot.backlogStamps, [entry.backlog]) });
+        update({
+          backlogStamps: bumped(snapshot.backlogStamps, [entry.backlog]),
+          ...(entry.message
+            ? { lastMessageAt: { ...snapshot.lastMessageAt, [entry.backlog]: entry.message.createdAt } }
+            : {}),
+        });
       const onDone = (items: DoneLatelyItem[]): void => update({ done: items });
       const onServer = (state: ServerState): void => update({ paused: state.paused });
       const onCommand = (_entry: LiveCommand): void => update({ commandEnds: snapshot.commandEnds + 1 });
@@ -281,6 +289,11 @@ export function useLiveBridge<T>(select: (snapshot: LiveSnapshot) => T): T {
 /** The stamp of one backlog; it moves when the backlog or one of its runs changes. */
 export function useBacklogStamp(name: string): number {
   return useLiveBridge((snapshot) => snapshot.backlogStamps[name] ?? 0);
+}
+
+/** When the newest message of one backlog arrived live, or null while none has since the page loaded. */
+export function useBacklogLastMessage(name: string): string | null {
+  return useLiveBridge((snapshot) => snapshot.lastMessageAt[name] ?? null);
 }
 
 /** A number that moves each time a command of no run ends. */

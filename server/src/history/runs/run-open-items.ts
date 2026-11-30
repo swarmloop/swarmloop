@@ -3,7 +3,6 @@ import type { EntityManager } from 'typeorm';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { conditionalUpdate } from './conditional-write';
 import { DocumentEntity, PasteEntity, RunEntity } from '../entities';
-import { BacklogTaskEntity } from '../backlog/backlog.entities';
 import { latestDocumentsOf } from '../documents/latest-document';
 import { OpenItemRules } from './open-item-rules';
 import { changedColumns, readValue } from './run-read';
@@ -55,7 +54,7 @@ export class RunOpenItems {
       at = typeof at.parentRunId === 'number' ? await manager.findOneBy(RunEntity, { id: at.parentRunId }) : null
     ) {
       seen.add(at.id);
-      if (await manager.findOne(BacklogTaskEntity, { where: { runKey: at.key } })) return true;
+      if (at.backlogId !== null) return true;
     }
     return false;
   }

@@ -42,7 +42,6 @@ import { RunCommandsService } from './run-commands/run-commands.service';
 import { RunSubtaskCommandsService } from './run-commands/run-subtask-commands.service';
 import { RunQueriesService } from './run-queries/run-queries.service';
 import { RunListRows } from './run-queries/run-list-rows';
-import { EtaSummary } from './eta-summary';
 import { RunRebaseService } from './run-commands/run-rebase.service';
 import { RemoteListService } from './repositories/remote-list.service';
 import { RequestTiming } from './request/timing';
@@ -83,7 +82,6 @@ import { RequestTiming } from './request/timing';
     RunQueriesService,
     RunFiles,
     RunListRows,
-    EtaSummary,
     RunCommandsService,
     RunAnswersService,
     BacklogStart,

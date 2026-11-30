@@ -11,7 +11,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { ConfirmDialog } from '../../../../shell';
+import { ConfirmDialog, useSidePanel } from '../../../../shell';
 import { usePhone } from '../../../../../lib/appearance/use-phone';
 import { etaText } from '../../../../../lib/format/eta-words';
 import { duration, money, tokens } from '../../../../../lib/format/format';
@@ -19,7 +19,7 @@ import { runWord } from '../../../status/word';
 import { RunStateIcon, toneColor } from '../../../status/state-word';
 import { RunIdentity } from './run-identity';
 import { RunDelivery } from './run-delivery';
-import { RunLinks } from './run-links';
+import { AfterLinks, DependencyChips, RunLinks } from './run-links';
 import { RelaunchNote } from './relaunch-note';
 import type { FlowView } from '@contract/api';
 import { epicFigures } from '@contract/steps/epic-figures';
@@ -40,6 +40,7 @@ export function RunHeader({
   onOpenRequirements: () => void;
 }): ReactElement {
   const phone = usePhone();
+  const { openBrief } = useSidePanel();
   const [rebaseOpen, setRebaseOpen] = useState(false);
   const metric = flow.metrics;
   const figures = flow.epic
@@ -104,8 +105,10 @@ export function RunHeader({
             <RunStateIcon view={word} />
             <Typography variant="body2" sx={{ color: 'inherit' }}>
               {word.word}
+              {flow.brief.planned ? <AfterLinks waitsFor={flow.dependsOn.filter((run) => !run.merged)} /> : null}
             </Typography>
           </Box>
+          <DependencyChips flow={flow} />
           <RelaunchNote flow={flow} />
           <RunIdentity flow={flow} phone={phone} />
         </Box>
@@ -120,6 +123,9 @@ export function RunHeader({
               Stop
             </Button>
           ) : null}
+          <Button color="inherit" onClick={() => openBrief(flow.key)} sx={{ minHeight: phone ? 40 : undefined }}>
+            Brief
+          </Button>
           <Button component={Link} href={`/runs/${flow.key}/history` as Route} color="inherit">
             All history
           </Button>

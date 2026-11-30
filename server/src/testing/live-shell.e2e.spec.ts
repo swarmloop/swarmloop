@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import type { Socket } from 'socket.io-client';
 import type { RunSummary } from '../contract/api';
-import type { LiveBacklog } from '../contract/backlog/chat';
+import type { BacklogMessageView, LiveBacklog } from '../contract/backlog/chat';
 import type { PartCounts, RunChange, RunsPage } from '../contract/views/run-list';
 import type { ServerState } from '../contract/states/server-pause';
 import { PeopleService } from '../auth/people/people.service';
@@ -26,9 +26,11 @@ const NOW = '2026-11-21T10:00:00Z';
  * conversation or a labelled run's shown state changes, and the pause flag.
  */
 class HeldShell {
-  counts: PartCounts = { active: 0, done: 0, all: 0 };
+  counts: PartCounts = { active: 0, done: 0, planned: 0, all: 0 };
   statusStamp = 0;
   backlogStamps: Record<string, number> = {};
+  /** Per backlog, the time of the newest message a `backlog` event carried: what the Planner dot compares with the last open. */
+  lastMessageAt: Record<string, string> = {};
   paused = false;
   active: RunSummary[] = [];
   /** The title the history page shows, from the held rows. */
@@ -47,7 +49,10 @@ class HeldShell {
       this.active = page.runs;
     });
     socket.on('run', (change) => this.onRun(change));
-    socket.on('backlog', (entry: LiveBacklog) => this.bump([entry.backlog]));
+    socket.on('backlog', (entry: LiveBacklog) => {
+      this.bump([entry.backlog]);
+      if (entry.message) this.lastMessageAt[entry.backlog] = entry.message.createdAt;
+    });
     socket.on('server', (state: ServerState) => (this.paused = state.paused));
     await connect(socket);
     await pass();
@@ -147,18 +152,18 @@ describe('the shell follows the server', () => {
   it('follows the part counts as runs come and finish, and after a reconnect reads what a fresh read counts', async () => {
     const shell = new HeldShell(app);
     const socket = await shell.open(sockets);
-    expect(shell.counts).toEqual({ active: 0, done: 0, all: 0 });
+    expect(shell.counts).toEqual({ active: 0, done: 0, planned: 0, all: 0 });
 
     await start();
     await pass();
-    expect(shell.counts).toEqual({ active: 1, done: 0, all: 1 });
+    expect(shell.counts).toEqual({ active: 1, done: 0, planned: 0, all: 1 });
 
     await moveTo('done', 'done');
-    expect(shell.counts).toEqual({ active: 0, done: 1, all: 1 });
+    expect(shell.counts).toEqual({ active: 0, done: 1, planned: 0, all: 1 });
 
     await awayDuring(socket, () => start('PROJ-931'));
     expect(shell.counts).toEqual((await read('all')).counts);
-    expect(shell.counts).toEqual({ active: 1, done: 1, all: 2 });
+    expect(shell.counts).toEqual({ active: 1, done: 1, planned: 0, all: 2 });
   });
 
   it('shows a run that finishes in the held done items with no HTTP read, and after a reconnect GET /overview/done answers the same', async () => {
@@ -223,6 +228,8 @@ describe('the shell follows the server', () => {
 
   describe('a backlog', () => {
     const task = (backlogId: number, runKey: string): BacklogTaskRecord => ({
+      key: runKey,
+      attachmentsOwner: null,
       backlogId,
       milestoneId: null,
       slug: 'ship',
@@ -273,7 +280,34 @@ describe('the shell follows the server', () => {
       expect((await read('all')).runs.find((row) => row.key === KEY)?.backlog).toEqual({
         name: 'swarmloop',
         milestone: null,
+        task: 'ship',
       });
+    });
+
+    it("carries a planner message to another screen's socket live, for the Planner dot, and keeps it when an event has none", async () => {
+      await start();
+      const here = new HeldShell(app);
+      const elsewhere = new HeldShell(app);
+      await here.open(sockets);
+      await elsewhere.open(sockets);
+      const message: BacklogMessageView = {
+        id: 1,
+        author: 'planner',
+        kind: 'message',
+        text: 'Plan is ready',
+        proposes: null,
+        offers: [],
+        createdAt: NOW,
+      };
+
+      app.app.get(LiveHub).backlog({ backlog: 'swarmloop', message });
+      await pass();
+      expect(elsewhere.lastMessageAt).toEqual({ swarmloop: NOW });
+      expect(here.lastMessageAt).toEqual({ swarmloop: NOW });
+
+      app.app.get(LiveHub).backlog({ backlog: 'swarmloop' });
+      await pass();
+      expect(elsewhere.lastMessageAt).toEqual({ swarmloop: NOW });
     });
 
     it("moves its stamp when a labelled run's shown state changes, and not when a resent row is equal", async () => {

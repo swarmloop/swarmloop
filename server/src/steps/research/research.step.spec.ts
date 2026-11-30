@@ -185,6 +185,28 @@ describe('research step', () => {
     }
   });
 
+  it('keeps the title a run already has when research returns one of its own', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-research-kept-title-'));
+    await writeEnv(root);
+    mkdirSync(join(root, 'worktrees', 'PROJ-24', 'billing-api'), { recursive: true });
+    const app = await boot(root, jest.fn().mockResolvedValue(answer({ title: 'A title from research' })));
+    const runs = app.get(RunRepository);
+    try {
+      const seeded = await runs.begin('PROJ-24', 'prepare');
+      seeded.title = 'Title of the backlog task';
+      seeded.status = 'waiting';
+      seeded.currentStep = 'research';
+      await storeRun(runs, seeded);
+      await app.get(DocumentRepository).putDocument(seeded, 'requirements', '{"prompt":"ship it"}\n');
+
+      expect((await app.get(PipelineService).step('research', 'PROJ-24')).exitCode).toBe(0);
+
+      expect((await runs.findRun('PROJ-24'))?.title).toBe('Title of the backlog task');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('goes on past its questions as assumptions when the run is a subtask, and reads the parent contract', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-research-subtask-'));
     await writeEnv(root);

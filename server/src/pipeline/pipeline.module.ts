@@ -79,8 +79,11 @@ import { BacklogRequirementActions } from './backlog/actions/requirement-actions
 import { BacklogScopeActions } from './backlog/actions/scope-actions';
 import { BacklogTaskActions } from './backlog/actions/task-actions';
 import { TaskAttachments } from './backlog/actions/task-attachments';
+import { MilestoneMoves } from './backlog/actions/milestone-moves';
+import { TaskMoves } from './backlog/actions/task-moves';
 import { TaskRunSkip } from './backlog/actions/task-run-skip';
 import { BacklogQueries } from './backlog/queries';
+import { TaskFigures } from './backlog/task-figures';
 import { BacklogEvents } from './backlog/events';
 import { BacklogMerge } from './backlog/main/merge';
 import { EpicMainMoves } from './backlog/main/epic-main-moves';
@@ -115,6 +118,7 @@ import { AttemptStream } from './lifecycle/attempt-stream';
 import { RunSettler } from './lifecycle/run-settler';
 import { MessageTurnEntry } from './commands/message-turn-entry';
 import { PipelineService } from './pipeline.service';
+import { EtaSummary } from './eta-summary';
 import { AuthModule } from '../auth/auth.module';
 import { RunRebase, RunRebaseEnvironment } from '../steps/run-rebase';
 import { PlanConversation } from '../steps/shared/planning/plan-conversation';
@@ -181,6 +185,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     StepKernel,
     StepRegistry,
     PipelineService,
+    EtaSummary,
     { provide: MessageTurnEntry, useExisting: PipelineService },
     CommandService,
     StartGate,
@@ -199,9 +204,12 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     BacklogRequirementActions,
     BacklogTaskActions,
     TaskAttachments,
+    TaskMoves,
+    MilestoneMoves,
     TaskRunSkip,
     BacklogActions,
     BacklogQueries,
+    TaskFigures,
     BacklogEvents,
     BacklogMerge,
     EpicMainMoves,
@@ -252,6 +260,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     QuestionPassOn,
     BacklogActions,
     BacklogQueries,
+    EtaSummary,
     BacklogScheduler,
     RedMainWait,
     BacklogPlanner,

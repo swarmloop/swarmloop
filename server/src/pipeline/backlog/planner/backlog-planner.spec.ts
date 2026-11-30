@@ -67,6 +67,20 @@ describe('BacklogPlanner', () => {
       expect(h.shown.at(-1)?.turn).toMatchObject({ status: 'done' });
     }));
 
+  it('stores the milestone that is active when a turn starts, and none while no milestone is active', () =>
+    withTurns(async (h) => {
+      const id = await backlogOf(h);
+      h.agent.script = [turnResult('First.'), turnResult('Second.')];
+      await h.seedMilestone(id, 1, 'proposed');
+      await h.say(id, 'before');
+      await h.planner.whenIdle();
+      const active = await h.seedMilestone(id, 2);
+      await h.say(id, 'after');
+      await h.planner.whenIdle();
+
+      expect((await h.turnsOf(id)).map((turn) => turn.milestoneId)).toEqual([null, active.id]);
+    }));
+
   it('launches nothing and reads no host for a backlog with no message and no event', () =>
     withTurns(async (h) => {
       await h.seedBacklog('one');

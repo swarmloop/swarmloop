@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { cores, dayLabel, memory, relative, tokens } from './format.ts';
+import { cores, dayLabel, memory, relative, tokens, wholeDollars } from './format.ts';
 
 describe('tokens', () => {
   it('shows an integer under 1,000 and the nearest thousand as k', () => {
@@ -79,5 +79,13 @@ describe('memory', () => {
     assert.equal(memory(1536 * mb), '1.5 GB');
     assert.equal(memory(1023.96 * mb), '1 GB');
     assert.equal(memory(1023.9 * mb), '1023.9 MB');
+  });
+});
+
+describe('wholeDollars', () => {
+  it('writes dollars without cents', () => {
+    assert.equal(wholeDollars(141.6), '$142');
+    assert.equal(wholeDollars(0), '$0');
+    assert.equal(wholeDollars(1240), '$1,240');
   });
 });

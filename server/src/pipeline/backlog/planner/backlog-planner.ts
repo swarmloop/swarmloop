@@ -164,6 +164,7 @@ export class BacklogPlanner implements OnModuleDestroy {
     const backlog = (await this.backlogs.listBacklogs()).find((candidate) => candidate.id === backlogId);
     if (!backlog) return;
     const turnKey = `turn-${backlogId}-${randomUUID()}`;
+    const active = (await this.backlogs.milestones(backlogId)).find((milestone) => milestone.status === 'active');
     await this.chat.saveTurn({
       backlogId,
       turnKey,
@@ -171,6 +172,7 @@ export class BacklogPlanner implements OnModuleDestroy {
       reason: '',
       nextTryAt: null,
       createdAt: this.clock.iso(),
+      milestoneId: active?.id ?? null,
     });
     await this.chat.takeInto(backlogId, turnKey, failed);
     await this.execute(backlog, turnKey);

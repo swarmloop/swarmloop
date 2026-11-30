@@ -169,11 +169,12 @@ describe('BacklogTurnState', () => {
       await move({ status: 'failed', reason: { code: 'NEEDS_ANSWER', message: 'which library?' } });
       const waiting = (await state.read('alpha', 't1')).active?.tasks[0];
 
-      await h.backlogs.saveTask({ ...task, description: 'Do a, by hand' });
+      // A started run keeps its own prompt: a change made by hand reaches the files of the task.
+      await h.backlogs.saveTask({ ...task, files: ['by-hand.ts'] });
       await move({ status: 'running' });
 
       const read = (await state.read('alpha', 't2')).active?.tasks[0];
-      expect(read?.description).toBe('Do a, by hand');
+      expect(read?.files).toEqual(['by-hand.ts']);
       expect(read?.status).not.toBe(waiting?.status);
     }));
 

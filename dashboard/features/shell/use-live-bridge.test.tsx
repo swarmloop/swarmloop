@@ -5,7 +5,13 @@ import { emitted, fakeSocket, receive } from '../../test/fake-socket';
 import { flowView, runSummary } from '../../test/fixtures';
 import { doneItem } from '../../test/overview-fixtures';
 import { runsPage } from '../../test/runs-page';
-import { LiveBridgeProvider, useBacklogStamp, useLiveActions, useLiveBridge } from './use-live-bridge';
+import {
+  LiveBridgeProvider,
+  useBacklogLastMessage,
+  useBacklogStamp,
+  useLiveActions,
+  useLiveBridge,
+} from './use-live-bridge';
 import type { RunSummary } from '@contract/api';
 
 vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
@@ -18,6 +24,7 @@ function Probe() {
     (snapshot) => snapshot,
   );
   const shopStamp = useBacklogStamp('shop');
+  const shopLast = useBacklogLastMessage('shop');
   const { watchRun, setRuns } = useLiveActions();
   useEffect(() => {
     watch = watchRun;
@@ -30,6 +37,7 @@ function Probe() {
       <p>stamp {statusStamp}</p>
       <p>backlogs {JSON.stringify(backlogStamps)}</p>
       <p>shop stamp {shopStamp}</p>
+      <p>shop last {shopLast ?? 'none'}</p>
       <p>{loaded ? 'loaded' : 'not loaded'}</p>
       {runs.map((run) => (
         <p key={run.key}>{run.name}</p>
@@ -170,7 +178,7 @@ describe('useLiveBridge', () => {
   });
 
   it('a run event replaces its rows in the held list and the list renders as after a full runs', () => {
-    const counts = { active: 2, done: 0, all: 2 };
+    const counts = { active: 2, done: 0, planned: 0, all: 2 };
     const row = (key: string, name: string, createdAt: string): RunSummary => ({
       ...runSummary(),
       key,
@@ -205,7 +213,7 @@ describe('useLiveBridge', () => {
   });
 
   it('moves the status stamp when a run the list does not hold changes status', () => {
-    const counts = { active: 1, done: 0, all: 1 };
+    const counts = { active: 1, done: 0, planned: 0, all: 1 };
     const outside = { ...runSummary(), key: 'r-9', status: 'running' as const };
     render(<Probe />, { wrapper: LiveBridgeProvider });
     act(() => receive('runs', { runs: [], counts, otherMatches: 0, next: null }));
@@ -228,8 +236,20 @@ describe('useLiveBridge', () => {
     expect(screen.getByText('events 4')).toBeInTheDocument();
   });
 
+  it('keeps the time of the newest message a backlog event carries, and leaves it when an event has none', () => {
+    render(<Probe />, { wrapper: LiveBridgeProvider });
+    expect(screen.getByText('shop last none')).toBeInTheDocument();
+
+    const message = { id: 1, author: 'planner', kind: 'message', text: 'Hi', proposes: null, offers: [] };
+    act(() => receive('backlog', { backlog: 'shop', message: { ...message, createdAt: '2026-11-30T10:00:00Z' } }));
+    expect(screen.getByText('shop last 2026-11-30T10:00:00Z')).toBeInTheDocument();
+
+    act(() => receive('backlog', { backlog: 'shop' }));
+    expect(screen.getByText('shop last 2026-11-30T10:00:00Z')).toBeInTheDocument();
+  });
+
   it('moves the stamp of one backlog on a backlog event and on a run row with its label', () => {
-    const counts = { active: 1, done: 0, all: 1 };
+    const counts = { active: 1, done: 0, planned: 0, all: 1 };
     const labelled = (name: string) => ({ ...runSummary(), backlog: { name, milestone: 3 } });
     render(<Probe />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('backlogs {}')).toBeInTheDocument();

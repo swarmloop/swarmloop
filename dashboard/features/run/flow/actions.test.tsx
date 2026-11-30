@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { flowView } from '../../../test/fixtures';
 import { RunHeader } from './run-screen/header/run-header';
 import { ConversationFeed } from '../conversation/feed';
+import { SidePanelProvider } from '../../shell';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ getStepEvents: vi.fn(), resumeRun: vi.fn() }));
 
@@ -13,14 +14,16 @@ const conversation = (flow: ReturnType<typeof flowView>) => (
 
 function header(flow: ReturnType<typeof flowView>) {
   render(
-    <RunHeader
-      flow={flow}
-      openMs={0}
-      now={0}
-      onRebase={vi.fn().mockResolvedValue(undefined)}
-      onStop={vi.fn()}
-      onOpenRequirements={vi.fn()}
-    />,
+    <SidePanelProvider>
+      <RunHeader
+        flow={flow}
+        openMs={0}
+        now={0}
+        onRebase={vi.fn().mockResolvedValue(undefined)}
+        onStop={vi.fn()}
+        onOpenRequirements={vi.fn()}
+      />
+    </SidePanelProvider>,
   );
 }
 

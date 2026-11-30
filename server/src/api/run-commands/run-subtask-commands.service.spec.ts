@@ -3,7 +3,9 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
+import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { save } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
@@ -47,6 +49,49 @@ describe('a part of a slug run', () => {
       const key = 'epic-conflict-implement-mwu2hcx3-main-move-and-stored-block';
       expect(run).toMatchObject({ key, parentRunId: parent.id, taskId: task.id });
       expect(pipeline.startDetached.mock.calls.map((call) => call[0] as string)).toEqual([key]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('writes the dependency rows of a subtask to the runs of its depends when it launches', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-part-depends-'));
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
+    const app = await seededBoot(root, pipeline);
+    try {
+      const runs = app.get(RunRepository);
+      const parent = await save(runs, 'epic-depends', 'implement', 'waiting');
+      parent.split = true;
+      parent.projects = 'demo\n';
+      await storeRun(runs, parent);
+      await app
+        .get(DocumentRepository)
+        .putDocument(parent, 'requirements', `${JSON.stringify({ prompt: 'Move it\n', tickets: [] })}\n`);
+      const commands = app.get(RunSubtaskCommandsService);
+      const first = { ...task, id: 'first' };
+      const second = { ...task, id: 'second' };
+      const third = { ...task, id: 'third', depends: ['first', 'second', 'unknown'] };
+      const [one, two, three] = [
+        await commands.openSubtask(parent, first),
+        await commands.openSubtask(parent, second),
+        await commands.openSubtask(parent, third),
+      ];
+
+      await commands.launchSubtask(parent, first);
+      await commands.launchSubtask(parent, third);
+
+      const dependencies = app.get(RunDependencyRepository);
+      expect(await dependencies.dependenciesOf([one.id, two.id, three.id])).toEqual(
+        new Map([[three.id, [one.id, two.id]]]),
+      );
+
+      // A started subtask is not launched again: its rows are not written a second time.
+      await dependencies.replace(three.id, []);
+      const stored = await runs.findRun(three.key);
+      writeRunState(stored as RunEntity, { status: 'running', currentStep: 'implement' });
+      await storeRun(runs, stored as RunEntity);
+      await commands.launchSubtask(parent, third);
+      expect(await dependencies.dependenciesOf([three.id])).toEqual(new Map());
     } finally {
       await app.close();
     }

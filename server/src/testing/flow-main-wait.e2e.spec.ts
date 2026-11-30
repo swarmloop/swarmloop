@@ -99,7 +99,15 @@ describe('a run that waits for a green main is rebased and resumed once main is 
     const backlogs = flow.app.app.get(BacklogRepository);
     const [backlog] = await backlogs.listBacklogs();
     const [epicTask] = await backlogs.tasks(backlog.id as number);
-    await backlogs.saveTask({ ...epicTask, id: undefined, slug: 'fix', runKey: null, fixesMain: 'demo', position: 2 });
+    await backlogs.saveTask({
+      ...epicTask,
+      id: undefined,
+      key: undefined,
+      slug: 'fix',
+      runKey: null,
+      fixesMain: 'demo',
+      position: 2,
+    });
 
     await flow.app.app
       .get(PlannerRunPort)

@@ -35,7 +35,7 @@ describe('filterRuns', () => {
 
     const { visible, counts } = filterRuns(runs, '', 'active');
 
-    expect(counts).toEqual({ active: 3, done: 134, all: 137 });
+    expect(counts).toEqual({ active: 3, done: 134, planned: 0, all: 137 });
     expect(keys(visible)).toEqual(['w', 'f1', 'f2']);
   });
 
@@ -44,14 +44,14 @@ describe('filterRuns', () => {
 
     const { visible, counts } = filterRuns(runs, '', 'active');
 
-    expect(counts).toEqual({ active: 1, done: 0, all: 1 });
+    expect(counts).toEqual({ active: 1, done: 0, planned: 0, all: 1 });
     expect(keys(visible)).toEqual(['e', 'e-A']);
   });
 
   it('classes an epic by its parent: a merged parent with a running task is Done', () => {
     const runs = [run('e', { state: 'done', outcome: 'merged' }), run('e-A', { parentKey: 'e', state: 'working' })];
 
-    expect(filterRuns(runs, '', 'active').counts).toEqual({ active: 0, done: 1, all: 1 });
+    expect(filterRuns(runs, '', 'active').counts).toEqual({ active: 0, done: 1, planned: 0, all: 1 });
     expect(keys(filterRuns(runs, '', 'done').visible)).toEqual(['e', 'e-A']);
   });
 
@@ -91,7 +91,7 @@ describe('filterRuns', () => {
   it('counts a subtask without its parent as a top-level run', () => {
     const runs = [run('x-A', { parentKey: 'x', state: 'working' })];
 
-    expect(filterRuns(runs, '', 'active').counts).toEqual({ active: 1, done: 0, all: 1 });
+    expect(filterRuns(runs, '', 'active').counts).toEqual({ active: 1, done: 0, planned: 0, all: 1 });
   });
 });
 

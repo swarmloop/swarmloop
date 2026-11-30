@@ -66,7 +66,7 @@ const layerImports = {
     'environment',
     'live',
   ],
-  pipeline: ['core', 'config', 'git', 'naming', 'history', 'sandbox', 'agent', 'agent-result', 'steps', 'live'],
+  pipeline: ['core', 'eta', 'config', 'git', 'naming', 'history', 'sandbox', 'agent', 'agent-result', 'steps', 'live'],
   api: [
     'core',
     'contract',

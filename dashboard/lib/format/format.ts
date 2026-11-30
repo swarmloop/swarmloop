@@ -19,6 +19,11 @@ export function money(usd: number): string {
   return usd < 0.01 ? '<$0.01' : `$${usd.toFixed(2)}`;
 }
 
+/** Dollars without cents: `$142`. */
+export function wholeDollars(usd: number): string {
+  return `$${new Intl.NumberFormat('en', { maximumFractionDigits: 0 }).format(usd)}`;
+}
+
 export function count(value: number): string {
   return new Intl.NumberFormat('en').format(value);
 }

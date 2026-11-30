@@ -12,11 +12,11 @@ import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { writeRunState } from '../../history/run-state';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { LiveHub } from '../../live/live.hub';
-import { BacklogQueries } from '../../pipeline/backlog/queries';
+import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { DoneLatelyService } from './done-lately.service';
-import { EtaSummary } from '../eta-summary';
+import { EtaSummary } from '../../pipeline/eta-summary';
 import { RunListRows } from '../run-queries/run-list-rows';
 
 /** What a seeded finished run holds. `usd` lands as one row of the log under the run's key. */
@@ -121,7 +121,7 @@ export function doneLately(app: TestingModule): { service: DoneLatelyService; cl
     app.get(AgentCallRepository),
     app.get(LiveHub),
   );
-  const queries = new BacklogQueries(app.get(BacklogRepository), app.get(RunRepository));
+  const queries = backlogQueriesOn(app, app.get(Clock));
   return {
     service: new DoneLatelyService(rows, queries, app.get(AgentCallRepository)),
     close: () => rows.onModuleDestroy(),

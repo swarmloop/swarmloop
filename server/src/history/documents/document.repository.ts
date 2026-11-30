@@ -22,7 +22,8 @@ export class DocumentRepository {
     @Optional() private readonly live?: LiveHub,
   ) {}
 
-  async putDocument(run: RunEntity, kind: string, body: string): Promise<void> {
+  /** Stores a document; `by` is who wrote it, kept in the document's path column, empty for a document with no author. */
+  async putDocument(run: RunEntity, kind: string, body: string, by = ''): Promise<void> {
     const latest = await this.documents.findOne({
       where: { runId: run.id, kind },
       order: { id: 'DESC' },
@@ -36,7 +37,7 @@ export class DocumentRepository {
       kind,
       attempt: 0,
       body,
-      path: '',
+      path: by,
       stamp: null,
       createdAt: this.clock.iso(),
     });

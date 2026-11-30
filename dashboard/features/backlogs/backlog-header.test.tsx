@@ -6,6 +6,7 @@ import {
   addBacklogRepository,
   getRepositoryMain,
   pauseBacklog,
+  runBacklog,
   unpauseBacklog,
 } from '../../lib/endpoints/backlog-endpoints';
 import { listProjects, listRemote } from '../../lib/endpoints/endpoints';
@@ -17,6 +18,7 @@ vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getRepositoryMain: vi.fn(),
   addBacklogRepository: vi.fn(),
   pauseBacklog: vi.fn(),
+  runBacklog: vi.fn(),
   unpauseBacklog: vi.fn(),
 }));
 vi.mock('../../lib/endpoints/endpoints', () => ({
@@ -93,29 +95,66 @@ describe('BacklogHeader', () => {
     expect(onView).toHaveBeenCalledWith(answer);
   });
 
-  it('shows the pause switch to a signed-in person and toggles it', async () => {
+  it('reads Running and Paused in words and sends the chosen one', async () => {
     vi.mocked(pauseBacklog).mockResolvedValue(backlogView({ paused: true }));
     vi.mocked(unpauseBacklog).mockResolvedValue(backlogView({ paused: false }));
     const onView = vi.fn();
     const { rerender } = render(<BacklogHeader view={backlogView()} login="bob" onView={onView} />);
 
-    await userEvent.click(screen.getByRole('switch', { name: 'Paused' }));
+    expect(screen.getByRole('button', { name: 'Running' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Paused' }));
     expect(pauseBacklog).toHaveBeenCalledWith('swarmloop');
     expect(onView).toHaveBeenCalledWith(backlogView({ paused: true }));
 
     rerender(<BacklogHeader view={backlogView({ paused: true })} login="bob" onView={onView} />);
-    await userEvent.click(screen.getByRole('switch', { name: 'Paused' }));
+    expect(screen.getByRole('button', { name: 'Paused' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Paused' }));
+    expect(unpauseBacklog).toHaveBeenCalledTimes(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Running' }));
     expect(unpauseBacklog).toHaveBeenCalledWith('swarmloop');
 
     rerender(<BacklogHeader view={backlogView()} login={null} onView={onView} />);
-    expect(screen.queryByRole('switch', { name: 'Paused' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Paused' })).not.toBeInTheDocument();
+  });
+
+  it('shows the merge mode in words', () => {
+    const { rerender } = render(
+      <BacklogHeader view={backlogView({ mergeMode: 'green' })} login="ada" onView={vi.fn()} />,
+    );
+    expect(screen.getByText('Merges on green')).toBeInTheDocument();
+
+    rerender(<BacklogHeader view={backlogView({ mergeMode: 'ok' })} login="ada" onView={vi.fn()} />);
+    expect(screen.getByText('Waits for your OK')).toBeInTheDocument();
+  });
+
+  it('runs the backlog from the header for the owner only', async () => {
+    const answer = backlogView({ paused: false });
+    vi.mocked(runBacklog).mockResolvedValue(answer);
+    const onView = vi.fn();
+    const { rerender } = render(<BacklogHeader view={backlogView()} login="ada" onView={onView} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Run backlog' }));
+    expect(runBacklog).toHaveBeenCalledWith('swarmloop');
+    expect(onView).toHaveBeenCalledWith(answer);
+
+    rerender(<BacklogHeader view={backlogView()} login="bob" onView={onView} />);
+    expect(screen.queryByRole('button', { name: 'Run backlog' })).not.toBeInTheDocument();
+  });
+
+  it('shows a refused Run backlog as an alert', async () => {
+    vi.mocked(runBacklog).mockRejectedValue(new Error('No milestone to run'));
+    render(<BacklogHeader view={backlogView()} login="ada" onView={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Run backlog' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No milestone to run');
   });
 
   it('shows a refusal as an alert without a confirm', async () => {
     vi.mocked(pauseBacklog).mockRejectedValue(new Error('Only members may pause'));
     render(<BacklogHeader view={backlogView()} login="bob" onView={vi.fn()} />);
 
-    await userEvent.click(screen.getByRole('switch', { name: 'Paused' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Paused' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Only members may pause');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

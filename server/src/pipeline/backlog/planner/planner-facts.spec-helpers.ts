@@ -66,7 +66,8 @@ export async function plannerFacts() {
     chats: db.app.get(PlanChatStore),
     /** A run that holds the documents `kinds` names, each with its body. */
     async addRun(key: string, kinds: Record<string, string> = {}): Promise<void> {
-      await storeRun(runs, runs.newWaitingRun(key, null, 'owner'));
+      // A started task already is its run.
+      if (!(await runs.findRun(key))) await storeRun(runs, runs.newWaitingRun(key, null, 'owner'));
       const run = (await runs.findRun(key)) as NonNullable<Awaited<ReturnType<RunRepository['findRun']>>>;
       for (const [kind, body] of Object.entries(kinds)) await documents.putDocument(run, kind, body);
     },
@@ -97,8 +98,9 @@ export async function plannerFacts() {
         } as StepEvent,
       ]);
     },
-    addTask(backlogId: number, slug: string, overrides: Partial<BacklogTaskRecord> = {}) {
-      return db.backlogs.saveTask({
+    /** A task; one given a `runKey` is started: its run holds that key and has left the wait for the backlog. */
+    async addTask(backlogId: number, slug: string, overrides: Partial<BacklogTaskRecord> = {}) {
+      const saved = await db.backlogs.saveTask({
         backlogId,
         milestoneId: null,
         slug,
@@ -123,6 +125,10 @@ export async function plannerFacts() {
         createdAt: db.clock.iso(),
         ...overrides,
       });
+      if (overrides.runKey && saved.runKey === null) {
+        await runs.change(saved.key, (run) => writeRunState(run, { status: 'waiting' }));
+      }
+      return saved;
     },
     /** A repository whose main is red: one failed job with this log. */
     redMain(repo: string, trace: string, url = 'https://backlog.example/acme/jobs/9'): void {

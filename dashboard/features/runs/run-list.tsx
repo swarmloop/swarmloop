@@ -41,9 +41,10 @@ function RowSkeletons(): ReactElement {
   );
 }
 
-const OTHER: Record<'active' | 'done', { part: Part; word: string; label: string }> = {
+const OTHER: Record<'active' | 'done' | 'planned', { part: Part; word: string; label: string }> = {
   active: { part: 'done', word: 'active', label: 'Done' },
   done: { part: 'active', word: 'done', label: 'Active' },
+  planned: { part: 'active', word: 'planned', label: 'Active' },
 };
 
 /** What the list says when no run is shown: nothing in the part, or no match for the search. */
@@ -71,7 +72,7 @@ function EmptyText({
         </Link>
       </>
     ) : (
-      <>Nothing done yet</>
+      <>{part === 'planned' ? 'No planned runs.' : 'Nothing done yet'}</>
     );
   }
   const line = `No ${part} run matches`;

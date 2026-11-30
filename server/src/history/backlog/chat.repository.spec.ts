@@ -14,6 +14,24 @@ function turn(backlogId: number, turnKey: string, status: 'running' | 'applied' 
 }
 
 describe('BacklogChatRepository', () => {
+  it('sums the planner spend by the milestone each turn stored, and leaves a turn with none out', () =>
+    withPlanner(async (db) => {
+      const id = await db.addBacklog();
+      const first = await db.backlogs.saveMilestone({
+        backlogId: id,
+        number: 1,
+        title: 'M1',
+        goal: '',
+        status: 'active',
+        createdAt: '2026-11-12T10:00:00Z',
+      });
+      await db.chat.saveTurn({ ...turn(id, 'a', 'done'), milestoneId: first.id, usd: 1.5 });
+      await db.chat.saveTurn({ ...turn(id, 'b', 'done'), milestoneId: first.id, usd: 0.25 });
+      await db.chat.saveTurn({ ...turn(id, 'c', 'done'), milestoneId: null, usd: 4 });
+
+      expect(await db.chat.usdByMilestone(id)).toEqual(new Map([[first.id as number, 1.75]]));
+    }));
+
   it('writes a message once per key', () =>
     withPlanner(async (db) => {
       const id = await db.addBacklog();

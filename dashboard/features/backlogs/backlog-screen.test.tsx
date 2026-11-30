@@ -4,11 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklog, getBacklogChat, getRepositoryMain, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView } from '../../test/backlog-fixtures';
+import { backlogChatView, backlogView, boardBacklog } from '../../test/backlog-fixtures';
 import { receive } from '../../test/fake-socket';
 import { QueryWrapper } from '../../test/query-wrapper';
 import { mediaWidth } from '../../test/viewport';
-import { LiveBridgeProvider } from '../shell';
+import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
 import { BacklogScreen } from './backlog-screen';
 import { BacklogsHome } from './home';
 
@@ -35,8 +35,13 @@ vi.mock('../shell', async () => {
   const { useOnReconnect } = await import('../shell/live/use-on-reconnect');
   const { useCommandOutcome } = await import('../shell/live/use-command-outcome');
   const { ConfirmDialog } = await import('../shell/confirm-dialog');
+  const panel = await import('../shell/side-panel/use-side-panel');
+  const { SidePanelProvider } = await import('../shell/side-panel/side-panel');
   return {
     ConfirmDialog,
+    SidePanelProvider,
+    useSidePanel: panel.useSidePanel,
+    usePanelPage: panel.usePanelPage,
     useOnReconnect,
     useCommandOutcome,
     useCommandEnds: bridge.useCommandEnds,
@@ -46,10 +51,28 @@ vi.mock('../shell', async () => {
   };
 });
 
+/** Says which panel is open and offers the person's way to close it. */
+function PanelProbe() {
+  const { panel, close } = useSidePanel();
+  return (
+    <>
+      <output aria-label="Panel">
+        {panel === null ? 'closed' : `${panel.kind}:${panel.kind === 'planner' ? panel.backlog : ''}`}
+      </output>
+      <button onClick={close}>Close the panel</button>
+    </>
+  );
+}
+
 function Wrapper({ children }: { children: ReactNode }) {
   return (
     <QueryWrapper>
-      <LiveBridgeProvider>{children}</LiveBridgeProvider>
+      <LiveBridgeProvider>
+        <SidePanelProvider>
+          {children}
+          <PanelProbe />
+        </SidePanelProvider>
+      </LiveBridgeProvider>
     </QueryWrapper>
   );
 }
@@ -62,51 +85,55 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
 });
 
-describe('BacklogScreen on a desktop', () => {
+describe('BacklogScreen', () => {
   mediaWidth(1280);
 
-  it('shows the chat and the right column side by side under the header', async () => {
+  it('shows the board under the header, with the requirements and the decisions folded below it', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(boardBacklog());
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('heading', { name: 'swarmloop' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Chat' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Milestone' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Backlog' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Board' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Requirements (9)' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Decisions (0)' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Chat' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
-});
 
-describe('BacklogScreen on a phone', () => {
-  mediaWidth(375);
-
-  it('shows the tabs Chat, Milestone and Backlog and switches between them', async () => {
+  it('shows the layout of the table with placeholders until the backlog is read', async () => {
+    vi.mocked(getBacklog).mockReturnValue(new Promise(() => {}));
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
-    expect(await screen.findAllByRole('tab')).toHaveLength(3);
-    expect(screen.getByRole('region', { name: 'Chat' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Milestone' })).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('tab', { name: 'Milestone' }));
-    expect(screen.getByRole('region', { name: 'Milestone' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Chat' })).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('tab', { name: 'Backlog' }));
-    expect(screen.getByRole('region', { name: 'Backlog' })).toBeInTheDocument();
+    expect(await screen.findByRole('status', { name: 'Loading the board' })).toBeInTheDocument();
   });
-});
 
-describe('BacklogScreen at 800 px', () => {
-  mediaWidth(800);
+  it('keeps the Planner panel closed when the backlog has tasks', async () => {
+    render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+    await screen.findByRole('heading', { name: 'swarmloop' });
 
-  it('shows the three tabs with the chat open', async () => {
+    expect(screen.getByLabelText('Panel')).toHaveTextContent('closed');
+  });
+
+  it('opens the Planner panel on the backlog on the first visit when it has no tasks', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(backlogView({ tasks: [] }));
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
-    expect(await screen.findAllByRole('tab')).toHaveLength(3);
-    expect(screen.getByRole('tab', { name: 'Chat' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Milestone' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Backlog' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Chat' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Milestone' })).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getByLabelText('Panel')).toHaveTextContent('planner:swarmloop'));
+  });
+
+  it('does not open the panel again once the person closed it', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(backlogView({ tasks: [] }));
+    render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+    await vi.waitFor(() => expect(screen.getByLabelText('Panel')).toHaveTextContent('planner:swarmloop'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close the panel' }));
+    act(() => receive('connect'));
+    act(() => receive('disconnect'));
+    act(() => receive('connect'));
+    await vi.waitFor(() => expect(getBacklog).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+
+    expect(screen.getByLabelText('Panel')).toHaveTextContent('closed');
   });
 });
 

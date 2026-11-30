@@ -19,6 +19,7 @@ import { readParkedConflict } from './parked-conflict';
 import { stateOfStatus, storedState } from '../../history/run-state';
 import { SKIPPED_NOTE } from '../../contract/states/run-state';
 import { blockedOnPerson } from '../../contract/states/waits';
+import { isPlanned } from '../../contract/states/planned';
 import { actionsFor } from '../../contract/commands/run-actions';
 import type { CommandReceipt, CommandType, CommandView } from '../../contract/commands/command';
 import { barrier } from '../../core/runtime/barrier';
@@ -162,8 +163,11 @@ export class CommandService {
     return { login: actor, agents: (await this.userSettings.read(actor))?.agents ?? null };
   }
 
-  /** A new run starts only when every agent it can use has a credential for its starter: theirs, else the server's. */
-  private async assertCredentials(create: NonNullable<SubmitOptions['create']>): Promise<void> {
+  /**
+   * A new run starts only when every agent it can use has a credential for its starter: theirs, else the server's.
+   * A start that does not create the row, such as a backlog's start of a planned run, asks it before it starts.
+   */
+  async assertCredentials(create: NonNullable<SubmitOptions['create']>): Promise<void> {
     for (const { runtime } of runAgents(this.config.env, { agents: create.agents })) {
       if (!(await this.credentials.runtimeCredential(runtime, create.startedBy ?? null))) {
         throw new UnprocessableEntityException(missingCredential(runtime));
@@ -309,6 +313,15 @@ export class CommandService {
       throw new ConflictException({
         statusCode: 409,
         message: 'run is blocked',
+        error: 'Conflict',
+        state: state.state,
+        revision: run.revision,
+      });
+    }
+    if (type === 'replay' && isPlanned(state.state, state.reason)) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: 'run has not started',
         error: 'Conflict',
         state: state.state,
         revision: run.revision,

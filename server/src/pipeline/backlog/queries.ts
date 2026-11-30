@@ -3,9 +3,12 @@ import type { BacklogTaskView, BacklogView } from '../../contract/backlog/backlo
 import type { AcceptedMilestone } from '../../contract/views/overview-done';
 import { fileRoute } from '../../contract/documents/run-files';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
-import { backlogTaskKey } from '../../history/backlog/task-key';
+import type { RunEntity } from '../../history/entities';
+import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
+import { milestoneCost } from './milestone-cost';
+import { noFigures, TaskFigures } from './task-figures';
 import { shownFacts } from './planner/facts/record-facts';
 
 const EVENT_LIMIT = 50;
@@ -16,6 +19,8 @@ export class BacklogQueries {
   constructor(
     private readonly backlogs: BacklogRepository,
     private readonly runs: RunRepository,
+    private readonly chat: BacklogChatRepository,
+    private readonly figures: TaskFigures,
   ) {}
 
   async list(): Promise<BacklogView[]> {
@@ -54,14 +59,19 @@ export class BacklogQueries {
     backlog: NonNullable<Awaited<ReturnType<BacklogRepository['findBacklog']>>>,
   ): Promise<BacklogView> {
     const id = backlog.id as number;
-    const [milestones, requirements, tasks, decisions, events] = await Promise.all([
+    const [milestones, requirements, tasks, decisions, events, turnUsd] = await Promise.all([
       this.backlogs.milestones(id),
       this.backlogs.requirements(id),
       this.backlogs.tasks(id),
       this.backlogs.decisions(id),
       this.backlogs.events(id, EVENT_LIMIT),
+      this.chat.usdByMilestone(id),
     ]);
-    const runStates = await this.runStates(tasks);
+    const runs = await this.startedRuns(tasks);
+    const figures = await this.figures.of(runs);
+    const figureOf = (runKey: string | null) =>
+      (runKey === null ? undefined : figures.byRun.get(runKey)) ?? noFigures();
+    const costed = tasks.map((task) => ({ milestoneId: task.milestoneId, usd: figureOf(task.runKey).usd }));
     const numbers = new Map(milestones.map((milestone) => [milestone.id as number, milestone.number]));
     const numberOf = (milestoneId: number | null) => (milestoneId === null ? null : (numbers.get(milestoneId) ?? null));
     return {
@@ -70,12 +80,14 @@ export class BacklogQueries {
       repositories: backlog.repositories,
       mergeMode: backlog.mergeMode,
       paused: backlog.paused,
-      milestones: milestones.map(({ number, title, goal, status, queuedAfterId }) => ({
+      milestones: milestones.map(({ id: milestoneId, number, title, goal, status, queuedAfterId }) => ({
         number,
         title,
         goal,
         status,
         queuedAfter: numberOf(queuedAfterId ?? null),
+        etaMs: figures.milestoneEta(tasks.filter((task) => task.milestoneId === milestoneId)),
+        cost: milestoneCost(milestoneId as number, costed, turnUsd),
       })),
       requirements: requirements.map((requirement) => ({
         ref: requirement.ref,
@@ -85,6 +97,7 @@ export class BacklogQueries {
         closedBy: this.closedBy(requirement, tasks),
       })),
       tasks: tasks.map((task) => ({
+        key: task.key,
         slug: task.slug,
         title: task.title,
         description: task.description,
@@ -95,7 +108,7 @@ export class BacklogQueries {
         status: task.status,
         note: task.note,
         runKey: task.runKey,
-        run: task.runKey === null ? null : (runStates.get(task.runKey) ?? null),
+        run: this.runStateOf(task.runKey, runs),
         waitsForOk:
           task.runKey !== null &&
           task.status === 'green' &&
@@ -106,27 +119,29 @@ export class BacklogQueries {
         revision: task.revision ?? 0,
         attachments: task.attachments.map((ref) => ({
           ...ref,
-          path: fileRoute(task.runKey ?? backlogTaskKey(task.id as number), 'attachments', ref.name),
+          path: fileRoute(task.runKey ?? task.attachmentsOwner ?? task.key, 'attachments', ref.name),
         })),
+        position: task.position,
+        ...figureOf(task.runKey),
       })),
       decisions: decisions.map(({ text, who, createdAt }) => ({ text, who, at: createdAt })),
       events: events.map(({ kind, facts, createdAt }) => ({ kind, facts: shownFacts(facts), at: createdAt })),
     };
   }
 
-  /** The stored state of each task's run, read from the run's own row; a key the server does not know has none. */
-  private async runStates(tasks: { runKey: string | null }[]): Promise<Map<string, BacklogTaskView['run']>> {
+  /** The run of each started task, read from its own row by key; a key the server does not know has none. */
+  private async startedRuns(tasks: { runKey: string | null }[]): Promise<Map<string, RunEntity>> {
     const keys = [...new Set(tasks.flatMap((task) => (task.runKey === null ? [] : [task.runKey])))];
-    const states = new Map<string, BacklogTaskView['run']>();
-    await Promise.all(
-      keys.map(async (key) => {
-        const row = await this.runs.findRun(key);
-        if (row === null) return;
-        const { state, reason, outcome } = storedState(row);
-        states.set(key, { state, stateReason: reason, outcome });
-      }),
-    );
-    return states;
+    const rows = await Promise.all(keys.map((key) => this.runs.findRun(key)));
+    return new Map(keys.flatMap((key, index) => (rows[index] === null ? [] : [[key, rows[index]] as const])));
+  }
+
+  /** The state of a task's run from the run's row; null when the task has no run or the server does not know its key. */
+  private runStateOf(runKey: string | null, runs: ReadonlyMap<string, RunEntity>): BacklogTaskView['run'] {
+    const row = runKey === null ? undefined : runs.get(runKey);
+    if (row === undefined) return null;
+    const { state, reason, outcome } = storedState(row);
+    return { state, stateReason: reason, outcome };
   }
 
   /** The merged tasks that cover a closed requirement, in task order; a hand close has none. */

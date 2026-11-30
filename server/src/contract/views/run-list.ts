@@ -1,16 +1,24 @@
 import type { RunSummary } from '../api';
 import type { RunState, StateReason } from '../states/run-state';
+import { isPlanned } from '../states/planned';
 import { waitsOnMerge } from '../states/waits';
 
-export type Part = 'active' | 'done' | 'all';
+export type Part = 'active' | 'done' | 'planned' | 'all';
+
+/** The part a run list group belongs to; a planned group is in no other part and in no count but its own. */
+type GroupPart = Exclude<Part, 'all'>;
 
 export interface PartCounts {
   active: number;
   done: number;
+  planned: number;
   all: number;
 }
 
-const PARTS: readonly string[] = ['active', 'done', 'all'];
+const PARTS: readonly string[] = ['active', 'done', 'planned', 'all'];
+
+/** The part whose matches the list offers when its own part has none: active and done offer each other, planned offers active. */
+const OFFERED: Record<GroupPart, GroupPart> = { active: 'done', done: 'active', planned: 'active' };
 
 /** Whether a run is shown among the done runs: it is done, or its work is done and it waits on its merge. */
 export function isListedDone(state: RunState, reason: StateReason | null | undefined): boolean {
@@ -36,6 +44,11 @@ export function nested(visible: RunSummary[]): { tops: RunSummary[]; children: M
   return { tops, children };
 }
 
+function groupPart(top: RunSummary): GroupPart {
+  if (isPlanned(top.state, top.stateReason)) return 'planned';
+  return isListedDone(top.state, top.stateReason) ? 'done' : 'active';
+}
+
 /** The runs to show for a part and a query, the group counts of each part, and the query's matches in the other part. */
 export function filterRuns(
   runs: RunSummary[],
@@ -49,19 +62,23 @@ export function filterRuns(
   const groups = tops.map((top) => {
     const tasks = children.get(top.key) ?? [];
     return {
-      done: isListedDone(top.state, top.stateReason),
+      part: groupPart(top),
       matched: [top, ...tasks].some(matches),
       runs: [top, ...tasks],
     };
   });
+  const countOf = (of: GroupPart): number => groups.filter((group) => group.part === of).length;
   const counts = {
-    active: groups.filter((group) => !group.done).length,
-    done: groups.filter((group) => group.done).length,
-    all: groups.length,
+    active: countOf('active'),
+    done: countOf('done'),
+    planned: countOf('planned'),
+    all: groups.filter((group) => group.part !== 'planned').length,
   };
-  const inPart = (done: boolean): boolean => part === 'all' || done === (part === 'done');
-  const visible = groups.filter((group) => group.matched && inPart(group.done)).flatMap((group) => group.runs);
-  const otherMatches = part === 'all' ? 0 : groups.filter((group) => group.matched && !inPart(group.done)).length;
+  const inPart = (group: { part: GroupPart }): boolean =>
+    part === 'all' ? group.part !== 'planned' : group.part === part;
+  const visible = groups.filter((group) => group.matched && inPart(group)).flatMap((group) => group.runs);
+  const otherMatches =
+    part === 'all' ? 0 : groups.filter((group) => group.matched && group.part === OFFERED[part]).length;
   return { visible, counts, otherMatches };
 }
 
