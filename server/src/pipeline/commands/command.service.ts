@@ -19,6 +19,7 @@ import { readParkedConflict } from './parked-conflict';
 import { stateOfStatus, storedState } from '../../history/run-state';
 import { SKIPPED_NOTE } from '../../contract/states/run-state';
 import { blockedOnPerson } from '../../contract/states/waits';
+import { isPlanned } from '../../contract/states/planned';
 import { actionsFor } from '../../contract/commands/run-actions';
 import type { CommandReceipt, CommandType, CommandView } from '../../contract/commands/command';
 import { barrier } from '../../core/runtime/barrier';
@@ -309,6 +310,15 @@ export class CommandService {
       throw new ConflictException({
         statusCode: 409,
         message: 'run is blocked',
+        error: 'Conflict',
+        state: state.state,
+        revision: run.revision,
+      });
+    }
+    if (type === 'replay' && isPlanned(state.state, state.reason)) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: 'run has not started',
         error: 'Conflict',
         state: state.state,
         revision: run.revision,
