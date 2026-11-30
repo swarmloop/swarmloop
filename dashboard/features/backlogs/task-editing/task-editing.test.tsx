@@ -9,10 +9,10 @@ import {
   runBacklogTaskNow,
   skipBacklogTask,
 } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogChatView, backlogView, milestone, task } from '../../../test/backlog-fixtures';
-import { BacklogSections } from './backlog-sections';
-import { MilestonePanel } from './milestone-panel';
+import { backlogView, milestone, task } from '../../../test/backlog-fixtures';
+import { BoardTable } from '../board/table';
 import { TaskEditorDialog } from './task-editor';
+import { TaskEditorForm } from './task-editor-form';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
@@ -37,22 +37,22 @@ const view = backlogView({
     milestone({ number: 2, title: 'Old', status: 'accepted' }),
   ],
   tasks: [
-    task({ slug: 'pay', title: 'Pay by card', description: 'Old text', milestone: 3, revision: 4 }),
-    task({ slug: 'started', title: 'Started one', runKey: 'run-7', milestone: 3, status: 'running' }),
-    task({ slug: 'later', title: 'Later one', milestone: 4 }),
-    task({ slug: 'item', title: 'Loose item', milestone: null }),
+    task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', description: 'Old text', milestone: 3, revision: 4 }),
+    task({
+      key: 'run-started',
+      slug: 'started',
+      title: 'Started one',
+      runKey: 'run-7',
+      milestone: 3,
+      status: 'running',
+    }),
+    task({ key: 'run-later', slug: 'later', title: 'Later one', milestone: 4 }),
+    task({ key: 'run-item', slug: 'item', title: 'Loose item', milestone: null }),
   ],
 });
 
 function panel(login: string | null = 'ada', onView = vi.fn()): void {
-  render(<MilestonePanel view={view} chat={backlogChatView()} login={login} onView={onView} onChat={vi.fn()} />);
-}
-
-async function sections(login: string | null = 'ada', onView = vi.fn()): Promise<void> {
-  render(<BacklogSections view={view} chat={backlogChatView()} login={login} onView={onView} onChat={vi.fn()} />);
-  await user.click(screen.getByRole('button', { name: /Planned milestones/ }));
-  await user.click(screen.getByRole('button', { name: /M4 · Search/ }));
-  await user.click(screen.getByRole('button', { name: /Backlog items/ }));
+  render(<BoardTable view={view} owner={login === view.owner} onView={onView} />);
 }
 
 async function openMenu(title: string): Promise<void> {
@@ -65,8 +65,12 @@ async function openEdit(title: string): Promise<void> {
   await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
 }
 
-function dropOn(list: HTMLElement, slug: string): void {
-  fireEvent.drop(list, { dataTransfer: { getData: () => slug } });
+/** Drags the handle of the task `title` and lifts the pointer over the row `over`. */
+function dragOnto(title: string, over: string): void {
+  document.elementFromPoint = vi.fn(() => screen.getByText(over).closest('li') as HTMLElement);
+  const handle = screen.getByRole('button', { name: `Move ${title}` });
+  fireEvent.pointerDown(handle, { pointerId: 1 });
+  fireEvent.pointerUp(handle, { pointerId: 1 });
 }
 
 beforeEach(() => {
@@ -83,7 +87,7 @@ describe('task editing', () => {
   it('adds a task with + Task into the preset milestone and passes the answer on', async () => {
     const onView = vi.fn();
     panel('ada', onView);
-    await user.click(screen.getByRole('button', { name: '+ Task' }));
+    await user.click(screen.getAllByRole('button', { name: '+ Task' })[0]);
     await user.click(screen.getByLabelText('Title'));
     await user.paste('Pay by card');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -108,8 +112,7 @@ describe('task editing', () => {
   });
 
   it('adds a backlog item with a null milestone', async () => {
-    render(<BacklogSections view={view} chat={backlogChatView()} login="ada" onView={vi.fn()} onChat={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: /Backlog items/ }));
+    panel();
     await user.click(screen.getAllByRole('button', { name: '+ Task' }).at(-1)!);
     await user.click(screen.getByLabelText('Title'));
     await user.paste('Fresh');
@@ -140,7 +143,7 @@ describe('task editing', () => {
   });
 
   it('sends the revision and the fields the dialog opened with when the view reloads under it', async () => {
-    const opened = task({ slug: 'pay', title: 'Pay by card', description: 'Old text', revision: 4 });
+    const opened = task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', description: 'Old text', revision: 4 });
     const props = { view, milestone: null, onView: vi.fn(), onClose: vi.fn() };
     const { rerender } = render(<TaskEditorDialog {...props} task={opened} />);
     rerender(<TaskEditorDialog {...props} task={{ ...opened, description: 'Planner text', revision: 5 }} />);
@@ -171,7 +174,7 @@ describe('task editing', () => {
   });
 
   it('shows the files of the task and sends them only when an edit changes them', async () => {
-    const opened = task({ slug: 'pay', title: 'Pay by card', revision: 4 });
+    const opened = task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', revision: 4 });
     render(<TaskEditorDialog view={view} task={opened} milestone={null} onView={vi.fn()} onClose={vi.fn()} />);
     const files = screen.getByLabelText('Files');
     expect(files).toHaveValue('checkout/card-form.tsx');
@@ -183,6 +186,24 @@ describe('task editing', () => {
       files: ['checkout/card-form.tsx', 'skills/pay/SKILL.md'],
       expectedRevision: 4,
     });
+  });
+
+  it('saves an edit through the form alone and tells its page it is done', async () => {
+    vi.mocked(changeBacklogTask).mockResolvedValueOnce(answer);
+    const onView = vi.fn();
+    const onDone = vi.fn();
+    const opened = task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', revision: 4 });
+    render(<TaskEditorForm view={view} task={opened} milestone={null} onView={onView} onDone={onDone} />);
+    await user.click(screen.getByLabelText('Title'));
+    await user.paste(' now');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', {
+      title: 'Pay by card now',
+      expectedRevision: 4,
+    });
+    expect(onView).toHaveBeenCalledWith(answer);
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('shows the refusal of a stale save in the editor and keeps it open', async () => {
@@ -218,25 +239,33 @@ describe('task editing', () => {
 
   it('moves by a drop onto a milestone list and onto the backlog items, and shows a refusal', async () => {
     const onView = vi.fn();
-    await sections('ada', onView);
-    dropOn(screen.getByText('Later one').closest('ul')!, 'pay');
+    panel('ada', onView);
+    dragOnto('Pay by card', 'Later one');
     await vi.waitFor(() => expect(onView).toHaveBeenCalledWith(answer));
-    expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', { milestone: 4 });
+    expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', {
+      position: 0,
+      milestone: 4,
+      expectedRevision: 4,
+    });
 
     vi.mocked(changeBacklogTask).mockRejectedValueOnce(new Error('Not allowed'));
-    dropOn(screen.getByText('Loose item').closest('ul')!, 'later');
+    dragOnto('Later one', 'Loose item');
     expect(await screen.findByRole('alert')).toHaveTextContent('Not allowed');
-    expect(changeBacklogTask).toHaveBeenLastCalledWith('swarmloop', 'later', { milestone: null });
+    expect(changeBacklogTask).toHaveBeenLastCalledWith('swarmloop', 'later', {
+      position: 0,
+      milestone: null,
+      expectedRevision: 0,
+    });
   });
 
   it('makes only a row without a run draggable', () => {
     panel();
-    expect(screen.getByText('Pay by card').closest('li')).toHaveAttribute('draggable', 'true');
-    expect(screen.getByText('Started one').closest('li')).not.toHaveAttribute('draggable');
+    expect(screen.getByRole('button', { name: 'Move Pay by card' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Move Started one' })).not.toBeInTheDocument();
   });
 
   it('offers Run now to the owner outside the active milestone only', async () => {
-    await sections();
+    panel();
     await openMenu('Later one');
     await user.click(screen.getByRole('menuitem', { name: 'Run now' }));
     expect(runBacklogTaskNow).toHaveBeenCalledWith('swarmloop', 'later');
@@ -249,7 +278,7 @@ describe('task editing', () => {
   });
 
   it('does not offer Run now to a person who is not the owner', async () => {
-    await sections('bob');
+    panel('bob');
     await openMenu('Later one');
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Run now' })).not.toBeInTheDocument();

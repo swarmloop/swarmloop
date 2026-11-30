@@ -7,6 +7,7 @@ import {
   checkTransition,
   nextMilestoneNumber,
   nextRequirementRefs,
+  orderByQueue,
   queueMilestones,
   repairActiveMilestones,
 } from './rules';
@@ -89,6 +90,33 @@ describe('backlog rules', () => {
       { id: 4, status: 'queued', queuedAfterId: 3 },
       { id: 5, status: 'queued', queuedAfterId: 4 },
     ]);
+  });
+
+  it('queues the proposed milestones in their stored order, linked ones before the unlinked by number', () => {
+    const milestones = [
+      milestone(1, 'proposed'),
+      milestone(2, 'proposed', 3),
+      milestone(3, 'proposed'),
+      milestone(4, 'proposed'),
+    ];
+    expect(queueMilestones(milestones, milestones)).toEqual([
+      { id: 1, status: 'active', queuedAfterId: null },
+      { id: 3, status: 'queued', queuedAfterId: 1 },
+      { id: 2, status: 'queued', queuedAfterId: 3 },
+      { id: 4, status: 'queued', queuedAfterId: 2 },
+    ]);
+  });
+
+  it('orders a group by its links, starts a chain where a link leaves the group and cuts a cycle', () => {
+    const group = [
+      milestone(1, 'queued', 9),
+      milestone(2, 'queued', 3),
+      milestone(3, 'queued', 1),
+      milestone(4, 'queued'),
+    ];
+    expect(orderByQueue(group).map(({ id }) => id)).toEqual([1, 3, 2, 4]);
+    const cycle = [milestone(1, 'queued', 2), milestone(2, 'queued', 1)];
+    expect(orderByQueue(cycle).map(({ id }) => id)).toEqual([1, 2]);
   });
 
   it('refuses an already queued or accepted chosen milestone', () => {

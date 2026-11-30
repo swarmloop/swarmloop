@@ -30,8 +30,8 @@ describe('QuestionHolds', () => {
   it('keeps the question of a backlog task run with the planner', async () => {
     const { db, holds, asking } = await setup();
     try {
-      await seedBacklogTask(db.app, 'going-1');
       const run = await asking('going-1');
+      await seedBacklogTask(db.app, 'going-1');
       expect(await holds.facts(run)).toMatchObject({ needsAnswers: false, asksPlanner: true });
       expect((await holds.held(run)).map((item) => item.id)).toEqual([QUESTION]);
     } finally {
@@ -42,8 +42,8 @@ describe('QuestionHolds', () => {
   it('keeps the question of a run below a backlog task run with the planner', async () => {
     const { db, holds, asking } = await setup();
     try {
-      await seedBacklogTask(db.app, 'epic-1');
       const epic = await asking('epic-1');
+      await seedBacklogTask(db.app, 'epic-1');
       const subtask = await asking('sub-1', epic);
       expect(await holds.ofBacklog(subtask)).toBe(true);
       expect(await holds.facts(subtask)).toMatchObject({ needsAnswers: false, asksPlanner: true });
@@ -55,8 +55,8 @@ describe('QuestionHolds', () => {
   it('gives the question to the person with the planner line once the planner passed it on', async () => {
     const { db, holds, documents, asking } = await setup();
     try {
-      await seedBacklogTask(db.app, 'going-1');
       const run = await asking('going-1');
+      await seedBacklogTask(db.app, 'going-1');
       await documents.putDocument(
         run,
         ARTIFACTS.passedOn.kind,

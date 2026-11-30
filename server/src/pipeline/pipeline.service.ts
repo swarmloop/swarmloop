@@ -134,7 +134,7 @@ export class PipelineService implements OnApplicationBootstrap {
     const stopped = await this.lifecycle.stopRunning(key, run);
     if (stopped) return stopped;
     const fresh = (await this.runs.findRun(key)) ?? run;
-    const full = await this.instructions.storeInstructions(fresh, name, text);
+    const full = await this.instructions.storeInstructions(fresh, name, text, start?.by ?? 'person');
     const failed = await this.backToDraft(fresh);
     if (failed) return failed;
     await this.runs.release(fresh, { status: 'waiting', currentStep: name });

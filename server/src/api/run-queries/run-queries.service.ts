@@ -4,6 +4,7 @@ import { Clock } from '../../core/clock';
 import { RunEntity, type DocumentEntity } from '../../history/entities';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { RunRepository } from '../../history/runs/run.repository';
+import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
@@ -34,6 +35,9 @@ import { epicTotal } from '../../steps/shared/epics/epic-total';
 import { STEP_KINDS } from '../run-view/run-view.types';
 import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow';
 import { openRelaunch, relaunchViews } from '../run-view/flow/relaunch';
+import { briefOf, PLANNER_CHANGE_EVENTS } from '../run-view/flow/brief';
+import { dependencyChips } from '../run-view/flow/dependencies';
+import { isPlanned } from '../../contract/states/planned';
 import { reason, sentence, withSkip } from '../run-view/flow/waiting';
 import { withReturnNotes } from '../run-view/visits/documents';
 import { storedVisits } from '../run-view/visits/stored-visits';
@@ -51,7 +55,7 @@ import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { viewTitle } from '../run-view/run-title';
 import type { Part, RunsPage } from '../../contract/views/run-list';
 import { RunListRows } from './run-list-rows';
-import { EtaSummary } from '../eta-summary';
+import { EtaSummary } from '../../pipeline/eta-summary';
 import { tasksAndEta, type TaskSection, type TaskSources } from './tasks';
 import { pageOf } from './run-list-page';
 import { readHistory } from './history';
@@ -88,6 +92,7 @@ export class RunQueriesService {
     private readonly etaSummary: EtaSummary,
     private readonly holds: QuestionHolds,
     private readonly calls: AgentCallRepository,
+    private readonly dependencies: RunDependencyRepository,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly gate: ContainerGate = new ContainerGate(),
     @Optional() private readonly turns?: PlannerTurns,
@@ -130,6 +135,9 @@ export class RunQueriesService {
       latest(documents, ARTIFACTS.delivery.kind),
       latest(documents, ARTIFACTS.repos.kind),
     );
+    const planned = isPlanned(state.state, state.stateReason);
+    const events =
+      planned && run.backlogId !== null ? await this.backlogs.events(run.backlogId, PLANNER_CHANGE_EVENTS) : [];
     return {
       key: run.key,
       name: runName(run.key, run.prompt),
@@ -142,6 +150,8 @@ export class RunQueriesService {
       stepStartedAt: run.stepStartedAt,
       ...parent,
       ...(label ? { backlog: label } : {}),
+      ...(await dependencyChips(this.dependencies, this.runs, run)),
+      brief: briefOf({ run, documents, backlog: label?.name, events }),
       ...(run.startedBy ? { startedBy: run.startedBy } : {}),
       ...(run.ownerSince ? { ownerSince: run.ownerSince } : {}),
       ...(await tasksAndEta(this.taskSources(), run, documents, children, state)),

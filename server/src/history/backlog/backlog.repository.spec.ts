@@ -1,7 +1,10 @@
+import { DataSource } from 'typeorm';
 import { backlogLine } from '../../contract/backlog/backlog';
 import type { BacklogTaskRecord } from './backlog.repository';
 import { BacklogRepository } from './backlog.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { RunRepository } from '../runs/run.repository';
+import { writeRunState } from '../run-state';
 
 async function withBacklogs(
   body: (backlogs: BacklogRepository, db: Awaited<ReturnType<typeof repositoryDatabase>>) => Promise<void>,
@@ -18,6 +21,8 @@ const NOW = '2026-11-12T10:00:00Z';
 
 function task(backlogId: number, slug: string, overrides: Partial<BacklogTaskRecord> = {}): BacklogTaskRecord {
   return {
+    key: `${slug}-1`,
+    attachmentsOwner: null,
     backlogId,
     milestoneId: null,
     slug,
@@ -52,6 +57,13 @@ async function seedBacklog(backlogs: BacklogRepository, name = 'swarmloop') {
     mergeMode: 'ok',
     paused: true,
     createdAt: NOW,
+  });
+}
+
+/** The run of a saved task starts: it takes a step, as the start command makes it. */
+async function startRun(db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string): Promise<void> {
+  await db.app.get(RunRepository).change(key, (run) => {
+    writeRunState(run, { status: 'running', currentStep: 'research', ownerPid: process.pid });
   });
 }
 
@@ -109,17 +121,113 @@ describe('BacklogRepository', () => {
     }));
 
   it('updates a saved task and keeps plan order', () =>
-    withBacklogs(async (backlogs) => {
+    withBacklogs(async (backlogs, db) => {
       const backlog = await seedBacklog(backlogs);
       const first = await backlogs.saveTask(task(backlog.id as number, 'b', { position: 2 }));
       await backlogs.saveTask(task(backlog.id as number, 'a', { position: 1 }));
-      await backlogs.saveTask({ ...first, status: 'running', runKey: 'b-1' });
+      expect(first).toMatchObject({ status: 'waiting', runKey: null, key: 'b-1' });
+      await startRun(db, 'b-1');
 
       const tasks = await backlogs.tasks(backlog.id as number);
       expect(tasks.map((entry) => entry.slug)).toEqual(['a', 'b']);
       expect(tasks[1]).toMatchObject({ status: 'running', runKey: 'b-1' });
       expect(await backlogs.findTaskByRunKey('b-1')).toMatchObject({ slug: 'b' });
+      expect(await backlogs.findTaskByRunKey('a-1')).toBeNull();
       expect(await backlogs.findTaskByRunKey('missing')).toBeNull();
+    }));
+
+  it('holds one task of an id in a backlog, whatever key the second one is saved under, and the same id in another', () =>
+    withBacklogs(async (backlogs) => {
+      const first = await seedBacklog(backlogs, 'one');
+      const second = await seedBacklog(backlogs, 'two');
+      await backlogs.saveTask(task(first.id as number, 'a', { key: 'a-1' }));
+
+      await expect(backlogs.saveTask(task(first.id as number, 'a', { key: 'a-2' }))).rejects.toThrow();
+      await backlogs.saveTask(task(second.id as number, 'a', { key: 'a-3' }));
+
+      expect((await backlogs.tasks(first.id as number)).map((entry) => entry.key)).toEqual(['a-1']);
+      expect((await backlogs.tasks(second.id as number)).map((entry) => entry.key)).toEqual(['a-3']);
+    }));
+
+  it('stores a new task as one planned run with its title, prompt, slug and position, and nothing in backlog_tasks', () =>
+    withBacklogs(async (backlogs, db) => {
+      const backlog = await seedBacklog(backlogs);
+      const id = backlog.id as number;
+      await backlogs.saveTask(task(id, 'base', { depends: [], position: 1 }));
+      const saved = await backlogs.saveTask(task(id, 'next', { depends: ['base', 'M1.R1'], position: 2 }));
+
+      const rows = await db.app
+        .get(DataSource)
+        .query(
+          `SELECT key, title, prompt, task_id, position, state, state_reason, current_step, attachments_owner, started_by, backlog_id, depends_refs FROM runs WHERE key = 'next-1'`,
+        );
+      expect(rows).toEqual([
+        {
+          key: 'next-1',
+          title: 'Task next',
+          prompt: 'Do the work',
+          task_id: 'next',
+          position: 2,
+          state: 'waiting',
+          state_reason: expect.stringContaining('"code":"NOT_STARTED"'),
+          current_step: 'requirements',
+          attachments_owner: 'next-1',
+          started_by: 'ada',
+          backlog_id: id,
+          depends_refs: '["M1.R1"]',
+        },
+      ]);
+      expect(saved).toMatchObject({ key: 'next-1', runKey: null, depends: ['base', 'M1.R1'], status: 'waiting' });
+      expect(await db.app.get(DataSource).query('SELECT run_id, depends_on_run_id FROM run_dependencies')).toEqual([
+        { run_id: 2, depends_on_run_id: 1 },
+      ]);
+      expect(await db.app.get(DataSource).query('SELECT COUNT(*) AS n FROM backlog_tasks')).toEqual([{ n: 0 }]);
+      expect(await db.app.get(DataSource).query('SELECT COUNT(*) AS n FROM flows')).toEqual([{ n: 2 }]);
+    }));
+
+  it('says the planned wait as the reason message, and the stored note once the run has started', () =>
+    withBacklogs(async (backlogs, db) => {
+      const backlog = await seedBacklog(backlogs);
+      const saved = await backlogs.saveTask(task(backlog.id as number, 'a'));
+      expect((await backlogs.saveTask({ ...saved, note: 'waits for its files' })).note).toBe('waits for its files');
+      const [row] = await db.app.get(DataSource).query(`SELECT state_reason, task_note FROM runs WHERE key = 'a-1'`);
+      expect(JSON.parse(row.state_reason)).toMatchObject({
+        code: 'NOT_STARTED',
+        on: 'backlog',
+        message: 'waits for its files',
+      });
+      expect(row.task_note).toBe('');
+
+      await startRun(db, 'a-1');
+      const [started] = await backlogs.tasks(backlog.id as number);
+      await backlogs.saveTask({ ...started, note: 'ready to merge' });
+      expect((await backlogs.tasks(backlog.id as number))[0].note).toBe('ready to merge');
+    }));
+
+  it('keeps the title and prompt of a started run when its task is saved again', () =>
+    withBacklogs(async (backlogs, db) => {
+      const backlog = await seedBacklog(backlogs);
+      const saved = await backlogs.saveTask(task(backlog.id as number, 'a'));
+      await startRun(db, 'a-1');
+      await backlogs.saveTask({ ...saved, title: 'Other title', description: 'Other prompt' });
+
+      expect((await backlogs.tasks(backlog.id as number))[0]).toMatchObject({
+        title: 'Task a',
+        description: 'Do the work',
+      });
+    }));
+
+  it('reads the dependencies of a task as the slugs of the runs it waits for, and relinks them on a save', () =>
+    withBacklogs(async (backlogs) => {
+      const id = (await seedBacklog(backlogs)).id as number;
+      const later = await backlogs.saveTask(task(id, 'later', { depends: ['early'], position: 1 }));
+      await backlogs.saveTask(task(id, 'early', { depends: [], position: 2 }));
+      expect((await backlogs.tasks(id)).find((entry) => entry.slug === 'later')?.depends).toEqual(['early']);
+
+      await backlogs.saveTask({ ...later });
+      expect((await backlogs.tasks(id)).find((entry) => entry.slug === 'later')?.depends).toEqual(['early']);
+      await backlogs.saveTask({ ...later, depends: [] });
+      expect((await backlogs.tasks(id)).find((entry) => entry.slug === 'later')?.depends).toEqual([]);
     }));
 
   it('round-trips the attachments of a task and reads none as an empty list', () =>
@@ -171,16 +279,14 @@ describe('BacklogRepository', () => {
         status: 'active',
         createdAt: NOW,
       });
-      await backlogs.saveTask(
-        task(backlog.id as number, 'in', { milestoneId: milestone.id as number, runKey: 'in-1' }),
-      );
-      await backlogs.saveTask(task(backlog.id as number, 'item', { runKey: 'item-1' }));
+      await backlogs.saveTask(task(backlog.id as number, 'in', { milestoneId: milestone.id as number }));
+      await backlogs.saveTask(task(backlog.id as number, 'item'));
 
       const labels = await backlogs.labelsFor(['in-1', 'item-1', 'unknown']);
 
       expect([...labels.keys()].sort()).toEqual(['in-1', 'item-1']);
-      expect(labels.get('in-1')).toEqual({ name: 'swarmloop', milestone: 3 });
-      expect(labels.get('item-1')).toEqual({ name: 'swarmloop', milestone: null });
+      expect(labels.get('in-1')).toEqual({ name: 'swarmloop', milestone: 3, task: 'in' });
+      expect(labels.get('item-1')).toEqual({ name: 'swarmloop', milestone: null, task: 'item' });
       expect(backlogLine(labels.get('in-1')!)).toBe('swarmloop · M3');
       expect(backlogLine(labels.get('item-1')!)).toBe('swarmloop');
     }));
@@ -228,10 +334,12 @@ describe('BacklogRepository', () => {
     }));
 
   it('deletes a task, and keeps it when the transaction that deletes it fails', () =>
-    withBacklogs(async (backlogs) => {
+    withBacklogs(async (backlogs, db) => {
       const id = (await seedBacklog(backlogs)).id as number;
-      const gone = await backlogs.saveTask(task(id, 'gone'));
-      await backlogs.saveTask(task(id, 'stays'));
+      const gone = await backlogs.saveTask(task(id, 'gone', { depends: [] }));
+      await backlogs.saveTask(task(id, 'stays', { depends: ['gone'] }));
+      const query = (sql: string) => db.app.get(DataSource).query(sql);
+      expect(await query('SELECT COUNT(*) AS n FROM run_dependencies')).toEqual([{ n: 1 }]);
 
       await expect(
         backlogs.transaction(async (writers) => {
@@ -243,19 +351,37 @@ describe('BacklogRepository', () => {
 
       await backlogs.deleteTask(gone.id as number);
       expect((await backlogs.tasks(id)).map((record) => record.slug)).toEqual(['stays']);
+      expect(await query(`SELECT key FROM runs WHERE key = 'gone-1'`)).toEqual([]);
+      expect(await query('SELECT COUNT(*) AS n FROM run_dependencies')).toEqual([{ n: 0 }]);
+      expect(await query('SELECT COUNT(*) AS n FROM flows')).toEqual([{ n: 1 }]);
     }));
 
   it('counts started tasks that are not merged or skipped', () =>
-    withBacklogs(async (backlogs) => {
+    withBacklogs(async (backlogs, db) => {
       const backlog = await seedBacklog(backlogs);
       const id = backlog.id as number;
       await backlogs.saveTask(task(id, 'idle'));
-      await backlogs.saveTask(task(id, 'running', { status: 'running', runKey: 'r-1' }));
-      await backlogs.saveTask(task(id, 'waiting', { status: 'waiting', runKey: 'r-2' }));
-      await backlogs.saveTask(task(id, 'merged', { status: 'merged', runKey: 'r-3' }));
-      await backlogs.saveTask(task(id, 'skipped', { status: 'skipped', runKey: 'r-4' }));
+      await backlogs.saveTask(task(id, 'running'));
+      await backlogs.saveTask(task(id, 'asking'));
+      await backlogs.saveTask(task(id, 'merged', { status: 'merged' }));
+      await backlogs.saveTask(task(id, 'skipped', { status: 'skipped' }));
+      await startRun(db, 'running-1');
+      await startRun(db, 'asking-1');
 
       expect(await backlogs.startedUnmergedCount()).toBe(2);
+    }));
+
+  it('shows the settled status a task keeps over the state of its run', () =>
+    withBacklogs(async (backlogs, db) => {
+      const id = (await seedBacklog(backlogs)).id as number;
+      const saved = await backlogs.saveTask(task(id, 'done'));
+      await startRun(db, 'done-1');
+      await backlogs.saveTask({ ...saved, status: 'merged', merged: { web: 'abc' } });
+
+      expect(await backlogs.tasks(id)).toMatchObject([{ status: 'merged', merged: { web: 'abc' } }]);
+      expect(await db.app.get(DataSource).query(`SELECT task_status FROM runs WHERE key = 'done-1'`)).toEqual([
+        { task_status: 'merged' },
+      ]);
     }));
 
   it('reads the newest main event of a repository and nothing for another', () =>

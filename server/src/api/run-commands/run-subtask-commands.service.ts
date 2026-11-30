@@ -3,6 +3,8 @@ import { subtaskKey } from '../../core/errors/pipeline-result';
 import { phaseNames } from './run-input';
 import { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
+import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
+import { dependencyLinks } from '../../history/runs/dependencies/dependency-links';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -30,6 +32,7 @@ export class RunSubtaskCommandsService {
     private readonly subtasks: SubtaskPort,
     private readonly commands: RunCommandsService,
     private readonly chat: PlanChatStore,
+    private readonly dependencies: RunDependencyRepository,
   ) {}
 
   private async subtaskPlan(parent: RunEntity, task: Subtask): Promise<StartPlan> {
@@ -73,6 +76,11 @@ export class RunSubtaskCommandsService {
     if (!run || run.status !== 'waiting' || run.currentStep !== 'requirements' || this.runs.held(run)) {
       return;
     }
+    const links = dependencyLinks(run.id, task.depends, await this.runs.children(parent));
+    await this.dependencies.replace(
+      run.id,
+      links.map((link) => link.dependsOnRunId),
+    );
     const prompt = await this.promptOf(parent, task);
     const result = await this.pipeline.startDetached(run.key, {
       prompt,

@@ -7,7 +7,6 @@ import {
 import {
   BacklogEntity,
   BacklogEventEntity,
-  BacklogTaskEntity,
   DecisionEntity,
   MilestoneEntity,
   RequirementEntity,
@@ -16,6 +15,7 @@ import { BacklogMessageEntity, BacklogTurnEntity } from './backlog/planner.entit
 import { CredentialCooldownEntity } from './waits/credential-cooldown.entity';
 import { PersonEntity, PersonalTokenEntity } from './accounts/people-entities';
 import { RunEntity } from './runs/run.entity';
+import { RunDependencyEntity } from './runs/dependencies/run-dependency.entity';
 import { FlakyTestEntity } from './stats/flaky-test.entity';
 import { ServerStallEntity, SlowRequestEntity } from './waits/server-stall.entities';
 import { SessionEntity } from './accounts/session.entity';
@@ -318,6 +318,7 @@ export class CommandEntity {
 
 export const entities = [
   RunEntity,
+  RunDependencyEntity,
   DocumentEntity,
   StepStatEntity,
   ResourceSampleEntity,
@@ -340,7 +341,6 @@ export const entities = [
   BacklogEntity,
   MilestoneEntity,
   RequirementEntity,
-  BacklogTaskEntity,
   DecisionEntity,
   BacklogEventEntity,
   BacklogMessageEntity,

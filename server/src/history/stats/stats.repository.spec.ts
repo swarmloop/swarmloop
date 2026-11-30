@@ -319,4 +319,30 @@ describe('StatsRepository', () => {
       await db.close();
     }
   });
+
+  it('marks a planned run: waiting with the reason NOT_STARTED, and no other run', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const at = '2026-11-05T00:00:00.000Z';
+      const reason = JSON.stringify({ code: 'NOT_STARTED', message: 'Waits for f95', on: 'backlog' });
+      await db.app
+        .get(DataSource)
+        .getRepository(RunEntity)
+        .save([
+          { ...run('planned', at), status: 'waiting', state: 'waiting', stateReason: reason },
+          { ...run('waiting', at), status: 'waiting', state: 'waiting', stateReason: null },
+          { ...run('plain', at) },
+        ]);
+
+      const rows = await db.app.get(StatsRepository).rows(null);
+
+      expect(rows.runs.map((row) => [row.key, row.planned])).toEqual([
+        ['planned', 1],
+        ['waiting', 0],
+        ['plain', 0],
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
 });

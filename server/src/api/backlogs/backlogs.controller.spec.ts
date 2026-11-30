@@ -3,6 +3,8 @@ import type { BacklogActions } from '../../pipeline/backlog/actions/actions';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
+import type { TaskFigures } from '../../pipeline/backlog/task-figures';
+import type { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { BacklogsController } from './backlogs.controller';
 
 const VIEW = { name: 'shop' };
@@ -18,6 +20,7 @@ function controller() {
     recordDecision: answer,
     proposeMilestone: answer,
     runMilestone: answer,
+    moveMilestone: answer,
     acceptMilestone: answer,
     addRequirements: answer,
     closeRequirement: answer,
@@ -51,6 +54,7 @@ describe('BacklogsController', () => {
       [() => routes.addRepository('ada', 'shop', body), ['ada', 'shop', body]],
       [() => routes.recordDecision('ada', 'shop', body), ['ada', 'shop', body]],
       [() => routes.proposeMilestone('ada', 'shop', body), ['ada', 'shop', body]],
+      [() => routes.moveMilestone('ada', 'shop', 2, body), ['ada', 'shop', 2, body]],
       [() => routes.runMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
       [() => routes.acceptMilestone('ada', 'shop', 2), ['ada', 'shop', 2]],
       [() => routes.addRequirements('ada', 'shop', 2, body), ['ada', 'shop', 2, body]],
@@ -100,7 +104,14 @@ function queriesOver(
     events: async () => [],
   };
   const runs = { findRun: async (key: string) => runRows[key] ?? null };
-  return new BacklogQueries(repository as unknown as BacklogRepository, runs as unknown as RunRepository);
+  const chat = { usdByMilestone: async () => new Map() };
+  const figures = { of: async () => ({ byRun: new Map(), milestoneEta: () => null }) };
+  return new BacklogQueries(
+    repository as unknown as BacklogRepository,
+    runs as unknown as RunRepository,
+    chat as unknown as BacklogChatRepository,
+    figures as unknown as TaskFigures,
+  );
 }
 
 const requirement = (ref: string, status: string): Row => ({ ref, milestoneId: 10, text: ref, status });

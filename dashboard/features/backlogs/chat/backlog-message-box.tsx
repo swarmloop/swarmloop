@@ -2,23 +2,30 @@
 
 import { type ReactElement, useState } from 'react';
 import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
 import Typography from '@mui/material/Typography';
 import type { BacklogChatView } from '@contract/backlog/chat';
 import { Composer } from '../../../components/composer/composer';
 import { sendBacklogMessage } from '../../../lib/endpoints/backlog-endpoints';
 
-/** The message box of a backlog's planner. Only the owner writes; anyone else is told who does. */
+/**
+ * The message box of a backlog's planner. Only the owner writes; anyone else is told who does.
+ * With `about` (a task's slug) it carries a removable chip, and a message goes as `About <slug>: <text>` while the chip stays.
+ */
 export function BacklogMessageBox({
   name,
   owner,
   isOwner,
+  about = null,
   onChat,
 }: {
   name: string;
   owner: string;
   isOwner: boolean;
+  about?: string | null;
   onChat: (chat: BacklogChatView) => void;
 }): ReactElement {
+  const [chip, setChip] = useState(about !== null);
   const [text, setText] = useState('');
   const [sent, setSent] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +42,7 @@ export function BacklogMessageBox({
     setError(null);
     sendBacklogMessage(
       name,
-      message,
+      about !== null && chip ? `About ${about}: ${message}` : message,
       files.map((file) => file.id),
       crypto.randomUUID(),
     )
@@ -49,6 +56,11 @@ export function BacklogMessageBox({
   };
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>
+      {about !== null && chip ? (
+        <Box>
+          <Chip size="small" label={`about ${about}`} onDelete={() => setChip(false)} />
+        </Box>
+      ) : null}
       <Composer
         key={sent}
         value={text}

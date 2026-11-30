@@ -3,6 +3,7 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity('runs')
 @Index('IDX_runs_parent_run_id', ['parentRunId'])
+@Index('IDX_runs_backlog_task', ['backlogId', 'taskId'], { unique: true, where: '"backlog_id" IS NOT NULL' })
 export class RunEntity {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -130,4 +131,71 @@ export class RunEntity {
   /** The base tip each repository of the run stands on, by repository. Null for a run made before it was recorded. */
   @Column({ name: 'base_tips', type: 'simple-json', nullable: true })
   baseTips!: Record<string, string> | null;
+
+  /** The backlog whose task this run is. Null for a run that is no backlog task. */
+  @Column({ name: 'backlog_id', type: 'integer', nullable: true })
+  backlogId!: number | null;
+
+  /** The milestone the task belongs to. Null for a task without one and for any other run. */
+  @Column({ name: 'milestone_id', type: 'integer', nullable: true })
+  milestoneId!: number | null;
+
+  /** The task's place among the tasks of its group. Null for a run that is no backlog task. */
+  @Column({ type: 'integer', nullable: true })
+  position!: number | null;
+
+  /** The requirements the task covers, as a JSON list. */
+  @Column({ type: 'text', default: '[]' })
+  covers!: string;
+
+  /** The requirements the task waits for, as a JSON list; the tasks it waits for are rows of `run_dependencies`. */
+  @Column({ name: 'depends_refs', type: 'text', default: '[]' })
+  dependsRefs!: string;
+
+  /** The files the task names, as a JSON list. */
+  @Column({ type: 'text', default: '[]' })
+  files!: string;
+
+  /** The proof the task names, as a JSON list. */
+  @Column({ type: 'text', default: '[]' })
+  proof!: string;
+
+  @Column({ type: 'boolean', default: false })
+  manual!: boolean;
+
+  @Column({ name: 'fixes_main', type: 'text', nullable: true })
+  fixesMain!: string | null;
+
+  @Column({ name: 'made_by', type: 'text', nullable: true })
+  madeBy!: string | null;
+
+  @Column({ name: 'merge_ok', type: 'boolean', default: false })
+  mergeOk!: boolean;
+
+  @Column({ name: 'run_now', type: 'boolean', default: false })
+  runNow!: boolean;
+
+  /** The task's files as a JSON list of attachment references. */
+  @Column({ type: 'text', default: '[]' })
+  attachments!: string;
+
+  /** The owner key that holds a planned task's files. Null once the start moved them into the run. */
+  @Column({ name: 'attachments_owner', type: 'text', nullable: true })
+  attachmentsOwner!: string | null;
+
+  /** Moved by one on each change of the task by a person or the planner; a stale change is refused by it. */
+  @Column({ name: 'task_revision', type: 'integer', default: 0 })
+  taskRevision!: number;
+
+  /** The settled status the backlog keeps for the task, `merged` or `skipped`. Null while the run's own state gives it. */
+  @Column({ name: 'task_status', type: 'text', nullable: true })
+  taskStatus!: string | null;
+
+  /** What the backlog says about a started task. */
+  @Column({ name: 'task_note', type: 'text', default: '' })
+  taskNote!: string;
+
+  /** The merged commit of each repository, as a JSON map. */
+  @Column({ type: 'text', default: '{}' })
+  merged!: string;
 }

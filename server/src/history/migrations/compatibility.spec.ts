@@ -107,9 +107,15 @@ async function insertOneRowPerTable(dataSource: DataSource): Promise<void> {
   await dataSource.getRepository(UserSettingEntity).insert({ login: 'ada', key: 'agents', value: '{}' });
 }
 
+/**
+ * The table `backlog_tasks` is the one exception: no entity maps it any more, but the migrations keep it for one release
+ * so that a rollback finds it (backlog item `drop-backlog-tasks`), so a database that synchronize built has none.
+ */
+const KEPT_TABLE = 'backlog_tasks';
+
 async function snapshot(dataSource: DataSource) {
   const schema = await dataSource.query(
-    `SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name <> 'migrations' ORDER BY type, name`,
+    `SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name NOT IN ('migrations', '${KEPT_TABLE}') ORDER BY type, name`,
   );
   const rows: Record<string, unknown[]> = {};
   for (const metadata of dataSource.entityMetadatas) {

@@ -78,6 +78,10 @@ describe('a backlog whose run waits for a person', () => {
     await flow.backlog().scheduler.tick();
     const runKey = (await backlogs().tasks(id))[0].runKey as string;
     const { app } = flow.app;
+    // The spec drives research without prepare, so the run holds no project to find a worktree for.
+    await app.get(RunRepository).change(runKey, (row) => {
+      row.projects = null;
+    });
     await remember(app.get(RunRepository), app.get(DocumentRepository), runKey, 'research', 'waiting');
     await flow.app.pipeline.step('research', runKey);
     await flow.app.pipeline.whenIdle(runKey);

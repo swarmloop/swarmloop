@@ -6,7 +6,16 @@ type Requirement = BacklogView['requirements'][number];
 type Task = BacklogView['tasks'][number];
 
 export function milestone(overrides: Partial<Milestone> = {}): Milestone {
-  return { number: 3, title: 'Checkout', goal: 'A shopper can pay', status: 'active', queuedAfter: null, ...overrides };
+  return {
+    number: 3,
+    title: 'Checkout',
+    goal: 'A shopper can pay',
+    status: 'active',
+    queuedAfter: null,
+    etaMs: null,
+    cost: { usd: 0, tasksUsd: 0, plannerUsd: 0 },
+    ...overrides,
+  };
 }
 
 export function requirement(overrides: Partial<Requirement> = {}): Requirement {
@@ -15,6 +24,7 @@ export function requirement(overrides: Partial<Requirement> = {}): Requirement {
 
 export function task(overrides: Partial<Task> = {}): Task {
   return {
+    key: 'pay-by-card-mx1',
     slug: 'pay-by-card',
     title: 'Pay by card',
     description: 'Add the card form.',
@@ -31,6 +41,13 @@ export function task(overrides: Partial<Task> = {}): Task {
     merged: {},
     revision: 0,
     attachments: [],
+    position: 0,
+    step: null,
+    usd: 0,
+    elapsedMs: 0,
+    etaMs: null,
+    mergeRequests: [],
+    subtasks: [],
     ...overrides,
   };
 }
@@ -88,4 +105,94 @@ export function activeMilestoneBacklog(name = 'shop'): BacklogView {
     task({ slug: `task-${index + 1}`, title: `Task ${index + 1}`, status: index < 4 ? 'merged' : 'running' }),
   );
   return backlogView({ name, milestones: [milestone({ status: 'active', title: 'Checkout' })], tasks });
+}
+
+/** A task of the board: it sits at `position` in milestone `milestone`, and has no run unless `runKey` is given. */
+function boardTask(slug: string, position: number, overrides: Partial<Task> = {}): Task {
+  return task({
+    key: `run-${slug}`,
+    slug,
+    title: `Task ${slug}`,
+    covers: [],
+    files: [],
+    milestone: 1,
+    status: 'waiting',
+    position,
+    ...overrides,
+  });
+}
+
+const RUNNING = { state: 'working' as const, stateReason: null, outcome: null };
+const ASKING = {
+  state: 'waiting' as const,
+  stateReason: { code: 'NEEDS_ANSWERS', message: 'Open questions' },
+  outcome: null,
+};
+
+/**
+ * A backlog as the board shows it: M1 is active with five tasks (f121 waits for f95, f122 has split into two subtasks,
+ * f123's run waits for a person), M2 is queued, M3 proposed and M4 accepted, each with one task, and f133 has no
+ * milestone. M1 has 9 requirements, 7 of them closed, and a cost whose parts differ.
+ */
+export function boardBacklog(): BacklogView {
+  const requirements = Array.from({ length: 9 }, (_, index) =>
+    requirement({
+      ref: `M1.R${index + 1}`,
+      milestone: 1,
+      text: `Requirement ${index + 1}`,
+      status: index < 7 ? 'closed' : 'open',
+      closedBy: index < 7 ? ['f95'] : [],
+    }),
+  );
+  const subtask = (title: string, runKey: string): Task['subtasks'][number] => ({
+    title,
+    state: 'working',
+    step: 'implement',
+    runKey,
+    usd: 1.5,
+    elapsedMs: 120_000,
+  });
+  return backlogView({
+    milestones: [
+      milestone({
+        number: 1,
+        title: 'Board',
+        goal: 'The backlog reads like a board',
+        etaMs: 5_400_000,
+        cost: { usd: 1240, tasksUsd: 1030, plannerUsd: 210 },
+      }),
+      milestone({ number: 2, title: 'Queue', status: 'queued', queuedAfter: 1 }),
+      milestone({ number: 3, title: 'Ideas', status: 'proposed' }),
+      milestone({ number: 4, title: 'Setup', status: 'accepted' }),
+    ],
+    requirements,
+    tasks: [
+      boardTask('f95', 0, {
+        status: 'running',
+        runKey: 'run-f95',
+        run: RUNNING,
+        step: 'implement',
+        usd: 12.5,
+        elapsedMs: 600_000,
+        etaMs: 300_000,
+        mergeRequests: ['https://code.example/shop/-/merge_requests/7'],
+      }),
+      boardTask('f121', 1, { depends: ['f95'], covers: ['M1.R8', 'M1.R9'] }),
+      boardTask('f122', 2, {
+        status: 'running',
+        runKey: 'run-f122',
+        run: RUNNING,
+        step: 'implement',
+        usd: 3,
+        elapsedMs: 240_000,
+        subtasks: [subtask('Write the header', 'run-f122-a'), subtask('Write the rows', 'run-f122-b')],
+      }),
+      boardTask('f123', 3, { status: 'running', runKey: 'run-f123', run: ASKING }),
+      boardTask('f124', 4, { description: Array.from({ length: 14 }, (_, index) => `- Line ${index + 1}`).join('\n') }),
+      boardTask('f130', 0, { milestone: 2 }),
+      boardTask('f131', 0, { milestone: 3 }),
+      boardTask('f132', 0, { milestone: 4, status: 'merged', runKey: 'run-f132' }),
+      boardTask('f133', 0, { milestone: null }),
+    ],
+  });
 }

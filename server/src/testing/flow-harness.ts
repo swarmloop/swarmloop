@@ -15,6 +15,7 @@ import { AgentCallRepository } from '../history/agent-calls/agent-call.repositor
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
+import { Clock } from '../core/clock';
 import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { BacklogStart } from '../api/backlogs/backlog-start';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
@@ -290,9 +291,11 @@ function wireBacklog(harness: FlowHarness): void {
   new BacklogStart(
     app.get(BacklogStartPort),
     app.get(RunCommandsService),
+    app.get(RunRepository),
     app.get(CommandService),
     app.get(UserSettingRepository),
     app.get(AttachmentStore),
+    app.get(Clock),
   ).onModuleInit();
   const registry = app.get(CodeHostRegistry);
   jest.spyOn(registry, 'forRun').mockReturnValue(registry.forRun(null));

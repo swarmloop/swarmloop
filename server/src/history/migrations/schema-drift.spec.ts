@@ -19,4 +19,22 @@ describe('history migrations', () => {
       rmSync(directory, { recursive: true, force: true });
     }
   });
+
+  it('keeps backlog_tasks, which no entity maps, for one release and asks for no change to it', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'swarmloop-drift-'));
+    const dataSource = new DataSource(historyDatabaseOptions(directory));
+    try {
+      await dataSource.initialize();
+      const kept = await dataSource.query(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'backlog_tasks'`,
+      );
+      expect(kept).toEqual([{ name: 'backlog_tasks' }]);
+      expect(dataSource.entityMetadatas.map((metadata) => metadata.tableName)).not.toContain('backlog_tasks');
+    } finally {
+      if (dataSource.isInitialized) {
+        await dataSource.destroy();
+      }
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });

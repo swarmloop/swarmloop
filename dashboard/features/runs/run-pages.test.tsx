@@ -96,7 +96,7 @@ describe('the run list by part and page', () => {
   it('the tab counts come from the server', async () => {
     vi.mocked(listRuns).mockResolvedValue({
       runs: [run('Working')],
-      counts: { active: 3, done: 232, all: 235 },
+      counts: { active: 3, done: 232, planned: 7, all: 235 },
       otherMatches: 0,
       next: null,
     });
@@ -107,5 +107,30 @@ describe('the run list by part and page', () => {
     expect(await screen.findByRole('button', { name: 'Active 3' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done 232' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All 235' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Planned 7' })).toBeInTheDocument();
+  });
+
+  it('a planned run shows only under Planned and in no other tab or count', async () => {
+    const planned = run('Planned task', {
+      state: 'waiting',
+      status: 'waiting',
+      stateReason: { code: 'NOT_STARTED', message: 'Waits for f95', on: 'backlog' },
+    });
+    vi.mocked(listRuns).mockImplementation(listRunsFrom([run('Active task'), planned]));
+    show('active');
+    const { unmount } = render(<Column />, { wrapper: LiveBridgeProvider });
+
+    expect(await screen.findByText('Active task')).toBeInTheDocument();
+    expect(screen.queryByText('Planned task')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Active 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Planned 1' })).toBeInTheDocument();
+    unmount();
+
+    show('planned');
+    render(<Column />, { wrapper: LiveBridgeProvider });
+
+    expect(await screen.findByText('Planned task')).toBeInTheDocument();
+    expect(screen.queryByText('Active task')).not.toBeInTheDocument();
   });
 });

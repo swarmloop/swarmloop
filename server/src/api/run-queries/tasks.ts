@@ -11,7 +11,7 @@ import type { RunWaitLog } from '../../history/waits/run-wait.log';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { PipelineService } from '../../pipeline/pipeline.service';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
-import type { EtaSummary } from '../eta-summary';
+import type { EtaSummary } from '../../pipeline/eta-summary';
 import { taskView } from '../run-view/visits/documents';
 import { latest } from '../run-view/flow/flow';
 import { liveRunOf, runViewEta, taskEtas } from '../run-view/run-eta';

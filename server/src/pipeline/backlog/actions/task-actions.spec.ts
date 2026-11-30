@@ -1,4 +1,3 @@
-import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { backlogMessageKey } from '../../../history/backlog/message-key';
 import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
@@ -33,11 +32,17 @@ async function tasksOf(harness: Harness) {
   return harness.backlogs.tasks(backlog.id);
 }
 
-async function started(harness: Harness, slug: string, runKey = `${slug}-1`) {
+/** The run of a task leaves the wait for the backlog: the start command has taken it. */
+async function startRun(harness: Harness, key: string) {
+  await harness.runs.change(key, (run) => writeRunState(run, { status: 'waiting' }));
+}
+
+/** Adds a task and starts its run; returns the run's key. */
+async function started(harness: Harness, slug: string) {
   await harness.actions.addTasks('ada', 'shop', [task(slug)]);
   const record = (await tasksOf(harness)).find((other) => other.slug === slug)!;
-  await harness.backlogs.saveTask({ ...record, runKey, status: 'running' });
-  return runKey;
+  await startRun(harness, record.key);
+  return record.key;
 }
 
 describe('task actions', () => {
@@ -147,7 +152,8 @@ describe('task actions', () => {
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('early'), task('late')]);
       const late = (await tasksOf(harness))[1];
-      await harness.backlogs.saveTask({ ...late, files: ['early.ts'], runKey: 'late-1', status: 'running' });
+      await harness.backlogs.saveTask({ ...late, files: ['early.ts'] });
+      await startRun(harness, late.key);
       await harness.actions.addTasks('ada', 'shop', [task('third', { files: ['early.ts'] })]);
       expect((await tasksOf(harness)).map((record) => [record.slug, record.depends])).toEqual([
         ['early', ['late']],
@@ -251,10 +257,8 @@ describe('task actions', () => {
         const view = await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [mockup.id] })]);
         const [saved] = await tasksOf(harness);
         expect(saved.attachments).toEqual([mockup]);
-        expect(harness.files.names(`backlog-task-${saved.id}`)).toEqual(['mockup.png']);
-        expect(view.tasks[0].attachments).toEqual([
-          { ...mockup, path: `/files/backlog-task-${saved.id}/attachments/mockup.png` },
-        ]);
+        expect(harness.files.names(saved.key)).toEqual(['mockup.png']);
+        expect(view.tasks[0].attachments).toEqual([{ ...mockup, path: `/files/${saved.key}/attachments/mockup.png` }]);
       }));
 
     it('replaces the list on a change, keeps the ids it holds and removes the dropped files', () =>
@@ -267,7 +271,7 @@ describe('task actions', () => {
         await harness.actions.changeTask('ada', 'shop', 'one', { attachments: [second.id, third.id] });
         const [after] = await tasksOf(harness);
         expect(after.attachments).toEqual([second, third]);
-        expect(harness.files.names(`backlog-task-${before.id}`)).toEqual(['b.png', 'c.png']);
+        expect(harness.files.names(before.key)).toEqual(['b.png', 'c.png']);
         await harness.actions.changeTask('ada', 'shop', 'one', { title: 'Same files' });
         expect((await tasksOf(harness))[0].attachments).toEqual([second, third]);
       }));
@@ -280,7 +284,7 @@ describe('task actions', () => {
         await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [sent.id] })]);
         const [saved] = await tasksOf(harness);
         expect(saved.attachments).toEqual([sent]);
-        expect(harness.files.names(`backlog-task-${saved.id}`)).toEqual(['sent.png']);
+        expect(harness.files.names(saved.key)).toEqual(['sent.png']);
         expect(harness.files.names(backlogMessageKey(backlog.id))).toEqual(['sent.png']);
       }));
 
@@ -300,13 +304,13 @@ describe('task actions', () => {
         const extra = await upload(harness, 'b.png');
         await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [known.id] })]);
         const [record] = await tasksOf(harness);
-        await harness.backlogs.saveTask({ ...record, runKey: 'one-1', status: 'running' });
+        await startRun(harness, record.key);
         await expect(harness.actions.changeTask('ada', 'shop', 'one', { attachments: [extra.id] })).rejects.toThrow(
           'one has started: its run takes changes through its own planner',
         );
-        expect(harness.files.names(`backlog-task-${record.id}`)).toEqual(['a.png']);
+        expect(harness.files.names(record.key)).toEqual(['a.png']);
         const view = await harness.queries.view('shop');
-        expect(view.tasks[0].attachments[0].path).toBe('/files/one-1/attachments/a.png');
+        expect(view.tasks[0].attachments[0].path).toBe(`/files/${record.key}/attachments/a.png`);
       }));
 
     it('claims nothing when a change is refused for a stale revision', () =>
@@ -318,7 +322,7 @@ describe('task actions', () => {
         await expect(
           harness.actions.changeTask('ada', 'shop', 'one', { attachments: [extra.id], expectedRevision: 9 }),
         ).rejects.toThrow();
-        expect(harness.files.names(`backlog-task-${record.id}`)).toEqual(['a.png']);
+        expect(harness.files.names(record.key)).toEqual(['a.png']);
         expect((await tasksOf(harness))[0].attachments).toEqual([known]);
       }));
 
@@ -329,7 +333,7 @@ describe('task actions', () => {
         await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [first.id, second.id] })]);
         await harness.actions.addTasks('ada', 'shop', [task('two', { attachments: [] })]);
         const [one] = await tasksOf(harness);
-        const key = `backlog-task-${one.id}`;
+        const key = one.key;
         const afterCommit: (() => Promise<void>)[] = [];
         await harness.backlogs.transaction(async (writers) => {
           const context = { turn: 't1', writers, afterCommit };
@@ -355,9 +359,90 @@ describe('task actions', () => {
         await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [known.id] })]);
         const [record] = await tasksOf(harness);
         await harness.actions.deleteTask('ada', 'shop', 'one');
-        expect(harness.files.names(`backlog-task-${record.id}`)).toEqual([]);
+        expect(harness.files.names(record.key)).toEqual([]);
       }));
   });
+
+  it('adds a task as one planned run with its title, prompt, slug, position and dependencies, and writes nothing to backlog_tasks', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [
+        task('base', { files: ['x.ts'] }),
+        task('next', { files: ['y.ts'], depends: ['base'] }),
+      ]);
+
+      const runs = await harness.query(
+        `SELECT key, title, prompt, task_id, position, state, current_step, attachments_owner FROM runs ORDER BY position`,
+      );
+      expect(runs).toMatchObject([
+        { title: 'Title base', prompt: 'Do base', task_id: 'base', position: 1, state: 'waiting' },
+        { title: 'Title next', prompt: 'Do next', task_id: 'next', position: 2, state: 'waiting' },
+      ]);
+      expect(runs.map((run) => run.attachments_owner)).toEqual(runs.map((run) => run.key));
+      expect(runs.map((run) => run.key)).toEqual([expect.stringMatching(/^base-/), expect.stringMatching(/^next-/)]);
+      expect(await harness.query('SELECT run_id, depends_on_run_id FROM run_dependencies')).toEqual([
+        { run_id: expect.any(Number), depends_on_run_id: expect.any(Number) },
+      ]);
+      expect(await harness.query('SELECT COUNT(*) AS n FROM backlog_tasks')).toEqual([{ n: 0 }]);
+      expect((await tasksOf(harness)).map((record) => record.depends)).toEqual([[], ['base']]);
+    }));
+
+  it('links a task to one added after it in the same batch', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [
+        task('first', { files: ['x.ts'], depends: ['second'] }),
+        task('second', { files: ['y.ts'] }),
+      ]);
+      expect(await harness.query('SELECT COUNT(*) AS n FROM run_dependencies')).toEqual([{ n: 1 }]);
+      expect((await tasksOf(harness)).map((record) => record.depends)).toEqual([['second'], []]);
+    }));
+
+  it('deletes the run of a task that has not started, with its dependency rows', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('base'), task('next', { depends: ['base'] })]);
+      await harness.actions.deleteTask('ada', 'shop', 'base');
+
+      expect(await harness.query('SELECT task_id FROM runs')).toEqual([{ task_id: 'next' }]);
+      expect(await harness.query('SELECT COUNT(*) AS n FROM run_dependencies')).toEqual([{ n: 0 }]);
+    }));
+
+  it('skips a task that has not started by marking its run done with SKIPPED, and does not stop anything', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('idle')]);
+      const [record] = await tasksOf(harness);
+
+      await harness.actions.skipTask('ada', 'shop', 'idle');
+
+      expect(storedState((await harness.runs.findRun(record.key)) as RunEntity)).toMatchObject({
+        state: 'done',
+        outcome: 'skipped',
+        reason: { code: REASON.skipped, message: SKIPPED_NOTE },
+      });
+      expect((await tasksOf(harness))[0]).toMatchObject({ status: 'skipped', key: record.key });
+      expect(harness.stops).toEqual([]);
+    }));
+
+  it('deletes a task that was skipped before it started', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('idle')]);
+      await harness.actions.skipTask('ada', 'shop', 'idle');
+      expect((await tasksOf(harness))[0]).toMatchObject({ status: 'skipped', runKey: null });
+
+      await harness.actions.deleteTask('ada', 'shop', 'idle');
+
+      expect(await tasksOf(harness)).toEqual([]);
+      expect(await harness.query('SELECT COUNT(*) AS n FROM runs')).toEqual([{ n: 0 }]);
+    }));
+
+  it('records the description a change replaced and the one it wrote, and only when the description changes', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('one')]);
+      await harness.actions.changeTask('ada', 'shop', 'one', { title: 'Renamed' });
+      await harness.actions.changeTask('ada', 'shop', 'one', { description: 'Do it better' });
+
+      const changes = (await harness.actionEvents('shop')).filter((event) => event.facts.action === 'change task');
+      expect(changes.map((event) => event.facts.before)).toEqual([undefined, 'Do one']);
+      expect(changes.map((event) => event.facts.after)).toEqual([undefined, 'Do it better']);
+    }));
 
   it('moves the revision of a task by each change and refuses a change or a delete that read an older one', () =>
     withActions(async (harness) => {
@@ -393,10 +478,60 @@ describe('task actions', () => {
       expect(view.tasks[0].revision).toBe(1);
     }));
 
+  it('changes the position of a task and renumbers its group, in a milestone or among the items', () =>
+    withActions(async (harness) => {
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
+      const slugs = async () => (await tasksOf(harness)).sort((l, r) => l.position - r.position).map((t) => t.slug);
+
+      await harness.actions.changeTask('ada', 'shop', 'c', { position: 0 });
+      expect(await slugs()).toEqual(['c', 'a', 'b']);
+      expect((await tasksOf(harness)).map((record) => record.position).sort()).toEqual([0, 1, 2]);
+
+      await harness.actions.changeTask('ada', 'shop', 'a', { milestone: 1, position: 0 });
+      await harness.actions.changeTask('ada', 'shop', 'b', { milestone: 1, position: 0 });
+      const inMilestone = (await tasksOf(harness)).filter((record) => record.milestoneId !== null);
+      expect(inMilestone.sort((l, r) => l.position - r.position).map((record) => record.slug)).toEqual(['b', 'a']);
+      expect(inMilestone.map((record) => record.position).sort()).toEqual([0, 1]);
+    }));
+
+  it('chains again on the new positions: a task moved first with a shared file goes ahead of the one that shares it', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('a', { files: ['x.ts'] }), task('b', { files: ['y.ts'] })]);
+      await harness.actions.changeTask('ada', 'shop', 'b', { files: ['x.ts'], position: 0 });
+      const tasks = await tasksOf(harness);
+      expect(tasks.find((record) => record.slug === 'a')?.depends).toEqual(['b']);
+      expect(tasks.find((record) => record.slug === 'b')?.depends).toEqual([]);
+    }));
+
+  it('refuses a drop above a task it depends on, and a dependency dropped below its dependent, and writes nothing', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('f95'), task('f121', { depends: ['f95'] })]);
+      await expect(harness.actions.changeTask('ada', 'shop', 'f121', { position: 0 })).rejects.toThrow(
+        new ConflictException('f121 waits for f95: it stays below it'),
+      );
+      await expect(harness.actions.changeTask('ada', 'shop', 'f95', { position: 1 })).rejects.toThrow(
+        'f121 waits for f95: it stays below it',
+      );
+      expect((await tasksOf(harness)).map((record) => [record.slug, record.position, record.revision])).toEqual([
+        ['f95', 1, 0],
+        ['f121', 2, 0],
+      ]);
+    }));
+
+  it('refuses a position change that read an older revision, with the task as it is now', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('a'), task('b')]);
+      await harness.actions.changeTask('ada', 'shop', 'b', { title: 'Second' });
+      await expect(
+        harness.actions.changeTask('ada', 'shop', 'b', { position: 0, expectedRevision: 0 }),
+      ).rejects.toThrow('b changed since it was read: it is now revision 1; title: Second');
+      expect((await tasksOf(harness)).map((record) => record.slug)).toEqual(['a', 'b']);
+    }));
+
   it('stops the run of a running task before it marks the task skipped', () =>
     withActions(async (harness) => {
       const key = await started(harness, 'live');
-      await storeRun(harness.runs, harness.runs.newWaitingRun(key, null, 'ada'));
       await harness.actions.addTasks('ada', 'shop', [task('idle')]);
 
       await harness.actions.skipTask('ada', 'shop', 'live');
@@ -411,8 +546,7 @@ describe('task actions', () => {
   it('ends the run of a started task as skipped and closes its open question with the skip as the reason', () =>
     withActions(async (harness) => {
       const key = await started(harness, 'live');
-      const run = await storeRun(harness.runs, harness.runs.newWaitingRun(key, null, 'ada'));
-      await harness.runs.change(key, (row) => {
+      const run = await harness.runs.change(key, (row) => {
         row.currentStep = 'research';
       });
       const { documents } = harness;
@@ -435,7 +569,6 @@ describe('task actions', () => {
   it('leaves the run of a skipped task that is ready to merge as it is', () =>
     withActions(async (harness) => {
       const key = await started(harness, 'live');
-      await storeRun(harness.runs, harness.runs.newWaitingRun(key, null, 'ada'));
       await harness.runs.change(key, (row) => writeRunState(row, { status: 'done' }));
 
       await harness.actions.skipTask('ada', 'shop', 'live');

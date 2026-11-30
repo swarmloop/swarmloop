@@ -124,6 +124,31 @@ describe('epics and tasks', () => {
     ]);
   });
 
+  describe('a planned run', () => {
+    const planned = {
+      status: 'waiting',
+      state: 'waiting' as const,
+      planned: 1,
+    };
+    const withPlanned = [...runs, run(8, planned)];
+
+    it('is in no total, task count or per-day count', () => {
+      const stats = view(withPlanned, costs, times);
+      const base = view(runs, costs, times);
+
+      expect(stats.totals).toEqual(base.totals);
+      expect(stats.tasks).toEqual(base.tasks);
+      expect(stats.days).toEqual(base.days);
+      expect(stats.runs.map(({ key }) => key)).not.toContain('run-8');
+    });
+
+    it('is counted once it has started', () => {
+      const started = [...runs, run(8, { status: 'running', state: 'working' })];
+
+      expect(view(started, costs, times).totals.active).toBe(view(runs, costs, times).totals.active + 1);
+    });
+  });
+
   describe('a subtask its epic skipped (f123)', () => {
     const skipped = { status: 'blocked', state: 'done' };
     const epicRuns = [

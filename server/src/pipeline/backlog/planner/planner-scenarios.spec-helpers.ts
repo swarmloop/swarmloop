@@ -12,11 +12,13 @@ import { writeRunState, type RunStateChange } from '../../../history/run-state';
 import type { CommandService } from '../../commands/command.service';
 import { BacklogActionSupport } from '../actions/action-support';
 import { BacklogActions } from '../actions/actions';
-import { BacklogQueries } from '../queries';
+import { backlogQueriesOn } from '../queries.spec-helpers';
 import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
 import { TaskAttachments } from '../actions/task-attachments';
+import { MilestoneMoves } from '../actions/milestone-moves';
+import { TaskMoves } from '../actions/task-moves';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskRunSkip } from '../actions/task-run-skip';
 import { DocumentRepository } from '../../../history/documents/document.repository';
@@ -54,7 +56,7 @@ interface PlannerParts {
 
 /** The planner's apply path and the parts a spec reaches into, built the way the server wires them. */
 export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, commands, port }: PlannerParts) {
-  const queries = new BacklogQueries(backlogs, runs);
+  const queries = backlogQueriesOn(app, clock);
   const support = new BacklogActionSupport(backlogs, clock);
   const taskRun = new TaskRunSkip(backlogs, runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
   const taskActions = new BacklogTaskActions(
@@ -64,6 +66,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     clock,
     support,
     new TaskAttachments(new AttachmentStore(config, clock)),
+    new TaskMoves(backlogs, queries, clock, support),
   );
   const remote = {
     clone: async (value: string) => {
@@ -72,7 +75,16 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   } as unknown as RemoteRepositories;
   const scope = new BacklogScopeActions(backlogs, queries, clock, config, support, remote);
   const requirementActions = new BacklogRequirementActions(queries, support);
-  const actions = new BacklogActions(backlogs, queries, clock, support, scope, taskActions, requirementActions);
+  const actions = new BacklogActions(
+    backlogs,
+    queries,
+    clock,
+    support,
+    scope,
+    taskActions,
+    requirementActions,
+    new MilestoneMoves(queries, support),
+  );
   const { holds, passOn } = holdServices(app, clock);
   const rules = new PlannerRules(backlogs, runs, holds);
   const calls = new PlannerBacklogCalls(actions, support, backlogs);
@@ -138,9 +150,15 @@ export async function plannerHarness() {
       }
       return { backlogId, milestoneId: milestone.id as number };
     },
-    task(backlogId: number, milestoneId: number | null, slug: string, overrides: Partial<BacklogTaskRecord> = {}) {
+    /** A task; one given a `runKey` is started: its run holds that key and has left the wait for the backlog. */
+    async task(
+      backlogId: number,
+      milestoneId: number | null,
+      slug: string,
+      overrides: Partial<BacklogTaskRecord> = {},
+    ) {
       position += 1;
-      return db.backlogs.saveTask({
+      const saved = await db.backlogs.saveTask({
         backlogId,
         milestoneId,
         slug,
@@ -165,6 +183,10 @@ export async function plannerHarness() {
         createdAt: db.clock.iso(),
         ...overrides,
       });
+      if (overrides.runKey && saved.runKey === null) {
+        await runs.change(saved.key, (run) => writeRunState(run, { status: 'waiting' }));
+      }
+      return saved;
     },
     /** A run the task holds, moved to a state the way a step would. */
     async run(key: string, change: RunStateChange) {

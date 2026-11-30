@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { RunSummary } from '../../contract/api';
 import { filterRuns, nested, type Part, type RunsPage } from '../../contract/views/run-list';
 
-/** Top-level runs a `done` or `all` page holds. */
+/** Top-level runs a `done`, `planned` or `all` page holds. */
 const PAGE_SIZE = 20;
 
 interface Cursor {
@@ -38,7 +38,7 @@ function startAfter(tops: RunSummary[], cursor: Cursor): number {
   return older >= 0 ? older : tops.length;
 }
 
-/** One page of the run list: `active` whole, `done` and `all` 20 top-level runs from the cursor, each with its subtasks. */
+/** One page of the run list: `active` whole, `done`, `planned` and `all` 20 top-level runs from the cursor, each with its subtasks. */
 export function pageOf(rows: RunSummary[], query: { part: Part; q: string; cursor?: string }): RunsPage {
   const { visible, otherMatches } = filterRuns(rows, query.q, query.part);
   const { counts } = filterRuns(rows, '', 'all');

@@ -332,4 +332,19 @@ describe('MergeWatch', () => {
     expect((await find('PROJ-14')).status).toBe('running');
     expect(reads).toBe(0);
   });
+
+  it('does not watch a planned run: its merge request, if one was ever recorded, is not read', async () => {
+    await unfinishedRun('PROJ-16', 'waiting', 'waiting', ['acme/demo']);
+    await table().update(
+      { key: 'PROJ-16' },
+      { stateReason: JSON.stringify({ code: REASON.notStarted, on: 'backlog', message: 'Waits for f95' }) },
+    );
+    answers.set('acme/demo#1', merged('queue'));
+
+    await app.get(MergeWatch).run();
+
+    const run = await find('PROJ-16');
+    expect([run.status, storedState(run).outcome, run.mergeOutcome]).toEqual(['waiting', null, null]);
+    expect(reads).toBe(0);
+  });
 });
