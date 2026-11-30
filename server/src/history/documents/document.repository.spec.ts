@@ -34,6 +34,22 @@ describe('DocumentRepository', () => {
     }
   });
 
+  it('keeps who wrote a document, and an empty author for a document with none', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      await documents.putDocument(run, 'instructions:plan', 'use tabs', 'person');
+      await documents.putDocument(run, 'requirements', 'first');
+      expect((await documents.listDocuments(run.id)).map((row) => [row.kind, row.path])).toEqual([
+        ['instructions:plan', 'person'],
+        ['requirements', ''],
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('reads only the latest document of the asked kinds for each of the asked runs', async () => {
     const db = await repositoryDatabase();
     try {

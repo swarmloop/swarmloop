@@ -1,5 +1,6 @@
 import type { Effort } from './steps/effort';
 import type { RunEta } from './views/eta';
+import type { RunBrief, RunDependencyChip } from './views/run-brief';
 import type { MergeOutcome, RunAction, RunOutcome, RunState, StateReason } from './states/run-state';
 import type { InterruptionNote } from './states/interruption';
 import type { TaskEntry } from './steps/task-entry';
@@ -25,6 +26,7 @@ export type {
   StatsView,
 } from './views/stats';
 export type { TaskEntry } from './steps/task-entry';
+export type { RunBrief, RunDependencyChip } from './views/run-brief';
 export type {
   TicketKeysBody,
   TicketKeysView,
@@ -178,6 +180,12 @@ export interface FlowView {
   decisions?: DecisionView[];
   /** The plan chat, always filled by the server. */
   conversation?: ConversationView;
+  /** The runs this run waits for. */
+  dependsOn: RunDependencyChip[];
+  /** The runs that wait for this run. */
+  neededBy: RunDependencyChip[];
+  /** What the run was asked to do, always filled. */
+  brief: RunBrief;
   resume: 'ready' | 'need-answers' | 'running' | 'blocked' | 'done';
   state: RunState;
   stateReason: StateReason | null;

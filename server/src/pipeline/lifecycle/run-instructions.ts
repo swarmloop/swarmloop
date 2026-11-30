@@ -29,13 +29,14 @@ export class RunInstructions {
     });
   }
 
-  async storeInstructions(run: RunEntity, step: StepName, text: string): Promise<string> {
+  /** Stores later instructions with their author: the prompt gains them and the step reads them as its latest instructions. */
+  async storeInstructions(run: RunEntity, step: StepName, text: string, by: string): Promise<string> {
     let prompt = '';
     const stored = await this.runs.change(run.key, (row) => {
       prompt = joinPrompt(row.prompt, text);
       row.prompt = prompt;
     });
-    await this.documents.putDocument(stored, `instructions:${step}`, text);
+    await this.documents.putDocument(stored, `instructions:${step}`, text, by);
     const target = this.registry.get(step);
     if (target?.capabilities.prompt) {
       return prompt;
