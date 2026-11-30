@@ -12,7 +12,7 @@ import { writeRunState, type RunStateChange } from '../../../history/run-state';
 import type { CommandService } from '../../commands/command.service';
 import { BacklogActionSupport } from '../actions/action-support';
 import { BacklogActions } from '../actions/actions';
-import { BacklogQueries } from '../queries';
+import { backlogQueriesOn } from '../queries.spec-helpers';
 import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
@@ -56,7 +56,7 @@ interface PlannerParts {
 
 /** The planner's apply path and the parts a spec reaches into, built the way the server wires them. */
 export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, commands, port }: PlannerParts) {
-  const queries = new BacklogQueries(backlogs, runs);
+  const queries = backlogQueriesOn(app, clock);
   const support = new BacklogActionSupport(backlogs, clock);
   const taskRun = new TaskRunSkip(backlogs, runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
   const taskActions = new BacklogTaskActions(

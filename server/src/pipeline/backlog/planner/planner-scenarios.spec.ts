@@ -3,7 +3,7 @@ import { DocumentRepository } from '../../../history/documents/document.reposito
 import type { RunEntity } from '../../../history/entities';
 import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
-import { BacklogQueries } from '../queries';
+import { backlogQueriesOn } from '../queries.spec-helpers';
 import { turnResult, withPlanner } from './planner-scenarios.spec-helpers';
 
 const task = (id: string, extra: object = {}) => ({
@@ -216,7 +216,7 @@ describe('planner scenarios: scripted turn results', () => {
       await harness.task(backlogId, milestoneId, 'going', { runKey: 'going-1', status: 'running' });
       await harness.run('going-1', { status: 'failed', reason: { code: 'loop-limit', message: 'loop-limit' } });
       await harness.turns.apply('alpha', 'turn-1', turnResult('Trying again.', { action: 'resume', run: 'going-1' }));
-      const shown = (await new BacklogQueries(harness.backlogs, harness.runs).view('alpha')).events;
+      const shown = (await backlogQueriesOn(harness.app, harness.clock).view('alpha')).events;
       const resumed = shown.find((event) => event.facts.action === 'resume run');
       expect(resumed?.facts).toEqual({
         action: 'resume run',

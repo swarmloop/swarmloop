@@ -43,6 +43,8 @@ export interface BacklogTurnRecord {
   transcript?: string;
   /** The state the planner chat has seen once this turn is answered; null on a turn that never set it. */
   seenState?: string | null;
+  /** The id of the milestone that was active when the turn started; null when none was. */
+  milestoneId?: number | null;
 }
 
 export function toMessage(row: BacklogMessageEntity): BacklogMessageRecord {

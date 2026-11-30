@@ -27,7 +27,7 @@ import { mergeWaits } from '../run-view/flow/merge-wait';
 import { ownStates, type OwnState } from '../run-view/own-state';
 import { requirementBodies, viewTitle } from '../run-view/run-title';
 import { childrenByParent, listExtras } from '../run-view/status';
-import { EtaSummary } from '../eta-summary';
+import { EtaSummary } from '../../pipeline/eta-summary';
 import { relaunchSteps } from '../run-view/flow/relaunch';
 import { liveRunOf, runViewEta } from '../run-view/run-eta';
 
