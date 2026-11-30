@@ -9,6 +9,7 @@ import { duration, localTime, money } from '../../lib/format/format';
 import { READY_TO_MERGE, runSummary } from '../../test/fixtures';
 import { fakeIntersectionObserver } from '../../test/intersection-observer';
 import { mediaWidth } from '../../test/viewport';
+import { ShowControl } from './rows/show-control';
 import { RunList } from './run-list';
 import { epicOfThree, listRun, NOW, renderList, STATE_RUNS, TODAY, YESTERDAY } from './run-list.spec-helpers';
 
@@ -224,6 +225,20 @@ describe('RunList', () => {
       .click(screen.getByRole('button', { name: 'No active run matches · 2 in Done' }));
 
     expect(props.onPart).toHaveBeenCalledWith('done');
+  });
+
+  it('says No planned runs. under Planned when nothing is planned', () => {
+    list({ part: 'planned', visible: [], total: 3 });
+
+    expect(screen.getByText('No planned runs.')).toBeInTheDocument();
+  });
+
+  it('offers the active matches when a search under Planned finds none', async () => {
+    const props = list({ part: 'planned', query: 'zzz', visible: [], otherMatches: 2 });
+
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'No planned run matches · 2 in Active' }));
+
+    expect(props.onPart).toHaveBeenCalledWith('active');
   });
 
   it('puts the control under the search box', () => {
@@ -682,6 +697,23 @@ describe('RunList', () => {
 
 describe('RunList at 375 px', () => {
   mediaWidth(375);
+
+  it('has the Planned tab after All, and shows the planned run only under it', () => {
+    const planned = listRun({ key: 'f95-x', name: 'f95-x', title: 'Planned task' });
+    const control = (part: 'active' | 'planned') => (
+      <ShowControl part={part} counts={{ active: 1, done: 0, planned: 1, all: 1 }} onPart={vi.fn()} />
+    );
+    renderList([STATE_RUNS[0].run], { control: control('active'), part: 'active' });
+    const tabs = screen.getAllByRole('button', { name: /^(Active|Done|All|Planned) \d/ });
+
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Active 1', 'Done 0', 'All 1', 'Planned 1']);
+    expect(screen.queryByText('Planned task')).not.toBeInTheDocument();
+    cleanup();
+    renderList([planned], { control: control('planned'), part: 'planned' });
+
+    expect(screen.getByText('Planned task')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Planned 1' })).toHaveAttribute('aria-pressed', 'true');
+  });
 
   it('offers the ⋯ menu without a hover query, as a touch-sized button, and Remove asks to remove', async () => {
     const user = userEvent.setup({ delay: null });

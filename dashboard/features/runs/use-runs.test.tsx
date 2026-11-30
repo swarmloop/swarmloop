@@ -157,7 +157,7 @@ describe('useRuns pages', () => {
     state: 'done' as const,
     outcome: 'merged' as const,
   });
-  const counts = { active: 0, done: 2, all: 2 };
+  const counts = { active: 0, done: 2, planned: 0, all: 2 };
 
   function PagesProbe({ part = 'done', q = '' }: { part?: 'active' | 'done'; q?: string }) {
     const { runs, next, loadingMore, loadMore, listing } = useRuns();
@@ -210,7 +210,7 @@ describe('useRuns pages', () => {
     await screen.findByText('listed');
     const before = vi.mocked(listRuns).mock.calls.length;
 
-    act(() => receive('run', { rows: [], removed: [], counts: { active: 0, done: 3, all: 3 } }));
+    act(() => receive('run', { rows: [], removed: [], counts: { active: 0, done: 3, planned: 0, all: 3 } }));
 
     await waitFor(() => expect(vi.mocked(listRuns).mock.calls.length).toBeGreaterThan(before));
   });

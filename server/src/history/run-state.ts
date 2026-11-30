@@ -380,6 +380,11 @@ export function plannedRunCondition(alias: string): { sql: string; parameters: R
   };
 }
 
+/** The select column `planned` of a raw read over the run table `alias`: 1 for a planned run, else 0. */
+export function plannedColumn(alias: string): string {
+  return `IFNULL(${alias}.state = 'waiting' AND ${alias}.state_reason LIKE '%"code":"${REASON.notStarted}"%', 0) AS planned`;
+}
+
 /** A run's own state as far as the status of its task needs it. */
 export function taskRunStateOf(run: StoredRow): TaskRunState & Pick<DerivedState, 'outcome'> {
   const { state, reason, outcome } = storedState(run);

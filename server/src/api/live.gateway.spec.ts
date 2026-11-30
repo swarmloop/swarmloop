@@ -226,7 +226,7 @@ describe('LiveGateway', () => {
       expect(unwatched.emit).toHaveBeenCalledWith('run', {
         rows: [summaryOf({ key: 'run-1' })],
         removed: [],
-        counts: { active: 1, done: 0, all: 1 },
+        counts: { active: 1, done: 0, planned: 0, all: 1 },
       });
       expect(unwatched.sent).toEqual([]);
       const watched = await publishOf({ connected: 1, watched: ['run:run-1'] });
@@ -423,7 +423,7 @@ describe('LiveGateway', () => {
       expect(runs).toHaveLength(1);
       expect(runs[0][1]).toEqual({
         runs: [summaryOf({ key: 'run-1' }), summaryOf({ key: 'run-3', parentKey: 'run-1' })],
-        counts: { active: 1, done: 1, all: 2 },
+        counts: { active: 1, done: 1, planned: 0, all: 2 },
         otherMatches: 1,
         next: null,
       });
