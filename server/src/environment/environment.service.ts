@@ -12,7 +12,7 @@ import { CheckCommandRepository } from '../history/commands/check-command.reposi
 import { DocumentRepository } from '../history/documents/document.repository';
 import { LiveHub } from '../live/live.hub';
 import { SandboxService } from '../sandbox/sandbox.service';
-import type { EnvironmentInput, FailedCommand } from './project/types';
+import type { EnvironmentInput, FailedCommand, PreparedEnvironment } from './project/types';
 import { ProjectEnvironments } from './project/environments';
 
 @Injectable()
@@ -36,6 +36,11 @@ export class EnvironmentService extends ProjectEnvironments {
       halted: (key) => haltedRuns?.halted(key) ?? false,
     });
     haltedRuns?.onHalted((key) => this.stopWaiting(key));
+  }
+
+  /** The image the checks run in, for a screen capture that serves the project from it. Null when no repository defines one. */
+  checkImage(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
+    return this.prepareForChecks(input);
   }
 
   /** The check commands the run's repositories list, from the environment the run stored. */

@@ -37,7 +37,7 @@ import { ServerController } from '../api/system/server.controller';
 import { ReadinessModule } from '../readiness/readiness.module';
 import { AGENT_RUNNER, type AgentRunInput } from '../agent/run/runner';
 import { SwarmloopConfigModule } from '../config/config.module';
-import type { SwarmloopEnv } from '../config/env/env';
+import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { Clock } from '../core/clock';
 import { writeEnvOverrides } from './env.spec-helpers';
 import { realStep } from './real-steps';
@@ -59,7 +59,8 @@ import { MergeRequestStep } from '../steps/merge-request/merge-request.step';
 import { PipelineStep } from '../steps/pipeline/pipeline.step';
 import { StepRegistry } from '../steps/step.registry';
 import type { Step, StepSnapshot } from '../steps/step';
-import { SCREEN_CAPTURE, UnsetScreenCapture, type ScreenCapture } from '../steps/shared/screens/screen-capture';
+import { SCREEN_CAPTURE, type ScreenCapture } from '../steps/shared/screens/screen-capture';
+import { FakeScreenCapture } from './fakes/fake-screen-capture';
 import type { StepOptions } from '../core/errors/pipeline-result';
 import { RunRepository } from '../history/runs/run.repository';
 import { StepKernel } from '../steps/step-kernel';
@@ -97,7 +98,7 @@ interface TestAppOptions {
   runner?: FakeAgentRunner;
   /** The agent of the real research, plan, plan-improve, implement and code-review steps: it answers in result blocks. Without one it answers the defaults of `BlockAgentRunner`. */
   blocks?: BlockAgentRunner;
-  /** The renderer of the app: the placeholder that throws unless a spec gives a `FakeScreenCapture`. */
+  /** The renderer of the app: a `FakeScreenCapture` unless a spec gives its own. */
   screenCapture?: ScreenCapture;
   /** Replaces calls of the fake sandbox, for a spec that needs a container. */
   sandbox?: FakeSandbox;
@@ -279,7 +280,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       },
     })
     .overrideProvider(SCREEN_CAPTURE)
-    .useValue(options.screenCapture ?? new UnsetScreenCapture())
+    .useFactory({
+      factory: (config: AppConfig) => options.screenCapture ?? new FakeScreenCapture(config),
+      inject: [AppConfig],
+    })
     .overrideProvider(SandboxService)
     .useValue({
       machine: () => Promise.resolve(undefined),
