@@ -1,7 +1,9 @@
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { CHECK_NETWORK_PATTERN, CheckNetworks } from './check-network';
 import { EGRESS_CONTAINER, type Egress } from './egress';
 
-function setup(options: { egress?: boolean; listed?: string } = {}) {
+function setup(options: { egress?: boolean; listed?: string; down?: boolean } = {}) {
   const calls: string[][] = [];
   const events: string[] = [];
   const docker = jest.fn((args: string[]) => {
@@ -20,14 +22,16 @@ function setup(options: { egress?: boolean; listed?: string } = {}) {
     return Promise.resolve();
   });
   const egress = options.egress === false ? null : ({ ensure } as unknown as Egress);
-  return { networks: new CheckNetworks({ docker, egress: () => egress }), calls, events, docker };
+  const outage = new SwarmloopError('docker is not running', { code: ERROR_CODES.DOCKER_UNAVAILABLE });
+  const ready = () => (options.down ? Promise.reject(outage) : Promise.resolve());
+  return { networks: new CheckNetworks({ docker, egress: () => egress, ready }), calls, events, docker };
 }
 
 describe('CheckNetworks', () => {
   it('creates an internal network and joins the egress proxy to it before the call runs', async () => {
     const { networks, calls, events } = setup();
     let seen = '';
-    await networks.withNetwork('run-1', (network) => {
+    await networks.withNetwork('run-1', 'codex', (network) => {
       seen = network.name;
       events.push('use');
       return Promise.resolve();
@@ -42,7 +46,7 @@ describe('CheckNetworks', () => {
 
   it('disconnects the proxy and removes the network after the call', async () => {
     const { networks, calls } = setup();
-    const name = await networks.withNetwork('run-1', (network) => Promise.resolve(network.name));
+    const name = await networks.withNetwork('run-1', 'codex', (network) => Promise.resolve(network.name));
     expect(calls.slice(-2)).toEqual([
       ['network', 'disconnect', '--force', name, EGRESS_CONTAINER],
       ['network', 'rm', name],
@@ -53,7 +57,7 @@ describe('CheckNetworks', () => {
     const { networks, calls } = setup();
     let name = '';
     await expect(
-      networks.withNetwork('run-1', (network) => {
+      networks.withNetwork('run-1', 'codex', (network) => {
         name = network.name;
         return Promise.reject(new Error('serve died'));
       }),
@@ -66,7 +70,7 @@ describe('CheckNetworks', () => {
     docker.mockImplementation((args: string[]) =>
       args[1] === 'rm' || args[1] === 'disconnect' ? Promise.reject(new Error('busy')) : Promise.resolve(''),
     );
-    await expect(networks.withNetwork('run-1', () => Promise.reject(new Error('serve died')))).rejects.toThrow(
+    await expect(networks.withNetwork('run-1', 'codex', () => Promise.reject(new Error('serve died')))).rejects.toThrow(
       'serve died',
     );
   });
@@ -75,7 +79,7 @@ describe('CheckNetworks', () => {
     const { networks, calls } = setup({
       listed: 'swarmloop-check-run-1-4\nswarmloop-check-run-1-b-2\nswarmloop-check-run-12-1\n',
     });
-    await networks.withNetwork('run-1', () => Promise.resolve());
+    await networks.withNetwork('run-1', 'codex', () => Promise.resolve());
     const removed = calls.filter((call) => call[1] === 'rm').map((call) => call[2]);
     expect(removed[0]).toBe('swarmloop-check-run-1-4');
     expect(removed).not.toContain('swarmloop-check-run-1-b-2');
@@ -86,14 +90,16 @@ describe('CheckNetworks', () => {
 
   it('gives each call a network of its own', async () => {
     const { networks } = setup();
-    const first = await networks.withNetwork('run-1', (network) => Promise.resolve(network.name));
-    const second = await networks.withNetwork('run-1', (network) => Promise.resolve(network.name));
+    const first = await networks.withNetwork('run-1', 'codex', (network) => Promise.resolve(network.name));
+    const second = await networks.withNetwork('run-1', 'codex', (network) => Promise.resolve(network.name));
     expect(second).not.toBe(first);
   });
 
   it('reads the address of a container on the network', async () => {
     const { networks, calls } = setup();
-    const address = await networks.withNetwork('run-1', (network) => network.addressOf('swarmloop-run-1-serve'));
+    const address = await networks.withNetwork('run-1', 'codex', (network) =>
+      network.addressOf('swarmloop-run-1-serve'),
+    );
     expect(address).toBe('10.9.0.7');
     const inspect = calls.find((call) => call[0] === 'inspect');
     expect(inspect?.[2]).toContain('.IPAddress');
@@ -102,7 +108,39 @@ describe('CheckNetworks', () => {
 
   it('throws before any docker call when the egress proxy is off', async () => {
     const { networks, docker } = setup({ egress: false });
-    await expect(networks.withNetwork('run-1', () => Promise.resolve())).rejects.toThrow('egress proxy');
+    await expect(networks.withNetwork('run-1', 'codex', () => Promise.resolve())).rejects.toThrow('egress proxy');
     expect(docker).not.toHaveBeenCalled();
+  });
+
+  describe.each([
+    ['create', 'docker network create swarmloop-check-run-1-1'],
+    ['connect', `docker network connect swarmloop-check-run-1-1 ${EGRESS_CONTAINER}`],
+  ])('when docker network %s fails', (verb, command) => {
+    const fail = (docker: jest.Mock, calls: string[][]) =>
+      docker.mockImplementation((args: string[]) => {
+        calls.push(args);
+        return args[1] === verb ? Promise.reject(new Error('daemon gone')) : Promise.resolve('');
+      });
+
+    it('throws the docker outage when docker does not answer, and still drops the network', async () => {
+      const { networks, docker, calls } = setup({ down: true });
+      fail(docker, calls);
+      await expect(networks.withNetwork('run-1', 'codex', () => Promise.resolve())).rejects.toMatchObject({
+        code: ERROR_CODES.DOCKER_UNAVAILABLE,
+      });
+      expect(calls).toContainEqual(['network', 'rm', 'swarmloop-check-run-1-1']);
+    });
+
+    it('throws a plain error naming the command when docker answers, and still drops the network', async () => {
+      const { networks, docker, calls } = setup();
+      fail(docker, calls);
+      const error: unknown = await networks
+        .withNetwork('run-1', 'codex', () => Promise.resolve())
+        .catch((caught: unknown) => caught);
+      expect((error as SwarmloopError).code).not.toBe(ERROR_CODES.DOCKER_UNAVAILABLE);
+      expect((error as SwarmloopError).message).toContain(command);
+      expect((error as SwarmloopError).message).toContain('daemon gone');
+      expect(calls).toContainEqual(['network', 'rm', 'swarmloop-check-run-1-1']);
+    });
   });
 });

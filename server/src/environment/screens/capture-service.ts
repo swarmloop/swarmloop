@@ -78,10 +78,13 @@ export class CaptureService implements ScreenCapture {
   async capturePages(input: CapturePagesInput): Promise<CaptureResult> {
     const { key, environment, tree } = input;
     const screens = environment.screens;
+    const known = new Set((screens?.pages ?? []).map((page) => page.name));
     const pages = (screens?.pages ?? []).filter((page) => input.pages.includes(page.name));
     if (!screens || pages.length === 0) {
       return { ok: false, images: [], log: `the project names no screen page among: ${input.pages.join(', ')}` };
     }
+    const unknown = input.pages.filter((name) => !known.has(name));
+    const unknownLine = unknown.length === 0 ? [] : [`the project names no screen page: ${unknown.join(', ')}`];
     const run = await this.runs.findRun(key);
     if (!run) {
       throw new SwarmloopError(`${key} is not a run: no screens to capture`);
@@ -91,11 +94,15 @@ export class CaptureService implements ScreenCapture {
     const prepared = await this.environments.checkImage(place);
     const mount = mounts[0];
     if (!prepared || !mount) {
-      return { ok: false, images: [], log: 'no repository of the run describes an image to serve the pages from' };
+      return {
+        ok: false,
+        images: [],
+        log: [...unknownLine, 'no repository of the run describes an image to serve the pages from'].join('\n'),
+      };
     }
     const lease = leaseHosts(screens.hosts, prepared.origins ?? []);
     const target = { ...input, screens, extra: lease.allowed, fonts: screens.fonts ?? [] };
-    const served = await this.networks.withNetwork(key, (network) =>
+    const served = await this.networks.withNetwork(key, place.runtime, (network) =>
       serveOn(
         network,
         {
@@ -112,9 +119,9 @@ export class CaptureService implements ScreenCapture {
       ),
     );
     if (!served.ok) {
-      return { ok: false, images: [], log: [...lease.refused, served.log].join('\n') };
+      return { ok: false, images: [], log: [...unknownLine, ...lease.refused, served.log].join('\n') };
     }
-    return { ...served.value, log: [...lease.refused, served.value.log].join('\n') };
+    return { ...served.value, log: [...unknownLine, ...lease.refused, served.value.log].join('\n') };
   }
 
   async renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
