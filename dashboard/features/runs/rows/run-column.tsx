@@ -66,7 +66,7 @@ export function RunColumn({
       visible={runs}
       part={part}
       otherMatches={otherMatches}
-      total={counts.all}
+      total={counts.all + counts.planned}
       next={next}
       onLoadMore={onLoadMore}
       onPart={onPart}

@@ -102,7 +102,7 @@ export function useRuns(): {
   }, [connects, reload]);
 
   // While a filter finds nothing, the hint of how many runs the other part holds follows the counts.
-  const countsKey = `${counts.active}/${counts.done}/${counts.all}`;
+  const countsKey = `${counts.active}/${counts.done}/${counts.planned}/${counts.all}`;
   const seenCounts = useRef(countsKey);
   useEffect(() => {
     if (seenCounts.current === countsKey) {

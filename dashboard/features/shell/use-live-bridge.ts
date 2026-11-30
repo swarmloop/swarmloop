@@ -24,7 +24,7 @@ interface LiveSnapshot {
   connected: boolean;
   /** How many times the socket has connected; it moves on every connect, even one that follows a disconnect in the same render batch. */
   connects: number;
-  /** The counts of the three parts, from the server. */
+  /** The counts of the parts, from the server. */
   counts: PartCounts;
   /** The part and the filter text the list shows. */
   view: ListView;
@@ -82,7 +82,7 @@ function createStore(): LiveStore {
     loaded: false,
     connected: false,
     connects: 0,
-    counts: { active: 0, done: 0, all: 0 },
+    counts: { active: 0, done: 0, planned: 0, all: 0 },
     view: { part: 'active', q: '' },
     next: null,
     otherMatches: 0,
