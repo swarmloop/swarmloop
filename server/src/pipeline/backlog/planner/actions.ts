@@ -2,6 +2,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { isRunAction } from '../../../agent-result/definitions/backlog-turn';
 import type { BacklogTurnAction, BacklogTurnResult } from '../../../agent-result/definitions/backlog-turn';
 import type { MessageKind, StartOffer } from '../../../contract/backlog/chat';
+import type { AttachmentRef } from '../../../contract/documents/attachments';
 import { Clock } from '../../../core/clock';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
@@ -28,7 +29,7 @@ interface Evaluation {
   offers: { offer: StartOffer; text: string }[];
   dropped: Dropped[];
   /** The reasons the planner gave for the answers it wrote itself. */
-  infos: { index: number; text: string }[];
+  infos: { index: number; text: string; attachments: AttachmentRef[] }[];
   /** The work the actions left for once the turn has committed. */
   afterCommit: (() => Promise<void>)[];
 }
@@ -193,7 +194,13 @@ export class PlannerTurnActions {
           // An answer to a run keeps its reason as a decision; a recordDecision is one already; a pass-on is not one.
           if (action.action === 'answerRun')
             await this.calls.run(call, { action: 'recordDecision', text: action.reason });
-          result.infos.push({ index, text: action.reason });
+          // A question passed on shows its images in the chat, so the person sees what is asked.
+          const shown =
+            action.action === 'passQuestion'
+              ? await this.left.imagesOf(backlog.id as number, action.run, action.question)
+              : { refs: [], copy: () => Promise.resolve() };
+          result.afterCommit.push(shown.copy);
+          result.infos.push({ index, text: action.reason, attachments: shown.refs });
         }
       } catch (error) {
         if (!(error instanceof HttpException)) throw error;
@@ -217,8 +224,8 @@ export class PlannerTurnActions {
       const starts = offers.map(({ offer }) => offer);
       await this.say(writers, backlog, `${turn}-say`, turn, said, 'message', proposed, starts);
     }
-    for (const { index, text } of evaluation.infos) {
-      await this.say(writers, backlog, `${turn}-info-${index}`, turn, text, 'info');
+    for (const { index, text, attachments } of evaluation.infos) {
+      await this.say(writers, backlog, `${turn}-info-${index}`, turn, text, 'info', null, [], attachments);
     }
     for (const { index, action, reason } of evaluation.dropped) {
       const text = `I did not ${describeAction(action)}: ${reason}`;
@@ -235,6 +242,7 @@ export class PlannerTurnActions {
     kind: MessageKind,
     proposes: number | null = null,
     offers: StartOffer[] = [],
+    attachments: AttachmentRef[] = [],
   ): Promise<boolean> {
     return writers.addMessage({
       backlogId: backlog.id as number,
@@ -244,7 +252,7 @@ export class PlannerTurnActions {
       text,
       proposes,
       turn,
-      attachments: [],
+      attachments,
       offers,
       createdAt: this.clock.iso(),
     });

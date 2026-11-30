@@ -9,6 +9,7 @@ import type { Role } from './people/people';
 import type { ConversationView } from './backlog/plan-chat';
 import type { RelaunchView } from './commands/relaunch';
 import type { DeliveryView } from './documents/delivery';
+import type { AttachmentRef } from './documents/attachments';
 
 export type { SettingsBody, StoredAgents } from './views/settings';
 export type { ConnectionView, ConnectionsView, TokenSignInView, ProvidersView } from './people/host-login';
@@ -94,6 +95,10 @@ export interface QuestionParts {
   asker?: string;
   /** The key of the plan chat entry the question came from; missing when none. */
   entry?: string;
+  /** The images the question shows, each with its route; missing when it has none. */
+  attachments?: AttachmentRef[];
+  /** Who approves what the question shows; missing for a question that needs no approval. */
+  approval?: 'person' | 'planner';
 }
 
 export interface FlowItem {

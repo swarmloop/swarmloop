@@ -13,7 +13,8 @@ import { askedParts, readAnsweredQuestions, readStoredQuestions } from '../../st
 export function escalationLine(escalation: PlanChatEntry): string {
   const step = (escalation.from ?? 'a step').replace(/-/g, ' ');
   const text = escalation.text.trim().replace(/\s*\n\s*/g, ' ');
-  return `${step} asks: ${text} (asked ${escalation.at})`;
+  const images = escalation.attachments?.length ? ` with ${escalation.attachments.length} image(s)` : '';
+  return `${step} asks${images}: ${text} (asked ${escalation.at})`;
 }
 
 /** True when the escalated question is among the run's open questions. */
@@ -33,10 +34,16 @@ export async function escalateToPerson(
   documents: DocumentRepository,
   run: RunEntity,
   escalation: PlanChatEntry,
+  approval?: 'person' | 'planner',
 ): Promise<PersonAsk> {
   const ask = {
     question: escalationLine(escalation),
-    parts: askedParts(escalation.text, escalation.at, { asker: escalation.from, entry: escalation.key }),
+    parts: askedParts(escalation.text, escalation.at, {
+      asker: escalation.from,
+      entry: escalation.key,
+      ...(escalation.attachments ? { attachments: escalation.attachments } : {}),
+      ...(approval ? { approval } : {}),
+    }),
   };
   const held = {
     lines: await openLines(documents, run),

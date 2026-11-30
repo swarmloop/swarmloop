@@ -73,10 +73,10 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   const scope = new BacklogScopeActions(backlogs, queries, clock, config, support, remote);
   const requirementActions = new BacklogRequirementActions(queries, support);
   const actions = new BacklogActions(backlogs, queries, clock, support, scope, taskActions, requirementActions);
-  const rules = new PlannerRules(backlogs, runs);
-  const calls = new PlannerBacklogCalls(actions, support, backlogs);
   const { holds, passOn } = holdServices(app, clock);
-  const left = new LeftQuestions(chat, holds, passOn, runs, backlogs, clock);
+  const rules = new PlannerRules(backlogs, runs, holds);
+  const calls = new PlannerBacklogCalls(actions, support, backlogs);
+  const left = new LeftQuestions(chat, holds, passOn, runs, backlogs, clock, new AttachmentStore(config, clock));
   const turns = new PlannerTurnActions(backlogs, chat, rules, calls, port, clock, left);
   return { rules, calls, turns, taskRun };
 }
