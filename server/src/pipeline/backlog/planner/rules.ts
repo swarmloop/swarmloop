@@ -6,6 +6,7 @@ import type { BacklogTurnAction, OfferRun, RunAction } from '../../../agent-resu
 import type { BacklogRecord, BacklogTaskRecord, BacklogWriters } from '../../../history/backlog/writers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
+import { QuestionHolds } from '../../../steps/shared/questions/question-holds';
 
 /** The newest events the rules read, among them the recorded run-needs-person ends that repeatRefusal counts. */
 const EVENT_WINDOW = 1000;
@@ -34,6 +35,7 @@ export class PlannerRules {
   constructor(
     private readonly backlogs: BacklogRepository,
     private readonly runs: RunRepository,
+    private readonly holds: QuestionHolds,
   ) {}
 
   async judge(reads: BacklogWriters, backlog: BacklogRecord, action: JudgedAction): Promise<Judgement> {
@@ -49,8 +51,31 @@ export class PlannerRules {
   private async runAction(backlog: BacklogRecord, tasks: BacklogTaskRecord[], action: RunAction): Promise<Judgement> {
     const own = this.ownRun(tasks, action.run);
     if (own !== null && !(await this.belowTaskRun(tasks, action.run))) return refuse(own);
+    const unapproved = await this.approvalRefusal(action);
+    if (unapproved !== null) return refuse(unapproved);
     if (action.action !== 'resume' && action.action !== 'replay' && action.action !== 'rebase') return { action };
     return this.verdict(action, await this.repeatRefusal(backlog, action.run));
+  }
+
+  /**
+   * A question of a mockup has its approver. The planner approves a `planner` question itself, so it never passes it
+   * on; a `person` question is not answered by the planner until the person's words come back after it was passed on.
+   */
+  private async approvalRefusal(action: RunAction): Promise<string | null> {
+    if (action.action !== 'passQuestion' && action.action !== 'answerRun') return null;
+    const run = await this.runs.findRun(action.run);
+    const held = run ? await this.holds.held(run) : [];
+    if (action.action === 'passQuestion') {
+      const named = held.filter((item) => action.question === undefined || item.id === action.question);
+      return named.some((item) => item.parts?.approval === 'planner')
+        ? `${action.run} asks you to approve a mockup: approve it against the design rules and the existing screens, and answer it with answerRun`
+        : null;
+    }
+    const ids = action.answers.map((answer) => answer.id);
+    const answered = held.filter((item) => ids.includes(undefined) || ids.includes(item.id));
+    return answered.some((item) => item.parts?.approval === 'person')
+      ? `${action.run} asks the person to approve a mockup: pass it on with passQuestion, and answer it with the person's own words from the chat`
+      : null;
   }
 
   private async backlogAction(

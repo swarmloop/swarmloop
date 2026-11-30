@@ -77,6 +77,7 @@ export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv {
   SWARMLOOP_BUILD_REVISION: string;
   SWARMLOOP_SOURCE_URL: string;
   SWARMLOOP_PUBLIC_URL: string;
+  RENDERER_CDP_URL: string;
   SWARMLOOP_REPOS: string[];
   SWARMLOOP_ALLOW: string;
   SWARMLOOP_TOKEN: string;
@@ -223,6 +224,7 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys): Swarmloop
     SWARMLOOP_BUILD_REVISION: config.getOrThrow<string>('SWARMLOOP_BUILD_REVISION'),
     SWARMLOOP_SOURCE_URL: config.getOrThrow<string>('SWARMLOOP_SOURCE_URL'),
     SWARMLOOP_PUBLIC_URL: config.getOrThrow<string>('SWARMLOOP_PUBLIC_URL'),
+    RENDERER_CDP_URL: config.getOrThrow<string>('RENDERER_CDP_URL'),
     SWARMLOOP_REPOS: splitList(config.get<string>('SWARMLOOP_REPOS')),
     ...readStrings(config, hostKeys.login),
     SWARMLOOP_ALLOW: config.getOrThrow<string>('SWARMLOOP_ALLOW'),

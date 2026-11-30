@@ -41,6 +41,8 @@ interface SettleInput {
   recovered: DocumentDraft[];
   fingerprint: string;
   mounts: SandboxMount[];
+  /** The repository-relative files of the diff. */
+  files: string[];
   requirements: string;
   notes: string | null;
   impact: string | null;
@@ -125,6 +127,7 @@ export class ReviewSettle {
         options.auto,
         options.answerErrors,
         exchanges,
+        input.files,
       );
     } catch (error) {
       const route = stoppedRoute(error);

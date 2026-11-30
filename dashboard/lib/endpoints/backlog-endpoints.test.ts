@@ -93,6 +93,21 @@ describe('backlog endpoints', () => {
     ]);
   });
 
+  it('sends the attachment ids of a task when it is added and when it is changed', async () => {
+    await addBacklogTasks('a b', [{ id: 'one', title: 'One', description: 'd', attachments: ['u1', 'u2'] }]);
+    await changeBacklogTask('a b', 'one', { attachments: ['u2'] });
+    expect(calls()).toEqual([
+      [
+        '/backlogs/a%20b/tasks',
+        {
+          method: 'POST',
+          body: JSON.stringify([{ id: 'one', title: 'One', description: 'd', attachments: ['u1', 'u2'] }]),
+        },
+      ],
+      ['/backlogs/a%20b/tasks/one', { method: 'PATCH', body: JSON.stringify({ attachments: ['u2'] }) }],
+    ]);
+  });
+
   it('sends a message with its attachment ids and the idempotency key', async () => {
     await sendBacklogMessage('a b', 'hi', ['u1'], 'k1');
     await sendBacklogMessage('a b', 'plain', [], 'k2');

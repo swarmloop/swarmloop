@@ -1,5 +1,6 @@
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView, BacklogMessageView } from '@contract/backlog/chat';
+import type { AttachmentRef } from '@contract/documents/attachments';
 import { settled } from '@contract/steps/subtask';
 import { localTime } from '../../../lib/format/format';
 import { actionSentence } from './action-words';
@@ -14,7 +15,7 @@ export type ChatRow =
   | { type: 'older'; key: string; sentence: string }
   | { type: 'message'; key: string; message: BacklogMessageView; offers: LiveOffer[] }
   | { type: 'proposal'; key: string; message: BacklogMessageView; milestone: Milestone; offers: LiveOffer[] }
-  | { type: 'info'; key: string; sentence: string }
+  | { type: 'info'; key: string; sentence: string; attachments?: AttachmentRef[] }
   | { type: 'problem'; key: string; sentence: string; reason: string; resume: boolean }
   | { type: 'working'; key: string; startedAt: string | null };
 
@@ -49,7 +50,9 @@ export function liveOffers(message: BacklogMessageView, view: BacklogView, first
 function messageRow(message: BacklogMessageView, view: BacklogView, first: number | undefined): ChatRow {
   const key = `message-${message.id}`;
   if (message.kind === 'info' || message.kind === 'refused' || message.kind === 'failed') {
-    return { type: 'info', key, sentence: message.text };
+    // A line that passes a question on carries the question's images, so the person sees what they are asked about.
+    const files = message.attachments ?? [];
+    return { type: 'info', key, sentence: message.text, ...(files.length > 0 ? { attachments: files } : {}) };
   }
   const milestone = view.milestones.find((item) => item.number === message.proposes);
   const offers = message.author === 'planner' ? liveOffers(message, view, first) : [];

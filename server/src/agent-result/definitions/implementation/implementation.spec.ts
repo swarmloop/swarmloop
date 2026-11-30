@@ -37,3 +37,25 @@ describe.each([
     expect(readResult(stored, block({ ...VALID, ...HANDED, rejected: [] }))).toMatchObject({ ok: true });
   });
 });
+
+describe('the render request of an implement result', () => {
+  const asked = implementationFor({ subtask: false, review: false, render: true });
+
+  it('is asked and read only when the plan touches a screen', () => {
+    expect(resultPrompt(asked)).toContain('render');
+    expect(readResult(asked, block({ ...VALID, render: ['overview'] }))).toMatchObject({ ok: true });
+    const without = implementationFor({ subtask: false, review: false });
+    expect(resultPrompt(without)).not.toContain('render');
+    expect(readResult(without, block({ ...VALID, render: ['overview'] })).ok).toBe(false);
+  });
+
+  it('is read in the stored kind', () => {
+    expect(readResult(implementationAfterReview, block({ ...VALID, render: ['overview'] }))).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it.each([['overview'], [[1]]])('refuses %j', (render) => {
+    expect(readResult(asked, block({ ...VALID, render })).ok).toBe(false);
+  });
+});

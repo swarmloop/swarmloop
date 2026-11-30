@@ -10,6 +10,7 @@ import { taskStateWord } from '@contract/states/state-words';
 import { mergeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { localTime } from '../../../lib/format/format';
 import { RunStateIcon, toneColor } from '../../run';
+import { TaskFiles } from './task-files';
 import { TaskMenu } from './task-menu';
 import { taskDragProps } from './use-task-drop';
 
@@ -84,6 +85,7 @@ export function BacklogTaskRow({
           {task.note}
         </Typography>
       ) : null}
+      <TaskFiles view={view} task={task} owner={owner} onView={onView} />
       {refusal !== '' ? (
         <Typography role="alert" variant="caption" color="error" sx={{ pl: 3, display: 'block' }}>
           {refusal}

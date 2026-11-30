@@ -5,6 +5,13 @@ import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
 import { starterKeys, type OutOfScope, type StarterDecision } from '../starter/fields';
 import { coversKey, keysFor, splitKeys, storedContractKey, type SplitFields } from './split-fields';
 
+/** A screen the plan draws: its name, how far it changes the screen and the page as one HTML file. */
+export interface PlanMockup {
+  screen: string;
+  change: 'new' | 'redesign' | 'small';
+  html: string;
+}
+
 /** What the plan step hands to the server: one checklist, the questions a person must answer, or a split into tasks. */
 export interface PlanResult extends SplitFields {
   summary: string[];
@@ -20,6 +27,7 @@ export interface PlanResult extends SplitFields {
   question?: string;
   decisions?: StarterDecision[];
   outOfScope?: OutOfScope[];
+  mockups?: PlanMockup[];
 }
 
 const filled = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
@@ -51,6 +59,21 @@ const keys = {
       }),
     )
     .description('Sibling tasks this task waits for; leave out when none'),
+  mockups: Joi.array()
+    .items(
+      Joi.object({
+        screen: Joi.string()
+          .pattern(/^[a-z0-9][a-z0-9-]*$/)
+          .required()
+          .description('The name of the screen: lowercase letters, digits and "-"'),
+        change: Joi.string()
+          .valid('new', 'redesign', 'small')
+          .required()
+          .description('How far the task changes the screen: new, redesign or small'),
+        html: Joi.string().required().description('The mockup as one HTML file'),
+      }),
+    )
+    .description('Mockups of the screens the task creates or reworks; leave out when none'),
   covers: coversKey(),
   change: CHANGE_KEY,
   ...starterKeys(),
@@ -83,14 +106,16 @@ export const plan = defineResult('plan', schemaOf([], true));
 export const STARTER_FIELDS = Object.keys(starterKeys());
 
 /**
- * The plan result a run is asked for: a run that may not split is not told about tasks, a run that is not a subtask is
- * not told about `needs`, `question`, `decisions` and `outOfScope`, a subtask asks `question` in place of `questions`,
- * and none is told about the name and overview the stored result may hold. The kind is the same.
+ * The plan result a run is asked for: a run that may not split is not told about tasks, a project without screens is
+ * not told about `mockups`, a run that is not a subtask is not told about `needs`, `question`, `decisions` and
+ * `outOfScope`, a subtask asks `question` in place of `questions`, and none is told about the name and overview the
+ * stored result may hold. The kind is the same.
  */
-export function planFor(shape: { split: boolean; subtask: boolean }): ResultDefinition {
+export function planFor(shape: { split: boolean; subtask: boolean; screens?: boolean }): ResultDefinition {
   const hidden = [
     'name',
     'overview',
+    ...(shape.screens ? [] : ['mockups']),
     ...(shape.split ? [] : SPLIT_KEYS),
     ...(shape.subtask ? ['questions'] : ['needs', ...STARTER_FIELDS]),
   ];

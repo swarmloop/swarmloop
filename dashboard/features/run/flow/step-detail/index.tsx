@@ -7,6 +7,7 @@ import { useStep } from '../../use-step';
 import type { CheckCommandView } from '@contract/api';
 import { commandSummary, liveCommands as withLive, visitCommands } from '../../check-commands';
 import { useVisitLog } from '../../history/use-visit-log';
+import { StepImages } from './images/step-images';
 import { StepDocuments } from './step-documents';
 import { StepHeader } from './step-header';
 import { StepNotice } from './step-notice';
@@ -119,6 +120,7 @@ export function StepDetail({
         restartedAt={restartWait ? restartedAt : undefined}
         interruption={visit?.interruption}
       />
+      <StepImages runKey={runKey} step={step} revision={revision} />
       {eventsError ? <EventsError text={eventsError} /> : null}
       <LoadEarlier onTop={stored.loadEarlier}>
         <StepDocuments

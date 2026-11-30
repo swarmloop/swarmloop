@@ -9,6 +9,9 @@ import { CommitStep } from '../steps/commit/commit.step';
 import { CommitPublish } from '../steps/commit/publish';
 import { GitRefusal } from '../steps/shared/git-work/git-refusal';
 import { BranchCheckout } from '../steps/shared/git-work/branch-checkout';
+import { CaptureService } from '../environment/screens/capture-service';
+import { RepositoryCapture } from './repository-capture';
+import { SCREEN_CAPTURE } from '../steps/shared/screens/screen-capture';
 import { RunNames } from '../steps/shared/reports/run-names';
 import { RunAuthor } from '../steps/shared/reports/run-author';
 import { SubtaskRequestCloser } from '../steps/shared/subtasks/subtask-requests-close';
@@ -75,6 +78,7 @@ import { BacklogActionSupport } from './backlog/actions/action-support';
 import { BacklogRequirementActions } from './backlog/actions/requirement-actions';
 import { BacklogScopeActions } from './backlog/actions/scope-actions';
 import { BacklogTaskActions } from './backlog/actions/task-actions';
+import { TaskAttachments } from './backlog/actions/task-attachments';
 import { TaskRunSkip } from './backlog/actions/task-run-skip';
 import { BacklogQueries } from './backlog/queries';
 import { BacklogEvents } from './backlog/events';
@@ -194,6 +198,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     BacklogScopeActions,
     BacklogRequirementActions,
     BacklogTaskActions,
+    TaskAttachments,
     TaskRunSkip,
     BacklogActions,
     BacklogQueries,
@@ -231,8 +236,12 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     { provide: RunRebaseEnvironment, useExisting: EnvironmentService },
     EnvironmentService,
     { provide: HaltedRuns, useExisting: RunStop },
+    { provide: SCREEN_CAPTURE, useClass: CaptureService },
+    RepositoryCapture,
   ],
   exports: [
+    SCREEN_CAPTURE,
+    RepositoryCapture,
     PipelineService,
     RunFolders,
     CommandService,

@@ -1,6 +1,6 @@
 import { agentFor } from '../../config/agents/agents';
 import type { RunEntity } from '../../history/entities';
-import { Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { AgentProfile, InputSpec, StepInput, StepResult } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
@@ -28,11 +28,8 @@ import {
 } from '../shared/visits/handoff';
 import { currentPlan } from '../shared/planning/current-plan';
 import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/record';
-import type { ImplementationResult } from '../../agent-result/definitions/implementation/implementation';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { EnvironmentService } from '../../environment/environment.service';
-import { withEnvironment } from '../../environment/project/note';
-import { openWorkplace } from './state/workplace';
 import { storedPlan } from '../step';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import { settleRebase } from './conflicts/rebase';
@@ -41,9 +38,8 @@ import { assertUncommitted, worktreeStatus } from '../../git/worktree-git';
 import { unchangedSincePipeline } from '../pipeline/report/report';
 import { implementAsk, implementFollowUp, planAmendment, resultTextFor } from './implement.prompts';
 import { amendmentOf } from '../shared/planning/amendment';
-import { implementErrors, implementExchange, withAssumptions } from './asking/asks';
-import { StarterExchange } from '../shared/starters/starter-exchange';
-import { answerFollowUp, answerSection, mayAsk, readAnswer, takeAnswer } from './asking/question';
+import { implementExchange, withAssumptions } from './asking/asks';
+import { answerFollowUp, answerSection, readAnswer } from './asking/question';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { gitRulesNoteOutputs, renderCause, renderImplementation, withReturnNotes } from './state/record';
 import { retryUnchangedPipeline } from './returns/pipeline-return';
@@ -53,8 +49,13 @@ import type { PipelineResult } from '../../core/errors/pipeline-result';
 import { SplitImplementStep } from './split-implement.step';
 import type { Followed, FirstLaunch, VisitPrompt, VisitStart } from './state/produce-state';
 import { splitMarker } from './state/produce-state';
+import { designRulesOf } from '../shared/git-work/project-rules';
 import { fullPromptBuilder, receivedOf } from './visit-prompt';
 import { rerunChecks } from './returns/check-reruns';
+import { launchFirst } from './visit-launch';
+import { referenceImages, renderOffer } from './screen-renders';
+import { itemFiles } from '../shared/planning/item-files';
+import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -108,6 +109,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     private readonly runAuthor: RunAuthor,
     private readonly gitRules: GitRulesWriter,
     @Optional() private readonly planChat?: PlanChatStore,
+    @Optional() @Inject(SCREEN_CAPTURE) private readonly capture?: ScreenCapture,
   ) {
     super(kernel, sandbox, door);
   }
@@ -152,7 +154,17 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     }
     // A conflict launch took the answer it carried: what is read now is for the checklist.
     const prompt = await this.promptOf(input, ctx, start);
-    const first = await this.launchFirst(ctx, start, prompt);
+    const contract = isSubtask(ctx.opened.run) ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
+    const deps = {
+      config: this.config,
+      clock: this.clock,
+      environments: this.environments,
+      planChat: this.planChat,
+      step: this.name,
+      contract,
+      capture: this.capture,
+    };
+    const first = await launchFirst(deps, ctx, start, prompt);
     const asks = await implementExchange(
       first.exchange,
       ctx,
@@ -224,46 +236,29 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       ...(answer ? [answerSection(answer)] : []),
     ];
     const subtask = isSubtask(ctx.opened.run);
-    const ask = implementAsk(start.notes, subtask);
-    const fullFor = fullPromptBuilder('implement', input.requirements, start.names, sections, start.mounts, ask);
+    const files = (start.current?.items ?? []).flatMap(itemFiles);
+    const renders = await renderOffer(start.mounts, files, () => referenceImages(this.config, key));
+    const ask = implementAsk(start.notes, subtask, renders);
+    const design = await designRulesOf(start.names, start.mounts, files);
+    const fullFor = fullPromptBuilder(
+      'implement',
+      input.requirements,
+      start.names,
+      sections,
+      start.mounts,
+      ask,
+      design,
+      renders !== null,
+    );
     const full = fullFor(start.runtime);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const continued = await resumableChat(root(this.config), key, 'implement', start.runtime);
     const received = receivedOf(continued);
     const followUp = answer
       ? answerFollowUp(answer, resultTextFor(ask, received))
-      : implementFollowUp(start.plan, start.notes, start.merged, received, subtask);
+      : implementFollowUp(start.plan, start.notes, start.merged, received, subtask, renders);
     const basePrompt = withAddedRepos(continued?.chatId ? followUp : full, added);
-    return { answer, ask, fullFor, full, added, continued, basePrompt };
-  }
-
-  private async launchFirst(ctx: ModelStepContext, start: VisitStart, prompt: VisitPrompt): Promise<FirstLaunch> {
-    const { key, mounts, runtime, branch } = start;
-    const { answer, ask, fullFor, full, added, continued, basePrompt } = prompt;
-    const workplace = await openWorkplace(this.environments, ctx, this.name, { mounts, runtime, branch, basePrompt });
-    const { executionRules } = workplace;
-    const mayQuestion =
-      !answer && (await mayAsk(ctx.opened.run, this.planChat, { root: root(this.config), env: this.config.env }));
-    const exchange = new StarterExchange(this.planChat, this.clock);
-    const contract = isSubtask(ctx.opened.run) ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
-    const asked = (value: unknown): string[] =>
-      implementErrors(ctx.opened.run, value as ImplementationResult, mayQuestion, exchange, contract);
-    const launched = await ctx.launch({
-      prompt: workplace.prompt,
-      mounts,
-      allowHosts: workplace.allowHosts,
-      manifestHosts: workplace.manifestHosts,
-      project: workplace.project,
-      projectFor: workplace.reproject,
-      briefFor: (other) => withEnvironment(withAddedRepos(fullFor(other), added), executionRules),
-      result: ask.definition,
-      check: asked,
-      briefing: { continued: continued !== null },
-      freshPrompt: continued?.chatId ? withEnvironment(withAddedRepos(full, added), executionRules) : undefined,
-    });
-    await assertUncommitted(mounts, branch, workplace.heads);
-    await takeAnswer(this.planChat, key, answer);
-    return { workplace, exchange, mayQuestion, asked, value: launched.resultValue as ImplementationResult };
+    return { answer, ask, fullFor, full, added, continued, basePrompt, renders };
   }
 
   /** The answers to a pipeline return that left the files unchanged, then the reruns of the failed checks. */

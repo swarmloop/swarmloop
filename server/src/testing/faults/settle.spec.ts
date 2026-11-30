@@ -19,6 +19,7 @@ function task(backlogId: number, runKey: string): BacklogTaskRecord {
     depends: [],
     files: [],
     proof: [],
+    attachments: [],
     manual: false,
     fixesMain: null,
     status: 'running',

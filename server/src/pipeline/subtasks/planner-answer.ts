@@ -1,3 +1,4 @@
+import type { QuestionParts } from '../../contract/api';
 import { createHash } from 'node:crypto';
 import type { Clock } from '../../core/clock';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
@@ -116,7 +117,13 @@ export class SubtaskPlannerAnswer {
    * The lines of the planners that tried follow the question. Gives the answer the person gave before when there is one,
    * and puts nothing.
    */
-  async handUp(parent: RunEntity, taskId: string, text: string, lines: PlannerLine[]): Promise<string | null> {
+  async handUp(
+    parent: RunEntity,
+    taskId: string,
+    text: string,
+    lines: PlannerLine[],
+    shown: Pick<QuestionParts, 'attachments' | 'approval'> = {},
+  ): Promise<string | null> {
     const open = openQuestions(
       (await this.documents.latestBody(parent.key, ARTIFACTS.subtaskQuestions.kind)) ?? '',
       [],
@@ -131,7 +138,7 @@ export class SubtaskPlannerAnswer {
         (await this.documents.latestBody(parent.key, ARTIFACTS.answeredQuestions.kind)) ?? '',
       ),
     };
-    const result = askPerson(held, askedQuestion(taskId, text, this.clock.iso(), lines));
+    const result = askPerson(held, askedQuestion(taskId, text, this.clock.iso(), lines, shown));
     if (result.kind === 'answered') return result.answer;
     await this.documents.putDocument(parent, ARTIFACTS.subtaskQuestions.kind, renderQuestions(result.lines));
     await this.documents.putDocument(

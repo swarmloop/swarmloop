@@ -24,6 +24,7 @@ function record(slug: string, overrides: Partial<BacklogTaskRecord> = {}): Backl
     depends: [],
     files: [`${slug}.ts`],
     proof: ['a.spec.ts', 'b.spec.ts'],
+    attachments: [],
     manual: false,
     fixesMain: null,
     status: 'waiting',

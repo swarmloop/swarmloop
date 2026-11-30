@@ -1,6 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { AppConfig } from '../../config/env/env';
+import { testEnv } from '../../config/env/env.spec-helpers';
+import { imagesDir } from '../../history/files/run-paths';
 import type { RunEntity } from '../../history/entities';
 import type { ChatAnswer, ImplementChat } from '../shared/visits/implement-chat';
 import { REPORT_END, REPORT_START, foldedReport, reportOf } from '../shared/reports/report-markers';
@@ -13,6 +16,7 @@ const built = { text: REPORT, report: true };
 
 describe('merge request template', () => {
   let dir: string;
+  let config: AppConfig;
   const prompts: string[] = [];
   let answer: ChatAnswer;
   const chat = {
@@ -24,6 +28,7 @@ describe('merge request template', () => {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'swarmloop-mr-template-'));
+    config = new AppConfig(testEnv({ SWARMLOOP_ROOT: join(dir, 'root') }));
     prompts.length = 0;
     answer = { value: { text: '- [x] tested\n- [ ] documented' } };
   });
@@ -48,14 +53,14 @@ describe('merge request template', () => {
   }
 
   it('gives the report between the markers when the repository has no template', async () => {
-    const { trees } = await new MergeRequestTemplate(chat).bodies(RUN, [tree()], built, null);
+    const { trees } = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree()], built, null);
     expect(trees[0]?.summary).toBe(`${REPORT_START}\n${REPORT}\n${REPORT_END}`);
     expect(prompts).toEqual([]);
   });
 
   it('gives the filled template and then the folded report', async () => {
     template('- [ ] tested\n- [ ] documented');
-    const { trees, errors } = await new MergeRequestTemplate(chat).bodies(RUN, [tree()], built, null);
+    const { trees, errors } = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree()], built, null);
     expect(trees[0]?.summary).toBe(`- [x] tested\n- [ ] documented\n\n${foldedReport(REPORT)}`);
     expect(prompts[0]).toContain('- [ ] tested');
     expect(prompts[0]).toContain(REPORT);
@@ -65,11 +70,11 @@ describe('merge request template', () => {
   it('falls back to the report body and names the reason when the agent fails or answers badly', async () => {
     template('- [ ] tested');
     answer = { error: 'implement failed: usage' };
-    const failed = await new MergeRequestTemplate(chat).bodies(RUN, [tree()], built, null);
+    const failed = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree()], built, null);
     expect(failed.trees[0]?.summary).toBe(`${REPORT_START}\n${REPORT}\n${REPORT_END}`);
     expect(failed.errors).toEqual(['demo: template not filled: implement failed: usage']);
     answer = { value: { text: '  ' } };
-    const empty = await new MergeRequestTemplate(chat).bodies(RUN, [tree()], built, null);
+    const empty = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree()], built, null);
     expect(empty.trees[0]?.summary).toBe(`${REPORT_START}\n${REPORT}\n${REPORT_END}`);
     expect(empty.errors).toEqual(['demo: template not filled: the answer had no text']);
   });
@@ -80,7 +85,7 @@ describe('merge request template', () => {
     try {
       mkdirSync(join(dir, '.gitlab/merge_request_templates'), { recursive: true });
       symlinkSync(outside, join(dir, '.gitlab/merge_request_templates/Default.md'));
-      const { trees } = await new MergeRequestTemplate(chat).bodies(RUN, [tree()], built, null);
+      const { trees } = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree()], built, null);
       expect(prompts).toEqual([]);
       expect(trees[0]?.summary).toBe(`${REPORT_START}\n${REPORT}\n${REPORT_END}`);
     } finally {
@@ -91,14 +96,14 @@ describe('merge request template', () => {
   it('updates only the marked report of an existing body and does not ask again', async () => {
     template('- [ ] tested');
     const existing = `- [x] tested\n\n${foldedReport('old')}\n\nlast`;
-    const { trees } = await new MergeRequestTemplate(chat).bodies(RUN, [tree(existing)], built, null);
+    const { trees } = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree(existing)], built, null);
     expect(trees[0]?.summary).toBe(`- [x] tested\n\n${foldedReport(REPORT)}\n\nlast`);
     expect(prompts).toEqual([]);
   });
 
   it('asks again for an existing body that has no markers', async () => {
     template('- [ ] tested');
-    const { trees } = await new MergeRequestTemplate(chat).bodies(RUN, [tree('old text')], built, null);
+    const { trees } = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree('old text')], built, null);
     expect(reportOf(trees[0]?.summary ?? '')).toBe(REPORT);
     expect(prompts).toHaveLength(1);
   });
@@ -107,11 +112,39 @@ describe('merge request template', () => {
     template('- [ ] tested');
     const head = 'Add to the "git" section of .swarmloop.json of';
     const note = `${head} demo:\n    "branch": "{key}-{slug}"\n\n${head} other:\n    "commit": "x"`;
-    const { trees } = await new MergeRequestTemplate(chat).bodies(RUN, [tree(), tree(null, 'other')], built, note);
+    const { trees } = await new MergeRequestTemplate(chat, config).bodies(
+      RUN,
+      [tree(), tree(null, 'other')],
+      built,
+      note,
+    );
     expect(trees[0]?.summary.endsWith(`</details>\n\n${head} demo:\n    "branch": "{key}-{slug}"`)).toBe(true);
     expect(trees[1]?.summary.endsWith(`</details>\n\n${head} other:\n    "commit": "x"`)).toBe(true);
-    const again = await new MergeRequestTemplate(chat).bodies(RUN, [tree(trees[0]?.summary)], built, note);
+    const again = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree(trees[0]?.summary)], built, note);
     expect(again.trees[0]?.summary).toBe(trees[0]?.summary);
+  });
+
+  it('appends the screens section once, after the note, and replaces it on a rebuild', async () => {
+    const folder = join(imagesDir(config, RUN.key), 'checks', '1');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'home-1440x900.png'), 'x');
+    const note = 'Add to the "git" section of .swarmloop.json:\n    "commit": "x"';
+    const first = (await new MergeRequestTemplate(chat, config).bodies(RUN, [tree()], built, note)).trees[0]?.summary;
+    expect(first).toContain(`${note}\n\n<!-- swarmloop:screens -->\n## Screens`);
+    expect(first?.endsWith('<!-- /swarmloop:screens -->')).toBe(true);
+    writeFileSync(join(folder, 'home-390x844.png'), 'x');
+    const again = (await new MergeRequestTemplate(chat, config).bodies(RUN, [tree(first)], built, note)).trees[0]
+      ?.summary;
+    expect(again?.match(/<!-- swarmloop:screens -->/g)).toHaveLength(1);
+    expect(again?.match(/commit/g)).toHaveLength(1);
+    expect(again).toContain('390 × 844');
+  });
+
+  it('removes the screens section of an existing body when the run has no pictures', async () => {
+    const section = '<!-- swarmloop:screens -->\n## Screens\n- old\n<!-- /swarmloop:screens -->';
+    const existing = `${REPORT_START}\nold\n${REPORT_END}\n\n${section}`;
+    const { trees } = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree(existing)], built, null);
+    expect(trees[0]?.summary).toBe(`${REPORT_START}\n${REPORT}\n${REPORT_END}`);
   });
 
   it('reads no lines from a note of another repository', () => {

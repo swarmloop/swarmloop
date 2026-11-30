@@ -1,11 +1,13 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'fs';
 import { isAbsolute, join, relative } from 'path';
 import { Injectable, Logger } from '@nestjs/common';
+import { AppConfig } from '../../config/env/env';
 import { mergeRequestText } from '../../agent-result/definitions/implementation/merge-request-text';
 import type { RunEntity } from '../../history/entities';
 import { codeHostAdapter } from '../../integrations/code-host/adapters';
 import { REPORT_START, foldedReport, spliceReport } from '../shared/reports/report-markers';
 import { ImplementChat } from '../shared/visits/implement-chat';
+import { screensSection, withoutScreens, withScreens } from './screens-section';
 import type { Tree } from './trees';
 
 /** The text of the body, and whether it is the rendered report, which goes between the markers. */
@@ -58,15 +60,22 @@ interface Bodies {
 export class MergeRequestTemplate {
   private readonly logger = new Logger(MergeRequestTemplate.name);
 
-  constructor(private readonly chat: ImplementChat) {}
+  constructor(
+    private readonly chat: ImplementChat,
+    private readonly config: AppConfig,
+  ) {}
 
   async bodies(run: RunEntity, trees: Tree[], built: Summary, note: string | null): Promise<Bodies> {
     const paths = codeHostAdapter(run.codeHost)?.rules.mergeRequestTemplates ?? [];
     const errors: string[] = [];
     const bodied: Tree[] = [];
+    const screens = await screensSection(this.config, run.key);
     for (const tree of trees) {
       const body = await this.body(run, tree, built, paths, errors);
-      bodied.push({ ...tree, summary: withNote(body, noteLines(note, tree.repo)) });
+      bodied.push({
+        ...tree,
+        summary: withScreens(withNote(withoutScreens(body), noteLines(note, tree.repo)), screens),
+      });
     }
     return { trees: bodied, errors };
   }

@@ -26,6 +26,9 @@ curl -fsS "${retry[@]}" http://127.0.0.1:3921/ > /dev/null
 curl -fsS http://127.0.0.1:3921/swarmloop-api/health
 curl -fsS http://127.0.0.1:3921/swarmloop-api/auth/first-run
 curl -fsS http://127.0.0.1:3921/login > /dev/null
+# The renderer answers on its CDP endpoint, which only the server reaches.
+# No RENDERER_CDP_URL is set in this stack, so the address is the default of defaults.env.
+docker compose exec -T server node -e "fetch((process.env.RENDERER_CDP_URL ?? 'http://198.19.0.3:9222') + '/json/version').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
 SWARMLOOP_SOCKET_URL=http://live.example:4000 docker compose up -d --wait --pull never
 curl -fsS "${retry[@]}" http://127.0.0.1:3921/ | grep -F 'http://live.example:4000'
 # Files a leaked data folder would expose, written by the server's own user so the folder keeps its owner.

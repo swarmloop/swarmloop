@@ -9,6 +9,7 @@ import { flowView, stepView, visitView } from '../../../../test/fixtures';
 import { StepWindow } from './step-window';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
+  getRunFiles: vi.fn(() => Promise.resolve({ images: [], attachments: [] })),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   getRunLog: vi.fn(),

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { mkdirSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -16,6 +17,12 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { issueOf } from '../shared/visits/handoff';
 import { boot, featureTree, reply, result, seed, writeEnv } from '../implement/implement.step.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { AppConfig } from '../../config/env/env';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
+import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
+import { git } from '../implement/implement.step.spec-helpers';
 
 const failure =
   'billing-api: required check failed (exit 1):\n$ npm run lint\nerror: no-unused-vars\n\n' +
@@ -32,7 +39,7 @@ async function booted(key: string) {
   const run = (await runs.findRun(key))!;
   run.currentStep = 'checks';
   await storeRun(runs, run);
-  return { app, runs, agent };
+  return { app, runs, agent, root };
 }
 
 describe('checks step', () => {
@@ -176,5 +183,105 @@ describe('checks step', () => {
     } finally {
       await app.close();
     }
+  });
+
+  describe('screens', () => {
+    const manifest = {
+      version: 1,
+      image: 'node:22',
+      screens: {
+        serve: 'npm start',
+        url: 'http://localhost:3000',
+        pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+      },
+    };
+
+    /** A booted run whose branch names screens and changes `changed`, with the checks passing. */
+    async function screensRun(key: string, changed: string) {
+      const booting = await booted(key);
+      const tree = join(booting.root, 'worktrees', key, 'billing-api');
+      writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify(manifest));
+      mkdirSync(join(tree, changed, '..'), { recursive: true });
+      writeFileSync(join(tree, changed), 'export const page = 1;\n');
+      git(tree, ['add', '.']);
+      git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'page']);
+      const check = jest.spyOn(booting.app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1 });
+      const capture = jest.spyOn(booting.app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages');
+      const fake = new FakeScreenCapture(booting.app.get(AppConfig));
+      capture.mockImplementation((input) => fake.capturePages(input));
+      return { ...booting, check, capture, fake };
+    }
+
+    it('captures the pages a change touches after the checks passed, as round of the attempt', async () => {
+      const { app, runs, check, capture } = await screensRun('PROJ-210', 'src/overview/page.ts');
+      try {
+        await app.get(PipelineService).step('checks', 'PROJ-210');
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(capture.mock.calls[0]?.[0]).toMatchObject({
+          key: 'PROJ-210',
+          step: 'checks',
+          round: '1',
+          pages: ['overview'],
+        });
+        expect(check.mock.invocationCallOrder[0]).toBeLessThan(capture.mock.invocationCallOrder[0] ?? 0);
+        expect((await runs.findRun('PROJ-210'))?.currentStep).toBe('code-review');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('captures nothing when the change is outside every page', async () => {
+      const { app, capture } = await screensRun('PROJ-211', 'src/billing/invoice.ts');
+      try {
+        await app.get(PipelineService).step('checks', 'PROJ-211');
+        expect(capture).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('makes no capture call for a project without screens', async () => {
+      const { app } = await booted('PROJ-212');
+      try {
+        jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1 });
+        const capture = jest.spyOn(app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages');
+        await app.get(PipelineService).step('checks', 'PROJ-212');
+        expect(capture).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('returns to implement with the capture log as a failed check named screens', async () => {
+      const { app, runs, fake } = await screensRun('PROJ-213', 'src/overview/page.ts');
+      try {
+        fake.failWith = 'font "Plex Sans" did not load';
+        await app.get(PipelineService).step('checks', 'PROJ-213');
+        const run = (await runs.findRun('PROJ-213'))!;
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-213', 'issues')) ?? '[]');
+        expect(issues[0].body).toContain('font "Plex Sans" did not load');
+        expect(issues[0].failed).toEqual([
+          { repo: 'billing-api', command: 'screens', tail: 'font "Plex Sans" did not load' },
+        ]);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('does not catch an unreachable renderer: the run waits for docker with its next try', async () => {
+      const { app, runs, capture } = await screensRun('PROJ-214', 'src/overview/page.ts');
+      try {
+        capture.mockRejectedValue(new SwarmloopError('renderer is down', { code: ERROR_CODES.DOCKER_UNAVAILABLE }));
+        await app.get(PipelineService).step('checks', 'PROJ-214');
+        const run = (await runs.findRun('PROJ-214'))!;
+        expect(run.status).toBe('waiting');
+        expect(run.currentStep).toBe('checks');
+        expect(run.attemptsChecks).toBe(0);
+        expect(JSON.parse(run.stateReason ?? '{}')).toMatchObject({ code: 'DOCKER_UNAVAILABLE' });
+      } finally {
+        await app.close();
+      }
+    });
   });
 });

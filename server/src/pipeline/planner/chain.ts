@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { QuestionParts } from '../../contract/api';
 import type { Clock } from '../../core/clock';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { parseSubtasks, SUBTASKS_KIND, CONTRACT_KIND, type Subtask } from '../../contract/steps/subtask';
@@ -18,12 +19,14 @@ import {
 } from '../../steps/shared/subtasks/subtask-ops';
 import {
   answeredBefore,
+  imagesOf,
   NO_PLANNER_WORDS,
   readAnsweredQuestions,
   type PlannerLine,
 } from '../../steps/shared/questions/question-parts';
 import { normalizedText } from '../../steps/shared/visits/visit-input';
 import type { OpenedStep } from '../../steps/step-run';
+import { recordApproval } from './approval-record';
 import { escalateToPerson, releaseAsked } from './escalation';
 import { askPlanner, openedFor } from './question';
 
@@ -39,16 +42,39 @@ interface ChainAncestors {
    * Puts a question of a task of `parent` among the questions of `parent` for whoever started the run, with the line of
    * each planner that tried. The answer the person gave to it before, when there is one, and nothing is put.
    */
-  handUp(parent: RunEntity, taskId: string, text: string, lines: PlannerLine[]): Promise<string | null>;
+  handUp(
+    parent: RunEntity,
+    taskId: string,
+    text: string,
+    lines: PlannerLine[],
+    shown: Pick<QuestionParts, 'attachments' | 'approval'>,
+  ): Promise<string | null>;
+}
+
+/** What names an ask: its text and the images it shows, so the same words over a redrawn image are a new ask. */
+function askKey(question: ChainQuestion): string {
+  return [normalizedText(question.text), ...(question.attachments ?? []).map((file) => file.path ?? file.name)].join(
+    '\n',
+  );
 }
 
 /** The key of the entry a question has in the plan chat: the same question is the same entry. */
 function entryKey(question: ChainQuestion): string {
-  return `${ENTRY_PREFIX}${createHash('sha1').update(normalizedText(question.text)).digest('hex').slice(0, 10)}`;
+  return `${ENTRY_PREFIX}${createHash('sha1').update(askKey(question)).digest('hex').slice(0, 10)}`;
 }
 
 /** What one level gave: an answer, an escalation that goes straight to the person with the planner's words if it has them, or nothing usable. */
 type Reply = { kind: 'answered'; text: string } | { kind: 'escalated'; words?: string } | { kind: 'none' };
+
+/** What the agent reads when the top planner gave no usable reply: the mockup is not approved, and it is asked again. */
+const UNAPPROVED = 'The planner gave no usable reply, so the mockup is not approved yet. Draw it again as it is.';
+
+/** The top planner's escalation of a question it approves is its answer, as the person never sees that question. */
+function decidedByPlanner(question: ChainQuestion, reply: Reply): Reply {
+  if (question.approval !== 'planner' || reply.kind === 'answered') return reply;
+  const words = reply.kind === 'escalated' ? reply.words : undefined;
+  return { kind: 'answered', text: words ?? UNAPPROVED };
+}
 
 /**
  * A question of a run climbs the planners' chain: the run's own planner, the planner of each epic above it, and last
@@ -71,16 +97,19 @@ export class PlannerChain {
   }
 
   async askUp(run: RunEntity, question: ChainQuestion, startLevel: number): Promise<ChainAsked> {
-    const key = normalizedText(question.text);
+    const key = askKey(question);
     const above = await this.epicsAbove(run);
     const starter = above.length + 1;
     const levels = await this.levels(run);
     const done = levels[key] ?? [];
-    let level = Math.min(starter, Math.max(startLevel, done.length > 0 ? Math.max(...done) + 1 : 0));
+    const first = Math.max(startLevel, await this.firstLevel(run, question, starter));
+    let level = Math.min(starter, Math.max(first, done.length > 0 ? Math.max(...done) + 1 : 0));
     const lines: PlannerLine[] = [];
     for (; level < starter; level++) {
-      const reply = level === 0 ? await this.own(run, question) : await this.epic(run, above, level, question);
+      const tried = level === 0 ? await this.own(run, question) : await this.epic(run, above, level, question);
+      const reply = decidedByPlanner(question, tried);
       if (reply.kind === 'answered') {
+        if (question.approval === 'planner') await recordApproval(this.documents, run, question.text, reply.text);
         await this.remember(run, levels, key, level);
         return { asked: level === 0 ? 'run-planner' : 'epic-planner', level, answer: reply.text };
       }
@@ -104,6 +133,17 @@ export class PlannerChain {
       return { asked: 'starter', level: starter, answer, lines };
     }
     return { asked: 'starter', level: starter, answer: null };
+  }
+
+  /**
+   * The first level a question is asked at. A question the person approves is passed up by every level without
+   * deciding. One the planner approves is decided by the top planner only, or held by the backlog's planner in a
+   * backlog's run, where the run's own and its epics' planners do not decide it.
+   */
+  private async firstLevel(run: RunEntity, question: ChainQuestion, starter: number): Promise<number> {
+    if (question.approval === 'person') return starter;
+    if (question.approval !== 'planner') return 0;
+    return (await this.holds?.ofBacklog(run)) ? starter : starter - 1;
   }
 
   /**
@@ -152,6 +192,11 @@ export class PlannerChain {
       run,
       known,
     );
+    if (outcome.kind === 'escalated' && question.approval === 'planner') {
+      // The top planner has the last word on what it approves: its words are the answer, and nobody else is asked.
+      await this.chat.markTaken(run.key, [outcome.escalation.key]);
+      return { kind: 'escalated', words: outcome.escalation.text };
+    }
     if (outcome.kind !== 'answered') return outcome.kind === 'escalated' ? { kind: 'escalated' } : { kind: 'none' };
     const answer = (await this.chat.read(run.key)).entries.find((item) => item.key === `answer-${key}`);
     return { kind: 'answered', text: answer?.text ?? '' };
@@ -191,7 +236,7 @@ export class PlannerChain {
     const record = readAnsweredQuestions(
       (await this.documents.latestBody((parent ?? run).key, ARTIFACTS.answeredQuestions.kind)) ?? '',
     );
-    return answeredBefore(record, asker, question.text);
+    return answeredBefore(record, asker, question.text, imagesOf(question));
   }
 
   /**
@@ -208,7 +253,10 @@ export class PlannerChain {
     const waiting = parent ?? run;
     if (parent) {
       if (parent.status === 'waiting') {
-        const given = await this.ancestors.handUp(parent, run.taskId ?? run.key, question.text, lines);
+        const given = await this.ancestors.handUp(parent, run.taskId ?? run.key, question.text, lines, {
+          ...(question.attachments ? { attachments: question.attachments } : {}),
+          ...(question.approval ? { approval: question.approval } : {}),
+        });
         if (given !== null) return given;
       }
     } else {
@@ -220,9 +268,10 @@ export class PlannerChain {
         text: question.text,
         at: this.clock.iso(),
         state: 'pending',
+        ...(question.attachments ? { attachments: question.attachments } : {}),
       };
       await this.chat.appendEntry(run.key, escalation);
-      const put = await escalateToPerson(this.documents, run, escalation);
+      const put = await escalateToPerson(this.documents, run, escalation, question.approval);
       if (put.kind === 'answered') {
         await this.chat.markTaken(run.key, [escalation.key]);
         return put.answer;

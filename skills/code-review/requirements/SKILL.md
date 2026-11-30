@@ -19,3 +19,7 @@ Decision: ok only if every requirement is `met` and nothing is extra. Return oth
 [reading with a reader]
 
 The reader is for searching and reading around the change; the diff, the lines under review and the lines being edited you read yourself.
+
+## Screens
+
+The prompt has a Screens section: screenshots of this change, the run's reference images and the path of the design rules. Open each image; read the design rules file. Judge each requirement that describes a screen against what the images show: layout and order, text that is cut or overlaps, what the reference shows and the screen lacks, and what breaks a design rule. A requirement that a screenshot contradicts is `partial` or `missing`, and the note names the image. A requirement that describes no screen is judged from the diff, as before.

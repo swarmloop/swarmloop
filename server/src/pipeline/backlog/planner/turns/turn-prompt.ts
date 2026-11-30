@@ -127,7 +127,12 @@ export class BacklogTurnPrompt {
     added: { messages: BacklogMessageRecord[]; events: BacklogEventRecord[] },
   ): Promise<string> {
     const messages = added.messages.map((message) =>
-      messageText({ author: message.author, at: message.createdAt, text: message.text }),
+      messageText({
+        author: message.author,
+        at: message.createdAt,
+        text: message.text,
+        attachments: message.attachments,
+      }),
     );
     const events = await this.state.eventsOf(backlogName, turnKey, added.events);
     return [

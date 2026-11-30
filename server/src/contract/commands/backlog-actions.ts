@@ -37,6 +37,8 @@ interface TaskFieldsBody {
   fixesMain: string | null;
   /** The milestone number, or none for a backlog item. */
   milestone: number | null;
+  /** Upload ids from `POST /uploads`. */
+  attachments: string[];
 }
 
 export interface AddTaskBody extends Partial<TaskFieldsBody> {

@@ -106,6 +106,7 @@ describe('the planner of an epic escalates the question of a part', () => {
       depends: [],
       files: [],
       proof: [],
+      attachments: [],
       manual: false,
       fixesMain: null,
       status: 'waiting',

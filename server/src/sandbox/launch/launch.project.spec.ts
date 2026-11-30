@@ -2,6 +2,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { imageName } from '../images/image-resolver';
 import { home, launch } from './launch.spec-helpers';
 import { KEEP_PATH, sandboxArgs } from './launch';
+import type { SandboxLaunch } from './types';
 
 describe('sandbox launch', () => {
   describe('in the project image', () => {
@@ -129,6 +130,34 @@ describe('sandbox launch', () => {
 
     it('refuses a command that is not an agent CLI', () => {
       expect(() => sandboxArgs(launch({ command: ['sh', '-c', 'x'], project }), home)).toThrow(SwarmloopError);
+    });
+
+    describe('on a check network', () => {
+      const shell = { ...project, shell: 'npm run serve' };
+      const network = 'swarmloop-check-PROJ-1-3';
+      const onNetwork = (patch: Partial<SandboxLaunch> = {}) =>
+        launch({ runtime: 'claude', command: [], project: shell, network, ...patch });
+
+      it('joins the network the launch names instead of none', () => {
+        const args = sandboxArgs(onNetwork(), home);
+        expect(args[args.indexOf('--network') + 1]).toBe(network);
+        expect(args).not.toContain('none');
+      });
+
+      it('keeps no network for a project launch that names none', () => {
+        const args = sandboxArgs(launch({ runtime: 'claude', command: [], project: shell }), home);
+        expect(args[args.indexOf('--network') + 1]).toBe('none');
+      });
+
+      it.each([
+        ['a name that is not a check network', { network: 'bridge' }],
+        ['a name that is another network', { network: 'swarmloop-sandbox' }],
+        ['allow hosts', { allowHosts: ['registry.npmjs.org'] }],
+        ['an egress address', { egress: { ip: '198.18.4.4' } }],
+        ['no project', { project: undefined, command: ['claude'] }],
+      ])('refuses %s', (_name, patch) => {
+        expect(() => sandboxArgs(onNetwork(patch), home)).toThrow('sandbox network is not allowed');
+      });
     });
 
     it('keeps the agent image and the small /tmp without a project', () => {

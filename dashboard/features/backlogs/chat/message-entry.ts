@@ -10,6 +10,7 @@ export function toEntry(message: BacklogMessageView): PlanChatEntry {
     role: message.author,
     text: message.text,
     at: message.createdAt,
+    attachments: message.attachments,
     state: 'taken',
   };
 }

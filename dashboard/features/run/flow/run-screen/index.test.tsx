@@ -19,6 +19,7 @@ import { RunScreen } from './index';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
+  getRunFiles: vi.fn(() => Promise.resolve({ images: [], attachments: [] })),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   getRunLog: vi.fn(),

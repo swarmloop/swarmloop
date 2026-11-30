@@ -4,6 +4,9 @@ import { ChecksStopped } from '../environment/checks/check-pool';
 import { ContainerDropped } from '../sandbox/containers/container-gate';
 import { stoppedWords } from '../contract/states/state-words';
 import { StepStopped } from '../agent/run/step-stopped';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { RendererUnavailable } from '../sandbox/render/renderer-unavailable';
 import { errorEnd, stoppedEndReason } from './step-error-end';
 
 describe('errorEnd', () => {
@@ -15,6 +18,22 @@ describe('errorEnd', () => {
   it('ends a step stopped with the stop note when a Stop took its container out of the pause wait', () => {
     const end = errorEnd(new ContainerDropped(), '10:00', new FakeClock(), { RECONCILE_MS: 1000 });
     expect(end).toEqual({ outcome: 'stopped', exitCode: 1, line: `10:00 ${STOP_NOTE}`, code: REASON.stopped });
+  });
+});
+
+describe('a container outage', () => {
+  const env = { RECONCILE_MS: 1000 };
+
+  it('keeps the words of a renderer that did not answer, with the next try', () => {
+    const end = errorEnd(new RendererUnavailable('connection refused'), '10:00', new FakeClock(), env);
+    expect(end).toMatchObject({ outcome: 'waiting', code: ERROR_CODES.DOCKER_UNAVAILABLE });
+    expect(end?.line).toBe(`10:00 the renderer did not answer: connection refused; next try at ${end?.retryAt}`);
+  });
+
+  it('says that docker did not answer for any other docker outage', () => {
+    const error = new SwarmloopError('docker is not running', { code: ERROR_CODES.DOCKER_UNAVAILABLE });
+    const end = errorEnd(error, '10:00', new FakeClock(), env);
+    expect(end?.line).toBe(`10:00 docker did not answer; next try at ${end?.retryAt}`);
   });
 });
 
