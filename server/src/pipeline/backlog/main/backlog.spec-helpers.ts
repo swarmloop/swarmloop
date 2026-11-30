@@ -1,14 +1,16 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
+import { DataSource } from 'typeorm';
 import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { nextSessionKey } from '../../../core/errors/pipeline-result';
 import type { MergeMode, MilestoneStatus, RequirementStatus } from '../../../contract/backlog/backlog';
 import type { PipelineCheck } from '../../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import { AppConfig } from '../../../config/env/env';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskAttachments } from '../actions/task-attachments';
+import { MilestoneMoves } from '../actions/milestone-moves';
+import { TaskMoves } from '../actions/task-moves';
 import { HostUnavailable, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
@@ -33,7 +35,7 @@ import { BacklogActionSupport } from '../actions/action-support';
 import { BacklogActions } from '../actions/actions';
 import { holdServices } from '../../../steps/shared/questions/question-holds.spec-helpers';
 import { BacklogEvents } from '../events';
-import { BacklogQueries } from '../queries';
+import { backlogQueriesOn } from '../queries.spec-helpers';
 import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
@@ -101,7 +103,7 @@ function actionParts(
   remote: RemoteRepositories,
 ) {
   const backlogs = db.app.get(BacklogRepository);
-  const queries = new BacklogQueries(backlogs, db.app.get(RunRepository));
+  const queries = backlogQueriesOn(db.app, db.clock);
   const hub = new LiveHub();
   const support = new BacklogActionSupport(backlogs, db.clock, hub);
   const stops: string[] = [];
@@ -119,7 +121,16 @@ function actionParts(
     commands,
   );
   const files = new AttachmentStore(config, db.clock);
-  const taskActions = new BacklogTaskActions(backlogs, queries, taskRun, db.clock, support, new TaskAttachments(files));
+  const moves = new TaskMoves(backlogs, queries, db.clock, support);
+  const taskActions = new BacklogTaskActions(
+    backlogs,
+    queries,
+    taskRun,
+    db.clock,
+    support,
+    new TaskAttachments(files),
+    moves,
+  );
   const requirementActions = new BacklogRequirementActions(queries, support);
   return {
     hub,
@@ -135,6 +146,7 @@ function actionParts(
       new BacklogScopeActions(backlogs, queries, db.clock, config, support, remote),
       taskActions,
       requirementActions,
+      new MilestoneMoves(queries, support),
     ),
   };
 }
@@ -227,13 +239,9 @@ export async function backlogHarness(parallel = 3) {
   port.register(async (start) => {
     starts.push(start);
     if (mode.current === 'lost') throw new Error('start request failed');
-    const key = nextSessionKey(
-      start.key,
-      (await runs.listRuns()).map((run) => run.key),
-    );
-    await storeRun(runs, runs.newWaitingRun(key, null, start.owner));
+    // The start command takes the planned run: it leaves its wait for the backlog.
+    await runs.change(start.key, (run) => writeRunState(run, { status: 'waiting' }));
     if (mode.current === 'timeout') throw new Error('start request timed out');
-    return key;
   });
   let position = 0;
   const { actions, stops, taskRun } = actionParts(db, config, remoteOf(null, []));
@@ -316,7 +324,7 @@ export async function backlogHarness(parallel = 3) {
       outcome?: MergeOutcome,
       delivery?: string,
     ) {
-      const run = runs.newWaitingRun(key, null, 'ada');
+      const run = (await runs.findRun(key)) ?? runs.newWaitingRun(key, null, 'ada');
       run.codeHost = fake.name;
       await storeRun(runs, run);
       const saved = (await runs.findRun(key)) as NonNullable<Awaited<ReturnType<RunRepository['findRun']>>>;
@@ -361,9 +369,10 @@ export async function backlogHarness(parallel = 3) {
     ): ReturnType<BacklogRepository['saveRequirement']> {
       return backlogs.saveRequirement({ milestoneId, ref, text: ref, status });
     },
-    seedTask(backlogId: number, slug: string, overrides: Partial<BacklogTaskRecord> = {}) {
+    /** A task; one given a `runKey` is a started task: its run holds that key and has left the wait for the backlog. */
+    async seedTask(backlogId: number, slug: string, overrides: Partial<BacklogTaskRecord> = {}) {
       position += 1;
-      return backlogs.saveTask({
+      const saved = await backlogs.saveTask({
         backlogId,
         milestoneId: null,
         slug,
@@ -388,6 +397,11 @@ export async function backlogHarness(parallel = 3) {
         createdAt: NOW,
         ...overrides,
       });
+      if (overrides.runKey && saved.runKey === null) {
+        await runs.change(saved.key, (run) => writeRunState(run, { status: 'waiting' }));
+        return { ...saved, runKey: saved.key };
+      }
+      return saved;
     },
     /** Moves the run of a started task to a state, the way a step would. */
     async moveRun(key: string, change: RunStateChange) {
@@ -435,6 +449,8 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
     stops,
     runs: db.app.get(RunRepository),
     documents: db.app.get(DocumentRepository),
+    /** A read of the history database, for what a spec checks in its tables. */
+    query: (sql: string): Promise<Record<string, unknown>[]> => db.app.get(DataSource).query(sql),
     /** The recorded actions of a backlog, oldest first. */
     async actionEvents(name: string): Promise<{ facts: Record<string, string>; createdAt: string }[]> {
       const backlog = (await backlogs.findBacklog(name)) as NonNullable<

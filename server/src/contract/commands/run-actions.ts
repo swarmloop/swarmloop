@@ -97,7 +97,7 @@ function personActions(reasonCode: string, facts: ActionFacts): RunAction[] {
 /** The actions of a waiting run: a wait the server ends by itself keeps Stop, the others ask for a person. */
 function waitingActions(reasonCode: string | null, facts: ActionFacts): RunAction[] {
   if (reasonCode === null) return ['resume', 'replay', 'rebase'];
-  if (reasonCode === REASON.queued) return [];
+  if (reasonCode === REASON.queued || reasonCode === REASON.notStarted) return [];
   if (reasonCode === REASON.agentPlace || reasonCode === REASON.serverPause) return ['stop', 'replay'];
   if (MERGE_WAITS.includes(reasonCode)) return ['replay', 'rebase'];
   if (

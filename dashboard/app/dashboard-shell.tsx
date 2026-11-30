@@ -11,9 +11,21 @@ import type { RunSummary } from '@contract/api';
 import { BacklogList } from '../features/backlogs';
 import { usePhone } from '../lib/appearance/use-phone';
 import { ReadinessStatus, useReadiness } from '../features/readiness';
+import { PlannerPanel } from '../features/planner';
+import { BriefPanel } from '../features/brief';
 import { NewRunDialog } from '../features/run';
 import { RemoveRunDialog, RunColumn, useRuns } from '../features/runs';
-import { Account, MainNav, PauseBanner, Shell, useNewRun } from '../features/shell';
+import {
+  Account,
+  MainNav,
+  PauseBanner,
+  SIDE_PANEL_WIDTH,
+  Shell,
+  SidePanelHost,
+  SidePanelProvider,
+  useNewRun,
+  useSidePanel,
+} from '../features/shell';
 import { DashboardHeader } from './dashboard-header';
 import { hostOf } from './login/hosts';
 
@@ -27,9 +39,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }): Rea
   }
   return (
     <Shell onNewRun={() => setOpen(true)}>
-      <DashboardFrame open={open} setOpen={setOpen}>
-        {children}
-      </DashboardFrame>
+      <SidePanelProvider>
+        <DashboardFrame open={open} setOpen={setOpen}>
+          {children}
+        </DashboardFrame>
+      </SidePanelProvider>
     </Shell>
   );
 }
@@ -63,6 +77,7 @@ function DashboardFrame({
 
   const onBacklogs = /^\/backlogs(\/|$)/.test(pathname);
   const phone = usePhone();
+  const { panel } = useSidePanel();
   const [listOpen, setListOpen] = useState(false);
   // A link in the drawer (the main nav, the account menu) opens another page: the list must not cover it.
   useEffect(() => setListOpen(false), [pathname]);
@@ -144,11 +159,22 @@ function DashboardFrame({
           <Account hostOf={hostOf} needsAttention={blocker !== null} />
         </Box>
       </Drawer>
-      <Box component="main" sx={{ ml: phone ? 0 : `${DrawerWidth}px`, minHeight: '100vh', minWidth: 0 }}>
+      <Box
+        component="main"
+        sx={{
+          ml: phone ? 0 : `${DrawerWidth}px`,
+          mr: phone || panel === null ? 0 : `${SIDE_PANEL_WIDTH}px`,
+          minHeight: '100vh',
+          minWidth: 0,
+        }}
+      >
         <Toolbar />
         <PauseBanner />
         <Box sx={{ px: { xs: 2, md: 4 }, py: 3, maxWidth: 1180, minWidth: 0 }}>{children}</Box>
       </Box>
+      <SidePanelHost />
+      <PlannerPanel />
+      <BriefPanel />
       <RemoveRunDialog
         run={pendingRemove?.run ?? null}
         onClose={() => setPendingRemove(null)}

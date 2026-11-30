@@ -61,6 +61,9 @@ export function flowView(overrides: Partial<FlowView> = {}): FlowView {
     outcome: null,
     actions: actionsFor(state, stateReason?.code, { outcome: overrides.outcome }),
     revision: 0,
+    dependsOn: [],
+    neededBy: [],
+    brief: { text: '', planned: false, instructions: [], task: null, plannerChange: null },
     sentence: 'Run one is running.',
     metrics: {
       status: 'running',

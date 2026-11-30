@@ -1,13 +1,35 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render as renderPlain, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { RUN_STATES } from '@contract/states/run-state';
 import type { StateReason } from '@contract/states/run-state';
 import { flowView, READY_TO_MERGE, runSummary } from '../../../../../test/fixtures';
 import { mediaWidth } from '../../../../../test/viewport';
+import { SidePanelProvider, useSidePanel } from '../../../../shell';
 import { runWord } from '../../../status/word';
 import { RunHeader } from './run-header';
+
+const NOT_STARTED: StateReason = { code: 'NOT_STARTED', message: 'It has not started.' };
+
+/** Shows which panel is open, so a test sees what the Brief button asked for. */
+function OpenPanel(): ReactElement {
+  const { panel } = useSidePanel();
+  return (
+    <p data-testid="panel">{panel === null ? 'none' : panel.kind === 'brief' ? `brief ${panel.runKey}` : panel.kind}</p>
+  );
+}
+
+function render(ui: ReactElement): ReturnType<typeof renderPlain> {
+  return renderPlain(ui, {
+    wrapper: ({ children }) => (
+      <SidePanelProvider>
+        {children}
+        <OpenPanel />
+      </SidePanelProvider>
+    ),
+  });
+}
 
 function headerProps(status = 'done', overrides: Partial<ComponentProps<typeof RunHeader>> = {}) {
   return {
@@ -321,6 +343,70 @@ describe('RunHeader', () => {
   });
 });
 
+describe('RunHeader brief and dependencies', () => {
+  it.each(['planned', 'running', 'done'])('opens the brief of a %s run from the Brief button', async (kind) => {
+    const user = userEvent.setup({ delay: null });
+    const planned = kind === 'planned';
+    header(kind === 'done' ? 'done' : 'running', {
+      flow: flowView({
+        key: 'run-7',
+        status: kind === 'done' ? 'done' : 'running',
+        brief: { text: 'Do it', planned, instructions: [], task: null, plannerChange: null },
+      }),
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Brief' }));
+
+    expect(screen.getByTestId('panel')).toHaveTextContent('brief run-7');
+  });
+
+  it('shows a planned run as waiting to start after the runs it waits for, with links and chips', () => {
+    const merged = { key: 'run-2', slug: 'f90', merged: true };
+    const open = { key: 'run-3', slug: 'f95', merged: false };
+    header('waiting', {
+      flow: flowView({
+        state: 'waiting',
+        stateReason: NOT_STARTED,
+        actions: [],
+        brief: { text: 'Do it', planned: true, instructions: [], task: null, plannerChange: null },
+        dependsOn: [merged, open],
+        neededBy: [{ key: 'run-4', slug: 'f121', merged: false }],
+      }),
+    });
+
+    expect(screen.getByText(/Waiting to start · after/, { selector: 'p' })).toHaveTextContent(
+      'Waiting to start · after f95',
+    );
+    const state = screen.getByText(/Waiting to start · after/, { selector: 'p' });
+    expect(within(state).getByRole('link', { name: 'f95' })).toHaveAttribute('href', '/runs/run-3');
+    expect(within(state).queryByRole('link', { name: 'f90' })).not.toBeInTheDocument();
+    expect(screen.getByText('Depends on')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'f90' })).toHaveAttribute('href', '/runs/run-2');
+    expect(screen.getByRole('link', { name: 'f90' })).toHaveStyle({ opacity: '0.6' });
+    expect(screen.getByRole('link', { name: 'f121' })).toHaveAttribute('href', '/runs/run-4');
+    expect(screen.getByText('Needed by')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rebase' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+  });
+
+  it('reads plain Waiting to start when every dependency is merged, and shows no chips without any', () => {
+    header('waiting', {
+      flow: flowView({
+        state: 'waiting',
+        stateReason: NOT_STARTED,
+        brief: { text: '', planned: true, instructions: [], task: null, plannerChange: null },
+        dependsOn: [{ key: 'run-2', slug: 'f90', merged: true }],
+      }),
+    });
+    expect(screen.queryByText(/after/)).not.toBeInTheDocument();
+    expect(screen.getByText('Waiting to start', { selector: 'p' })).toBeInTheDocument();
+    cleanup();
+    header('running');
+    expect(screen.queryByText('Depends on')).not.toBeInTheDocument();
+    expect(screen.queryByText('Needed by')).not.toBeInTheDocument();
+  });
+});
+
 describe('RunHeader at 375 px', () => {
   mediaWidth(375);
 
@@ -334,6 +420,12 @@ describe('RunHeader at 375 px', () => {
     const chip = screen.getByText('workspace removed');
     expect(chip).toHaveStyle({ overflow: 'visible', textOverflow: 'clip' });
     expect(chip.parentElement).toHaveStyle({ flexShrink: '0' });
+  });
+
+  it('gives the Brief button a 40 px touch target', () => {
+    header('done');
+
+    expect(screen.getByRole('button', { name: 'Brief' })).toHaveStyle({ minHeight: '40px' });
   });
 });
 

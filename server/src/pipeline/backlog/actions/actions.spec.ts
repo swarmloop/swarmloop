@@ -114,6 +114,28 @@ describe('BacklogActions', () => {
       expect(await statuses(harness)).toEqual(['accepted', 'accepted', 'accepted', 'proposed']);
     }));
 
+  it('starts a moved queued milestone in its new place when the active one is accepted', () =>
+    withActions(async (harness) => {
+      await withMilestones(harness, 3);
+      await harness.actions.runBacklog('ada', 'shop');
+      await finishWork(harness, 1);
+      const view = await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+      expect(view.milestones.map((milestone) => milestone.queuedAfter)).toEqual([null, 3, 1]);
+
+      await harness.actions.acceptMilestone('ada', 'shop', 1);
+      expect(await statuses(harness)).toEqual(['accepted', 'queued', 'active']);
+    }));
+
+  it('queues the proposed milestones in the order they were moved to when it runs the backlog', () =>
+    withActions(async (harness) => {
+      await withMilestones(harness, 3);
+      await harness.actions.moveMilestone('ada', 'shop', 1, { after: 3 });
+      await harness.actions.runBacklog('ada', 'shop');
+      expect(await statuses(harness)).toEqual(['queued', 'active', 'queued']);
+      const view = await harness.queries.view('shop');
+      expect(view.milestones.map((milestone) => milestone.queuedAfter)).toEqual([3, null, 2]);
+    }));
+
   it('runs one milestone alone and leaves the others proposed', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 2);
@@ -316,7 +338,15 @@ describe('BacklogActions', () => {
       const view = await harness.queries.view('shop');
       expect(view.events.map((event) => event.kind)).toEqual(['action', 'action']);
       expect(view.milestones).toEqual([
-        { number: 1, title: 'Part 1', goal: 'Goal', status: 'proposed', queuedAfter: null },
+        {
+          number: 1,
+          title: 'Part 1',
+          goal: 'Goal',
+          status: 'proposed',
+          queuedAfter: null,
+          etaMs: null,
+          cost: { usd: 0, tasksUsd: 0, plannerUsd: 0 },
+        },
       ]);
     }));
 

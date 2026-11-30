@@ -16,7 +16,7 @@ import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { writeRunState } from '../../history/run-state';
 import { LiveHub } from '../../live/live.hub';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { EtaSummary } from '../eta-summary';
+import { EtaSummary } from '../../pipeline/eta-summary';
 import { RunListRows } from './run-list-rows';
 
 /** The run list as a freshly constructed `RunListRows` reads it: every row built from the database. */

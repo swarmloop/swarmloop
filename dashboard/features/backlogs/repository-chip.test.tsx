@@ -1,14 +1,42 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RepositoryChip } from './repository-chip';
 
-const reading = vi.hoisted(() => ({ state: 'pending' }));
+const reading = vi.hoisted(() => ({
+  state: 'pending',
+  read: null as null | (() => Promise<unknown>),
+}));
 
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
-  getRepositoryMain: () => Promise.resolve({ state: reading.state, url: null }),
+  getRepositoryMain: () => reading.read?.() ?? Promise.resolve({ state: reading.state, url: null }),
 }));
 
 describe('RepositoryChip', () => {
+  afterEach(() => {
+    reading.read = null;
+  });
+
+  it('shows only the name while the read is pending', () => {
+    reading.read = () => new Promise(() => undefined);
+    const { container } = render(<RepositoryChip repository="api" />);
+
+    expect(screen.getByText('api')).toBeTruthy();
+    expect(container.querySelector('[data-testid="HelpOutlineIcon"]')).toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('shows only the name after the read fails', async () => {
+    const failed = vi.fn(() => Promise.reject(new Error('down')));
+    reading.read = failed;
+    const { container } = render(<RepositoryChip repository="api" />);
+
+    await waitFor(() => expect(failed).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.getByText('api')).toBeTruthy();
+    expect(container.querySelector('[data-testid="HelpOutlineIcon"]')).toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
   it('says no CI for a main with none', async () => {
     reading.state = 'none';
     render(<RepositoryChip repository="api" />);

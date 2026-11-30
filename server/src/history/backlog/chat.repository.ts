@@ -8,7 +8,8 @@ import type { TurnStatus } from '../../contract/backlog/chat';
 import { BacklogEventEntity } from './backlog.entities';
 import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
 import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './message-writers';
-import { toEvent, writersOn, type BacklogEventRecord } from './writers';
+import { messageWritersOn } from './message-writers';
+import { toEvent, type BacklogEventRecord } from './writers';
 import { transaction } from '../database/transaction';
 
 /** The record of what a person or the planner did is state the planner reads, never an event that wakes it. */
@@ -52,7 +53,7 @@ export class BacklogChatRepository {
     attachments: AttachmentRef[],
   ): Promise<BacklogMessageRecord | null> {
     const manager = this.dataSource.manager;
-    const stored = await writersOn(manager, this.clock).addMessage({
+    const stored = await messageWritersOn(manager).addMessage({
       backlogId,
       messageKey: key,
       author: 'person',
@@ -114,7 +115,7 @@ export class BacklogChatRepository {
   }
 
   saveTurn(record: BacklogTurnRecord): Promise<BacklogTurnRecord> {
-    return writersOn(this.dataSource.manager, this.clock).saveTurn(record);
+    return messageWritersOn(this.dataSource.manager).saveTurn(record);
   }
 
   async findTurn(turnKey: string): Promise<BacklogTurnRecord | null> {
@@ -143,6 +144,16 @@ export class BacklogChatRepository {
   async turnsOf(backlogId: number): Promise<BacklogTurnRecord[]> {
     const rows = await this.dataSource.manager.find(BacklogTurnEntity, { where: { backlogId }, order: { id: 'ASC' } });
     return rows.map(toTurn);
+  }
+
+  /** The planner spend stored with each milestone of the backlog, by milestone id; a turn with no milestone is in none. */
+  async usdByMilestone(backlogId: number): Promise<Map<number, number>> {
+    const rows: { milestoneId: number; usd: number | null }[] = await this.dataSource.query(
+      `SELECT milestone_id AS milestoneId, SUM(usd) AS usd FROM backlog_turns
+       WHERE backlog_id = ? AND milestone_id IS NOT NULL GROUP BY milestone_id`,
+      [backlogId],
+    );
+    return new Map(rows.map((row) => [row.milestoneId, Number(row.usd) || 0]));
   }
 
   /** The backlogs that have a person's message or an event waiting for a turn, those of the given failed turns included, in id order. */

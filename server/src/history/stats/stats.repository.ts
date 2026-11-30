@@ -6,6 +6,7 @@ import { BacklogMessageEntity } from '../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
 import type { DurationRows } from '../runs/run-durations';
 import { ServerStallEntity } from '../waits/server-stall.entities';
+import { plannedColumn } from '../run-state';
 import { placeholders } from '../database/sql-placeholders';
 import { statsDocuments, type StatsDocument, type WantedDocuments } from './documents';
 import { TITLE_MARK_CHARACTERS } from '../documents/title-marks';
@@ -22,10 +23,13 @@ const PROMPT_FOR_TITLE = `CASE WHEN instr(ltrim(substr(run.prompt, 1, ${PROMPT_P
 
 const RUN_COLUMNS = `run.id AS id, run.key AS key, run.title AS title, run.parent_run_id AS parentRunId,
   run.status AS status, run.runtime AS runtime, run.created_at AS createdAt, run.state AS state,
-  run.merge_outcome AS mergeOutcome, run.done_at AS doneAt, run.started_by AS startedBy`;
+  ${plannedColumn('run')}, run.merge_outcome AS mergeOutcome, run.done_at AS doneAt, run.started_by AS startedBy`;
 
 export type StatsRunRow = Pick<RunEntity, 'id' | 'key' | 'prompt' | 'status' | 'runtime' | 'createdAt'> &
-  Partial<Pick<RunEntity, 'title' | 'parentRunId' | 'state' | 'mergeOutcome' | 'doneAt' | 'startedBy'>>;
+  Partial<Pick<RunEntity, 'title' | 'parentRunId' | 'state' | 'mergeOutcome' | 'doneAt' | 'startedBy'>> & {
+    /** 1 for a planned run: a backlog task that has not started. */
+    planned?: number;
+  };
 /** What a step read carries besides the step row: what tells a visit from a ping, and the times durations need. */
 interface StepRowExtras {
   ping: 0 | 1;

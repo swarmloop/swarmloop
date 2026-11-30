@@ -56,7 +56,7 @@ A run is in exactly one of five states:
 | State | Meaning |
 |---|---|
 | **working** | A step runs. |
-| **waiting** | It waits on one named thing, with the time of its next try when there is one. The thing is one of: a child run, a planner's answer, a person, a merge, an outside service (model provider, code host, CI, docker, disk) or a free place. |
+| **waiting** | It waits on one named thing, with the time of its next try when there is one. The thing is one of: a child run, a planner's answer, a person, a merge, an outside service (model provider, code host, CI, docker, disk), a free place or its turn in the backlog. A backlog task that has not started is such a run, a planned run: it holds no place and nothing runs for it. |
 | **stopped** | A person stopped it. Only a person starts it again. |
 | **done** | It is merged, or it was closed or skipped, and it says which. A skip ends a started run as skipped through one path and closes each of its open questions, a planner's escalation among them, with the skip as the reason, so no one is asked it again. |
 | **failed** | A step could not go on, and no planner could decide. It says which step failed and why. |

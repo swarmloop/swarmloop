@@ -88,7 +88,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const subtask = isSubtask(ctx.opened.run);
     const launched = await this.launchResearch(input, ctx, names, answers, subtask);
     const { result, exchange, storedList } = launched;
-    if (result.title?.trim()) {
+    if (result.title?.trim() && !ctx.opened.run.title?.trim()) {
       await this.runs.recordTitle(ctx.opened.run, runTitle(result.title));
     }
     const repos = renderProjects(names);

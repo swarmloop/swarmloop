@@ -4,6 +4,7 @@ import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { CheckoutRepository } from '../../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
+import { writeRunState } from '../../../history/run-state';
 import { QuestionPassOn } from '../../../pipeline/planner/question-pass-on';
 import { QuestionHolds } from './question-holds';
 
@@ -15,7 +16,7 @@ export function holdServices(app: { get<T>(token: Type<T>): T }, clock: Clock) {
   return { holds, passOn: new QuestionPassOn(documents, runs, holds, clock) };
 }
 
-/** A backlog with one task whose run is `runKey`; returns the backlog's id. */
+/** A backlog with one task whose run is `runKey`, started: the run leaves the wait for the backlog. Returns the backlog's id. */
 export async function seedBacklogTask(app: { get<T>(token: Type<T>): T }, runKey: string): Promise<number> {
   const backlogs = app.get(BacklogRepository);
   const createdAt = '2026-01-01T00:00:00.000Z';
@@ -52,5 +53,6 @@ export async function seedBacklogTask(app: { get<T>(token: Type<T>): T }, runKey
     position: 1,
     createdAt,
   });
+  await app.get(RunRepository).change(runKey, (run) => writeRunState(run, { status: 'waiting' }));
   return backlogId;
 }

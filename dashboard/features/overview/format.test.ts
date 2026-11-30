@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { compactCount, percent, returnsWords, wholeDollars } from './index';
+import { compactCount, percent, returnsWords } from './index';
 import { longDuration } from './format';
 
 describe('overview formats', () => {
   it('shortens counts', () => {
     expect(compactCount(950)).toBe('950');
     expect(compactCount(1234)).toBe('1.2k');
-  });
-
-  it('writes dollars without cents', () => {
-    expect(wholeDollars(141.6)).toBe('$142');
-    expect(wholeDollars(0)).toBe('$0');
   });
 
   it('writes a share as a whole percent', () => {

@@ -10,6 +10,7 @@ const LABELS: { part: Part; label: string }[] = [
   { part: 'active', label: 'Active' },
   { part: 'done', label: 'Done' },
   { part: 'all', label: 'All' },
+  { part: 'planned', label: 'Planned' },
 ];
 
 export function ShowControl({

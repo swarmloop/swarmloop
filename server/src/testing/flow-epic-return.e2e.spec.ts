@@ -194,21 +194,33 @@ describe('a return to a split parent whose tasks are merged', () => {
     await actions.createBacklog('owner', { name: 'shop', repositories: ['demo'], mergeMode: 'green' });
     await actions.proposeMilestone('owner', 'shop', { title: 'Ship the shop', goal: 'Customers can order.' });
     await actions.addRequirements('owner', 'shop', 1, { texts: ['Orders can be placed'] });
-    await actions.addTasks('owner', 'shop', [
-      {
-        id: 'a',
-        title: 'Task a',
-        description: 'Do a.',
-        repositories: ['demo'],
-        files: ['src/a.ts'],
-        proof: ['a.spec.ts'],
-        milestone: 1,
-        covers: ['M1.R1'],
-        depends: [],
-      },
-    ]);
     const backlogs = flow.app.app.get(BacklogRepository);
-    const [added] = await backlogs.tasks((await backlogs.findBacklog('shop'))!.id as number);
-    await backlogs.saveTask({ ...added, runKey: KEY, status: 'running' });
+    const backlog = (await backlogs.findBacklog('shop'))!;
+    const [milestone] = await backlogs.milestones(backlog.id as number);
+    // The epic's run is the run of the task, so the task is saved onto it.
+    await backlogs.saveTask({
+      backlogId: backlog.id as number,
+      milestoneId: milestone.id as number,
+      slug: 'a',
+      title: 'Task a',
+      description: 'Do a.',
+      repositories: ['demo'],
+      covers: ['M1.R1'],
+      depends: [],
+      files: ['src/a.ts'],
+      proof: ['a.spec.ts'],
+      attachments: [],
+      manual: false,
+      fixesMain: null,
+      status: 'running',
+      runKey: KEY,
+      note: '',
+      runNow: false,
+      mergeOk: false,
+      merged: {},
+      madeBy: 'person',
+      position: 1,
+      createdAt: new Date().toISOString(),
+    });
   }
 });

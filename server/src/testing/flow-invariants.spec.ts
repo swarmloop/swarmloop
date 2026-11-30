@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { storeRun } from './store-run.spec-helpers';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { REASON, type StateReason } from '../contract/states/run-state';
+import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { StepStatEntity } from '../history/entities';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -110,6 +111,48 @@ describe('assertInvariants', () => {
         .get(DataSource)
         .query(`UPDATE runs SET state = 'waiting', state_reason = NULL WHERE id = ?`, [run.id]);
       await expect(assertInvariants(app)).rejects.toThrow(`${run.key} stores waiting`);
+    });
+  });
+
+  describe('a planned backlog task', () => {
+    it('is stored in one of the five states and passes every rule of a settled run', async () => {
+      const backlogs = app.app.get(BacklogRepository);
+      const backlog = await backlogs.saveBacklog({
+        name: 'shop',
+        owner: 'ada',
+        repositories: ['demo'],
+        mergeMode: 'green',
+        paused: false,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      });
+      await backlogs.saveTask({
+        backlogId: backlog.id as number,
+        milestoneId: null,
+        slug: 'a',
+        title: 'Task a',
+        description: 'Do a',
+        repositories: ['demo'],
+        covers: [],
+        depends: [],
+        files: ['a.ts'],
+        proof: [],
+        attachments: [],
+        manual: false,
+        fixesMain: null,
+        status: 'waiting',
+        runKey: null,
+        note: 'waits for its files',
+        runNow: false,
+        mergeOk: false,
+        merged: {},
+        madeBy: 'person',
+        position: 1,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      });
+
+      await expect(assertInvariants(app)).resolves.toBeUndefined();
+      const states = await app.app.get(DataSource).query('SELECT DISTINCT state FROM runs');
+      expect(states).toEqual([{ state: 'waiting' }]);
     });
   });
 

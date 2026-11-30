@@ -16,6 +16,7 @@ type WaitEnd =
   | 'main'
   | 'children'
   | 'merge'
+  | 'backlog'
   | 'person';
 
 interface Wait {
@@ -46,6 +47,8 @@ export const WAITS: Readonly<Record<string, Wait>> = {
   [REASON.asksPlanner]: { on: 'planner', end: 'planner' },
   [REASON.sameInput]: { on: 'planner', end: 'input' },
   [REASON.waitsForMain]: { on: 'run', end: 'main' },
+  // A backlog task that has not started: only the backlog scheduler wakes it, by starting the run. It holds no place.
+  [REASON.notStarted]: { on: 'backlog', end: 'backlog' },
   // A run that waits for the runs of its parts.
   [ERROR_CODES.SUBTASKS_RUNNING]: { on: 'run', end: 'children' },
   [ERROR_CODES.SUBTASK_WAITING]: { on: 'run', end: 'children' },

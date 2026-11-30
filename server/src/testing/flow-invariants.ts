@@ -66,8 +66,9 @@ function stateRules(key: string, state: RunState, reason: StateReason | null): s
   return broken;
 }
 
-/** The waits that are no stop and no outage: a run about to start, one queued, and one whose work is done and waits on its merge. */
+/** The waits that are no stop and no outage: a planned run the backlog starts, a run about to start, one queued, and one whose work is done and waits on its merge. */
 const SAYS_NOTHING_NEXT: readonly string[] = [
+  REASON.notStarted,
   REASON.returned,
   REASON.queued,
   REASON.readyToMerge,

@@ -227,6 +227,32 @@ describe('CommandService', () => {
     }
   });
 
+  it('refuses Replay on a planned run and accepts it on a run that waits for another reason', async () => {
+    const testApp = await app('planned');
+    try {
+      const runs = testApp.get(RunRepository);
+      const commands = testApp.get(CommandService);
+      commands.register('replay', jest.fn().mockResolvedValue(started));
+      const planned = await save(runs, 'proj-1', 'requirements', 'blocked');
+      writeRunState(planned, {
+        status: 'waiting',
+        reason: { code: REASON.notStarted, message: 'the owner starts it', on: 'backlog' },
+      });
+      await storeRun(runs, planned);
+      await expect(commands.submit('replay', 'proj-1', {})).rejects.toMatchObject({ status: 409 });
+
+      const waiting = await save(runs, 'proj-2', 'implement', 'blocked');
+      writeRunState(waiting, {
+        status: 'waiting',
+        reason: { code: REASON.checkFailed, message: 'a required check failed' },
+      });
+      await storeRun(runs, waiting);
+      expect((await commands.submit('replay', 'proj-2', {})).value).toEqual(started);
+    } finally {
+      await testApp.close();
+    }
+  });
+
   it('accepts Resume of a REBASE_CONFLICT block parked for implement and refuses a recreated worktree', async () => {
     const testApp = await app('parked');
     try {

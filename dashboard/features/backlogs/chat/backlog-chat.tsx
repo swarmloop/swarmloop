@@ -19,12 +19,14 @@ interface BacklogChatProps {
   view: BacklogView;
   chat: BacklogChatView;
   login: string | null;
+  /** The slug of the task the page is about; the message box carries it as a chip. */
+  about?: string | null;
   onView: (view: BacklogView) => void;
   onChat: (chat: BacklogChatView) => void;
 }
 
 /** The chat with a backlog's planner: the conversation of the run, its message box at the bottom. */
-export function BacklogChat({ view, chat, login, onView, onChat }: BacklogChatProps): ReactElement {
+export function BacklogChat({ view, chat, login, about = null, onView, onChat }: BacklogChatProps): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const owner = login !== null && login === view.owner;
   const rows = chatRows(chat, view, login);
@@ -92,7 +94,14 @@ export function BacklogChat({ view, chat, login, onView, onChat }: BacklogChatPr
           {error}
         </Typography>
       ) : null}
-      <BacklogMessageBox name={view.name} owner={view.owner} isOwner={owner} onChat={onChat} />
+      <BacklogMessageBox
+        key={about ?? ''}
+        name={view.name}
+        owner={view.owner}
+        isOwner={owner}
+        about={about}
+        onChat={onChat}
+      />
     </Box>
   );
 }

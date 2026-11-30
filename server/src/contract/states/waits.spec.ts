@@ -24,6 +24,7 @@ describe('WAITS', () => {
     expect(WAITS[ERROR_CODES.SPEND_LIMIT]).toEqual({ on: 'person', end: 'spend' });
     expect(WAITS[REASON.loopLimit]).toEqual({ on: 'person', end: 'person' });
     expect(WAITS[REASON.readyToMerge]).toEqual({ on: 'merge', end: 'merge' });
+    expect(WAITS[REASON.notStarted]).toEqual({ on: 'backlog', end: 'backlog' });
   });
 
   it('has no row for a code that ends a run failed', () => {

@@ -1,64 +1,43 @@
 'use client';
 
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, useEffect, useRef } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Tab from '@mui/material/Tab';
-import Tabs from '@mui/material/Tabs';
-import { BacklogChat } from './chat/backlog-chat';
 import { BacklogHeader } from './backlog-header';
+import { BoardPlaceholder } from './board/first-paint';
+import { BoardTable } from './board/table';
 import { BacklogSections } from './panel/backlog-sections';
-import { MilestonePanel } from './panel/milestone-panel';
 import { useBacklog } from './use-backlog';
-import { usePhone } from '../../lib/appearance/use-phone';
-
-type PhoneTab = 'chat' | 'milestone' | 'backlog';
-
-/** Where the viewport height leaves room under the app bar and the header, so nothing shifts while content loads. */
-const BodyHeight = 'calc(100vh - 64px - 56px - 48px)';
+import { usePanelPage, useSidePanel } from '../shell';
 
 export function BacklogScreen({ name }: { name: string }): ReactElement {
-  const { view, chat, login, error, onView, onChat } = useBacklog(name);
-  const phone = usePhone();
-  const [tab, setTab] = useState<PhoneTab>('chat');
+  const { view, login, error, onView } = useBacklog(name);
+  const { openPlanner } = useSidePanel();
+  usePanelPage({ backlog: name, task: null });
+  // The Planner panel opens by itself only on the first visit, when the backlog has no tasks to show.
+  const decided = useRef<string | null>(null);
+  const empty = view !== null && view.tasks.length === 0;
+  const loaded = view !== null;
+  useEffect(() => {
+    if (loaded && decided.current !== name) {
+      decided.current = name;
+      if (empty) {
+        openPlanner({ backlog: name });
+      }
+    }
+  }, [loaded, empty, name, openPlanner]);
   if (error) {
     return <Alert severity="error">{error}</Alert>;
   }
-  if (!view || !chat) {
-    return <Box sx={{ minHeight: BodyHeight }} aria-busy="true" />;
+  if (!view) {
+    return <BoardPlaceholder />;
   }
-  const props = { view, chat, login, onView, onChat };
-  const parts = {
-    chat: <BacklogChat {...props} />,
-    milestone: <MilestonePanel {...props} />,
-    backlog: <BacklogSections {...props} />,
-  };
+  const owner = login !== null && login === view.owner;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
       <BacklogHeader view={view} login={login} onView={onView} />
-      {phone ? (
-        <>
-          <Tabs
-            value={tab}
-            onChange={(_event, next: PhoneTab) => setTab(next)}
-            aria-label="Backlog parts"
-            variant="fullWidth"
-          >
-            <Tab value="chat" label="Chat" />
-            <Tab value="milestone" label="Milestone" />
-            <Tab value="backlog" label="Backlog" />
-          </Tabs>
-          <Box sx={{ height: BodyHeight, overflowY: 'auto' }}>{parts[tab]}</Box>
-        </>
-      ) : (
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 420px', gap: 3, height: BodyHeight }}>
-          <Box sx={{ minWidth: 0, overflowY: 'auto' }}>{parts.chat}</Box>
-          <Box sx={{ minWidth: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {parts.milestone}
-            {parts.backlog}
-          </Box>
-        </Box>
-      )}
+      <BoardTable view={view} owner={owner} onView={onView} />
+      <BacklogSections view={view} />
     </Box>
   );
 }
