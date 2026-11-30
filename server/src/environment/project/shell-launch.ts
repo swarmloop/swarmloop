@@ -9,7 +9,8 @@ import type { SandboxService } from '../../sandbox/sandbox.service';
 
 /** What a shell needs of the run: the same fields as an environment input. */
 export interface ShellInput {
-  run: RunEntity;
+  /** Absent for a checkout with no run. */
+  run?: RunEntity;
   key: string;
   step: string;
   mounts: SandboxMount[];
@@ -31,16 +32,18 @@ interface ShellLaunchInput {
   /** The run folder the container gets as /tmp. */
   tmp: SandboxMount;
   userId: number;
+  /** The check network the container joins instead of having none. */
+  network?: string;
 }
 
 /** The sandbox launch of one setup or check command. */
 function shellLaunch(args: ShellLaunchInput): Parameters<SandboxService['spawn']>[0] {
-  const { input, launch, command, mount, phase, check, place, manifest, statePath, userId, tmp } = args;
+  const { input, launch, command, mount, phase, check, place, manifest, statePath, userId, tmp, network } = args;
   return {
     runtime: input.runtime,
     runKey: input.key,
     step: check ? `${input.step}-${check.index}` : input.step,
-    attemptId: input.run.activeAttempt ?? '',
+    attemptId: input.run?.activeAttempt ?? '',
     mounts: [mount, ...input.mounts.filter((item) => item !== mount)],
     statePath,
     allowHosts: phase === 'setup' ? setupHosts(manifest?.hosts) : [],
@@ -50,6 +53,7 @@ function shellLaunch(args: ShellLaunchInput): Parameters<SandboxService['spawn']
     project: { ...launch, shell: command },
     tmp,
     resultLost: true,
+    ...(network !== undefined ? { network } : {}),
     ...(place !== undefined ? { checkPlace: place } : {}),
     ...(args.cpuSlice !== undefined ? { cpuSlice: args.cpuSlice } : {}),
   };

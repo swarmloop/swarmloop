@@ -16,6 +16,8 @@ import { BacklogQueries } from '../queries';
 import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
+import { TaskAttachments } from '../actions/task-attachments';
+import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskRunSkip } from '../actions/task-run-skip';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
@@ -55,7 +57,14 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   const queries = new BacklogQueries(backlogs, runs);
   const support = new BacklogActionSupport(backlogs, clock);
   const taskRun = new TaskRunSkip(backlogs, runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
-  const taskActions = new BacklogTaskActions(backlogs, queries, taskRun, clock, support);
+  const taskActions = new BacklogTaskActions(
+    backlogs,
+    queries,
+    taskRun,
+    clock,
+    support,
+    new TaskAttachments(new AttachmentStore(config, clock)),
+  );
   const remote = {
     clone: async (value: string) => {
       throw new SwarmloopError(`${value} is not a repository of the connected code hosts`);
@@ -64,10 +73,10 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   const scope = new BacklogScopeActions(backlogs, queries, clock, config, support, remote);
   const requirementActions = new BacklogRequirementActions(queries, support);
   const actions = new BacklogActions(backlogs, queries, clock, support, scope, taskActions, requirementActions);
-  const rules = new PlannerRules(backlogs, runs);
-  const calls = new PlannerBacklogCalls(actions, support, backlogs);
   const { holds, passOn } = holdServices(app, clock);
-  const left = new LeftQuestions(chat, holds, passOn, runs, backlogs, clock);
+  const rules = new PlannerRules(backlogs, runs, holds);
+  const calls = new PlannerBacklogCalls(actions, support, backlogs);
+  const left = new LeftQuestions(chat, holds, passOn, runs, backlogs, clock, new AttachmentStore(config, clock));
   const turns = new PlannerTurnActions(backlogs, chat, rules, calls, port, clock, left);
   return { rules, calls, turns, taskRun };
 }
@@ -142,6 +151,7 @@ export async function plannerHarness() {
         depends: [],
         files: [`${slug}.ts`],
         proof: [],
+        attachments: [],
         manual: false,
         fixesMain: null,
         status: 'waiting',

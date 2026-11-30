@@ -27,8 +27,17 @@ export function uploadsDir(config: AppConfig): string {
  * sandbox layer, which history may not import).
  */
 export function attachmentsDir(config: AppConfig, key: string): string {
+  return runStateFolder(config, key, 'attachments');
+}
+
+/** The run's pictures: references, mockups and screenshots, read only for every agent. */
+export function imagesDir(config: AppConfig, key: string): string {
+  return runStateFolder(config, key, 'images');
+}
+
+function runStateFolder(config: AppConfig, key: string, folder: string): string {
   const states = resolve(root(config), 'data', 'agent-state');
-  const dir = resolve(states, key, 'attachments');
+  const dir = resolve(states, key, folder);
   if (basename(key) !== key || !dir.startsWith(`${states}${sep}`)) {
     throw new SwarmloopError('run key is invalid');
   }

@@ -81,7 +81,7 @@ export class PlannerBacklogCalls {
       case 'addTasks':
         return this.actions.addTasks(owner, name, action.tasks, context);
       case 'changeTask': {
-        const { title, description, repositories, covers, depends, files, proof, milestone } = action;
+        const { title, description, repositories, covers, depends, files, proof, attachments, milestone } = action;
         const changes: ChangeTaskBody = {
           title,
           description,
@@ -90,6 +90,7 @@ export class PlannerBacklogCalls {
           depends,
           files,
           proof,
+          attachments,
           milestone,
           expectedRevision: action.revision,
         };

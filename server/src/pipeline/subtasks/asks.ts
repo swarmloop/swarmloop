@@ -1,3 +1,4 @@
+import type { QuestionParts } from '../../contract/api';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { LookStart } from '../../steps/shared/prompts/look-start';
@@ -106,8 +107,14 @@ export class SubtaskAsks {
     return given.decision.trim();
   }
 
-  handUp(parent: RunEntity, taskId: string, text: string, lines: PlannerLine[]): Promise<string | null> {
-    return this.planner.handUp(parent, taskId, text, lines);
+  handUp(
+    parent: RunEntity,
+    taskId: string,
+    text: string,
+    lines: PlannerLine[],
+    shown?: Pick<QuestionParts, 'attachments' | 'approval'>,
+  ): Promise<string | null> {
+    return this.planner.handUp(parent, taskId, text, lines, shown);
   }
 
   /** The needs a subtask run waits on, with the questions it asked. */

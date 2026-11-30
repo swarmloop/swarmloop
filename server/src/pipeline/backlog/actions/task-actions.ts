@@ -21,6 +21,7 @@ import { BacklogQueries } from '../queries';
 import { chainBacklog, saveEdges, type ChainedBacklog } from '../scheduling/file-chain';
 import { checkText } from '../scheduling/rules';
 import { claimOrRefuse } from './task-claim';
+import { TaskAttachments } from './task-attachments';
 import { TaskRunSkip } from './task-run-skip';
 import {
   checkNewSlugs,
@@ -43,6 +44,7 @@ export class BacklogTaskActions {
     private readonly taskRun: TaskRunSkip,
     private readonly clock: Clock,
     private readonly support: BacklogActionSupport,
+    private readonly attachments: TaskAttachments,
   ) {}
 
   /** Tasks added together go to the end of the plan order; every task that shares a file with another is chained. */
@@ -69,7 +71,10 @@ export class BacklogTaskActions {
     added.forEach(checkRunnable);
     const { chained, mine } = await this.chainChecked(backlog, existing, added, reads);
     await this.support.write(context, async (writers) => {
-      for (const task of mine) await writers.saveTask(task);
+      for (const [index, task] of mine.entries()) {
+        const saved = await writers.saveTask(task);
+        await this.saveAttachments(writers, saved, body[index].attachments);
+      }
       await this.writeEdges(writers, backlog, chained, mine, who);
       await this.support.record(writers, backlog.id as number, who, 'add tasks', { tasks: slugs.join(', ') }, context);
     });
@@ -106,12 +111,17 @@ export class BacklogTaskActions {
     checkRunnable(changed);
     const others = existing.filter((other) => other.slug !== slug);
     const { chained, mine } = await this.chainChecked(backlog, others, [changed], reads);
+    const after: (() => Promise<void>)[] = [];
     await this.support.write(context, async (writers) => {
       await claimOrRefuse(writers, task, body.expectedRevision ?? task.revision ?? 0);
-      await writers.saveTask(mine[0]);
+      const attachments =
+        body.attachments === undefined ? task.attachments : await this.attachments.claim(task, body.attachments);
+      await writers.saveTask({ ...mine[0], attachments });
+      after.push(() => this.attachments.dropRemoved(task, attachments));
       await this.writeEdges(writers, backlog, chained, mine, who);
       await this.support.record(writers, backlog.id as number, who, 'change task', { task: slug }, context);
     });
+    await this.support.afterCommit(context, after);
     return outcome(this.queries, name, context);
   }
 
@@ -259,7 +269,18 @@ export class BacklogTaskActions {
       await writers.deleteTask(task.id as number);
       await this.support.record(writers, backlog.id as number, who, action, { task: slug }, context);
     });
+    await this.support.afterCommit(context, [() => this.attachments.removeAll(task)]);
     return outcome(this.queries, name, context);
+  }
+
+  /** A task has no id before its first save: its files are claimed after it and the refs are saved on it. */
+  private async saveAttachments(
+    writers: BacklogWriters,
+    saved: BacklogTaskRecord,
+    ids: string[] | undefined,
+  ): Promise<void> {
+    if (ids === undefined || ids.length === 0) return;
+    await writers.saveTask({ ...saved, attachments: await this.attachments.claim(saved, ids) });
   }
 
   private find(tasks: BacklogTaskRecord[], slug: string): BacklogTaskRecord {
@@ -303,6 +324,7 @@ export class BacklogTaskActions {
       depends: body.depends ?? [],
       files: body.files ?? [],
       proof: body.proof ?? [],
+      attachments: [],
       manual: body.manual ?? false,
       fixesMain: body.fixesMain ?? null,
       status: 'waiting',

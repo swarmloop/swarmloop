@@ -607,6 +607,13 @@ describe('sentence of a stop with its own next step', () => {
     expect(reason(skipped, documents, [{ id: 1, step: 'commit', killReason: null }] as StepStatEntity[])).toBeNull();
   });
 
+  it('says the renderer did not answer, in the words of its wait, while docker answers', () => {
+    const message = 'the renderer did not answer: connection refused; next try at later';
+    expect(say(run('waiting', 'checks', 'DOCKER_UNAVAILABLE', { message, retryAt }))).toBe(
+      'The renderer did not answer: connection refused; next try at later. Resume tries now.',
+    );
+  });
+
   it('reads a docker block stored before this change as the wait it is: a next try, and Resume tries now', () => {
     expect(say(run('waiting', 'prepare', 'DOCKER_UNAVAILABLE'))).toBe(
       'Docker did not answer. The step is tried again by itself. Resume tries now.',

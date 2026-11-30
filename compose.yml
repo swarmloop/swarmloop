@@ -35,6 +35,30 @@ services:
     entrypoint: ['node']
     command: ['--version']
 
+  # One long-lived Chromium that every picture is drawn in. It sits on the internal network swarmloop-render with the
+  # server (198.19.0.4, CDP on 9222) and the egress proxy, which the server connects there at 198.19.0.2. It has no credentials,
+  # no other network and no settings but its proxy.
+  renderer:
+    image: ${SWARMLOOP_REGISTRY:-ghcr.io/swarmloop}/swarmloop-renderer:${SWARMLOOP_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      RENDERER_PROXY: http://198.19.0.2:3128
+    networks:
+      render:
+        ipv4_address: 198.19.0.3
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:9222/json/version').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
   server:
     image: ${SWARMLOOP_REGISTRY:-ghcr.io/swarmloop}/swarmloop-server:${SWARMLOOP_VERSION:-latest}
     restart: unless-stopped
@@ -91,6 +115,7 @@ services:
       - SANDBOX_EGRESS
       - SANDBOX_DOCKER_RUNTIME
       - PROJECT_HOSTS_ALLOW
+      - RENDERER_CDP_URL
       - TICK_MS
       - REQUIREMENTS_TIMEOUT_MS
       - RESEARCH_TIMEOUT_MS
@@ -133,6 +158,11 @@ services:
       - .:/app/stack:ro
       - checkouts:/checkouts
       - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      default:
+      render:
+        # A fixed address keeps 198.19.0.2 free for the egress proxy, which the server connects there.
+        ipv4_address: 198.19.0.4
     depends_on:
       agent-cursor:
         condition: service_completed_successfully
@@ -179,6 +209,14 @@ services:
     depends_on:
       server:
         condition: service_healthy
+
+networks:
+  render:
+    name: swarmloop-render
+    internal: true
+    ipam:
+      config:
+        - subnet: 198.19.0.0/24
 
 volumes:
   checkouts:

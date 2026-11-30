@@ -15,7 +15,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { withAddedRepos } from '../follow-up';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { planAmended } from '../shared/planning/amendment';
-import { projectRules } from '../shared/git-work/project-rules';
+import { designRulesOf, projectRules } from '../shared/git-work/project-rules';
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { appendImpact, withHandoff, withImpact } from '../shared/visits/handoff';
@@ -176,6 +176,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const { names, mounts, prior, impact, limits, list, continued, runtime } = start;
     const { maySplit } = limits;
     const splitSections = splitSectionsOf(start);
+    const design = await designRulesOf(names, mounts);
     const fullFor = (target: string, received: string | null, resumed = false): string =>
       [
         skillPrompt(
@@ -195,7 +196,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
             impact,
           ),
           mounts,
-          { split: maySplit, rules: projectRules(names, mounts, target, resumed) },
+          { split: maySplit, rules: projectRules(names, mounts, target, resumed, design) },
         ),
         resultPromptFor(asked, received),
       ].join('\n\n');

@@ -68,7 +68,7 @@ export async function runShell(
   const digest = createHash('sha1').update(command).digest('hex').slice(0, 8);
   const logFile =
     check?.file ??
-    runLogPath(root, input.key, `${input.step}-${input.run.activeAttempt ?? ''}-${phase}-${unit}-${digest}`);
+    runLogPath(root, input.key, `${input.step}-${input.run?.activeAttempt ?? ''}-${phase}-${unit}-${digest}`);
   if (check) {
     mkdirSync(dirname(check.file), { recursive: true });
   }

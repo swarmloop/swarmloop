@@ -29,6 +29,7 @@ import { CheckoutService } from '../shared/git-work/checkout.service';
 import { requiredDocument } from '../step';
 import { MergeMarks } from '../shared/publishing/merge-marks';
 import { writeReviewDiff } from './input/review-diff';
+import { reviewImages } from './input/review-images';
 import { approvedPlan, foreignReviewOf, storedCheckout } from './input/review-input';
 import { closeReview } from './report/review-report';
 import { reportDue, runRound } from './round/review-round';
@@ -251,6 +252,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       handoff,
       returned,
       diff,
+      images: await reviewImages(this.config, key, mounts),
       plan,
       coveredPlan,
       list,
@@ -279,6 +281,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       recovered,
       fingerprint,
       mounts,
+      files: diff.files,
       requirements,
       notes,
       impact,

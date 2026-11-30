@@ -7,15 +7,8 @@ import { Clock } from '../../core/clock';
 import type { TurnStatus } from '../../contract/backlog/chat';
 import { BacklogEventEntity } from './backlog.entities';
 import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
-import {
-  toEvent,
-  toMessage,
-  toTurn,
-  writersOn,
-  type BacklogEventRecord,
-  type BacklogMessageRecord,
-  type BacklogTurnRecord,
-} from './writers';
+import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './message-writers';
+import { toEvent, writersOn, type BacklogEventRecord } from './writers';
 import { transaction } from '../database/transaction';
 
 /** The record of what a person or the planner did is state the planner reads, never an event that wakes it. */

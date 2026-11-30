@@ -5,6 +5,7 @@ import type { BacklogEventRecord, Facts } from '../../../../history/backlog/writ
 import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../../../steps/contract/artifacts';
 import { MergeMarks } from '../../../../steps/shared/publishing/merge-marks';
+import type { QuestionParts } from '../../../../contract/api';
 import { readStoredQuestions } from '../../../../steps/shared/questions/question-parts';
 import { RepositoryHost } from '../../../../steps/shared/git-work/repository-host';
 import { RunFacts, type LabelledText } from './run-facts';
@@ -25,6 +26,14 @@ function tail(text: string, keep: number, whole: string): string {
 
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : 'the read failed';
+}
+
+/** Who approves what a question shows and where its images are, in the words the planner reads; nothing for a question that has no approver. */
+function approvalFacts(parts: QuestionParts[]): Facts {
+  const approvers = parts.flatMap((item) => (item.approval ? [item.approval] : []));
+  if (approvers.length === 0) return {};
+  const images = parts.flatMap((item) => (item.attachments ?? []).map((file) => file.path ?? file.name));
+  return { approval: approvers.join(', '), ...(images.length > 0 ? { images: images.join('\n') } : {}) };
 }
 
 /** The folder the turn's agent reads the whole texts in, read only. */
@@ -81,6 +90,7 @@ export class EventFacts {
         sides: stored
           .flatMap(({ parts }) => parts.sides.map((side) => `${side.who}: ${side.text.replaceAll('\n', ' ')}`))
           .join('\n'),
+        ...approvalFacts(stored.map(({ parts }) => parts)),
       };
     }
     const asked = (await this.documents.latestBody(runKey, 'questions'))?.trim();

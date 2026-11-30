@@ -201,8 +201,9 @@ describe('a backlog of two repositories is planned, run and accepted through the
     const sent = await chat.post(OWNER, BACKLOG, 'Plan the shop like this mockup.', 'with-file', [file.id]);
     await flow.app.app.get(BacklogPlanner).whenIdle();
 
-    expect(sent.messages[0].attachments).toEqual([file]);
-    expect((await chat.chat(BACKLOG)).messages[0].attachments).toEqual([file]);
+    const shown = [{ ...file, path: '/files/backlog.1.messages/attachments/mockup.png' }];
+    expect(sent.messages[0].attachments).toEqual(shown);
+    expect((await chat.chat(BACKLOG)).messages[0].attachments).toEqual(shown);
     expect(launches).toHaveLength(1);
     expect(launches[0].prompt).toContain('Attachments:');
     expect(launches[0].prompt).toContain('mockup.png');

@@ -22,6 +22,7 @@ import { reviewAnswerDefinition, reviewDefinition } from '../../../agent-result/
 import { resultPromptFor } from '../../../agent-result/result-prompt';
 import { skillPrompt } from '../../shared/prompts/skill-prompt';
 import { REVIEW_DIFF_READ } from '../input/review-diff';
+import { IMAGE_READS } from '../input/review-images';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { Issue } from '../../contract/step-contract';
@@ -38,7 +39,7 @@ import { requirementsCheck } from '../input/requirements-check';
 import { readContract } from '../../shared/planning/contract-items';
 import { closeReview, recordAngle, type ReportCall } from '../report/review-report';
 import type { Finished, Reviewer, ReviewDeps, Usage } from '../report/reviewer';
-import { projectRules } from '../../shared/git-work/project-rules';
+import { designRulesOf, projectRules, type DesignRules } from '../../shared/git-work/project-rules';
 import { REVIEWERS, runJob } from '../report/reviewer';
 import { mayAsk } from '../../implement/asking/question';
 import { ARTIFACTS, REVIEWS } from '../../contract/artifacts';
@@ -53,7 +54,9 @@ interface RoundInput {
   mounts: SandboxMount[];
   handoff: string | null;
   returned: string | null;
-  diff: { heading: string; body: string };
+  diff: { heading: string; body: string; files: string[] };
+  /** What the requirements reviewer is shown of the screens, or null when the round has no screenshots. */
+  images: { heading: string; body: string } | null;
   /** The plan as a resumed chat gets it; `coveredPlan` is the one a first prompt gets, with each item's covers. */
   plan: string;
   coveredPlan: string;
@@ -79,7 +82,9 @@ export async function runRound(deps: ReviewDeps, input: RoundInput): Promise<Fin
   const documents = await deps.documents.listDocuments(input.opened.run.id);
   const changes = planChangesOf(documents);
   const may = await mayAsk(input.opened.run, deps.chat, { root: deps.root, env: input.env });
-  const jobs = input.pending.map((reviewer) => reviewJob(reviewer, input, changes, may));
+  const names = input.mounts.map((mount) => basename(mount.hostPath));
+  const design = await designRulesOf(names, input.mounts, input.diff.files);
+  const jobs = input.pending.map((reviewer) => reviewJob(reviewer, input, changes, may, design));
   const fix = fixNotes(documents, input.handoff);
   const finished = await Promise.all(
     jobs.map((job) =>
@@ -192,7 +197,13 @@ export async function returnToImplement(
 }
 
 /** `asks` is true when the reviewer may ask the planner a question: the run has a planner of its own. */
-function reviewJob(reviewer: Reviewer, input: RoundInput, changes: PlanChangesSection | null, asks: boolean) {
+function reviewJob(
+  reviewer: Reviewer,
+  input: RoundInput,
+  changes: PlanChangesSection | null,
+  asks: boolean,
+  design: (DesignRules | null)[],
+) {
   const names = input.mounts.map((mount) => basename(mount.hostPath));
   const notesSection = input.notes?.trim() ? [{ heading: 'Implementation', body: input.notes }] : [];
   const listSection = input.list ? [requirementsSection(input.list)] : [];
@@ -206,7 +217,7 @@ function reviewJob(reviewer: Reviewer, input: RoundInput, changes: PlanChangesSe
         withHandoff(
           withReturnNotes(
             [
-              input.diff,
+              { heading: input.diff.heading, body: input.diff.body },
               ...notesSection,
               ...listSection,
               ...planSection,
@@ -229,7 +240,9 @@ function reviewJob(reviewer: Reviewer, input: RoundInput, changes: PlanChangesSe
     ? [conflictResolutionSection((input.subtasks ?? []).filter((task) => !settled(task)))]
     : [];
   const withRound = [...listed, ...resolution];
-  const kept = reviewer.name === 'behavior' ? withKeep(withRound, input.keep) : withRound;
+  const looks = reviewer.name === 'requirements' ? input.images : null;
+  const withImages = looks ? [...withRound, looks] : withRound;
+  const kept = reviewer.name === 'behavior' ? withKeep(withImages, input.keep) : withImages;
   const exchange = input.exchanges.get(reviewer.name);
   const answered = exchange ? exchangeSection(exchange.finding, exchange.answer) : null;
   const exchanged = answered ? [...kept, answered] : kept;
@@ -237,8 +250,9 @@ function reviewJob(reviewer: Reviewer, input: RoundInput, changes: PlanChangesSe
   const promptFor = (runtime: string): string =>
     [
       skillPrompt(`code-review/${reviewer.name}`, input.requirements, names, exchanged, input.mounts, {
-        rules: projectRules(names, input.mounts, runtime, false),
-        reads: [REVIEW_DIFF_READ],
+        rules: projectRules(names, input.mounts, runtime, false, design),
+        reads: looks ? [REVIEW_DIFF_READ, ...IMAGE_READS] : [REVIEW_DIFF_READ],
+        screens: looks !== null,
       }),
       resultPromptFor(answered ? reviewAnswerDefinition(reviewer.name) : reviewDefinition(reviewer.name), null),
     ].join('\n\n');

@@ -15,6 +15,8 @@ import { CommandsController } from './run-commands/commands.controller';
 import { CommandHandlers } from './run-commands/command-handlers';
 import { PlanChatController } from './backlogs/plan-chat.controller';
 import { UploadsController } from './uploads.controller';
+import { FilesController } from './files/files.controller';
+import { RunFiles } from './files/run-files';
 import { PlanChatService } from './backlogs/plan-chat.service';
 import { BacklogChatController } from './backlogs/backlog-chat.controller';
 import { BacklogChatService } from './backlogs/backlog-chat.service';
@@ -65,6 +67,7 @@ import { RequestTiming } from './request/timing';
     CommandsController,
     PlanChatController,
     UploadsController,
+    FilesController,
     BacklogsController,
     BacklogChatController,
     CheckoutsController,
@@ -78,6 +81,7 @@ import { RequestTiming } from './request/timing';
     AgentCallQueries,
     DoneLatelyService,
     RunQueriesService,
+    RunFiles,
     RunListRows,
     EtaSummary,
     RunCommandsService,

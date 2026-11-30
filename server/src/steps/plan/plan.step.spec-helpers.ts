@@ -16,6 +16,9 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import { resultAnswer } from '../../testing/result-answer';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
+import { AppConfig } from '../../config/env/env';
+import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
+import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 export function result(responseText: string): AgentRunResult {
@@ -47,7 +50,7 @@ export function questionsBlock(questions: string[]): string {
   return resultAnswer('Done.', { summary: ['stopped'], questions });
 }
 
-export async function boot(root: string, agent: jest.Mock, sandboxError?: Error) {
+export async function boot(root: string, agent: jest.Mock, sandboxError?: Error, screenCapture?: ScreenCapture) {
   const assertReady = sandboxError ? jest.fn().mockRejectedValue(sandboxError) : jest.fn().mockResolvedValue(undefined);
   seedMigratedDatabase(root);
   return Test.createTestingModule({
@@ -57,6 +60,11 @@ export async function boot(root: string, agent: jest.Mock, sandboxError?: Error)
     .useValue({ run: agent })
     .overrideProvider(SandboxService)
     .useValue({ assertReady })
+    .overrideProvider(SCREEN_CAPTURE)
+    .useFactory({
+      factory: (config: AppConfig) => screenCapture ?? new FakeScreenCapture(config),
+      inject: [AppConfig],
+    })
     .compile();
 }
 

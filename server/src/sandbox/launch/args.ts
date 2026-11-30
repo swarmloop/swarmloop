@@ -36,6 +36,8 @@ export function egressProxyArgs(args: string[], launch: SandboxLaunch, network: 
     for (const item of egressEnv()) {
       args.push('--env', `${item.name}=${item.value}`);
     }
+  } else if (launch.network !== undefined) {
+    args.push('--network', launch.network);
   } else if (network === null) {
     args.push('--network', 'none');
   } else {

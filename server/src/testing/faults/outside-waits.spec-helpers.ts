@@ -14,6 +14,7 @@ import type { RunStateChange } from '../../history/run-state';
 import { writeRunState } from '../../history/run-state';
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
+import type { RendererProbe } from '../../pipeline/reconciler/renderer-wait';
 import { StartGate } from '../../pipeline/commands/start-gate';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import { credentialDatabase } from '../credential-database.spec-helpers';
@@ -31,7 +32,7 @@ export interface Outside {
  * A reconciler over a real run store with the outside waits' stubs. The command store is a stub that answers a second
  * command under one key as replayed, as the real one does, so a second resume of one wait shows as a replay.
  */
-export async function reconcilerWorld() {
+export async function reconcilerWorld(renderer?: RendererProbe) {
   const fixture = await credentialDatabase();
   const accepted: unknown[][] = [];
   const keys = new Set<string>();
@@ -64,6 +65,9 @@ export async function reconcilerWorld() {
     new StartGate({ accept } as never, {} as never, {} as never, door),
     { isHealthy: async () => outside.connection } as never,
     fixture.credentials,
+    undefined,
+    undefined,
+    renderer as never,
   );
   /** A run that waits as a step leaves it, with the reason and its words. */
   const waiting = async (key: string, change: RunStateChange, startedBy: string | null = null) => {

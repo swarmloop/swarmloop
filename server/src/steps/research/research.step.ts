@@ -25,7 +25,7 @@ import { CONTRACT_KIND, isSubtask, parseSubtasks, SUBTASKS_KIND } from '../../co
 import { assumptions, withHandoff } from '../shared/visits/handoff';
 import { skillPrompt } from '../shared/prompts/skill-prompt';
 import { resumableChat } from '../../agent/run/session';
-import { projectRules } from '../shared/git-work/project-rules';
+import { designRulesOf, projectRules } from '../shared/git-work/project-rules';
 import { mountsForStep } from '../../git/repo-names';
 import { renderImpact, renderQuestions } from './record';
 import { StarterExchange } from '../shared/starters/starter-exchange';
@@ -134,11 +134,12 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const mounts = mountsForStep(root(this.config), ctx.opened.run.key, names, null);
     const asked = researchFor(subtask);
     const storedList = await ctx.reread(ARTIFACTS.requirementList);
+    const design = await designRulesOf(names, mounts);
     // Research shares a chat with plan; its session records which definition was actually sent last.
     const promptFor = (runtime: string, received: string | null, resumed = false): string =>
       [
         skillPrompt('research', input.requirements, names, sections, mounts, {
-          rules: projectRules(names, mounts, runtime, resumed),
+          rules: projectRules(names, mounts, runtime, resumed, design),
         }),
         resultPromptFor(asked, received),
       ].join('\n\n');

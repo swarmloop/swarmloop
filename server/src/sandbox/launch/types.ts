@@ -34,6 +34,8 @@ export interface SandboxLaunch {
   project?: ProjectLaunch;
   /** The run folder mounted at /tmp of a project container. Every project container has one; no other does. */
   tmp?: SandboxMount;
+  /** The check network of one capture call (`swarmloop-check-<key>-<n>`). Only a project container with no hosts may join it. */
+  network?: string;
   /** The address on the internal sandbox network. Its policy on the egress proxy decides what it reaches. */
   egress?: { ip: string };
   /**

@@ -6,7 +6,7 @@ import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { agentStateDir } from '../../../sandbox/launch/launch';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { isDenied } from '../../../git/commit-paths';
-import { baseBranch, originRef } from '../../../git/base-ref';
+import { baseBranch, baseRef } from '../../../git/base-ref';
 import { gitMissing, gitRaw } from '../../../git/git';
 import type { OutsideRead } from '../../shared/requirement-reads/outside-reads';
 
@@ -251,31 +251,6 @@ async function inside(cwd: string): Promise<boolean> {
       (
         await gitRaw(['-C', cwd, 'rev-parse', '--is-inside-work-tree'], undefined, undefined, { answers: [128] })
       ).trim() === 'true'
-    );
-  } catch {
-    return false;
-  }
-}
-
-async function baseRef(cwd: string, named: string | null): Promise<string | null> {
-  if (named) {
-    return (await hasRef(cwd, originRef(named))) ? originRef(named) : null;
-  }
-  if (await hasRef(cwd, 'origin/main')) {
-    return 'origin/main';
-  }
-  if (await hasRef(cwd, 'origin/master')) {
-    return 'origin/master';
-  }
-  return null;
-}
-
-async function hasRef(cwd: string, ref: string): Promise<boolean> {
-  try {
-    return (
-      (
-        await gitRaw(['-C', cwd, 'rev-parse', '--verify', '--quiet', ref], undefined, undefined, { answers: [1] })
-      ).trim().length > 0
     );
   } catch {
     return false;

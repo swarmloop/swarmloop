@@ -1,0 +1,131 @@
+import { EventEmitter } from 'events';
+import { mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { PassThrough } from 'stream';
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import type { RunEntity } from '../../history/entities';
+import type { CheckNetwork } from '../../sandbox/containers/check-network';
+import type { SandboxLaunch } from '../../sandbox/launch/launch';
+import type { ScreensConfig } from '../image/manifest-types';
+import type { ServeDeps } from './serve-container';
+
+export const NAME = 'swarmloop-r1-checks-screens';
+
+export const screens: ScreensConfig = {
+  serve: 'npm run serve',
+  url: 'http://localhost:3921',
+  pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src'] }],
+};
+
+export interface ServingOptions {
+  /** How many asks of the app fail before it answers. Never answers when Infinity. */
+  failures?: number;
+  /** The serve command prints this and exits with the code. */
+  exits?: { output: string; code: number };
+  /** The spawn rejects with this, or the child emits it as an 'error' event. */
+  spawnFails?: Error;
+  childError?: Error;
+  /** Docker does not answer: assertReady rejects with this. */
+  dockerDown?: Error;
+  /** The `docker kill` rejects with this. */
+  killFails?: Error;
+}
+
+export function setupServing(options: ServingOptions = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'swarmloop-serve-'));
+  const clock = new FakeClock();
+  const launches: SandboxLaunch[] = [];
+  const calls: string[][] = [];
+  const events: string[] = [];
+  let asks = 0;
+  let exitSeen = () => undefined as void;
+  const exit = new Promise<void>((resolve) => {
+    exitSeen = resolve;
+  });
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    containerName: NAME,
+  });
+  const sandbox = {
+    spawn: jest.fn((launch: SandboxLaunch) => {
+      launches.push(launch);
+      if (options.spawnFails) {
+        return Promise.reject(options.spawnFails);
+      }
+      if (options.childError) {
+        const failure = options.childError;
+        setImmediate(() => child.emit('error', failure));
+      }
+      if (options.exits) {
+        const { output, code } = options.exits;
+        setImmediate(() => {
+          child.stdout.write(`${output}\n`);
+          setImmediate(() => {
+            child.emit('close', code);
+            exitSeen();
+          });
+        });
+      }
+      return Promise.resolve(child);
+    }),
+    kill: jest.fn(() => {
+      events.push('kill');
+      setImmediate(() => {
+        events.push('closed');
+        child.emit('close', 137);
+      });
+      return options.killFails ? Promise.reject(options.killFails) : Promise.resolve();
+    }),
+    assertReady: jest.fn(() => (options.dockerDown ? Promise.reject(options.dockerDown) : Promise.resolve())),
+    run: jest.fn((args: string[]) => {
+      calls.push(args);
+      if (args[0] !== 'exec') {
+        return Promise.resolve('');
+      }
+      if (args.includes('sh') && args.at(-2) === 'sh') {
+        asks += 1;
+        // An app whose serve command exits is asked until the exit has been seen.
+        if (options.exits) {
+          return exit.then(() => Promise.reject(new Error('Command failed\ncurl: (7) Failed to connect')));
+        }
+        return asks > (options.failures ?? 0)
+          ? Promise.resolve('')
+          : Promise.reject(new Error('Command failed\ncurl: (7) Failed to connect'));
+      }
+      return args.at(-1) === 'bad'
+        ? Promise.reject(Object.assign(new Error('boom'), { cause: { code: 4 } }))
+        : Promise.resolve('line one\nline two\n');
+    }),
+  };
+  const mount = { hostPath: '/tmp/worktrees/r1/demo', containerPath: '/work/demo' };
+  const network: CheckNetwork = { name: 'swarmloop-check-r1-1', addressOf: () => Promise.resolve('10.9.0.7') };
+  const deps: ServeDeps = {
+    root,
+    clock,
+    sandbox: sandbox as unknown as ServeDeps['sandbox'],
+    input: {
+      run: {} as RunEntity,
+      key: 'r1',
+      step: 'checks',
+      mounts: [mount],
+      runtime: 'codex',
+    },
+    launch: {
+      image: 'node:22',
+      cliVolume: 'swarmloop-cli-codex-0123456789ab',
+      path: '/usr/bin',
+      certFile: false,
+      caches: [],
+    },
+    mount,
+    screens,
+    round: '1',
+    pause: (ms) => {
+      clock.advance(ms);
+      return new Promise((resolve) => setImmediate(resolve));
+    },
+  };
+  return { deps, network, sandbox, launches, calls, events, root, clock, mount };
+}

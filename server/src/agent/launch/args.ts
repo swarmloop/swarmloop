@@ -16,11 +16,12 @@ export function reviewBriefMount(statePath: string, step: string): SandboxMount 
 
 /**
  * The host folder of a chat's brief files, mounted read only at `/work/brief`. It holds an empty `attachments`
- * folder, so the run's files can be mounted inside the read-only brief: Docker cannot make a mount point there.
+ * and `images` folder, so the run's files can be mounted inside the read-only brief: Docker cannot make a mount point there.
  */
 function briefDir(statePath: string): string {
   const dir = join(statePath, 'briefs');
   mkdirSync(join(dir, 'attachments'), { recursive: true });
+  mkdirSync(join(dir, 'images'), { recursive: true });
   chmodSync(dir, 0o755);
   return dir;
 }
@@ -37,6 +38,12 @@ export function briefMounts(statePath: string, step: string, spilled: SandboxMou
 export function attachmentsMount(hostPath: string): SandboxMount | null {
   const files = existsSync(hostPath) ? readdirSync(hostPath) : [];
   return files.length > 0 ? { hostPath, containerPath: '/work/brief/attachments', readonly: true } : null;
+}
+
+/** The run's pictures, read only, nested in `/work/brief`. A run without pictures has no such mount. */
+export function imagesMount(hostPath: string): SandboxMount | null {
+  const files = existsSync(hostPath) ? readdirSync(hostPath) : [];
+  return files.length > 0 ? { hostPath, containerPath: '/work/brief/images', readonly: true } : null;
 }
 
 /** Linux rejects one argv string longer than MAX_ARG_STRLEN (128KiB). */

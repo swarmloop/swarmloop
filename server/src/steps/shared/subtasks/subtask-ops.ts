@@ -1,4 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
+import type { AttachmentRef } from '../../../contract/documents/attachments';
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { OpenedStep } from '../../step-run';
 import type { Need } from './needs';
@@ -17,6 +18,8 @@ export interface SubtaskStart {
 export interface ChainQuestion {
   from: string;
   text: string;
+  attachments?: AttachmentRef[];
+  approval?: 'person' | 'planner';
 }
 
 /** `sent` when a start reached a part; `held` when the door refused it because the part is held, and it waits to be sent again. */

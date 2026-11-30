@@ -28,8 +28,10 @@ import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
 import { FakeCodeHost } from './fakes/fake-code-host';
 import type { FakeHostSettings } from './fakes/fake-host-rules';
 import { FakeSandbox, holdDetachedStarts } from './fakes/fake-runtime';
+import { AttachmentStore } from '../history/files/attachment-store';
 import { featureWorktree, git, remember } from './runs.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
+import type { ScreenCapture } from '../steps/shared/screens/screen-capture';
 import { createTestApp, type FakeAgentRunner, type TestApp } from './test-app';
 
 const REPO = 'demo';
@@ -135,6 +137,8 @@ export async function createFlowHarness(
     implementCommits?: boolean;
     /** The agent process of every real step's launch. */
     runner?: FakeAgentRunner;
+    /** The renderer of the app, for a project that names screens. */
+    screenCapture?: ScreenCapture;
     /** Calls of the fake sandbox on top of its own, for a spec whose project has an image. */
     sandboxCalls?: Record<string, (...args: never[]) => Promise<unknown>>;
   } = {},
@@ -151,6 +155,7 @@ export async function createFlowHarness(
     realSteps: options.realSteps,
     blocks,
     runner: options.runner,
+    screenCapture: options.screenCapture,
     env,
     sandbox: { ...sandbox.calls, ...options.sandboxCalls },
   });
@@ -287,6 +292,7 @@ function wireBacklog(harness: FlowHarness): void {
     app.get(RunCommandsService),
     app.get(CommandService),
     app.get(UserSettingRepository),
+    app.get(AttachmentStore),
   ).onModuleInit();
   const registry = app.get(CodeHostRegistry);
   jest.spyOn(registry, 'forRun').mockReturnValue(registry.forRun(null));

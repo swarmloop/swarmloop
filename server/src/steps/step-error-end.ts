@@ -8,6 +8,7 @@ import { nextTryAt, outsideWaitOf } from '../contract/states/waits';
 import { GitAuthError, GitRulesError, isHostOutage, SwarmloopError } from '../core/errors/swarmloop-error';
 import { ChecksStopped } from '../environment/checks/check-pool';
 import { ContainerDropped } from '../sandbox/containers/container-gate';
+import { RendererUnavailable } from '../sandbox/render/renderer-unavailable';
 import { StepStopped } from '../agent/run/step-stopped';
 
 /** How a step that threw ends: stopped, waiting or failed with a code, as the error says. */
@@ -28,13 +29,14 @@ export function stoppedEndReason(stored: StateReason | null, text: string): Stat
   return { ...stored, message: stoppedWords(stored.by) };
 }
 
-/** The wait of a docker that does not answer: its code, text and next try. */
+/** The wait of a docker that does not answer: its code, text and next try. `words` say what did not answer when it was something that docker runs. */
 export function dockerWait(
   clock: Clock,
   env: Pick<SwarmloopEnv, 'RECONCILE_MS'>,
+  words = 'docker did not answer',
 ): { code: string; message: string; retryAt: string } {
   const retryAt = nextTryAt(clock.now(), env.RECONCILE_MS);
-  return { code: ERROR_CODES.DOCKER_UNAVAILABLE, message: `docker did not answer; next try at ${retryAt}`, retryAt };
+  return { code: ERROR_CODES.DOCKER_UNAVAILABLE, message: `${words}; next try at ${retryAt}`, retryAt };
 }
 
 /** The code, text and next try of a passing outage: a host that did not answer or a docker that is down. Null for any other error. */
@@ -45,6 +47,9 @@ export function waitingEnd(
 ): { code: string; message: string; retryAt: string } | null {
   if (isHostOutage(error)) {
     return { code: error.code, message: error.message, retryAt: error.retryAt };
+  }
+  if (error instanceof RendererUnavailable) {
+    return dockerWait(clock, env, error.message);
   }
   if (error instanceof SwarmloopError && outsideWaitOf(error)?.code === ERROR_CODES.DOCKER_UNAVAILABLE) {
     return dockerWait(clock, env);

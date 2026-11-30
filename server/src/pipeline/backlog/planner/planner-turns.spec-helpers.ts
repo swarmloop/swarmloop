@@ -182,11 +182,11 @@ export async function plannerTurnsHarness(
   const turns = new PlannerTurnActions(
     h.backlogs,
     chat,
-    new PlannerRules(h.backlogs, h.runs),
+    new PlannerRules(h.backlogs, h.runs, holds),
     backlogCalls,
     port,
     db.clock,
-    new LeftQuestions(chat, holds, passOn, h.runs, h.backlogs, db.clock),
+    new LeftQuestions(chat, holds, passOn, h.runs, h.backlogs, db.clock, new AttachmentStore(config, db.clock)),
   );
   const agent = processOf(config, db.clock) as ScriptedTurnAgent;
   const failover = new LimitFailover(

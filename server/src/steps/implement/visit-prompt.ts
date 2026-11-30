@@ -1,7 +1,7 @@
 import type { resumableChat } from '../../agent/run/session';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
-import { projectRules } from '../shared/git-work/project-rules';
+import { projectRules, type DesignRules } from '../shared/git-work/project-rules';
 import { skillPrompt } from '../shared/prompts/skill-prompt';
 import type { resultTextFor } from './implement.prompts';
 
@@ -15,12 +15,15 @@ export function fullPromptBuilder(
   sections: { heading: string; body: string }[],
   mounts: SandboxMount[],
   ask: Ask,
+  design: (DesignRules | null)[],
+  screens?: boolean,
 ): (target: string) => string {
   return (target) =>
     [
       skillPrompt(skill, requirements, names, sections, mounts, {
         deferExecutionRules: true,
-        rules: projectRules(names, mounts, target, false),
+        rules: projectRules(names, mounts, target, false, design),
+        screens,
       }),
       ...ask.lines,
       resultPromptFor(ask.definition, null),

@@ -90,7 +90,7 @@ describe('BacklogActions', () => {
         'ada',
         'shop',
         { title: 'Part 1', goal: 'Goal' },
-        { turn: 'turn-1', writers: harness.backlogs },
+        { turn: 'turn-1', writers: harness.backlogs, afterCommit: [] },
       );
       expect(heard).toBe(0);
       await harness.actions.proposeMilestone('ada', 'shop', { title: 'Part 2', goal: 'Goal' });
@@ -350,7 +350,7 @@ describe('BacklogActions', () => {
     withActions(async (harness) => {
       await withMilestones(harness, 1);
       await harness.backlogs.transaction(async (writers) => {
-        const context = { turn: 'turn-1', writers };
+        const context = { turn: 'turn-1', writers, afterCommit: [] };
         await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['First'] }, context);
         await harness.actions.closeRequirement('ada', 'shop', 'M1.R1', { evidence: 'seen' }, context);
         expect(await harness.actions.recordDecision('ada', 'shop', { text: 'd' }, context)).toBeUndefined();
@@ -371,7 +371,7 @@ describe('BacklogActions', () => {
       await withMilestones(harness, 1);
       await expect(
         harness.backlogs.transaction(async (writers) => {
-          const context = { turn: 'turn-1', writers };
+          const context = { turn: 'turn-1', writers, afterCommit: [] };
           await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['First'] }, context);
           await harness.actions.closeRequirement('ada', 'shop', 'M1.R5', { evidence: 'x' }, context);
         }),
@@ -388,7 +388,7 @@ describe('BacklogActions', () => {
       await harness.actions.addTasks('ada', 'shop', [{ id: 'fix', ...task, fixesMain: 'web' }]);
       expect((await harness.backlogs.tasks(1)).map((record) => record.slug)).toEqual(['one', 'fix']);
       await harness.backlogs.transaction(async (writers) => {
-        const context = { turn: 'turn-1', writers };
+        const context = { turn: 'turn-1', writers, afterCommit: [] };
         await harness.actions.addTasks('ada', 'shop', [{ id: 'fix-two', ...task, fixesMain: 'web' }], context);
       });
       expect((await harness.backlogs.tasks(1)).map((record) => record.slug)).toEqual(['fix-two', 'one', 'fix']);

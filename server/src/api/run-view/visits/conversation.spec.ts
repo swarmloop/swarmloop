@@ -28,7 +28,7 @@ const view = (
   } = {},
 ) =>
   conversationView({
-    run: { currentStep: place.step, workspace: null },
+    run: { key: 'proj-1', currentStep: place.step, workspace: null },
     split: place.split ?? false,
     state,
     reason: extra.reason,
@@ -80,6 +80,17 @@ describe('conversationView', () => {
     expect(shown.entries.map((item) => item.key)).toEqual(['first', 'second']);
     expect(shown.replying).toBe(true);
     expect(view({ step: 'plan' }, 'working').replying).toBe(false);
+  });
+
+  it('shows the files of an entry with the route that opens each', () => {
+    const file = { id: 'shot.png', name: 'shot.png', size: 3 };
+    const entries = [
+      { ...entry('with', '2026-01-01T00:00:01.000Z'), attachments: [file] },
+      entry('without', '2026-01-01T00:00:02.000Z'),
+    ];
+    const shown = view({ step: 'plan' }, 'working', { entries }).entries;
+    expect(shown[0].attachments).toEqual([{ ...file, path: '/files/proj-1/attachments/shot.png' }]);
+    expect(shown[1]).not.toHaveProperty('attachments');
   });
 
   it('gives each question the time it was asked', () => {

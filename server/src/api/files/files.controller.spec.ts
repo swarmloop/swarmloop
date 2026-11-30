@@ -1,0 +1,155 @@
+import 'reflect-metadata';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { APP_GUARD } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'fs';
+import { request } from 'http';
+import type { AddressInfo } from 'net';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { AuthGuard } from '../../auth/guard/auth.guard';
+import { AuthService } from '../../auth/sessions/auth.service';
+import { AppConfig } from '../../config/env/env';
+import { testEnv } from '../../config/env/env.spec-helpers';
+import { Clock, SystemClock } from '../../core/clock';
+import { AttachmentStore } from '../../history/files/attachment-store';
+import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
+import { RunRepository } from '../../history/runs/run.repository';
+import { FilesController } from './files.controller';
+import { RunFiles } from './run-files';
+
+interface Answer {
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  body: Buffer;
+}
+
+function get(port: number, path: string, cookie = 'in'): Promise<Answer> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      { host: '127.0.0.1', port, method: 'GET', path, headers: { host: 'localhost', cookie } },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () =>
+          resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks) }),
+        );
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+describe('the files routes', () => {
+  let app: NestExpressApplication;
+  let port: number;
+
+  beforeAll(async () => {
+    const root = mkdtempSync(join(tmpdir(), 'files-controller-'));
+    const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
+    const put = (dir: string, name: string, content: string): void => {
+      mkdirSync(join(dir, name, '..'), { recursive: true });
+      writeFileSync(join(dir, name), content);
+    };
+    put(attachmentsDir(config, 'proj-1'), 'notes.txt', 'plain notes');
+    put(attachmentsDir(config, 'proj-1'), 'drawing.svg', '<svg onload="alert(1)"/>');
+    put(attachmentsDir(config, 'proj-1'), 'shot.png', 'png bytes');
+    put(imagesDir(config, 'proj-1'), 'checks/1/home-1440x900.png', 'screenshot bytes');
+    put(join(root, 'secret'), 'token.txt', 'secret');
+    symlinkSync(join(root, 'secret', 'token.txt'), join(attachmentsDir(config, 'proj-1'), 'link.txt'));
+    const module = await Test.createTestingModule({
+      controllers: [FilesController],
+      providers: [
+        RunFiles,
+        AttachmentStore,
+        { provide: AppConfig, useValue: config },
+        { provide: Clock, useClass: SystemClock },
+        {
+          provide: RunRepository,
+          useValue: { findRun: (key: string) => Promise.resolve(key === 'proj-1' ? { key } : null) },
+        },
+        { provide: APP_GUARD, useClass: AuthGuard },
+        {
+          provide: AuthService,
+          useValue: {
+            check: (credentials: { cookie?: string }) =>
+              Promise.resolve({ allowed: credentials.cookie === 'in', actor: 'ann', via: 'session' }),
+          },
+        },
+      ],
+    }).compile();
+    app = module.createNestApplication<NestExpressApplication>({ logger: false });
+    await app.listen(0, '127.0.0.1');
+    port = (app.getHttpServer().address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('serves a run image inline with its content type', async () => {
+    const answer = await get(port, '/files/proj-1/images/checks/1/home-1440x900.png');
+    expect(answer.status).toBe(200);
+    expect(answer.headers['content-type']).toBe('image/png');
+    expect(answer.headers['content-disposition']).toBe('inline');
+    expect(answer.headers['x-content-type-options']).toBe('nosniff');
+    expect(answer.body.toString()).toBe('screenshot bytes');
+  });
+
+  it('serves an attachment, a download unless it is a raster image', async () => {
+    const png = await get(port, '/files/proj-1/attachments/shot.png');
+    const text = await get(port, '/files/proj-1/attachments/notes.txt');
+    const svg = await get(port, '/files/proj-1/attachments/drawing.svg');
+    expect([png.status, png.headers['content-type'], png.headers['content-disposition']]).toEqual([
+      200,
+      'image/png',
+      'inline',
+    ]);
+    expect([text.headers['content-type'], text.headers['content-disposition']]).toEqual([
+      'application/octet-stream',
+      'attachment',
+    ]);
+    expect([svg.headers['content-type'], svg.headers['content-disposition']]).toEqual([
+      'application/octet-stream',
+      'attachment',
+    ]);
+    expect(text.body.toString()).toBe('plain notes');
+  });
+
+  it('answers 401 without a session or token, for a file and for the list', async () => {
+    const file = await get(port, '/files/proj-1/attachments/notes.txt', 'out');
+    const list = await get(port, '/runs/proj-1/files', 'out');
+    expect([file.status, list.status]).toEqual([401, 401]);
+  });
+
+  it.each([
+    ['a path above the folder', '/files/proj-1/attachments/..%2f..%2fsecret%2ftoken.txt'],
+    ['a path above the folder, dots encoded', '/files/proj-1/attachments/%2e%2e/%2e%2e/secret/token.txt'],
+    ['the other folder of the owner', '/files/proj-1/images/..%2fattachments%2fnotes.txt'],
+    ['an owner that is a path', '/files/..%2fproj-1/attachments/notes.txt'],
+    ['an owner above the states folder', '/files/../attachments/notes.txt'],
+    ['a folder that is neither', '/files/proj-1/secrets/notes.txt'],
+    ['a file that is missing', '/files/proj-1/attachments/gone.txt'],
+    ['a folder instead of a file', '/files/proj-1/images/checks'],
+    ['a link that leads out of the folder', '/files/proj-1/attachments/link.txt'],
+    ['a name with a null byte', '/files/proj-1/attachments/notes.txt%00.png'],
+  ])('answers 404 for %s', async (_what, path) => {
+    expect((await get(port, path)).status).toBe(404);
+  });
+
+  it('lists the images and attachments of a run, and answers 404 for an unknown run', async () => {
+    const list = await get(port, '/runs/proj-1/files');
+    const body = JSON.parse(list.body.toString()) as {
+      images: { kind: string; path: string }[];
+      attachments: unknown[];
+    };
+    expect(list.status).toBe(200);
+    expect(body.images.map((image) => [image.kind, image.path])).toEqual([
+      ['screenshot', '/files/proj-1/images/checks/1/home-1440x900.png'],
+      ['reference', '/files/proj-1/attachments/shot.png'],
+    ]);
+    expect(body.attachments).toHaveLength(4);
+    expect((await get(port, '/runs/proj-9/files')).status).toBe(404);
+  });
+});

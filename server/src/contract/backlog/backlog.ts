@@ -1,4 +1,5 @@
 import type { RunOutcome, RunState, StateReason } from '../states/run-state';
+import type { AttachmentRef } from '../documents/attachments';
 import type { SubtaskStatus } from '../steps/subtask';
 
 /** `green` merges a task on green; `ok` waits for the owner. */
@@ -76,6 +77,8 @@ export interface BacklogTaskView {
   merged: Record<string, string>;
   /** How many changes the task has had; a change names the one it read and a stale one is refused. */
   revision: number;
+  /** The files the task carries into its run. */
+  attachments: AttachmentRef[];
 }
 
 interface BacklogDecisionView {

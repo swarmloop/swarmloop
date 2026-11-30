@@ -17,6 +17,7 @@ import {
   logout,
   getRunLog,
   getStats,
+  getRunFiles,
   getStep,
   getStepEvents,
   listProjects,
@@ -52,6 +53,14 @@ describe('endpoints', () => {
       ['/runs/r%201/events?step=plan&after=7&limit=500'],
       ['/runs/r%201/events?after=0&limit=500'],
     ]);
+  });
+
+  it('lists the files of a run from its files route', async () => {
+    vi.mocked(api).mockResolvedValue({ images: [], attachments: [] });
+
+    await getRunFiles('r 1');
+
+    expect(vi.mocked(api).mock.calls).toEqual([['/runs/r%201/files']]);
   });
 
   it('uploads a file as a raw body with its encoded name', async () => {

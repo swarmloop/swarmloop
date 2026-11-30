@@ -118,6 +118,22 @@ describe('BacklogTurnPrompt', () => {
       expect(text).toContain('/work/web');
     }));
 
+  it('names the files of a task and of a person’s message by id, and says nothing of files when there are none', () =>
+    withPrompt(async (h, prompt) => {
+      const id = await h.addBacklog();
+      const mockup = { id: 'a'.repeat(32), name: 'mockup.png', size: 3 };
+      await h.addTask(id, 'idea', { attachments: [mockup] });
+      await h.addTask(id, 'plain');
+      await h.chat.addPersonMessage(id, 'see the file', 'message:files', [mockup]);
+      await h.chat.takeInto(id, 't1');
+
+      const text = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
+
+      expect(text).toContain(`    attachments: ${mockup.id} mockup.png`);
+      expect(text.split('\n').filter((line) => line.startsWith('    attachments:'))).toHaveLength(1);
+      expect(text).toContain(`: see the file [files sent: ${mockup.id} mockup.png]`);
+    }));
+
   it('writes a merged and a skipped task as one line and keeps every line of the others', () =>
     withPrompt(async (h, prompt) => {
       const id = await h.addBacklog();

@@ -10,6 +10,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { RunEntity } from '../../history/entities';
 import type { LiveHub } from '../../live/live.hub';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
 import { agentImage } from '../../sandbox/launch/launch';
 import type { SandboxService } from '../../sandbox/sandbox.service';
@@ -110,7 +111,7 @@ export class ProjectEnvironments {
   }
 
   /** The environment the checks run in: the run's own commands and setup, in the image the changed files define. */
-  private async prepareForChecks(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
+  protected async prepareForChecks(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
     const found = await this.locate(input);
     if (!found) {
       return null;
@@ -128,14 +129,13 @@ export class ProjectEnvironments {
     return mount ? { record, mount } : null;
   }
 
-  /** The image comes from `source`, everything else (setup, hosts, caches) from the record. */
-  private async prepareIn(
-    input: EnvironmentInput,
+  /** The launch of the image `source` defines, with the agent's CLI mounted in it and the record's caches. */
+  protected async launchFor(
+    runtime: RuntimeName,
     record: EnvironmentRecord,
     mount: SandboxMount,
     source: ImageSource,
-  ): Promise<PreparedEnvironment> {
-    const { runtime } = input;
+  ): Promise<{ launch: ProjectLaunch; image: string }> {
     if (source.config.dockerfile && !source.ref) {
       throw new SwarmloopError(
         `${record.repo}: environment has no saved base revision. Rebase this run before building its project image.`,
@@ -152,6 +152,17 @@ export class ProjectEnvironments {
       certFile: !hasCerts,
       caches: await this.launches.caches(record.repo, record.config.cache),
     };
+    return { launch, image };
+  }
+
+  /** The image comes from `source`, everything else (setup, hosts, caches) from the record. */
+  private async prepareIn(
+    input: EnvironmentInput,
+    record: EnvironmentRecord,
+    mount: SandboxMount,
+    source: ImageSource,
+  ): Promise<PreparedEnvironment> {
+    const { launch, image } = await this.launchFor(input.runtime, record, mount, source);
     const origins = record.config.hosts ? await originHosts(mount.hostPath) : [];
     const command = record.config.setup;
     const done = record.setup?.exitCode === 0 && record.setup.command === command && record.setup.image === image;

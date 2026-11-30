@@ -4,6 +4,7 @@ import type { PersonalCredentials } from '../../auth/tokens/personal-credentials
 import { agentsFor } from '../../config/agents/agents';
 import type { AppConfig } from '../../config/env/env';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { REASON } from '../../contract/states/run-state';
 import { waitOf } from '../../contract/states/waits';
 import { isListedDone } from '../../contract/views/run-list';
 import type { Clock } from '../../core/clock';
@@ -13,10 +14,12 @@ import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import type { RuntimeCooldownRepository } from '../../history/waits/runtime-cooldown.repository';
 import type { VisitRepository } from '../../history/visits/visit.repository';
+import { isRendererWait, rendererWords } from '../../contract/reasons/renderer-words';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import { cooldownKeys } from '../../steps/shared/limits/limit-failover';
 import { dockerWait } from '../../steps/step-error-end';
 import type { DiskGuard } from '../housekeeping/disk-guard';
+import { RENDERER_WAIT_LIMIT_MS, rendererGaveUp, type RendererProbe } from './renderer-wait';
 import type { StallWatch } from './stall-watch';
 import type { StartGate } from '../commands/start-gate';
 import type { SubtaskPort } from '../subtasks/port';
@@ -49,6 +52,8 @@ export class ReconcilerResumes {
     private readonly planChat?: PlanChatStore,
     /** Takes a run's pending messages in the planner's turn, under the key of the outage it answers. */
     private readonly takeMessages?: (key: string, outage: string) => Promise<void>,
+    /** The renderer, which a docker wait that began at its outage also waits for. */
+    private readonly renderer?: RendererProbe,
   ) {}
 
   /**
@@ -125,14 +130,18 @@ export class ReconcilerResumes {
   }
 
   /**
-   * A run that waits for docker is probed on every tick and starts nothing while docker is silent. A run with its
-   * attempt goes back to settling once docker answers; a run with none gets a resume.
+   * A run that waits for docker is probed on every tick and starts nothing while docker is silent, or while the
+   * renderer it waited for is. A run with its attempt goes back to settling once docker answers; a run with none gets
+   * a resume.
    */
   private async resumeOnDocker(seen: RunEntity): Promise<void> {
     try {
       if (seen.activeAttempt === null) {
         const answers = await this.sandbox.dockerAnswers();
+        const down =
+          answers && isRendererWait(storedState(seen).reason?.message ?? '') ? await this.renderer?.stillDown() : null;
         if (!answers) await this.refreshDockerWait(seen.key);
+        else if (down) await this.holdOnRenderer(seen.key, down);
         else await this.resumeOnce(seen, await this.outageKey('docker', seen), () => Promise.resolve(true));
         return;
       }
@@ -233,11 +242,36 @@ export class ReconcilerResumes {
     }
   }
 
-  /** Docker is still silent: the next try moves forward. The run is read again, and only a run that still waits is written. */
-  private async refreshDockerWait(key: string): Promise<void> {
+  /**
+   * Docker answers and the renderer does not: the wait keeps the renderer's words and its next try moves forward, and
+   * once it has lasted `RENDERER_WAIT_LIMIT_MS` a person is asked, with what was tried.
+   */
+  private async holdOnRenderer(key: string, detail: string): Promise<void> {
     const run = await this.runs.findRun(key);
     if (!run || !stillWaitingOnDocker(run)) return;
-    const { code, message, retryAt } = dockerWait(this.clock, this.config.env);
+    const since = Date.parse(storedState(run).reason?.since ?? '');
+    const waitedMs = this.clock.now() - since;
+    if (!Number.isFinite(since) || waitedMs < RENDERER_WAIT_LIMIT_MS) {
+      await this.refreshDockerWait(key, rendererWords(detail));
+      return;
+    }
+    const message = rendererGaveUp({ waitedMs, everyMs: this.config.env.RECONCILE_MS, detail });
+    await this.runs.change(key, (row) => {
+      if (!stillWaitingOnDocker(row)) return;
+      writeRunState(row, {
+        status: 'waiting',
+        ownerPid: null,
+        reason: { code: REASON.stalled, message },
+        at: this.clock.iso(),
+      });
+    });
+  }
+
+  /** Docker is still silent: the next try moves forward. The run is read again, and only a run that still waits is written. */
+  private async refreshDockerWait(key: string, words?: string): Promise<void> {
+    const run = await this.runs.findRun(key);
+    if (!run || !stillWaitingOnDocker(run)) return;
+    const { code, message, retryAt } = dockerWait(this.clock, this.config.env, words);
     await this.runs.change(key, (row) => {
       if (!stillWaitingOnDocker(row)) return;
       writeRunState(row, {

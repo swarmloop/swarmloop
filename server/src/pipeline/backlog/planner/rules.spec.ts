@@ -1,5 +1,6 @@
 import type { BacklogTurnAction } from '../../../agent-result/definitions/backlog-turn';
 import type { JudgedAction } from './rules';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { withPlanner } from './planner-scenarios.spec-helpers';
 
 type Harness = Parameters<Parameters<typeof withPlanner>[0]>[0];
@@ -222,4 +223,52 @@ describe('PlannerRules', () => {
         'inside is in the active milestone and starts by itself',
       );
     }));
+
+  describe('a question that asks for the OK of a mockup', () => {
+    const QUESTION = 'Do you approve the mockup of home?';
+    const pass = { action: 'passQuestion', run: 'going-1', reason: 'Yours.' } as const;
+    const answer = { action: 'answerRun', run: 'going-1', answers: [{ body: 'OK' }] } as const;
+
+    /** A task whose run waits on one question the backlog planner holds, of the approval given or of none. */
+    async function holding(harness: Harness, approval?: 'person' | 'planner') {
+      const { backlogId } = await harness.seed();
+      await harness.task(backlogId, null, 'going', { runKey: 'going-1', status: 'running' });
+      await harness.run('going-1', { status: 'waiting', currentStep: 'plan', facts: { asksPlanner: true } });
+      const run = (await harness.runs.findRun('going-1')) as NonNullable<
+        Awaited<ReturnType<typeof harness.runs.findRun>>
+      >;
+      const documents = harness.app.get(DocumentRepository);
+      await documents.putDocument(run, 'questions', `- ${QUESTION}\n`);
+      const parts = { decide: QUESTION, sides: [], full: '', askedAt: harness.clock.iso(), approval };
+      await documents.putDocument(run, 'question_parts', JSON.stringify([{ question: QUESTION, parts }]));
+      return { run, documents };
+    }
+
+    it('never lets the planner pass on a question it approves, and lets it answer', () =>
+      withPlanner(async (harness) => {
+        await holding(harness, 'planner');
+        expect(await refusal(harness, pass)).toContain('approve');
+        expect(await refusal(harness, { ...pass, question: QUESTION })).toContain('approve');
+        expect(await refusal(harness, answer)).toBeNull();
+      }));
+
+    it('refuses an answer to a question the person approves until it was passed on', () =>
+      withPlanner(async (harness) => {
+        const { run, documents } = await holding(harness, 'person');
+        expect(await refusal(harness, pass)).toBeNull();
+        expect(await refusal(harness, answer)).toContain('pass it on');
+        expect(await refusal(harness, { ...answer, answers: [{ id: QUESTION, body: 'OK' }] })).toContain('pass it on');
+
+        const passed = [{ question: QUESTION, line: 'Please look.', at: harness.clock.iso() }];
+        await documents.putDocument(run, 'passed_on', JSON.stringify(passed));
+        expect(await refusal(harness, answer)).toBeNull();
+      }));
+
+    it('judges a question with no approver as before', () =>
+      withPlanner(async (harness) => {
+        await holding(harness);
+        expect(await refusal(harness, pass)).toBeNull();
+        expect(await refusal(harness, answer)).toBeNull();
+      }));
+  });
 });

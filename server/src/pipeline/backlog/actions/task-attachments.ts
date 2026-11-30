@@ -1,0 +1,48 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import type { AttachmentRef } from '../../../contract/documents/attachments';
+import { backlogMessageKey } from '../../../history/backlog/message-key';
+import { backlogTaskKey } from '../../../history/backlog/task-key';
+import type { BacklogTaskRecord } from '../../../history/backlog/writers';
+import { AttachmentStore } from '../../../history/files/attachment-store';
+
+/** The files of a backlog task that has not started: they are kept under the task's own key until its run takes them. */
+@Injectable()
+export class TaskAttachments {
+  constructor(private readonly store: AttachmentStore) {}
+
+  /**
+   * The list a task holds once the given ids are on it, in their order. A file the task holds stays as it is, a file
+   * the chat of its backlog holds is copied, and any other id is claimed from the uploads.
+   */
+  async claim(task: BacklogTaskRecord, ids: readonly string[]): Promise<AttachmentRef[]> {
+    if (!Array.isArray(ids)) throw new BadRequestException('attachments is a list of upload ids');
+    const held = new Map(task.attachments.map((ref) => [ref.id, ref]));
+    const wanted = [...new Set(ids.filter((id) => typeof id === 'string'))];
+    const fresh = wanted.filter((id) => !held.has(id));
+    const claimed = await this.store.claim(backlogTaskKey(task.id as number), fresh, backlogMessageKey(task.backlogId));
+    const refs = new Map([...held, ...claimed.map((ref) => [ref.id, ref] as const)]);
+    return wanted.map((id) => refs.get(id) as AttachmentRef);
+  }
+
+  /** Removes the files of the task's refs that the new list no longer holds. */
+  async dropRemoved(task: BacklogTaskRecord, kept: readonly AttachmentRef[]): Promise<void> {
+    const keptIds = new Set(kept.map(({ id }) => id));
+    await this.removeFiles(
+      task,
+      task.attachments.filter(({ id }) => !keptIds.has(id)),
+    );
+  }
+
+  /** Removes every file in a task's folder, claimed files that no ref names included. */
+  removeAll(task: BacklogTaskRecord): Promise<void> {
+    const key = backlogTaskKey(task.id as number);
+    return this.store.drop(key, this.store.names(key));
+  }
+
+  private removeFiles(task: BacklogTaskRecord, refs: readonly AttachmentRef[]): Promise<void> {
+    return this.store.drop(
+      backlogTaskKey(task.id as number),
+      refs.map(({ name }) => name),
+    );
+  }
+}

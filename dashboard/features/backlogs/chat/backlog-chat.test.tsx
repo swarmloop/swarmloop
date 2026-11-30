@@ -224,6 +224,31 @@ describe('BacklogChat turns and lines', () => {
     expect(log).not.toHaveTextContent(/[{}]|"facts"|pay-by-card/);
   });
 
+  it('shows the images of an info line that passes a question on, and opens one full size', async () => {
+    const files = [
+      { id: 'home.png', name: 'home.png', size: 3, path: '/files/backlog-message-1/attachments/home.png' },
+    ];
+    show(
+      backlogChatView({
+        messages: [
+          chatMessage({
+            id: 1,
+            author: 'planner',
+            kind: 'info',
+            text: 'Run 7 asks you to approve a mockup.',
+            attachments: files,
+          }),
+        ],
+      }),
+    );
+
+    expect(screen.getByText('Run 7 asks you to approve a mockup.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'home.png' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'home.png' })).getByRole('img', { name: 'home.png' }),
+    ).toHaveAttribute('src', '/swarmloop-api/files/backlog-message-1/attachments/home.png');
+  });
+
   it('ends the feed with a thinking row and its start time while the planner works, and has no caption', () => {
     const startedAt = '2026-01-01T10:00:00.000Z';
     const { rerender } = render(
@@ -269,6 +294,25 @@ describe('BacklogChat turns and lines', () => {
   });
 });
 
+describe('BacklogChat files', () => {
+  it("opens a message's image full size and offers its other files as downloads", async () => {
+    const files = [
+      { id: 'shot.png', name: 'shot.png', size: 3, path: '/files/backlog-message-1/attachments/shot.png' },
+      { id: 'notes.pdf', name: 'notes.pdf', size: 3, path: '/files/backlog-message-1/attachments/notes.pdf' },
+    ];
+    show(backlogChatView({ messages: [chatMessage({ attachments: files })] }));
+
+    expect(screen.getByRole('link', { name: 'notes.pdf' })).toHaveAttribute(
+      'href',
+      '/swarmloop-api/files/backlog-message-1/attachments/notes.pdf',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'shot.png' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'shot.png' })).getByRole('img', { name: 'shot.png' }),
+    ).toHaveAttribute('src', '/swarmloop-api/files/backlog-message-1/attachments/shot.png');
+  });
+});
+
 describe('BacklogChat message box', () => {
   it('sends a message with its file id, clears the box and shows the file name', async () => {
     const user = userEvent.setup({ delay: null });
@@ -293,7 +337,8 @@ describe('BacklogChat message box', () => {
     expect(screen.queryByText('a.txt')).not.toBeInTheDocument();
 
     rerender(<BacklogChat view={view} chat={sent} login="ada" onView={onView} onChat={onChat} />);
-    expect(screen.getByText('Files: a.txt')).toBeInTheDocument();
+    expect(screen.getByText('a.txt')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'a.txt' })).not.toBeInTheDocument();
   });
 
   it('tells someone other than the owner who writes, and shows no message box', () => {

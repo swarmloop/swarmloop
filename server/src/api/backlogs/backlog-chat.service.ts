@@ -1,15 +1,29 @@
 import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import type { BacklogChatView } from '../../contract/backlog/chat';
+import type { BacklogChatView, BacklogMessageView } from '../../contract/backlog/chat';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { backlogMessageKey } from '../../history/backlog/message-key';
 import { LiveHub } from '../../live/live.hub';
+import { withFilePaths } from '../files/run-files';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { BacklogActionSupport } from '../../pipeline/backlog/actions/action-support';
 import { checkText } from '../../pipeline/backlog/scheduling/rules';
 import { BacklogPlanner, NoFailedTurn } from '../../pipeline/backlog/planner/backlog-planner';
 import { messageView, turnView } from '../../pipeline/backlog/planner/views';
+import type { BacklogMessageRecord, BacklogTurnRecord } from '../../history/backlog/writers';
+
+/** A message as the chat shows it, with the route that opens each of its files. */
+function shownMessage(
+  backlogId: number,
+  record: BacklogMessageRecord,
+  turns?: BacklogTurnRecord[],
+): BacklogMessageView {
+  const view = messageView(record, turns);
+  return view.attachments
+    ? { ...view, attachments: withFilePaths(backlogMessageKey(backlogId), view.attachments) }
+    : view;
+}
 
 /** How many of the latest messages the chat answer carries; the answer says how many older ones it leaves out. */
 const SHOWN_MESSAGES = 100;
@@ -39,7 +53,7 @@ export class BacklogChatService {
     const refs = await this.files.claim(backlogMessageKey(backlog.id as number), attachments);
     const stored = await this.chats.addPersonMessage(backlog.id as number, clean, key, refs);
     if (stored) {
-      this.live?.backlog({ backlog: name, message: messageView(stored) });
+      this.live?.backlog({ backlog: name, message: shownMessage(backlog.id as number, stored) });
       this.planner.wake(backlog.id as number);
     }
     return this.chat(name);
@@ -51,7 +65,7 @@ export class BacklogChatService {
     const recent = await this.chats.lastMessages(id, SHOWN_MESSAGES);
     const turns = await this.chats.turnsOf(id);
     return {
-      messages: recent.messages.map((message) => messageView(message, turns)),
+      messages: recent.messages.map((message) => shownMessage(id, message, turns)),
       older: recent.older,
       turns: turns.map(turnView),
     };

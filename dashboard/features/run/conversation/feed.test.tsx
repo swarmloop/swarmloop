@@ -42,6 +42,23 @@ const conversation = (overrides: Partial<NonNullable<FlowView['conversation']>> 
 });
 
 describe('ConversationFeed', () => {
+  it("opens a plan chat message's image full size", async () => {
+    const entries: PlanChatEntry[] = [
+      {
+        ...entry('message-1', 'person', 'Like this'),
+        attachments: [{ id: 'shot.png', name: 'shot.png', size: 3, path: '/files/run-1/attachments/shot.png' }],
+      },
+    ];
+    feed(flowView({ conversation: conversation({ entries }) }), entries);
+
+    await userEvent.click(screen.getByRole('button', { name: 'shot.png' }));
+
+    expect(within(screen.getByRole('dialog', { name: 'shot.png' })).getByRole('img')).toHaveAttribute(
+      'src',
+      '/swarmloop-api/files/run-1/attachments/shot.png',
+    );
+  });
+
   it('shows the entries in order: the person, the planner as markdown, and a pending message as pending', () => {
     const entries = [
       entry('message-1', 'person', 'Split it by service'),

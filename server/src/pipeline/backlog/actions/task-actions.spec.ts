@@ -1,5 +1,6 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { backlogMessageKey } from '../../../history/backlog/message-key';
 import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
 import type { RunEntity } from '../../../history/entities';
 import { storedState, writeRunState } from '../../../history/run-state';
@@ -240,6 +241,123 @@ describe('task actions', () => {
       await harness.actions.skipTask('ada', 'shop', 'live');
       expect((await tasksOf(harness))[0].status).toBe('skipped');
     }));
+
+  describe('attachments', () => {
+    const upload = (harness: Harness, name: string) => harness.files.stage(name, Buffer.from(name));
+
+    it('sets them when a task is added and shows them under the task owner before a run', () =>
+      withActions(async (harness) => {
+        const mockup = await upload(harness, 'mockup.png');
+        const view = await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [mockup.id] })]);
+        const [saved] = await tasksOf(harness);
+        expect(saved.attachments).toEqual([mockup]);
+        expect(harness.files.names(`backlog-task-${saved.id}`)).toEqual(['mockup.png']);
+        expect(view.tasks[0].attachments).toEqual([
+          { ...mockup, path: `/files/backlog-task-${saved.id}/attachments/mockup.png` },
+        ]);
+      }));
+
+    it('replaces the list on a change, keeps the ids it holds and removes the dropped files', () =>
+      withActions(async (harness) => {
+        const first = await upload(harness, 'a.png');
+        const second = await upload(harness, 'b.png');
+        const third = await upload(harness, 'c.png');
+        await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [first.id, second.id] })]);
+        const [before] = await tasksOf(harness);
+        await harness.actions.changeTask('ada', 'shop', 'one', { attachments: [second.id, third.id] });
+        const [after] = await tasksOf(harness);
+        expect(after.attachments).toEqual([second, third]);
+        expect(harness.files.names(`backlog-task-${before.id}`)).toEqual(['b.png', 'c.png']);
+        await harness.actions.changeTask('ada', 'shop', 'one', { title: 'Same files' });
+        expect((await tasksOf(harness))[0].attachments).toEqual([second, third]);
+      }));
+
+    it('puts a file a person sent in the chat on a task and leaves it in the chat', () =>
+      withActions(async (harness) => {
+        const backlog = (await harness.backlogs.findBacklog('shop')) as { id: number };
+        const sent = await upload(harness, 'sent.png');
+        await harness.files.claim(backlogMessageKey(backlog.id), [sent.id]);
+        await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [sent.id] })]);
+        const [saved] = await tasksOf(harness);
+        expect(saved.attachments).toEqual([sent]);
+        expect(harness.files.names(`backlog-task-${saved.id}`)).toEqual(['sent.png']);
+        expect(harness.files.names(backlogMessageKey(backlog.id))).toEqual(['sent.png']);
+      }));
+
+    it('refuses an upload that is not known and changes nothing', () =>
+      withActions(async (harness) => {
+        const known = await upload(harness, 'a.png');
+        await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [known.id] })]);
+        await expect(
+          harness.actions.changeTask('ada', 'shop', 'one', { attachments: ['0'.repeat(32)] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect((await tasksOf(harness))[0].attachments).toEqual([known]);
+      }));
+
+    it('refuses a change once the task has a run, with the plain reason, and keeps the files', () =>
+      withActions(async (harness) => {
+        const known = await upload(harness, 'a.png');
+        const extra = await upload(harness, 'b.png');
+        await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [known.id] })]);
+        const [record] = await tasksOf(harness);
+        await harness.backlogs.saveTask({ ...record, runKey: 'one-1', status: 'running' });
+        await expect(harness.actions.changeTask('ada', 'shop', 'one', { attachments: [extra.id] })).rejects.toThrow(
+          'one has started: its run takes changes through its own planner',
+        );
+        expect(harness.files.names(`backlog-task-${record.id}`)).toEqual(['a.png']);
+        const view = await harness.queries.view('shop');
+        expect(view.tasks[0].attachments[0].path).toBe('/files/one-1/attachments/a.png');
+      }));
+
+    it('claims nothing when a change is refused for a stale revision', () =>
+      withActions(async (harness) => {
+        const known = await upload(harness, 'a.png');
+        const extra = await upload(harness, 'b.png');
+        await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [known.id] })]);
+        const [record] = await tasksOf(harness);
+        await expect(
+          harness.actions.changeTask('ada', 'shop', 'one', { attachments: [extra.id], expectedRevision: 9 }),
+        ).rejects.toThrow();
+        expect(harness.files.names(`backlog-task-${record.id}`)).toEqual(['a.png']);
+        expect((await tasksOf(harness))[0].attachments).toEqual([known]);
+      }));
+
+    it('removes files only once a planner turn has committed, so a turn that is only checked loses none', () =>
+      withActions(async (harness) => {
+        const first = await upload(harness, 'a.png');
+        const second = await upload(harness, 'b.png');
+        await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [first.id, second.id] })]);
+        await harness.actions.addTasks('ada', 'shop', [task('two', { attachments: [] })]);
+        const [one] = await tasksOf(harness);
+        const key = `backlog-task-${one.id}`;
+        const afterCommit: (() => Promise<void>)[] = [];
+        await harness.backlogs.transaction(async (writers) => {
+          const context = { turn: 't1', writers, afterCommit };
+          await harness.actions.changeTask('planner', 'shop', 'one', { attachments: [second.id] }, context);
+          await harness.actions.deleteTask('planner', 'shop', 'two', context);
+        });
+        expect(harness.files.names(key)).toEqual(['a.png', 'b.png']);
+        for (const run of afterCommit) await run();
+        expect(harness.files.names(key)).toEqual(['b.png']);
+      }));
+
+    it('refuses attachments that are not a list of ids', () =>
+      withActions(async (harness) => {
+        await harness.actions.addTasks('ada', 'shop', [task('one')]);
+        await expect(
+          harness.actions.changeTask('ada', 'shop', 'one', { attachments: 'a.png' as unknown as string[] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }));
+
+    it('removes the files of a task that is deleted before it starts', () =>
+      withActions(async (harness) => {
+        const known = await upload(harness, 'a.png');
+        await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [known.id] })]);
+        const [record] = await tasksOf(harness);
+        await harness.actions.deleteTask('ada', 'shop', 'one');
+        expect(harness.files.names(`backlog-task-${record.id}`)).toEqual([]);
+      }));
+  });
 
   it('moves the revision of a task by each change and refuses a change or a delete that read an older one', () =>
     withActions(async (harness) => {
