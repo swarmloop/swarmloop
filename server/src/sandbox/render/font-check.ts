@@ -4,7 +4,7 @@ export interface FontFace {
   status: string;
 }
 
-/** The family names of the faces a page asked for that did not load, each once. */
+/** The family names of the faces a page asked for that failed to load, each once. A face the page never used stays unloaded and is not a failure. */
 export function missingFonts(faces: FontFace[]): string[] {
-  return [...new Set(faces.filter((face) => face.status !== 'loaded').map((face) => face.family))];
+  return [...new Set(faces.filter((face) => face.status === 'error').map((face) => face.family))];
 }

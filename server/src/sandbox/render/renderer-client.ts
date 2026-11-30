@@ -70,11 +70,10 @@ interface Lease {
 
 const defaultConnect: ConnectBrowser = (cdpUrl) => chromium.connectOverCDP(cdpUrl);
 
-/** Asks every declared face to load, then reports each face's own status. */
+/** Waits until the faces the page asked for settled, then reports each declared face's own status. */
 async function declaredFaces(): Promise<FontFace[]> {
-  const faces = [...document.fonts];
-  await Promise.allSettled(faces.map((face) => face.load()));
-  return faces.map((face) => ({ family: face.family, status: face.status }));
+  await document.fonts.ready;
+  return [...document.fonts].map((face) => ({ family: face.family, status: face.status }));
 }
 
 function unavailable(reason: string): SwarmloopError {

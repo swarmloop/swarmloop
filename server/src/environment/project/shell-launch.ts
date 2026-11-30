@@ -9,7 +9,8 @@ import type { SandboxService } from '../../sandbox/sandbox.service';
 
 /** What a shell needs of the run: the same fields as an environment input. */
 export interface ShellInput {
-  run: RunEntity;
+  /** Absent for a checkout with no run. */
+  run?: RunEntity;
   key: string;
   step: string;
   mounts: SandboxMount[];
@@ -42,7 +43,7 @@ function shellLaunch(args: ShellLaunchInput): Parameters<SandboxService['spawn']
     runtime: input.runtime,
     runKey: input.key,
     step: check ? `${input.step}-${check.index}` : input.step,
-    attemptId: input.run.activeAttempt ?? '',
+    attemptId: input.run?.activeAttempt ?? '',
     mounts: [mount, ...input.mounts.filter((item) => item !== mount)],
     statePath,
     allowHosts: phase === 'setup' ? setupHosts(manifest?.hosts) : [],
