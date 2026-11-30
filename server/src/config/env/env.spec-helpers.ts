@@ -73,6 +73,7 @@ export function testEnv(overrides: Partial<SwarmloopEnv> = {}): SwarmloopEnv {
     SWARMLOOP_BUILD_REVISION: '',
     SWARMLOOP_SOURCE_URL: '',
     SWARMLOOP_PUBLIC_URL: 'http://127.0.0.1:3921',
+    RENDERER_CDP_URL: 'http://198.19.0.3:9222',
     SWARMLOOP_REPOS: [],
     GITHUB_OAUTH_CLIENT_ID: '',
     GITHUB_OAUTH_CLIENT_SECRET: '',
