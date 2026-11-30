@@ -17,4 +17,8 @@ describe('missingFonts', () => {
   it('does not count a face the page never used', () => {
     expect(missingFonts([{ family: 'sans Fallback', status: 'unloaded' }])).toEqual([]);
   });
+
+  it('does not count a failed face that names only local fonts', () => {
+    expect(missingFonts([{ family: 'sans Fallback', status: 'error', local: true }])).toEqual([]);
+  });
 });

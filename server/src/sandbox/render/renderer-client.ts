@@ -73,7 +73,25 @@ const defaultConnect: ConnectBrowser = (cdpUrl) => chromium.connectOverCDP(cdpUr
 /** Waits until the faces the page asked for settled, then reports each declared face's own status. */
 async function declaredFaces(): Promise<FontFace[]> {
   await document.fonts.ready;
-  return [...document.fonts].map((face) => ({ family: face.family, status: face.status }));
+  const unquoted = (family: string): string => family.replace(/^["']|["']$/g, '');
+  // A face whose source names no file (a `local()` fallback, as next/font declares) is not something the project ships.
+  const local = new Set<string>();
+  for (const sheet of document.styleSheets) {
+    try {
+      for (const rule of sheet.cssRules) {
+        if (rule instanceof CSSFontFaceRule && !rule.style.getPropertyValue('src').includes('url(')) {
+          local.add(unquoted(rule.style.getPropertyValue('font-family')));
+        }
+      }
+    } catch {
+      // A sheet of another origin cannot be read; its faces are judged by their status alone.
+    }
+  }
+  return [...document.fonts].map((face) => ({
+    family: face.family,
+    status: face.status,
+    local: local.has(unquoted(face.family)),
+  }));
 }
 
 function unavailable(reason: string): SwarmloopError {
