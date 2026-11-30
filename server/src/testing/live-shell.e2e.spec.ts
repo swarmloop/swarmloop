@@ -273,6 +273,7 @@ describe('the shell follows the server', () => {
       expect((await read('all')).runs.find((row) => row.key === KEY)?.backlog).toEqual({
         name: 'swarmloop',
         milestone: null,
+        task: 'ship',
       });
     });
 

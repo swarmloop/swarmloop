@@ -32,6 +32,7 @@ const WAIT_WORDS: Readonly<Record<Exclude<WaitOn, 'person' | 'place' | 'outside'
   run: { word: 'Waiting for subtasks', tone: 'working', icon: 'subtasks' },
   planner: { word: 'Waiting for the planner', tone: 'working', icon: 'working' },
   merge: { word: 'Ready to merge', tone: 'done', icon: 'ready' },
+  backlog: { word: 'Waiting to start', tone: 'working', icon: 'pending' },
 };
 
 /** The word of a done run by how it ended. */
@@ -98,15 +99,10 @@ function outsideWord(reason: StateReason, time: (iso: string) => string): WordSh
   return { word: at ? `Retrying at ${time(at)}` : 'Retrying', tone: 'working', icon: 'retrying' };
 }
 
-/**
- * The word of a waiting run, by the thing it waits on. A run that is idle, returned or queued is about to be worked on
- * by the server: it reads as working, though a person's Resume would start it.
- */
-function waitingShape(reason: StateReason | null, time: (iso: string) => string): WordShape {
-  if (!reason || reason.code === REASON.queued || reason.code === REASON.returned) return STATE_WORDS.working;
-  const wait = waitOf(reason.code);
-  if (wait?.end === 'main') return { word: reason.message, tone: 'working', icon: 'queued' };
-  switch (reason.on ?? wait?.on ?? 'person') {
+/** The word of a waiting run, by the thing it waits on. */
+function waitShape(reason: StateReason, wait: ReturnType<typeof waitOf>, time: (iso: string) => string): WordShape {
+  const on = reason.on ?? wait?.on ?? 'person';
+  switch (on) {
     case 'person':
       return reason.code === ERROR_CODES.GIT_RULES ? GIT_RULES_WORD : STATE_WORDS.waiting;
     case 'outside':
@@ -115,12 +111,22 @@ function waitingShape(reason: StateReason | null, time: (iso: string) => string)
     case 'place':
       return { word: reason.message, tone: 'working', icon: 'queued' };
     case 'merge':
-      return WAIT_WORDS.merge;
     case 'run':
-      return WAIT_WORDS.run;
     case 'planner':
-      return WAIT_WORDS.planner;
+    case 'backlog':
+      return WAIT_WORDS[on];
   }
+}
+
+/**
+ * The word of a waiting run. A run that is idle, returned or queued is about to be worked on by the server: it reads as
+ * working, though a person's Resume would start it.
+ */
+function waitingShape(reason: StateReason | null, time: (iso: string) => string): WordShape {
+  if (!reason || reason.code === REASON.queued || reason.code === REASON.returned) return STATE_WORDS.working;
+  const wait = waitOf(reason.code);
+  if (wait?.end === 'main') return { word: reason.message, tone: 'working', icon: 'queued' };
+  return waitShape(reason, wait, time);
 }
 
 function shapeOf(state: RunState, reason: StateReason | null, time: (iso: string) => string): WordShape {

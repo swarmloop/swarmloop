@@ -13,6 +13,7 @@ import { CheckCommandRepository } from './commands/check-command.repository';
 import { entities } from './entities';
 import { migrations } from './migrations';
 import { RunRepository } from './runs/run.repository';
+import { RunDependencyRepository } from './runs/dependencies/run-dependency.repository';
 import { RunReadSubscriber } from './runs/run-read';
 import { DocumentRepository } from './documents/document.repository';
 import { VisitRepository } from './visits/visit.repository';
@@ -84,6 +85,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
   ],
   providers: [
     RunRepository,
+    RunDependencyRepository,
     DocumentRepository,
     VisitRepository,
     FlowRepository,
@@ -113,6 +115,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
   ],
   exports: [
     RunRepository,
+    RunDependencyRepository,
     DocumentRepository,
     VisitRepository,
     FlowRepository,
