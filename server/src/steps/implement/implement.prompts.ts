@@ -11,6 +11,7 @@ import { rebaseResolution } from '../../agent-result/definitions/implementation/
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { answerSection } from './asking/question';
+import { RENDER_REQUESTS_PER_VISIT, type RenderOffer } from './screen-renders';
 
 /** The planner's answer to a conflict question, as the lines that end a conflict prompt's body. */
 function answerLines(answer: PlanChatEntry | null | undefined): string[] {
@@ -109,10 +110,30 @@ function answersReview(notes: string | null): boolean {
   return reviewReturn(notes) && !isChecksReturn(notes);
 }
 
-/** The result an implement pass sends, and the lines that ask for it. Only a code review return asks for `rejected`. */
-export function implementAsk(notes: string | null, subtask = false): { definition: ResultDefinition; lines: string[] } {
+/** What a pass is told of the renders it may ask for, when its plan touches a screen of the project. */
+function renderLines(offer: Pick<RenderOffer, 'pages' | 'references'>): string[] {
+  return [
+    `The checklist touches these screens: ${offer.pages.join(', ')}. Name them in \`render\` to have the server render them: it sends you the PNG paths under /work/brief/images in this chat. Open each image, correct the look, and ask again when you changed it. At most ${RENDER_REQUESTS_PER_VISIT} renders are made in a visit. Never start a browser of your own.`,
+    ...(offer.references.length > 0
+      ? ['Reference images to compare with:', ...offer.references.map((path) => `- ${path}`)]
+      : []),
+  ];
+}
+
+/**
+ * The result an implement pass sends, and the lines that ask for it. Only a code review return asks for `rejected`,
+ * and only a plan that touches a screen of the project asks for `render`.
+ */
+export function implementAsk(
+  notes: string | null,
+  subtask = false,
+  offer: RenderOffer | null = null,
+): { definition: ResultDefinition; lines: string[] } {
   const review = answersReview(notes);
-  return { definition: implementationFor({ subtask, review }), lines: review ? [REJECTED_LINE] : [] };
+  return {
+    definition: implementationFor({ subtask, review, render: offer !== null }),
+    lines: [...(review ? [REJECTED_LINE] : []), ...(offer ? renderLines(offer) : [])],
+  };
 }
 
 /** The same for an implement-improve pass. */
@@ -174,6 +195,7 @@ export function implementFollowUp(
   context: { heading: string; body: string }[],
   received: string | null,
   subtask = false,
+  offer: RenderOffer | null = null,
 ): string {
   const lines = [
     'Implement this approved checklist in the mounted worktree. Read a file before editing it.',
@@ -200,7 +222,7 @@ export function implementFollowUp(
   for (const { heading, body } of context) {
     lines.push('', `${heading}:`, body.trim());
   }
-  const ask = implementAsk(notes, subtask);
+  const ask = implementAsk(notes, subtask, offer);
   lines.push(...(ask.lines.length > 0 ? ['', ...ask.lines] : []), '', resultTextFor(ask, received));
   return lines.join('\n');
 }

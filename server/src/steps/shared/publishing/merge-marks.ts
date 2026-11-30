@@ -2,6 +2,7 @@ import type { DocumentRepository } from '../../../history/documents/document.rep
 import { parsePaths } from '../../../git/commit-paths';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { currentPlan } from '../planning/current-plan';
+import { itemFiles } from '../planning/item-files';
 import { handoffText } from '../visits/handoff';
 import { mergedFilesOf } from './merged-files';
 
@@ -10,18 +11,6 @@ function outsidePlan(planned: string[], merged: string[]): string[] {
   const inside = (file: string) =>
     planned.some((path) => file === path || file.startsWith(`${path.replace(/\/$/, '')}/`));
   return merged.filter((file) => !inside(file));
-}
-
-/** The files a plan item names: the list after `files:` up to ` - proof:` or the end of the item. */
-function itemFiles(item: string): string[] {
-  const start = item.indexOf(' - files: ');
-  if (start < 0) return [];
-  const rest = item.slice(start + ' - files: '.length);
-  const end = rest.indexOf(' - proof:');
-  return (end < 0 ? rest : rest.slice(0, end))
-    .split(',')
-    .map((file) => file.trim())
-    .filter(Boolean);
 }
 
 const outsideMark = (outside: string[]) =>

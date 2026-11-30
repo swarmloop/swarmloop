@@ -583,3 +583,10 @@ describe('the reader', () => {
     expect(asking).toContain('The decisions, the actions and the result block are yours');
   });
 });
+
+describe('screens skill text', () => {
+  it('is in the prompt only of a run that touches a screen', () => {
+    expect(skillPrompt('implement', '{}', ['api'])).not.toContain('## Screens');
+    expect(skillPrompt('implement', '{}', ['api'], [], [], { screens: true })).toContain('## Screens');
+  });
+});
