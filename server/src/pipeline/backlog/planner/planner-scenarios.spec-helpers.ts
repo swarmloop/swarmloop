@@ -17,6 +17,7 @@ import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
 import { TaskAttachments } from '../actions/task-attachments';
+import { MilestoneMoves } from '../actions/milestone-moves';
 import { TaskMoves } from '../actions/task-moves';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskRunSkip } from '../actions/task-run-skip';
@@ -74,7 +75,16 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   } as unknown as RemoteRepositories;
   const scope = new BacklogScopeActions(backlogs, queries, clock, config, support, remote);
   const requirementActions = new BacklogRequirementActions(queries, support);
-  const actions = new BacklogActions(backlogs, queries, clock, support, scope, taskActions, requirementActions);
+  const actions = new BacklogActions(
+    backlogs,
+    queries,
+    clock,
+    support,
+    scope,
+    taskActions,
+    requirementActions,
+    new MilestoneMoves(queries, support),
+  );
   const { holds, passOn } = holdServices(app, clock);
   const rules = new PlannerRules(backlogs, runs, holds);
   const calls = new PlannerBacklogCalls(actions, support, backlogs);

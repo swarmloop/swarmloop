@@ -51,7 +51,11 @@ export interface AddTaskBody extends Partial<TaskFieldsBody> {
  * A change of a task that has not started: only the fields that are given. `expectedRevision` is the revision of the
  * task as the caller read it; a task that changed since is refused with the task as it is now.
  */
-export type ChangeTaskBody = Partial<Omit<TaskFieldsBody, 'manual' | 'fixesMain'>> & { expectedRevision?: number };
+export type ChangeTaskBody = Partial<Omit<TaskFieldsBody, 'manual' | 'fixesMain'>> & {
+  expectedRevision?: number;
+  /** The 0-based place the task takes among the tasks of its target group, which is its `milestone` when given. */
+  position?: number;
+};
 
 /** A backlog item: only a title and a description until it is planned. */
 export interface AddItemBody {
@@ -63,6 +67,12 @@ export interface AddItemBody {
 export interface MoveItemBody {
   /** The number of the milestone the item goes to. */
   milestone: number;
+}
+
+/** Where a queued or a proposed milestone goes. */
+export interface MoveMilestoneBody {
+  /** The number of the milestone it follows among those of its own status, or null to go first. */
+  after: number | null;
 }
 
 /** Closing a requirement says what shows it is met. */

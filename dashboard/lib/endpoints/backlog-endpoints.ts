@@ -4,6 +4,7 @@ import type {
   AddTaskBody,
   ChangeTaskBody,
   CreateBacklogBody,
+  MoveMilestoneBody,
 } from '@contract/commands/backlog-actions';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
@@ -43,6 +44,11 @@ export const runMilestone = (name: string, number: number): Promise<BacklogView>
   api<BacklogView>(`${backlog(name)}/milestones/${number}/run`, post());
 export const acceptMilestone = (name: string, number: number): Promise<BacklogView> =>
   api<BacklogView>(`${backlog(name)}/milestones/${number}/accept`, post());
+export const moveBacklogMilestone = (name: string, number: number, after: number | null): Promise<BacklogView> =>
+  api<BacklogView>(`${backlog(name)}/milestones/${number}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ after } satisfies MoveMilestoneBody),
+  });
 export const runBacklog = (name: string): Promise<BacklogView> => api<BacklogView>(`${backlog(name)}/run`, post());
 export const pauseBacklog = (name: string): Promise<BacklogView> => api<BacklogView>(`${backlog(name)}/pause`, post());
 export const unpauseBacklog = (name: string): Promise<BacklogView> =>

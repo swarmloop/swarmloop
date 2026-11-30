@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { MoveItemBody } from '../../../contract/commands/backlog-actions';
 import { Clock } from '../../../core/clock';
 import type { BacklogWriters } from '../../../history/backlog/writers';
@@ -64,6 +64,48 @@ export class TaskMoves {
       );
     });
     return outcome(this.queries, name, context);
+  }
+
+  /**
+   * The tasks of a group with `task` put at the 0-based `position` (past the end goes to the end), renumbered from 0
+   * in one run, and the others whose position changed. A task never goes above a task it depends on, nor a task
+   * below one that depends on it: the refusal says which stays below which.
+   */
+  place(
+    group: BacklogTaskRecord[],
+    task: BacklogTaskRecord,
+    position: number,
+  ): { placed: BacklogTaskRecord; moved: BacklogTaskRecord[] } {
+    if (!Number.isInteger(position) || position < 0) {
+      throw new BadRequestException('the position of a task is a whole number, 0 or more');
+    }
+    const others = group
+      .filter((other) => other.slug !== task.slug)
+      .sort((left, right) => left.position - right.position || (left.id ?? 0) - (right.id ?? 0));
+    const at = Math.min(position, others.length);
+    const order = [...others.slice(0, at), task, ...others.slice(at)];
+    const index = (slug: string) => order.findIndex((other) => other.slug === slug);
+    for (const [place, other] of order.entries()) {
+      if (other.slug === task.slug) {
+        const below = other.depends.find((slug) => index(slug) > place);
+        if (below !== undefined) throw new ConflictException(`${other.slug} waits for ${below}: it stays below it`);
+      } else if (other.depends.includes(task.slug) && place < at) {
+        throw new ConflictException(`${other.slug} waits for ${task.slug}: it stays below it`);
+      }
+    }
+    const numbered = order.map((other, place) => ({ ...other, position: place }));
+    const moved = numbered.filter(
+      (other, place) => other.slug !== task.slug && other.position !== order[place].position,
+    );
+    return { placed: numbered[at], moved };
+  }
+
+  /** Saves the tasks a placement renumbered, each claimed at the revision it was read at, with the edges the chain gave it. */
+  async saveMoved(writers: BacklogWriters, chained: ChainedBacklog, moved: BacklogTaskRecord[]): Promise<void> {
+    for (const record of moved) {
+      await claimOrRefuse(writers, record, record.revision ?? 0);
+      await writers.saveTask(chained.tasks.find(({ slug }) => slug === record.slug) as BacklogTaskRecord);
+    }
   }
 
   /** In the planner's hands, a task that fixes a red main goes before every task that is already planned. */

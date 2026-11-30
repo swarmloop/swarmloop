@@ -113,8 +113,17 @@ export class BacklogTaskActions {
     };
     checkFiles(changed);
     checkRunnable(changed);
-    const others = existing.filter((other) => other.slug !== slug);
-    const { chained, mine } = await this.moves.chainChecked(backlog, others, [changed], reads);
+    const rest = existing.filter((other) => other.slug !== slug);
+    const { placed, moved } =
+      body.position === undefined
+        ? { placed: changed, moved: [] }
+        : this.moves.place(
+            rest.filter((other) => other.milestoneId === changed.milestoneId),
+            changed,
+            body.position,
+          );
+    const others = rest.map((other) => moved.find(({ slug: movedSlug }) => movedSlug === other.slug) ?? other);
+    const { chained, mine } = await this.moves.chainChecked(backlog, others, [placed], reads);
     const after: (() => Promise<void>)[] = [];
     await this.support.write(context, async (writers) => {
       await claimOrRefuse(writers, task, body.expectedRevision ?? task.revision ?? 0);
@@ -122,7 +131,8 @@ export class BacklogTaskActions {
         body.attachments === undefined ? task.attachments : await this.attachments.claim(task, body.attachments);
       await writers.saveTask({ ...mine[0], attachments });
       after.push(() => this.attachments.dropRemoved(task, attachments));
-      await this.moves.writeEdges(writers, backlog, chained, mine, who);
+      await this.moves.saveMoved(writers, chained, moved);
+      await this.moves.writeEdges(writers, backlog, chained, [...mine, ...moved], who);
       const facts: Record<string, string> = { task: slug };
       if (changed.description !== task.description) facts.before = task.description;
       await this.support.record(writers, backlog.id as number, who, 'change task', facts, context);
