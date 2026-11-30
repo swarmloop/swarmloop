@@ -129,6 +129,7 @@ export async function seed(
   key: string,
   decision: 'approve' | 'revise' | null,
   repos = 'billing-api\n',
+  items = ['add the field'],
 ): Promise<void> {
   const runs = app.get(RunRepository);
   const documents = app.get(DocumentRepository);
@@ -136,7 +137,7 @@ export async function seed(
   seeded.status = 'waiting';
   seeded.currentStep = 'implement';
   await storeRun(runs, seeded);
-  const plan = decision ? { name: '', overview: '', items: ['add the field'], decision } : null;
+  const plan = decision ? { name: '', overview: '', items, decision } : null;
   await documents.putDocument(
     seeded,
     'requirements',

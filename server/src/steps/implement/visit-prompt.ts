@@ -15,12 +15,14 @@ export function fullPromptBuilder(
   sections: { heading: string; body: string }[],
   mounts: SandboxMount[],
   ask: Ask,
+  touched?: { files: string[]; screens: boolean },
 ): (target: string) => string {
   return (target) =>
     [
       skillPrompt(skill, requirements, names, sections, mounts, {
         deferExecutionRules: true,
-        rules: projectRules(names, mounts, target, false),
+        rules: projectRules(names, mounts, target, false, touched?.files),
+        screens: touched?.screens,
       }),
       ...ask.lines,
       resultPromptFor(ask.definition, null),
