@@ -1,6 +1,9 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import type { Socket } from 'socket.io-client';
+import { BacklogRepository } from '../history/backlog/backlog.repository';
+import type { BacklogTaskInput } from '../history/backlog/task-rows';
+import type { RunsPage } from '../contract/views/run-list';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
@@ -124,5 +127,57 @@ describe('the run list follows a run to the end', () => {
     await pass();
 
     expect(active.runs.map((item) => [item.state, item.stateReason?.code])).toEqual([['waiting', 'NEEDS_ANSWERS']]);
+  });
+
+  it('(e) a task added as a planned run appears under Planned and in its count, and under no other part, without a reload', async () => {
+    const planned = new HeldList(app, 'planned', '');
+    const active = new HeldList(app, 'active', '');
+    const all = new HeldList(app, 'all', '');
+    await open(app, sockets, planned);
+    await open(app, sockets, active);
+    await open(app, sockets, all);
+    expect(planned.keys()).toEqual([]);
+
+    const backlogs = app.app.get(BacklogRepository);
+    const backlog = await backlogs.saveBacklog({
+      name: 'swarmloop',
+      owner: 'ada',
+      repositories: ['demo'],
+      mergeMode: 'ok',
+      paused: false,
+      createdAt: '2026-11-30T10:00:00Z',
+    });
+    const task: BacklogTaskInput = {
+      backlogId: backlog.id as number,
+      milestoneId: null,
+      slug: 'f95',
+      title: 'Ship the field',
+      description: 'Add the field.',
+      repositories: ['demo'],
+      covers: [],
+      depends: [],
+      files: [],
+      proof: [],
+      attachments: [],
+      manual: false,
+      fixesMain: null,
+      status: 'pending',
+      runKey: null,
+      note: '',
+      runNow: false,
+      mergeOk: false,
+      merged: {},
+      madeBy: 'person',
+      position: 1,
+      createdAt: '2026-11-30T10:00:00Z',
+    };
+    const saved = await backlogs.saveTask(task);
+    await pass();
+
+    expect(planned.keys()).toEqual([saved.key]);
+    expect(active.keys()).toEqual([]);
+    expect(all.keys()).toEqual([]);
+    const counts = ((await (await fetch(`${app.url}/runs?part=all`, { headers: app.auth })).json()) as RunsPage).counts;
+    expect(counts).toEqual({ active: 0, done: 0, planned: 1, all: 0 });
   });
 });
