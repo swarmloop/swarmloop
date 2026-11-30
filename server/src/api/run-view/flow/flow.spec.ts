@@ -12,7 +12,7 @@ import { stateColumns, stateOfStatus, storedState, writeRunState } from '../../.
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { phases, returns, usageFigures } from './flow';
-import { reason, resumeState, sentence } from './waiting';
+import { reason, resumeState, sentence, stateView } from './waiting';
 
 /** A row as its writer stores it: the state its status and reason give. */
 const withState = (row: RunEntity): RunEntity => ({ ...row, ...stateOfStatus(row) });
@@ -618,6 +618,12 @@ describe('sentence of a stop with its own next step', () => {
     expect(say(run('waiting', 'prepare', 'DOCKER_UNAVAILABLE'))).toBe(
       'Docker did not answer. The step is tried again by itself. Resume tries now.',
     );
+  });
+
+  it('offers a planned run no action while a run that waits for another reason keeps its actions', () => {
+    const planned = stateView(run('waiting', 'requirements', REASON.notStarted), {});
+    expect(planned.actions).toEqual([]);
+    expect(stateView(run('waiting', 'implement', REASON.checkFailed), {}).actions).toContain('replay');
   });
 
   it('says who stopped a stopped run and until what, in the words of its reason', () => {

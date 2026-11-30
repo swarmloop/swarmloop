@@ -177,6 +177,7 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
         subtasks as never,
         nothing,
         noChat,
+        nothing,
       );
       await commands.skipTask(parent.key, 'a');
       return storedEnd(child);

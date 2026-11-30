@@ -66,7 +66,7 @@ export function plannedWait(run: RunEntity, note: string, at: string): Partial<R
 }
 
 /** The status a task shows: the settled one it keeps, `waiting` while its run is planned, else its run's own. */
-function statusOf(run: RunEntity): SubtaskStatus {
+export function statusOf(run: RunEntity): SubtaskStatus {
   const kept = run.taskStatus as SubtaskStatus | null;
   if (kept !== null && settled({ status: kept })) return kept;
   if (isPlannedRun(run)) return 'waiting';
