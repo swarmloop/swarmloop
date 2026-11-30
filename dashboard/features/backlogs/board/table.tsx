@@ -1,9 +1,10 @@
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { usePhone } from '../../../lib/appearance/use-phone';
 import { AddTaskButton } from '../task-editing/task-editor';
+import { CompactBoardProvider, ROW_WIDTH, useWidthOf } from './compact-layout';
 import { boardGroups, type BoardGroup } from './milestone-groups';
 import { ItemsHeader, MilestoneHeader, type MilestonePlace } from './milestone-header';
 import { ROW_COLUMNS } from './task-cells';
@@ -51,75 +52,81 @@ export function BoardTable({ view, owner, onView }: BoardTableProps): ReactEleme
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const groups = boardGroups(view);
   const places = milestonePlaces(groups);
-  const Item = phone ? TaskCard : TaskRow;
+  const box = useRef<HTMLElement>(null);
+  const width = useWidthOf(box);
+  // The board's own column can be narrower than a row even on a wide screen, when a panel is open beside it.
+  const compact = phone || (width !== null && width < ROW_WIDTH);
+  const Item = compact ? TaskCard : TaskRow;
   return (
-    <Box component="section" aria-label="Board" sx={{ minWidth: 0 }}>
-      {phone ? null : <ColumnNames />}
-      {groups.map((group) => {
-        const folded = toggled[group.key] ?? group.folded;
-        const onToggle = (): void => setToggled({ ...toggled, [group.key]: !folded });
-        return (
-          <Box
-            key={group.key}
-            component="section"
-            aria-label={group.milestone ? `M${group.milestone.number} · ${group.milestone.title}` : 'Backlog items'}
-            sx={{ minWidth: 0 }}
-          >
-            {group.milestone ? (
-              <MilestoneHeader
-                view={view}
-                milestone={group.milestone}
-                owner={owner}
-                folded={folded}
-                onToggle={onToggle}
-                onView={onView}
-                place={places.get(group.key) ?? null}
-                onDrop={drop}
-              />
-            ) : (
-              <ItemsHeader count={group.tasks.length} folded={folded} onToggle={onToggle} />
-            )}
-            {folded ? null : (
-              <>
-                <Box component="ul" sx={{ m: 0, p: 0 }}>
-                  {group.tasks.length === 0 ? (
-                    <Box
-                      component="li"
-                      data-drag-group={group.key}
-                      data-drag-index={0}
-                      sx={{ listStyle: 'none', minHeight: 32, px: 1, py: 0.5, color: 'text.secondary' }}
-                    >
-                      <Typography variant="caption">No tasks</Typography>
-                    </Box>
-                  ) : (
-                    group.tasks.map((task, index) => (
-                      <Item
-                        key={task.key}
-                        view={view}
-                        task={task}
-                        place={{ group: group.key, index, count: group.tasks.length }}
-                        owner={owner}
-                        onView={onView}
-                        onDrop={drop}
-                      />
-                    ))
-                  )}
-                </Box>
-                {group.milestone?.status === 'accepted' ? null : (
-                  <Box sx={{ px: 1 }}>
-                    <AddTaskButton view={view} milestone={group.milestone?.number ?? null} onView={onView} />
+    <CompactBoardProvider value={compact}>
+      <Box component="section" aria-label="Board" ref={box} sx={{ minWidth: 0 }}>
+        {compact ? null : <ColumnNames />}
+        {groups.map((group) => {
+          const folded = toggled[group.key] ?? group.folded;
+          const onToggle = (): void => setToggled({ ...toggled, [group.key]: !folded });
+          return (
+            <Box
+              key={group.key}
+              component="section"
+              aria-label={group.milestone ? `M${group.milestone.number} · ${group.milestone.title}` : 'Backlog items'}
+              sx={{ minWidth: 0 }}
+            >
+              {group.milestone ? (
+                <MilestoneHeader
+                  view={view}
+                  milestone={group.milestone}
+                  owner={owner}
+                  folded={folded}
+                  onToggle={onToggle}
+                  onView={onView}
+                  place={places.get(group.key) ?? null}
+                  onDrop={drop}
+                />
+              ) : (
+                <ItemsHeader count={group.tasks.length} folded={folded} onToggle={onToggle} />
+              )}
+              {folded ? null : (
+                <>
+                  <Box component="ul" sx={{ m: 0, p: 0 }}>
+                    {group.tasks.length === 0 ? (
+                      <Box
+                        component="li"
+                        data-drag-group={group.key}
+                        data-drag-index={0}
+                        sx={{ listStyle: 'none', minHeight: 32, px: 1, py: 0.5, color: 'text.secondary' }}
+                      >
+                        <Typography variant="caption">No tasks</Typography>
+                      </Box>
+                    ) : (
+                      group.tasks.map((task, index) => (
+                        <Item
+                          key={task.key}
+                          view={view}
+                          task={task}
+                          place={{ group: group.key, index, count: group.tasks.length }}
+                          owner={owner}
+                          onView={onView}
+                          onDrop={drop}
+                        />
+                      ))
+                    )}
                   </Box>
-                )}
-              </>
-            )}
-          </Box>
-        );
-      })}
-      {refusal !== '' ? (
-        <Typography role="alert" variant="body2" color="error" sx={{ mt: 1 }}>
-          {refusal}
-        </Typography>
-      ) : null}
-    </Box>
+                  {group.milestone?.status === 'accepted' ? null : (
+                    <Box sx={{ px: 1 }}>
+                      <AddTaskButton view={view} milestone={group.milestone?.number ?? null} onView={onView} />
+                    </Box>
+                  )}
+                </>
+              )}
+            </Box>
+          );
+        })}
+        {refusal !== '' ? (
+          <Typography role="alert" variant="body2" color="error" sx={{ mt: 1 }}>
+            {refusal}
+          </Typography>
+        ) : null}
+      </Box>
+    </CompactBoardProvider>
   );
 }

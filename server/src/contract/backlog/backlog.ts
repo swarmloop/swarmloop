@@ -7,6 +7,8 @@ export type MergeMode = 'green' | 'ok';
 export type MilestoneStatus = 'proposed' | 'queued' | 'active' | 'accepted';
 export type RequirementStatus = 'open' | 'ready' | 'closed';
 export type TaskMadeBy = 'person' | 'planner';
+/** The `via` fact of an action event that a backlog planner turn made. */
+export const PLANNER_VIA = 'the planner';
 export type BacklogEventKind =
   | 'task-merged'
   | 'run-needs-person'

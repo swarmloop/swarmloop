@@ -3,6 +3,7 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity('runs')
 @Index('IDX_runs_parent_run_id', ['parentRunId'])
+@Index('IDX_runs_backlog_task', ['backlogId', 'taskId'], { unique: true, where: '"backlog_id" IS NOT NULL' })
 export class RunEntity {
   @PrimaryGeneratedColumn()
   id!: number;

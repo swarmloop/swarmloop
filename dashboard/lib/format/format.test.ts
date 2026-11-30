@@ -83,7 +83,7 @@ describe('memory', () => {
 });
 
 describe('wholeDollars', () => {
-  it('writes dollars without cents and with thousands separators', () => {
+  it('writes dollars without cents', () => {
     assert.equal(wholeDollars(141.6), '$142');
     assert.equal(wholeDollars(0), '$0');
     assert.equal(wholeDollars(1240), '$1,240');

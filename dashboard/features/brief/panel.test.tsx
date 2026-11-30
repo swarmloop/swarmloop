@@ -3,23 +3,23 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlowView } from '@contract/api';
-import { changeBacklogTask, getBacklog, getBacklogChat } from '../../../lib/endpoints/backlog-endpoints';
-import { getFlow, getSession } from '../../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, task } from '../../../test/backlog-fixtures';
-import { flowView } from '../../../test/fixtures';
-import { QueryWrapper } from '../../../test/query-wrapper';
-import { mediaWidth } from '../../../test/viewport';
-import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel } from '../../shell';
+import { changeBacklogTask, getBacklog, getBacklogChat } from '../../lib/endpoints/backlog-endpoints';
+import { getFlow, getSession } from '../../lib/endpoints/endpoints';
+import { backlogChatView, backlogView, task } from '../../test/backlog-fixtures';
+import { flowView } from '../../test/fixtures';
+import { QueryWrapper } from '../../test/query-wrapper';
+import { mediaWidth } from '../../test/viewport';
+import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel } from '../shell';
 import { BriefPanel } from './panel';
 
-vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
+vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
   changeBacklogTask: vi.fn(),
   addBacklogTasks: vi.fn(),
 }));
-vi.mock('../../../lib/endpoints/endpoints', () => ({ getFlow: vi.fn(), getSession: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/endpoints/endpoints', () => ({ getFlow: vi.fn(), getSession: vi.fn() }));
+vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
 
 /** The flow's copy of the revision is older than the backlog's, so only the backlog's can be the one a write sends. */
 const TASK = { backlog: 'shop', slug: 'b04', revision: 2 };

@@ -26,13 +26,18 @@ export class BacklogStart implements OnModuleInit {
   onModuleInit(): void {
     this.port.register(async ({ key, title, prompt, projects, owner, from, files }) => {
       const agents = (await this.settings.read(owner))?.agents ?? null;
+      // The row exists, so the start command does not ask for the owner's credentials: a missing one keeps the task
+      // planned, and the next pass tries again.
+      await this.commands.assertCredentials({ targetPath: null, startedBy: owner, agents });
       const plan = await this.runs.plan({ key, prompt, projects }, owner, true);
       // The run takes the files through its own attachments: the start command, the prompt and retention find them there.
       if (from !== key) await this.files.move(from, key, files);
       // The run is the task's own row: the owner and the agents are the person's at this start, a run with a title
       // keeps it, and the run leaves its wait for the backlog now, so no later pass starts it a second time.
       await this.runRows.change(key, (run) => {
-        Object.assign(run, ownerColumns(owner, agents, this.clock.iso()));
+        // The run's time starts here, as a run's does: the days the task waited as planned are no run time.
+        run.createdAt = this.clock.iso();
+        Object.assign(run, ownerColumns(owner, agents, run.createdAt));
         run.title ||= title;
         writeRunState(run, { status: 'waiting' });
       });

@@ -489,8 +489,6 @@ export default tseslint.config(
     settings: {
       'import/resolver': { node: { extensions: ['.js', '.ts', '.tsx'] } },
       'boundaries/elements': [
-        // Before `run`, which holds it: the brief edits a backlog task, so it alone reaches `backlogs`, which imports `run`.
-        { type: 'run-brief', pattern: 'dashboard/features/run/brief/**', mode: 'folder' },
         ...['shell', 'runs', 'run', 'stats', 'backlogs', 'overview'].map((feature) => ({
           type: feature,
           pattern: `dashboard/features/${feature}/**`,
@@ -511,10 +509,6 @@ export default tseslint.config(
             {
               from: ['shell', 'runs', 'run', 'stats', 'backlogs'],
               allow: ['shell', 'runs', 'run', 'stats', 'dashboard-lib', 'dashboard-ui', 'contract'],
-            },
-            {
-              from: ['run-brief'],
-              allow: ['shell', 'runs', 'run', 'backlogs', 'dashboard-lib', 'dashboard-ui', 'contract'],
             },
             {
               from: ['overview'],

@@ -17,6 +17,7 @@ import { RunTaskColumns1798600000000 } from './1798600000000-run-task-columns';
 import { TurnMilestone1798700000000 } from './1798700000000-turn-milestone';
 import { BacklogTasksIntoRuns1798800000000 } from './1798800000000-backlog-tasks-into-runs';
 import { TurnMilestoneChain1798900000000 } from './1798900000000-turn-milestone-chain';
+import { TaskSlugUnique1799000000000 } from './1799000000000-task-slug-unique';
 import { AgentExchangeChatIndex1797000000002 } from './1797000000002-agent-exchange-chat-index';
 import { BlockedCodes1797100000000 } from './1797100000000-blocked-codes';
 import { ExchangeReportedTotals1797200000000 } from './1797200000000-exchange-reported-totals';
@@ -143,4 +144,5 @@ export const migrations = [
   TurnMilestone1798700000000,
   BacklogTasksIntoRuns1798800000000,
   TurnMilestoneChain1798900000000,
+  TaskSlugUnique1799000000000,
 ];

@@ -22,6 +22,7 @@ function doubles(row: Partial<RunEntity> = { title: null }) {
   const plan = { key: 'task-1', prompt: 'Ship it', phases: [], phasesGiven: false, projects: ['web', 'server'] };
   const runs = { plan: jest.fn().mockResolvedValue(plan) };
   const commands = {
+    assertCredentials: jest.fn().mockResolvedValue(undefined),
     submit: jest.fn().mockResolvedValue({ value: { key: 'task-1', status: 'started' }, receipt: { commandId: 'c-1' } }),
   };
   const settings = { read: jest.fn().mockResolvedValue({ agents }) };
@@ -113,6 +114,25 @@ describe('BacklogStart', () => {
     await started(test).start(request());
 
     expect(test.stored.title).toBe('Research title');
+  });
+
+  it("starts the run's time at the start, not when the task was added", async () => {
+    const test = doubles({ title: null, createdAt: '2026-01-01T00:00:00.000Z' });
+    await started(test).start(request());
+
+    expect(test.stored.createdAt).toBe(test.clock.iso());
+    expect(test.stored.ownerSince).toBe(test.clock.iso());
+  });
+
+  it("asks for the owner's credentials before the run leaves its wait, and a missing one starts nothing", async () => {
+    const test = doubles({ title: null });
+    test.commands.assertCredentials.mockRejectedValue(new Error('no credential for claude'));
+
+    await expect(started(test).start(request())).rejects.toThrow('no credential for claude');
+
+    expect(test.commands.assertCredentials).toHaveBeenCalledWith({ targetPath: null, startedBy: 'ada', agents });
+    expect(test.commands.submit).not.toHaveBeenCalled();
+    expect(test.stored).toEqual({ title: null });
   });
 
   it('starts with no stored agents when the owner has no settings', async () => {

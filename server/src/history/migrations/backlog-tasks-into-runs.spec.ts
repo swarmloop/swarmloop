@@ -75,7 +75,7 @@ describe('BacklogTasksIntoRuns1798800000000', () => {
     await dataSource.destroy();
   });
 
-  it('fills the run of a task that has one, keeps the title the run has, and loses no field', async () => {
+  it('fills the run of a task that has one, gives it the title of the task, and loses no field', async () => {
     await insert(dataSource, 'runs', {
       key: 'a-1',
       title: 'Researched title',
@@ -88,7 +88,7 @@ describe('BacklogTasksIntoRuns1798800000000', () => {
     await migrate(dataSource);
 
     expect(await run('a-1')).toMatchObject({
-      title: 'Researched title',
+      title: 'Task a',
       backlog_id: 1,
       milestone_id: 7,
       task_id: 'a',

@@ -2,7 +2,7 @@
 
 import { useRef, type ReactElement } from 'react';
 import type { BacklogView } from '@contract/backlog/backlog';
-import { TaskEditorForm } from '../../backlogs';
+import { TaskEditorForm } from '../backlogs';
 
 /** The brief of a planned run as the task editor, in place; `onDone` says whether the task was saved. */
 export function BriefEdit({

@@ -229,11 +229,6 @@ export class RunCommandsService {
       throw new BadRequestException(error instanceof Error ? error.message : 'run id is invalid');
     }
     const run = await requireRun(this.runs, key);
-    if (run.backlogId !== null) {
-      throw new ConflictException(
-        `${key} is the run of a backlog task: delete the task, or skip it once it has started`,
-      );
-    }
     const stopped = await this.pipeline.stop(key);
     if (stopped.exitCode !== 0) {
       throw new ConflictException(stopped.message);

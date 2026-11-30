@@ -13,6 +13,7 @@ import { claimedRow, waitingRow } from './run-new-rows';
 import { conditionalUpdate } from './conditional-write';
 import { KeyedQueue } from '../database/keyed-queue';
 import { RunOpenItems } from './run-open-items';
+import { RunDependencyRepository } from './dependencies/run-dependency.repository';
 import { transaction } from '../database/transaction';
 import { pidAlive } from '../database/pid-alive';
 import { durationByRun, type DurationRows } from './run-durations';
@@ -66,6 +67,7 @@ export class RunRepository {
     private readonly openItems: RunOpenItems,
     private readonly documentRepository: DocumentRepository,
     private readonly visitRepository: VisitRepository,
+    private readonly dependencies: RunDependencyRepository,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -383,6 +385,7 @@ export class RunRepository {
     await this.commands.delete({ runId: run.id });
     await this.checkCommands.delete({ runId: run.id });
     await this.waits.delete({ runId: run.id });
+    await this.dependencies.removeRun(run.id);
     await this.runs.delete({ id: run.id });
     this.live?.clearSpend(run.key);
     this.live?.changed(run.key);

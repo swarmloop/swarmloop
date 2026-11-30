@@ -134,7 +134,10 @@ export class BacklogTaskActions {
       await this.moves.saveMoved(writers, chained, moved);
       await this.moves.writeEdges(writers, backlog, chained, [...mine, ...moved], who);
       const facts: Record<string, string> = { task: slug };
-      if (changed.description !== task.description) facts.before = task.description;
+      if (changed.description !== task.description) {
+        facts.before = task.description;
+        facts.after = changed.description;
+      }
       await this.support.record(writers, backlog.id as number, who, 'change task', facts, context);
     });
     await this.support.afterCommit(context, after);
