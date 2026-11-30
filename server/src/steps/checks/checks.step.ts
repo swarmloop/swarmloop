@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { agentFor } from '../../config/agents/agents';
 import { StepName } from '../../contract/steps/steps';
@@ -18,6 +18,8 @@ import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/sta
 import { issueOf } from '../shared/visits/handoff';
 import { originProject } from '../pipeline/report/report';
 import { StepKernel } from '../step-kernel';
+import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
+import { captureScreens } from './screens-check';
 
 const INPUTS = {
   repos: { artifact: ARTIFACTS.repos, need: 'start' },
@@ -47,6 +49,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     kernel: StepKernel,
     private readonly environments: EnvironmentService,
     private readonly events: EventRepository,
+    @Optional() @Inject(SCREEN_CAPTURE) private readonly screens?: ScreenCapture,
   ) {
     super(kernel);
   }
@@ -69,6 +72,10 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       const checks = checksLine(
         await ctx.activity('Server checks', () => this.environments.check(place, named), checksLine),
       );
+      if (this.screens) {
+        const attempt = opened.run.attemptsChecks + 1;
+        await captureScreens(this.screens, { key, prompt: opened.run.prompt, attempt }, mounts);
+      }
       return {
         route: { to: 'next' },
         summary: `${opened.startedAt} checks done\n${checks}`,
