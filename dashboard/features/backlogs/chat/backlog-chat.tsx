@@ -40,12 +40,7 @@ export function BacklogChat({ view, chat, login, onView, onChat }: BacklogChatPr
         return <InfoLine key={row.key} sentence={row.sentence} />;
       case 'message':
         return (
-          <MessageBubble
-            key={row.key}
-            entry={toEntry(row.message)}
-            files={(row.message.attachments ?? []).map((file) => file.name)}
-            meta={stateWord(row.message)}
-          >
+          <MessageBubble key={row.key} entry={toEntry(row.message)} meta={stateWord(row.message)}>
             {owner && row.offers.length > 0 ? <StartButtons view={view} offers={row.offers} onView={onView} /> : null}
           </MessageBubble>
         );
