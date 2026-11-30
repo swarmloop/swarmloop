@@ -1,6 +1,7 @@
 import type { FlowView } from '../api';
 import type { LiveBacklog } from '../backlog/chat';
-import type { DoneLatelyItem } from './overview-done';
+import type { DoneLatelyItem } from './overview/done';
+import type { OverviewRange, OverviewView } from './overview/period';
 import type { RunChange, RunsPage } from './run-list';
 import type { ServerState } from '../states/server-pause';
 
@@ -62,9 +63,13 @@ export type ServerToClientEvents = {
   backlog: (entry: LiveBacklog) => void;
   usage: (entry: LiveRunUsage) => void;
   done: (items: DoneLatelyItem[]) => void;
+  /** The Overview for the range the socket asked for; sent when it differs from the last one sent. */
+  overview: (view: OverviewView) => void;
   command: (entry: LiveCommand) => void;
 };
 
 export type ClientToServerEvents = {
   watch: (key: string) => void;
+  /** The range and time zone offset (`getTimezoneOffset()`) of the Overview the client shows. */
+  overview: (query: { range: OverviewRange; tz: number }) => void;
 };

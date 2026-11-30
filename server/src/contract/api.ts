@@ -25,6 +25,17 @@ export type {
   StatsUnit,
   StatsView,
 } from './views/stats';
+export type { OverviewMilestone, OverviewRun, OverviewRunTask } from './views/overview/progress';
+export type {
+  OverviewBucket,
+  OverviewFacts,
+  OverviewMoney,
+  OverviewPeriod,
+  OverviewRange,
+  OverviewReturnSource,
+  OverviewUnits,
+  OverviewView,
+} from './views/overview/period';
 export type { TaskEntry } from './steps/task-entry';
 export type { RunBrief, RunDependencyChip } from './views/run-brief';
 export type {

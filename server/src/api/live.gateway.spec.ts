@@ -19,7 +19,7 @@ import {
   summaryOf,
   usageOf,
 } from './live.gateway.spec-helpers';
-import type { DoneLatelyItem } from '../contract/views/overview-done';
+import type { DoneLatelyItem } from '../contract/views/overview/done';
 
 const auth = {} as AuthService;
 

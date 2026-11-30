@@ -39,7 +39,7 @@ export function backlogLine(label: RunBacklog): string {
 }
 
 /** What a milestone cost: its tasks' runs and the planner turns that ran while it was active, in dollars. */
-interface BacklogMilestoneCost {
+export interface BacklogMilestoneCost {
   usd: number;
   tasksUsd: number;
   plannerUsd: number;
