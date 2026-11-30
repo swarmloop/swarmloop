@@ -3,7 +3,6 @@
 import { type ElementType, type ReactElement, useEffect, useState } from 'react';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import Chip from '@mui/material/Chip';
 import type { RepositoryMainView } from '@contract/views/repository-main';
@@ -44,7 +43,6 @@ export function RepositoryChip({ repository }: { repository: string }): ReactEle
 
   const state = main ? STATES[main.state] : null;
   const tone: StateTone = state?.tone ?? 'neutral';
-  const Icon = state?.Icon ?? HelpOutlineIcon;
   const link = main?.url
     ? { component: 'a', href: main.url, clickable: true, target: '_blank', rel: 'noreferrer' }
     : {};
@@ -55,7 +53,7 @@ export function RepositoryChip({ repository }: { repository: string }): ReactEle
       variant="outlined"
       label={state?.note ? `${repository} · ${state.note}` : repository}
       aria-label={state ? `${repository}: ${state.said}` : repository}
-      icon={<Icon sx={{ color: `${toneColor(tone)} !important` }} />}
+      icon={state ? <state.Icon sx={{ color: `${toneColor(tone)} !important` }} /> : undefined}
       {...link}
     />
   );
