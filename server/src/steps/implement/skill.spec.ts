@@ -28,4 +28,11 @@ describe('the implement skill', () => {
     expect(raw).toContain('touches no architecture file');
     expect(raw).not.toMatch(/`Today`/);
   });
+
+  it('asks for renders of the touched screens and forbids a browser of its own', () => {
+    const screens = raw.split(/^## Screens$/m)[1] ?? '';
+    expect(screens).toContain('name them in `render`');
+    expect(screens).toContain('Open the images');
+    expect(screens).toContain('never start a browser of your own');
+  });
 });

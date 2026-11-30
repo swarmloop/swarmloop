@@ -8,6 +8,7 @@ import type { openWorkplace } from './workplace';
 import type { resumableChat } from '../../../agent/run/session';
 import type { readAnswer } from '../asking/question';
 import type { Ask } from '../visit-prompt';
+import type { RenderOffer } from '../screen-renders';
 
 type Section = { heading: string; body: string };
 
@@ -34,6 +35,8 @@ export interface VisitPrompt {
   added: string | null;
   continued: Awaited<ReturnType<typeof resumableChat>>;
   basePrompt: string;
+  /** The screens the plan touches that the agent may ask to render, or null. */
+  renders: RenderOffer | null;
 }
 
 /** The first launch of the visit and what its answer needs afterwards. */

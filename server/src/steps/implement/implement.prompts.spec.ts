@@ -4,6 +4,8 @@ import { resultPromptFor } from '../../agent-result/result-prompt';
 import { markedTail } from '../../core/output/run-logs';
 import {
   hostConflictPrompt,
+  implementAsk,
+  implementFollowUp,
   implementImproveFollowUp,
   OWN_CONFLICT_LEAD,
   ownConflictPrompt,
@@ -118,5 +120,26 @@ describe('the prompt for a conflict only the code host reports', () => {
       state: 'pending',
     } as const;
     expect(hostConflictPrompt({ ...input, answer })).toContain('Keep the base version.');
+  });
+});
+
+describe('the render lines of the implement prompt', () => {
+  const offer = {
+    tree: '/tree',
+    environment: { source: '.swarmloop.json', cache: [], checks: [] },
+    pages: ['overview', 'backlog'],
+    references: ['/work/brief/images/plan/1/reference-overview-20x10.png'],
+  };
+
+  it('name the pages and the reference images for a plan that touches a screen', () => {
+    const prompt = implementFollowUp('- a - files: src/a.ts', null, [], null, false, offer);
+    expect(prompt).toContain('overview, backlog');
+    expect(prompt).toContain('- /work/brief/images/plan/1/reference-overview-20x10.png');
+    expect(prompt).toContain('`render`');
+  });
+
+  it('are absent without an offer, so the prompt is today’s', () => {
+    expect(implementAsk(null, false).lines).toEqual([]);
+    expect(implementFollowUp('- a', null, [], null)).not.toContain('`render`');
   });
 });

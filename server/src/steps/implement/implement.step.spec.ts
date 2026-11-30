@@ -28,6 +28,12 @@ import { REBASE_CONFLICT } from '../../git/rebase';
 
 import { EnvironmentService } from '../../environment/environment.service';
 
+import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
+
+import { AppConfig } from '../../config/env/env';
+
+import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
+
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 
 import { RequiredCheckFailed } from '../../environment/project/environments';
@@ -150,6 +156,58 @@ describe('implement step', () => {
       }),
     ).toHaveLength(1);
     expect((await app.get(RunRepository).findRun('PROJ-60'))?.currentStep).toBe('implement-improve');
+  });
+
+  it('makes no capture and does not ask for renders in a project without screens', async () => {
+    once.tree('PROJ-901', 'billing-api');
+    const agent = jest.fn().mockResolvedValue(result(reply));
+    const app = once.app();
+    once.use(agent);
+    const capture = jest.spyOn(app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages');
+    await seed(app, 'PROJ-901', 'approve');
+    await app.get(PipelineService).step('implement', 'PROJ-901');
+    expect(capture).not.toHaveBeenCalled();
+    expect((agent.mock.calls[0]?.[0] as AgentRunInput).prompt).not.toContain('`render`');
+  });
+
+  it('renders the touched screen the agent asks for and continues its chat with the PNG paths', async () => {
+    const tree = once.tree('PROJ-902', 'billing-api');
+    const manifest = {
+      version: 1,
+      image: 'node:22',
+      screens: {
+        serve: 'npm start',
+        url: 'http://localhost:3000',
+        pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+      },
+    };
+    writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify(manifest));
+    git(tree, ['add', '.swarmloop.json']);
+    git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'screens']);
+    const app = once.app();
+    const fake = new FakeScreenCapture(app.get(AppConfig));
+    const capture = jest.spyOn(app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages');
+    capture.mockImplementation((input) => fake.capturePages(input));
+    const agent = jest
+      .fn()
+      .mockResolvedValueOnce(result(implAnswer(['changed'], ['why'], { render: ['overview'] })))
+      .mockResolvedValue(result(reply));
+    once.use(agent);
+    jest.spyOn(app.get(EnvironmentService), 'prepare').mockResolvedValue({
+      launch: { image: 'test-image', cliVolume: 'test-cli', path: '/usr/bin', certFile: false, caches: [] },
+      record: { repo: 'billing-api', config: { source: '.swarmloop.json', cache: [], checks: [] } },
+    });
+    jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 0, total: 0 });
+    await seed(app, 'PROJ-902', 'approve', 'billing-api\n', [
+      'change the page - files: src/overview/page.ts - proof: x',
+    ]);
+    await app.get(PipelineService).step('implement', 'PROJ-902');
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ step: 'implement', round: '1', pages: ['overview'] });
+    expect((agent.mock.calls[0]?.[0] as AgentRunInput).prompt).toContain('`render`');
+    expect((agent.mock.calls[1]?.[0] as AgentRunInput).prompt).toContain(
+      '/work/brief/images/implement/1/overview-20x10.png',
+    );
   });
 
   it('starts a fresh chat with the full prompt when the agent state of the stored chat is gone', async () => {
