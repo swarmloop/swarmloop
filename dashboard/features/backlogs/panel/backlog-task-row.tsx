@@ -10,7 +10,7 @@ import { taskStateWord } from '@contract/states/state-words';
 import { mergeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { localTime } from '../../../lib/format/format';
 import { RunStateIcon, toneColor } from '../../run';
-import { TaskFiles } from './task-files';
+import { TaskFiles } from '../task-editing/task-files';
 import { TaskMenu } from './task-menu';
 import { taskDragProps } from './use-task-drop';
 

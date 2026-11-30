@@ -5,7 +5,7 @@ import type { BacklogView } from '@contract/backlog/backlog';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { isLong } from '../../run';
 import { BacklogTaskRow } from './backlog-task-row';
-import { AddTaskButton } from './task-editor';
+import { AddTaskButton } from '../task-editing/task-editor';
 import { useTaskDrop } from './use-task-drop';
 import { RequirementList } from './requirement-list';
 
