@@ -1,2 +1,2 @@
-export { PlannerButton } from './planner-button';
-export { PlannerPanel } from './planner-panel';
+export { PlannerButton } from './header-button';
+export { PlannerPanel } from './chat-panel';

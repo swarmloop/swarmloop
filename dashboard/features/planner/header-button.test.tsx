@@ -10,7 +10,7 @@ import { QueryWrapper } from '../../test/query-wrapper';
 import { mediaWidth } from '../../test/viewport';
 import { useBacklog } from '../backlogs';
 import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
-import { PlannerButton } from './planner-button';
+import { PlannerButton } from './header-button';
 import { usePlannerTarget } from './use-planner-dot';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn() }));

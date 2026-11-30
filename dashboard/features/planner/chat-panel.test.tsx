@@ -14,7 +14,7 @@ import { backlogChatView, backlogView, chatMessage, milestone } from '../../test
 import { QueryWrapper } from '../../test/query-wrapper';
 import { mediaWidth } from '../../test/viewport';
 import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel, usePanelPage } from '../shell';
-import { PlannerPanel } from './planner-panel';
+import { PlannerPanel } from './chat-panel';
 
 vi.mock('next/navigation', () => ({ usePathname: vi.fn() }));
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
