@@ -1,14 +1,12 @@
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
 import type { BacklogEventRecord } from '../../../history/backlog/writers';
 import type { RunBrief } from '../../../contract/views/run-brief';
+import { PLANNER_VIA } from '../../../contract/backlog/backlog';
 import { isPlanned } from '../../../contract/states/planned';
 import { storedState } from '../../../history/run-state';
 
 /** The document kind a later instruction is stored under, with its step after the colon. */
 const INSTRUCTIONS_PREFIX = 'instructions:';
-
-/** The `via` fact of an action event the backlog planner made, as the backlog records it. */
-const PLANNER_VIA = 'the planner';
 
 /** How many newest events of a backlog are read to find the planner's last change of a task. */
 export const PLANNER_CHANGE_EVENTS = 200;
@@ -30,15 +28,17 @@ function startedWith(prompt: string, instructions: readonly string[]): string {
   }, prompt);
 }
 
+/**
+ * The planner's change of the description, while it is the task's newest change of it: a person's change after it
+ * replaces it, so a diff and an Undo never cover text the planner did not write.
+ */
 function plannerChange(run: RunEntity, events: readonly BacklogEventRecord[]): RunBrief['plannerChange'] {
-  const event = events.find(
-    (item) =>
-      item.facts.action === 'change task' &&
-      item.facts.via === PLANNER_VIA &&
-      item.facts.task === run.taskId &&
-      item.facts.before !== undefined,
+  const latest = events.find(
+    (item) => item.facts.action === 'change task' && item.facts.task === run.taskId && item.facts.before !== undefined,
   );
-  return event ? { before: event.facts.before, after: run.prompt ?? '', at: event.createdAt } : null;
+  if (latest?.facts.via !== PLANNER_VIA) return null;
+  // A change recorded before the event kept what it wrote is the newest change, so the prompt is what it wrote.
+  return { before: latest.facts.before, after: latest.facts.after ?? run.prompt ?? '', at: latest.createdAt };
 }
 
 /** The brief of a run: its prompt as it started, the instructions added later, and for a planned task the planner's last change. */

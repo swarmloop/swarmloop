@@ -433,7 +433,7 @@ describe('task actions', () => {
       expect(await harness.query('SELECT COUNT(*) AS n FROM runs')).toEqual([{ n: 0 }]);
     }));
 
-  it('records the description a change replaced, and only when the description changes', () =>
+  it('records the description a change replaced and the one it wrote, and only when the description changes', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('one')]);
       await harness.actions.changeTask('ada', 'shop', 'one', { title: 'Renamed' });
@@ -441,6 +441,7 @@ describe('task actions', () => {
 
       const changes = (await harness.actionEvents('shop')).filter((event) => event.facts.action === 'change task');
       expect(changes.map((event) => event.facts.before)).toEqual([undefined, 'Do one']);
+      expect(changes.map((event) => event.facts.after)).toEqual([undefined, 'Do it better']);
     }));
 
   it('moves the revision of a task by each change and refuses a change or a delete that read an older one', () =>

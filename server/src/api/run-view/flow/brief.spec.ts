@@ -16,26 +16,40 @@ const started = { ...planned, state: 'working', stateReason: null } as RunEntity
 const instruction = (body: string, by: string, at: string): DocumentEntity =>
   ({ kind: 'instructions:plan', body, path: by, createdAt: at }) as DocumentEntity;
 
-const change = (task: string, before: string | undefined, at: string, via = 'the planner'): BacklogEventRecord =>
+const change = (
+  task: string,
+  before: string | undefined,
+  at: string,
+  via = 'the planner',
+  after = 'Build the page.',
+): BacklogEventRecord =>
   ({
-    facts: { action: 'change task', task, via, ...(before === undefined ? {} : { before }) },
+    facts: { action: 'change task', task, via, ...(before === undefined ? {} : { before, after }) },
     createdAt: at,
   }) as unknown as BacklogEventRecord;
 
 describe('briefOf', () => {
   it('is the description of a planned task, with its task and the planner last change', () => {
-    const events = [change('f95', 'Newer before.', 't2'), change('f95', 'Older before.', 't1')];
+    const events = [
+      change('f95', 'Newer before.', 't2', 'the planner', 'Planner text.'),
+      change('f95', 'Older before.', 't1'),
+    ];
     expect(briefOf({ run: planned, documents: [], backlog: 'shop', events })).toEqual({
       text: 'Build the page.',
       planned: true,
       instructions: [],
       task: { backlog: 'shop', slug: 'f95', revision: 2 },
-      plannerChange: { before: 'Newer before.', after: 'Build the page.', at: 't2' },
+      plannerChange: { before: 'Newer before.', after: 'Planner text.', at: 't2' },
     });
   });
 
-  it("ignores a person's change of the description: only the planner's is the planner's change", () => {
-    const events = [change('f95', 'By a person.', 't3', 'a person'), change('f95', 'By the planner.', 't1')];
+  it("has no planner change once a person changed the description after it: the diff and Undo would cover the person's text", () => {
+    const events = [change('f95', 'By the planner.', 't3', 'a person'), change('f95', 'Before.', 't1')];
+    expect(briefOf({ run: planned, documents: [], backlog: 'shop', events }).plannerChange).toBeNull();
+  });
+
+  it("keeps the planner's change over a person's older change of the description", () => {
+    const events = [change('f95', 'By the planner.', 't3'), change('f95', 'Before.', 't1', 'a person')];
     expect(briefOf({ run: planned, documents: [], backlog: 'shop', events }).plannerChange?.before).toBe(
       'By the planner.',
     );

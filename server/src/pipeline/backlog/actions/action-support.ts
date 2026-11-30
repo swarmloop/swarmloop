@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../../core/clock';
-import type { BacklogView } from '../../../contract/backlog/backlog';
+import { PLANNER_VIA, type BacklogView } from '../../../contract/backlog/backlog';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { LiveHub } from '../../../live/live.hub';
 import type { BacklogWriters } from '../../../history/backlog/writers';
@@ -104,7 +104,7 @@ export class BacklogActionSupport {
   ): Promise<void> {
     await writers.recordEvent(backlogId, `action:${randomUUID()}`, 'action', {
       ...facts,
-      ...(context ? { via: 'the planner', turn: context.turn } : {}),
+      ...(context ? { via: PLANNER_VIA, turn: context.turn } : {}),
       action,
       who,
       at: this.clock.iso(),

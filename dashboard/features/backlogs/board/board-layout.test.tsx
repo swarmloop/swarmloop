@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogView, boardBacklog, task } from '../../../test/backlog-fixtures';
@@ -121,6 +121,51 @@ describe('the board at 1280 px', () => {
 
   it('does not overflow sideways with ten tasks per milestone', () => {
     expect(overflowing(crowded())).toEqual([]);
+  });
+});
+
+/** A browser that measures every observed element as `width` px wide. */
+function measuring(width: number): void {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: (entries: { contentRect: { width: number } }[]) => void) {}
+      observe(): void {
+        this.report([{ contentRect: { width } }]);
+      }
+      disconnect(): void {}
+    },
+  );
+}
+
+describe('the board beside an open panel on a wide screen', () => {
+  mediaWidth(1280);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows cards when its own column is narrower than a row, so the page does not scroll sideways', () => {
+    measuring(536);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+
+    const card = screen.getByText('Task f121').closest('li') as HTMLElement;
+    expect(getComputedStyle(card.firstElementChild as HTMLElement).display).toBe('flex');
+    expect(screen.queryByText('Covers')).not.toBeInTheDocument();
+  });
+
+  it('shows the subtasks of a split task as cards too', async () => {
+    measuring(536);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show details of Task f122' }));
+
+    const subtask = screen.getByRole('link', { name: 'Write the header' }).closest('li') as HTMLElement;
+    expect(getComputedStyle(subtask).gridTemplateColumns).toBe('minmax(0, 1fr) auto');
+  });
+
+  it('keeps the rows when its column is as wide as a row', () => {
+    measuring(1000);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+
+    expect(screen.getByText('Covers')).toBeInTheDocument();
   });
 });
 

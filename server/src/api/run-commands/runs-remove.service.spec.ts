@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { RunRepository } from '../../history/runs/run.repository';
+import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -17,17 +18,28 @@ import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 
 describe('runs api', () => {
-  it('refuses to remove the run of a backlog task, which the task holds', async () => {
+  it('removes the run of a backlog task, finished or not, with the rows where it waits and is waited for', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-task-'));
-    const app = await seededBoot(root);
+    const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
+    const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
       await save(runs, 'PROJ-30', 'plan', 'waiting');
+      await save(runs, 'PROJ-31', 'plan', 'waiting');
       await runs.change('PROJ-30', (row) => {
         row.backlogId = 1;
+        row.taskId = 'a';
       });
-      await expect(app.get(RunCommandsService).remove('PROJ-30')).rejects.toThrow(ConflictException);
-      expect(await runs.findRun('PROJ-30')).not.toBeNull();
+      const [first, second] = [(await runs.findRun('PROJ-30'))!.id, (await runs.findRun('PROJ-31'))!.id];
+      const dependencies = app.get(RunDependencyRepository);
+      await dependencies.replace(first, [second]);
+      await dependencies.replace(second, [first]);
+
+      await app.get(RunCommandsService).remove('PROJ-30');
+
+      expect(await runs.findRun('PROJ-30')).toBeNull();
+      expect(await dependencies.dependenciesOf([second])).toEqual(new Map());
+      expect(await dependencies.dependentsOf([second])).toEqual(new Map());
     } finally {
       await app.close();
     }

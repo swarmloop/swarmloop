@@ -163,8 +163,11 @@ export class CommandService {
     return { login: actor, agents: (await this.userSettings.read(actor))?.agents ?? null };
   }
 
-  /** A new run starts only when every agent it can use has a credential for its starter: theirs, else the server's. */
-  private async assertCredentials(create: NonNullable<SubmitOptions['create']>): Promise<void> {
+  /**
+   * A new run starts only when every agent it can use has a credential for its starter: theirs, else the server's.
+   * A start that does not create the row, such as a backlog's start of a planned run, asks it before it starts.
+   */
+  async assertCredentials(create: NonNullable<SubmitOptions['create']>): Promise<void> {
     for (const { runtime } of runAgents(this.config.env, { agents: create.agents })) {
       if (!(await this.credentials.runtimeCredential(runtime, create.startedBy ?? null))) {
         throw new UnprocessableEntityException(missingCredential(runtime));

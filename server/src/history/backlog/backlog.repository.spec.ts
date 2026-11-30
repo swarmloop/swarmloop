@@ -136,6 +136,19 @@ describe('BacklogRepository', () => {
       expect(await backlogs.findTaskByRunKey('missing')).toBeNull();
     }));
 
+  it('holds one task of an id in a backlog, whatever key the second one is saved under, and the same id in another', () =>
+    withBacklogs(async (backlogs) => {
+      const first = await seedBacklog(backlogs, 'one');
+      const second = await seedBacklog(backlogs, 'two');
+      await backlogs.saveTask(task(first.id as number, 'a', { key: 'a-1' }));
+
+      await expect(backlogs.saveTask(task(first.id as number, 'a', { key: 'a-2' }))).rejects.toThrow();
+      await backlogs.saveTask(task(second.id as number, 'a', { key: 'a-3' }));
+
+      expect((await backlogs.tasks(first.id as number)).map((entry) => entry.key)).toEqual(['a-1']);
+      expect((await backlogs.tasks(second.id as number)).map((entry) => entry.key)).toEqual(['a-3']);
+    }));
+
   it('stores a new task as one planned run with its title, prompt, slug and position, and nothing in backlog_tasks', () =>
     withBacklogs(async (backlogs, db) => {
       const backlog = await seedBacklog(backlogs);

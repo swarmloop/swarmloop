@@ -3,15 +3,15 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import Box from '@mui/material/Box';
 import { taskStateWord } from '@contract/states/state-words';
-import { usePhone } from '../../../lib/appearance/use-phone';
 import { localTime } from '../../../lib/format/format';
+import { useCompactBoard } from './compact-layout';
 import type { Task } from './milestone-groups';
 import { CostCell, ROW_COLUMNS, StateCell, TimeCell } from './task-cells';
 
 type Subtask = Task['subtasks'][number];
 
 function SubtaskRow({ subtask }: { subtask: Subtask }): ReactElement {
-  const phone = usePhone();
+  const compact = useCompactBoard();
   const working = subtask.state === 'working';
   const word = taskStateWord({ status: 'running', run: { state: subtask.state } }, localTime);
   const title = (
@@ -38,10 +38,10 @@ function SubtaskRow({ subtask }: { subtask: Subtask }): ReactElement {
         alignItems: 'center',
         columnGap: 1,
         rowGap: 0.5,
-        gridTemplateColumns: phone ? 'minmax(0, 1fr) auto' : ROW_COLUMNS,
+        gridTemplateColumns: compact ? 'minmax(0, 1fr) auto' : ROW_COLUMNS,
       }}
     >
-      {phone ? (
+      {compact ? (
         <>
           <Box sx={{ pl: 3, minWidth: 0 }}>{title}</Box>
           {state}

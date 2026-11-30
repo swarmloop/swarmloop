@@ -154,27 +154,22 @@ describe('research step', () => {
     }
   });
 
-  it('stores the title of the result within 70 characters on a run with none, stores none when the result has no title, and keeps a stored title', async () => {
+  it('stores the title of the result within 70 characters, and stores none when the result has no title', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-research-title-'));
     await writeEnv(root);
     mkdirSync(join(root, 'worktrees', 'PROJ-22', 'billing-api'), { recursive: true });
     mkdirSync(join(root, 'worktrees', 'PROJ-23', 'billing-api'), { recursive: true });
-    mkdirSync(join(root, 'worktrees', 'PROJ-24', 'billing-api'), { recursive: true });
     const longTitle = 'Show a short title in the run list and the run page instead of the first words of the prompt';
     const agent = jest
       .fn()
       .mockResolvedValueOnce(answer({ title: longTitle }))
-      .mockResolvedValueOnce(answer())
-      .mockResolvedValueOnce(answer({ title: 'A title from research' }));
+      .mockResolvedValueOnce(answer());
     const app = await boot(root, agent);
     const runs = app.get(RunRepository);
     const documents = app.get(DocumentRepository);
     try {
-      for (const key of ['PROJ-22', 'PROJ-23', 'PROJ-24']) {
+      for (const key of ['PROJ-22', 'PROJ-23']) {
         const seeded = await runs.begin(key, 'prepare');
-        if (key === 'PROJ-24') {
-          seeded.title = 'Title of the backlog task';
-        }
         seeded.status = 'waiting';
         seeded.currentStep = 'research';
         await storeRun(runs, seeded);
@@ -185,6 +180,27 @@ describe('research step', () => {
       expect(titled).toBe('Show a short title in the run list and the run page instead of the…');
       expect(titled.length).toBeLessThanOrEqual(70);
       expect((await runs.findRun('PROJ-23'))?.title).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('keeps the title a run already has when research returns one of its own', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-research-kept-title-'));
+    await writeEnv(root);
+    mkdirSync(join(root, 'worktrees', 'PROJ-24', 'billing-api'), { recursive: true });
+    const app = await boot(root, jest.fn().mockResolvedValue(answer({ title: 'A title from research' })));
+    const runs = app.get(RunRepository);
+    try {
+      const seeded = await runs.begin('PROJ-24', 'prepare');
+      seeded.title = 'Title of the backlog task';
+      seeded.status = 'waiting';
+      seeded.currentStep = 'research';
+      await storeRun(runs, seeded);
+      await app.get(DocumentRepository).putDocument(seeded, 'requirements', '{"prompt":"ship it"}\n');
+
+      expect((await app.get(PipelineService).step('research', 'PROJ-24')).exitCode).toBe(0);
+
       expect((await runs.findRun('PROJ-24'))?.title).toBe('Title of the backlog task');
     } finally {
       await app.close();

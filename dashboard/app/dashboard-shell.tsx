@@ -12,7 +12,7 @@ import { BacklogList } from '../features/backlogs';
 import { usePhone } from '../lib/appearance/use-phone';
 import { ReadinessStatus, useReadiness } from '../features/readiness';
 import { PlannerPanel } from '../features/planner';
-import { BriefPanel } from '../features/run/brief';
+import { BriefPanel } from '../features/brief';
 import { NewRunDialog } from '../features/run';
 import { RemoveRunDialog, RunColumn, useRuns } from '../features/runs';
 import {

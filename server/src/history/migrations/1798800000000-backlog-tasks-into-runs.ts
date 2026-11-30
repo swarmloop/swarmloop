@@ -137,12 +137,8 @@ async function moveTask(queryRunner: QueryRunner, task: TaskRow, owners: Map<num
     task.run_key === null ? [] : await queryRunner.query('SELECT "id" FROM "runs" WHERE "key" = ?', [task.run_key])
   ) as { id: number }[];
   if (runs.length > 0) {
-    // The run keeps its own title: research or the person named it.
-    await updateRow(queryRunner, runs[0].id, taskValues(task));
-    await queryRunner.query('UPDATE "runs" SET "title" = ? WHERE "id" = ? AND ("title" IS NULL OR "title" = \'\')', [
-      task.title,
-      runs[0].id,
-    ]);
+    // The task's title is the title of its run from now on, as it is for a task that has not started.
+    await updateRow(queryRunner, runs[0].id, { ...taskValues(task), title: task.title });
     return runs[0].id;
   }
   const id = await insertRow(queryRunner, 'runs', {
