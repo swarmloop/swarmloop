@@ -110,7 +110,7 @@ export class ProjectEnvironments {
   }
 
   /** The environment the checks run in: the run's own commands and setup, in the image the changed files define. */
-  private async prepareForChecks(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
+  protected async prepareForChecks(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
     const found = await this.locate(input);
     if (!found) {
       return null;

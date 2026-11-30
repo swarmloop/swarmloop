@@ -4,7 +4,7 @@ import { result } from '../implement/implement.step.spec-helpers';
 import { resultAnswer } from '../../testing/result-answer';
 import { expectGolden } from '../../testing/step-trace.spec-helpers';
 import { goldenApp } from '../shared/prompts/model-golden.spec-helpers';
-import { UnsetScreenCapture } from '../shared/screens/screen-capture';
+import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
 import { PlanStep } from './plan.step';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
@@ -32,7 +32,7 @@ async function plan(agent: jest.Mock, questions: string, split = false) {
     ),
     golden.sandbox,
     golden.door,
-    new UnsetScreenCapture(),
+    new FakeScreenCapture(golden.config),
   );
   return { golden, step };
 }

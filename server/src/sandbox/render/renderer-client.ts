@@ -5,10 +5,11 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RENDER_PROXY_URL, type Egress } from '../containers/egress';
 import { missingFonts, type FontFace } from './font-check';
+import { submitSignIn, type SignInForm, type SignInPage, type StorageState } from './sign-in-form';
 import { checkTarget } from './target-check';
 
 /** The part of a browser page the client uses. A fake of it stands in for Chromium in specs. */
-interface RenderPage {
+interface RenderPage extends SignInPage {
   setViewportSize(size: { width: number; height: number }): Promise<void>;
   goto(url: string, options: { waitUntil: 'load' }): Promise<unknown>;
   setContent(html: string, options: { waitUntil: 'load' }): Promise<void>;
@@ -29,13 +30,17 @@ interface RenderContext {
 
 export interface RenderBrowser {
   isConnected(): boolean;
-  newContext(options: { proxy: { server: string; username: string; password: string } }): Promise<RenderContext>;
+  newContext(options: {
+    proxy: { server: string; username: string; password: string };
+    /** A browser session saved earlier: cookies and local storage. */
+    storageState?: StorageState;
+  }): Promise<RenderContext>;
   close(): Promise<void>;
 }
 
 type ConnectBrowser = (cdpUrl: string) => Promise<RenderBrowser>;
 
-interface RenderRequest {
+export interface RenderRequest {
   /** The run the requests of this call are logged for. */
   run: string;
   /** A page to open, or an HTML file whose text is the page. */
@@ -46,6 +51,10 @@ interface RenderRequest {
   hosts: string[];
   /** Font files of the repository, served for the requests that ask for a file of the same name. */
   fonts: string[];
+  /** A form to fill and submit before the first size, so the pages are rendered signed in. */
+  signIn?: SignInForm;
+  /** A saved browser session the context starts with. */
+  session?: StorageState;
 }
 
 interface RenderResult {
@@ -98,8 +107,12 @@ export class RendererClient {
     if (!egress) {
       throw new SwarmloopError('the renderer needs the egress proxy: set SANDBOX_EGRESS to proxy');
     }
-    if ('url' in request.source) {
-      const target = checkTarget(request.source.url, request.hosts);
+    const urls = [
+      ...('url' in request.source ? [request.source.url] : []),
+      ...(request.signIn ? [request.signIn.url] : []),
+    ];
+    for (const url of urls) {
+      const target = checkTarget(url, request.hosts);
       if (!target.ok) {
         return { ok: false, log: `refused before rendering: ${target.reason}` };
       }
@@ -140,11 +153,15 @@ export class RendererClient {
   private async inContext(browser: RenderBrowser, lease: Lease, request: RenderRequest): Promise<RenderResult> {
     const context = await browser.newContext({
       proxy: { server: RENDER_PROXY_URL, username: lease.username, password: lease.password },
+      ...(request.session ? { storageState: request.session } : {}),
     });
     try {
       await serveFonts(context, request.fonts);
       const page = await context.newPage();
       const lines: string[] = [];
+      if (request.signIn) {
+        await submitSignIn(page, request.signIn);
+      }
       for (const size of request.sizes) {
         await page.setViewportSize({ width: size.width, height: size.height });
         await open(page, request.source);

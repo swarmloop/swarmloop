@@ -1,0 +1,108 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { serveOn } from './serve-container';
+import { NAME, setupServing as setup } from './serve-container.spec-helpers';
+
+describe('serveOn', () => {
+  it('starts the check image on the check network with the serve command and the worktree, and only there', async () => {
+    const { deps, network, launches } = setup();
+    await serveOn(network, deps, () => Promise.resolve());
+    expect(launches).toHaveLength(1);
+    expect(launches[0]).toMatchObject({
+      step: 'checks-screens',
+      network: 'swarmloop-check-r1-1',
+      allowHosts: [],
+      project: { image: 'node:22', shell: 'npm run serve' },
+      mounts: [expect.objectContaining({ hostPath: '/tmp/worktrees/r1/demo', containerPath: '/work/demo' })],
+    });
+  });
+
+  it('hands over the app on the container address once it answers after some tries', async () => {
+    const { deps, network, calls } = setup({ failures: 2 });
+    const outcome = await serveOn(network, deps, (served) => Promise.resolve(`${served.address} ${served.base}`));
+    expect(outcome).toEqual({ ok: true, value: '10.9.0.7 http://10.9.0.7:3921/' });
+    const asked = calls.filter((call) => call.at(-2) === 'sh');
+    expect(asked).toHaveLength(3);
+    expect(asked[0]?.at(-1)).toBe('http://10.9.0.7:3921/');
+  });
+
+  it('fails with the output of a serve command that exits first, and does not hand the app over', async () => {
+    const { deps, network, sandbox } = setup({ failures: Infinity, exits: { output: 'port in use', code: 3 } });
+    const use = jest.fn();
+    const outcome = await serveOn(network, deps, use);
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok ? '' : outcome.log).toContain('exit 3');
+    expect(outcome.ok ? '' : outcome.log).toContain('port in use');
+    expect(use).not.toHaveBeenCalled();
+    expect(sandbox.kill).toHaveBeenCalledWith(NAME);
+  });
+
+  it('gives up after its bound and says how often it asked and what the last answer was', async () => {
+    const { deps, network } = setup({ failures: Infinity });
+    const outcome = await serveOn(network, deps, () => Promise.resolve());
+    expect(outcome.ok).toBe(false);
+    const log = outcome.ok ? '' : outcome.log;
+    expect(log).toContain('did not answer within 90 s');
+    expect(log).toMatch(/asked \d+ times/);
+    expect(log).toContain('Failed to connect');
+  });
+
+  it('kills the container and waits for it to end after a call that works', async () => {
+    const { deps, network, events } = setup();
+    await serveOn(network, deps, () => {
+      events.push('use');
+      return Promise.resolve();
+    });
+    expect(events).toEqual(['use', 'kill', 'closed']);
+  });
+
+  it('kills the container and waits for it to end when the call fails, and rethrows', async () => {
+    const { deps, network, events } = setup();
+    await expect(serveOn(network, deps, () => Promise.reject(new Error('renderer down')))).rejects.toThrow(
+      'renderer down',
+    );
+    expect(events).toEqual(['kill', 'closed']);
+  });
+
+  it('runs a command in the container with its environment and keeps its output in the log file', async () => {
+    const { deps, network, calls, root } = setup();
+    const seen: { code: number; tail: string; log: string }[] = [];
+    await serveOn(network, deps, async (served) => {
+      const done = await served.exec('echo hi', { SWARMLOOP_SESSION_FILE: '/tmp/session.json' });
+      seen.push({ code: done.exitCode, tail: done.tail, log: served.log() });
+    });
+    expect(calls).toContainEqual([
+      'exec',
+      '--env',
+      'SWARMLOOP_SESSION_FILE=/tmp/session.json',
+      NAME,
+      'sh',
+      '-c',
+      'echo hi',
+    ]);
+    expect(seen[0]).toMatchObject({ code: 0, tail: 'line one\nline two' });
+    expect(seen[0]?.log).toContain('$ echo hi');
+    const file = join(root, 'data', 'run-logs', 'r1', 'checks-screens-1-log.txt');
+    expect(readFileSync(file, 'utf8')).toContain('$ npm run serve');
+    expect(readFileSync(file, 'utf8')).toContain('line two');
+  });
+
+  it('gives the exit code of a command that fails', async () => {
+    const { deps, network } = setup();
+    let code = 0;
+    await serveOn(network, deps, async (served) => {
+      code = (await served.exec('bad', {})).exitCode;
+    });
+    expect(code).toBe(4);
+  });
+
+  it('reads the session file the container wrote into its /tmp', async () => {
+    const { deps, network } = setup();
+    let path = '';
+    await serveOn(network, deps, (served) => {
+      path = served.session.containerPath;
+      return Promise.resolve();
+    });
+    expect(path).toBe('/tmp/session.json');
+  });
+});

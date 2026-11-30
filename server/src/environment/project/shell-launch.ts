@@ -31,11 +31,13 @@ interface ShellLaunchInput {
   /** The run folder the container gets as /tmp. */
   tmp: SandboxMount;
   userId: number;
+  /** The check network the container joins instead of having none. */
+  network?: string;
 }
 
 /** The sandbox launch of one setup or check command. */
 function shellLaunch(args: ShellLaunchInput): Parameters<SandboxService['spawn']>[0] {
-  const { input, launch, command, mount, phase, check, place, manifest, statePath, userId, tmp } = args;
+  const { input, launch, command, mount, phase, check, place, manifest, statePath, userId, tmp, network } = args;
   return {
     runtime: input.runtime,
     runKey: input.key,
@@ -50,6 +52,7 @@ function shellLaunch(args: ShellLaunchInput): Parameters<SandboxService['spawn']
     project: { ...launch, shell: command },
     tmp,
     resultLost: true,
+    ...(network !== undefined ? { network } : {}),
     ...(place !== undefined ? { checkPlace: place } : {}),
     ...(args.cpuSlice !== undefined ? { cpuSlice: args.cpuSlice } : {}),
   };
