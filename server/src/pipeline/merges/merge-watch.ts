@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { IsNull, Not } from 'typeorm';
 import type { MergeOutcome, MergedFact } from '../../contract/states/run-state';
 import { REASON } from '../../contract/states/run-state';
+import { isPlanned } from '../../contract/states/planned';
 import { Clock } from '../../core/clock';
 import { isHostOutage } from '../../core/errors/swarmloop-error';
 import type { RunEntity } from '../../history/entities';
@@ -47,7 +48,10 @@ export class MergeWatch {
   async run(): Promise<void> {
     for (const run of await this.runs.listRuns({ status: Not('running'), mergeOutcome: IsNull() })) {
       // A subtask its epic closed keeps its reason: its closed merge requests do not make it `closed`.
-      if (storedState(run).outcome === 'skipped') continue;
+      const { state, reason, outcome } = storedState(run);
+      if (outcome === 'skipped') continue;
+      // A planned run has not started: it has no merge request to watch.
+      if (isPlanned(state, reason)) continue;
       try {
         const hostDown = await (run.status === 'done' ? this.watch(run) : this.watchUnfinished(run));
         if (hostDown) return;

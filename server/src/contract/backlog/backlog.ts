@@ -23,10 +23,12 @@ export type BacklogEventKind =
   | 'command-refused'
   | 'action';
 
-/** Where a run comes from: the backlog and the milestone number (none for a backlog item). */
+/** Where a run comes from: the backlog and the milestone number (none for a backlog item), and the slug of the task the run is. */
 export interface RunBacklog {
   name: string;
   milestone: number | null;
+  /** The slug of the backlog task the run is. Absent for a run that is no task. */
+  task?: string;
 }
 
 /** The label of a run's backlog, like `swarmloop · M3`. */

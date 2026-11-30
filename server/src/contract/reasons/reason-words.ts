@@ -8,8 +8,8 @@ export interface LimitState {
   resumesAt: string;
 }
 
-/** What a waiting run waits on: the run of a part, the backlog planner, a person, a merge, something outside swarmloop, or a free place. */
-export type WaitOn = 'run' | 'planner' | 'person' | 'merge' | 'outside' | 'place';
+/** What a waiting run waits on: the run of a part, the backlog planner, a person, a merge, something outside swarmloop, a free place, or its turn in the backlog. */
+export type WaitOn = 'run' | 'planner' | 'person' | 'merge' | 'outside' | 'place' | 'backlog';
 
 /** The one record of a wait, of a stop and of a failure: why a run is in its state. */
 export interface StateReason {
@@ -56,6 +56,7 @@ export const REASON = {
   asksPlanner: 'ASKS_PLANNER',
   sameInput: 'SAME_INPUT',
   waitsForMain: 'WAITS_FOR_MAIN',
+  notStarted: 'NOT_STARTED',
 } as const;
 
 /** The reason code of a run that waits for answers. */

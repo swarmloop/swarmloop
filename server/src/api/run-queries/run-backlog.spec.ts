@@ -75,11 +75,11 @@ describe('run backlog label', () => {
 
       const { runs } = await queries.list();
       const held = runs.find((run) => run.key === 'one-1');
-      expect(held?.backlog).toEqual({ name: 'swarmloop', milestone: 3 });
+      expect(held?.backlog).toEqual({ name: 'swarmloop', milestone: 3, task: 'one' });
       expect(backlogLine(held!.backlog!)).toBe('swarmloop · M3');
       expect(runs.find((run) => run.key === 'plain-1')).not.toHaveProperty('backlog');
 
-      expect((await queries.flow('one-1')).backlog).toEqual({ name: 'swarmloop', milestone: 3 });
+      expect((await queries.flow('one-1')).backlog).toEqual({ name: 'swarmloop', milestone: 3, task: 'one' });
       expect(await queries.flow('plain-1')).not.toHaveProperty('backlog');
     }));
 });

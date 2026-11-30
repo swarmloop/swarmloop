@@ -110,7 +110,7 @@ export class BacklogRepository implements BacklogWriters {
     return row ? toTask(row) : null;
   }
 
-  /** The backlog and milestone of each run key that a task holds; other keys are left out. */
+  /** The backlog, milestone and task slug of each run key that a task holds; other keys are left out. */
   async labelsFor(runKeys: string[]): Promise<Map<string, RunBacklog>> {
     const labels = new Map<string, RunBacklog>();
     if (runKeys.length === 0) return labels;
@@ -124,6 +124,7 @@ export class BacklogRepository implements BacklogWriters {
       labels.set(task.runKey, {
         name,
         milestone: task.milestoneId === null ? null : (milestones.get(task.milestoneId) ?? null),
+        task: task.slug,
       });
     }
     return labels;
