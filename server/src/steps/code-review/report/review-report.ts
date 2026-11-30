@@ -20,7 +20,7 @@ import { assertRoute } from '../../contract/returns';
 import { routeToEnd } from '../../contract/route';
 import type { Route } from '../../contract/step-contract';
 import { agentFailure } from '../../shared/agent-start/agent-result';
-import { projectRules } from '../../shared/git-work/project-rules';
+import { designRulesOf, projectRules } from '../../shared/git-work/project-rules';
 import { appendImpact, mergeHandoff, textDocument, withImpact } from '../../shared/visits/handoff';
 import { skillPrompt } from '../../shared/prompts/skill-prompt';
 import { visitKillReason } from '../../shared/prompts/model-visit';
@@ -95,6 +95,7 @@ export async function writeReport(
 > {
   const names = mounts.map((mount) => basename(mount.hostPath));
   const brief = reviewBrief(opinions, exchanges);
+  const design = await designRulesOf(names, mounts, files);
   const sections = withImpact(
     [
       ...(implementation?.trim() ? [{ heading: 'Implementation', body: implementation }] : []),
@@ -107,7 +108,7 @@ export async function writeReport(
   const fullFor = (runtime: string): string =>
     [
       skillPrompt('code-review/report', requirements, names, sections, mounts, {
-        rules: projectRules(names, mounts, runtime, false, files),
+        rules: projectRules(names, mounts, runtime, false, design),
       }),
       resultPromptFor(reviewReport, null),
     ].join('\n\n');

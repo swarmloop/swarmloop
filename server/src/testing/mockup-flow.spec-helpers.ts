@@ -135,7 +135,7 @@ export async function bootMockupFlow(
   flow.host.defaultBranchPasses();
   const get = <T>(token: new (...args: never[]) => T): T => flow.app.app.get(token);
 
-  /** The worktree of a run: a git repository on the run's branch, with the project's manifest committed. */
+  /** The worktree of a run: a git repository on the run's branch, with the project's manifest committed, as the steps read it. */
   async function baseCommit(run: RunEntity, tree: string): Promise<void> {
     gitWorktree(tree);
     git(tree, ['config', 'user.email', 'dev@example.com']);
@@ -198,8 +198,7 @@ export async function bootMockupFlow(
       const run = await remember(get(RunRepository), get(DocumentRepository), runKey, 'plan', 'waiting');
       const tree = join(flow.app.root, 'worktrees', runKey, 'demo');
       mkdirSync(tree, { recursive: true });
-      if (!options.git) writeFileSync(join(tree, '.swarmloop.json'), screensManifest(approval));
-      else if (!existsSync(join(tree, '.git'))) await baseCommit(run, tree);
+      if (!existsSync(join(tree, '.git'))) await baseCommit(run, tree);
       for (const [file, content] of Object.entries(committed ?? {})) {
         mkdirSync(join(tree, file, '..'), { recursive: true });
         writeFileSync(join(tree, file), content);

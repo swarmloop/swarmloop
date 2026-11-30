@@ -40,13 +40,13 @@ function promptsOf(
   reads: PlanReads,
   visit: PlanVisit,
 ): { first: string; briefFor: (target: string) => string } {
-  const { names, mounts, impact, sections, session, limits, added, list, subtask, asked, environment } = visit;
+  const { names, mounts, impact, sections, session, limits, added, list, subtask, asked, environment, design } = visit;
   const agents = plannerAgentsSection(deps.env, ctx.opened.run, limits.maySplit);
   const fullFor = (target: string, chatReceived: string | null, resumed = false): string =>
     [
       skillPrompt('plan', requirements, names, [...listed(sections, list, resumed && !subtask), agents], mounts, {
         split: limits.maySplit,
-        rules: projectRules(names, mounts, target, resumed),
+        rules: projectRules(names, mounts, target, resumed, design),
         screens: Boolean(environment),
       }),
       ...mockupPromptLines(environment),

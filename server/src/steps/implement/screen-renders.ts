@@ -1,4 +1,3 @@
-import { readFileSync } from 'fs';
 import { readdir } from 'fs/promises';
 import { join } from 'path';
 import type { AppConfig } from '../../config/env/env';
@@ -9,10 +8,10 @@ import type { ImplementationResult } from '../../agent-result/definitions/implem
 import type { ResultDefinition } from '../../agent-result/result-definition';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { EnvironmentConfig } from '../../environment/image/manifest-types';
-import { fromSwarmloop, readEnvironmentConfig, SWARMLOOP_FILE } from '../../environment/project/config';
 import { withEnvironment } from '../../environment/project/note';
 import type { ModelStepContext } from '../agent-step';
 import { withAddedRepos } from '../follow-up';
+import { repositoryScreens } from '../shared/screens/repository-screens';
 import { touchedPages } from '../shared/screens/touched-pages';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import type { openWorkplace } from './state/workplace';
@@ -43,23 +42,14 @@ export async function referenceImages(config: AppConfig, key: string): Promise<s
     .map((name) => join(IMAGES_MOUNT, name));
 }
 
-/** True when the manifest in the worktree names screens, so a project without them costs no git read. */
-function namesScreens(mount: SandboxMount): boolean {
-  try {
-    return fromSwarmloop(readFileSync(join(mount.hostPath, SWARMLOOP_FILE), 'utf8')).screens !== undefined;
-  } catch {
-    return false;
-  }
-}
-
 /** The offer of a visit: set when the project names screens and a file of the plan is in one of their pages. */
 export async function renderOffer(
   mounts: SandboxMount[],
   files: string[],
   references: () => Promise<string[]>,
 ): Promise<RenderOffer | null> {
-  for (const mount of mounts.filter(namesScreens)) {
-    const environment = await readEnvironmentConfig(mount.hostPath);
+  for (const mount of mounts) {
+    const environment = (await repositoryScreens(mount.hostPath))?.environment;
     const pages = touchedPages(environment?.screens, files).map((page) => page.name);
     if (environment && pages.length > 0) {
       return { tree: mount.hostPath, environment, pages, references: await references() };

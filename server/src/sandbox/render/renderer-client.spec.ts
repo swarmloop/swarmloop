@@ -104,6 +104,7 @@ function fakeBrowser(options: FakeOptions = {}) {
 }
 
 function setup(options: FakeOptions = {}, connectError?: Error) {
+  const state = { connectError };
   const fake = fakeBrowser(options);
   const lease = { leased: [] as { hosts: string[]; run: string }[], released: 0 };
   const egress = {
@@ -122,10 +123,10 @@ function setup(options: FakeOptions = {}, connectError?: Error) {
   const client = new RendererClient({
     cdpUrl: 'http://198.19.0.3:9222',
     egress: () => egress,
-    connect: () => (connectError ? Promise.reject(connectError) : Promise.resolve(fake.browser)),
+    connect: () => (state.connectError ? Promise.reject(state.connectError) : Promise.resolve(fake.browser)),
   });
   const dir = mkdtempSync(join(tmpdir(), 'swarmloop-render-'));
-  return { client, fake, lease, dir };
+  return { client, fake, lease, state, dir };
 }
 
 const sizes = (dir: string) => [
@@ -273,6 +274,25 @@ describe('RendererClient', () => {
     });
     await expect(call).rejects.toBeInstanceOf(SwarmloopError);
     await expect(call).rejects.toMatchObject({ code: ERROR_CODES.DOCKER_UNAVAILABLE });
+  });
+
+  it('is down only after it did not answer, and answers for itself once it does', async () => {
+    const { client, fake, state, dir } = setup({}, new Error('ECONNREFUSED'));
+    expect(await client.stillDown()).toBeNull();
+    const call = client.render({
+      run: 'run-1',
+      source: { url: 'http://a/' },
+      sizes: sizes(dir),
+      hosts: ['a'],
+      fonts: [],
+    });
+    await expect(call).rejects.toMatchObject({ code: ERROR_CODES.DOCKER_UNAVAILABLE });
+    expect(await client.stillDown()).toContain('ECONNREFUSED');
+    state.connectError = undefined;
+    expect(await client.stillDown()).toBeNull();
+    expect(fake.seen.closed).toBe(1);
+    expect(await client.stillDown()).toBeNull();
+    expect(fake.seen.closed).toBe(1);
   });
 
   it('fails a page the proxy refused with the reason in the log, not as an outage', async () => {

@@ -49,6 +49,7 @@ import type { PipelineResult } from '../../core/errors/pipeline-result';
 import { SplitImplementStep } from './split-implement.step';
 import type { Followed, FirstLaunch, VisitPrompt, VisitStart } from './state/produce-state';
 import { splitMarker } from './state/produce-state';
+import { designRulesOf } from '../shared/git-work/project-rules';
 import { fullPromptBuilder, receivedOf } from './visit-prompt';
 import { rerunChecks } from './returns/check-reruns';
 import { launchFirst } from './visit-launch';
@@ -238,10 +239,17 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     const files = (start.current?.items ?? []).flatMap(itemFiles);
     const renders = await renderOffer(start.mounts, files, () => referenceImages(this.config, key));
     const ask = implementAsk(start.notes, subtask, renders);
-    const fullFor = fullPromptBuilder('implement', input.requirements, start.names, sections, start.mounts, ask, {
-      files,
-      screens: renders !== null,
-    });
+    const design = await designRulesOf(start.names, start.mounts, files);
+    const fullFor = fullPromptBuilder(
+      'implement',
+      input.requirements,
+      start.names,
+      sections,
+      start.mounts,
+      ask,
+      design,
+      renders !== null,
+    );
     const full = fullFor(start.runtime);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const continued = await resumableChat(root(this.config), key, 'implement', start.runtime);

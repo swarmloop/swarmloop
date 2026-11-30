@@ -7,6 +7,7 @@ describe('rendering the references of a plan', () => {
   const made = mockupRenderIn();
   beforeEach(() => {
     made.capture.mockupCalls.length = 0;
+    made.capture.failWith = null;
     mkdirSync(join(made.render.tree, 'design/mockups'), { recursive: true });
     rmSync(join(made.render.tree, 'design/mockups/overview.html'), { force: true });
     writeFileSync(join(made.render.tree, 'design/mockups/overview.html'), '<html></html>');
@@ -24,6 +25,13 @@ describe('rendering the references of a plan', () => {
         kind: 'reference',
       }),
     ]);
+  });
+
+  it('says which committed mockup did not render, so that nobody expects its reference', async () => {
+    made.capture.failWith = 'font did not load: Plex Sans';
+    const missed = await renderReferences(made.render, ['dashboard/overview/card.tsx'], []);
+    expect(missed).toEqual([expect.stringContaining('mockup of overview did not render')]);
+    expect(missed[0]).toContain('font did not load: Plex Sans');
   });
 
   it('renders nothing for a touched screen without a mockup, an untouched screen or a screen drawn in this plan', async () => {

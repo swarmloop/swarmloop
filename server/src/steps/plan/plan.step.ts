@@ -36,9 +36,10 @@ import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { imagesDir } from '../../history/files/run-paths';
 import { planItemParts } from '../../contract/documents/plan-item';
 import { mockupRender } from './mockups/draw';
+import { designRulesOf } from '../shared/git-work/project-rules';
+import { repositoryScreens } from '../shared/screens/repository-screens';
 import { askApproval } from './mockups/approval';
 import { renderReferences } from './mockups/references';
-import { screensEnvironment } from './mockups/screens-environment';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, type PlanLaunchDeps } from './visit-launch';
 
@@ -169,10 +170,25 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const subtask = isSubtask(ctx.opened.run);
-    const environment = screensEnvironment(mounts);
+    const environment = mounts[0] ? (await repositoryScreens(mounts[0].hostPath))?.environment : undefined;
+    const design = await designRulesOf(names, mounts);
     const round = await this.roundOf(ctx.opened.run);
     const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
-    return { names, mounts, impact, sections, session, limits, added, list, subtask, asked, environment, round };
+    return {
+      names,
+      mounts,
+      impact,
+      sections,
+      session,
+      limits,
+      added,
+      list,
+      subtask,
+      asked,
+      environment,
+      design,
+      round,
+    };
   }
 
   /** A subtask hands back what it asks, decides and leaves out through the one exchange; a run that is not a subtask asks a person. */
@@ -204,11 +220,11 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     visit: PlanVisit,
     result: PlanResult,
     items: string[],
-  ): Promise<void> {
+  ): Promise<string[]> {
     const render = mockupRender(this.capture, ctx, visit);
-    if (!render) return;
+    if (!render) return [];
     const files = items.flatMap((item) => planItemParts(item).files);
-    await renderReferences(
+    return renderReferences(
       render,
       files,
       (result.mockups ?? []).map((mockup) => mockup.screen),
@@ -310,13 +326,13 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks))
       : planFields(result.plan, result.name, result.overview);
-    await this.references(ctx, visit, result, fields.items);
+    const missed = await this.references(ctx, visit, result, fields.items);
     const summary = renderSummary(result.summary, fields.items);
     const assumed = assumedQuestions?.length ? assumptions(renderQuestions(assumedQuestions)) : '';
-    const notes = [...gaps, ...(assumed ? [assumed] : [])];
+    const notes = [...gaps, ...missed, ...(assumed ? [assumed] : [])];
     return {
       route: { to: 'next' },
-      summary: [`${ctx.opened.startedAt} plan done`, ...fields.items, ...gaps].join('\n'),
+      summary: [`${ctx.opened.startedAt} plan done`, ...fields.items, ...gaps, ...missed].join('\n'),
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, fields) },
         { artifact: ARTIFACTS.planResult, value: result },

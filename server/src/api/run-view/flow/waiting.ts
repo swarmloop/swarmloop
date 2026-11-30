@@ -2,6 +2,7 @@ import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history
 import { countedVisits, isLoopStep, loopMark } from '../../../core/errors/pipeline-result';
 import { isReturned, liveState, storedState, type LiveFacts } from '../../../history/run-state';
 import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../../contract/reasons/error-codes';
+import { isRendererWait } from '../../../contract/reasons/renderer-words';
 import { REASON } from '../../../contract/states/run-state';
 import { actionsFor } from '../../../contract/commands/run-actions';
 import { blockedOnPerson, waitsOnMerge } from '../../../contract/states/waits';
@@ -65,14 +66,20 @@ const OUTAGE_NAMES: Record<string, string> = {
   [ERROR_CODES.DOCKER_UNAVAILABLE]: 'Docker did not answer.',
 };
 
+/** The sentence of an outage wait: its own words when it waits on the renderer, else what did not answer and when it is tried again. */
+function outageSentence(reason: StateReason): string {
+  if (reason.code === ERROR_CODES.DOCKER_UNAVAILABLE && isRendererWait(reason.message)) {
+    return `${reason.message.charAt(0).toUpperCase()}${reason.message.slice(1)}. Resume tries now.`;
+  }
+  const when = reason.retryAt ? ` at ${reason.retryAt}` : '';
+  return `${OUTAGE_NAMES[reason.code]} The step is tried again by itself${when}. Resume tries now.`;
+}
+
 /** What happens next for the codes that carry their own next step, or null for any other. */
 function codeSentence(run: RunEntity, maxReturns: number): string | null {
   const { state, reason, outcome } = storedState(run);
   if (state === 'stopped' && reason) return reason.message;
-  if (state === 'waiting' && reason && reason.code in OUTAGE_NAMES) {
-    const when = reason.retryAt ? ` at ${reason.retryAt}` : '';
-    return `${OUTAGE_NAMES[reason.code]} The step is tried again by itself${when}. Resume tries now.`;
-  }
+  if (state === 'waiting' && reason && reason.code in OUTAGE_NAMES) return outageSentence(reason);
   if (state === 'waiting' && reason?.code === REASON.stalled) return reason.message;
   if (outcome === 'skipped' && reason) return reason.message;
   if (!blockedOnPerson(state, reason) || !reason) return null;

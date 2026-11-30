@@ -5,6 +5,7 @@ import type { RunImageView } from '../../contract/documents/run-files';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { Artifact } from '../contract/artifact';
 import type { ARTIFACTS } from '../contract/artifacts';
+import type { DesignRules } from '../shared/git-work/project-rules';
 import type { StarterExchange } from '../shared/starters/starter-exchange';
 import type { splitLimits } from './tasks';
 
@@ -32,6 +33,8 @@ export interface PlanVisit {
   asked: ReturnType<typeof planFor>;
   /** The project's environment, when it names screens. */
   environment: EnvironmentConfig | undefined;
+  /** The design rules of each repository that has them, by mount. */
+  design: (DesignRules | null)[];
   /** The number of this plan visit as text, the round of its images. */
   round: string;
 }

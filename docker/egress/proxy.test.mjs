@@ -5,7 +5,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { allowed, createApiServer, createProxyServer, policyFor } from './proxy.mjs';
+import { allowed, attachedNetworks, createApiServer, createProxyServer, pinnedLookup, policyFor } from './proxy.mjs';
 
 function policies(policy) {
   const dir = mkdtempSync(join(tmpdir(), 'egress-policies-'));
@@ -330,4 +330,101 @@ test('a WebSocket upgrade to the model API carries the real key and then raw byt
     api.close();
     upstream.close();
   }
+});
+
+/** A lookup that answers from a table, so a test names where a host "resolves" with no DNS. */
+/** The networks of a proxy on the sandbox network, the render network and one check network, as its interfaces show them. */
+const attached = () =>
+  attachedNetworks({
+    lo: [{ address: '127.0.0.1', cidr: '127.0.0.1/8', family: 'IPv4', internal: true }],
+    sandbox: [{ address: '198.18.0.2', cidr: '198.18.0.2/16', family: 'IPv4', internal: false }],
+    render: [{ address: '198.19.0.2', cidr: '198.19.0.2/24', family: 'IPv4', internal: false }],
+    check: [{ address: '172.20.0.3', cidr: '172.20.0.3/16', family: 'IPv4', internal: false }],
+  });
+
+const resolvesTo = (table) => async (name) => [{ address: table[name] ?? '127.0.0.1', family: 4 }];
+
+test('a lease host that resolves into the sandbox or render network is refused, except an address the lease names', async () => {
+  const echo = echoServer();
+  const echoPort = await listen(echo);
+  const dir = credentialDir({ hosts: ['server', 'renderer', 'agent', 'other-run', 'localhost', '198.19.0.9'] });
+  const proxy = createProxyServer({
+    policyDir: dir,
+    ports: [echoPort],
+    networks: attached,
+    lookup: resolvesTo({
+      server: '198.19.0.4',
+      renderer: '::ffff:198.19.0.3',
+      agent: '198.18.5.7',
+      'other-run': '172.20.0.9',
+      '198.19.0.9': '198.19.0.9',
+    }),
+  });
+  const proxyPort = await listen(proxy);
+  const auth = basic('lease-abc', 'secret');
+  try {
+    assert.match(await tunnelWith(proxyPort, `server:${echoPort}`, auth), /^HTTP\/1.1 403/);
+    assert.match(await tunnelWith(proxyPort, `renderer:${echoPort}`, auth), /^HTTP\/1.1 403/);
+    assert.match(await tunnelWith(proxyPort, `agent:${echoPort}`, auth), /^HTTP\/1.1 403/);
+    assert.match(await tunnelWith(proxyPort, `other-run:${echoPort}`, auth), /^HTTP\/1.1 403/);
+    assert.equal((await plainGet(proxyPort, 'http://server:3920/health', auth)).status, 403);
+    assert.match(await tunnelWith(proxyPort, `localhost:${echoPort}`, auth), /^HTTP\/1.1 200/);
+    const lines = readFileSync(join(dir, 'lease-abc.log'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(
+      lines.map((line) => [line.host, line.verdict]),
+      [
+        [`server:${echoPort}`, 'refused'],
+        [`renderer:${echoPort}`, 'refused'],
+        [`agent:${echoPort}`, 'refused'],
+        [`other-run:${echoPort}`, 'refused'],
+        ['server', 'refused'],
+        [`localhost:${echoPort}`, 'allowed'],
+      ],
+    );
+  } finally {
+    proxy.close();
+    echo.close();
+  }
+});
+
+test('an address a lease names itself is reached, and a name that does not resolve is a bad gateway', async () => {
+  const site = http.createServer((_req, res) => res.end('served'));
+  const sitePort = await listen(site);
+  const dir = credentialDir({ hosts: ['127.0.0.1', 'nowhere.test'] });
+  const failing = async (name) => {
+    if (name === 'nowhere.test') {
+      throw new Error('ENOTFOUND');
+    }
+    return [{ address: name, family: 4 }];
+  };
+  const proxy = createProxyServer({ policyDir: dir, lookup: failing });
+  const proxyPort = await listen(proxy);
+  const auth = basic('lease-abc', 'secret');
+  try {
+    assert.deepEqual(await plainGet(proxyPort, `http://127.0.0.1:${sitePort}/`, auth), { status: 200, text: 'served' });
+    assert.equal((await plainGet(proxyPort, 'http://nowhere.test/', auth)).status, 502);
+  } finally {
+    proxy.close();
+    site.close();
+  }
+});
+
+test('only an address that is the host itself may be on a network the proxy is attached to', async () => {
+  const self = async (name) => [{ address: name, family: 4 }];
+  assert.equal(typeof (await pinnedLookup('198.19.0.9', self, attached)), 'function');
+  assert.equal(await pinnedLookup('server', resolvesTo({ server: '198.19.0.4' }), attached), null);
+  assert.equal(await pinnedLookup('other-run', resolvesTo({ 'other-run': '172.20.0.9' }), attached), null);
+  assert.equal(await pinnedLookup('v6', resolvesTo({ v6: '::ffff:172.20.0.9' }), attached), null);
+  assert.equal(await pinnedLookup('198.19.0.9', resolvesTo({ '198.19.0.9': '198.18.1.1' }), attached), null);
+  assert.notEqual(await pinnedLookup('example.com', resolvesTo({ 'example.com': '93.184.216.34' }), attached), null);
+});
+
+test('the networks come from the interfaces of the proxy, and loopback is not one', () => {
+  const subnets = attached();
+  assert.equal(subnets.check('172.20.200.1', 'ipv4'), true);
+  assert.equal(subnets.check('172.21.0.1', 'ipv4'), false);
+  assert.equal(subnets.check('127.0.0.2', 'ipv4'), false);
 });
