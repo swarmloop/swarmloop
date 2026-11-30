@@ -1,4 +1,4 @@
-import type { DoneLatelyItem } from '../../contract/views/overview-done';
+import type { DoneLatelyItem } from '../../contract/views/overview/done';
 
 /** The Done lately items last sent to the sockets, so a change sends them only when they differ. */
 export class DoneLatelyChanges {

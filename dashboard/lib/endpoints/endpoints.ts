@@ -15,6 +15,8 @@ import type {
   SkipTaskBody,
   RunRef,
   SettingsBody,
+  OverviewRange,
+  OverviewView,
   StatsView,
   StepView,
   TicketKeysBody,
@@ -25,7 +27,7 @@ import type { UploadView } from '@contract/documents/attachments';
 import type { RunFilesView } from '@contract/documents/run-files';
 import type { ConnectionCard, IntegrationCardsView, SignInView } from '@contract/people/connections';
 import type { CreateTokenBody, CreatedTokenView, TokensView, UseTokenBody } from '@contract/people/people';
-import type { DoneLatelyItem } from '@contract/views/overview-done';
+import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { ReadinessView } from '@contract/views/readiness';
 import type { Part, RunsPage } from '@contract/views/run-list';
 import type { SettingsView } from '@contract/views/settings';
@@ -97,6 +99,9 @@ export const listRuns = (query: { part: Part; q: string; cursor?: string }): Pro
 /** The statistics of the runs started in the last `days` local days (0: all of them). `tz` is `getTimezoneOffset()`. */
 export const getStats = (days: number, tz: number): Promise<StatsView> =>
   api<StatsView>(`/stats?days=${days}&tz=${tz}`);
+/** The Overview of a range. `tz` is `getTimezoneOffset()`. */
+export const getOverview = (range: OverviewRange, tz: number): Promise<OverviewView> =>
+  api<OverviewView>(`/overview?range=${range}&tz=${tz}`);
 /** The latest finished items of the Overview's Done lately, newest first. */
 export const getDoneLately = (): Promise<DoneLatelyItem[]> => api<DoneLatelyItem[]>('/overview/done');
 export const getFlow = (key: string): Promise<FlowView> => api<FlowView>(run(key));

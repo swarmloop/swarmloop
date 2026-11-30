@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { BacklogTaskView, BacklogView } from '../../contract/backlog/backlog';
-import type { AcceptedMilestone } from '../../contract/views/overview-done';
+import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { fileRoute } from '../../contract/documents/run-files';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../history/entities';

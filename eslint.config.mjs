@@ -252,7 +252,7 @@ export default tseslint.config(
     },
   },
   {
-    // A file in a contract subfolder reaches a sibling file of its own folder, or another file or subfolder of the contract as ../<name>.
+    // A file in a contract subfolder reaches a sibling file of its own folder, or another file or subfolder of the contract as ../<name> (../../<name> from a folder inside a subfolder).
     files: ['server/src/contract/*/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -260,7 +260,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: '^(?!\\./|\\.\\./[^./]+(/|$))',
+              regex: '^(?!\\./|(\\.\\./)+[^./]+(/|$))',
               message: 'server/src/contract may import only its own files through ./ paths.',
             },
           ],
