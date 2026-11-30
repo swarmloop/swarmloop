@@ -1,28 +1,35 @@
 import type { EntityManager } from 'typeorm';
 import { In } from 'typeorm';
 import type { Clock } from '../../core/clock';
-import type {
-  BacklogEventKind,
-  MergeMode,
-  MilestoneStatus,
-  RequirementStatus,
-  TaskMadeBy,
-} from '../../contract/backlog/backlog';
-import type { AttachmentRef } from '../../contract/documents/attachments';
-import type { SubtaskStatus } from '../../contract/steps/subtask';
+import type { BacklogEventKind, MergeMode, MilestoneStatus, RequirementStatus } from '../../contract/backlog/backlog';
+import { normalizePhases } from '../../core/errors/pipeline-result';
+import { FlowEntity, RunEntity } from '../entities';
 import { conditionalUpdate } from '../runs/conditional-write';
+import { dependencyLinks } from '../runs/dependencies/dependency-links';
+import { RunDependencyEntity } from '../runs/dependencies/run-dependency.entity';
+import { RunDependencyRepository } from '../runs/dependencies/run-dependency.repository';
+import { writeRunState } from '../run-state';
 import {
   BacklogEntity,
   BacklogEventEntity,
-  BacklogTaskEntity,
   DecisionEntity,
   MilestoneEntity,
   RequirementEntity,
 } from './backlog.entities';
 import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } from './message-writers';
 import { saveRow } from './save-row';
+import {
+  isPlannedRun,
+  plannedColumns,
+  plannedReason,
+  plannedWait,
+  taskColumns,
+  toTask,
+  type BacklogTaskInput,
+  type BacklogTaskRecord,
+} from './task-rows';
 
-export type { BacklogMessageRecord, BacklogTurnRecord };
+export type { BacklogMessageRecord, BacklogTaskInput, BacklogTaskRecord, BacklogTurnRecord };
 
 export type Facts = Record<string, string>;
 
@@ -56,38 +63,6 @@ export interface RequirementRecord {
   status: RequirementStatus;
 }
 
-export interface BacklogTaskRecord {
-  id?: number;
-  backlogId: number;
-  milestoneId: number | null;
-  slug: string;
-  title: string;
-  description: string;
-  repositories: string[];
-  covers: string[];
-  depends: string[];
-  files: string[];
-  proof: string[];
-  manual: boolean;
-  fixesMain: string | null;
-  status: SubtaskStatus;
-  runKey: string | null;
-  /** The files a person or the planner put on the task; they move into the run when it starts. */
-  attachments: AttachmentRef[];
-  /** What the scheduler says about the task, in words. */
-  note: string;
-  /** The owner asked to run the task now: it joins the scheduler whatever its milestone. */
-  runNow: boolean;
-  /** The owner said this task may merge, for a `manual` task or a backlog in mode `ok`. */
-  mergeOk: boolean;
-  merged: Record<string, string>;
-  madeBy: TaskMadeBy;
-  position: number;
-  createdAt: string;
-  /** How many changes by a person or the planner the task has had; set by the store, never by the caller. */
-  revision?: number;
-}
-
 export interface DecisionRecord {
   id?: number;
   backlogId: number;
@@ -111,7 +86,7 @@ export interface BacklogWriters {
   saveBacklog(record: BacklogRecord): Promise<BacklogRecord>;
   saveMilestone(record: MilestoneRecord): Promise<MilestoneRecord>;
   saveRequirement(record: RequirementRecord): Promise<RequirementRecord>;
-  saveTask(record: BacklogTaskRecord): Promise<BacklogTaskRecord>;
+  saveTask(record: BacklogTaskInput): Promise<BacklogTaskRecord>;
   addDecision(record: DecisionRecord): Promise<DecisionRecord>;
   deleteTask(id: number): Promise<void>;
   /** Moves the task's revision from the one a change read to the next; false when the task changed since. */
@@ -144,44 +119,111 @@ export function toRequirement(row: RequirementEntity): RequirementRecord {
   return { ...row, status: row.status as RequirementStatus };
 }
 
-/** A task row as a whole-row write returns it: the revision is the store's own and a write does not name it. */
-type TaskRow = Omit<BacklogTaskEntity, 'revision'> & { revision?: number };
-
-export function toTask(row: TaskRow): BacklogTaskRecord {
-  return {
-    ...row,
-    repositories: JSON.parse(row.repositories) as string[],
-    covers: JSON.parse(row.covers) as string[],
-    depends: JSON.parse(row.depends) as string[],
-    files: JSON.parse(row.files) as string[],
-    proof: JSON.parse(row.proof) as string[],
-    merged: JSON.parse(row.merged) as Record<string, string>,
-    attachments: JSON.parse(row.attachments ?? '[]') as AttachmentRef[],
-    status: row.status as SubtaskStatus,
-    madeBy: row.madeBy as TaskMadeBy,
-  };
-}
-
-/** The revision stays out of the row: only `claimTask` moves it, so a whole-row write never lowers it. */
-function fromTask({ revision: _revision, ...record }: BacklogTaskRecord): Omit<BacklogTaskEntity, 'revision'> {
-  return {
-    ...record,
-    id: record.id as number,
-    repositories: JSON.stringify(record.repositories),
-    covers: JSON.stringify(record.covers),
-    depends: JSON.stringify(record.depends),
-    files: JSON.stringify(record.files),
-    proof: JSON.stringify(record.proof),
-    merged: JSON.stringify(record.merged),
-    attachments: JSON.stringify(record.attachments),
-  };
-}
-
 export function toEvent(row: BacklogEventEntity): BacklogEventRecord {
   return { ...row, kind: row.kind as BacklogEventKind, facts: JSON.parse(row.facts) as Facts };
 }
 
-export function writersOn(manager: EntityManager, clock: Clock): BacklogWriters {
+/** The planned run row of a new task, not stored yet: the key it is added under and the person who owns the backlog. */
+export type PlannedRun = (key: string, startedBy: string | null) => RunEntity;
+
+function dependencies(manager: EntityManager): RunDependencyRepository {
+  return new RunDependencyRepository(manager.getRepository(RunDependencyEntity));
+}
+
+/** The tasks the run rows hold, each with the slugs of the tasks it depends on. */
+export async function toTasks(manager: EntityManager, rows: RunEntity[]): Promise<BacklogTaskRecord[]> {
+  const links = await dependencies(manager).dependenciesOf(rows.map((row) => row.id));
+  const slugs = new Map(rows.map((row) => [row.id, row.taskId as string]));
+  const unknown = [...links.values()].flat().filter((id) => !slugs.has(id));
+  if (unknown.length > 0) {
+    for (const row of await manager.find(RunEntity, { where: { id: In(unknown) } }))
+      slugs.set(row.id, row.taskId as string);
+  }
+  return rows.map((row) =>
+    toTask(
+      row,
+      (links.get(row.id) ?? []).flatMap((id) => slugs.get(id) ?? []),
+    ),
+  );
+}
+
+/** The tasks of a backlog in plan order: its runs with a backlog. */
+export async function tasksOn(manager: EntityManager, backlogId: number): Promise<BacklogTaskRecord[]> {
+  return toTasks(
+    manager,
+    await manager.find(RunEntity, { where: { backlogId }, order: { position: 'ASC', id: 'ASC' } }),
+  );
+}
+
+/** The task of the run row with this id. */
+async function taskOf(manager: EntityManager, id: number): Promise<BacklogTaskRecord> {
+  return (await toTasks(manager, [await manager.findOneByOrFail(RunEntity, { id })]))[0];
+}
+
+/** The key a new task's run is added under: `base`, or `base--2` and on when a run holds it. */
+export async function freeKey(manager: EntityManager, base: string): Promise<string> {
+  let key = base;
+  for (let session = 2; await manager.existsBy(RunEntity, { key }); session += 1) key = `${base}--${session}`;
+  return key;
+}
+
+/** The key of a task's run: the one the record names, else its slug and the time in base 36. */
+async function keyOf(manager: EntityManager, clock: Clock, record: BacklogTaskInput): Promise<string> {
+  return record.key ?? record.runKey ?? (await freeKey(manager, `${record.slug}-${clock.now().toString(36)}`));
+}
+
+/**
+ * Stores a task as its run, found by the record's id, else by its key. A task with no run yet inserts its planned run
+ * and notes its flow; a stored one updates the columns the task owns.
+ */
+async function saveTaskRun(
+  manager: EntityManager,
+  clock: Clock,
+  plannedRun: PlannedRun,
+  record: BacklogTaskInput,
+): Promise<BacklogTaskRecord> {
+  const siblings = await manager.find(RunEntity, { where: { backlogId: record.backlogId } });
+  const refs = record.depends.filter((id) => !siblings.some((run) => run.taskId === id));
+  const at = clock.iso();
+  const key = record.id === undefined ? await keyOf(manager, clock, record) : '';
+  const stored =
+    record.id === undefined
+      ? await manager.findOneBy(RunEntity, { key })
+      : await manager.findOneByOrFail(RunEntity, { id: record.id });
+  let run = stored;
+  if (stored === null) {
+    const owner = (await manager.findOneBy(BacklogEntity, { id: record.backlogId }))?.owner ?? null;
+    run = Object.assign(plannedRun(key, owner), taskColumns(record, refs), plannedColumns(record), {
+      createdAt: record.createdAt,
+      attachmentsOwner: record.attachmentsOwner ?? key,
+    });
+    writeRunState(run, { status: 'waiting', currentStep: 'requirements', reason: plannedReason(record.note), at });
+    run = await manager.save(RunEntity, run);
+    await manager.insert(FlowEntity, {
+      runId: run.id,
+      phases: JSON.stringify(normalizePhases()),
+      fromStep: null,
+      cause: null,
+      createdAt: at,
+    });
+    siblings.push(run);
+  } else {
+    const planned = isPlannedRun(stored);
+    await manager.update(RunEntity, stored.id, {
+      ...taskColumns(record, refs),
+      ...plannedColumns(record, stored),
+      ...(planned ? plannedWait(stored, record.note, at) : { taskNote: record.note }),
+    });
+  }
+  const links = dependencyLinks(run!.id, record.depends, siblings);
+  await dependencies(manager).replace(
+    run!.id,
+    links.map((link) => link.dependsOnRunId),
+  );
+  return taskOf(manager, run!.id);
+}
+
+export function writersOn(manager: EntityManager, clock: Clock, plannedRun: PlannedRun): BacklogWriters {
   const milestones = async (backlogId: number) =>
     (await manager.find(MilestoneEntity, { where: { backlogId }, order: { number: 'ASC' } })).map(toMilestone);
   return {
@@ -200,21 +242,22 @@ export function writersOn(manager: EntityManager, clock: Clock): BacklogWriters 
     async saveRequirement(record) {
       return toRequirement(await saveRow(manager, RequirementEntity, { ...record, id: record.id as number }));
     },
-    async saveTask(record) {
-      const saved = toTask(await saveRow<BacklogTaskEntity, 'revision'>(manager, BacklogTaskEntity, fromTask(record)));
-      return { ...saved, revision: record.revision ?? 0 };
+    saveTask(record) {
+      return saveTaskRun(manager, clock, plannedRun, record);
     },
     async addDecision(record) {
       return saveRow(manager, DecisionEntity, { ...record, id: record.id as number });
     },
     async deleteTask(id) {
-      await manager.delete(BacklogTaskEntity, id);
+      await dependencies(manager).removeRun(id);
+      await manager.delete(FlowEntity, { runId: id });
+      await manager.delete(RunEntity, id);
     },
     claimTask(id, expectedRevision) {
       return conditionalUpdate(
-        manager.getRepository(BacklogTaskEntity),
+        manager.getRepository(RunEntity),
         id,
-        { revision: expectedRevision + 1 },
+        { taskRevision: expectedRevision + 1 },
         () => expectedRevision,
       );
     },
@@ -249,12 +292,8 @@ export function writersOn(manager: EntityManager, clock: Clock): BacklogWriters 
       });
       return rows.map(toRequirement);
     },
-    async tasks(backlogId) {
-      const rows = await manager.find(BacklogTaskEntity, {
-        where: { backlogId },
-        order: { position: 'ASC', id: 'ASC' },
-      });
-      return rows.map(toTask);
+    tasks(backlogId) {
+      return tasksOn(manager, backlogId);
     },
     async decisions(backlogId) {
       return manager.find(DecisionEntity, { where: { backlogId }, order: { id: 'ASC' } });

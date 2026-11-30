@@ -1,6 +1,7 @@
 import { SERVER_INSTANCE } from '../core/runtime/server-instance';
 import { NEEDS_ANSWERS, REASON } from '../contract/states/run-state';
 import type { MergeOutcome, RunOutcome, RunState, StateReason } from '../contract/states/run-state';
+import type { TaskRunState } from '../contract/steps/subtask';
 import { stoppedWords } from '../contract/states/state-words';
 import { waitOf } from '../contract/states/waits';
 import type { StoredAgents } from '../contract/api';
@@ -369,4 +370,25 @@ export function ownerColumns(
   at: string,
 ): Pick<RunEntity, 'startedBy' | 'agents' | 'ownerSince'> {
   return { startedBy: login, agents, ownerSince: at };
+}
+
+/** The SQL condition, over the run table `alias`, that holds for a planned run: the wait for the backlog, `parameter` its reason code pattern. */
+export function plannedRunCondition(alias: string): { sql: string; parameters: Record<string, string> } {
+  return {
+    sql: `(IFNULL(${alias}.state, '') = 'waiting' AND IFNULL(${alias}.stateReason, '') LIKE :planned)`,
+    parameters: { planned: `%"code":"${REASON.notStarted}"%` },
+  };
+}
+
+/** A run's own state as far as the status of its task needs it. */
+export function taskRunStateOf(run: StoredRow): TaskRunState & Pick<DerivedState, 'outcome'> {
+  const { state, reason, outcome } = storedState(run);
+  return { state, stateReason: reason, outcome, currentStep: run.currentStep ?? '' };
+}
+
+/** The state columns of a waiting run that carries `reason`, written at `at`, for an update of the row. */
+export function waitColumns(run: RunEntity, reason: StateReason, at: string): Pick<RunEntity, 'state' | 'stateReason'> {
+  const next = { ...run };
+  writeRunState(next, { status: 'waiting', reason, at });
+  return { state: next.state, stateReason: next.stateReason };
 }

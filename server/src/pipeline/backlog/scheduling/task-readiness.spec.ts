@@ -14,6 +14,8 @@ import type { TaskRunState } from '../../../contract/steps/subtask';
 
 function record(slug: string, overrides: Partial<BacklogTaskRecord> = {}): BacklogTaskRecord {
   return {
+    key: slug,
+    attachmentsOwner: null,
     backlogId: 1,
     milestoneId: 1,
     slug,

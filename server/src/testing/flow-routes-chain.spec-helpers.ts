@@ -64,8 +64,8 @@ export async function observeChain(): Promise<ObservedChain> {
     const alone = await runs.openWaiting('ALONE-1', '/target');
     const backlog = await runs.openWaiting('BACK-1', '/target');
     const levels = { alone: await climb(chain, alone, 'one'), task: await climb(chain, task, 'two') };
-    await seedBacklogTask(db.app, 'BACK-1');
     await storeRun(runs, { ...backlog, currentStep: 'implement' });
+    await seedBacklogTask(db.app, 'BACK-1');
     turns.push(null);
     await chain.askUp(backlog, { from: 'code-review', text: 'three' }, 0);
     const held = storedState((await runs.findRun('BACK-1'))!).reason?.code === 'ASKS_PLANNER';

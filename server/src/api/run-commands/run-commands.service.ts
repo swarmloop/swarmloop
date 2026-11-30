@@ -91,8 +91,11 @@ export class RunCommandsService {
     return { keys: await runKeys(this.tracker, body.key?.trim() ?? '', body.prompt ?? '', actor) };
   }
 
-  /** The checks of a new run, and the session it opens. Nothing is written. */
-  async plan(body: CreateRunBody, actor?: string | null): Promise<StartPlan> {
+  /**
+   * The checks of a new run, and the session it opens. Nothing is written. `keepKey` plans the run row that already
+   * holds the key, a planned backlog task, instead of opening the next session of that key.
+   */
+  async plan(body: CreateRunBody, actor?: string | null, keepKey = false): Promise<StartPlan> {
     const prompt = body.prompt?.trim() || undefined;
     const given = body.key?.trim() ?? '';
     if (!given && !prompt) {
@@ -106,7 +109,7 @@ export class RunCommandsService {
     if (path) {
       assertWorkPath(path, this.config);
     }
-    const opened = await this.openSession(key);
+    const opened = keepKey ? { key, run: await this.runs.findRun(key) } : await this.openSession(key);
     key = opened.key;
     const existing = opened.run;
     if (!path && !prompt && !existing?.prompt) {
@@ -226,6 +229,11 @@ export class RunCommandsService {
       throw new BadRequestException(error instanceof Error ? error.message : 'run id is invalid');
     }
     const run = await requireRun(this.runs, key);
+    if (run.backlogId !== null) {
+      throw new ConflictException(
+        `${key} is the run of a backlog task: delete the task, or skip it once it has started`,
+      );
+    }
     const stopped = await this.pipeline.stop(key);
     if (stopped.exitCode !== 0) {
       throw new ConflictException(stopped.message);

@@ -1,35 +1,53 @@
 import type { OnModuleInit } from '@nestjs/common';
 import { Injectable } from '@nestjs/common';
+import { Clock } from '../../core/clock';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { plannedReason } from '../../history/backlog/task-rows';
+import { ownerColumns, writeRunState } from '../../history/run-state';
 import { BacklogStartPort } from '../../pipeline/backlog/scheduling/start-port';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { RunCommandsService } from '../run-commands/run-commands.service';
 
-/** Starts a backlog task as `POST /runs` starts a run: the same plan, the same command, the owner as the person. */
+/** Starts the planned run of a backlog task as `POST /runs` starts a run: the same plan, the same command, the owner as the person. */
 @Injectable()
 export class BacklogStart implements OnModuleInit {
   constructor(
     private readonly port: BacklogStartPort,
     private readonly runs: RunCommandsService,
+    private readonly runRows: RunRepository,
     private readonly commands: CommandService,
     private readonly settings: UserSettingRepository,
     private readonly files: AttachmentStore,
+    private readonly clock: Clock,
   ) {}
 
   onModuleInit(): void {
-    this.port.register(async ({ key, prompt, projects, owner, from, files }) => {
+    this.port.register(async ({ key, title, prompt, projects, owner, from, files }) => {
       const agents = (await this.settings.read(owner))?.agents ?? null;
-      const plan = await this.runs.plan({ key, prompt, projects }, owner);
+      const plan = await this.runs.plan({ key, prompt, projects }, owner, true);
       // The run takes the files through its own attachments: the start command, the prompt and retention find them there.
-      await this.files.move(from, plan.key, files);
-      await this.commands.submit(
-        'start',
-        plan.key,
-        { ...plan },
-        { create: { targetPath: null, startedBy: owner, agents } },
-      );
-      return plan.key;
+      if (from !== key) await this.files.move(from, key, files);
+      // The run is the task's own row: the owner and the agents are the person's at this start, a run with a title
+      // keeps it, and the run leaves its wait for the backlog now, so no later pass starts it a second time.
+      await this.runRows.change(key, (run) => {
+        Object.assign(run, ownerColumns(owner, agents, this.clock.iso()));
+        run.title ||= title;
+        writeRunState(run, { status: 'waiting' });
+      });
+      try {
+        await this.commands.submit(
+          'start',
+          key,
+          { ...plan },
+          { create: { targetPath: null, startedBy: owner, agents } },
+        );
+      } catch (error) {
+        // The start did not arrive: the run waits for the backlog again, and the next pass tries it.
+        await this.runRows.change(key, (run) => writeRunState(run, { status: 'waiting', reason: plannedReason('') }));
+        throw error;
+      }
     });
   }
 }

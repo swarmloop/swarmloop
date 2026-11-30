@@ -45,7 +45,6 @@ describe('TurnTies', () => {
   it('ties a turn to the task and run that its event names', () =>
     withTies(async (h, id, tiesOf) => {
       await h.seedTask(id, 'a', { runKey: 'a-1', status: 'running' });
-      await h.db.app.get(RunRepository).openWaiting('a-1', '/target');
       await takeEvent(h, id, { slug: 'a', runKey: 'a-1' });
       expect(await tiesOf()).toEqual([{ task: 'a', run: 'a-1', general: false }]);
     }));
@@ -54,7 +53,7 @@ describe('TurnTies', () => {
     withTies(async (h, id, tiesOf) => {
       const runs = h.db.app.get(RunRepository);
       await h.seedTask(id, 'big', { runKey: 'big-1', status: 'running' });
-      const parent = await runs.openWaiting('big-1', '/target');
+      const parent = (await runs.findRun('big-1'))!;
       const part = await runs.openWaiting('big-1-part', '/target');
       await storeRun(runs, { ...part, parentRunId: parent.id, taskId: 't1' });
       await takeEvent(h, id, { runKey: 'big-1-part' });

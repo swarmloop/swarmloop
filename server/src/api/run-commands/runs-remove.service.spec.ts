@@ -17,6 +17,22 @@ import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 
 describe('runs api', () => {
+  it('refuses to remove the run of a backlog task, which the task holds', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-task-'));
+    const app = await seededBoot(root);
+    try {
+      const runs = app.get(RunRepository);
+      await save(runs, 'PROJ-30', 'plan', 'waiting');
+      await runs.change('PROJ-30', (row) => {
+        row.backlogId = 1;
+      });
+      await expect(app.get(RunCommandsService).remove('PROJ-30')).rejects.toThrow(ConflictException);
+      expect(await runs.findRun('PROJ-30')).not.toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
   it('removes the rows and files of one run and leaves the shared store', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-'));
     const app = await seededBoot(root);

@@ -8,7 +8,8 @@ import type { TurnStatus } from '../../contract/backlog/chat';
 import { BacklogEventEntity } from './backlog.entities';
 import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
 import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './message-writers';
-import { toEvent, writersOn, type BacklogEventRecord } from './writers';
+import { messageWritersOn } from './message-writers';
+import { toEvent, type BacklogEventRecord } from './writers';
 import { transaction } from '../database/transaction';
 
 /** The record of what a person or the planner did is state the planner reads, never an event that wakes it. */
@@ -52,7 +53,7 @@ export class BacklogChatRepository {
     attachments: AttachmentRef[],
   ): Promise<BacklogMessageRecord | null> {
     const manager = this.dataSource.manager;
-    const stored = await writersOn(manager, this.clock).addMessage({
+    const stored = await messageWritersOn(manager).addMessage({
       backlogId,
       messageKey: key,
       author: 'person',
@@ -114,7 +115,7 @@ export class BacklogChatRepository {
   }
 
   saveTurn(record: BacklogTurnRecord): Promise<BacklogTurnRecord> {
-    return writersOn(this.dataSource.manager, this.clock).saveTurn(record);
+    return messageWritersOn(this.dataSource.manager).saveTurn(record);
   }
 
   async findTurn(turnKey: string): Promise<BacklogTurnRecord | null> {

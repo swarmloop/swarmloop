@@ -85,6 +85,12 @@ describe('a question of a backlog run goes to the person only when the backlog p
 
   /** The run goes through a step, which asks its question, and waits there. */
   async function asking(runKey: string, step: 'research' | 'plan' = 'research'): Promise<void> {
+    // The spec drives the steps without prepare, so the run holds no project to find a worktree for.
+    if (await get(RunRepository).findRun(runKey)) {
+      await get(RunRepository).change(runKey, (row) => {
+        row.projects = null;
+      });
+    }
     const run = await remember(get(RunRepository), get(DocumentRepository), runKey, step, 'waiting');
     if (step === 'plan') {
       // The plan step reads the worktree of the run and the requirements it has to cover.

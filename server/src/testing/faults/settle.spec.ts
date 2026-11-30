@@ -9,6 +9,8 @@ const WAIT = startWaitColumns({ code: 'AGENT_PLACE', message: 'Waiting for a fre
 
 function task(backlogId: number, runKey: string): BacklogTaskRecord {
   return {
+    key: runKey,
+    attachmentsOwner: null,
     backlogId,
     milestoneId: null,
     slug: 'ship',

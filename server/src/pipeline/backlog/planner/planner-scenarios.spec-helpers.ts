@@ -17,6 +17,7 @@ import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
 import { TaskAttachments } from '../actions/task-attachments';
+import { TaskMoves } from '../actions/task-moves';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskRunSkip } from '../actions/task-run-skip';
 import { DocumentRepository } from '../../../history/documents/document.repository';
@@ -64,6 +65,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     clock,
     support,
     new TaskAttachments(new AttachmentStore(config, clock)),
+    new TaskMoves(backlogs, queries, clock, support),
   );
   const remote = {
     clone: async (value: string) => {
@@ -138,9 +140,15 @@ export async function plannerHarness() {
       }
       return { backlogId, milestoneId: milestone.id as number };
     },
-    task(backlogId: number, milestoneId: number | null, slug: string, overrides: Partial<BacklogTaskRecord> = {}) {
+    /** A task; one given a `runKey` is started: its run holds that key and has left the wait for the backlog. */
+    async task(
+      backlogId: number,
+      milestoneId: number | null,
+      slug: string,
+      overrides: Partial<BacklogTaskRecord> = {},
+    ) {
       position += 1;
-      return db.backlogs.saveTask({
+      const saved = await db.backlogs.saveTask({
         backlogId,
         milestoneId,
         slug,
@@ -165,6 +173,10 @@ export async function plannerHarness() {
         createdAt: db.clock.iso(),
         ...overrides,
       });
+      if (overrides.runKey && saved.runKey === null) {
+        await runs.change(saved.key, (run) => writeRunState(run, { status: 'waiting' }));
+      }
+      return saved;
     },
     /** A run the task holds, moved to a state the way a step would. */
     async run(key: string, change: RunStateChange) {

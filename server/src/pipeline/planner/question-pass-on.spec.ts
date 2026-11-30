@@ -16,10 +16,10 @@ async function setup() {
   const runs = db.app.get(RunRepository);
   const documents = db.app.get(DocumentRepository);
   const services = holdServices(db.app, db.clock);
-  await seedBacklogTask(db.app, 'going-1');
   const run = await runs.openWaiting('going-1', '/target');
   run.currentStep = 'research';
   await storeRun(runs, run);
+  await seedBacklogTask(db.app, 'going-1');
   await documents.putDocument(run, 'questions', `- ${QUESTION}\n`);
   const read = async () => {
     const row = await runs.findRun('going-1');
