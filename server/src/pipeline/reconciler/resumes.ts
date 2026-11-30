@@ -96,6 +96,7 @@ export class ReconcilerResumes {
         case 'children':
         case 'merge':
         case 'main':
+        case 'backlog':
         case 'person':
         case undefined:
           // Another owner wakes these, or none does.

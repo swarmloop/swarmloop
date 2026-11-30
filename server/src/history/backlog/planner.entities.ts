@@ -89,6 +89,10 @@ export class BacklogTurnEntity {
   @Column({ name: 'seen_state', type: 'text', nullable: true })
   seenState!: string | null;
 
+  /** The milestone that was active when the turn's row was first saved. Null when none was. */
+  @Column({ name: 'milestone_id', type: 'integer', nullable: true })
+  milestoneId!: number | null;
+
   @Column({ name: 'created_at', type: 'text' })
   createdAt!: string;
 }

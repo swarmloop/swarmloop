@@ -13,6 +13,8 @@ import { BlockedRowsWait1798200000000 } from './1798200000000-blocked-rows-wait'
 import { NoCiVisitCode1798300000000 } from './1798300000000-no-ci-visit-code';
 import { AgentCallUsageFrom1798400000000 } from './1798400000000-agent-call-usage-from';
 import { BacklogTaskAttachments1798500000000 } from './1798500000000-backlog-task-attachments';
+import { RunTaskColumns1798600000000 } from './1798600000000-run-task-columns';
+import { TurnMilestone1798700000000 } from './1798700000000-turn-milestone';
 import { AgentExchangeChatIndex1797000000002 } from './1797000000002-agent-exchange-chat-index';
 import { BlockedCodes1797100000000 } from './1797100000000-blocked-codes';
 import { ExchangeReportedTotals1797200000000 } from './1797200000000-exchange-reported-totals';
@@ -135,4 +137,6 @@ export const migrations = [
   NoCiVisitCode1798300000000,
   AgentCallUsageFrom1798400000000,
   BacklogTaskAttachments1798500000000,
+  RunTaskColumns1798600000000,
+  TurnMilestone1798700000000,
 ];

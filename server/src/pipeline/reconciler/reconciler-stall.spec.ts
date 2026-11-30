@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { REASON } from '../../contract/reasons/reason-words';
 import { actionsFor } from '../../contract/commands/run-actions';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { StepStatEntity } from '../../history/entities';
@@ -310,5 +311,22 @@ describe('a run that stopped moving with no reason', () => {
     await app.app.get(CommandService).idle();
 
     expect(await tries()).toHaveLength(1);
+  });
+
+  it('does not flag a planned run, however long it waits for its turn', async () => {
+    const runs = app.app.get(RunRepository);
+    const run = await save(runs, KEY, 'requirements', 'waiting');
+    writeRunState(run, {
+      status: 'waiting',
+      reason: { code: REASON.notStarted, on: 'backlog', message: 'Waits for f95' },
+    });
+    await storeRun(runs, run);
+    await stalledAt('requirements');
+
+    await after(3 * HOUR);
+
+    expect(await tries()).toHaveLength(0);
+    expect(await lines()).toEqual([]);
+    expect(storedState(await find()).reason?.code).toBe(REASON.notStarted);
   });
 });

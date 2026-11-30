@@ -140,6 +140,7 @@ describe('the sweep of every reason code', () => {
     REASON.queued,
     REASON.stopping,
     REASON.noCi,
+    REASON.notStarted,
     REASON.skipped,
     ERROR_CODES.RUN_BUSY,
     ERROR_CODES.REVISION_CONFLICT,
@@ -193,7 +194,7 @@ describe('stateWord', () => {
 
   it('gives every wait a row that names what it waits on and what ends it', () => {
     for (const wait of Object.values(WAITS)) {
-      expect(['run', 'planner', 'person', 'merge', 'outside', 'place']).toContain(wait.on);
+      expect(['run', 'planner', 'person', 'merge', 'outside', 'place', 'backlog']).toContain(wait.on);
       expect(wait.end).toBeTruthy();
     }
     expect(WAITS[REASON.agentPlace]).toMatchObject({ on: 'place' });
