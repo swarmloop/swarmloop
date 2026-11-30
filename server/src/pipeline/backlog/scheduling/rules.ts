@@ -114,12 +114,38 @@ function endOfChain(start: QueuedMilestone, milestones: QueuedMilestone[]): numb
 }
 
 /**
- * The one queue rule. With no active milestone the first chosen one, by number, becomes active and the other chosen ones queue in a chain behind it.
- * With an active milestone every chosen one queues, in number order, behind the last milestone of the chain that starts at the active one.
+ * A group of milestones in the order their stored `queuedAfterId` links give: a milestone whose link points outside the
+ * group starts a chain, each chain runs from its head to the milestone linked behind it, and the chains and the
+ * unlinked ones follow by number. A link that closes a cycle is cut where it comes back.
+ */
+export function orderByQueue<Milestone extends QueuedMilestone>(group: Milestone[]): Milestone[] {
+  const byNumber = [...group].sort((left, right) => left.number - right.number);
+  const ids = new Set(byNumber.map((milestone) => milestone.id));
+  const ordered: Milestone[] = [];
+  const seen = new Set<number>();
+  const follow = (head: Milestone) => {
+    let at: Milestone | undefined = head;
+    while (at !== undefined && !seen.has(at.id)) {
+      seen.add(at.id);
+      ordered.push(at);
+      const behind: number = at.id;
+      at = byNumber.find((other) => other.queuedAfterId === behind && !seen.has(other.id));
+    }
+  };
+  byNumber
+    .filter(({ queuedAfterId }) => queuedAfterId === undefined || queuedAfterId === null || !ids.has(queuedAfterId))
+    .forEach(follow);
+  byNumber.forEach(follow);
+  return ordered;
+}
+
+/**
+ * The one queue rule. With no active milestone the first chosen one, in its stored order (see `orderByQueue`), becomes active and the other chosen ones queue in a chain behind it.
+ * With an active milestone every chosen one queues, in that order, behind the last milestone of the chain that starts at the active one.
  * Every move goes through `checkTransition`, so a chosen milestone that cannot make the move is refused.
  */
 export function queueMilestones(chosen: QueuedMilestone[], milestones: QueuedMilestone[]): MilestoneMove[] {
-  const ordered = [...chosen].sort((left, right) => left.number - right.number);
+  const ordered = orderByQueue(chosen);
   const taken = new Set(ordered.map((milestone) => milestone.id));
   const active = milestones
     .filter((milestone) => milestone.status === 'active' && !taken.has(milestone.id))

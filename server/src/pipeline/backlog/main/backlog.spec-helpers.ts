@@ -9,6 +9,7 @@ import type { CodeHostRegistry } from '../../../integrations/code-host/code-host
 import { AppConfig } from '../../../config/env/env';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskAttachments } from '../actions/task-attachments';
+import { MilestoneMoves } from '../actions/milestone-moves';
 import { TaskMoves } from '../actions/task-moves';
 import { HostUnavailable, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { testEnv } from '../../../config/env/env.spec-helpers';
@@ -145,6 +146,7 @@ function actionParts(
       new BacklogScopeActions(backlogs, queries, db.clock, config, support, remote),
       taskActions,
       requirementActions,
+      new MilestoneMoves(queries, support),
     ),
   };
 }

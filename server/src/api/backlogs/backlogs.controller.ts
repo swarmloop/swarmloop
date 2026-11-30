@@ -10,6 +10,7 @@ import type {
   CloseRequirementBody,
   CreateBacklogBody,
   MoveItemBody,
+  MoveMilestoneBody,
   ProposeMilestoneBody,
   RecordDecisionBody,
 } from '../../contract/commands/backlog-actions';
@@ -78,6 +79,16 @@ export class BacklogsController {
     @Body() body: ProposeMilestoneBody,
   ): Promise<BacklogView> {
     return this.actions.proposeMilestone(actor, name, body);
+  }
+
+  @Patch(':name/milestones/:number')
+  moveMilestone(
+    @Actor() actor: string | null,
+    @Param('name') name: string,
+    @Param('number', ParseIntPipe) number: number,
+    @Body() body: MoveMilestoneBody,
+  ): Promise<BacklogView> {
+    return this.actions.moveMilestone(actor, name, number, body);
   }
 
   @Post(':name/milestones/:number/run')
