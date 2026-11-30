@@ -531,8 +531,9 @@ export default tseslint.config(
               message: 'Import another feature through its index.ts.',
             },
             {
-              regex: '^(\\.\\.?/)+(?!.*components/(?:ui|composer)/).*components/',
-              message: 'Features may import shared UI only from components/ui and components/composer.',
+              regex: '^(\\.\\.?/)+(?!.*components/(?:ui|composer|images)/).*components/',
+              message:
+                'Features may import shared UI only from components/ui, components/composer and components/images.',
             },
             {
               regex: '^(\\.\\.?/)+(app|hooks)/',

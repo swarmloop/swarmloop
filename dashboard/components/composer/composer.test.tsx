@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { uploadFile } from '../../lib/endpoints/endpoints';
 import { Composer } from './composer';
+import { FileChips } from './file-chips';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
 
@@ -157,5 +158,27 @@ describe('Composer', () => {
 
     expect(onSend).toHaveBeenCalledWith('hello', []);
     target.remove();
+  });
+
+  it('opens a chip that has a path and still removes it with its cross', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onRemove = vi.fn();
+    const files = [
+      { id: 'a', name: 'shot.png', size: 3, path: '/files/run-1/attachments/shot.png' },
+      { id: 'b', name: 'notes.pdf', size: 3, path: '/files/run-1/attachments/notes.pdf' },
+      { id: 'c', name: 'plain.txt', size: 3 },
+    ];
+    render(<FileChips files={files} onRemove={onRemove} />);
+
+    await user.click(screen.getByText('shot.png'));
+    expect(screen.getByRole('dialog', { name: 'shot.png' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByText('notes.pdf').closest('a')).toHaveAttribute(
+      'href',
+      '/swarmloop-api/files/run-1/attachments/notes.pdf',
+    );
+    expect(screen.getByText('plain.txt').closest('a')).toBeNull();
+    await user.click(screen.getByRole('img', { name: 'Remove notes.pdf' }));
+    expect(onRemove).toHaveBeenCalledWith('b');
   });
 });
