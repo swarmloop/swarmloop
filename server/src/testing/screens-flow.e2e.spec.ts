@@ -1,0 +1,165 @@
+import 'reflect-metadata';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { AppConfig } from '../config/env/env';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { attachmentsDir, imagesDir } from '../history/files/run-paths';
+import { RunRepository } from '../history/runs/run.repository';
+import { planFields } from '../steps/plan/record';
+import { withPlan } from '../steps/plan/record';
+import { SCREEN_CAPTURE, type ScreenCapture } from '../steps/shared/screens/screen-capture';
+import { checkDocker } from './check-docker.spec-helpers';
+import { FakeScreenCapture } from './fakes/fake-screen-capture';
+import { createFlowHarness } from './flow-harness';
+import { assertInvariants } from './flow-invariants';
+import { BlockAgentRunner } from './result-answer';
+import { remember } from './runs.spec-helpers';
+
+const KEY = 'PROJ-480';
+const PAGE = 'src/overview/page.ts';
+const SCREENS = {
+  serve: 'npm start',
+  url: 'http://localhost:3000',
+  pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+};
+const manifest = (screens: object | undefined) => ({
+  '.swarmloop.json': JSON.stringify({ version: 1, image: 'node:22-bookworm', checks: ['npm test'], screens }),
+  'DESIGN.md': '# Design rules\n\nOne meaning per color.\n',
+});
+const reviewerPrompt = (blocks: BlockAgentRunner, name: string) =>
+  blocks.prompts.find((launch) => launch.step === `code-review-${name}`)?.prompt ?? '';
+
+describe('a change to a named screen is captured for the implementer and in the checks, and the requirements reviewer looks', () => {
+  let flow: Awaited<ReturnType<typeof createFlowHarness>>;
+  let blocks: BlockAgentRunner;
+  let capture: jest.SpyInstance;
+  let fake: FakeScreenCapture;
+  let changed = PAGE;
+
+  beforeEach(() => {
+    changed = PAGE;
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await flow.close();
+  });
+
+  const config = () => flow.app.app.get(AppConfig);
+
+  /** The app is up on a repository with the files; the implement agent writes `changed` into the worktree. */
+  async function boot(files: Record<string, string>, scripts: ConstructorParameters<typeof BlockAgentRunner>[0] = {}) {
+    blocks = new BlockAgentRunner(scripts);
+    flow = await createFlowHarness(KEY, {
+      blocks,
+      realImplement: 'all',
+      realReview: true,
+      realSteps: ['checks'],
+      repoFiles: files,
+      sandboxCalls: checkDocker(() => 0).calls,
+    });
+    fake = new FakeScreenCapture(config());
+    capture = jest
+      .spyOn(flow.app.app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages')
+      .mockImplementation((input) => fake.capturePages(input));
+    const delegate = blocks.run.bind(blocks);
+    jest.spyOn(blocks, 'run').mockImplementation((input) => {
+      if (input.step === 'implement' && !existsSync(join(flow.tree, changed))) {
+        mkdirSync(dirname(join(flow.tree, changed)), { recursive: true });
+        writeFileSync(join(flow.tree, changed), 'export const page = 1;\n');
+      }
+      return delegate(input);
+    });
+  }
+
+  /** The run waits at implement with a plan whose one item changes `changed`. */
+  async function start(): Promise<void> {
+    const documents = flow.app.app.get(DocumentRepository);
+    const run = await remember(flow.app.app.get(RunRepository), documents, KEY, 'implement', 'waiting');
+    const body = (await documents.latestBody(KEY, 'requirements')) ?? '';
+    const plan = { ...planFields([`change the page - files: ${changed} - proof: x`]), decision: 'approve' as const };
+    await documents.putDocument(run, 'requirements', withPlan(body, plan));
+    await flow.person('resume');
+  }
+
+  const stepOf = async () => (await flow.app.app.get(RunRepository).findRun(KEY))?.currentStep;
+
+  it('renders for the implementer when it asks, captures in the checks, keeps the images and shows them to the requirements reviewer only', async () => {
+    await boot(manifest(SCREENS), {
+      implement: [{ block: { implementation: ['changed the page'], summary: ['did it'], render: ['overview'] } }],
+    });
+    const references = imagesDir(config(), KEY);
+    mkdirSync(join(references, 'plan', '1'), { recursive: true });
+    writeFileSync(join(references, 'plan', '1', 'mockup-overview-20x10.png'), 'x');
+    mkdirSync(attachmentsDir(config(), KEY), { recursive: true });
+    writeFileSync(join(attachmentsDir(config(), KEY), 'sketch.png'), 'x');
+    await start();
+
+    expect(capture.mock.calls.map(([input]) => [input.step, input.round, input.pages])).toEqual([
+      ['implement', '1', ['overview']],
+      ['checks', '1', ['overview']],
+    ]);
+    const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
+    expect(implement[1]?.prompt).toContain('/work/brief/images/implement/1/overview-20x10.png');
+    expect(existsSync(join(references, 'checks', '1', 'overview-20x10.png'))).toBe(true);
+    const requirements = reviewerPrompt(blocks, 'requirements');
+    expect(requirements).toContain('/work/brief/images/checks/1/overview-20x10.png');
+    expect(requirements).toContain('/work/brief/images/plan/1/mockup-overview-20x10.png');
+    expect(requirements).toContain('/work/brief/attachments/sketch.png');
+    expect(requirements).toContain('The design rules of the project are in DESIGN.md.');
+    expect(requirements).toContain('what the reference shows and the screen lacks');
+    for (const other of ['code', 'behavior']) {
+      expect(reviewerPrompt(blocks, other)).not.toContain('/work/brief/images/checks');
+      expect(reviewerPrompt(blocks, other)).toContain('Design rules (DESIGN.md)');
+    }
+    expect(await stepOf()).toBe('done');
+    await assertInvariants(flow.app);
+  });
+
+  it('captures nothing for a change outside every page', async () => {
+    changed = 'src/billing/invoice.ts';
+    await boot(manifest(SCREENS));
+    await start();
+
+    expect(capture).not.toHaveBeenCalled();
+    expect(reviewerPrompt(blocks, 'requirements')).not.toContain('/work/brief/images');
+    expect(reviewerPrompt(blocks, 'requirements')).not.toContain('Design rules');
+    expect(await stepOf()).toBe('done');
+  });
+
+  it('makes no capture call for a project without screens', async () => {
+    await boot(manifest(undefined));
+    await start();
+
+    expect(capture).not.toHaveBeenCalled();
+    expect(reviewerPrompt(blocks, 'requirements')).not.toContain('/work/brief/images');
+    expect(reviewerPrompt(blocks, 'requirements')).not.toContain('what the reference shows and the screen lacks');
+    expect(await stepOf()).toBe('done');
+  });
+
+  it('fails the checks with the capture log, which the implementer reads, and passes after the fix', async () => {
+    await boot(manifest(SCREENS));
+    capture.mockResolvedValueOnce({ ok: false, images: [], log: 'font "Plex Sans" did not load' });
+    await start();
+
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(capture.mock.calls.map(([input]) => input.round)).toEqual(['1', '2']);
+    const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
+    expect(implement[1]?.prompt).toContain('font "Plex Sans" did not load');
+    expect(await stepOf()).toBe('done');
+  });
+
+  it('leaves the run waiting with its next try when the renderer cannot be reached', async () => {
+    await boot(manifest(SCREENS));
+    capture.mockRejectedValue(new SwarmloopError('the renderer is down', { code: ERROR_CODES.DOCKER_UNAVAILABLE }));
+    await start();
+
+    const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
+    expect([run.status, run.currentStep]).toEqual(['waiting', 'checks']);
+    const reason = JSON.parse(run.stateReason ?? '{}') as { code: string; message: string };
+    expect(reason.code).toBe('DOCKER_UNAVAILABLE');
+    expect(reason.message).toContain('next try at');
+  });
+});
