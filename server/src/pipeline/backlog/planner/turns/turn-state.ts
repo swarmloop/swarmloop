@@ -6,11 +6,17 @@ import type {
   RequirementStatus,
 } from '../../../../contract/backlog/backlog';
 import type { MessageAuthor } from '../../../../contract/backlog/chat';
+import type { AttachmentRef } from '../../../../contract/documents/attachments';
 import { SwarmloopError } from '../../../../core/errors/swarmloop-error';
 import { type Subtask, SUBTASKS_KIND, parseSubtasks } from '../../../../contract/steps/subtask';
 import { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../../history/backlog/backlog.repository';
-import type { BacklogEventRecord, MilestoneRecord, RequirementRecord } from '../../../../history/backlog/writers';
+import type {
+  BacklogEventRecord,
+  BacklogMessageRecord,
+  MilestoneRecord,
+  RequirementRecord,
+} from '../../../../history/backlog/writers';
 import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { RunRepository } from '../../../../history/runs/run.repository';
 import { backlogTasks } from '../../scheduling/task-readiness';
@@ -60,11 +66,21 @@ export interface TaskState {
   covers: string[];
   depends: string[];
   files: string[];
+  /** The files on the task, by the id a change names them with. */
+  attachments: AttachmentRef[];
   fixesMain: string | null;
   /** Why the task's run failed or is blocked, or null when it is neither or gives no reason. */
   reason: string | null;
   /** The tasks of a run that split, read from the run's stored task list. */
   subtasks: SubtaskState[];
+}
+
+/** A message of the chat; the files a person sent with it are named by id, so the planner can put them on a task. */
+interface ChatMessage {
+  author: MessageAuthor;
+  text: string;
+  at: string;
+  attachments: AttachmentRef[];
 }
 
 interface MilestoneState {
@@ -95,14 +111,18 @@ export interface TurnState {
   olderDecisions: number;
   /** Every decision, newest first, for the file. */
   allDecisions: DecisionState[];
-  messages: { author: MessageAuthor; text: string; at: string }[];
+  messages: ChatMessage[];
   /** How many messages come before the ones shown. */
   olderMessages: number;
   /** The messages this turn holds, oldest first. */
-  messagesOfTurn: { author: MessageAuthor; text: string; at: string }[];
+  messagesOfTurn: ChatMessage[];
   /** The state the chat saw at its last turn, as stored, or null. */
   lastSeen: string | null;
   events: TurnEvent[];
+}
+
+function messageState({ author, text, createdAt, attachments }: BacklogMessageRecord): ChatMessage {
+  return { author, text, at: createdAt, attachments };
 }
 
 /** Rebuilds the planner's state for one turn from the database: never from the whole chat, never from a run's chat. */
@@ -159,9 +179,9 @@ export class BacklogTurnState {
       decisions: allDecisions.slice(0, TURN_DECISIONS).reverse(),
       olderDecisions: Math.max(0, allDecisions.length - TURN_DECISIONS),
       allDecisions,
-      messages: recent.messages.map(({ author, text, createdAt }) => ({ author, text, at: createdAt })),
+      messages: recent.messages.map(messageState),
       olderMessages: recent.older,
-      messagesOfTurn: held.messages.map(({ author, text, createdAt }) => ({ author, text, at: createdAt })),
+      messagesOfTurn: held.messages.map(messageState),
       lastSeen: await this.chat.lastSeenState(id),
       events: await this.factsOf(backlog.owner, held.events, turnKey),
     };
@@ -208,6 +228,7 @@ export class BacklogTurnState {
         covers: record.covers,
         depends: record.depends,
         files: record.files,
+        attachments: record.attachments,
         fixesMain: record.fixesMain,
         reason: (record.runKey && reasons.get(record.runKey)) || null,
         subtasks: await this.subtasksOf(record.runKey),

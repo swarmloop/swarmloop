@@ -28,6 +28,7 @@ import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
 import { FakeCodeHost } from './fakes/fake-code-host';
 import type { FakeHostSettings } from './fakes/fake-host-rules';
 import { FakeSandbox, holdDetachedStarts } from './fakes/fake-runtime';
+import { AttachmentStore } from '../history/files/attachment-store';
 import { featureWorktree, git, remember } from './runs.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
 import { createTestApp, type FakeAgentRunner, type TestApp } from './test-app';
@@ -287,6 +288,7 @@ function wireBacklog(harness: FlowHarness): void {
     app.get(RunCommandsService),
     app.get(CommandService),
     app.get(UserSettingRepository),
+    app.get(AttachmentStore),
   ).onModuleInit();
   const registry = app.get(CodeHostRegistry);
   jest.spyOn(registry, 'forRun').mockReturnValue(registry.forRun(null));

@@ -1,3 +1,4 @@
+import type { AttachmentRef } from '../../../../contract/documents/attachments';
 import { settled } from '../../../../contract/steps/subtask';
 import type { TaskState, TurnState } from './turn-state';
 
@@ -32,6 +33,7 @@ export function taskText(task: TaskState): string {
     `    repositories: ${list(task.repositories)}; covers: ${list(task.covers)}; depends: ${list(task.depends)}`,
     `    files: ${list(task.files)}`,
   ];
+  if (task.attachments.length > 0) lines.push(`    attachments: ${fileList(task.attachments)}`);
   if (task.fixesMain !== null) lines.push(`    fixes the main of ${task.fixesMain}`);
   if (task.wait) lines.push(`    waits: ${task.wait}`);
   if (task.reason) lines.push(`    reason: ${task.reason}`);
@@ -80,8 +82,19 @@ export function milestoneText(milestone: MilestoneOf): string {
   ].join('\n');
 }
 
-export function messageText(message: { author: string; at: string; text: string }): string {
-  return `${message.author} (${message.at}): ${message.text}`;
+/** Files by the id a task action names them with, and their names. */
+function fileList(files: AttachmentRef[]): string {
+  return files.map(({ id, name }) => `${id} ${name}`).join(', ');
+}
+
+export function messageText(message: {
+  author: string;
+  at: string;
+  text: string;
+  attachments: AttachmentRef[];
+}): string {
+  const files = message.attachments.length > 0 ? ` [files sent: ${fileList(message.attachments)}]` : '';
+  return `${message.author} (${message.at}): ${message.text}${files}`;
 }
 
 export function eventText(event: TurnState['events'][number]): string {

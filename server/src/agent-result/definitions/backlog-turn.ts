@@ -88,7 +88,17 @@ const REQUIRED: Record<BacklogTurnAction['action'], string[]> = {
 
 /** The fields an action may give of its own, besides `reason`, which every action takes. */
 const OPTIONAL: Partial<Record<BacklogTurnAction['action'], string[]>> = {
-  changeTask: ['title', 'description', 'repositories', 'covers', 'depends', 'files', 'proof', 'milestone'],
+  changeTask: [
+    'title',
+    'description',
+    'repositories',
+    'covers',
+    'depends',
+    'files',
+    'proof',
+    'attachments',
+    'milestone',
+  ],
   passQuestion: ['question'],
   offerRun: ['milestone', 'task'],
 };
@@ -113,6 +123,9 @@ const taskFields = {
   files: list('The files it changes'),
   proof: list(
     "The tests or checks that prove it, each one something the task's own run can check (a test, a check command or a CI job of its repository); never git, which a planner turn does not have",
+  ),
+  attachments: list(
+    'The ids of the files that go on the task, as the chat message or the task shows them; a change gives the whole list the task keeps',
   ),
   milestone: Joi.number().integer().description('The number of the milestone'),
 };

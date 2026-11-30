@@ -61,6 +61,31 @@ describe('backlog turn result', () => {
     ]);
   });
 
+  it('reads the attachments of an added task and of a task change as a list of ids, and refuses anything else', () => {
+    const ids = ['a'.repeat(32)];
+    expect(
+      errorsOf({
+        say: '',
+        actions: [
+          { action: 'addTasks', tasks: [{ id: 'a', title: 'A', description: 'D', attachments: ids }] },
+          { action: 'changeTask', task: 'a', revision: 0, attachments: ids },
+        ],
+      }),
+    ).toEqual([]);
+    expect(
+      errorsOf({
+        say: '',
+        actions: [
+          { action: 'addTasks', tasks: [{ id: 'a', title: 'A', description: 'D', attachments: 'mockup.png' }] },
+          { action: 'changeTask', task: 'a', revision: 0, attachments: [3] },
+        ],
+      }),
+    ).toEqual([
+      expect.stringContaining('actions.0.tasks.0.attachments'),
+      expect.stringContaining('actions.1.attachments'),
+    ]);
+  });
+
   it('reads an empty message and no actions', () => {
     expect(readResult(backlogTurn, block({ say: '' }))).toEqual({ ok: true, value: { say: '', actions: [] } });
   });
