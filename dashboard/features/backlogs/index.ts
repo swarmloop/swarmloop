@@ -4,3 +4,4 @@ export { BacklogList } from './backlog-list';
 export { BacklogScreen } from './backlog-screen';
 export { BacklogsHome } from './home';
 export { BacklogChat } from './chat/backlog-chat';
+export { TaskEditorForm } from './task-editing/task-editor-form';
