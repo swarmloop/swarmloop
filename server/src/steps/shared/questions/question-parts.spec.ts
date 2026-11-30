@@ -79,6 +79,16 @@ describe('question parts', () => {
     expect(askedQuestion('a', 'Which one?', ASKED_AT).question).toBe(questionFor('a', 'Which one?', ASKED_AT));
   });
 
+  it('keeps the images and the approver of a question, and has none when it names none', () => {
+    const image = { id: 'a.png', name: 'a.png', size: 3, path: '/files/RUN-1/images/plan/1/a.png' };
+
+    expect(askedParts('Ok?', ASKED_AT, { attachments: [image], approval: 'person' })).toMatchObject({
+      attachments: [image],
+      approval: 'person',
+    });
+    expect(askedParts('Ok?', ASKED_AT, { asker: 'plan' })).not.toHaveProperty('approval');
+  });
+
   it('gives a question that went up the chain one side per planner, in order', () => {
     const lines: PlannerLine[] = [
       { who: 'run planner', text: 'Not sure.' },

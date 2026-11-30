@@ -1,6 +1,7 @@
 import type { EnvironmentConfig } from '../../environment/image/manifest-types';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
-import type { PlanResult, planFor } from '../../agent-result/definitions/plan/plan';
+import type { PlanMockup, PlanResult, planFor } from '../../agent-result/definitions/plan/plan';
+import type { RunImageView } from '../../contract/documents/run-files';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { Artifact } from '../contract/artifact';
 import type { ARTIFACTS } from '../contract/artifacts';
@@ -35,9 +36,17 @@ export interface PlanVisit {
   round: string;
 }
 
+/** A mockup of a result that was written and rendered, with the pictures of it. */
+export interface DrawnMockup {
+  mockup: PlanMockup;
+  images: RunImageView[];
+}
+
 /** The answer of the first launch and what the later checks need from it. */
 export interface PlanLaunch {
   result: PlanResult;
   check: (value: unknown) => string[] | Promise<string[]>;
   exchange: StarterExchange;
+  /** The mockups the last check drew, with their pictures; none for a project without screens. */
+  drawn: () => DrawnMockup[];
 }

@@ -25,6 +25,7 @@ async function setup() {
   const turns: Turn[] = [];
   const epicAnswers: (string | Escalated | null)[] = [];
   const sides: PlannerLine[][] = [];
+  const shown: unknown[] = [];
   const conversation = {
     chat,
     clock: { iso: () => AT, now: () => Date.parse(AT) },
@@ -37,8 +38,9 @@ async function setup() {
     {
       askAbout: () => Promise.resolve(epicAnswers.shift() ?? null),
       // What the real hand-up leaves: the task's question among the questions of its parent's implement step.
-      handUp: async (parent, _task, text, lines) => {
+      handUp: async (parent, _task, text, lines, images) => {
         sides.push(lines);
+        shown.push(images);
         await documents.putDocument(parent, 'subtask_questions', `- ${text}\n`);
         return null;
       },
@@ -51,7 +53,7 @@ async function setup() {
   const epic = await runs.openWaiting('EPIC-1', '/target');
   const task = await runs.openSubtask('EPIC-1-a', epic.id, 'a');
   const alone = await runs.openWaiting('ALONE-1', '/target');
-  return { db, runs, documents, chat, turns, epicAnswers, sides, chain, epic, task, alone };
+  return { db, runs, documents, chat, turns, epicAnswers, sides, shown, chain, epic, task, alone };
 }
 
 describe('PlannerChain', () => {
@@ -250,5 +252,118 @@ describe('PlannerChain', () => {
     } finally {
       await h.db.close();
     }
+  });
+  describe('a question that shows images and says who approves it', () => {
+    const image = (name: string) => ({ id: name, name, size: 3, path: `/files/ALONE-1/images/plan/1/${name}` });
+    const mockup = (approval: 'person' | 'planner', name = 'a.png') => ({
+      from: 'plan',
+      text: 'Do you approve the mockup of home? Answer OK, or say what to change.',
+      attachments: [image(name)],
+      approval,
+    });
+
+    it('passes a question the person approves up without any planner deciding, and puts its images', async () => {
+      const h = await setup();
+      try {
+        h.turns.push({ reply: 'Never asked.' });
+        h.epicAnswers.push('Never asked.');
+
+        const asked = await h.chain.askUp(h.task, mockup('person'), 0);
+
+        expect(asked).toMatchObject({ asked: 'starter', answer: null, lines: [] });
+        expect(h.turns).toHaveLength(1);
+        expect(h.epicAnswers).toEqual(['Never asked.']);
+        expect(h.sides).toEqual([[]]);
+
+        const alone = await h.chain.askUp(h.alone, mockup('person'), 0);
+        expect(alone).toMatchObject({ asked: 'starter', answer: null });
+        const stored = JSON.parse((await h.documents.latestBody('ALONE-1', 'question_parts')) ?? '[]');
+        expect(stored[0].parts).toMatchObject({ approval: 'person', attachments: [image('a.png')] });
+        expect(h.turns).toHaveLength(1);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it('asks the same words over a redrawn image again, and the same image once', async () => {
+      const h = await setup();
+      try {
+        await h.chain.askUp(h.alone, mockup('person'), 0);
+        await h.chain.askUp(h.alone, mockup('person'), 0);
+        await h.chain.askUp(h.alone, mockup('person', 'b.png'), 0);
+
+        const entries = await h.chat.pendingEscalations('ALONE-1');
+        expect(entries.map((entry) => entry.attachments?.[0].name).sort()).toEqual(['a.png', 'b.png']);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it('lets only the top planner answer a question the planner approves, and never the person', async () => {
+      const h = await setup();
+      try {
+        h.epicAnswers.push('OK');
+        const above = await h.chain.askUp(h.task, mockup('planner'), 0);
+        expect(above).toMatchObject({ asked: 'epic-planner', level: 1, answer: 'OK' });
+
+        h.turns.push({ reply: 'OK, it follows the rules.' });
+        const alone = await h.chain.askUp(h.alone, mockup('planner'), 0);
+        expect(alone).toMatchObject({ asked: 'run-planner', level: 0 });
+        expect(alone.answer).toBe('OK, it follows the rules.');
+
+        h.turns.push({ reply: '', escalate: 'Make the card wider.' });
+        const escalated = await h.chain.askUp(h.alone, mockup('planner', 'c.png'), 0);
+        expect(escalated).toMatchObject({ asked: 'run-planner', answer: 'Make the card wider.' });
+        // The question and the planner's words are recorded as answered, so no person is asked.
+        expect(await h.documents.latestBody('ALONE-1', 'answers')).toContain('answer: Make the card wider.');
+        expect(await h.chat.pendingEscalations('ALONE-1')).toEqual([]);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it('answers a question the planner approves even when the top planner gave no usable reply, and never asks the person', async () => {
+      const h = await setup();
+      try {
+        h.turns.push(null);
+
+        const asked = await h.chain.askUp(h.alone, mockup('planner'), 0);
+
+        expect(asked).toMatchObject({ asked: 'run-planner', level: 0 });
+        expect(asked.answer).toContain('not approved yet');
+        expect(await h.documents.latestBody('ALONE-1', 'question_parts')).toBeNull();
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it('hands a mockup question of a subtask up with its images and its approver', async () => {
+      const h = await setup();
+      try {
+        await h.chain.askUp(h.task, mockup('person'), 0);
+
+        expect(h.shown).toEqual([{ attachments: [image('a.png')], approval: 'person' }]);
+      } finally {
+        await h.db.close();
+      }
+    });
+
+    it('leaves a question the planner approves in a backlog run with the backlog planner, undecided', async () => {
+      const h = await setup();
+      try {
+        await seedBacklogTask(h.db.app, 'ALONE-1');
+        await storeRun(h.runs, { ...h.alone, currentStep: 'plan' });
+        h.turns.push({ reply: 'Never asked.' });
+
+        const asked = await h.chain.askUp(h.alone, mockup('planner'), 0);
+
+        expect(asked).toMatchObject({ asked: 'starter', answer: null });
+        expect(h.turns).toHaveLength(1);
+        const run = (await h.runs.findRun('ALONE-1'))!;
+        expect(storedState(run)).toMatchObject({ state: 'waiting', reason: { code: 'ASKS_PLANNER' } });
+      } finally {
+        await h.db.close();
+      }
+    });
   });
 });

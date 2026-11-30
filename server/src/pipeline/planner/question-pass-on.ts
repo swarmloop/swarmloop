@@ -18,12 +18,14 @@ export class QuestionPassOn {
 
   /**
    * Passes the question named, or every question the planner holds on the run when none is named. A question already
-   * passed on or answered is not held and is skipped. The run then waits for the person. Returns the questions passed.
+   * passed on or answered is not held and is skipped, and so is a question the planner approves itself. The run then waits for the person. Returns the questions passed.
    */
   async pass(runKey: string, question: string | undefined, line: string): Promise<string[]> {
     const run = await this.runs.findRun(runKey);
     if (!run) return [];
-    const held = (await this.holds.held(run)).filter((item) => question === undefined || item.id === question);
+    const held = (await this.holds.held(run)).filter(
+      (item) => (question === undefined || item.id === question) && item.parts?.approval !== 'planner',
+    );
     if (held.length === 0) return [];
     const passed = readPassedOn(await this.documents.latestBody(run.key, ARTIFACTS.passedOn.kind));
     const at = this.clock.iso();
