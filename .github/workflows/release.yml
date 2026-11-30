@@ -64,6 +64,7 @@ jobs:
           - { name: swarmloop-agent-codex, file: docker/sandbox/Dockerfile.codex, context: docker/sandbox }
           - { name: swarmloop-agent-cursor, file: docker/sandbox/Dockerfile.cursor, context: docker/sandbox }
           - { name: swarmloop-egress, file: docker/egress/Dockerfile, context: docker/egress }
+          - { name: swarmloop-renderer, file: docker/renderer/Dockerfile, context: docker/renderer }
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v4
@@ -134,7 +135,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -eu
-          for name in swarmloop-server swarmloop-dashboard swarmloop-agent-claude swarmloop-agent-codex swarmloop-agent-cursor swarmloop-egress; do
+          for name in swarmloop-server swarmloop-dashboard swarmloop-agent-claude swarmloop-agent-codex swarmloop-agent-cursor swarmloop-egress swarmloop-renderer; do
             docker buildx imagetools create -t "$REPO/$name:latest" "$REPO/$name:$VERSION"
           done
       - name: Create the GitHub release with compose.yml
