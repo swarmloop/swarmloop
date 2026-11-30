@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Overview mockup</title>
+    <style>
+      :root {
+        --bg: #faf7f1;
+        --fg: #2a2620;
+        --muted: #6f685c;
+        --line: #e3dccd;
+        --success: #1f6b4a;
+        --info: #2f5d73;
+        --error: #c2453a;
+        --money: #b5651d;
+        --returns: #6250d6;
+        --active: #3a74b8;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          14px/1.5 'IBM Plex Sans',
+          sans-serif;
+      }
+      .mono {
+        font-family: 'IBM Plex Mono', monospace;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 16px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 16px;
+      }
+      section {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 12px;
+        min-width: 0;
+      }
+      .third {
+        grid-column: span 2;
+      }
+      .two {
+        grid-column: span 4;
+      }
+      .half {
+        grid-column: span 3;
+      }
+      h2 {
+        font-size: 13px;
+        margin: 0 0 8px;
+      }
+      .bar {
+        display: flex;
+        height: 10px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: #eee8da;
+      }
+      .bar i {
+        display: block;
+      }
+      .money {
+        color: var(--money);
+      }
+      .bars {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 120px;
+      }
+      .bars i {
+        flex: 1;
+        background: var(--money);
+      }
+      .muted {
+        color: var(--muted);
+      }
+      @media (max-width: 899px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .third,
+        .two,
+        .half {
+          grid-column: auto;
+        }
+        a {
+          display: inline-block;
+          min-height: 40px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Overview</h1>
+      <span class="muted mono">Mon 7 Jan, 10:42 · Day · Week · 30 days · All</span>
+    </header>
+    <div class="grid">
+      <section class="third">
+        <h2>Where we are</h2>
+        <div>shop · Checkout</div>
+        <div><span class="mono">56%</span> · 9 of 16 tasks merged</div>
+        <div class="bar">
+          <i style="flex: 9; background: var(--success)"></i><i style="flex: 2; background: var(--info)"></i
+          ><i style="flex: 4; background: #bdb5a3"></i><i style="flex: 1; background: var(--error)"></i>
+        </div>
+        <div class="muted">2 running · 4 waiting</div>
+        <div style="color: var(--error)">1 task is blocked</div>
+        <div>Spent on Checkout <span class="mono money">$61.40</span></div>
+        <div class="muted">Up next: shop-12, shop-13</div>
+      </section>
+      <section class="two">
+        <h2>Running now</h2>
+        <div><a href="/runs/shop-10">Rebuild the cart</a></div>
+        <div class="muted">shop-10 · Epic · 3 tasks</div>
+        <div style="color: var(--info)">Started Jan 7, 08:00 · done about 16:00</div>
+        <div>Spent so far <span class="mono money">$14.20</span></div>
+        <div class="muted">Cart totals · Implementing · $4.40 · done about 12:00</div>
+        <div class="muted">Cart page · Reviewing · $5.10 · done about 14:00</div>
+        <div class="muted">Cart tests · Waits for shop-10-2 · $2.60 · no estimate yet</div>
+        <div class="muted">Epic itself (planning, research, merging) <span class="mono money">$2.10</span></div>
+        <div><a href="/runs/shop-11">Fix the tax rounding</a></div>
+        <div class="muted">shop-11 · Task</div>
+        <div style="color: var(--info)">Started Jan 7, 09:30 · done about 11:00</div>
+        <div>Spent so far <span class="mono money">$3.20</span></div>
+        <a href="/">and 2 more</a>
+        <div class="muted">When nothing runs: Nothing running</div>
+      </section>
+      <section class="two">
+        <h2>The period</h2>
+        <div>
+          22 tasks merged this week for <span class="mono money">$55.20</span>. Reviewers, checks and CI sent work back
+          1.4 times per task.
+        </div>
+        <div class="bars">
+          <i style="height: 30%"></i><i style="height: 50%"></i><i style="height: 40%"></i><i style="height: 100%"></i
+          ><i style="height: 60%"></i><i style="height: 20%"></i><i style="height: 35%"></i>
+        </div>
+        <div class="muted">
+          Bars show what was spent each day; the number above a bar is the tasks merged in it. Busiest day: 4 Jan,
+          $14.00
+        </div>
+      </section>
+      <section class="third">
+        <h2>Tasks and epics</h2>
+        <div>19 tasks merged</div>
+        <div class="muted">
+          Average cost <span class="mono">$2.90</span> · Median cost <span class="mono">$2.20</span> · Median time
+          <span class="mono">40m 0s</span>
+        </div>
+        <div>3 epics merged, about 4 tasks inside</div>
+        <div class="muted">
+          Average cost with all its tasks <span class="mono">$17.50</span> · Median cost
+          <span class="mono">$15.80</span> · Median time <span class="mono">6h 00m</span>
+        </div>
+      </section>
+      <section class="half">
+        <h2>What sends work back</h2>
+        <div>Checks <span class="mono">12</span></div>
+        <div class="bar"><i style="flex: 12; background: var(--active)"></i></div>
+        <div>code reviewer <span class="mono">9</span></div>
+        <div class="bar"><i style="flex: 9; background: var(--returns)"></i></div>
+        <div>CI <span class="mono">6</span></div>
+        <div class="bar"><i style="flex: 6; background: var(--active)"></i></div>
+        <div>requirements reviewer <span class="mono">4</span></div>
+        <div class="bar"><i style="flex: 4; background: var(--returns)"></i></div>
+        <div>behavior reviewer <span class="mono">3</span></div>
+        <div class="bar"><i style="flex: 3; background: var(--returns)"></i></div>
+        <div>quality reviewer (retired) <span class="mono">1</span></div>
+        <div class="bar"><i style="flex: 1; background: var(--returns)"></i></div>
+        <div class="muted">One return can name several sources, so the bars can add up to more than the returns.</div>
+      </section>
+      <section class="half">
+        <h2>Where the money goes</h2>
+        <div class="bar">
+          <i style="flex: 26; background: var(--money)"></i
+          ><i style="flex: 57; background: var(--money); opacity: 0.7"></i
+          ><i style="flex: 12; background: var(--money); opacity: 0.45"></i
+          ><i style="flex: 6; background: var(--money); opacity: 0.25"></i>
+        </div>
+        <div>Reviewers with their report <span class="mono money">$14.30 · 26%</span></div>
+        <div>Writing code and fixing returns <span class="mono money">$31.20 · 57%</span></div>
+        <div>Planning and research <span class="mono money">$6.40 · 12%</span></div>
+        <div>Backlog planner <span class="mono money">$3.30 · 6%</span></div>
+      </section>
+      <section class="third">
+        <h2>Worth knowing</h2>
+        <div>5 of 22 tasks merged on the first try, against 1 in 4 of all time.</div>
+        <div>An epic costs about 6 tasks: $17.50 against $2.90, and takes 6h 00m against 40m 0s (median times).</div>
+        <div>
+          The priciest epic of all time is Move to the new payment provider (shop-2): $58.70 for 11 tasks over 31 hours,
+          with 17 returns.
+        </div>
+      </section>
+      <section class="two">
+        <h2>Done lately</h2>
+        <div>Cart totals</div>
+        <div class="muted">
+          shop-9 · epic of 4 tasks · <span class="mono money">$21.40</span> · <span class="mono">9h 12m</span> ·
+          <span class="mono">3 fixes</span>
+        </div>
+        <div>Fix the tax rounding</div>
+        <div class="muted">
+          shop-8 · task · <span class="mono money">$1.50</span> · <span class="mono">34m 0s</span> ·
+          <span class="mono">0 fixes</span>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>
