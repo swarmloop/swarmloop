@@ -15,6 +15,8 @@ interface CaptureInput {
 export interface CapturePagesInput extends CaptureInput {
   /** The names of the pages to capture. */
   pages: string[];
+  /** A checkout with no run, called from the CLI: no run row is read and the tree is mounted at /work. */
+  detached?: boolean;
 }
 
 export interface RenderMockupInput extends CaptureInput {

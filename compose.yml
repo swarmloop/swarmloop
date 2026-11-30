@@ -36,7 +36,7 @@ services:
     command: ['--version']
 
   # One long-lived Chromium that every picture is drawn in. It sits on the internal network swarmloop-render with the
-  # server (CDP on 9222) and the egress proxy, which the server connects there at 198.19.0.2. It has no credentials,
+  # server (198.19.0.4, CDP on 9222) and the egress proxy, which the server connects there at 198.19.0.2. It has no credentials,
   # no other network and no settings but its proxy.
   renderer:
     image: ${SWARMLOOP_REGISTRY:-ghcr.io/swarmloop}/swarmloop-renderer:${SWARMLOOP_VERSION:-latest}
@@ -159,8 +159,10 @@ services:
       - checkouts:/checkouts
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
-      - default
-      - render
+      default:
+      render:
+        # A fixed address keeps 198.19.0.2 free for the egress proxy, which the server connects there.
+        ipv4_address: 198.19.0.4
     depends_on:
       agent-cursor:
         condition: service_completed_successfully

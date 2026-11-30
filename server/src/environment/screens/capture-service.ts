@@ -15,6 +15,10 @@ import { RendererClient } from '../../sandbox/render/renderer-client';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import type { CapturePagesInput, CaptureResult, RenderMockupInput, ScreenCapture } from './capture-types';
 import { EnvironmentService } from '../environment.service';
+import type { PreparedEnvironment } from '../project/types';
+import type { ShellInput } from '../project/shell-launch';
+import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ScreenPage, ScreensConfig } from '../image/manifest-types';
 import { serveOn, type Served } from './serve-container';
 import { signInOf } from './sign-in';
@@ -76,7 +80,7 @@ export class CaptureService implements ScreenCapture {
   ) {}
 
   async capturePages(input: CapturePagesInput): Promise<CaptureResult> {
-    const { key, environment, tree } = input;
+    const { key, environment } = input;
     const screens = environment.screens;
     const known = new Set((screens?.pages ?? []).map((page) => page.name));
     const pages = (screens?.pages ?? []).filter((page) => input.pages.includes(page.name));
@@ -85,13 +89,7 @@ export class CaptureService implements ScreenCapture {
     }
     const unknown = input.pages.filter((name) => !known.has(name));
     const unknownLine = unknown.length === 0 ? [] : [`the project names no screen page: ${unknown.join(', ')}`];
-    const run = await this.runs.findRun(key);
-    if (!run) {
-      throw new SwarmloopError(`${key} is not a run: no screens to capture`);
-    }
-    const mounts = mountsForStep(root(this.config), key, [basename(tree)], run.targetPath);
-    const place = { run, key, step: input.step, mounts, runtime: agentFor(this.config.env, run, 'implement').runtime };
-    const prepared = await this.environments.checkImage(place);
+    const { mounts, place, prepared } = await this.seatOf(input);
     const mount = mounts[0];
     if (!prepared || !mount) {
       return {
@@ -122,6 +120,27 @@ export class CaptureService implements ScreenCapture {
       return { ok: false, images: [], log: [...unknownLine, ...lease.refused, served.log].join('\n') };
     }
     return { ...served.value, log: [...unknownLine, ...lease.refused, served.value.log].join('\n') };
+  }
+
+  /** The mounts, the launch place and the check image of a capture: a run's own, or a checkout's with no run. */
+  private async seatOf(input: CapturePagesInput): Promise<{
+    mounts: SandboxMount[];
+    place: ShellInput & { runtime: RuntimeName };
+    prepared: PreparedEnvironment | null;
+  }> {
+    const { key, tree } = input;
+    if (input.detached) {
+      const mounts = [{ hostPath: tree, containerPath: '/work' }];
+      const place = { key, step: input.step, mounts, runtime: agentFor(this.config.env, null, 'implement').runtime };
+      return { mounts, place, prepared: await this.environments.detachedImage(place) };
+    }
+    const run = await this.runs.findRun(key);
+    if (!run) {
+      throw new SwarmloopError(`${key} is not a run: no screens to capture`);
+    }
+    const mounts = mountsForStep(root(this.config), key, [basename(tree)], run.targetPath);
+    const place = { run, key, step: input.step, mounts, runtime: agentFor(this.config.env, run, 'implement').runtime };
+    return { mounts, place, prepared: await this.environments.checkImage({ ...place, run }) };
   }
 
   async renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
