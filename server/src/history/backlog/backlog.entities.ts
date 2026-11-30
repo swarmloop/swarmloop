@@ -148,6 +148,10 @@ export class BacklogTaskEntity {
 
   @Column({ name: 'created_at', type: 'text' })
   createdAt!: string;
+
+  /** The task's files as a JSON list. The column default fills it until the record carries the field. */
+  @Column({ type: 'text', default: '[]' })
+  attachments?: string;
 }
 
 @Entity('backlog_decisions')

@@ -99,6 +99,88 @@ describe('fromSwarmloop', () => {
   });
 });
 
+describe('screens and design of the manifest', () => {
+  const page = { name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src/'] };
+  const screens = { serve: 'npm start', url: 'http://localhost:3000', pages: [page] };
+  const manifest = (extra: object) => JSON.stringify({ version: 1, image: 'a', ...extra });
+
+  it('reads screens with sign-in, fonts and hosts, and fills the design defaults', () => {
+    const config = fromSwarmloop(
+      manifest({
+        screens: {
+          ...screens,
+          signIn: { page: '/login', fields: { '#user': 'test' }, submit: '#go' },
+          fonts: ['fonts/a.woff2'],
+          hosts: ['fonts.example.com'],
+        },
+      }),
+    );
+    expect(config.screens?.pages).toEqual([page]);
+    expect(config.screens?.signIn).toEqual({ page: '/login', fields: { '#user': 'test' }, submit: '#go' });
+    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' });
+  });
+
+  it('reads a sign-in command', () => {
+    const config = fromSwarmloop(manifest({ screens: { ...screens, signIn: { command: 'node login.js' } } }));
+    expect(config.screens?.signIn).toEqual({ command: 'node login.js' });
+  });
+
+  it('keeps the given design values and fills the rest', () => {
+    const config = fromSwarmloop(manifest({ design: { approval: 'agent', mockups: 'mocks/' } }));
+    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'agent', mockups: 'mocks/' });
+  });
+
+  it('allows design without screens', () => {
+    const config = fromSwarmloop(manifest({ design: { rules: 'docs/DESIGN.md' } }));
+    expect(config.screens).toBeUndefined();
+    expect(config.design?.rules).toBe('docs/DESIGN.md');
+  });
+
+  it('gives neither screens nor design when the manifest names none', () => {
+    const config = fromSwarmloop(manifest({}));
+    expect(config).not.toHaveProperty('screens');
+    expect(config).not.toHaveProperty('design');
+  });
+
+  it.each([
+    ['a page without sizes', { pages: [{ ...page, sizes: undefined }] }, '"screens.pages[0].sizes" is required'],
+    [
+      'a page with no size',
+      { pages: [{ ...page, sizes: [] }] },
+      '"screens.pages[0].sizes" must contain at least 1 items',
+    ],
+    [
+      'a size of zero',
+      { pages: [{ ...page, sizes: [{ width: 0, height: 9 }] }] },
+      '"screens.pages[0].sizes[0].width" must be greater than or equal to 1',
+    ],
+    [
+      'paths that are not an array',
+      { pages: [{ ...page, paths: 'src/' }] },
+      '"screens.pages[0].paths" must be an array',
+    ],
+    ['a name that is not a slug', { pages: [{ ...page, name: 'Home Page' }] }, 'file-name-safe slug'],
+    ['a path without a slash', { pages: [{ ...page, path: 'home' }] }, '"path" must start with "/"'],
+    ['no pages', { pages: [] }, '"screens.pages" must contain at least 1 items'],
+    ['no serve command', { serve: undefined }, '"screens.serve" is required'],
+    ['a font outside the repository', { fonts: ['../x.woff2'] }, '"fonts" must be a path inside the repository'],
+  ])('refuses screens with %s', (_label, change, message) => {
+    expect(() => fromSwarmloop(manifest({ screens: { ...screens, ...change } }))).toThrow(message);
+  });
+
+  it.each([
+    ['an unknown approval', { approval: 'robot' }, '"design.approval" must be one of [person, planner, agent]'],
+    [
+      'rules that leave the repository',
+      { rules: '../DESIGN.md' },
+      '"design.rules" must be a path inside the repository',
+    ],
+    ['an absolute mockups folder', { mockups: '/tmp/m' }, '"design.mockups" must be a path inside the repository'],
+  ])('refuses a design with %s', (_label, design, message) => {
+    expect(() => fromSwarmloop(manifest({ design }))).toThrow(message);
+  });
+});
+
 describe('the git section of the manifest', () => {
   const git = {
     branch: '{type}/{slug}',

@@ -17,6 +17,40 @@ export interface EnvironmentConfig {
   hosts?: ProjectHosts;
   /** The repository's own formats for branches, commits and merge requests. */
   git?: GitSection;
+  /** The pages of the project that a picture can be taken of. Absent: the project names none, and nothing renders. */
+  screens?: ScreensConfig;
+  /** The design rules, the approval of mockups and their folder, with defaults filled. */
+  design?: DesignConfig;
+}
+
+export interface ScreenSize {
+  width: number;
+  height: number;
+}
+
+export interface ScreenPage {
+  name: string;
+  path: string;
+  sizes: ScreenSize[];
+  /** Source paths whose change calls for this page. */
+  paths: string[];
+}
+
+export type ScreenSignIn = { page: string; fields: Record<string, string>; submit: string } | { command: string };
+
+export interface ScreensConfig {
+  serve: string;
+  url: string;
+  pages: ScreenPage[];
+  signIn?: ScreenSignIn;
+  fonts?: string[];
+  hosts?: string[];
+}
+
+export interface DesignConfig {
+  rules: string;
+  approval: 'person' | 'planner' | 'agent';
+  mockups: string;
 }
 
 /** The `git` section of the manifest: a template for each name, and the branch merge requests aim at. */

@@ -59,6 +59,7 @@ import { MergeRequestStep } from '../steps/merge-request/merge-request.step';
 import { PipelineStep } from '../steps/pipeline/pipeline.step';
 import { StepRegistry } from '../steps/step.registry';
 import type { Step, StepSnapshot } from '../steps/step';
+import { SCREEN_CAPTURE, UnsetScreenCapture, type ScreenCapture } from '../steps/shared/screens/screen-capture';
 import type { StepOptions } from '../core/errors/pipeline-result';
 import { RunRepository } from '../history/runs/run.repository';
 import { StepKernel } from '../steps/step-kernel';
@@ -96,6 +97,8 @@ interface TestAppOptions {
   runner?: FakeAgentRunner;
   /** The agent of the real research, plan, plan-improve, implement and code-review steps: it answers in result blocks. Without one it answers the defaults of `BlockAgentRunner`. */
   blocks?: BlockAgentRunner;
+  /** The renderer of the app: the placeholder that throws unless a spec gives a `FakeScreenCapture`. */
+  screenCapture?: ScreenCapture;
   /** Replaces calls of the fake sandbox, for a spec that needs a container. */
   sandbox?: FakeSandbox;
   /** Lines of the `.env` on top of the isolation lines; every other setting is the shipped default. */
@@ -275,6 +278,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         return answer ?? (answersInBlocks(input.step) ? blocks.run(input) : undefined);
       },
     })
+    .overrideProvider(SCREEN_CAPTURE)
+    .useValue(options.screenCapture ?? new UnsetScreenCapture())
     .overrideProvider(SandboxService)
     .useValue({
       machine: () => Promise.resolve(undefined),

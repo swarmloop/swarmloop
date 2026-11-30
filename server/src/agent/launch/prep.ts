@@ -8,10 +8,10 @@ import { prepareRunTmp, runTmpDir } from '../../sandbox/mounts/run-tmp';
 import { agentStateDir, prepareStateDir, writeHomeFiles, sandboxUserId } from '../../sandbox/launch/launch';
 import type { AgentRunInput as BaseAgentRunInput } from '../run/input';
 import { syncChatMode } from './chat-mode';
-import { attachmentsDir } from '../../history/files/run-paths';
+import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { sessionHome } from '../../history/accounts/session-group';
 import { RUN_LOGS_PATH, runLogMount } from '../../core/output/run-logs';
-import { attachmentsMount, briefMounts, spillPrompt } from './args';
+import { attachmentsMount, briefMounts, imagesMount, spillPrompt } from './args';
 import { copySkillBriefs, SKILLS_DIR } from './skill-briefs';
 
 /** What one launch needs before it is spawned. */
@@ -81,7 +81,8 @@ export class AgentLaunchPrep {
       });
     }
     const files = attachmentsMount(attachmentsDir(this.config, input.runKey));
-    const mounts = [...briefs, ...(files ? [files] : []), runLogMount(root, input.runKey)];
+    const images = imagesMount(imagesDir(this.config, input.runKey));
+    const mounts = [...briefs, ...(files ? [files] : []), ...(images ? [images] : []), runLogMount(root, input.runKey)];
     return { userId, statePath, args, unsetEnv, mounts };
   }
 }

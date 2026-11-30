@@ -30,6 +30,7 @@ export function task(overrides: Partial<Task> = {}): Task {
     repositories: ['shop'],
     merged: {},
     revision: 0,
+    attachments: [],
     ...overrides,
   };
 }

@@ -4,10 +4,19 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { originUrl } from '../../git/git';
 import { committedFile } from '../image/committed-file';
 import { hostRefusal, remoteHost } from '../../sandbox/launch/hosts';
-import type { AgentNetwork, CheckEntry, EnvironmentConfig, GitSection, ProjectHosts } from '../image/manifest-types';
+import type {
+  AgentNetwork,
+  CheckEntry,
+  DesignConfig,
+  EnvironmentConfig,
+  GitSection,
+  ProjectHosts,
+  ScreensConfig,
+} from '../image/manifest-types';
 import { CACHE_ROOT, isCachePath } from '../image/cache-path';
 import { fromDevcontainer } from '../image/devcontainer-config';
 import { NETWORKS, hostsSchema, projectHosts } from './hosts';
+import { designSchema, resolvedDesign, screensSchema } from './screens-schema';
 
 export const SWARMLOOP_FILE = '.swarmloop.json';
 const SWARMLOOP_DIR = '.swarmloop';
@@ -68,6 +77,8 @@ const swarmloopKeys = {
   network: Joi.string().valid(...NETWORKS),
   hosts: hostsSchema,
   git: gitSchema,
+  screens: screensSchema,
+  design: designSchema,
 };
 
 const swarmloopSchema = Joi.object(swarmloopKeys).xor('image', 'dockerfile').unknown(true);
@@ -153,11 +164,14 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     network?: AgentNetwork;
     hosts?: ProjectHosts;
     git?: GitSection;
+    screens?: ScreensConfig;
+    design?: Partial<DesignConfig>;
   };
   const hosts = projectHosts(value.hosts, value.network, (message) => {
     throw new SwarmloopError(`${SWARMLOOP_FILE}: ${message}`);
   });
   const checks = value.checks ?? [];
+  const design = resolvedDesign(value.design, value.screens);
   return {
     source: SWARMLOOP_FILE,
     ...(value.image ? { image: value.image } : {}),
@@ -168,5 +182,7 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     ...(value.network ? { network: value.network } : {}),
     ...(hosts ? { hosts } : {}),
     ...(value.git ? { git: value.git } : {}),
+    ...(value.screens ? { screens: value.screens } : {}),
+    ...(design ? { design } : {}),
   };
 }
