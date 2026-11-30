@@ -94,6 +94,15 @@ describe('projectRules', () => {
       expect(projectRules(['api'], mounts, 'claude', false, ['server/a.ts'])).toHaveLength(1);
     });
 
+    it('matches the files of a diff over several repositories, named <repository>/<path>, each to its own repository', () => {
+      const mounts = [withScreens('api', { screens }), withScreens('site', { screens })];
+      const names = ['api', 'site'];
+      const designs = (files: string[]) =>
+        projectRules(names, mounts, 'claude', false, files).filter((entry) => entry.heading.startsWith('Design'));
+      expect(designs(['site/web/a.ts'])).toHaveLength(1);
+      expect(designs(['other/web/a.ts'])).toHaveLength(0);
+    });
+
     it('reads the file the manifest names', () => {
       const made = withScreens('api', { screens, design: { rules: 'ui.md' } });
       writeFileSync(join(made.hostPath, 'ui.md'), 'ui rules');

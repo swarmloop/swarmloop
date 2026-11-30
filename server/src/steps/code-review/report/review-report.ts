@@ -88,6 +88,7 @@ export async function writeReport(
   auto?: boolean,
   answerErrors?: string[],
   exchanges?: ReadonlyMap<string, Exchange>,
+  files?: string[],
 ): Promise<
   | { documents: DocumentDraft[]; call: ReportCall; usage: Usage; startId?: string }
   | { error: string; call: ReportCall | null; usage: Usage; documents: DocumentDraft[]; startId?: string }
@@ -106,7 +107,7 @@ export async function writeReport(
   const fullFor = (runtime: string): string =>
     [
       skillPrompt('code-review/report', requirements, names, sections, mounts, {
-        rules: projectRules(names, mounts, runtime, false),
+        rules: projectRules(names, mounts, runtime, false, files),
       }),
       resultPromptFor(reviewReport, null),
     ].join('\n\n');

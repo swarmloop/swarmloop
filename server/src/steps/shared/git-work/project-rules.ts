@@ -49,6 +49,14 @@ function designRules(
   }
 }
 
+/** The files of one repository. With several repositories a diff names each file as `<repository>/<path>`. */
+function ownFiles(files: string[] | undefined, label: string, prefixed: boolean): string[] | undefined {
+  if (!files || !prefixed) {
+    return files;
+  }
+  return files.filter((file) => file.startsWith(`${label}/`)).map((file) => file.slice(label.length + 1));
+}
+
 /**
  * The `AGENTS.md` of each mounted repository, one section each, and after it the design rules of a repository that
  * names screens: always when no `files` are given, else when a file touches one of its pages. The CLI loads the file
@@ -72,7 +80,7 @@ export function projectRules(
     if (rules !== null) {
       entries.push({ heading: `Project rules (${mountLabel(names, mount, index)})`, body: rules });
     }
-    const design = designRules(mount, files);
+    const design = designRules(mount, ownFiles(files, mountLabel(names, mount, index), mounts.length > 1));
     const designBody = design ? readRules(mount, design.path) : null;
     if (design && designBody !== null) {
       entries.push({ heading: `Design rules (${design.path})`, body: designBody });
