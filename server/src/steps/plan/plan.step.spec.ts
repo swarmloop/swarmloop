@@ -4,7 +4,7 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { EventEmitter } from 'events';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -20,6 +20,9 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { SandboxService } from '../../sandbox/sandbox.service';
+import { AppConfig } from '../../config/env/env';
+import { testEnv } from '../../config/env/env.spec-helpers';
+import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
 import { planContinue } from './plan.prompts';
 import { RULES, runSplit, writeChat, type SplitOptions } from './plan.step.spec-helpers';
 import { boot, planBlock, questionsBlock, result, seed, writeEnv } from './plan.step.spec-helpers';
@@ -540,6 +543,78 @@ describe('plan step', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('plan step in a project with screens', () => {
+  const MANIFEST = JSON.stringify({
+    version: 1,
+    image: 'node:22',
+    screens: {
+      serve: 'npm start',
+      url: 'http://localhost:3000',
+      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['dashboard/overview'] }],
+    },
+  });
+
+  async function planWith(manifest: string | null, answer: string, committedMockup = false, failure?: string) {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-screens-'));
+    await writeEnv(root);
+    const tree = join(root, 'worktrees', 'PROJ-50', 'billing-api');
+    mkdirSync(join(tree, 'design', 'mockups'), { recursive: true });
+    if (manifest) writeFileSync(join(tree, '.swarmloop.json'), manifest);
+    if (committedMockup) writeFileSync(join(tree, 'design', 'mockups', 'overview.html'), '<html></html>');
+    const capture = new FakeScreenCapture(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })));
+    const agent = jest.fn().mockImplementation(() => {
+      // The page renders again once the agent has been told what failed.
+      if (agent.mock.calls.length > 1) capture.failWith = null;
+      return Promise.resolve(result(answer));
+    });
+    capture.failWith = failure ?? null;
+    const app = await boot(root, agent, undefined, capture);
+    try {
+      await seed(app, 'PROJ-50', '');
+      const done = await app.get(PipelineService).step('plan', 'PROJ-50');
+      const run = await app.get(RunRepository).findRun('PROJ-50');
+      return { done, run, capture, tree, calls: agent.mock.calls.map((call) => call[0] as AgentRunInput) };
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('draws the mockup of the result, names the design files in the prompt and goes on', async () => {
+    const mockups = [{ screen: 'overview', change: 'small', html: '<html>Overview</html>' }];
+    const planned = await planWith(MANIFEST, planBlock(['draw it - files: dashboard/overview/a.tsx'], { mockups }));
+    expect(planned.done.exitCode).toBe(0);
+    expect(planned.run?.currentStep).toBe('plan-improve');
+    expect(readFileSync(join(planned.tree, 'design/mockups/overview.html'), 'utf8')).toBe('<html>Overview</html>');
+    expect(planned.capture.mockupCalls.map((call) => [call.kind, call.round])).toEqual([['mockup', '1']]);
+    expect(planned.calls[0].prompt).toContain('Its design rules are in DESIGN.md.');
+    expect(planned.calls[0].prompt).toContain('## Screens');
+    expect(planned.calls[0].prompt).toContain('- mockups[].html');
+  });
+
+  it('tells the agent in the same launch what a page that failed to render logged', async () => {
+    const mockups = [{ screen: 'overview', change: 'new', html: '<html></html>' }];
+    const answer = planBlock(['draw it - files: dashboard/overview/a.tsx'], { mockups });
+    const planned = await planWith(MANIFEST, answer, false, 'font "Plex" did not load');
+    expect(planned.calls).toHaveLength(2);
+    expect(planned.calls[1].prompt).toContain('font "Plex" did not load');
+    expect(planned.run?.currentStep).toBe('plan-improve');
+  });
+
+  it('renders the committed mockup of a screen the plan touches as a reference', async () => {
+    const planned = await planWith(MANIFEST, planBlock(['rework it - files: dashboard/overview/a.tsx']), true);
+    expect(planned.capture.mockupCalls.map((call) => [call.kind, call.screen])).toEqual([['reference', 'overview']]);
+    expect(planned.capture.mockupCalls[0]?.round).toBe('1');
+  });
+
+  it('makes no render and tells nothing of screens in a project without them', async () => {
+    const mockups = [{ screen: 'overview', change: 'new', html: '<html></html>' }];
+    const planned = await planWith(null, planBlock(['add the field'], { mockups }), true);
+    expect(planned.capture.mockupCalls).toEqual([]);
+    expect(planned.calls[0].prompt).not.toContain('## Screens');
+    expect(planned.calls[0].prompt).not.toContain('mockups');
   });
 });
 

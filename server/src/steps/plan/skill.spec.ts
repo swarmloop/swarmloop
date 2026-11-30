@@ -147,3 +147,17 @@ describe('the planner prompts that carry the rule', () => {
     }
   });
 });
+
+describe('the plan skill, Screens', () => {
+  it('draws a mockup only for a project with screens', () => {
+    expect(raw.indexOf('## Screens')).toBeLessThan(raw.indexOf('## Split'));
+    const without = skillPrompt('plan', '{}', ['api'], [], [], { split: true });
+    expect(without).not.toContain('## Screens');
+    expect(without).toContain('## Split');
+    for (const split of [false, true]) {
+      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split, screens: true });
+      expect(prompt).toContain('draw one: a single HTML file that follows the project');
+      expect(prompt).toContain('List the mockup file in the `files` of the plan items');
+    }
+  });
+});

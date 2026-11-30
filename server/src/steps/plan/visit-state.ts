@@ -1,3 +1,4 @@
+import type { EnvironmentConfig } from '../../environment/image/manifest-types';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { PlanResult, planFor } from '../../agent-result/definitions/plan/plan';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
@@ -28,11 +29,15 @@ export interface PlanVisit {
   list: Value<typeof ARTIFACTS.requirementList> | null;
   subtask: boolean;
   asked: ReturnType<typeof planFor>;
+  /** The project's environment, when it names screens. */
+  environment: EnvironmentConfig | undefined;
+  /** The number of this plan visit as text, the round of its images. */
+  round: string;
 }
 
 /** The answer of the first launch and what the later checks need from it. */
 export interface PlanLaunch {
   result: PlanResult;
-  check: (value: unknown) => string[];
+  check: (value: unknown) => string[] | Promise<string[]>;
   exchange: StarterExchange;
 }
