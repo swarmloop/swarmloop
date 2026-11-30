@@ -1,0 +1,200 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { usePathname } from 'next/navigation';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  getBacklog,
+  getBacklogChat,
+  listBacklogs,
+  runMilestone,
+  sendBacklogMessage,
+} from '../../lib/endpoints/backlog-endpoints';
+import { getSession } from '../../lib/endpoints/endpoints';
+import { backlogChatView, backlogView, chatMessage, milestone } from '../../test/backlog-fixtures';
+import { QueryWrapper } from '../../test/query-wrapper';
+import { mediaWidth } from '../../test/viewport';
+import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel, usePanelPage } from '../shell';
+import { PlannerPanel } from './planner-panel';
+
+vi.mock('next/navigation', () => ({ usePathname: vi.fn() }));
+vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
+  listBacklogs: vi.fn(),
+  getBacklog: vi.fn(),
+  getBacklogChat: vi.fn(),
+  sendBacklogMessage: vi.fn(),
+  runMilestone: vi.fn(),
+  runBacklog: vi.fn(),
+  runBacklogTaskNow: vi.fn(),
+  resumeBacklogTurn: vi.fn(),
+}));
+vi.mock('../../lib/endpoints/endpoints', () => ({ getSession: vi.fn(), uploadFile: vi.fn() }));
+vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+
+/** A page of the dashboard: it says which backlog and task it belongs to, and can open the planner. */
+function Page({ backlog = null, task = null }: { backlog?: string | null; task?: string | null }): React.ReactElement {
+  const { openPlanner } = useSidePanel();
+  usePanelPage({ backlog, task });
+  return <button onClick={() => openPlanner()}>open planner</button>;
+}
+
+function show(page: React.ReactElement): () => void {
+  return render(
+    <QueryWrapper>
+      <LiveBridgeProvider>
+        <SidePanelProvider>
+          {page}
+          <SidePanelHost />
+          <PlannerPanel />
+        </SidePanelProvider>
+      </LiveBridgeProvider>
+    </QueryWrapper>,
+  ).unmount;
+}
+
+const shop = backlogView({ name: 'shop', owner: 'ada' });
+const swarmloop = backlogView({ name: 'swarmloop', owner: 'ada' });
+const chats: Record<string, string> = { shop: 'Shop plan', swarmloop: 'Swarmloop plan' };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  window.localStorage.clear();
+  vi.mocked(usePathname).mockReturnValue('/');
+  vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
+  vi.mocked(listBacklogs).mockResolvedValue([shop, swarmloop]);
+  vi.mocked(getBacklog).mockImplementation((name) => Promise.resolve(name === 'shop' ? shop : swarmloop));
+  vi.mocked(getBacklogChat).mockImplementation((name) =>
+    Promise.resolve(backlogChatView({ messages: [chatMessage({ text: chats[name] })] })),
+  );
+});
+
+async function open(): Promise<ReturnType<typeof userEvent.setup>> {
+  const user = userEvent.setup();
+  await user.click(screen.getByText('open planner'));
+  return user;
+}
+
+describe('PlannerPanel', () => {
+  mediaWidth(1280);
+
+  it('opens on the backlog of the board route, with no task chip', async () => {
+    vi.mocked(usePathname).mockReturnValue('/backlogs/swarmloop');
+    show(<Page />);
+    await open();
+
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'swarmloop' })).toBeInTheDocument();
+    expect(screen.queryByText(/^about /)).not.toBeInTheDocument();
+  });
+
+  it("opens on a task's page and on a run page of the same backlog on one conversation, each with its chip", async () => {
+    const unmount = show(<Page backlog="shop" task="b04" />);
+    await open();
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(screen.getByText('about b04')).toBeInTheDocument();
+    unmount();
+
+    show(<Page backlog="shop" task="b05" />);
+    await open();
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(screen.getByText('about b05')).toBeInTheDocument();
+  });
+
+  it('sends About <slug>: <text> from a run page of a task', async () => {
+    vi.mocked(sendBacklogMessage).mockResolvedValue(backlogChatView());
+    show(<Page backlog="shop" task="b04" />);
+    const user = await open();
+    await screen.findByText('Shop plan');
+
+    await user.type(screen.getByRole('textbox', { name: 'Message to the planner' }), 'Split it');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() =>
+      expect(sendBacklogMessage).toHaveBeenCalledWith('shop', 'About b04: Split it', [], expect.any(String)),
+    );
+  });
+
+  it('opens on the first backlog from a screen of no backlog when none was chosen', async () => {
+    show(<Page />);
+    await open();
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(screen.queryByText('about b04')).not.toBeInTheDocument();
+  });
+
+  it('opens on the last chosen backlog when one was kept', async () => {
+    window.localStorage.setItem('swarmloop.planner.backlog', 'swarmloop');
+    show(<Page />);
+    await open();
+
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+  });
+
+  it('shows the backlog switch for several backlogs, drops the chip on a choice and keeps it for the next time', async () => {
+    show(<Page backlog="shop" task="b04" />);
+    const user = await open();
+    await screen.findByText('Shop plan');
+
+    await user.click(screen.getByRole('combobox', { name: 'Backlog' }));
+    await user.click(await screen.findByRole('option', { name: 'swarmloop' }));
+
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+    expect(screen.queryByText('about b04')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('swarmloop.planner.backlog')).toBe('swarmloop');
+  });
+
+  it('shows no switch for one backlog', async () => {
+    vi.mocked(listBacklogs).mockResolvedValue([shop]);
+    show(<Page backlog="shop" />);
+    await open();
+    await screen.findByText('Shop plan');
+
+    expect(screen.queryByRole('combobox', { name: 'Backlog' })).not.toBeInTheDocument();
+  });
+
+  it('says there is no backlog when there is none', async () => {
+    vi.mocked(listBacklogs).mockResolvedValue([]);
+    show(<Page />);
+    await open();
+
+    expect(await screen.findByText('There is no backlog to talk to yet.')).toBeInTheDocument();
+  });
+
+  it("keeps the owner's start buttons under a message that offers a milestone", async () => {
+    const proposed = backlogView({
+      name: 'shop',
+      owner: 'ada',
+      milestones: [milestone({ number: 1, status: 'proposed' })],
+      tasks: [],
+    });
+    vi.mocked(getBacklog).mockResolvedValue(proposed);
+    vi.mocked(listBacklogs).mockResolvedValue([proposed]);
+    vi.mocked(getBacklogChat).mockResolvedValue(
+      backlogChatView({
+        messages: [chatMessage({ author: 'planner', text: 'It is ready.', offers: [{ milestone: 1 }] })],
+      }),
+    );
+    vi.mocked(runMilestone).mockResolvedValue(proposed);
+    show(<Page backlog="shop" />);
+    const user = await open();
+
+    await user.click(await screen.findByRole('button', { name: 'Run milestone' }));
+
+    expect(runMilestone).toHaveBeenCalledWith('shop', 1);
+  });
+});
+
+describe('PlannerPanel on a phone', () => {
+  mediaWidth(375);
+
+  it('is a full-screen sheet that the back gesture closes', async () => {
+    show(<Page backlog="shop" />);
+    await open();
+    const sheet = await screen.findByRole('dialog', { name: 'Planner' });
+    expect(await within(sheet).findByText('Shop plan')).toBeInTheDocument();
+
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    expect(screen.queryByRole('dialog', { name: 'Planner' })).not.toBeInTheDocument();
+  });
+});

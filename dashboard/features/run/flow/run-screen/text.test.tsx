@@ -9,7 +9,7 @@ import {
   listRemote,
   getSession,
 } from '../../../../lib/endpoints/endpoints';
-import { LiveBridgeProvider } from '../../../shell';
+import { LiveBridgeProvider, SidePanelProvider } from '../../../shell';
 import { QueryWrapper } from '../../../../test/query-wrapper';
 import { flowView, stepView } from '../../../../test/fixtures';
 import { RunScreen } from './index';
@@ -36,7 +36,9 @@ vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake
 function Wrapper({ children }: { children: ReactNode }) {
   return (
     <QueryWrapper>
-      <LiveBridgeProvider>{children}</LiveBridgeProvider>
+      <LiveBridgeProvider>
+        <SidePanelProvider>{children}</SidePanelProvider>
+      </LiveBridgeProvider>
     </QueryWrapper>
   );
 }

@@ -11,6 +11,7 @@ import IconButton from '@mui/material/IconButton';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import type { ReadinessItem } from '@contract/views/readiness';
+import { PlannerButton } from '../features/planner';
 import { ReadinessStatus } from '../features/readiness';
 import { MainNav } from '../features/shell';
 
@@ -91,6 +92,7 @@ export function DashboardHeader({
           )}
         </Box>
         {phone ? null : <ReadinessStatus />}
+        <PlannerButton phone={phone} />
         <Box component="span" title={blocker?.action}>
           {phone ? (
             <IconButton aria-label="New run" color="primary" onClick={onNewRun} disabled={blocker !== null}>
