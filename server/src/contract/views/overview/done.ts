@@ -18,6 +18,10 @@ export interface DoneLatelyItem {
   finishedAt: number;
   durationMs: number;
   usd: number;
+  /** How many tasks the line holds: 1 for a task, the subtask count for an epic, the sum over its runs for a milestone. */
+  tasks: number;
+  /** The returns of its runs and their subtasks; a relaunch after a rebase is not one. */
+  fixes: number;
   /** True for a milestone: it has no single merge request. */
   milestone: boolean;
 }

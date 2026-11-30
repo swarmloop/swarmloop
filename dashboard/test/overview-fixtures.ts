@@ -69,7 +69,7 @@ export function returnsFlow(key: string, counts: number[], url = `https://exampl
   });
 }
 
-/** The item Done lately shows for a finished run: it links to the run and counts its own returns. */
+/** The item Done lately shows for a finished run: it links to the run, holds one task and no fixes unless overridden. */
 export function doneItem(run: RunSummary, overrides: Partial<DoneLatelyItem> = {}): DoneLatelyItem {
   return {
     key: run.key,
@@ -80,6 +80,8 @@ export function doneItem(run: RunSummary, overrides: Partial<DoneLatelyItem> = {
     finishedAt: 0,
     durationMs: run.durationMs,
     usd: run.usd,
+    tasks: 1,
+    fixes: 0,
     milestone: false,
     ...overrides,
   };

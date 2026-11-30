@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactCount, percent, returnsWords } from './index';
+import { compactCount, percent } from './index';
 import { epicSize, longDuration, oneIn, periodSentence, sharePercent, tasksMergedWords } from './format';
 import { overviewView } from '../../test/overview-fixtures';
 
@@ -19,13 +19,6 @@ describe('overview formats', () => {
     expect(longDuration(12 * 3_600_000 + 4 * 60_000)).toBe('12h 04m');
     expect(longDuration(12 * 3_600_000 + 40 * 60_000)).toBe('12h 40m');
     expect(longDuration(5 * 60_000 + 3000)).toBe('5m 3s');
-  });
-
-  it('says the returns in words', () => {
-    expect(returnsWords(0, true)).toBe('first pass');
-    expect(returnsWords(1, true)).toBe('1 return, fixed');
-    expect(returnsWords(2, true)).toBe('2 returns, all fixed');
-    expect(returnsWords(2, false)).toBe('2 returns');
   });
 
   it('says the tasks merged and the size of an epic', () => {
