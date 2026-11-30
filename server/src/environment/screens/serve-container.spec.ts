@@ -1,7 +1,9 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { serveOn } from './serve-container';
-import { NAME, setupServing as setup } from './serve-container.spec-helpers';
+import { NAME, setupServing as setup, type ServingOptions } from './serve-container.spec-helpers';
 
 describe('serveOn', () => {
   it('starts the check image on the check network with the serve command and the worktree, and only there', async () => {
@@ -104,5 +106,41 @@ describe('serveOn', () => {
       return Promise.resolve();
     });
     expect(path).toBe('/tmp/session.json');
+  });
+
+  describe('when docker fails to start the container', () => {
+    const outage = new SwarmloopError('docker is not running', { code: ERROR_CODES.DOCKER_UNAVAILABLE });
+
+    it.each([
+      ['a rejected spawn', { spawnFails: new Error('no daemon') }],
+      ['a child error', { childError: new Error('spawn docker ENOENT'), failures: Infinity }],
+    ])('throws the docker outage for %s when docker does not answer', async (_name, options) => {
+      const { deps, network } = setup({ ...options, dockerDown: outage });
+      await expect(serveOn(network, deps, () => Promise.resolve())).rejects.toMatchObject({
+        code: ERROR_CODES.DOCKER_UNAVAILABLE,
+      });
+    });
+
+    it.each<[string, ServingOptions]>([
+      ['a rejected spawn', { spawnFails: new Error('no daemon') }],
+      ['a child error', { childError: new Error('spawn docker ENOENT'), failures: Infinity }],
+    ])('throws a plain error naming the command for %s when docker answers', async (_name, options) => {
+      const { deps, network, events } = setup(options);
+      const error: unknown = await serveOn(network, deps, () => Promise.resolve()).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(SwarmloopError);
+      expect((error as SwarmloopError).code).not.toBe(ERROR_CODES.DOCKER_UNAVAILABLE);
+      expect((error as SwarmloopError).message).toContain('docker run node:22 failed');
+      if (options.childError) {
+        expect(events).toContain('closed');
+      }
+    });
+  });
+
+  it('still awaits the container and ends the log when docker kill fails, and the log names the failed kill', async () => {
+    const { deps, network, events, root } = setup({ killFails: new Error('no such container') });
+    await serveOn(network, deps, () => Promise.resolve());
+    expect(events).toEqual(['kill', 'closed']);
+    const file = join(root, 'data', 'run-logs', 'r1', 'checks-screens-1-log.txt');
+    expect(readFileSync(file, 'utf8')).toContain(`docker kill ${NAME} failed: no such container`);
   });
 });

@@ -1,3 +1,6 @@
+import { mkdtempSync, symlinkSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import type { ScreensConfig } from '../image/manifest-types';
 import { signInOf, type ExecResult } from './sign-in';
 
@@ -9,7 +12,12 @@ const screens = (signIn?: ScreensConfig['signIn']): ScreensConfig => ({
   ...(signIn ? { signIn } : {}),
 });
 
-function deps(exec: ExecResult = { exitCode: 0, tail: '' }, file: string | Error = '{"cookies":[],"origins":[]}') {
+function deps(exec: ExecResult = { exitCode: 0, tail: '' }, file: string | null = '{"cookies":[],"origins":[]}') {
+  const dir = mkdtempSync(join(tmpdir(), 'swarmloop-session-'));
+  const hostPath = join(dir, 'session.json');
+  if (file !== null) {
+    writeFileSync(hostPath, file);
+  }
   const commands: { command: string; env: Record<string, string> }[] = [];
   return {
     commands,
@@ -21,9 +29,10 @@ function deps(exec: ExecResult = { exitCode: 0, tail: '' }, file: string | Error
       },
       session: {
         containerPath: '/tmp/session.json',
-        read: () => (file instanceof Error ? Promise.reject(file) : Promise.resolve(file)),
+        hostPath,
       },
     },
+    dir,
   };
 }
 
@@ -66,7 +75,7 @@ describe('signInOf', () => {
   });
 
   it('fails with the output when the command wrote no session file', async () => {
-    const { deps: given } = deps({ exitCode: 0, tail: 'done' }, new Error('ENOENT'));
+    const { deps: given } = deps({ exitCode: 0, tail: 'done' }, null);
     const result = await signInOf(screens({ command: 'node sign-in.mjs' }), given);
     expect(result.ok).toBe(false);
     expect(result.log).toContain('wrote no session file');
@@ -78,5 +87,16 @@ describe('signInOf', () => {
     expect((await signInOf(screens({ command: 'x' }), given)).ok).toBe(false);
     const list = deps({ exitCode: 0, tail: '' }, '[]');
     expect((await signInOf(screens({ command: 'x' }), list.deps)).ok).toBe(false);
+  });
+
+  it('refuses a session file that is a symlink and never reads through it', async () => {
+    const { deps: given, dir } = deps({ exitCode: 0, tail: 'done' }, null);
+    const target = join(dir, 'target.json');
+    writeFileSync(target, '{"cookies":[],"origins":[]}');
+    symlinkSync(target, given.session.hostPath);
+    const result = await signInOf(screens({ command: 'node sign-in.mjs' }), given);
+    expect(result.ok).toBe(false);
+    expect(result.log).toContain('a symlink, refused');
+    expect(result).not.toHaveProperty('session');
   });
 });

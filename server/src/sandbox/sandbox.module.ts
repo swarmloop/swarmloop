@@ -23,6 +23,7 @@ import { SandboxService } from './sandbox.service';
         new CheckNetworks({
           docker: (args, timeoutMs) => sandbox.run(args, timeoutMs),
           egress: () => sandbox.egress(),
+          ready: (runtime) => sandbox.assertReady(runtime),
         }),
       inject: [SandboxService],
     },
