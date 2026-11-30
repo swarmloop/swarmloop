@@ -147,10 +147,10 @@ export function skillPrompt(
     deferExecutionRules?: boolean;
     split?: boolean;
     planTool?: boolean;
-    /** Keeps the `## Screens` section: the run touches a screen of the project. */
-    screens?: boolean;
     rules?: { heading: string; body: string }[];
     reads?: OutsideRead[];
+    /** The project names screens: the skill keeps its `## Screens` section. */
+    screens?: boolean;
   } = {},
 ): string {
   const file = join(__dirname, '../../../../../skills', skill, 'SKILL.md');
