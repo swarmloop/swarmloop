@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { AppConfig } from '../config/env/env';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
@@ -11,6 +11,7 @@ import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/commands/command.service';
+import { RunNames } from '../steps/shared/reports/run-names';
 import type {
   CapturePagesInput,
   CaptureResult,
@@ -21,6 +22,7 @@ import { testEnv } from '../config/env/env.spec-helpers';
 import { FakeScreenCapture } from './fakes/fake-screen-capture';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness } from './flow-harness';
+import { gitWorktree } from './git-worktree.spec-helpers';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { git, remember } from './runs.spec-helpers';
 
@@ -91,6 +93,12 @@ interface MockupWorld {
   runs(): Promise<Record<string, string>>;
   start(ids: string[]): Promise<Record<string, string>>;
   plan(runKey: string, committed?: Record<string, string>): Promise<void>;
+  /** The run takes the real commit step, on the real git worktree of a flow booted with `git`. */
+  commit(runKey: string): Promise<void>;
+  /** The paths the last commit of the run's worktree holds. */
+  committedPaths(runKey: string): string[];
+  /** The worktree of `runKey` is a copy of the one of `earlier`, as the repository holds it after that run's commit. */
+  startFrom(runKey: string, earlier: string): Promise<void>;
   again(runKey: string): Promise<void>;
   plannerPass(): Promise<void>;
   state(runKey: string): Promise<ReturnType<typeof storedState>>;
@@ -100,11 +108,15 @@ interface MockupWorld {
   close(): Promise<void>;
 }
 
-/** A backlog of tasks `a` and `b`, each of a screen `home` file, run through the real plan step with a fake renderer. */
+/**
+ * A backlog of tasks `a` and `b`, each of a screen `home` file, run through the real plan step with a fake renderer.
+ * With `git`, the worktree of a run is a real git repository and the commit step is the real one.
+ */
 export async function bootMockupFlow(
   key: string,
   approval: 'person' | 'planner' | 'agent',
   scripts: { plan: ScriptedAnswer[]; planner: ScriptedAnswer[] },
+  options: { git?: boolean } = {},
 ): Promise<MockupWorld> {
   const blocks = new BlockAgentRunner({ plan: scripts.plan, 'backlog-plan': scripts.planner });
   const capture = new LateCapture();
@@ -112,6 +124,7 @@ export async function bootMockupFlow(
     env: { CHECKOUTS_ROOT: '.', ...FAKE_MODEL_KEY },
     realImplement: false,
     realReview: false,
+    ...(options.git ? { realSteps: ['commit' as const] } : {}),
     blocks,
     screenCapture: capture,
   });
@@ -121,6 +134,22 @@ export async function bootMockupFlow(
   remoteProject(url);
   flow.host.defaultBranchPasses();
   const get = <T>(token: new (...args: never[]) => T): T => flow.app.app.get(token);
+
+  /** The worktree of a run: a git repository on the run's branch, with the project's manifest committed. */
+  async function baseCommit(run: RunEntity, tree: string): Promise<void> {
+    gitWorktree(tree);
+    git(tree, ['config', 'user.email', 'dev@example.com']);
+    git(tree, ['config', 'user.name', 'Dev']);
+    writeFileSync(join(tree, '.swarmloop.json'), screensManifest(approval));
+    git(tree, ['add', '.swarmloop.json']);
+    git(tree, ['commit', '-q', '-m', 'base']);
+    await onBranch(run, tree);
+  }
+
+  async function onBranch(run: RunEntity, tree: string): Promise<void> {
+    const branch = (await get(RunNames).branchOf(run, ['demo']))('demo');
+    git(tree, ['switch', '-q', '-c', branch]);
+  }
 
   const world: MockupWorld = {
     flow,
@@ -169,13 +198,28 @@ export async function bootMockupFlow(
       const run = await remember(get(RunRepository), get(DocumentRepository), runKey, 'plan', 'waiting');
       const tree = join(flow.app.root, 'worktrees', runKey, 'demo');
       mkdirSync(tree, { recursive: true });
-      writeFileSync(join(tree, '.swarmloop.json'), screensManifest(approval));
+      if (!options.git) writeFileSync(join(tree, '.swarmloop.json'), screensManifest(approval));
+      else if (!existsSync(join(tree, '.git'))) await baseCommit(run, tree);
       for (const [file, content] of Object.entries(committed ?? {})) {
         mkdirSync(join(tree, file, '..'), { recursive: true });
         writeFileSync(join(tree, file), content);
       }
       await get(DocumentRepository).putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the page"}]\n');
       await world.again(runKey);
+    },
+    async commit(runKey: string): Promise<void> {
+      await flow.app.pipeline.step('commit', runKey);
+      await flow.app.pipeline.whenIdle(runKey);
+    },
+    committedPaths: (runKey: string) =>
+      git(world.tree(runKey), ['show', '--name-only', '--format=', 'HEAD']).split('\n').filter(Boolean),
+    async startFrom(runKey: string, earlier: string): Promise<void> {
+      const tree = world.tree(runKey);
+      mkdirSync(join(tree, '..'), { recursive: true });
+      git(flow.app.root, ['clone', '-q', world.tree(earlier), tree]);
+      git(tree, ['config', 'user.email', 'dev@example.com']);
+      git(tree, ['config', 'user.name', 'Dev']);
+      await onBranch(await remember(get(RunRepository), get(DocumentRepository), runKey, 'plan', 'waiting'), tree);
     },
     /** The next visit of the plan step of a run that waited, and the passes after it. */
     async again(runKey: string): Promise<void> {
