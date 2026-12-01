@@ -82,4 +82,4 @@ One approach for every test, whoever writes it:
 - In a subtask of an epic, change only your task's files, the files its own tests need and the shared files the contract names. A red check in code that another task owns, or in a test that also fails on the base, is not yours: name it in your summary and do not change it.
 - A capability (what a screen shows, what a command does, what a step receives, what the server guarantees) changes or goes only when the task names it in `Removes` or `Behavior change` (see `CONTRIBUTING.md`). Any other removed capability is a stop, not a silent change.
 - Code, comments, commit messages and agent output are in English.
-- `docs/` is the maintainer's local folder (git ignores it): never add, change or commit anything there.
+- `docs/` holds swarmloop's public documentation, which `README.md` links.
