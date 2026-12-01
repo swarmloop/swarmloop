@@ -294,14 +294,54 @@ describe('ProjectEnvironments', () => {
     const failures = (stored: { kind: string; body: string }[]) =>
       stored
         .filter((item) => item.kind.startsWith('checks_fail:'))
-        .map((item) => JSON.parse(item.body) as Record<string, string>);
+        .map((item) => JSON.parse(item.body) as Record<string, unknown>);
 
     it('stores the failed command, the fingerprint, the step and the time', async () => {
       const { service, input, stored } = setup({ checkCode: 2 });
       await expect(service.check(input)).rejects.not.toBeInstanceOf(RequiredCheckRepeated);
       expect(failures(stored)).toEqual([
-        { command: 'npm test', fingerprint: expect.any(String), step: 'implement', at: expect.any(String) },
+        {
+          command: 'npm test',
+          fingerprint: expect.any(String),
+          logs: { 'npm test': expect.stringContaining('exit 2') },
+          step: 'implement',
+          at: expect.any(String),
+        },
       ]);
+    });
+
+    describe('a browser check that failed and then passes on the same files', () => {
+      const browser = {
+        ...manifest,
+        screens: {
+          serve: 'npm start',
+          url: 'http://localhost:3000',
+          pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src/'] }],
+        },
+        checks: [{ run: 'npm run e2e', name: 'end to end', browser: true }],
+      };
+
+      it('is returned as a flaky pass with its failed and passed logs, and is no failure', async () => {
+        let code = 2;
+        const { service, input } = setup({ config: browser, checkExit: () => code });
+        await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
+        code = 0;
+        const done = await service.check(input);
+        expect(done.flaky).toEqual([
+          {
+            repo: expect.any(String),
+            test: 'end to end',
+            failedLog: expect.stringContaining('exit 2'),
+            passedLog: expect.stringContaining('$ npm run e2e'),
+          },
+        ]);
+      });
+
+      it('returns none while the check still fails', async () => {
+        const { service, input } = setup({ config: browser, checkCode: 2 });
+        await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
+        await expect(service.check({ ...input, step: 'implement-improve' })).rejects.toThrow(RequiredCheckFailed);
+      });
     });
 
     it('throws RequiredCheckRepeated for the same command on unchanged files and keeps the return notes', async () => {
@@ -489,7 +529,7 @@ describe('ProjectEnvironments checks', () => {
       });
       writeFiles(input.mounts[0].hostPath, { 'dashboard/app.ts': 'x\n' });
       const done = await service.check(input);
-      expect(done).toEqual({ passed: 4, total: 4 });
+      expect(done).toEqual({ passed: 4, total: 4, flaky: [] });
       expect(rows.map((row) => [row.commandIndex, row.status])).toEqual([
         [0, 'passed'],
         [1, 'passed'],
