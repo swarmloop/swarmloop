@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { AppConfig } from '../config/env/env';
 import type { RunFilesView } from '../contract/documents/run-files';
 import { CheckNetworks } from '../sandbox/containers/check-network';
+import type { Egress } from '../sandbox/containers/egress';
 import { RendererUnavailable } from '../sandbox/render/renderer-unavailable';
 import { RendererClient } from '../sandbox/render/renderer-client';
 import { FilesController } from '../api/files/files.controller';
@@ -96,7 +97,6 @@ describe('a browser check runs on the renderer with the app, keeps its files and
       repoFiles: manifest,
       sandboxCalls: {
         ...docker,
-        egress: (() => egress) as never,
         spawn: (launch: SandboxLaunch) => {
           if (launch.project?.shell === E2E) {
             launches.push(launch);
@@ -113,6 +113,7 @@ describe('a browser check runs on the renderer with the app, keeps its files and
     jest.spyOn(app.get(CheckNetworks), 'withNetwork').mockImplementation(async (_key, _runtime, use) =>
       use({
         name: 'swarmloop-check-r1-1',
+        egress: egress as unknown as Egress,
         addressOf: async () => '10.1.0.2',
         egressAddress: async () => '10.1.0.1',
       }),

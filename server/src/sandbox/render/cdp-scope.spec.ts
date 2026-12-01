@@ -93,9 +93,45 @@ describe('fromClient', () => {
     expect(foreign.reply).toMatchObject({ id: 11, sessionId: 'S-FOREIGN', error: {} });
   });
 
-  it('passes any other command upstream unchanged', () => {
+  it('passes a listed command of the browser upstream unchanged', () => {
     const command = { id: 12, method: 'Browser.getVersion' };
     expect(fromClient(command, createScope(CONTEXT))).toEqual({ upstream: [command], reply: null });
+  });
+
+  it.each(['Target.exposeDevToolsProtocol', 'Target.attachToBrowserTarget', 'Browser.crash', 'SystemInfo.getInfo'])(
+    'refuses %s, also with a session of its own',
+    (method) => {
+      const scope = createScope(CONTEXT);
+      fromBrowser({ method: 'Target.targetCreated', params: info('OWN', CONTEXT) }, scope);
+      attach(scope, 'OWN', 'S-OWN');
+      const bare = fromClient({ id: 13, method, params: { targetId: 'OWN' } }, scope);
+      expect(bare.upstream).toEqual([]);
+      expect(bare.reply?.error?.message).toContain('not allowed');
+      expect(fromClient({ id: 14, sessionId: 'S-OWN', method }, scope).upstream).toEqual([]);
+    },
+  );
+
+  it('refuses a command it does not know without a session, and one that names no command', () => {
+    const scope = createScope(CONTEXT);
+    expect(fromClient({ id: 15, method: 'Page.navigate', params: { url: 'about:blank' } }, scope).upstream).toEqual([]);
+    expect(fromClient({ id: 16, result: {} }, scope).upstream).toEqual([]);
+  });
+
+  it.each([
+    'Storage.getCookies',
+    'Storage.setCookies',
+    'Storage.clearCookies',
+    'Browser.setPermission',
+    'Browser.grantPermissions',
+    'Browser.setDownloadBehavior',
+  ])('refuses %s on another context and runs it in its own otherwise', (method) => {
+    const scope = createScope(CONTEXT);
+    const foreign = fromClient({ id: 17, method, params: { browserContextId: 'OTHER' } }, scope);
+    expect(foreign.upstream).toEqual([]);
+    expect(foreign.reply?.error?.message).toContain('browser context');
+    expect(fromClient({ id: 18, method, params: { browserContextId: CONTEXT } }, scope).upstream).toHaveLength(1);
+    const unnamed = fromClient({ id: 19, method }, scope);
+    expect(unnamed.upstream[0].params).toEqual({ browserContextId: CONTEXT });
   });
 });
 

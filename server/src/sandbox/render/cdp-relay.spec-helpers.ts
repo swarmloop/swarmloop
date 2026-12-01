@@ -113,6 +113,11 @@ export class TestClient {
     this.socket.write(clientFrame(OPCODE.text, Buffer.from(JSON.stringify(message))));
   }
 
+  /** Bytes as they are, for what a well-formed client never sends. */
+  sendRaw(bytes: Buffer): void {
+    this.socket.write(bytes);
+  }
+
   /** Resolves when a message with this id has arrived. */
   async reply(id: number): Promise<Json> {
     for (;;) {

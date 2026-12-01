@@ -2,7 +2,6 @@ import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import type { CheckCommandEntity } from '../../../history/entities';
 import type { CheckNetwork, CheckNetworks } from '../../../sandbox/containers/check-network';
-import type { Egress } from '../../../sandbox/containers/egress';
 import type { RendererClient } from '../../../sandbox/render/renderer-client';
 import type { SandboxService } from '../../../sandbox/sandbox.service';
 import type { ScreensConfig } from '../../image/manifest-types';
@@ -13,20 +12,15 @@ import { signInOf } from '../../screens/sign-in';
 import type { ShellInput } from '../../project/shell-launch';
 import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../../project/types';
 import { withBrowserEndpoint } from './cdp-endpoint';
-import type { ArtifactTurns } from './folder-turns';
-import { artifactsPath, keepArtifacts } from './keep-artifacts';
+import { keepArtifacts } from './keep-artifacts';
 
 export interface BrowserCheckDeps {
   config: AppConfig;
-  /** Shared by every browser check of the server: checks on one artifacts folder take turns. */
-  turns: ArtifactTurns;
   root: string;
   clock: Clock;
   sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady'>;
   networks: Pick<CheckNetworks, 'withNetwork'>;
   renderer: Pick<RendererClient, 'openCheckBrowser' | 'stillDown'>;
-  /** The egress proxy, or null when SANDBOX_EGRESS=open. */
-  egress: () => Egress | null;
 }
 
 /** A browser check of a repository: its row, and its entry of the manifest. */
@@ -72,6 +66,7 @@ async function inContext(
         mount: repo.mount,
         screens,
         round: row.attemptId,
+        index: row.commandIndex,
       },
       (app) => inBrowser(deps, input, repo, screens, { app, hosts: lease.allowed, network }, run),
     ),
@@ -105,7 +100,7 @@ async function inBrowser(
       ...(signedIn.session ? { session: signedIn.session } : {}),
     },
     ({ target }) =>
-      withBrowserEndpoint(deps.egress(), network, target, (cdpUrl) =>
+      withBrowserEndpoint(network, target, (cdpUrl) =>
         run({
           network: network.name,
           env: [
@@ -115,14 +110,15 @@ async function inBrowser(
         }),
       ),
   );
-  return outcome.ok ? outcome.value : { exitCode: 1, tail: outcome.log };
+  return outcome;
 }
 
 /**
  * Runs a browser check: the app served on a check network of its own, a browser context of its own on the renderer, and
  * the command with SWARMLOOP_CDP_URL and SWARMLOOP_APP_URL. Its artifacts folder is moved into the run after every
- * run, and a failure names those files. A failed run while the renderer is down is not a failure: it says so in
- * `rendererDown`. A renderer that cannot be reached to start ends the call with RendererUnavailable.
+ * run, and a failure names those files. The caller gives checks on one artifacts folder their turns. A failed run while
+ * the renderer is down is not a failure: it says so in `rendererDown`. A renderer that cannot be reached to start ends
+ * the call with RendererUnavailable.
  */
 export async function runBrowserCheck(
   deps: BrowserCheckDeps,
@@ -140,18 +136,17 @@ export async function runBrowserCheck(
       index: row.commandIndex,
       command: row.command,
     });
-  // Checks that write to one folder take turns, so one never keeps or removes the files of another.
-  const { outcome, block } = await deps.turns.inTurn(artifactsPath(repo.mount, entry.artifacts), async () => {
-    try {
-      const done = screens
-        ? await inContext(deps, input, repo, screens, entry, run)
-        : { exitCode: 1, tail: 'a browser check needs `screens` in .swarmloop.json' };
-      return { outcome: done, block: (await keep()).block };
-    } catch (error) {
-      await keep().catch(() => undefined);
-      throw error;
-    }
-  });
+  let outcome: CheckOutcome;
+  let block: string;
+  try {
+    outcome = screens
+      ? await inContext(deps, input, repo, screens, entry, run)
+      : { exitCode: 1, tail: 'a browser check needs `screens` in .swarmloop.json' };
+    block = (await keep()).block;
+  } catch (error) {
+    await keep().catch(() => undefined);
+    throw error;
+  }
   const down = outcome.exitCode === 0 ? null : await deps.renderer.stillDown();
   return {
     ...outcome,

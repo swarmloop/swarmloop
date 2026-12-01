@@ -16,7 +16,6 @@ import { CheckNetworks } from '../sandbox/containers/check-network';
 import { RendererClient } from '../sandbox/render/renderer-client';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { root } from '../history/files/run-paths';
-import { ArtifactTurns } from './checks/browser/folder-turns';
 import { runBrowserCheck } from './checks/browser/check-run';
 import type { EnvironmentInput, FailedCommand, PreparedEnvironment } from './project/types';
 import { ProjectEnvironments } from './project/environments';
@@ -34,7 +33,6 @@ export class EnvironmentService extends ProjectEnvironments {
     @Optional() renderer?: RendererClient,
     @Optional() networks?: CheckNetworks,
   ) {
-    const turns = new ArtifactTurns();
     super({
       env: () => config.env,
       clock,
@@ -49,13 +47,11 @@ export class EnvironmentService extends ProjectEnvironments {
               runBrowserCheck(
                 {
                   config,
-                  turns,
                   root: root(config),
                   clock,
                   sandbox,
                   networks,
                   renderer,
-                  egress: () => sandbox.egress(),
                 },
                 input,
                 repo,
