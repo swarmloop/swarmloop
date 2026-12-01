@@ -1,6 +1,9 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { SLOW_MS } from '../../core/output/phase-times';
 import { CommandEntity, DocumentEntity, RunEntity } from '../../history/entities';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -122,6 +125,46 @@ describe('StatsController', () => {
       await small.db.close();
     }
   }, 60_000);
+
+  describe('slow line', () => {
+    /** A clock that moves `step` ms each time it is read, so every timed phase takes that long. */
+    class TickingClock extends FakeClock {
+      constructor(private readonly step: number) {
+        super();
+      }
+
+      override now(): number {
+        this.advance(this.step);
+        return super.now();
+      }
+    }
+
+    const reportWith = (clock: FakeClock) =>
+      new StatsController(full.db.app.get(StatsRepository), full.db.app.get(RunRepository), clock).report('0', '0');
+
+    it('writes one warn line with the time of each phase when the report takes over the slow limit', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        await reportWith(new TickingClock(SLOW_MS));
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toMatch(
+          /^GET \/stats took \d+ ms: runs \d+ ms, turns \d+ ms, steps \d+ ms, loops \d+ ms, stalls \d+ ms, person \d+ ms, documents \d+ ms, wanted documents \d+ ms, durations \d+ ms, build \d+ ms$/,
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('writes no line when the report is quick', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        await reportWith(new FakeClock());
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  });
 
   it('counts a person message in the range on a run created before it once', async () => {
     const db = await repositoryDatabase();
