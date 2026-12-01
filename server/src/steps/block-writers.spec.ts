@@ -17,7 +17,7 @@ import { checkRepeatedBlock } from './implement/state/record';
 import { retryUnchangedPipeline } from './implement/returns/pipeline-return';
 import { stopEnd } from './pipeline/report/result';
 import { routeToEnd } from './contract/route';
-import { flakyBlock } from './pipeline/report/red';
+import { flakyBlock } from './shared/reports/flaky-recorder';
 import type { StepResult } from './contract/step-contract';
 import type { StepContext } from './step-core';
 import { automaticRebase } from './pipeline/delivery/rebase';
