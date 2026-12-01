@@ -1,4 +1,4 @@
-import { acceptKey, encodeFrame, FrameDecoder, OPCODE } from './ws-frames';
+import { acceptKey, encodeFrame, FrameDecoder, FrameTooLarge, OPCODE } from './ws-frames';
 import { clientFrame } from './ws-frames.spec-helpers';
 
 describe('acceptKey', () => {
@@ -59,6 +59,40 @@ describe('FrameDecoder', () => {
       clientFrame(OPCODE.text, Buffer.from('b')),
     ]);
     expect(new FrameDecoder().push(chunk).map((m) => m.data.toString())).toEqual(['a', 'b']);
+  });
+});
+
+describe('FrameDecoder limits', () => {
+  function header(length: bigint): Buffer {
+    const head = Buffer.alloc(14);
+    head[0] = 0x81;
+    head[1] = 0x80 | 127;
+    head.writeBigUInt64BE(length, 2);
+    return head;
+  }
+
+  it('refuses a frame that announces more than it keeps, before any of its payload arrives', () => {
+    expect(() => new FrameDecoder().push(header(2n ** 40n))).toThrow(FrameTooLarge);
+  });
+
+  it('refuses a message whose fragments together are too large', () => {
+    const decoder = new FrameDecoder();
+    const piece = Buffer.alloc(40 * 1024 * 1024);
+    expect(decoder.push(clientFrame(OPCODE.text, piece, false))).toEqual([]);
+    expect(() => decoder.push(clientFrame(OPCODE.continuation, piece, false))).toThrow(FrameTooLarge);
+  });
+
+  it('reads a frame that arrives in many chunks, and the frame after it', () => {
+    const decoder = new FrameDecoder();
+    const text = 'c'.repeat(200000);
+    const bytes = Buffer.concat([
+      clientFrame(OPCODE.text, Buffer.from(text)),
+      clientFrame(OPCODE.text, Buffer.from('d')),
+    ]);
+    const messages = [];
+    for (let at = 0; at < bytes.length; at += 4096) messages.push(...decoder.push(bytes.subarray(at, at + 4096)));
+    expect(messages.map((m) => m.data.toString().slice(0, 2))).toEqual(['cc', 'd']);
+    expect(messages[0].data.length).toBe(200000);
   });
 });
 

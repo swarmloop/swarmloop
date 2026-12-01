@@ -14,6 +14,8 @@ import { checkRun } from '../project/config';
 import { liveSamples, runShell, type ShellDeps } from '../project/run-shell';
 import type { ShellInput } from '../project/shell-launch';
 import type { BrowserEntry, BrowserRunner } from './browser/check-run';
+import { ArtifactTurns } from './browser/folder-turns';
+import { artifactsPath } from './browser/keep-artifacts';
 
 const GB = 1024 ** 3;
 
@@ -86,6 +88,8 @@ export class ChecksStopped extends SwarmloopError {
 export class CheckPool {
   private readonly slots: CheckSlots;
   private readonly capacity: CheckCapacity;
+  /** Browser checks that write to one artifacts folder take turns, so one never keeps or removes the files of another. */
+  private readonly turns = new ArtifactTurns();
 
   constructor(private readonly deps: CheckPoolDeps) {
     this.capacity = new CheckCapacity(deps.checksParallel, deps.readCores);
@@ -153,11 +157,15 @@ export class CheckPool {
     repo: CheckedRepo,
     row: CheckCommandEntity,
   ): Promise<CheckResult | null> {
-    return this.withPlace(
-      input,
-      (ahead) => this.waiting(input, row, ahead),
-      (place, cpuSlice) => this.runInPlace(input, attemptId, repo, row, place, cpuSlice),
-    );
+    const inPlace = () =>
+      this.withPlace(
+        input,
+        (ahead) => this.waiting(input, row, ahead),
+        (place, cpuSlice) => this.runInPlace(input, attemptId, repo, row, place, cpuSlice),
+      );
+    // The turn comes before the place: a check that waits for its folder holds no place, so other checks use it.
+    const entry = this.deps.browser ? browserEntryOf(repo, row) : undefined;
+    return entry ? this.turns.inTurn(artifactsPath(repo.mount, entry.artifacts), inPlace) : inPlace();
   }
 
   private waiting(input: EnvironmentInput, row: CheckCommandEntity, ahead: number): void {

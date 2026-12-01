@@ -130,6 +130,20 @@ describe('CdpRelay', () => {
     ]);
   });
 
+  it('closes a connection whose client announces a frame far larger than a command', async () => {
+    const browser = await startBrowser();
+    const relay = await openRelay(browser, 'CTX-A');
+    const client = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    const header = Buffer.alloc(10);
+    header[0] = 0x81;
+    header[1] = 0x80 | 127;
+    header.writeBigUInt64BE(2n ** 40n, 2);
+    client.sendRaw(Buffer.concat([header, Buffer.from([1, 2, 3, 4])]));
+    await client.closed;
+    await browser.noConnections();
+    expect(browser.received).toEqual([]);
+  });
+
   it('ends every connection and the server before close() returns', async () => {
     const browser = await startBrowser((message) => [{ id: message.id, result: {} }]);
     const relay = await openRelay(browser, 'CTX-A');

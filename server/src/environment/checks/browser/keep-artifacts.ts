@@ -3,7 +3,7 @@ import type { AppConfig } from '../../../config/env/env';
 import type { RunCheckFileView } from '../../../contract/documents/run-files';
 import { keepCheckFiles } from '../../../history/files/run-check-files';
 import { DEFAULT_CHECK_ARTIFACTS } from '../../image/manifest-types';
-import { inside } from '../../screens/font-files';
+import { inside } from '../../screens/worktree-path';
 import type { CheckedRepo } from '../../project/types';
 
 /** Where the run's images folder is mounted for implement. */
@@ -28,16 +28,16 @@ function filesBlock(at: ArtifactsAt, kept: { name: string }[], skipped: number):
   ].join('\n');
 }
 
-/**
- * Moves the files a browser check wrote into its artifacts folder into the run, and returns the kept files and the text block
- * that names them for a failure. The folder is the check's `artifacts`, or the default one, under its repository; a folder that
- * is missing or leads out of the worktree keeps nothing.
- */
 /** The folder a browser check writes its artifacts to, as the turn on it is keyed: its path under the repository. */
 export function artifactsPath(mount: CheckedRepo['mount'], artifacts: string | undefined): string {
   return resolve(mount.hostPath, artifacts ?? DEFAULT_CHECK_ARTIFACTS);
 }
 
+/**
+ * Moves the files a browser check wrote into its artifacts folder into the run, and returns the kept files and the text block
+ * that names them for a failure. The folder is the check's `artifacts`, or the default one, under its repository; a folder that
+ * is missing or leads out of the worktree keeps nothing.
+ */
 export async function keepArtifacts(
   config: AppConfig,
   key: string,

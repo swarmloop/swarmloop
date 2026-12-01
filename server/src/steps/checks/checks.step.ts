@@ -10,7 +10,6 @@ import { CodeHostRegistry } from '../../integrations/code-host/code-host.registr
 import { EventRepository } from '../../history/documents/event.repository';
 import { captureTree } from '../../git/worktree-tree';
 import { root } from '../../history/files/run-paths';
-import { LIMIT_VISIT } from '../../history/visits/visit.repository';
 import type { SampleDraft } from '../../history/visits/visit';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
@@ -74,7 +73,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       mounts,
       runtime: agentFor(this.config.env, opened.run, 'implement').runtime,
       samples,
-      attempt: await this.visitNumber(opened.run.id),
+      attempt: await this.visits.nextAttempt(opened.run.id, this.name),
     };
     try {
       const named = await failedCommands(this.environments, await ctx.reread(ARTIFACTS.issues), place);
@@ -114,16 +113,6 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       }
       throw error;
     }
-  }
-
-  /** The number this visit gets on the run page: the checks visits before it that were no provider limit, plus one. */
-  private async visitNumber(runId: number): Promise<number> {
-    const stats = await this.visits.listStats(runId);
-    const earlier = stats.filter(
-      (stat) =>
-        stat.step === this.name && !(stat.status === LIMIT_VISIT.status && stat.killReason === LIMIT_VISIT.killReason),
-    );
-    return earlier.length + 1;
   }
 
   /** The failed commands go back to implement as one issue; the `return` notes are stored with the failures. */

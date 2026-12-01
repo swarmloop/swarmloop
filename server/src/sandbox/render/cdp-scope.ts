@@ -33,6 +33,42 @@ export interface CdpScope {
 const RELAY_ID_START = 1_000_000_000;
 const INVALID_PARAMS = -32602;
 
+/** Commands of the browser's own domains that a client may send: what a driver needs to work in its one context. */
+const BROWSER_COMMANDS = new Set([
+  'Browser.getVersion',
+  'Browser.close',
+  'Browser.getWindowForTarget',
+  'Browser.getWindowBounds',
+  'Browser.setWindowBounds',
+  'Target.setDiscoverTargets',
+  'Target.setAutoAttach',
+  'Target.autoAttachRelated',
+  'Target.createTarget',
+  'Target.createBrowserContext',
+  'Target.disposeBrowserContext',
+  'Target.getBrowserContexts',
+  'Target.getTargets',
+  'Target.getTargetInfo',
+  'Target.attachToTarget',
+  'Target.detachFromTarget',
+  'Target.activateTarget',
+  'Target.closeTarget',
+]);
+
+/** Commands on a browser context: they run in the context of this connection, whatever the client names. */
+const CONTEXT_COMMANDS = new Set([
+  'Browser.setDownloadBehavior',
+  'Browser.setPermission',
+  'Browser.grantPermissions',
+  'Browser.resetPermissions',
+  'Storage.getCookies',
+  'Storage.setCookies',
+  'Storage.clearCookies',
+]);
+
+/** A command of these domains reaches the browser itself, also when it comes with a session. */
+const BROWSER_DOMAINS = /^(Browser|Target|Storage|SystemInfo)\./;
+
 export function createScope(contextId: string): CdpScope {
   return {
     contextId,
@@ -59,11 +95,7 @@ function pass(message: CdpMessage): ClientOutcome {
   return { upstream: [message], reply: null };
 }
 
-function createTarget(message: CdpMessage, scope: CdpScope): ClientOutcome {
-  const asked = message.params?.browserContextId;
-  if (asked !== undefined && asked !== scope.contextId) {
-    return refuse(message, 'The browser context is not the one of this connection');
-  }
+function inOwnContext(message: CdpMessage, scope: CdpScope): ClientOutcome {
   return pass({ ...message, params: { ...message.params, browserContextId: scope.contextId } });
 }
 
@@ -95,7 +127,7 @@ function listTargets(message: CdpMessage, scope: CdpScope): ClientOutcome {
 function scopedCommand(message: CdpMessage, scope: CdpScope): ClientOutcome {
   switch (message.method) {
     case 'Target.createTarget':
-      return createTarget(message, scope);
+      return inOwnContext(message, scope);
     case 'Target.createBrowserContext':
       return answer(message, { browserContextId: scope.contextId });
     case 'Target.disposeBrowserContext':
@@ -108,8 +140,16 @@ function scopedCommand(message: CdpMessage, scope: CdpScope): ClientOutcome {
       return listTargets(message, scope);
     case undefined:
     default:
-      return pass(message);
+      return CONTEXT_COMMANDS.has(message.method ?? '') ? inOwnContext(message, scope) : pass(message);
   }
+}
+
+/** Whether the client may send this command: a command of the browser's own domains must be listed. */
+function allowed(message: CdpMessage): boolean {
+  const method = message.method;
+  if (!method) return false;
+  const browserLevel = !message.sessionId || BROWSER_DOMAINS.test(method);
+  return !browserLevel || BROWSER_COMMANDS.has(method) || CONTEXT_COMMANDS.has(method);
 }
 
 /** The message to send upstream, or the reply that refuses or answers it here. */
@@ -121,6 +161,11 @@ export function fromClient(message: CdpMessage, scope: CdpScope): ClientOutcome 
   if (typeof targetId === 'string' && !scope.targets.has(targetId)) {
     return refuse(message, 'The target is not one of this connection');
   }
+  const contextId = message.params?.browserContextId;
+  if (contextId !== undefined && contextId !== scope.contextId) {
+    return refuse(message, 'The browser context is not the one of this connection');
+  }
+  if (!allowed(message)) return refuse(message, 'The command is not allowed on this connection');
   return scopedCommand(message, scope);
 }
 

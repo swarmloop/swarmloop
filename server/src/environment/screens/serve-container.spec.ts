@@ -31,6 +31,20 @@ describe('serveOn', () => {
     );
   });
 
+  it('keeps a long repository folder name working, and gives each indexed serve a folder of its own', async () => {
+    const long = setup();
+    long.deps.mount = { hostPath: `/tmp/worktrees/r1/${'x'.repeat(49)}`, containerPath: '/work/demo' };
+    await serveOn(long.network, long.deps, () => Promise.resolve());
+    expect(long.launches).toHaveLength(1);
+    const folderOf = async (index?: number): Promise<string | undefined> => {
+      const { deps, network, launches } = setup();
+      await serveOn(network, { ...deps, index }, () => Promise.resolve());
+      return launches[0]?.tmp?.hostPath.split('/').at(-1);
+    };
+    expect(await folderOf()).toBe('screens-demo');
+    expect(await folderOf(2)).toBe('screens-demo-2');
+  });
+
   it('hands over the app on the container address once it answers after some tries', async () => {
     const { deps, network, calls } = setup({ failures: 2 });
     const outcome = await serveOn(network, deps, (served) => Promise.resolve(`${served.address} ${served.base}`));

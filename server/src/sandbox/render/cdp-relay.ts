@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http';
 import type { Duplex } from 'stream';
 import { createScope, fromBrowser, fromClient, takeUpstream, type CdpMessage, type CdpScope } from './cdp-scope';
-import { acceptKey, encodeFrame, FrameDecoder, OPCODE } from './ws-frames';
+import { acceptKey, encodeFrame, FrameDecoder, FrameTooLarge, OPCODE } from './ws-frames';
 
 /** The server's fixed address on swarmloop-render (compose.yml). */
 export const RENDER_SERVER_ADDRESS = '198.19.0.4';
@@ -94,7 +94,16 @@ class RelayConnection {
   }
 
   private fromSocket(chunk: Buffer): void {
-    for (const message of this.decoder.push(chunk)) {
+    let messages: ReturnType<FrameDecoder['push']>;
+    try {
+      messages = this.decoder.push(chunk);
+    } catch (error) {
+      if (!(error instanceof FrameTooLarge)) throw error;
+      this.socket.end(encodeFrame(OPCODE.close, closeCode(1009)));
+      this.closeUpstream();
+      return;
+    }
+    for (const message of messages) {
       if (message.type === 'text') this.fromClientText(message.data.toString());
       else if (message.type === 'ping') this.socket.write(encodeFrame(OPCODE.pong, message.data));
       else if (message.type === 'close') {

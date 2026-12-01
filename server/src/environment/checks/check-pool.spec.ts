@@ -432,6 +432,36 @@ describe('CheckPool', () => {
       expect(checkDocuments()).toEqual([]);
     });
 
+    it('lets browser checks on one artifacts folder take turns while holding no place, so another check runs', async () => {
+      const live = new LiveHub();
+      let plainPassed = () => undefined as void;
+      const plainDone = new Promise<void>((resolve) => {
+        plainPassed = resolve;
+      });
+      const started: number[] = [];
+      const browser: BrowserRunner = async (_input, _repo, entry, run) => {
+        started.push(entry.row.commandIndex);
+        if (entry.row.commandIndex === 0) await plainDone;
+        return run({ network: 'swarmloop-check-r1-1', env: [] });
+      };
+      const { pool, input, repoOf } = setup({ exits: () => 0, browser, live, limit: { value: 2 } });
+      const repo = repoOf(
+        ['npx e2e run', 'npx e2e other', 'npm test'],
+        [e2e, { ...e2e, run: 'npx e2e other' }, 'npm test'],
+      );
+      let secondWhilePlainPassed: string | undefined = 'unset';
+      live.onChanged(() => {
+        if (repo.rows[2].status === 'passed' && secondWhilePlainPassed === 'unset') {
+          secondWhilePlainPassed = repo.rows[1].status;
+          plainPassed();
+        }
+      });
+      await pool.runAll(input, 'a1', [repo]);
+      expect(secondWhilePlainPassed).toBeUndefined();
+      expect(started).toEqual([0, 1]);
+      expect(repo.rows.map((row) => row.status)).toEqual(['passed', 'passed', 'passed']);
+    });
+
     it('runs as any check when the manifest does not mark it a browser check', async () => {
       const browser = jest.fn();
       const { pool, input, repoOf, spawned } = setup({ exits: () => 0, browser });

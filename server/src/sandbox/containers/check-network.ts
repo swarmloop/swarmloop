@@ -10,6 +10,8 @@ export const CHECK_NETWORK_PATTERN = /^swarmloop-check-[A-Za-z0-9][A-Za-z0-9._-]
 
 export interface CheckNetwork {
   name: string;
+  /** The egress proxy joined to this network: it opens the door a check reaches its browser through. */
+  egress: Egress;
   /** The address a container has on this network. */
   addressOf(container: string): Promise<string>;
   /** The egress proxy's address on this network: where its browser door listens. */
@@ -40,6 +42,8 @@ export async function dockerFailure(
  */
 export class CheckNetworks {
   private counter = 0;
+  /** The networks of calls of this server that have not ended: a sweep never touches them. */
+  private readonly live = new Set<string>();
 
   constructor(
     private readonly deps: {
@@ -54,12 +58,15 @@ export class CheckNetworks {
   async withNetwork<T>(key: string, runtime: RuntimeName, use: (network: CheckNetwork) => Promise<T>): Promise<T> {
     const egress = this.deps.egress();
     if (!egress) {
-      throw new SwarmloopError('a screen capture needs the egress proxy: set SANDBOX_EGRESS to proxy');
+      throw new SwarmloopError(
+        'a screen capture and a browser check need the egress proxy: set SANDBOX_EGRESS to proxy',
+      );
     }
     await egress.ensure();
     await this.removeLeftovers(key);
     this.counter += 1;
     const name = `${PREFIX}${key}-${this.counter}`;
+    this.live.add(name);
     const ready = () => this.deps.ready(runtime);
     try {
       await this.deps.docker(['network', 'create', '--internal', name]).catch(async (error: unknown) => {
@@ -70,11 +77,13 @@ export class CheckNetworks {
       });
       return await use({
         name,
+        egress,
         addressOf: (container) => this.addressOf(name, container),
         egressAddress: () => this.addressOf(name, EGRESS_CONTAINER),
       });
     } finally {
       await this.drop(name);
+      this.live.delete(name);
     }
   }
 
@@ -87,14 +96,15 @@ export class CheckNetworks {
     return address;
   }
 
-  /** Networks of this key that a server which died mid-call left behind. */
+  /** Networks of this key that a server which died mid-call left behind, never one a call of this server still uses. */
   private async removeLeftovers(key: string): Promise<void> {
     const listed = await this.deps
       .docker(['network', 'ls', '--filter', `name=${PREFIX}${key}-`, '--format', '{{.Name}}'])
       .catch(() => '');
     const own = new RegExp(`^${escaped(PREFIX + key)}-\\d+$`);
-    for (const name of listed.split('\n').filter((line) => own.test(line.trim()))) {
-      await this.drop(name.trim());
+    const names = listed.split('\n').map((line) => line.trim());
+    for (const name of names.filter((line) => own.test(line) && !this.live.has(line))) {
+      await this.drop(name);
     }
   }
 

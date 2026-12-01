@@ -44,6 +44,8 @@ export interface ServeDeps {
   screens: ScreensConfig;
   /** The capture's round, for the name of the log. */
   round: string;
+  /** Set by a check that serves its own app beside others of the repository: its index names its folders. */
+  index?: number;
   /** Waits between two asks; the clock's own time decides when to stop. */
   pause?: (ms: number) => Promise<void>;
 }
@@ -93,7 +95,7 @@ export async function serveOn<T>(
 ): Promise<ServeOutcome<T>> {
   const { root, sandbox, input, screens } = deps;
   const userId = sandboxUserId();
-  const unit = `screens-${basename(deps.mount.hostPath)}-${input.step}`;
+  const unit = `screens-${basename(deps.mount.hostPath)}${deps.index === undefined ? '' : `-${deps.index}`}`;
   const tmp = await prepareRunTmp(runTmpDir(root, input.key, unit), userId, true);
   const log = new ServeLog(runLogPath(root, input.key, `${input.step}-screens-${deps.round}`));
   log.add(`$ ${screens.serve}`);
