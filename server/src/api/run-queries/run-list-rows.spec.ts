@@ -18,7 +18,7 @@ import { CommandService } from '../../pipeline/commands/command.service';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { visit } from '../../testing/runs.spec-helpers';
 import { LiveGateway } from '../live.gateway';
-import { noDone } from '../live.gateway.spec-helpers';
+import { noDone, noPush } from '../live.gateway.spec-helpers';
 import { pageOf } from './run-list-page';
 import { RunListRows } from './run-list-rows';
 import { freshView, runOf, seedRuns, SEEDED } from './run-list-rows.spec-helpers';
@@ -200,6 +200,7 @@ describe('RunListRows', () => {
           app.get(AgentCallRepository),
         ),
         noDone(),
+        noPush(),
       );
       const told: Array<[string, unknown]> = [];
       await gateway.handleConnection({ emit: (name: string, entry: unknown) => told.push([name, entry]) } as never);

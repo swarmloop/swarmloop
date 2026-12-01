@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DoneLatelyItem } from '@contract/views/overview-done';
+import type { OverviewView } from '@contract/api';
+import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { RunsPage } from '@contract/views/run-list';
 import type { ReadinessView } from '@contract/views/readiness';
 import { answer } from './fixture-api';
@@ -17,6 +18,15 @@ describe('the fixture API', () => {
     const { status, body } = await answer('/stats?days=7&tz=Europe%2FBerlin');
     expect(status).toBe(200);
     expect(body).toMatchObject({ totals: { runs: 4 } });
+  });
+
+  it('answers the Overview with the overview fixture whatever the range', async () => {
+    const { status, body } = await answer('/overview?range=week&tz=-60');
+    expect(status).toBe(200);
+    const view = body as OverviewView;
+    expect(view.period.buckets).toHaveLength(7);
+    expect(view.returns.some((source) => source.retired)).toBe(true);
+    expect(Object.keys(view.money)).toEqual(['reviewers', 'code', 'planning', 'backlogPlanner']);
   });
 
   it('answers no backlogs, the finished run, a ready server and a signed-in user', async () => {

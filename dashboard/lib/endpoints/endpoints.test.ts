@@ -16,6 +16,7 @@ import {
   getSession,
   logout,
   getRunLog,
+  getOverview,
   getStats,
   getRunFiles,
   getStep,
@@ -107,6 +108,7 @@ describe('endpoints', () => {
     await getHistory('run-1');
     await listProjects();
     await getStats(7, -60);
+    await getOverview('week', -60);
 
     expect(vi.mocked(api).mock.calls).toEqual([
       ['/runs?part=done&q=a+b&cursor=c1'],
@@ -116,6 +118,7 @@ describe('endpoints', () => {
       ['/runs/run-1/history'],
       ['/checkouts/projects'],
       ['/stats?days=7&tz=-60'],
+      ['/overview?range=week&tz=-60'],
     ]);
   });
 

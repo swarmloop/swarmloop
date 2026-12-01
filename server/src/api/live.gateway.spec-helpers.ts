@@ -1,7 +1,8 @@
 import type { LiveRunUsage } from '../contract/views/live';
-import type { DoneLatelyItem } from '../contract/views/overview-done';
+import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import type { LiveGateway } from './live.gateway';
+import type { LivePush, OverviewQuery } from './overview/live-push';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunUsageReader } from './run-usage';
 
@@ -28,6 +29,24 @@ export function doneOf(first: DoneLatelyItem[]) {
     latest: jest.fn(async () => held.items),
   } as unknown as DoneLatelyService;
   return { service, held };
+}
+
+/** A live push that records the queries watched, the views it was asked to answer again and the sockets forgotten. */
+export function pushOf() {
+  const watched: Array<{ socket: string; query: OverviewQuery }> = [];
+  const refreshed: unknown[] = [];
+  const forgotten: string[] = [];
+  const push = {
+    watch: async (socket: { id: string }, query: OverviewQuery) => void watched.push({ socket: socket.id, query }),
+    refresh: async (view: unknown) => void refreshed.push(view),
+    forget: (id: string) => void forgotten.push(id),
+  } as unknown as LivePush;
+  return { push, watched, refreshed, forgotten };
+}
+
+/** A live push for specs that are not about the Overview. */
+export function noPush(): LivePush {
+  return pushOf().push;
 }
 
 /**
