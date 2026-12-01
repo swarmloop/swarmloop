@@ -5,21 +5,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getReadiness, getStats, listRuns } from '../lib/endpoints/endpoints';
+import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
 import { activeMilestoneBacklog } from '../test/backlog-fixtures';
 import { receive } from '../test/fake-socket';
-import { statsView } from '../test/fixtures';
-import { doneItemsOf, mergedRun, questionRun, returnsFlow, workingRun } from '../test/overview-fixtures';
+import { doneItemsOf, mergedRun, overviewView, questionRun, returnsFlow, workingRun } from '../test/overview-fixtures';
 import { QueryWrapper } from '../test/query-wrapper';
 import { listRunsFrom, runsPage } from '../test/runs-page';
 import HomePage from './page';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
-  getStats: vi.fn(),
   listRuns: vi.fn(),
   getFlow: vi.fn(),
   getDoneLately: vi.fn(),
+  getOverview: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
@@ -35,28 +34,13 @@ function load(runs: Parameters<typeof listRunsFrom>[0]): void {
   vi.mocked(getDoneLately).mockResolvedValue(doneItemsOf(runs));
 }
 
-function range(days: number) {
-  const week = days === 7;
-  return statsView({
-    totals: {
-      ...statsView().totals,
-      merged: week ? 3 : 12,
-      requirementsMet: week ? 41 : 90,
-      requirementsTotal: week ? 41 : 100,
-      caughtAndFixed: week ? 5 : 20,
-      personMessages: week ? 7 : 30,
-      usd: week ? 142.4 : 980,
-    },
-  });
-}
-
 beforeEach(() => {
   window.localStorage.clear();
   window.innerWidth = 1440;
   window.innerHeight = 900;
   vi.mocked(useRouter).mockReturnValue({ push: vi.fn() } as unknown as ReturnType<typeof useRouter>);
   vi.mocked(getReadiness).mockResolvedValue(ready);
-  vi.mocked(getStats).mockImplementation((days) => Promise.resolve(range(days)));
+  vi.mocked(getOverview).mockImplementation((range) => Promise.resolve({ ...overviewView(), range }));
   vi.mocked(getFlow).mockImplementation((key) => Promise.resolve(returnsFlow(key, [])));
   vi.mocked(listBacklogs).mockResolvedValue([]);
   load([]);
@@ -93,11 +77,22 @@ describe('Overview page', () => {
     expect(served).not.toContain('done');
   });
 
-  it('orders the parts and caps the cards and lines', async () => {
+  it('orders the parts as the mockup does, under Needs you', async () => {
     load(manyRuns());
     renderPage();
     await screen.findByText('Title of done-0');
-    const names = ['Needs you', 'Numbers', 'Now', 'Done lately'];
+    await screen.findByText('shop · Checkout');
+    const names = [
+      'Needs you',
+      'Where we are',
+      'Running now',
+      'The period',
+      'Tasks and epics',
+      'What sends work back',
+      'Where the money goes',
+      'Done lately',
+      'Worth knowing',
+    ];
     const sections = names.map((name) => screen.getByRole('region', { name }));
     sections.forEach((section, index) => {
       if (index > 0) {
@@ -105,62 +100,89 @@ describe('Overview page', () => {
       }
     });
     const footer = screen.getByRole('contentinfo');
-    expect(sections[3].compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sections[8].compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(sections[0]).getAllByRole('link', { name: /Answer|Open|Resume|Run/ })).toHaveLength(3);
-    expect(within(sections[2]).getAllByText(/^Title of work-/)).toHaveLength(6);
-    expect(within(sections[3]).getAllByRole('listitem')).toHaveLength(5);
+    expect(within(sections[7]).getAllByRole('listitem')).toHaveLength(5);
   });
 
-  it('sizes the page root to the viewport so nothing scrolls', async () => {
+  it('grows with its parts: at least the viewport below the app bar and no fixed height', async () => {
     renderPage();
-    const root = screen.getByRole('heading', { name: 'Overview' }).parentElement as HTMLElement;
-    // At least the viewport below the app bar, and free to grow: a fixed height would clip content that needs more.
+    const root = screen.getByRole('heading', { name: 'Overview' }).parentElement?.parentElement as HTMLElement;
     expect(getComputedStyle(root).minHeight).toContain('100vh');
+    expect(getComputedStyle(root).maxHeight).toBe('');
     expect(getComputedStyle(root).height).toBe('');
-    await screen.findByText('Merged');
+    await screen.findByText('shop · Checkout');
   });
 
-  it('shows the five figures in order with their labels and links', async () => {
+  it('shows no lone figure and none of the five old labels', async () => {
     renderPage();
-    await screen.findByText('41/41');
-    const tiles = within(screen.getByRole('region', { name: 'Numbers' })).getAllByRole('link');
-    expect(tiles.map((tile) => tile.textContent)).toEqual([
-      '3Merged',
-      '41/41Requirements met',
-      '5Caught and fixed',
-      '7Your input',
-      '$142Cost',
-    ]);
-    expect(tiles.map((tile) => tile.getAttribute('href'))).toEqual([
-      '/?show=done',
-      '/stats#returns',
-      '/stats#returns',
-      '/?show=done',
-      '/stats',
-    ]);
+    await screen.findByText('shop · Checkout');
+    expect(screen.queryByRole('region', { name: 'Numbers' })).not.toBeInTheDocument();
+    for (const label of ['Merged', 'Requirements met', 'Caught and fixed', 'Your input', 'Cost']) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText('Now')).not.toBeInTheDocument();
   });
 
-  it('switches the range to This month and keeps it after a remount', async () => {
+  it('reads Day, Week, 30 days and All, with Week chosen first', async () => {
+    renderPage();
+    const group = screen.getByRole('group', { name: 'Range' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Day', 'Week', '30 days', 'All']);
+    expect(within(group).getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true');
+    await vi.waitFor(() => expect(getOverview).toHaveBeenCalledWith('week', expect.any(Number)));
+  });
+
+  it('switches the range, reads that range and keeps it after a remount', async () => {
     const user = userEvent.setup();
     const { unmount } = renderPage();
-    expect(await screen.findByText('41/41')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'This week' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: 'This month' }));
-    expect(await screen.findByText('90/100')).toBeInTheDocument();
+    await screen.findByText('shop · Checkout');
+    await user.click(screen.getByRole('button', { name: '30 days' }));
+    await vi.waitFor(() => expect(getOverview).toHaveBeenCalledWith('30d', expect.any(Number)));
+    expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
     unmount();
     renderPage();
-    expect(await screen.findByText('90/100')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'This month' })).toHaveAttribute('aria-pressed', 'true');
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true'),
+    );
   });
 
-  it('shows 0, Nothing running, the New run hint and Connect with no runs', async () => {
-    vi.mocked(getStats).mockResolvedValue(statsView({ totals: { ...statsView().totals, merged: 0, usd: 0 } }));
+  it('reads an old stored 30 as 30 days', async () => {
+    window.localStorage.setItem('swarmloop.overview.range', '30');
+    renderPage();
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true'),
+    );
+    await vi.waitFor(() => expect(getOverview).toHaveBeenCalledWith('30d', expect.any(Number)));
+  });
+
+  it('reads GET /overview again after a reconnect', async () => {
+    renderPage();
+    await screen.findByText('shop · Checkout');
+    act(() => receive('connect'));
+    const before = vi.mocked(getOverview).mock.calls.length;
+    act(() => receive('connect'));
+    await vi.waitFor(() => expect(vi.mocked(getOverview).mock.calls.length).toBe(before + 1));
+  });
+
+  it('follows an overview event of its range', async () => {
+    renderPage();
+    await screen.findByText('shop · Checkout');
+    const view = overviewView();
+    act(() => receive('overview', { ...view, milestones: [{ ...view.milestones[0], title: 'Payments' }] }));
+    expect(await screen.findByText('shop · Payments')).toBeInTheDocument();
+  });
+
+  it('shows Nothing running, the New run hint and Connect with no runs', async () => {
+    vi.mocked(getOverview).mockResolvedValue({ ...overviewView(), running: { runs: [], more: 0 } });
     renderPage();
     act(() => receive('runs', runsPage([], { part: 'active' })));
     expect(await screen.findByText('Nothing running')).toBeInTheDocument();
     expect(await screen.findByText('No runs yet. New run, top right, starts one.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Connect GitHub or GitLab' })).toBeInTheDocument();
-    expect(await screen.findAllByText('0')).not.toHaveLength(0);
   });
 
   it('links the footer and reads Everything is ready', async () => {
@@ -189,7 +211,7 @@ describe('Overview page', () => {
     load([...manyRuns()]);
     vi.mocked(listBacklogs).mockResolvedValue([activeMilestoneBacklog('shop')]);
     renderPage();
-    await screen.findByText('41/41');
+    await screen.findByText('shop · Checkout');
     expect(screen.queryByRole('region', { name: 'Statistics' })).not.toBeInTheDocument();
     expect(screen.queryByText('Runs per day')).not.toBeInTheDocument();
     expect(screen.queryByText('Agent time')).not.toBeInTheDocument();
@@ -214,7 +236,7 @@ describe('Overview page', () => {
     renderPage();
     await screen.findByText('Title of done-0');
     await screen.findByText('Everything is ready');
-    expect(textSizes()).toEqual(['0.75rem', '0.875rem', '40px']);
+    expect(textSizes()).toEqual(['0.75rem', '0.875rem']);
   });
 
   it.each([
@@ -229,7 +251,7 @@ describe('Overview page', () => {
     renderPage();
     await screen.findByText('Title of done-0');
     await screen.findByText(title);
-    expect(textSizes()).toEqual(['0.75rem', '0.875rem', '40px']);
+    expect(textSizes()).toEqual(['0.75rem', '0.875rem']);
   });
 
   it('reads the runs once per live change for all three parts', async () => {

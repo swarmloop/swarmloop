@@ -4,20 +4,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getReadiness, getStats, listRuns } from '../lib/endpoints/endpoints';
+import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
 import { receive } from '../test/fake-socket';
-import { runSummary, statsView } from '../test/fixtures';
+import { runSummary } from '../test/fixtures';
 import { listRunsFrom, runsPage } from '../test/runs-page';
-import { doneItemsOf } from '../test/overview-fixtures';
+import { doneItemsOf, overviewView } from '../test/overview-fixtures';
 import { QueryWrapper } from '../test/query-wrapper';
 import HomePage from './page';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
-  getStats: vi.fn(),
   listRuns: vi.fn(),
   getFlow: vi.fn(),
   getDoneLately: vi.fn(),
+  getOverview: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
@@ -25,10 +25,10 @@ vi.mock('next/navigation', () => ({ useRouter: vi.fn() }));
 
 beforeEach(() => {
   vi.mocked(useRouter).mockReturnValue({ push: vi.fn() } as unknown as ReturnType<typeof useRouter>);
-  vi.mocked(getStats).mockResolvedValue(statsView());
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
   vi.mocked(getFlow).mockReset();
   vi.mocked(getDoneLately).mockResolvedValue([]);
+  vi.mocked(getOverview).mockResolvedValue(overviewView());
   vi.mocked(listBacklogs).mockResolvedValue([]);
 });
 
@@ -81,10 +81,10 @@ describe('HomePage run line', () => {
   it('shows a skeleton and no empty text or connect button until the runs are loaded', async () => {
     renderPage();
 
-    expect(screen.getAllByTestId('number-placeholder')).not.toHaveLength(0);
+    expect(screen.getAllByTestId('period-chart-placeholder')).not.toHaveLength(0);
     expect(screen.queryByText(/No runs yet/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Connect / })).not.toBeInTheDocument();
-    await screen.findByText('Merged');
+    await screen.findByText('shop · Checkout');
   });
 
   it('counts runs the way the list does: a subtask is never counted on its own', async () => {
@@ -111,7 +111,8 @@ describe('HomePage run line', () => {
     renderPage();
     act(() => receive('runs', runsPage(runs, { part: 'active' })));
 
-    expect(await screen.findByText('working')).toBeInTheDocument();
+    await screen.findByText('shop · Checkout');
     expect(screen.queryByText('epic-task')).not.toBeInTheDocument();
+    expect(screen.queryByText(/No runs yet/)).not.toBeInTheDocument();
   });
 });

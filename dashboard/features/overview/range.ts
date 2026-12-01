@@ -1,36 +1,47 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { OverviewRange } from '@contract/api';
 
-export const OVERVIEW_RANGES = [
-  { days: 7, label: 'This week' },
-  { days: 30, label: 'This month' },
-  { days: 0, label: 'All time' },
+export const OVERVIEW_RANGES: { range: OverviewRange; label: string }[] = [
+  { range: 'day', label: 'Day' },
+  { range: 'week', label: 'Week' },
+  { range: '30d', label: '30 days' },
+  { range: 'all', label: 'All' },
 ];
 
 const STORAGE_KEY = 'swarmloop.overview.range';
-const DEFAULT_DAYS = OVERVIEW_RANGES[0].days;
+const DEFAULT_RANGE: OverviewRange = 'week';
 
-function storedDays(): number | null {
+/** What an older build stored: the number of days of its range. */
+const OLD_DAYS = new Map<string, OverviewRange>([
+  ['7', 'week'],
+  ['30', '30d'],
+  ['0', 'all'],
+]);
+
+function storedRange(): OverviewRange | null {
   const stored = window.localStorage.getItem(STORAGE_KEY);
-  const days = Number(stored);
-  return stored !== null && OVERVIEW_RANGES.some((range) => range.days === days) ? days : null;
+  if (stored === null) {
+    return null;
+  }
+  return OVERVIEW_RANGES.find((option) => option.range === stored)?.range ?? OLD_DAYS.get(stored) ?? null;
 }
 
-/** The range of the numbers: This week first, then the choice kept in this browser once the page has mounted. */
-export function useOverviewRange(): [number, (days: number) => void] {
-  const [days, setDays] = useState(DEFAULT_DAYS);
+/** The range of the Overview: Week first, then the choice kept in this browser once the page has mounted. */
+export function useOverviewRange(): [OverviewRange, (range: OverviewRange) => void] {
+  const [range, setRange] = useState<OverviewRange>(DEFAULT_RANGE);
   useEffect(() => {
-    const stored = storedDays();
+    const stored = storedRange();
     if (stored !== null) {
-      setDays(stored);
+      setRange(stored);
     }
   }, []);
   return [
-    days,
+    range,
     (next) => {
-      setDays(next);
-      window.localStorage.setItem(STORAGE_KEY, String(next));
+      setRange(next);
+      window.localStorage.setItem(STORAGE_KEY, next);
     },
   ];
 }
