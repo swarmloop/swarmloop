@@ -4,7 +4,7 @@ import { bucketsOf, shiftDay, totalOf, type CountedRows } from '../../stats/coun
 import { localDay, MINUTE_MS } from '../../done-lately/local-day';
 
 /** How many local days back each range reaches, today included; 0 is every day since the first run. */
-const RANGE_DAYS: Record<OverviewRange, number> = { day: 1, week: 7, '30d': 30, all: 0 };
+export const RANGE_DAYS: Record<OverviewRange, number> = { day: 1, week: 7, '30d': 30, all: 0 };
 
 const HOUR_LABEL_EVERY = 3;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

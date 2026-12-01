@@ -128,14 +128,16 @@ export class StatsRepository {
   /**
    * What `rows` gives, and with it the step rows' times for the working time and the documents. `wanted` names, from
    * the runs read, the documents to read besides the plan chats: all of them come in one statement. `milestoneIds` adds
-   * the turns of those milestones to the turns read.
+   * the turns of those milestones to the turns read. `withMergedRuns` also lists the top-level runs done since, whenever
+   * they were created, and their subtasks, so a run merged in the range is counted with its steps.
    */
   async read(
     since: string | null,
     wanted: (runs: StatsRunRow[]) => WantedDocuments[] = () => [],
     milestoneIds: number[] = [],
+    withMergedRuns = false,
   ): Promise<StatsReading> {
-    const { firstRunAt, runs } = await this.runRows(since);
+    const { firstRunAt, runs } = await this.runRows(since, withMergedRuns);
     const doneRuns = await this.doneRunRows(since);
     const turns = await statsTurns(this.turns, since, milestoneIds);
     const stalls = await this.stalls.find({
@@ -166,13 +168,23 @@ export class StatsRepository {
    * The runs created at `since` or later, each with the prompt its name and title need, and when the first run of all
    * started, in one statement. The first run's time rides on a row of its own when no run is in the range.
    */
-  private async runRows(since: string | null): Promise<{ firstRunAt: string | null; runs: StatsRunRow[] }> {
+  private async runRows(
+    since: string | null,
+    withMergedRuns: boolean,
+  ): Promise<{ firstRunAt: string | null; runs: StatsRunRow[] }> {
+    const inRange =
+      since === null
+        ? '1'
+        : withMergedRuns
+          ? `(run.created_at >= ? OR run.done_at >= ? OR run.parent_run_id IN (SELECT id FROM runs WHERE parent_run_id IS NULL AND done_at >= ?))`
+          : 'run.created_at >= ?';
+    const bound = since === null ? [] : withMergedRuns ? [since, since, since] : [since];
     const found: ({ firstRunAt: string | null; id: number | null } & Omit<StatsRunRow, 'id'>)[] =
       await this.runs.manager.query(
         `SELECT earliest.at AS firstRunAt, ${RUN_COLUMNS}, ${PROMPT_FOR_TITLE} AS prompt
          FROM (SELECT MIN(created_at) AS at FROM runs) earliest
-         LEFT JOIN runs run ON ${since === null ? '1' : 'run.created_at >= ?'} ORDER BY run.id`,
-        since === null ? [TITLE_MARK_CHARACTERS] : [TITLE_MARK_CHARACTERS, since],
+         LEFT JOIN runs run ON ${inRange} ORDER BY run.id`,
+        [TITLE_MARK_CHARACTERS, ...bound],
       );
     const runs = found.flatMap(({ firstRunAt: _firstRunAt, ...run }) =>
       run.id === null ? [] : [{ ...run, id: run.id }],

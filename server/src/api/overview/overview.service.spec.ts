@@ -1,0 +1,328 @@
+import 'reflect-metadata';
+import { mkdtemp } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { BadRequestException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import type { OverviewRange, OverviewView } from '../../contract/api';
+import { RunRepository } from '../../history/runs/run.repository';
+import { StatsRepository } from '../../history/stats/stats.repository';
+import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
+import { Clock } from '../../core/clock';
+import { RunListRows } from '../run-queries/run-list-rows';
+import { seededBoot } from '../runs-boot.spec-helpers';
+import { meterDatabase, type SqliteMeter } from '../sqlite-meter.spec-helpers';
+import { StatsController } from '../stats/stats.controller';
+import { OverviewController } from './overview.controller';
+import {
+  NOW,
+  WARSAW,
+  overviewOn,
+  plannedSeed,
+  seedMilestone,
+  seedRun,
+  seedTurn,
+  sendBack,
+  spend,
+} from './overview.spec-helpers';
+
+type App = Awaited<ReturnType<typeof seededBoot>>;
+
+async function withApp(body: (app: App) => Promise<void>): Promise<void> {
+  const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-overview-')));
+  try {
+    await body(app);
+  } finally {
+    await app.close();
+  }
+}
+
+/**
+ * Today is 10 Nov, 12:30 in Warsaw. The active milestone holds `solo` (merged) and the planned `later`, which waits for it;
+ * `slow` is merged on 9 Nov with a return from the checks; `epic` merged today with two merged tasks; `live` works now.
+ * A planner turn of the milestone ended today and another one before the week.
+ */
+async function seedFixture(app: App): Promise<void> {
+  const data = app.get(DataSource);
+  const { backlogId, milestoneId } = await seedMilestone(app);
+  const task = (slug: string, position: number, depends: string[] = []) => ({
+    backlogId,
+    milestoneId,
+    slug,
+    position,
+    depends,
+  });
+  const solo = await seedRun(data, {
+    key: 'solo',
+    createdAt: '2026-11-08T09:00:00.000Z',
+    mergedAt: '2026-11-10T08:15:00.000Z',
+    task: task('solo', 1),
+  });
+  await spend(app, solo, 2, '2026-11-10T08:00:00.000Z');
+  await spend(app, solo, 1, '2026-11-10T08:10:00.000Z', 'code-review');
+  await seedRun(data, {
+    ...plannedSeed({ key: 'later', createdAt: '2026-11-08T09:00:00.000Z' }),
+    task: task('later', 2, ['solo']),
+  });
+  const slow = await seedRun(data, {
+    key: 'slow',
+    createdAt: '2026-11-08T09:00:00.000Z',
+    mergedAt: '2026-11-09T12:00:00.000Z',
+  });
+  await spend(app, slow, 3, '2026-11-09T11:00:00.000Z');
+  await sendBack(app, slow, 'checks', '2026-11-09T11:30:00.000Z');
+  const epic = await seedRun(data, {
+    key: 'epic',
+    createdAt: '2026-11-08T09:00:00.000Z',
+    mergedAt: '2026-11-10T10:00:00.000Z',
+  });
+  await spend(app, epic, 1, '2026-11-08T10:00:00.000Z', 'plan');
+  const first = await seedRun(data, {
+    key: 'epic-a',
+    createdAt: '2026-11-08T09:30:00.000Z',
+    mergedAt: '2026-11-09T09:00:00.000Z',
+    parent: epic.id,
+  });
+  await spend(app, first, 2, '2026-11-09T08:00:00.000Z');
+  const second = await seedRun(data, {
+    key: 'epic-b',
+    createdAt: '2026-11-08T09:30:00.000Z',
+    mergedAt: '2026-11-10T09:45:00.000Z',
+    parent: epic.id,
+  });
+  await spend(app, second, 4, '2026-11-10T09:30:00.000Z');
+  await seedRun(data, { key: 'live', createdAt: '2026-11-10T09:00:00.000Z' });
+  await seedTurn(app, { backlogId, milestoneId, usd: 5, finishedAt: '2026-11-10T07:00:00.000Z' });
+  await seedTurn(app, { backlogId, milestoneId, usd: 3, finishedAt: '2026-10-01T07:00:00.000Z' });
+}
+
+async function overviewOf(app: App, range: OverviewRange, tz = WARSAW): Promise<OverviewView> {
+  const rows = app.get(RunListRows);
+  try {
+    return await overviewOn(app).answer((await rows.read()).view, range, tz);
+  } finally {
+    rows.onModuleDestroy();
+  }
+}
+
+const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
+
+describe('OverviewService', () => {
+  it('counts the day by hour and holds the day equal to its bucket in GET /stats', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+
+      const { period, money } = await overviewOf(app, 'day');
+      const stats = await new StatsController(app.get(StatsRepository), app.get(RunRepository), {
+        now: () => NOW,
+      } as Clock).report('7', String(WARSAW));
+
+      expect(period.buckets).toHaveLength(24);
+      // 08:00 the planner turn, 09:00 solo's 2 and 1, 10:00 epic-b's 4; the merges of 09:15 and 11:00.
+      expect(period.buckets.map(({ usd }) => usd).filter(Boolean)).toEqual([5, 3, 4]);
+      expect(period.buckets.filter(({ merged }) => merged).map(({ label, merged }) => [label, merged])).toEqual([
+        ['09', 1],
+        ['', 1],
+      ]);
+      expect(sum(period.buckets.map(({ usd }) => usd))).toBe(period.usd);
+      expect(period.usd).toBe(12);
+      expect(period.merged).toBe(2);
+      expect(period.usd).toBe(stats.days.find(({ day }) => day === '2026-11-10')?.usd);
+      expect(period.merged).toBe(stats.days.find(({ day }) => day === '2026-11-10')?.merged);
+      expect(period.buckets.slice(13).every(({ future, usd }) => future && usd === 0)).toBe(true);
+      expect(money).toEqual({ reviewers: 1, code: 6, planning: 0, backlogPlanner: 5 });
+      expect(sum(Object.values(money))).toBe(period.usd);
+    }));
+
+  it('counts the week, the 30 days and all by day, with a planner turn before the range only in all', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+
+      const week = await overviewOf(app, 'week');
+      const month = await overviewOf(app, '30d');
+      const all = await overviewOf(app, 'all');
+
+      expect(week.period.buckets.map(({ label }) => label)).toEqual([
+        '4 Nov',
+        '5 Nov',
+        '6 Nov',
+        '7 Nov',
+        '8 Nov',
+        '9 Nov',
+        '10 Nov',
+      ]);
+      // Spend: the plan 1 on the 8th, 2 and 3 on the 9th, 3 and 4 and the turn 5 today.
+      expect(week.period.buckets.map(({ usd }) => usd)).toEqual([0, 0, 0, 0, 1, 5, 12]);
+      expect(week.period.usd).toBe(18);
+      // The tasks of the epic merge inside it: solo, slow and epic are the three merges.
+      expect(week.period.merged).toBe(3);
+      expect(week.period.returns).toBe(1);
+      expect(month.period.usd).toBe(18);
+      expect(month.period.buckets).toHaveLength(30);
+      expect(all.period.usd).toBe(21);
+      expect(all.period.buckets[0].label).toBe('1 Oct');
+      expect(week.period.busiest).toBe(6);
+      expect(week.period.returnsPerTask).toBe(0.33);
+    }));
+
+  it('counts the tasks and the epics merged: an epic costs its tasks too and no turn is in a cost', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+
+      const { units } = await overviewOf(app, 'week');
+
+      // Tasks: solo 3, slow 3, epic-a 2 and epic-b 4. The epic: its plan 1 and its tasks' 2 and 4.
+      expect(units.tasks).toMatchObject({ count: 4, averageUsd: 3, medianUsd: 3 });
+      expect(units.epics).toMatchObject({ count: 1, medianTasks: 2, averageUsd: 7, medianUsd: 7 });
+    }));
+
+  it('counts a task created before the range and merged inside it in the units and the first-try fact, as the period counts its merge', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+      const old = await seedRun(app.get(DataSource), {
+        key: 'old',
+        createdAt: '2026-10-20T09:00:00.000Z',
+        mergedAt: '2026-11-10T08:30:00.000Z',
+      });
+      await spend(app, old, 2, '2026-10-25T10:00:00.000Z');
+      await spend(app, old, 1, '2026-11-10T07:30:00.000Z');
+
+      const day = await overviewOf(app, 'day');
+
+      // Merged today: solo, old and the epic with its two tasks.
+      expect(day.period.merged).toBe(3);
+      expect(day.units.tasks).toMatchObject({ count: 4, averageUsd: 3, medianUsd: 3 });
+      expect(day.units.epics.count).toBe(1);
+      expect(day.facts.firstTry).toMatchObject({ merged: 4, firstTry: 4 });
+    }));
+
+  it('sorts the returns by source, and leaves a planned run out of every count', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+
+      const { returns, period } = await overviewOf(app, 'week');
+
+      expect(returns[0]).toEqual({ name: 'Checks', kind: 'check', count: 1, retired: false });
+      expect(sum(returns.map(({ count }) => count))).toBe(period.returns);
+      // `later` is planned: it is no task merged or waiting in any count, and shows only in Up next.
+      const { units } = await overviewOf(app, 'all');
+      expect(units.tasks.count).toBe(4);
+    }));
+
+  it('works out the three facts', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+
+      const { facts } = await overviewOf(app, 'week');
+
+      // Of the four tasks merged one returned; all time reads the same four.
+      expect(facts.firstTry).toEqual({ merged: 4, firstTry: 3, allTimeOneIn: 1 });
+      expect(facts.epicInTasks).toMatchObject({ epicUsd: 7, taskUsd: 3 });
+      expect(facts.priciestEpic).toMatchObject({ key: 'epic', tasks: 2, usd: 7, returns: 0 });
+    }));
+
+  it('shows what runs now and where the active milestone stands, its spend as the milestone cost of the backlog', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+
+      const { running, milestones } = await overviewOf(app, 'week');
+      const view = await backlogQueriesOn(app, app.get(Clock)).view('shop');
+
+      expect(running.runs.map(({ key }) => key)).toEqual(['live']);
+      expect(milestones).toHaveLength(1);
+      expect(milestones[0]).toMatchObject({
+        backlog: 'shop',
+        title: 'Checkout',
+        merged: 1,
+        waiting: 1,
+        total: 2,
+        percent: 50,
+        upNext: ['later'],
+      });
+      // The tasks' 3 and the two planner turns' 5 and 3, the turn before the range included.
+      expect(milestones[0].cost).toEqual({ usd: 11, tasksUsd: 3, plannerUsd: 8 });
+      expect(milestones[0].cost).toEqual(view.milestones[0].cost);
+    }));
+
+  describe('under the meter', () => {
+    const READS = ['runs', 'step_stats', 'loop_events', 'agent_exchanges', 'backlog_turns', 'backlog_milestones'];
+    // Statements per table of one answer: the counting read, the active milestones, and the facts' aggregates (each reads the
+    // runs it counts from). They stay the same however many runs the database holds.
+    const READ_COUNTS = [
+      ['runs', 10],
+      ['step_stats', 6],
+      ['loop_events', 6],
+      ['agent_exchanges', 6],
+      ['backlog_turns', 1],
+      ['backlog_milestones', 1],
+    ];
+    const reads = (sources: string[], table: string): string[] =>
+      sources.filter((source) => new RegExp(`\\b(FROM|JOIN)\\s+["\`]?${table}["\`]?\\b`, 'i').test(source));
+
+    async function measured(app: App, meter: SqliteMeter, range: OverviewRange) {
+      const rows = app.get(RunListRows);
+      const view = (await rows.read()).view;
+      const service = overviewOn(app);
+      try {
+        return await meter.measure(() => service.answer(view, range, WARSAW));
+      } finally {
+        rows.onModuleDestroy();
+      }
+    }
+
+    it('reads each table at most once, and the statements stay fixed as runs outside the range grow', () =>
+      withApp(async (app) => {
+        await seedFixture(app);
+        const meter = meterDatabase(app.get(DataSource));
+        const before = await measured(app, meter, 'day');
+        // Runs of last month outside the day: more rows, the same statements.
+        const data = app.get(DataSource);
+        for (let index = 0; index < 20; index += 1) {
+          const run = await seedRun(data, {
+            key: `old-${index}`,
+            createdAt: '2026-09-01T09:00:00.000Z',
+            mergedAt: '2026-09-02T09:00:00.000Z',
+          });
+          await spend(app, run, 1, '2026-09-01T10:00:00.000Z');
+        }
+        const after = await measured(app, meter, 'day');
+
+        // The planner's turns and the milestones are each read once, and no statement is run twice.
+        expect(reads(before.sources, 'backlog_turns')).toHaveLength(1);
+        expect(reads(before.sources, 'backlog_milestones')).toHaveLength(1);
+        expect(new Set(before.sources).size).toBe(before.sources.length);
+        expect(READS.map((table) => [table, reads(before.sources, table).length])).toEqual(READ_COUNTS);
+        expect(READS.map((table) => reads(after.sources, table).length)).toEqual(READ_COUNTS.map(([, count]) => count));
+        expect(after.statements).toBe(before.statements);
+        expect(after.result.period.usd).toBe(before.result.period.usd);
+      }));
+  });
+});
+
+describe('OverviewController', () => {
+  function controller(): OverviewController {
+    const answered: string[] = [];
+    return new OverviewController(
+      { read: async () => ({ view: { runs: [] } }) } as unknown as RunListRows,
+      {
+        answer: async (_view: unknown, range: string, tz: number) => {
+          answered.push(`${range}|${tz}`);
+          return { range } as unknown as OverviewView;
+        },
+      } as never,
+    );
+  }
+
+  it('answers a week and no time offset when asked for nothing', async () => {
+    expect(await controller().answer()).toMatchObject({ range: 'week' });
+  });
+
+  it.each([
+    ['year', '0'],
+    ['day', '1.5'],
+    ['day', '841'],
+    ['day', 'abc'],
+  ])('answers 400 to range %s with tz %s', async (range, tz) => {
+    await expect(controller().answer(range, tz)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
