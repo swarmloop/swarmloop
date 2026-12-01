@@ -55,6 +55,10 @@ export class DocumentEntity {
   @Column()
   path!: string;
 
+  /** Who wrote the document, for a later instruction; null for a document with no author. */
+  @Column({ type: 'text', nullable: true })
+  author!: string | null;
+
   /** JSON `{ generation, fingerprint }` of a gate: what the document was written for. Null when it is no gate. */
   @Column({ type: 'text', nullable: true })
   stamp!: string | null;

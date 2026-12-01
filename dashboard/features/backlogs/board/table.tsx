@@ -4,10 +4,10 @@ import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { usePhone } from '../../../lib/appearance/use-phone';
 import { AddTaskButton } from '../task-editing/task-editor';
-import { CompactBoardProvider, ROW_WIDTH, useWidthOf } from './compact-layout';
+import { CompactBoardProvider, useWidthOf } from './compact-layout';
 import { boardGroups, type BoardGroup } from './milestone-groups';
 import { ItemsHeader, MilestoneHeader, type MilestonePlace } from './milestone-header';
-import { ROW_COLUMNS } from './task-cells';
+import { ROW_COLUMNS, ROW_GAP, ROW_PADDING, ROW_WIDTH } from './task-cells';
 import { TaskCard } from './task-card';
 import { TaskRow } from './task-row';
 import { useBoardOrder } from './use-board-order';
@@ -28,7 +28,14 @@ function ColumnNames(): ReactElement {
   return (
     <Box
       aria-hidden="true"
-      sx={{ display: 'grid', gridTemplateColumns: ROW_COLUMNS, columnGap: 1, px: 1, py: 0.5, color: 'text.secondary' }}
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: ROW_COLUMNS,
+        columnGap: `${ROW_GAP}px`,
+        px: `${ROW_PADDING}px`,
+        py: 0.5,
+        color: 'text.secondary',
+      }}
     >
       {COLUMNS.map((name, index) => (
         <Typography key={index} variant="caption">

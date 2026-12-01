@@ -41,9 +41,9 @@ describe('DocumentRepository', () => {
       const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
       await documents.putDocument(run, 'instructions:plan', 'use tabs', 'person');
       await documents.putDocument(run, 'requirements', 'first');
-      expect((await documents.listDocuments(run.id)).map((row) => [row.kind, row.path])).toEqual([
-        ['instructions:plan', 'person'],
-        ['requirements', ''],
+      expect((await documents.listDocuments(run.id)).map((row) => [row.kind, row.author, row.path])).toEqual([
+        ['instructions:plan', 'person', ''],
+        ['requirements', null, ''],
       ]);
     } finally {
       await db.close();

@@ -35,7 +35,7 @@ import { epicTotal } from '../../steps/shared/epics/epic-total';
 import { STEP_KINDS } from '../run-view/run-view.types';
 import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow';
 import { openRelaunch, relaunchViews } from '../run-view/flow/relaunch';
-import { briefOf, PLANNER_CHANGE_EVENTS } from '../run-view/flow/brief';
+import { briefOf } from '../run-view/flow/brief';
 import { dependencyChips } from '../run-view/flow/dependencies';
 import { isPlanned } from '../../contract/states/planned';
 import { reason, sentence, withSkip } from '../run-view/flow/waiting';
@@ -136,8 +136,10 @@ export class RunQueriesService {
       latest(documents, ARTIFACTS.repos.kind),
     );
     const planned = isPlanned(state.state, state.stateReason);
-    const events =
-      planned && run.backlogId !== null ? await this.backlogs.events(run.backlogId, PLANNER_CHANGE_EVENTS) : [];
+    const change =
+      planned && run.backlogId !== null && run.taskId !== null
+        ? await this.backlogs.lastDescriptionChange(run.backlogId, run.taskId)
+        : null;
     return {
       key: run.key,
       name: runName(run.key, run.prompt),
@@ -151,7 +153,7 @@ export class RunQueriesService {
       ...parent,
       ...(label ? { backlog: label } : {}),
       ...(await dependencyChips(this.dependencies, this.runs, run)),
-      brief: briefOf({ run, documents, backlog: label?.name, events }),
+      brief: briefOf({ run, documents, backlog: label?.name, change }),
       ...(run.startedBy ? { startedBy: run.startedBy } : {}),
       ...(run.ownerSince ? { ownerSince: run.ownerSince } : {}),
       ...(await tasksAndEta(this.taskSources(), run, documents, children, state)),
