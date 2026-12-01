@@ -101,9 +101,23 @@ export function subtaskTasksOf(runs: StatsRunRow[]): StatsRunRow[] {
     .filter((run) => (run.parentRunId ?? null) !== null);
 }
 
-function epicMs(unit: Unit): number | null {
-  const ms = Date.parse(unit.run.doneAt ?? '') - Date.parse(unit.run.createdAt);
+/** A task's time: the time its agents worked, its run's active time. The one definition of a task's time. */
+export function taskMs<Id>(id: Id, workMsOf: (id: Id) => number): number {
+  return workMsOf(id);
+}
+
+/**
+ * An epic's time: from the start of its run to its done time. Null when the run has no done time or the span is not a
+ * number of 0 or more. The one definition of an epic's time.
+ */
+export function epicMs(run: Pick<StatsRunRow, 'createdAt' | 'doneAt'>): number | null {
+  const ms = Date.parse(run.doneAt ?? '') - Date.parse(run.createdAt);
   return Number.isFinite(ms) && ms >= 0 ? ms : null;
+}
+
+/** The median of the times of tasks or epics, in whole milliseconds: only times above 0 count. Null with none. */
+export function medianMs(times: (number | null)[]): number | null {
+  return median(times.filter((ms): ms is number => ms !== null && ms > 0));
 }
 
 /** The figures of one kind of unit, and the units counted by the day they started. Time and returns are of finished ones. */
@@ -129,7 +143,7 @@ function figuresOf(
     active: counts.active,
     failed: counts.failed,
     medianUsd: round(exactMedian(finished.map(({ ids }) => sumOver(ids, reads.usdOf))) ?? 0),
-    medianMs: median(finished.map(timeOf).filter((ms): ms is number => ms !== null && ms > 0)),
+    medianMs: medianMs(finished.map(timeOf)),
     back: returns.filter((count) => count > 0).length,
     medianReturns: median(returns),
   };
@@ -138,7 +152,7 @@ function figuresOf(
 /** Epics and tasks, each counted once, and the day counts of each. */
 export function unitsOf(runs: StatsRunRow[], reads: UnitReads): { epics: StatsUnit; tasks: StatsUnit } {
   return {
-    epics: figuresOf(epicsOf(runs), reads, epicMs, 'epics'),
-    tasks: figuresOf(tasksOf(runs), reads, ({ ids }) => reads.workMsOf(ids[0]), 'tasks'),
+    epics: figuresOf(epicsOf(runs), reads, ({ run }) => epicMs(run), 'epics'),
+    tasks: figuresOf(tasksOf(runs), reads, ({ ids }) => taskMs(ids[0], reads.workMsOf), 'tasks'),
   };
 }

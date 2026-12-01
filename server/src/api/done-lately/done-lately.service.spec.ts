@@ -112,6 +112,25 @@ describe('DoneLatelyService', () => {
       expect((await itemsOf(app))[0].key).toBe('first-made');
     }));
 
+  it('shows a done epic taking from its start to its done time, though it or a subtask was updated later, and a task its working time', () =>
+    withApp(async (app) => {
+      await seedFinished(app, 'epic', {
+        at: '2026-03-01T10:00:00.000Z',
+        createdAt: '2026-03-01T08:00:00.000Z',
+        updatedAt: '2026-03-01T16:00:00.000Z',
+      });
+      await seedFinished(app, 'epic-a', {
+        at: '2026-03-01T09:30:00.000Z',
+        createdAt: '2026-03-01T08:30:00.000Z',
+        updatedAt: '2026-03-01T18:00:00.000Z',
+        parent: 'epic',
+      });
+
+      const [item] = await itemsOf(app);
+
+      expect(item).toMatchObject({ key: 'epic', kind: 'epic', durationMs: 2 * 3_600_000 });
+    }));
+
   it('shows an accepted milestone once, with its cost, returns and elapsed time, and not its task runs', () =>
     withApp(async (app) => {
       await seedFinished(app, 'task-a', {
