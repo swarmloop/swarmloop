@@ -124,10 +124,12 @@ export class OverviewFigures {
     durations: ReadonlyMap<number, number>,
     query: { range: OverviewRange; tzOffset: number },
     now: number,
+    afterTurnId = 0,
   ): OverviewFigures {
     const { range, tzOffset } = query;
     const since = rangeStart(now, { days: RANGE_DAYS[range], tzOffset });
     const figures = new OverviewFigures({ range, tzOffset, since, to: localDay(now, tzOffset) }, reading.firstRunAt);
+    figures.lastTurnId = afterTurnId;
     figures.moveFamilies(reading, durations, []);
     figures.moveTurns(reading.turns);
     figures.setTasks(reading.tasks);
@@ -139,7 +141,7 @@ export class OverviewFigures {
     return this.query.to;
   }
 
-  /** The planner turns `changedTurns` must give again: those that recorded no spend yet may still end. */
+  /** The planner turns `changedTurns` must give again: those still running may end. */
   get openTurnIds(): number[] {
     return [...this.openTurns];
   }
@@ -175,8 +177,7 @@ export class OverviewFigures {
       const next = turnContributionOf(turn, this.query);
       this.turns.set(turn.id, next);
       this.moveTurn(next, 1);
-      const unpaid = turn.usd === 0 && turn.tokensIn === 0 && turn.tokensOut === 0;
-      if (unpaid) this.openTurns.add(turn.id);
+      if (turn.open) this.openTurns.add(turn.id);
       else this.openTurns.delete(turn.id);
       this.lastTurnId = Math.max(this.lastTurnId, turn.id);
     }

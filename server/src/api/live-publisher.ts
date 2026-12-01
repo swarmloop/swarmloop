@@ -64,7 +64,7 @@ export class LivePublisher {
       await phases.time('send', () => this.sendUsage(spent));
       if (this.doneChanges.hasBaseline() && this.changes.hasBaseline() && (keys.length > 0 || doneDue)) {
         await phases.time('done lately', () => this.publishDone(this.changes.view()));
-        await phases.time('overview', () => this.overviewPush.refresh(this.changes.view()));
+        await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), keys));
       }
       if (phases.took() > SLOW_MS) {
         const named = [...new Set([...keys, ...spent])].join(', ');
