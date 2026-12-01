@@ -12,10 +12,12 @@ const IMAGES: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
   '.webp': 'image/webp',
+  '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
 };
 
 /**
- * The content type of a file by its extension. Raster images are shown in the page; every other file, SVG included
+ * The content type of a file by its extension. Raster images and videos are shown in the page; every other file, a zip and SVG included
  * because it can carry scripts, is a download.
  */
 export function fileKind(name: string): FileKind {

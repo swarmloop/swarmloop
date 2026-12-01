@@ -56,6 +56,8 @@ describe('the files routes', () => {
     put(attachmentsDir(config, 'proj-1'), 'drawing.svg', '<svg onload="alert(1)"/>');
     put(attachmentsDir(config, 'proj-1'), 'shot.png', 'png bytes');
     put(imagesDir(config, 'proj-1'), 'checks/1/home-1440x900.png', 'screenshot bytes');
+    put(imagesDir(config, 'proj-1'), 'check-files/1/web/0/run.webm', 'video bytes');
+    put(imagesDir(config, 'proj-1'), 'check-files/1/web/0/trace.zip', 'zip bytes');
     put(join(root, 'secret'), 'token.txt', 'secret');
     symlinkSync(join(root, 'secret', 'token.txt'), join(attachmentsDir(config, 'proj-1'), 'link.txt'));
     const module = await Test.createTestingModule({
@@ -95,6 +97,20 @@ describe('the files routes', () => {
     expect(answer.headers['content-disposition']).toBe('inline');
     expect(answer.headers['x-content-type-options']).toBe('nosniff');
     expect(answer.body.toString()).toBe('screenshot bytes');
+  });
+
+  it('serves a check video inline and a check trace as a download', async () => {
+    const video = await get(port, '/files/proj-1/images/check-files/1/web/0/run.webm');
+    const trace = await get(port, '/files/proj-1/images/check-files/1/web/0/trace.zip');
+    expect([video.status, video.headers['content-type'], video.headers['content-disposition']]).toEqual([
+      200,
+      'video/webm',
+      'inline',
+    ]);
+    expect([trace.headers['content-type'], trace.headers['content-disposition']]).toEqual([
+      'application/octet-stream',
+      'attachment',
+    ]);
   });
 
   it('serves an attachment, a download unless it is a raster image', async () => {
