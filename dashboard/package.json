@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "next dev -p 3921 -H 0.0.0.0",
     "test": "vitest run",
+    "test:browser": "playwright test",
     "build": "next build",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "start": "next start -p 3921 -H 0.0.0.0"
@@ -24,6 +25,7 @@
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@types/node": "^24.5.2",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

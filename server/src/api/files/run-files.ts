@@ -5,6 +5,7 @@ import { AppConfig } from '../../config/env/env';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { fileRoute, type RunFilesView, type RunImageView } from '../../contract/documents/run-files';
 import { AttachmentStore } from '../../history/files/attachment-store';
+import { listRunCheckFiles } from '../../history/files/run-check-files';
 import { listRunImages } from '../../history/files/run-image-list';
 import { attachmentsDir } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -49,7 +50,11 @@ export class RunFiles {
     const references = await Promise.all(
       attached.filter((ref) => fileKind(ref.name).type.startsWith('image/')).map((ref) => this.reference(key, ref)),
     );
-    return { images: [...(await listRunImages(this.config, key)), ...references], attachments: attached };
+    return {
+      images: [...(await listRunImages(this.config, key)), ...references],
+      attachments: attached,
+      checkFiles: await listRunCheckFiles(this.config, key),
+    };
   }
 
   private async attachmentRefs(key: string): Promise<AttachmentRef[]> {

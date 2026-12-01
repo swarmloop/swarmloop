@@ -35,6 +35,11 @@ export function imagesDir(config: AppConfig, key: string): string {
   return runStateFolder(config, key, 'images');
 }
 
+/** Where the files a check wrote (screenshots, videos, traces) are kept, under the run's pictures. */
+export function checkFilesDir(config: AppConfig, key: string): string {
+  return join(imagesDir(config, key), 'check-files');
+}
+
 function runStateFolder(config: AppConfig, key: string, folder: string): string {
   const states = resolve(root(config), 'data', 'agent-state');
   const dir = resolve(states, key, folder);

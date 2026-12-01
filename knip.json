@@ -19,7 +19,14 @@
       "project": ["src/**/*.ts", "test/**/*.ts"]
     },
     "dashboard": {
-      "entry": ["app/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "test/**/*.ts", "vitest.config.ts", "vitest.setup.ts"],
+      "entry": [
+        "app/**/*.{ts,tsx}",
+        "**/*.test.{ts,tsx}",
+        "test/**/*.ts",
+        "vitest.config.ts",
+        "vitest.setup.ts",
+        "playwright.config.ts"
+      ],
       "project": ["**/*.{ts,tsx}"]
     }
   }

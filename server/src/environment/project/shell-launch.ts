@@ -16,6 +16,10 @@ export interface ShellInput {
   mounts: SandboxMount[];
   runtime: RuntimeName;
   samples?: SampleDraft[];
+  /** The check network the container joins instead of having none. */
+  network?: string;
+  /** Extra environment of the container: only the names the sandbox guard lets through. */
+  env?: { name: string; value: string }[];
 }
 
 interface ShellLaunchInput {
@@ -32,13 +36,14 @@ interface ShellLaunchInput {
   /** The run folder the container gets as /tmp. */
   tmp: SandboxMount;
   userId: number;
-  /** The check network the container joins instead of having none. */
+  /** The check network the container joins instead of having none. Wins over the one of `input`. */
   network?: string;
 }
 
 /** The sandbox launch of one setup or check command. */
 function shellLaunch(args: ShellLaunchInput): Parameters<SandboxService['spawn']>[0] {
-  const { input, launch, command, mount, phase, check, place, manifest, statePath, userId, tmp, network } = args;
+  const { input, launch, command, mount, phase, check, place, manifest, statePath, userId, tmp } = args;
+  const network = args.network ?? input.network;
   return {
     runtime: input.runtime,
     runKey: input.key,
@@ -54,6 +59,7 @@ function shellLaunch(args: ShellLaunchInput): Parameters<SandboxService['spawn']
     tmp,
     resultLost: true,
     ...(network !== undefined ? { network } : {}),
+    ...(input.env !== undefined ? { env: input.env } : {}),
     ...(place !== undefined ? { checkPlace: place } : {}),
     ...(args.cpuSlice !== undefined ? { cpuSlice: args.cpuSlice } : {}),
   };

@@ -1,10 +1,16 @@
 import { Logger } from '@nestjs/common';
-import { randomBytes, randomInt } from 'crypto';
-import { chownSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'fs';
+import { chownSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { imageMissing, imageName } from '../images/image-resolver';
-import { dropExpired, removePolicyFile, writePolicyFile } from './egress-lease-files';
+import {
+  dropExpired,
+  removePolicyFile,
+  writeAddressLease,
+  writeCredentialLease,
+  writeDoorFile,
+  type LeaseFiles,
+} from './egress-lease-files';
 
 /** The internal network every sandbox lives on. It has no route out: the egress proxy is the only way. */
 export const EGRESS_NETWORK = 'swarmloop-sandbox';
@@ -21,6 +27,8 @@ const RENDER_PROXY_IP = '198.19.0.2';
 export const RENDER_PROXY_URL = `http://${RENDER_PROXY_IP}:3128`;
 /** The model API on the proxy. A CLI pointed here sends a placeholder key; the proxy sends the real one. */
 export const EGRESS_API = `http://${EGRESS_IP}:3129`;
+/** The port of the proxy's browser door on a check network. */
+export const CDP_DOOR_PORT = 9222;
 /** Long enough for the longest step; a policy left by a crashed server expires on its own. */
 const POLICY_TTL_MS = 26 * 60 * 60_000;
 /** Time between writing a policy and its container joining the network, with room for a slow image pull. */
@@ -128,16 +136,17 @@ export class Egress {
   async lease(policy: EgressPolicy): Promise<EgressLease> {
     await this.ensure();
     await this.dropStale();
-    const now = this.deps.now();
-    const body = `${JSON.stringify({ ...policy, issued: now, expires: now + POLICY_TTL_MS })}\n`;
-    for (let attempt = 0; attempt < 64; attempt += 1) {
-      const ip = `198.18.${randomInt(1, 251)}.${randomInt(1, 255)}`;
-      const file = join(this.deps.policyDir, `${ip}.json`);
-      if (writePolicyFile(file, body, this.reader, this.deps.own)) {
-        return { ip, release: () => removePolicyFile(file) };
-      }
-    }
-    throw new SwarmloopError('no free sandbox address');
+    return writeAddressLease(this.files(), policy, this.deps.now(), POLICY_TTL_MS);
+  }
+
+  /**
+   * The door of one check network: the proxy's address on it (`door`) leads to the browser at the given address,
+   * written as host:port, until released or expired.
+   */
+  async openCdpDoor(door: { door: string; target: string }): Promise<{ release: () => void }> {
+    await this.ensure();
+    await this.dropStale();
+    return writeDoorFile(this.files(), door.door, door.target, this.deps.now(), POLICY_TTL_MS);
   }
 
   /**
@@ -147,25 +156,11 @@ export class Egress {
   async leaseByCredentials(policy: { hosts: string[]; run: string }): Promise<CredentialLease> {
     await this.ensure();
     await this.dropStale();
-    const now = this.deps.now();
-    const username = `lease-${randomBytes(9).toString('base64url')}`;
-    const password = randomBytes(24).toString('base64url');
-    const body = `${JSON.stringify({ ...policy, password, issued: now, expires: now + POLICY_TTL_MS })}\n`;
-    const file = join(this.deps.policyDir, `${username}.json`);
-    if (!writePolicyFile(file, body, this.reader, this.deps.own)) {
-      throw new SwarmloopError('the egress lease already exists');
-    }
-    const log = join(this.deps.policyDir, `${username}.log`);
-    return {
-      username,
-      password,
-      release: () => {
-        const text = existsSync(log) ? readFileSync(log, 'utf8') : '';
-        removePolicyFile(file);
-        removePolicyFile(log);
-        return text;
-      },
-    };
+    return writeCredentialLease(this.files(), policy, this.deps.now(), POLICY_TTL_MS);
+  }
+
+  private files(): LeaseFiles {
+    return { dir: this.deps.policyDir, reader: this.reader, own: this.deps.own };
   }
 
   /** Drops policies that expired, and those of containers that are gone. */
@@ -290,7 +285,7 @@ export class Egress {
     let logs = '';
     for (let waited = 0; waited < (this.deps.startMs ?? 15_000); waited += 200) {
       logs = await this.deps.docker(['logs', EGRESS_CONTAINER]).catch(() => '');
-      if (logs.includes('"port":3128') && logs.includes('"port":3129')) {
+      if ([3128, 3129, CDP_DOOR_PORT].every((port) => logs.includes(`"port":${port}`))) {
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 200));

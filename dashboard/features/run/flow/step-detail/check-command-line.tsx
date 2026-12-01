@@ -17,6 +17,7 @@ import { statusColor } from '../../../../lib/appearance/theme';
 import { useLiveBridge } from '../../../shell';
 import { commandLabel, commandMs } from '../../check-commands';
 import { CommandOutput } from './command-output';
+import { CheckFiles } from './images/check-files';
 import { CommandChart } from './step-chart';
 
 const STATUS: Record<CheckCommandView['status'], { word: string; color: string; Icon: typeof Schedule }> = {
@@ -61,12 +62,14 @@ function SkippedLine({ command, reason }: { command: CheckCommandView; reason: s
 /** One command of a checks visit: a line that opens in place to the full command, its output and its chart. A failed one starts open. */
 export function CheckCommandLine({
   runKey,
+  revision,
   command,
   visit,
   now,
   skipReason,
 }: {
   runKey: string;
+  revision: string;
   command: CheckCommandView;
   visit: StepView['visits'][number] | undefined;
   now: number;
@@ -111,6 +114,15 @@ export function CheckCommandLine({
             {command.command}
           </Box>
           <CommandOutput runKey={runKey} command={command} />
+          {visit ? (
+            <CheckFiles
+              runKey={runKey}
+              revision={revision}
+              attempt={visit.attempt}
+              repo={command.repo}
+              command={command.command}
+            />
+          ) : null}
           <CommandChart visit={visit} command={command} />
         </Box>
       ) : null}
