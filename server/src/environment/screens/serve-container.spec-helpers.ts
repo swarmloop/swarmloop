@@ -100,7 +100,11 @@ export function setupServing(options: ServingOptions = {}) {
     }),
   };
   const mount = { hostPath: '/tmp/worktrees/r1/demo', containerPath: '/work/demo' };
-  const network: CheckNetwork = { name: 'swarmloop-check-r1-1', addressOf: () => Promise.resolve('10.9.0.7') };
+  const network: CheckNetwork = {
+    name: 'swarmloop-check-r1-1',
+    addressOf: () => Promise.resolve('10.9.0.7'),
+    egressAddress: () => Promise.resolve('10.9.0.3'),
+  };
   const deps: ServeDeps = {
     root,
     clock,
