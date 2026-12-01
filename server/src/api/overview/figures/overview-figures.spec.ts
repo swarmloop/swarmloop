@@ -1,0 +1,175 @@
+import type { OverviewRange, RunsView } from '../../../contract/api';
+import type { FamilyRows, StatsLoopRow, StatsRunRow, StatsStepRow } from '../../../history/stats/stats.repository';
+import type { StatsTurnRow } from '../../../history/stats/turns';
+import type { AllTimeFacts } from '../period/facts';
+import { MICRO } from './family-figures';
+import { OverviewFigures, type FiguresReading } from './overview-figures';
+
+const NOW = Date.parse('2026-11-10T11:30:00.000Z');
+const WARSAW = -60;
+const RANGES: OverviewRange[] = ['day', 'week', '30d', 'all'];
+const VIEW: RunsView = { runs: [] };
+const ALL_TIME = {
+  firstTry: { merged: 4, firstTry: 2 },
+  epics: { epicCount: 0, taskCount: 0, averageEpicUsd: 0, averageTaskUsd: 0, medianEpicMs: null, medianTaskMs: null },
+} as unknown as AllTimeFacts;
+
+const merged = (at: string): string => JSON.stringify({ merged: { repo: { sha: 'abc', by: 'ada', at } } });
+
+function run(id: number, key: string, createdAt: string, extra: Partial<StatsRunRow> = {}): StatsRunRow {
+  return { id, key, prompt: '', status: 'running', runtime: 'claude', createdAt, state: 'working', ...extra };
+}
+
+function done(id: number, key: string, createdAt: string, at: string, extra: Partial<StatsRunRow> = {}): StatsRunRow {
+  return run(id, key, createdAt, { status: 'done', state: 'done', doneAt: at, mergeOutcome: merged(at), ...extra });
+}
+
+function step(runId: number, usd: number, finishedAt: string, name = 'implement'): StatsStepRow {
+  return { runId, step: name, usd, finishedAt } as StatsStepRow;
+}
+
+function loop(runId: number, counter: string, createdAt: string, reason = ''): StatsLoopRow {
+  return { runId, counter, reason, createdAt };
+}
+
+function turn(id: number, usd: number, finishedAt: string, milestoneId: number | null = 7): StatsTurnRow {
+  return {
+    id,
+    backlogId: 1,
+    milestoneId,
+    runtime: 'claude',
+    model: 'm',
+    effort: null,
+    tokensIn: 1,
+    tokensOut: 1,
+    usd,
+    finishedAt,
+  };
+}
+
+/** The family of the top-level run with this id, as `families` reads it. */
+function familyOf(reading: FiguresReading, topId: number): FamilyRows {
+  const runs = reading.runs.filter((one) => one.id === topId || one.parentRunId === topId);
+  const ids = new Set(runs.map(({ id }) => id));
+  return {
+    runs,
+    doneRuns: reading.doneRuns.filter(({ id }) => ids.has(id)),
+    steps: reading.steps.filter(({ runId }) => ids.has(runId)),
+    loops: reading.loops.filter(({ runId }) => ids.has(runId)),
+    durationRows: reading.durationRows,
+  };
+}
+
+function base(): FiguresReading {
+  const epic = done(1, 'epic', '2026-11-09T08:00:00.000Z', '2026-11-10T08:30:00.000Z');
+  const task = done(2, 'epic-task', '2026-11-09T08:30:00.000Z', '2026-11-10T08:00:00.000Z', {
+    parentRunId: 1,
+    state: 'done',
+  });
+  return {
+    firstRunAt: '2026-11-01T08:00:00.000Z',
+    runs: [epic, task, run(3, 'other', '2026-11-10T09:00:00.000Z')],
+    doneRuns: [{ id: 1, state: 'done', mergeOutcome: epic.mergeOutcome, doneAt: epic.doneAt }],
+    steps: [
+      step(1, 0.5, '2026-11-09T09:00:00.000Z', 'plan'),
+      step(2, 1.25, '2026-11-10T07:00:00.000Z'),
+      step(2, 0.25, '2026-11-10T07:30:00.000Z', 'code-review-quality'),
+      step(3, 0.125, '2026-11-10T09:30:00.000Z'),
+    ],
+    turns: [turn(1, 0.3, '2026-11-08T10:00:00.000Z')],
+    loops: [loop(2, 'checks', '2026-11-10T07:40:00.000Z')],
+    durationRows: { stats: [], reportMs: new Map() },
+    tasks: [],
+  };
+}
+
+const DURATIONS = new Map<number, number>([
+  [2, 90_000],
+  [3, 30_000],
+]);
+
+function counted(reading: FiguresReading, range: OverviewRange): OverviewFigures {
+  return OverviewFigures.count(reading, DURATIONS, { range, tzOffset: WARSAW }, NOW);
+}
+
+/** What the figures answer for `now`. */
+const answerOf = (figures: OverviewFigures): ReturnType<OverviewFigures['answer']> =>
+  figures.answer(VIEW, ALL_TIME, NOW);
+
+describe('OverviewFigures', () => {
+  describe.each(RANGES)('range %s: figures moved answer as figures counted at once', (range) => {
+    it('a family step finished', () => {
+      const figures = counted(base(), range);
+      const after = base();
+      after.steps.push(step(3, 0.75, '2026-11-10T10:00:00.000Z', 'code-review-security'));
+      figures.moveFamilies(familyOf(after, 3), DURATIONS, ['other']);
+      expect(answerOf(figures)).toEqual(answerOf(counted(after, range)));
+    });
+
+    it('a return recorded', () => {
+      const figures = counted(base(), range);
+      const after = base();
+      after.loops.push(loop(3, 'checks', '2026-11-10T10:00:00.000Z'), loop(2, 'pipeline', '2026-11-10T10:10:00.000Z'));
+      figures.moveFamilies(familyOf(after, 3), DURATIONS, ['other']);
+      figures.moveFamilies(familyOf(after, 1), DURATIONS, ['epic']);
+      expect(answerOf(figures)).toEqual(answerOf(counted(after, range)));
+    });
+
+    it('a run merged', () => {
+      const figures = counted(base(), range);
+      const after = base();
+      const at = '2026-11-10T10:45:00.000Z';
+      after.runs[2] = done(3, 'other', '2026-11-10T09:00:00.000Z', at);
+      after.doneRuns.push({ id: 3, state: 'done', mergeOutcome: merged(at), doneAt: at });
+      figures.moveFamilies(familyOf(after, 3), DURATIONS, ['other']);
+      expect(answerOf(figures)).toEqual(answerOf(counted(after, range)));
+      expect(answerOf(figures).units.tasks.count).toBe(2);
+    });
+
+    it('a family removed', () => {
+      const figures = counted(base(), range);
+      const after = base();
+      after.runs = after.runs.filter(({ id }) => id === 3);
+      after.doneRuns = [];
+      after.steps = after.steps.filter(({ runId }) => runId === 3);
+      after.loops = [];
+      figures.moveFamilies({ ...familyOf(after, 99) }, DURATIONS, ['epic']);
+      expect(answerOf(figures)).toEqual(answerOf(counted(after, range)));
+    });
+
+    it('a planner turn ended', () => {
+      const figures = counted(base(), range);
+      const after = base();
+      after.turns.push(turn(2, 0.45, '2026-11-10T10:00:00.000Z'));
+      figures.moveTurns([turn(2, 0.45, '2026-11-10T10:00:00.000Z')]);
+      expect(answerOf(figures)).toEqual(answerOf(counted(after, range)));
+    });
+  });
+
+  it('keeps money in micro-dollars and the groups add up to the period', () => {
+    const answer = answerOf(counted(base(), 'all'));
+    const { reviewers, planning, code, backlogPlanner } = answer.money;
+    expect(Math.round((reviewers + planning + code + backlogPlanner) * MICRO)).toBe(
+      Math.round(answer.period.usd * MICRO),
+    );
+    expect(answer.returns.find((source) => source.name === 'Checks')?.count).toBe(1);
+  });
+
+  it('leaves a done run before the range out, and shows the day it was counted on', () => {
+    const figures = counted(base(), 'day');
+    expect(figures.day).toBe('2026-11-10');
+    expect(answerOf(figures).period.merged).toBe(1);
+    const old = base();
+    old.doneRuns[0] = { ...old.doneRuns[0], doneAt: '2026-11-01T08:00:00.000Z' };
+    expect(answerOf(counted(old, 'day')).period.merged).toBe(0);
+  });
+
+  it('asks again for the planner turns that recorded no spend', () => {
+    const figures = counted(base(), 'week');
+    figures.moveTurns([{ ...turn(5, 0, '2026-11-10T10:00:00.000Z'), tokensIn: 0, tokensOut: 0 }]);
+    expect(figures.lastTurnId).toBe(5);
+    expect(figures.openTurnIds).toEqual([5]);
+    figures.moveTurns([turn(5, 0.2, '2026-11-10T10:05:00.000Z')]);
+    expect(figures.openTurnIds).toEqual([]);
+  });
+});

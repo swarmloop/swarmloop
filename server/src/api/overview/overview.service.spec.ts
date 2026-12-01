@@ -6,6 +6,7 @@ import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { OverviewRange, OverviewView } from '../../contract/api';
 import { RunRepository } from '../../history/runs/run.repository';
+import { FactsRepository } from '../../history/stats/facts.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { Clock } from '../../core/clock';
@@ -14,6 +15,7 @@ import { RunListRows } from '../run-queries/run-list-rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { meterDatabase, type SqliteMeter } from '../sqlite-meter.spec-helpers';
 import { StatsController } from '../stats/stats.controller';
+import { AllTimeFactsService } from './all-time-facts';
 import { OverviewController } from './overview.controller';
 import {
   NOW,
@@ -304,6 +306,22 @@ describe('OverviewService', () => {
       // The tasks' 3 and the two planner turns' 5 and 3, the turn before the range included.
       expect(milestones[0].cost).toEqual({ usd: 11, tasksUsd: 3, plannerUsd: 8 });
       expect(milestones[0].cost).toEqual(view.milestones[0].cost);
+    }));
+
+  it('answers from figuresOf as it answers directly', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+      const rows = app.get(RunListRows);
+      try {
+        const { view } = await rows.read();
+        const service = overviewOn(app);
+        const figures = await service.figuresOf('week', WARSAW);
+        const answer = figures.answer(view, await new AllTimeFactsService(app.get(FactsRepository)).of(view), NOW);
+        expect(figures.day).toBe('2026-11-10');
+        expect(answer).toEqual(await service.answer(view, 'week', WARSAW));
+      } finally {
+        rows.onModuleDestroy();
+      }
     }));
 
   describe('under the meter', () => {

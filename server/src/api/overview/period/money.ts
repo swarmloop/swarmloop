@@ -9,7 +9,7 @@ type MoneyStep = Pick<StatsStepRow, 'step' | 'usd' | 'finishedAt'>;
 type MoneyTurn = Pick<StatsTurnRow, 'usd' | 'finishedAt'>;
 
 /** The spend of the given steps and turns inside the window, by the one counting rule. */
-function spendOf(steps: MoneyStep[], turns: MoneyTurn[], window: CountWindow): number {
+export function spendOf(steps: MoneyStep[], turns: MoneyTurn[], window: CountWindow): number {
   return totalOf(bucketsOf({ steps, turns, doneRuns: [], loops: [] }, window)).usd;
 }
 
