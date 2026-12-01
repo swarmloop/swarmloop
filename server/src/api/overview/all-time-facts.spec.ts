@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { RunsView } from '../../contract/api';
+import type { RunRepository } from '../../history/runs/run.repository';
 import type { EpicFactsRow, FactsRepository, FirstTryRow } from '../../history/stats/facts.repository';
 import { AllTimeFactsService } from './all-time-facts';
 
@@ -8,8 +9,6 @@ const EPICS: EpicFactsRow = {
   taskCount: 0,
   averageEpicUsd: 0,
   averageTaskUsd: 0,
-  medianEpicMs: null,
-  medianTaskMs: null,
   priciest: null,
 };
 
@@ -30,8 +29,10 @@ function repository(merged: string[]) {
     },
     firstTry: async () => state.firstTry,
     epics: async () => EPICS,
+    timedUnits: async () => ({ taskIds: [], epics: [] }),
   } as unknown as FactsRepository;
-  return { state, facts };
+  const runs = { durationByRun: async () => new Map<number, number>() } as unknown as RunRepository;
+  return { state, facts, runs };
 }
 
 function viewOf(...merged: string[]): RunsView {
@@ -40,8 +41,8 @@ function viewOf(...merged: string[]): RunsView {
 
 describe('AllTimeFactsService', () => {
   it('counts when the server starts and counts nothing more while the runs that merged stay the same', async () => {
-    const { state, facts } = repository(['a', 'b']);
-    const service = new AllTimeFactsService(facts);
+    const { state, facts, runs } = repository(['a', 'b']);
+    const service = new AllTimeFactsService(facts, runs);
 
     service.onModuleInit();
     const first = await service.of(viewOf('b', 'a'));
@@ -54,8 +55,8 @@ describe('AllTimeFactsService', () => {
   });
 
   it('counts again when a run merges, and when one leaves', async () => {
-    const { state, facts } = repository(['a']);
-    const service = new AllTimeFactsService(facts);
+    const { state, facts, runs } = repository(['a']);
+    const service = new AllTimeFactsService(facts, runs);
     await service.of(viewOf('a'));
 
     state.merged = ['a', 'b'];
@@ -70,8 +71,8 @@ describe('AllTimeFactsService', () => {
   });
 
   it('counts once for requests that ask together', async () => {
-    const { state, facts } = repository([]);
-    const service = new AllTimeFactsService(facts);
+    const { state, facts, runs } = repository([]);
+    const service = new AllTimeFactsService(facts, runs);
     await service.of(viewOf());
 
     state.merged = ['a'];
@@ -81,8 +82,8 @@ describe('AllTimeFactsService', () => {
   });
 
   it('gives the figures counted before when a new count fails, and tries again on the next request', async () => {
-    const { state, facts } = repository([]);
-    const service = new AllTimeFactsService(facts);
+    const { state, facts, runs } = repository([]);
+    const service = new AllTimeFactsService(facts, runs);
     const before = await service.of(viewOf());
 
     state.failing = true;
@@ -95,8 +96,8 @@ describe('AllTimeFactsService', () => {
   });
 
   it('fails a request when nothing was ever counted, and the next one counts', async () => {
-    const { state, facts } = repository([]);
-    const service = new AllTimeFactsService(facts);
+    const { state, facts, runs } = repository([]);
+    const service = new AllTimeFactsService(facts, runs);
     state.failing = true;
 
     await expect(service.of(viewOf())).rejects.toThrow('database busy');
@@ -106,8 +107,8 @@ describe('AllTimeFactsService', () => {
   });
 
   it('ends a count in flight before the module closes', async () => {
-    const { state, facts } = repository([]);
-    const service = new AllTimeFactsService(facts);
+    const { state, facts, runs } = repository([]);
+    const service = new AllTimeFactsService(facts, runs);
     service.onModuleInit();
 
     await service.onModuleDestroy();
@@ -117,8 +118,8 @@ describe('AllTimeFactsService', () => {
 
   describe('current', () => {
     it('never waits for a count: it starts one when the merged runs moved and gives the figures counted before', async () => {
-      const { state, facts } = repository([]);
-      const service = new AllTimeFactsService(facts);
+      const { state, facts, runs } = repository([]);
+      const service = new AllTimeFactsService(facts, runs);
       expect(service.current(viewOf())).toBeUndefined();
       await service.onModuleDestroy();
       const before = service.current(viewOf());
@@ -142,8 +143,8 @@ describe('AllTimeFactsService', () => {
     });
 
     it('logs a count that failed and tries again on the next call', async () => {
-      const { state, facts } = repository([]);
-      const service = new AllTimeFactsService(facts);
+      const { state, facts, runs } = repository([]);
+      const service = new AllTimeFactsService(facts, runs);
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
       state.failing = true;
 
@@ -160,8 +161,8 @@ describe('AllTimeFactsService', () => {
   });
 
   it('tells the listeners after each count, and not after they unsubscribe', async () => {
-    const { state, facts } = repository([]);
-    const service = new AllTimeFactsService(facts);
+    const { state, facts, runs } = repository([]);
+    const service = new AllTimeFactsService(facts, runs);
     const heard: number[] = [];
     const stop = service.onCounted(() => heard.push(state.reads));
 

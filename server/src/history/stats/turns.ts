@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import type { TurnStatus } from '../../contract/backlog/chat';
 import type { BacklogTurnEntity } from '../backlog/planner.entities';
 import { placeholders } from '../database/sql-placeholders';
 
@@ -58,10 +59,29 @@ export async function changedTurns(
   return stored.map(asTurn);
 }
 
-/** The highest turn id, 0 when there is none: the floor `changedTurns` starts from for figures counted just now. */
-export async function lastTurnId(turns: Repository<BacklogTurnEntity>): Promise<number> {
-  const [row]: Array<{ last: number }> = await turns.manager.query(
-    'SELECT COALESCE(MAX(id), 0) AS last FROM backlog_turns',
+/** Where the kept figures start following the turns: the highest turn id (0 with none) and the ids of the turns still running. */
+export interface TurnFloor {
+  lastId: number;
+  openIds: number[];
+}
+
+/** The statuses of a turn that can still launch or be recorded; a turn saved before `finished_at` existed has none in a later status. */
+const RUNNING_STATUSES: TurnStatus[] = ['running', 'waiting'];
+
+/**
+ * The floor `changedTurns` starts from for figures counted just now, in one statement: the highest turn id, and every
+ * turn that can still change however long ago it began: it has no `finished_at` and is running or waiting. A finished or
+ * failed turn is not followed, whether or not its `finished_at` was ever written.
+ */
+export async function turnFloor(turns: Repository<BacklogTurnEntity>): Promise<TurnFloor> {
+  const running = `finished_at IS NULL AND status IN (${placeholders(RUNNING_STATUSES)})`;
+  const stored: Array<{ id: number; open: number | boolean }> = await turns.manager.query(
+    `SELECT id, ${running} AS open FROM backlog_turns
+     WHERE (${running}) OR id = (SELECT MAX(id) FROM backlog_turns) ORDER BY id`,
+    [...RUNNING_STATUSES, ...RUNNING_STATUSES],
   );
-  return row?.last ?? 0;
+  return {
+    lastId: stored.reduce((last, { id }) => Math.max(last, id), 0),
+    openIds: stored.filter(({ open }) => Boolean(open)).map(({ id }) => id),
+  };
 }

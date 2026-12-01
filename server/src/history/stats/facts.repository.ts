@@ -6,14 +6,13 @@ import { mergedRunSql, plannedColumn, skippedRunSql } from '../run-state';
 import { placeholders } from '../database/sql-placeholders';
 import { NON_RETURN_COUNTERS } from '../visits/loop-detail';
 
-const MS_PER_DAY = 86_400_000;
-
 /**
  * The all-time sets, as common table expressions over the whole history. A planned run is in none. A task is a merged
  * run without subtasks, or a merged subtask of a run that is not planned; an epic is a merged run with subtasks, its
  * cost its own and all its subtasks'. A cost is what the log rows linked to the run's visits cost, plus its pings; a
  * backlog planner turn is in none. A return is a loop row whose counter is not one of the watches or the stall.
- * Every statement built on it answers with a fixed number of rows however many runs there are.
+ * Every statement built on it answers with a fixed number of rows however many runs there are, except `timedUnits`:
+ * it has a row per merged unit, for the times the units module works out.
  */
 const SETS = `WITH top AS (
     SELECT run.id AS id, run.key AS key, run.title AS title, run.created_at AS createdAt, run.done_at AS doneAt,
@@ -60,9 +59,6 @@ const SETS = `WITH top AS (
 
 const PARAMS = [...NON_RETURN_COUNTERS];
 
-const MS_OF = (kind: 'epic' | 'task'): string =>
-  `SELECT ROUND((julianday(doneAt) - julianday(createdAt)) * ${MS_PER_DAY}) AS ms FROM ${kind} WHERE doneAt IS NOT NULL`;
-
 /** The tasks merged, and how many merged with no return, over all time. */
 export interface FirstTryRow {
   merged: number;
@@ -74,29 +70,19 @@ export interface PriciestEpicRow {
   key: string;
   title: string;
   tasks: number;
-  hours: number;
+  createdAt: string;
+  doneAt: string | null;
   returns: number;
   usd: number;
 }
 
-/** The all-time figures of the epics and the tasks merged. A median time is null with no run that has a done time. */
+/** The all-time figures of the epics and the tasks merged. Their times come from `timedUnits`. */
 export interface EpicFactsRow {
   epicCount: number;
   taskCount: number;
   averageEpicUsd: number;
   averageTaskUsd: number;
-  medianEpicMs: number | null;
-  medianTaskMs: number | null;
   priciest: PriciestEpicRow | null;
-}
-
-interface Totals {
-  epicCount: number;
-  epicTimed: number;
-  taskCount: number;
-  taskTimed: number;
-  averageEpicUsd: number;
-  averageTaskUsd: number;
 }
 
 /** The all-time facts of the Overview, in aggregate statements: each has a fixed number of rows however many runs there are. */
@@ -121,39 +107,26 @@ export class FactsRepository {
     return row ?? { merged: 0, firstTry: 0 };
   }
 
-  /** The average costs, the median times and the priciest epic. */
+  /** The average costs and the priciest epic. */
   async epics(): Promise<EpicFactsRow> {
-    const [totals] = await this.query<Totals>(
+    const [totals] = await this.query<Omit<EpicFactsRow, 'priciest'>>(
       `SELECT (SELECT COUNT(*) FROM epic) AS epicCount,
-         (SELECT COUNT(*) FROM epic WHERE doneAt IS NOT NULL) AS epicTimed,
          (SELECT COALESCE(AVG(usd), 0) FROM epic) AS averageEpicUsd,
          (SELECT COUNT(*) FROM task) AS taskCount,
-         (SELECT COUNT(*) FROM task WHERE doneAt IS NOT NULL) AS taskTimed,
          (SELECT COALESCE(AVG(COALESCE(cost.usd, 0)), 0) FROM task LEFT JOIN cost ON cost.runId = task.id) AS averageTaskUsd`,
     );
     const [priciest] = await this.query<PriciestEpicRow>(
-      `SELECT key, COALESCE(NULLIF(title, ''), key) AS title, tasks,
-         (julianday(doneAt) - julianday(createdAt)) * 24 AS hours, returns, usd
+      `SELECT key, COALESCE(NULLIF(title, ''), key) AS title, tasks, createdAt, doneAt, returns, usd
        FROM epic ORDER BY usd DESC, id LIMIT 1`,
     );
-    const { epicTimed, taskTimed, ...figures } = totals;
-    return {
-      ...figures,
-      medianEpicMs: await this.medianMs('epic', epicTimed),
-      medianTaskMs: await this.medianMs('task', taskTimed),
-      priciest: priciest ?? null,
-    };
+    return { ...totals, priciest: priciest ?? null };
   }
 
-  /** The median of the times of `count` runs: the middle row, or the mean of the two middle rows. */
-  private async medianMs(kind: 'epic' | 'task', count: number): Promise<number | null> {
-    if (count === 0) {
-      return null;
-    }
-    const middle = await this.query<{ ms: number }>(
-      `SELECT ms FROM (${MS_OF(kind)}) ORDER BY ms LIMIT ${2 - (count % 2)} OFFSET ${Math.floor((count - 1) / 2)}`,
-    );
-    return Math.round(middle.reduce((sum, { ms }) => sum + ms, 0) / middle.length);
+  /** The ids of the tasks merged and the start and done time of the epics merged: what their times are worked out from. */
+  async timedUnits(): Promise<{ taskIds: number[]; epics: { createdAt: string; doneAt: string | null }[] }> {
+    const tasks = await this.query<{ id: number }>('SELECT id FROM task');
+    const epics = await this.query<{ createdAt: string; doneAt: string | null }>('SELECT createdAt, doneAt FROM epic');
+    return { taskIds: tasks.map(({ id }) => id), epics };
   }
 
   private query<Row>(select: string): Promise<Row[]> {
