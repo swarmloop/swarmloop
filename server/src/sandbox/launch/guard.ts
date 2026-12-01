@@ -6,6 +6,8 @@ import { assertDaemonPath, assertMount, assertProject } from './checks';
 import type { SandboxLaunch } from './types';
 import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 
+/** What a check on a check network may set: the browser and app addresses and the steady clock, seed and zone. */
+export const CHECK_NETWORK_ENV = ['SWARMLOOP_CDP_URL', 'SWARMLOOP_APP_URL', 'SWARMLOOP_SEED', 'SWARMLOOP_NOW', 'TZ'];
 const MODEL_ENV = new Set(RUNTIME_NAMES.flatMap((name) => runtimeFor(name).credentialNames));
 /** Settings a CLI behind the egress proxy may get on top of its placeholder key. */
 const EGRESS_ENV: Record<string, (value: string) => boolean> = {
@@ -70,7 +72,9 @@ export function envArgs(launch: SandboxLaunch): string[] {
   const args: string[] = [];
   for (const item of launch.env ?? []) {
     const proxied = launch.egress !== undefined && EGRESS_ENV[item.name]?.(item.value) === true;
-    if ((!MODEL_ENV.has(item.name) && !proxied) || item.value === '' || /[\r\n\0]/.test(item.value)) {
+    const checked = launch.network !== undefined && CHECK_NETWORK_PATTERN.test(launch.network);
+    const allowed = MODEL_ENV.has(item.name) || proxied || (checked && CHECK_NETWORK_ENV.includes(item.name));
+    if (!allowed || item.value === '' || /[\r\n\0]/.test(item.value)) {
       throw new SwarmloopError('sandbox env is not allowed');
     }
     args.push('--env', `${item.name}=${item.value}`);

@@ -2,25 +2,27 @@ import { basename } from 'path';
 import type { SwarmloopEnv } from '../../config/env/env';
 import { resolveRepoRoot } from '../../config/env/repo-root';
 import type { Clock } from '../../core/clock';
+import type { BrowserRunner } from '../checks/browser/check-run';
 import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore, waitingText } from '../checks/check-pool';
 import { runShell, type ShellDeps } from './run-shell';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
-import type { RunEntity } from '../../history/entities';
 import type { LiveHub } from '../../live/live.hub';
+import type { RunEntity } from '../../history/entities';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
 import { agentImage } from '../../sandbox/launch/launch';
+import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import { addCheckRows } from '../checks/check-rows';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
-import { checkRun, originHosts, readEnvironmentConfig } from './config';
+import { checkRun, originHosts } from './config';
+import { flakyPasses, type FlakyPass } from '../checks/browser-flaky';
 import { failuresOf, withCommand, type FailureDeps } from '../checks/check-failures';
 import { checksFingerprint } from '../checks/fingerprint';
-import { countsFor } from '../../history/visits/gate-stamp';
-import { git } from '../../git/git';
+import { CHECKS_PASS, ENVIRONMENT, readRecord, skipIfPassed } from '../checks/repo-pass';
 import { ImageBuildFailed, imagePath, resolveProjectImage } from '../image/project-image';
 import { ProjectLaunches } from './launches';
 import { checksDefinition, HeadEnvironmentUnreadable, type ImageSource } from '../checks/definition';
@@ -38,8 +40,15 @@ function headFailure(error: unknown): string | null {
   return error instanceof HeadEnvironmentUnreadable || error instanceof ImageBuildFailed ? error.message : null;
 }
 
-export const ENVIRONMENT = 'environment';
-const CHECKS_PASS = 'checks_pass';
+/** A browser check that failed while the renderer was gone is no failure of the change: the checks wait for the renderer. */
+function renderStillDown(repos: CheckedRepo[]): void {
+  const down = repos.flatMap((repo) => repo.results).find((result) => result?.rendererDown !== undefined);
+  if (down?.rendererDown !== undefined) {
+    throw new RendererUnavailable(down.rendererDown);
+  }
+}
+
+export { ENVIRONMENT };
 /** A completed check rejected the code; implementation can repair it using the saved feedback. */
 export class RequiredCheckFailed extends SwarmloopError {
   constructor(
@@ -61,6 +70,8 @@ interface EnvironmentDeps {
   commands: Pick<CheckCommandRepository, 'add' | 'save'>;
   live?: Pick<LiveHub, 'log' | 'changed'>;
   halted?: (key: string) => boolean;
+  /** Runs a browser check with its browser and app. */
+  browser?: BrowserRunner;
 }
 
 /**
@@ -91,6 +102,7 @@ export class ProjectEnvironments {
       live: deps.live,
       halted: deps.halted,
       shell: () => this.shellDeps(),
+      browser: deps.browser,
     });
     this.launches = new ProjectLaunches(deps);
   }
@@ -187,11 +199,15 @@ export class ProjectEnvironments {
    * with `paths` is skipped, unless the last return named it (`named`), when the run's diff does not touch them or when
    * it passed earlier in this run on the same files under them; a change outside every `paths` list runs all.
    */
-  async check(input: EnvironmentInput, named: FailedCommand[] = []): Promise<{ passed: number; total: number }> {
+  async check(
+    input: EnvironmentInput,
+    named: FailedCommand[] = [],
+  ): Promise<{ passed: number; total: number; flaky: FlakyPass[] }> {
     const attemptId = input.run.activeAttempt ?? '';
     const repos: CheckedRepo[] = [];
     const starts = new Map<CheckedRepo, VisitStart>();
     const failures: CheckFailure[] = [];
+    const flaky: FlakyPass[] = [];
     let passed = 0;
     let total = 0;
     for (const mount of input.mounts) {
@@ -209,7 +225,7 @@ export class ProjectEnvironments {
         continue;
       }
       const fingerprint = await this.fingerprint(input, prepared);
-      const skipped = await this.skipIfPassed(input, prepared, fingerprint);
+      const skipped = await skipIfPassed({ documents: this.documents, live: this.live }, input, prepared, fingerprint);
       const start = skipped ? null : await visitStart(mount, prepared, (args, ms) => this.sandbox.run(args, ms));
       const { rows, byPaths } = await addCheckRows(
         { documents: this.documents, commands: this.commands, live: this.live },
@@ -226,23 +242,12 @@ export class ProjectEnvironments {
       }
     }
     await this.pool.runAll(input, attemptId, repos);
+    renderStillDown(repos);
     for (const repo of repos) {
-      await recordPasses({ clock: this.clock, documents: this.documents }, input, repo, starts.get(repo) ?? null);
-      const own = await failuresOf(this.failureDeps(), input, repo);
-      failures.push(...own);
-      if (own.length === 0) {
-        passed += repo.rows.length;
-        await this.documents.putDocument(
-          input.run,
-          `${CHECKS_PASS}:${repo.prepared.record.repo}`,
-          JSON.stringify({
-            generation: input.run.generation,
-            fingerprint: repo.fingerprint,
-            step: input.step,
-            at: this.clock.iso(),
-          }),
-        );
-      }
+      const judged = await this.judged(input, repo, starts.get(repo) ?? null);
+      failures.push(...judged.failures);
+      flaky.push(...judged.flaky);
+      passed += judged.passed;
     }
     if (failures.length > 0) {
       const body = failures.map((failure) => failure.body).join('\n\n');
@@ -251,12 +256,37 @@ export class ProjectEnvironments {
       const failed = failures.flatMap((failure) => (failure.failed ? [failure.failed] : []));
       throw repeated ? new RequiredCheckRepeated(repeated.repeated) : new RequiredCheckFailed(body, failed);
     }
-    return { passed, total };
+    return { passed, total, flaky };
+  }
+
+  /** Records the passes of a repository, and what its commands answered: its failures, its flaky passes and how many passed. */
+  private async judged(
+    input: EnvironmentInput,
+    repo: CheckedRepo,
+    start: VisitStart | null,
+  ): Promise<{ failures: CheckFailure[]; flaky: FlakyPass[]; passed: number }> {
+    await recordPasses({ clock: this.clock, documents: this.documents }, input, repo, start);
+    const failures = await failuresOf(this.failureDeps(), input, repo);
+    if (failures.length > 0) {
+      return { failures, flaky: [], passed: 0 };
+    }
+    const flaky = await flakyPasses(this.failureDeps(), input, repo);
+    await this.documents.putDocument(
+      input.run,
+      `${CHECKS_PASS}:${repo.prepared.record.repo}`,
+      JSON.stringify({
+        generation: input.run.generation,
+        fingerprint: repo.fingerprint,
+        step: input.step,
+        at: this.clock.iso(),
+      }),
+    );
+    return { failures, flaky, passed: repo.rows.length };
   }
 
   /**
    * Runs the named failed commands again, one after the other, in the image `check` uses: the one the changed files define. A command the project
-   * no longer lists is dropped. Records nothing: the full checks step stays the only gate. Returns the ones still red.
+   * no longer lists, and a browser check, is dropped. Records nothing: the full checks step stays the only gate. Returns the ones still red.
    */
   async rerun(input: EnvironmentInput, failed: FailedCommand[]): Promise<FailedCommand[]> {
     const red: FailedCommand[] = [];
@@ -277,7 +307,10 @@ export class ProjectEnvironments {
         continue;
       }
       const repo = prepared.record.repo;
-      const listed = (prepared.record.config.checks ?? []).map(checkRun);
+      // A browser check needs the renderer and the app, which only the checks step gives it: that step judges it.
+      const listed = (prepared.record.config.checks ?? [])
+        .filter((entry) => typeof entry === 'string' || entry.browser !== true)
+        .map(checkRun);
       for (const { command } of failed.filter((item) => item.repo === repo && listed.includes(item.command))) {
         const result = await this.pool.withPlace(
           input,
@@ -321,54 +354,8 @@ export class ProjectEnvironments {
     return checksFingerprint(input, prepared, (args, timeoutMs) => this.sandbox.run(args, timeoutMs));
   }
 
-  /** True when these checks already passed on the same files: it records the skip and runs nothing. */
-  private async skipIfPassed(
-    input: EnvironmentInput,
-    prepared: PreparedEnvironment,
-    fingerprint: string,
-  ): Promise<boolean> {
-    const repo = prepared.record.repo;
-    const stored = await this.documents.latestBody(input.key, `${CHECKS_PASS}:${repo}`);
-    const pass = stored ? (JSON.parse(stored) as { generation?: number; fingerprint: string; step: string }) : null;
-    if (!pass || !countsFor(input.run, pass, fingerprint)) {
-      return false;
-    }
-    const tail = `skipped: these checks passed on the same files in ${pass.step}`;
-    await this.documents.putDocument(
-      input.run,
-      'checks',
-      JSON.stringify({ repo, skipped: true, sameAs: pass.step, exitCode: 0, tail }),
-    );
-    this.live?.log({ key: input.key, step: input.step, body: `${tail}\n` });
-    return true;
-  }
-
-  /** The config is read once per run and kept, so a change the agent commits does not move the run to another image. */
-  protected async record(input: {
-    run: RunEntity;
-    key: string;
-    mounts: SandboxMount[];
-  }): Promise<EnvironmentRecord | null> {
-    const legacy = await this.documents.latestBody(input.key, ENVIRONMENT);
-    for (const mount of input.mounts) {
-      const repo = basename(mount.hostPath);
-      const scoped = await this.documents.latestBody(input.key, `${ENVIRONMENT}:${repo}`);
-      if (scoped === 'null') continue;
-      const record = JSON.parse(scoped ?? legacy ?? 'null') as EnvironmentRecord | null;
-      if (record?.repo === repo) {
-        if (!scoped) await this.documents.putDocument(input.run, `${ENVIRONMENT}:${repo}`, JSON.stringify(record));
-        return record;
-      }
-      const ref = await git(['-C', mount.hostPath, 'rev-parse', '--verify', 'HEAD^{commit}']);
-      const config = await readEnvironmentConfig(mount.hostPath, ref);
-      if (config) {
-        const record: EnvironmentRecord = { repo: basename(mount.hostPath), ref, config };
-        await this.documents.putDocument(input.run, ENVIRONMENT, JSON.stringify(record));
-        await this.documents.putDocument(input.run, `${ENVIRONMENT}:${record.repo}`, JSON.stringify(record));
-        return record;
-      }
-      await this.documents.putDocument(input.run, `${ENVIRONMENT}:${repo}`, 'null');
-    }
-    return null;
+  /** The run's stored environment of the first repository that has one. */
+  protected record(input: { run: RunEntity; key: string; mounts: SandboxMount[] }): Promise<EnvironmentRecord | null> {
+    return readRecord({ documents: this.documents }, input);
   }
 }

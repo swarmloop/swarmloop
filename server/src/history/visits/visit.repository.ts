@@ -11,7 +11,7 @@ import { RunOpenItems } from '../runs/run-open-items';
 import { releasedColumns, stampWaitSince } from '../run-state';
 import { transaction } from '../database/transaction';
 import type { VisitDraft } from './visit';
-import { insertVisit, tablesOf } from './visit-insert';
+import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
 import type { VisitTables } from './visit-insert';
 import {
   StepStatEntity,
@@ -163,6 +163,11 @@ export class VisitRepository {
   async latestChecked(runId: number): Promise<Record<string, string> | null> {
     const stat = await this.stepStats.findOne({ where: { runId, step: 'checks' }, order: { id: 'DESC' } });
     return stat?.checkedCommits ? (JSON.parse(stat.checkedCommits) as Record<string, string>) : null;
+  }
+
+  /** The number the next visit of a step gets on the run page. */
+  async nextAttempt(runId: number, step: string): Promise<number> {
+    return nextAttempt(this.stepStats, runId, step);
   }
 
   async listStats(runId: number): Promise<StepStatEntity[]> {

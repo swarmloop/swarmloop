@@ -4,16 +4,16 @@ import userEvent from '@testing-library/user-event';
 import { createTheme } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckCommandView } from '@contract/api';
-import { getRunLog } from '../../../../lib/endpoints/endpoints';
+import { getRunFiles, getRunLog } from '../../../../lib/endpoints/endpoints';
 import { receive } from '../../../../test/fake-socket';
-import { visitView } from '../../../../test/fixtures';
+import { runFilesView, visitView } from '../../../../test/fixtures';
 import { QueryWrapper } from '../../../../test/query-wrapper';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { statusColor } from '../../../../lib/appearance/theme';
 import { CheckCommands } from './check-commands';
 
-vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLog: vi.fn() }));
+vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLog: vi.fn(), getRunFiles: vi.fn() }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake-socket')).fakeLive());
 
 const row = (overrides: Partial<CheckCommandView>): CheckCommandView => ({
@@ -48,7 +48,7 @@ function list(commands: CheckCommandView[]) {
   render(
     <LiveBridgeProvider>
       <Watching />
-      <CheckCommands runKey="run-1" commands={commands} visit={visit} now={0} />
+      <CheckCommands runKey="run-1" revision="r1" commands={commands} visit={visit} now={0} />
     </LiveBridgeProvider>,
     { wrapper: QueryWrapper },
   );
@@ -56,9 +56,22 @@ function list(commands: CheckCommandView[]) {
 
 beforeEach(() => {
   vi.mocked(getRunLog).mockResolvedValue('all green\n');
+  vi.mocked(getRunFiles).mockResolvedValue(runFilesView());
 });
 
 describe('CheckCommands', () => {
+  it('shows the files of an open command under it, and none for a command without files', async () => {
+    const files = { attempt: 1, repo: 'api', command: 'npm run e2e', kind: 'image' as const, name: 'home.png' };
+    vi.mocked(getRunFiles).mockResolvedValue(
+      runFilesView({ checkFiles: [{ ...files, path: '/files/run-1/images/check-files/1/api/0/home.png' }] }),
+    );
+    list([row({ index: 0, command: 'npm run e2e', name: 'e2e', status: 'failed', exitCode: 1 }), row({ index: 1 })]);
+
+    expect(await screen.findByRole('button', { name: 'Screenshot: home.png' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Show unit tests/ }));
+    expect(screen.getAllByRole('region', { name: 'Check files' })).toHaveLength(1);
+  });
+
   it('reads an interrupted row in words, in the neutral color, with its stored log and a fixed duration', async () => {
     list([
       row({ index: 2, status: 'interrupted', endedAt: '2026-01-01T00:01:05.000Z', exitCode: null }),
@@ -162,6 +175,7 @@ describe('CheckCommands', () => {
           <Watching />
           <CheckCommands
             runKey="run-1"
+            revision="r1"
             commands={[
               skipped(0, 'lint'),
               row({ index: 1, name: 'tests', status: 'waiting', startedAt: null, endedAt: null }),
@@ -214,11 +228,11 @@ describe('CheckCommands', () => {
 
   it('says a finished visit has no commands, and says nothing while it runs', () => {
     const { rerender } = render(
-      <CheckCommands runKey="run-1" commands={[]} visit={visitView({ status: 'done' })} now={0} />,
+      <CheckCommands runKey="run-1" revision="r1" commands={[]} visit={visitView({ status: 'done' })} now={0} />,
     );
     expect(screen.getByText('This visit has no check commands.')).toBeInTheDocument();
 
-    rerender(<CheckCommands runKey="run-1" commands={[]} visit={visit} now={0} />);
+    rerender(<CheckCommands runKey="run-1" revision="r1" commands={[]} visit={visit} now={0} />);
     expect(screen.queryByText(/no check commands/)).toBeNull();
   });
 });

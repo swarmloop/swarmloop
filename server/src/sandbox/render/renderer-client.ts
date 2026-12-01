@@ -3,9 +3,11 @@ import { basename, dirname } from 'path';
 import { chromium } from 'playwright-core';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RENDER_PROXY_URL, type Egress } from '../containers/egress';
+import { CdpRelay } from './cdp-relay';
 import { missingFonts, type FontFace } from './font-check';
 import { submitSignIn, type SignInForm, type SignInPage, type StorageState } from './sign-in-form';
 import { RendererUnavailable } from './renderer-unavailable';
+import { makeSteady, steadyContextOptions } from './steady-page';
 import { checkTarget } from './target-check';
 
 /** The part of a browser page the client uses. A fake of it stands in for Chromium in specs. */
@@ -15,6 +17,13 @@ interface RenderPage extends SignInPage {
   setContent(html: string, options: { waitUntil: 'load' }): Promise<void>;
   evaluate(script: () => Promise<FontFace[]>): Promise<FontFace[]>;
   screenshot(options: { fullPage: boolean; type: 'png' }): Promise<Buffer>;
+  close(): Promise<void>;
+}
+
+/** A DevTools session of one page: enough to ask the browser for the page's target. */
+interface RenderCdpSession {
+  send(method: 'Target.getTargetInfo'): Promise<{ targetInfo: { browserContextId?: string } }>;
+  detach(): Promise<void>;
 }
 
 interface RenderRoute {
@@ -25,6 +34,9 @@ interface RenderRoute {
 interface RenderContext {
   route(matcher: (url: URL) => boolean, handler: (route: RenderRoute) => Promise<void>): Promise<unknown>;
   newPage(): Promise<RenderPage>;
+  clock: { install(options: { time: string }): Promise<unknown> };
+  addInitScript(script: string): Promise<unknown>;
+  newCDPSession(page: object): Promise<RenderCdpSession>;
   close(): Promise<void>;
 }
 
@@ -34,6 +46,8 @@ export interface RenderBrowser {
     proxy: { server: string; username: string; password: string };
     /** A browser session saved earlier: cookies and local storage. */
     storageState?: StorageState;
+    reducedMotion: 'reduce';
+    timezoneId: string;
   }): Promise<RenderContext>;
   close(): Promise<void>;
 }
@@ -54,6 +68,15 @@ export interface RenderRequest {
   /** A form to fill and submit before the first size, so the pages are rendered signed in. */
   signIn?: SignInForm;
   /** A saved browser session the context starts with. */
+  session?: StorageState;
+}
+
+/** What a check's browser context needs: the lease's hosts, the fonts and the sign-in. */
+interface CheckBrowserRequest {
+  run: string;
+  hosts: string[];
+  fonts: string[];
+  signIn?: SignInForm;
   session?: StorageState;
 }
 
@@ -112,6 +135,8 @@ export class RendererClient {
       /** The egress proxy, or null when SANDBOX_EGRESS=open. */
       egress: () => Egress | null;
       connect?: ConnectBrowser;
+      /** Opens the relay of a check's context; CdpRelay.open unless a spec stands in. */
+      openRelay?: typeof CdpRelay.open;
     },
   ) {}
 
@@ -161,6 +186,69 @@ export class RendererClient {
     };
   }
 
+  /**
+   * Gives `use` the address of a browser context of its own on the renderer, signed in and steady, under a lease of its
+   * own. The relay, the context, the browser handle and the lease end before the call returns.
+   */
+  async openCheckBrowser<T>(
+    request: CheckBrowserRequest,
+    use: (browser: { target: string }) => Promise<T>,
+  ): Promise<T> {
+    const egress = this.deps.egress();
+    if (!egress) {
+      throw new SwarmloopError('the renderer needs the egress proxy: set SANDBOX_EGRESS to proxy');
+    }
+    const lease = await egress.leaseByCredentials({ hosts: request.hosts, run: request.run });
+    try {
+      const browser = await this.connect();
+      try {
+        const { context, contextId } = await this.prepareCheckContext(browser, lease, request);
+        try {
+          const relay = await (this.deps.openRelay ?? CdpRelay.open)({
+            browserUrl: this.deps.cdpUrl,
+            contextId,
+            allowFrom: new URL(RENDER_PROXY_URL).hostname,
+          });
+          try {
+            return await use({ target: relay.target });
+          } finally {
+            await relay.close().catch(() => undefined);
+          }
+        } finally {
+          await context.close().catch(() => undefined);
+        }
+      } finally {
+        await browser.close().catch(() => undefined);
+      }
+    } finally {
+      lease.release();
+    }
+  }
+
+  /**
+   * A signed-in steady context and its id. A browser that went away on the way is an outage, as in a capture; the
+   * context is closed when it cannot be made ready.
+   */
+  private async prepareCheckContext(
+    browser: RenderBrowser,
+    lease: Lease,
+    request: CheckBrowserRequest,
+  ): Promise<{ context: RenderContext; contextId: string }> {
+    let context: RenderContext | undefined;
+    try {
+      context = await newSteadyContext(browser, lease, request);
+      if (request.signIn) {
+        const page = await context.newPage();
+        await submitSignIn(page, request.signIn);
+        await page.close();
+      }
+      return { context, contextId: await contextIdOf(context) };
+    } catch (error) {
+      await context?.close().catch(() => undefined);
+      throw browser.isConnected() ? error : this.down(`the browser went away: ${messageOf(error)}`);
+    }
+  }
+
   /** A connection to the renderer's browser, or the outage that says why there is none. */
   private async connect(): Promise<RenderBrowser> {
     try {
@@ -192,12 +280,8 @@ export class RendererClient {
   }
 
   private async inContext(browser: RenderBrowser, lease: Lease, request: RenderRequest): Promise<RenderResult> {
-    const context = await browser.newContext({
-      proxy: { server: RENDER_PROXY_URL, username: lease.username, password: lease.password },
-      ...(request.session ? { storageState: request.session } : {}),
-    });
+    const context = await newSteadyContext(browser, lease, request);
     try {
-      await serveFonts(context, request.fonts);
       const page = await context.newPage();
       const lines: string[] = [];
       if (request.signIn) {
@@ -218,6 +302,43 @@ export class RendererClient {
     } finally {
       await context.close().catch(() => undefined);
     }
+  }
+}
+
+/** A context behind the lease's proxy with the steady settings and the repository's fonts. */
+async function newSteadyContext(
+  browser: RenderBrowser,
+  lease: Lease,
+  request: { fonts: string[]; session?: StorageState },
+): Promise<RenderContext> {
+  const context = await browser.newContext({
+    proxy: { server: RENDER_PROXY_URL, username: lease.username, password: lease.password },
+    ...(request.session ? { storageState: request.session } : {}),
+    ...steadyContextOptions,
+  });
+  try {
+    await makeSteady(context);
+    await serveFonts(context, request.fonts);
+  } catch (error) {
+    await context.close().catch(() => undefined);
+    throw error;
+  }
+  return context;
+}
+
+/** The id the browser gives the context, read from the target of a page of it. */
+async function contextIdOf(context: RenderContext): Promise<string> {
+  const page = await context.newPage();
+  try {
+    const session = await context.newCDPSession(page);
+    const { targetInfo } = await session.send('Target.getTargetInfo');
+    await session.detach().catch(() => undefined);
+    if (!targetInfo.browserContextId) {
+      throw new SwarmloopError('the renderer gave no browser context id for the check');
+    }
+    return targetInfo.browserContextId;
+  } finally {
+    await page.close().catch(() => undefined);
   }
 }
 

@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { realpathSync } from 'fs';
 import { mkdir, writeFile } from 'fs/promises';
-import { basename, dirname, join, sep } from 'path';
+import { basename, dirname, join } from 'path';
 import { AppConfig } from '../../config/env/env';
 import { agentFor } from '../../config/agents/agents';
 import { fileRoute, type RunImageView } from '../../contract/documents/run-files';
@@ -11,7 +10,6 @@ import { mountsForStep } from '../../git/repo-names';
 import { imagesDir, root } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
 import { CheckNetworks } from '../../sandbox/containers/check-network';
-import { hostRefusal } from '../../sandbox/launch/hosts';
 import { RendererClient } from '../../sandbox/render/renderer-client';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import type { CapturePagesInput, CaptureResult, RenderMockupInput, ScreenCapture } from './capture-types';
@@ -21,6 +19,9 @@ import type { ShellInput } from '../project/shell-launch';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ScreenPage, ScreensConfig } from '../image/manifest-types';
+import { fontFiles } from './font-files';
+import { inside } from './worktree-path';
+import { leaseHosts } from './lease-hosts';
 import { serveOn, type Served } from './serve-container';
 import { signInOf } from './sign-in';
 
@@ -39,32 +40,6 @@ interface RenderTarget {
   /** The hosts the pages may reach besides the app itself. */
   extra: string[];
   fonts: string[];
-}
-
-/** A file of the worktree by its repository path: null when it is missing or leads out of the worktree. */
-function inside(tree: string, file: string): string | null {
-  try {
-    const base = realpathSync(tree);
-    const real = realpathSync(join(tree, file));
-    return real.startsWith(`${base}${sep}`) ? real : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The hosts of `screens.hosts` that PROJECT_HOSTS_ALLOW and the host rules let a page reach, and the log of the rest. */
-function leaseHosts(hosts: string[] | undefined, origins: readonly string[]): { allowed: string[]; refused: string[] } {
-  const allowed: string[] = [];
-  const refused: string[] = [];
-  for (const host of hosts ?? []) {
-    const reason = hostRefusal(host, 'agent', origins);
-    if (reason === null) {
-      allowed.push(host);
-    } else {
-      refused.push(`refused host ${host}: it ${reason}`);
-    }
-  }
-  return { allowed, refused };
 }
 
 /** Renders the pages and mockups of a project through the one renderer; the pages are served from its check image on a network of their own. */
@@ -176,7 +151,7 @@ export class CaptureService implements ScreenCapture {
     }
     const sizes = screens?.pages.find((page) => page.name === screen)?.sizes ?? DEFAULT_SIZES;
     const lease = leaseHosts(screens?.hosts, []);
-    const fonts = this.fontFiles(tree, screens?.fonts ?? []);
+    const fonts = fontFiles(tree, screens?.fonts ?? []);
     if ('missing' in fonts) {
       return { ok: false, images: [], log: fonts.missing };
     }
@@ -201,7 +176,7 @@ export class CaptureService implements ScreenCapture {
     if (!signedIn.ok) {
       return { ok: false, images: [], log: [app.log(), signedIn.log].join('\n') };
     }
-    const fonts = this.fontFiles(target.tree, target.fonts);
+    const fonts = fontFiles(target.tree, target.fonts);
     if ('missing' in fonts) {
       return { ok: false, images: [], log: [app.log(), fonts.missing].join('\n') };
     }
@@ -226,18 +201,6 @@ export class CaptureService implements ScreenCapture {
       }
     }
     return { ok, images, log: lines.join('\n') };
-  }
-
-  private fontFiles(tree: string, fonts: string[]): { files: string[] } | { missing: string } {
-    const files: string[] = [];
-    for (const font of fonts) {
-      const found = inside(tree, font);
-      if (!found) {
-        return { missing: `font file ${font} is not a file of the worktree` };
-      }
-      files.push(found);
-    }
-    return { files };
   }
 
   /** The PNG each size is written to: `<images>/<step>/<round>/<name>-<width>x<height>.png`. */

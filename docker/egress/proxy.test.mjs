@@ -5,7 +5,9 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { allowed, attachedNetworks, createApiServer, createProxyServer, pinnedLookup, policyFor } from './proxy.mjs';
+import { createDoorServer } from './door.mjs';
+import { allowed, policyFor } from './policies.mjs';
+import { attachedNetworks, createApiServer, createProxyServer, pinnedLookup } from './proxy.mjs';
 
 function policies(policy) {
   const dir = mkdtempSync(join(tmpdir(), 'egress-policies-'));
@@ -329,6 +331,109 @@ test('a WebSocket upgrade to the model API carries the real key and then raw byt
   } finally {
     api.close();
     upstream.close();
+  }
+});
+
+/** A door on every loopback address, and a browser stand-in that answers requests and upgrades with what it saw. */
+async function doorFixture(files) {
+  const dir = policies(null);
+  const seen = [];
+  const browser = http.createServer((req, res) => {
+    seen.push({ url: req.url, host: req.headers.host, custom: req.headers['x-custom'] });
+    res.end('browser');
+  });
+  browser.on('upgrade', (req, socket) => {
+    seen.push({ url: req.url, host: req.headers.host, custom: req.headers['x-custom'] });
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+    socket.pipe(socket);
+  });
+  const browserPort = await listen(browser);
+  for (const [address, door] of Object.entries(files)) {
+    const body = typeof door === 'function' ? door(browserPort) : door;
+    writeFileSync(join(dir, `${address}.json`), JSON.stringify(body));
+  }
+  const door = createDoorServer({ policyDir: dir });
+  await new Promise((done) => door.listen(0, '0.0.0.0', done));
+  return {
+    seen,
+    port: door.address().port,
+    close: () => {
+      door.close();
+      browser.close();
+    },
+  };
+}
+
+const open = () => (browserPort) => ({ target: `127.0.0.1:${browserPort}`, expiresAt: Date.now() + 60_000 });
+
+function doorGet(port, address, path = '/json/version') {
+  return new Promise((done, fail) => {
+    http
+      .get({ host: address, port, path, headers: { 'x-custom': 'kept' }, agent: false }, (res) => {
+        let text = '';
+        res.on('data', (chunk) => (text += chunk));
+        res.on('end', () => done({ status: res.statusCode, text }));
+      })
+      .on('error', fail);
+  });
+}
+
+function doorUpgrade(port, address) {
+  return new Promise((done, fail) => {
+    const req = http.request({
+      host: address,
+      port,
+      path: '/devtools/browser/abc',
+      headers: { connection: 'Upgrade', upgrade: 'websocket', 'x-custom': 'kept' },
+      agent: false,
+    });
+    req.on('upgrade', (res, socket) => {
+      socket.write('frame');
+      socket.once('data', (chunk) => {
+        socket.destroy();
+        done({ status: res.statusCode, echoed: chunk.toString() });
+      });
+    });
+    req.on('response', (res) => {
+      res.resume();
+      done({ status: res.statusCode });
+    });
+    req.on('error', fail);
+    req.end();
+  });
+}
+
+test('a request and an upgrade on the address of a door reach its target unchanged', async () => {
+  const fixture = await doorFixture({ 'cdp-127.0.0.1': open() });
+  try {
+    assert.deepEqual(await doorGet(fixture.port, '127.0.0.1'), { status: 200, text: 'browser' });
+    assert.deepEqual(await doorUpgrade(fixture.port, '127.0.0.1'), { status: 101, echoed: 'frame' });
+    assert.deepEqual(
+      fixture.seen.map((item) => [item.url, item.host, item.custom]),
+      [
+        ['/json/version', `127.0.0.1:${fixture.port}`, 'kept'],
+        ['/devtools/browser/abc', `127.0.0.1:${fixture.port}`, 'kept'],
+      ],
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('a door refuses another local address, a missing or expired file and a lease name', async () => {
+  const fixture = await doorFixture({
+    'cdp-127.0.0.1': open(),
+    'cdp-127.0.0.3': (browserPort) => ({ target: `127.0.0.1:${browserPort}`, expiresAt: Date.now() - 1 }),
+    'lease-x': (browserPort) => ({ target: `127.0.0.1:${browserPort}`, expiresAt: Date.now() + 60_000 }),
+  });
+  try {
+    assert.equal((await doorGet(fixture.port, '127.0.0.2')).status, 403);
+    assert.equal((await doorUpgrade(fixture.port, '127.0.0.2')).status, 403);
+    assert.equal((await doorGet(fixture.port, '127.0.0.3')).status, 403);
+    assert.equal((await doorGet(fixture.port, '127.0.0.4')).status, 403);
+    assert.deepEqual(fixture.seen, []);
+  } finally {
+    fixture.close();
   }
 });
 

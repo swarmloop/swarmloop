@@ -2,7 +2,7 @@ import type { Clock } from '../../core/clock';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { CheckedRepo, CheckFailure, EnvironmentInput, PreparedEnvironment } from '../project/types';
 
-const CHECKS_FAIL = 'checks_fail';
+export const CHECKS_FAIL = 'checks_fail';
 
 export interface FailureDeps {
   clock: Clock;
@@ -32,10 +32,14 @@ export async function failuresOf(
     name,
     failed.map((item) => item.command),
     repo.fingerprint,
+    Object.fromEntries(failed.map((item) => [item.command, item.tail])),
   );
   const failures: CheckFailure[] = failed.map((item) => ({
     repo: name,
-    body: `${name}: required check failed (exit ${item.exitCode}):\n${withCommand(item.command, item.tail)}`,
+    body: [
+      `${name}: required check failed (exit ${item.exitCode}):\n${withCommand(item.command, item.tail)}`,
+      ...(item.files ? [item.files] : []),
+    ].join('\n\n'),
     repeated: repeated.has(item.command)
       ? `${name}: ${item.command} failed again on unchanged files after a relaunch`
       : '',
@@ -58,6 +62,7 @@ async function recordFailures(
   repo: string,
   commands: string[],
   fingerprint: string,
+  logs: Record<string, string>,
 ): Promise<Set<string>> {
   if (commands.length === 0) {
     return new Set();
@@ -72,6 +77,7 @@ async function recordFailures(
       command: commands[0],
       ...(commands.length > 1 ? { commands } : {}),
       fingerprint,
+      logs,
       step: input.step,
       at: deps.clock.iso(),
     }),

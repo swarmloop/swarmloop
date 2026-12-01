@@ -6,6 +6,7 @@ import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { AttachmentStore } from '../../history/files/attachment-store';
+import { keepCheckFiles } from '../../history/files/run-check-files';
 import { imagesDir } from '../../history/files/run-paths';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { RunFiles, withFilePaths } from './run-files';
@@ -47,6 +48,29 @@ describe('RunFiles', () => {
         width: 1440,
         height: 900,
         path: '/files/proj-1/images/plan/1/mockup-home-1440x900.png',
+      },
+    ]);
+  });
+
+  it('lists no check files before a check keeps any', async () => {
+    const { files } = await setup();
+    expect((await files.view('proj-1')).checkFiles).toEqual([]);
+  });
+
+  it('lists the files a check kept', async () => {
+    const { config, files } = await setup();
+    const folder = join(config.env.SWARMLOOP_ROOT as string, 'artifacts');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'home.webm'), 'x');
+    await keepCheckFiles(config, 'proj-1', { attempt: 1, repo: 'web', index: 0, command: 'e2e' }, folder);
+    expect((await files.view('proj-1')).checkFiles).toEqual([
+      {
+        attempt: 1,
+        repo: 'web',
+        command: 'e2e',
+        kind: 'video',
+        name: 'home.webm',
+        path: '/files/proj-1/images/check-files/1/web/0/home.webm',
       },
     ]);
   });

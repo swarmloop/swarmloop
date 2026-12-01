@@ -20,8 +20,10 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { AppConfig } from '../../config/env/env';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
+import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
 import { git } from '../implement/implement.step.spec-helpers';
 
 const failure =
@@ -46,7 +48,7 @@ describe('checks step', () => {
   it('moves on with the checks line when every command passes', async () => {
     const { app, runs } = await booted('PROJ-200');
     try {
-      jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 8, total: 8 });
+      jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 8, total: 8, flaky: [] });
       const done = await app.get(PipelineService).step('checks', 'PROJ-200');
       expect(done.exitCode).toBe(0);
       const run = await runs.findRun('PROJ-200');
@@ -57,6 +59,53 @@ describe('checks step', () => {
     } finally {
       await app.close();
     }
+  });
+
+  describe('a browser check that failed and then passed', () => {
+    const flaky = [{ repo: 'billing-api', test: 'e2e', failedLog: 'red', passedLog: 'green' }];
+
+    it('is recorded through the one recorder and the run goes on', async () => {
+      const { app, runs } = await booted('PROJ-210');
+      try {
+        const check = jest
+          .spyOn(app.get(EnvironmentService), 'check')
+          .mockResolvedValue({ passed: 1, total: 1, flaky });
+        const record = jest.spyOn(app.get(FlakyTestRepository), 'record').mockResolvedValue(undefined);
+        jest.spyOn(app.get(FlakyTestRepository), 'blocks').mockResolvedValue(false);
+        await app.get(PipelineService).step('checks', 'PROJ-210');
+        expect(record).toHaveBeenCalledWith(
+          expect.objectContaining({
+            project: 'billing-api',
+            test: 'e2e',
+            seed: '',
+            failedLog: 'red',
+            passedLog: 'green',
+          }),
+        );
+        expect(await app.get(DocumentRepository).latestBody('PROJ-210', 'flaky')).toBe('flaky: e2e');
+        expect((await runs.findRun('PROJ-210'))?.currentStep).toBe('code-review');
+        expect((await runs.findRun('PROJ-210'))?.attemptsChecks).toBe(0);
+        expect(check).toHaveBeenCalledTimes(1);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('ends with TEST_FLAKY when the test blocks', async () => {
+      const { app, runs } = await booted('PROJ-211');
+      try {
+        jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1, flaky });
+        jest.spyOn(app.get(FlakyTestRepository), 'record').mockResolvedValue(undefined);
+        jest.spyOn(app.get(FlakyTestRepository), 'blocks').mockResolvedValue(true);
+        const result = await app.get(PipelineService).step('checks', 'PROJ-211');
+        expect(result.message).toContain('TEST_FLAKY');
+        const run = await runs.findRun('PROJ-211');
+        expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'TEST_FLAKY' });
+        expect(run?.attemptsChecks).toBe(0);
+      } finally {
+        await app.close();
+      }
+    });
   });
 
   it('passes the commands of the returned issues to the checks', async () => {
@@ -70,7 +119,9 @@ describe('checks step', () => {
           'issues',
           JSON.stringify([issueOf('checks', 'failed', 'x', [failed])]),
         );
-      const check = jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1 });
+      const check = jest
+        .spyOn(app.get(EnvironmentService), 'check')
+        .mockResolvedValue({ passed: 1, total: 1, flaky: [] });
       await app.get(PipelineService).step('checks', 'PROJ-205');
       expect(check).toHaveBeenCalledWith(expect.anything(), [failed]);
     } finally {
@@ -170,6 +221,23 @@ describe('checks step', () => {
     }
   });
 
+  it('waits for the renderer, with its next try and no return, when it is down during a browser check', async () => {
+    const { app, runs } = await booted('PROJ-206');
+    try {
+      jest.spyOn(app.get(EnvironmentService), 'check').mockRejectedValue(new RendererUnavailable('connection refused'));
+      await app.get(PipelineService).step('checks', 'PROJ-206');
+      const run = (await runs.findRun('PROJ-206')) as RunEntity;
+      expect([run.status, run.currentStep, run.attemptsChecks]).toEqual(['waiting', 'checks', 0]);
+      const reason = JSON.parse(run.stateReason ?? '{}') as { code: string; message: string };
+      expect(reason.code).toBe(ERROR_CODES.DOCKER_UNAVAILABLE);
+      expect(reason.message).toContain('the renderer did not answer: connection refused');
+      expect(reason.message).toContain('next try at');
+      expect(await app.get(DocumentRepository).latestBody('PROJ-206', 'return')).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
   it('is the only step that runs the checks: implement and implement-improve start no check container', async () => {
     const { app, runs } = await booted('PROJ-204');
     try {
@@ -205,7 +273,9 @@ describe('checks step', () => {
       writeFileSync(join(tree, changed), 'export const page = 1;\n');
       git(tree, ['add', '.']);
       git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-m', 'page']);
-      const check = jest.spyOn(booting.app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1 });
+      const check = jest
+        .spyOn(booting.app.get(EnvironmentService), 'check')
+        .mockResolvedValue({ passed: 1, total: 1, flaky: [] });
       const capture = jest.spyOn(booting.app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages');
       const fake = new FakeScreenCapture(booting.app.get(AppConfig));
       capture.mockImplementation((input) => fake.capturePages(input));
@@ -243,7 +313,7 @@ describe('checks step', () => {
     it('makes no capture call for a project without screens', async () => {
       const { app } = await booted('PROJ-212');
       try {
-        jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1 });
+        jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1, flaky: [] });
         const capture = jest.spyOn(app.get<ScreenCapture>(SCREEN_CAPTURE), 'capturePages');
         await app.get(PipelineService).step('checks', 'PROJ-212');
         expect(capture).not.toHaveBeenCalled();

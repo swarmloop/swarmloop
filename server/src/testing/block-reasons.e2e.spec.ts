@@ -17,7 +17,7 @@ import { writeRunState } from '../history/run-state';
 import { errorEnd } from '../steps/step-error-end';
 import { checkRepeatedBlock } from '../steps/implement/state/record';
 import { stopEnd } from '../steps/pipeline/report/result';
-import { flakyBlock } from '../steps/pipeline/report/red';
+import { flakyBlock } from '../steps/shared/reports/flaky-recorder';
 import type { StepResult } from '../steps/contract/step-contract';
 import type { OpenedStep } from '../steps/step-run';
 
