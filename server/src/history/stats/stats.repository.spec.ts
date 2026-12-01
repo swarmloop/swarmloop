@@ -10,7 +10,7 @@ import { RunRepository } from '../runs/run.repository';
 import { writeRunState } from '../run-state';
 import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { activeMilestonesOf } from './milestone-tasks';
-import { StatsRepository } from './stats.repository';
+import { StatsRepository, type FamilyRows } from './stats.repository';
 
 function run(key: string, createdAt: string): Partial<RunEntity> {
   return {
@@ -603,5 +603,133 @@ describe('StatsRepository', () => {
     } finally {
       await db.close();
     }
+  });
+
+  describe('family reads', () => {
+    const at = '2026-11-05T00:00:00.000Z';
+
+    /** A family of a top-level run and a subtask, each with a visit, an exchange, a ping and a loop row, and a lone run. */
+    async function seedFamilies(db: Awaited<ReturnType<typeof repositoryDatabase>>, loners: number) {
+      const data = db.app.get(DataSource);
+      const calls = db.app.get(AgentCallRepository);
+      const [parent] = await data.getRepository(RunEntity).save([{ ...run('parent', at), state: 'done', doneAt: at }]);
+      const [child] = await data.getRepository(RunEntity).save([{ ...run('child', at), parentRunId: parent?.id }]);
+      const others = await data
+        .getRepository(RunEntity)
+        .save(Array.from({ length: loners }, (_, index) => run(`other-${index}`, at)));
+      for (const owner of [parent, child, ...others]) {
+        const visit = await data.getRepository(StepStatEntity).save({
+          runId: owner?.id,
+          step: 'implement',
+          attempt: 1,
+          model: 'm',
+          startedAt: at,
+          finishedAt: at,
+          durationMs: 1000,
+          status: 'done',
+        });
+        await seedCall(calls, { runKey: owner?.key, statId: visit.id, usd: 1 });
+        await seedPingCall(data, calls, { runKey: owner?.key, step: 'implement', usd: 0.5 });
+        await data.getRepository(LoopEventEntity).save({
+          runId: owner?.id,
+          counter: 'review',
+          attempt: 1,
+          reason: 'lint',
+          createdAt: at,
+        });
+      }
+      return { parent, child };
+    }
+
+    it('gives every run of a family from the key of its subtask, with the rows counted gives for those runs', async () => {
+      const db = await repositoryDatabase();
+      try {
+        await seedFamilies(db, 2);
+        const stats = db.app.get(StatsRepository);
+
+        const family: FamilyRows = await stats.families(['child']);
+        const all = await stats.counted(null);
+
+        expect(family.runs.map((row) => row.key)).toEqual(['parent', 'child']);
+        const ids = new Set(family.runs.map((row) => row.id));
+        expect(family.runs).toEqual(all.runs.filter((row) => ids.has(row.id)));
+        expect(family.doneRuns).toEqual(all.doneRuns.filter((row) => ids.has(row.id)));
+        expect(family.steps).toEqual(all.steps.filter((row) => ids.has(row.runId)));
+        expect(family.steps.filter((row) => row.ping)).toHaveLength(2);
+        expect(family.loops).toEqual(all.loops.filter((row) => ids.has(row.runId)));
+        expect(family.durationRows.stats).toEqual(all.durationRows.stats.filter((row) => ids.has(row.runId)));
+        expect(family.durationRows.stats).toHaveLength(2);
+        expect([...family.durationRows.reportMs.keys()]).toEqual(family.durationRows.stats.map((row) => row.id));
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('runs the same statements however many runs lie outside the family, and none for no key or an unknown key', async () => {
+      const counts: number[] = [];
+      for (const loners of [1, 5]) {
+        const db = await repositoryDatabase();
+        try {
+          await seedFamilies(db, loners);
+          const meter = meterDatabase(db.app.get(DataSource));
+          const { statements, sources } = await meter.measure(() => db.app.get(StatsRepository).families(['parent']));
+          counts.push(statements);
+          expect(sources.every((source) => /\b(IN|run\.key|call\.run_key)\b/.test(source))).toBe(true);
+          expect(sources.some((source) => /created_at >=|finished_at >=/.test(source))).toBe(false);
+          const none = await meter.measure(() => db.app.get(StatsRepository).families([]));
+          expect(none.statements).toBe(0);
+          const unknown = await db.app.get(StatsRepository).families(['nobody']);
+          expect(unknown.runs).toEqual([]);
+          expect(unknown.steps).toEqual([]);
+        } finally {
+          await db.close();
+        }
+      }
+      expect(counts[0]).toBe(3);
+      expect(counts[1]).toBe(counts[0]);
+    });
+
+    it('gives the tasks of the active milestones as counted does', async () => {
+      const db = await repositoryDatabase();
+      try {
+        await seedActiveMilestone(db, ['one', 'two']);
+        const stats = db.app.get(StatsRepository);
+
+        const tasks = await stats.activeMilestoneTasks();
+
+        expect(tasks).toHaveLength(2);
+        expect(tasks).toEqual((await stats.counted(null, { activeMilestones: true })).tasks);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('gives only the turns after an id and the turns listed, oldest first', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const turn = (usd: number): Partial<BacklogTurnEntity> => ({
+          backlogId: 1,
+          turnKey: `turn-${usd}`,
+          status: 'done',
+          milestoneId: null,
+          runtime: 'claude',
+          model: 'm',
+          usd,
+          createdAt: at,
+          finishedAt: at,
+        });
+        const saved = await db.app
+          .get(DataSource)
+          .getRepository(BacklogTurnEntity)
+          .save([turn(1), turn(2), turn(3), turn(4)]);
+        const ids = saved.map((row) => row.id);
+        const stats = db.app.get(StatsRepository);
+
+        expect((await stats.changedTurns(ids[2], [])).map((row) => row.usd)).toEqual([4]);
+        expect((await stats.changedTurns(ids[2], [ids[0]])).map((row) => row.usd)).toEqual([1, 4]);
+      } finally {
+        await db.close();
+      }
+    });
   });
 });

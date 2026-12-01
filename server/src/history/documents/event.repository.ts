@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
+import { LiveHub } from '../../live/live.hub';
 import { LoopEventEntity, HttpCallEntity, RunEntity } from '../entities';
 
 /** One loop row with the key of the run it belongs to. */
@@ -18,6 +19,7 @@ export class EventRepository {
     private readonly clock: Clock,
     @InjectRepository(LoopEventEntity) private readonly loops: Repository<LoopEventEntity>,
     @InjectRepository(HttpCallEntity) private readonly httpCalls: Repository<HttpCallEntity>,
+    @Optional() private readonly live?: LiveHub,
   ) {}
 
   async recordLoop(run: RunEntity, counter: string, attempt: number, reason: string, detail?: object): Promise<void> {
@@ -31,6 +33,7 @@ export class EventRepository {
         createdAt: this.clock.iso(),
       }),
     );
+    this.live?.changed(run.key);
   }
 
   async listLoops(runId: number): Promise<LoopEventEntity[]> {
