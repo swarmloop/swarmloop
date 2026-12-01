@@ -7,11 +7,10 @@ import { documentsFor, type WantedDocuments } from '../../history/stats/document
 import { StatsRepository, type StatsRunRow } from '../../history/stats/stats.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { untitledRunIds } from '../run-view/run-title';
-import { buildStats, rangeStart, type StatsRange } from './stats';
+import { buildStats, MAX_TZ_OFFSET, rangeStart, type StatsRange } from './stats';
 import { countedRunsOf, endedBy } from './units';
 
 const MAX_DAYS = 3650;
-const MAX_TZ_OFFSET = 14 * 60;
 
 /** The documents the report counts besides the plan chats: the requirements of untitled runs and what the merged runs' requirements need. */
 function wantedDocuments(runs: StatsRunRow[]): { titles: WantedDocuments; merged: WantedDocuments } {
@@ -25,7 +24,7 @@ function wantedDocuments(runs: StatsRunRow[]): { titles: WantedDocuments; merged
   };
 }
 
-function integer(value: string | undefined, fallback: number, min: number, max: number, name: string): number {
+export function integer(value: string | undefined, fallback: number, min: number, max: number, name: string): number {
   if (value === undefined || value === '') {
     return fallback;
   }

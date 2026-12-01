@@ -33,6 +33,10 @@ import { StatsController } from './stats/stats.controller';
 import { AgentCallsController } from './agent-calls.controller';
 import { DoneLatelyController } from './done-lately/done-lately.controller';
 import { DoneLatelyService } from './done-lately/done-lately.service';
+import { AllTimeFactsService } from './overview/all-time-facts';
+import { LivePush } from './overview/live-push';
+import { OverviewController } from './overview/overview.controller';
+import { OverviewService } from './overview/overview.service';
 import { AgentCallQueries } from '../history/agent-calls/agent-call-queries';
 import { SubtaskClose } from './run-commands/subtask-close';
 import { BacklogStart } from './backlogs/backlog-start';
@@ -74,11 +78,15 @@ import { RequestTiming } from './request/timing';
     StatsController,
     AgentCallsController,
     DoneLatelyController,
+    OverviewController,
     SettingsController,
   ],
   providers: [
     AgentCallQueries,
     DoneLatelyService,
+    AllTimeFactsService,
+    OverviewService,
+    LivePush,
     RunQueriesService,
     RunFiles,
     RunListRows,

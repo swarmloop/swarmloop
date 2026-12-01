@@ -3,9 +3,15 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { DONE_SHOWN } from '../../contract/views/overview-done';
+import { DONE_SHOWN } from '../../contract/views/overview/done';
 import { DoneLatelyController } from './done-lately.controller';
-import { doneLately, seedAcceptedMilestone, seedFinished, seedFinishedList } from './done-lately.spec-helpers';
+import {
+  doneLately,
+  seedAcceptedMilestone,
+  seedFinished,
+  seedFinishedList,
+  seedReturns,
+} from './done-lately.spec-helpers';
 import { meterDatabase } from '../sqlite-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 
@@ -49,6 +55,26 @@ describe('DoneLatelyService', () => {
       expect(milestone.run.key).toBe('task-c');
       expect(items.filter((item) => item.key.startsWith('task-'))).toEqual([]);
       expect(items[2]).toMatchObject({ milestone: false, link: { run: 'epic-1' }, runKeys: ['epic-1'] });
+    }));
+
+  it('counts the tasks of each item and the returns of its runs and their subtasks, and no merge-watch line', () =>
+    withApp(async (app) => {
+      await seedFinishedList(app, 12);
+      await seedReturns(app, 'epic-1', 1);
+      await seedReturns(app, 'epic-1-a', 2);
+      await seedReturns(app, 'epic-1-b', 0);
+      await seedReturns(app, 'task-b', 3);
+      await seedReturns(app, 'plain-5', 0);
+      await seedFinished(app, 'solo-epic', { at: '2026-02-11T00:00:00.000Z' });
+      await seedFinished(app, 'solo-epic-a', { at: '2026-02-11T00:00:00.000Z', parent: 'solo-epic' });
+
+      const items = await itemsOf(app);
+      const by = (key: string) => items.find((item) => item.key === key);
+
+      expect(by('epic-1')).toMatchObject({ kind: 'epic', tasks: 2, fixes: 3 });
+      expect(by('solo-epic')).toMatchObject({ kind: 'epic', tasks: 1 });
+      expect(by('shop/1')).toMatchObject({ kind: 'milestone', tasks: 3, fixes: 3 });
+      expect(by('created-first')).toMatchObject({ kind: 'task', tasks: 1, fixes: 0 });
     }));
 
   it('picks by finish time, not creation order, and not by later unrelated activity', () =>
@@ -137,6 +163,7 @@ describe('DoneLatelyService', () => {
           const read = await meter.measure(() => service.latest());
           expect(read.result.length).toBeLessThanOrEqual(DONE_SHOWN);
           counts.push(read.statements);
+          expect(read.sources.filter((source) => source.includes('loop_events'))).toHaveLength(1);
         } finally {
           close();
         }

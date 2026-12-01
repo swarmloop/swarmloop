@@ -6,8 +6,10 @@ import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { EventRepository } from '../../history/documents/event.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { RunRepository } from '../../history/runs/run.repository';
+import { MERGE_WATCH_COUNTER } from '../../history/visits/loop-detail';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { writeRunState } from '../../history/run-state';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -44,6 +46,16 @@ export async function seedFinished(app: TestingModule, key: string, finished: Fi
   if (finished.updatedAt) run.updatedAt = finished.updatedAt;
   await storeRun(runs, run);
   if (finished.usd) await seedCall(app.get(AgentCallRepository), { runKey: key, usd: finished.usd });
+}
+
+/** Records `returns` returns of a step on a run, and one merge-watch line, which is no return. */
+export async function seedReturns(app: TestingModule, key: string, returns: number): Promise<void> {
+  const run = await app.get(RunRepository).findRun(key);
+  const events = app.get(EventRepository);
+  for (let attempt = 1; attempt <= returns; attempt++) {
+    await events.recordLoop(run as NonNullable<typeof run>, 'review', attempt, 'a finding');
+  }
+  await events.recordLoop(run as NonNullable<typeof run>, MERGE_WATCH_COUNTER, 1, 'waiting for the merge');
 }
 
 let position = 0;
@@ -123,7 +135,7 @@ export function doneLately(app: TestingModule): { service: DoneLatelyService; cl
   );
   const queries = backlogQueriesOn(app, app.get(Clock));
   return {
-    service: new DoneLatelyService(rows, queries, app.get(AgentCallRepository)),
+    service: new DoneLatelyService(rows, queries, app.get(AgentCallRepository), app.get(EventRepository)),
     close: () => rows.onModuleDestroy(),
   };
 }

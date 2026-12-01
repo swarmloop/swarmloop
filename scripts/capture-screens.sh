@@ -48,13 +48,15 @@ node - "$out" <<'NODE'
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const folder = process.argv[2];
+const SCROLLBAR = 20;
 for (const [name, width, height] of [['overview-1440x900.png', 1440, 900], ['overview-390x844.png', 390, 844]]) {
   const bytes = readFileSync(join(folder, name));
   const size = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
-  if (size[0] !== width || size[1] !== height) {
-    console.error(`${name} is ${size.join('x')}, expected ${width}x${height}`);
+  // The picture is the whole page: as tall as the page, at least the viewport, and as wide as the viewport less the scrollbar of a page taller than it.
+  if (size[0] > width || size[0] < width - SCROLLBAR || size[1] < height) {
+    console.error(`${name} is ${size.join('x')}, expected ${width - SCROLLBAR}-${width} wide and at least ${height} tall`);
     process.exit(1);
   }
-  console.log(`${name}: ${width}x${height}`);
+  console.log(`${name}: ${size.join('x')}`);
 }
 NODE

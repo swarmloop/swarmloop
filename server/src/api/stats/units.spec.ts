@@ -13,7 +13,7 @@ function spend(runId: number, usd: number): StatsRows['steps'][number] {
   return {
     runId,
     step: 'implement',
-    runtime: null,
+    runtime: 'claude',
     model: 'model-a',
     effort: null,
     status: 'done',
@@ -31,7 +31,11 @@ function view(runs: StatsRunRow[], costs: [number, number][], times: [number, nu
   const rows: StatsRows = {
     firstRunAt: START,
     runs,
+    doneRuns: runs
+      .filter((row) => (row.parentRunId ?? null) === null && row.doneAt)
+      .map(({ id, state, mergeOutcome, doneAt }) => ({ id, state, mergeOutcome, doneAt })),
     steps: costs.map(([id, usd]) => spend(id, usd)),
+    turns: [],
     loops: [],
     stalls: [],
     person: NO_PERSON,
@@ -50,7 +54,7 @@ describe('epics and tasks', () => {
     run(2, { parentRunId: 1, ...merged }),
     run(3, { parentRunId: 1, ...merged }),
     run(4, { parentRunId: 1, status: 'failed' }),
-    run(5, merged),
+    run(5, { ...merged, doneAt: '2026-11-10T09:00:00.000Z' }),
     run(6, closed),
     run(7, { status: 'running' }),
   ];

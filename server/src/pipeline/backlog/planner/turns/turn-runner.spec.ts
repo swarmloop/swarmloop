@@ -41,6 +41,7 @@ describe('BacklogTurnRunner', () => {
       const turn = await h.chat.findTurn('turn-a');
       expect(turn).toMatchObject({ status: 'done', runtime: 'cursor', tokensIn: 10, tokensOut: 5, usd: 0.5 });
       expect(turn?.model).not.toBe('');
+      expect(turn?.finishedAt).toBe(h.db.clock.iso());
       expect(turn?.transcript).toMatch(/turn-a-backlog-plan-output\.txt$/);
       expect(h.workspace.opened).toEqual(['turn-a']);
       expect(h.workspace.closed).toEqual(['turn-a']);
@@ -228,6 +229,7 @@ describe('BacklogTurnRunner', () => {
         expect(h.agent.launches.map((launch) => launch.runtime)).toEqual(['claude', 'codex']);
         expect(h.workspace.closed).toEqual(['turn-a']);
         expect(await h.lines(1)).toEqual(['person: plan it']);
+        expect((await h.chat.findTurn('turn-a'))?.finishedAt).toBe(h.db.clock.iso());
       },
       { AGENTS_BACKLOG_PLAN: 'claude:m-claude,codex:m-codex' },
     ));

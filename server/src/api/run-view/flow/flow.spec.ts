@@ -7,6 +7,7 @@ import type { LoopEventEntity } from '../../../history/entities';
 import type { CheckCommandView } from '../../../contract/api';
 import { actionsFor } from '../../../contract/commands/run-actions';
 import { REASON } from '../../../contract/states/run-state';
+import { REBASE_COUNTER } from '../../../history/visits/loop-detail';
 import { stoppedWords } from '../../../contract/states/state-words';
 import { stateColumns, stateOfStatus, storedState, writeRunState } from '../../../history/run-state';
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
@@ -283,6 +284,21 @@ describe('steps of an open relaunch', () => {
       ['checks', 2],
       ['review', 1],
     ]);
+  });
+
+  it('says why the pipeline edge went back when the only history line is an automatic rebase', () => {
+    const loops = [
+      {
+        counter: REBASE_COUNTER,
+        reason: 'merge conflict: automatic rebase',
+        detail: null,
+        createdAt: '2026-11-22T01:50:00.000Z',
+      },
+    ] as LoopEventEntity[];
+
+    const edge = returns({ ...run, attemptsPipeline: 1 }, loops).find((one) => one.counter === 'pipeline');
+
+    expect(edge).toMatchObject({ count: 1, words: 'CI sent it back: merge conflict: automatic rebase' });
   });
 });
 

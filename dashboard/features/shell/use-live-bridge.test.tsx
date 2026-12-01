@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { emitted, fakeSocket, receive } from '../../test/fake-socket';
 import { flowView, runSummary } from '../../test/fixtures';
-import { doneItem } from '../../test/overview-fixtures';
+import { doneItem, overviewView } from '../../test/overview-fixtures';
 import { runsPage } from '../../test/runs-page';
 import {
   LiveBridgeProvider,
@@ -172,7 +172,7 @@ describe('useLiveBridge', () => {
 
     unmount();
 
-    for (const event of ['connect', 'disconnect', 'runs', 'run', 'flow', 'log', 'backlog', 'done']) {
+    for (const event of ['connect', 'disconnect', 'runs', 'run', 'flow', 'log', 'backlog', 'done', 'overview']) {
       expect(fakeSocket.listenerCount(event)).toBe(0);
     }
   });
@@ -308,5 +308,60 @@ describe('useLiveBridge', () => {
     act(() => receive('done', [doneItem(runSummary()), doneItem({ ...runSummary(), key: 'run-2' })]));
 
     expect(screen.getByText('run-1,run-2')).toBeInTheDocument();
+  });
+
+  it('sends overview with the range and time zone at once, again on a change and on every connect', () => {
+    let watchOverview: ReturnType<typeof useLiveActions>['watchOverview'] = () => undefined;
+    function Watcher() {
+      watchOverview = useLiveActions().watchOverview;
+      return null;
+    }
+    render(<Watcher />, { wrapper: LiveBridgeProvider });
+
+    act(() => watchOverview('week', -60));
+    expect(emitted).toHaveBeenLastCalledWith('overview', { range: 'week', tz: -60 });
+
+    act(() => watchOverview('day', -60));
+    expect(emitted).toHaveBeenLastCalledWith('overview', { range: 'day', tz: -60 });
+
+    emitted.mockClear();
+    act(() => receive('connect'));
+    expect(emitted).toHaveBeenCalledWith('overview', { range: 'day', tz: -60 });
+  });
+
+  it('tells the server that no overview is shown any more, and asks for none on the next connect', () => {
+    let actions: ReturnType<typeof useLiveActions> | undefined;
+    function Watcher() {
+      actions = useLiveActions();
+      return null;
+    }
+    render(<Watcher />, { wrapper: LiveBridgeProvider });
+    act(() => actions?.watchOverview('week', -60));
+
+    act(() => actions?.unwatchOverview());
+    expect(emitted).toHaveBeenLastCalledWith('overview', null);
+
+    emitted.mockClear();
+    act(() => receive('connect'));
+    expect(emitted).not.toHaveBeenCalledWith('overview', expect.anything());
+  });
+
+  it('asks for no overview on connect until a page has asked', () => {
+    render(<Probe />, { wrapper: LiveBridgeProvider });
+    act(() => receive('connect'));
+    expect(emitted).not.toHaveBeenCalledWith('overview', expect.anything());
+  });
+
+  it('holds the view of an overview event, null before the first one', () => {
+    function Overview() {
+      const view = useLiveBridge((snapshot) => snapshot.overview);
+      return <p>{view === null ? 'no event' : `range ${view.range}`}</p>;
+    }
+    render(<Overview />, { wrapper: LiveBridgeProvider });
+    expect(screen.getByText('no event')).toBeInTheDocument();
+
+    act(() => receive('overview', { ...overviewView(), range: 'day' }));
+
+    expect(screen.getByText('range day')).toBeInTheDocument();
   });
 });

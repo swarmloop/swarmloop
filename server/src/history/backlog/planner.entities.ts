@@ -93,6 +93,10 @@ export class BacklogTurnEntity {
   @Column({ name: 'milestone_id', type: 'integer', nullable: true })
   milestoneId!: number | null;
 
+  /** When the turn's last launch ended. Null for a turn saved before this column. */
+  @Column({ name: 'finished_at', type: 'text', nullable: true })
+  finishedAt!: string | null;
+
   @Column({ name: 'created_at', type: 'text' })
   createdAt!: string;
 }
