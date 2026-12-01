@@ -1,6 +1,10 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { mkdtemp } from 'fs/promises';
+import { DataSource } from 'typeorm';
+import { PhaseTimes } from '../../core/output/phase-times';
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { meterDatabase } from '../sqlite-meter.spec-helpers';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AuthService } from '../../auth/sessions/auth.service';
@@ -93,6 +97,109 @@ describe('RunListRows', () => {
       app.get(RunRepository).notify(child.key);
       expect((await rows.read()).recomputed).toBe(2);
     }));
+
+  describe('update', () => {
+    /** One changed subtask of a list of `total` runs: what its update reads and returns, and the statements it runs. */
+    async function changedSubtask(app: Awaited<ReturnType<typeof seededBoot>>, total: number) {
+      await seedRuns(app, total);
+      const rows = app.get(RunListRows);
+      const meter = meterDatabase(app.get(DataSource));
+      await rows.read();
+      const child = await runOf(app, SEEDED.open);
+      await storeRun(app.get(RunRepository), child);
+      app.get(RunRepository).notify(child.key);
+      return meter.measure(() => rows.update([child.key], new PhaseTimes(app.get(Clock))));
+    }
+
+    it('reads and returns only the changed subtask and its parent, whatever the size of the list', () =>
+      withApp(async (app) => {
+        const small = await changedSubtask(app, 400);
+        expect(small.result.read).toEqual([SEEDED.open, SEEDED.parent]);
+        expect(small.result.rows.map((row) => row.key).sort()).toEqual([SEEDED.parent, SEEDED.open].sort());
+        expect(small.result.removed).toEqual([]);
+        expect(small.strings.filter((text) => text.startsWith('plain-'))).toEqual([]);
+      }));
+
+    it('runs the same statements when the kept runs double', async () => {
+      let few: string[] = [];
+      await withApp(async (app) => {
+        few = (await changedSubtask(app, 100)).sources;
+      });
+      await withApp(async (app) => {
+        expect((await changedSubtask(app, 200)).sources).toEqual(few);
+      });
+      expect(few.length).toBeGreaterThan(0);
+    });
+
+    it('sums no spend of an open run it did not read again', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        const calls = app.get(AgentCallRepository);
+        await seedCall(calls, { runKey: SEEDED.plain, usd: 1 });
+        await rows.read();
+        await seedCall(calls, { runKey: SEEDED.plain, usd: 0.5 });
+        const child = await runOf(app, SEEDED.open);
+        app.get(RunRepository).notify(child.key);
+        await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        const plain = (await rows.update([SEEDED.plain], new PhaseTimes(app.get(Clock)))).rows[0];
+        expect(plain.usd).toBe(1);
+        expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.plain)?.usd).toBe(1.5);
+      }));
+
+    it('times each phase on the PhaseTimes it is given', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await runOf(app, SEEDED.open);
+        app.get(RunRepository).notify(child.key);
+        const phases = new PhaseTimes(new FakeClock());
+        await rows.update([child.key], phases);
+        const named = phases
+          .line()
+          .split(', ')
+          .map((part) => part.replace(/ \d+ ms$/, ''));
+        expect(named).toEqual([
+          'wait log',
+          'eta table',
+          're-read',
+          'documents',
+          'states',
+          'waits',
+          'spend',
+          'assemble',
+        ]);
+      }));
+
+    it('returns a removed run and the parent row without it', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await runOf(app, SEEDED.open);
+        await app.get(RunRepository).remove(child);
+        app.get(RunRepository).notify(child.key);
+        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        expect(update.removed).toEqual([child.key]);
+        expect(update.rows.map((row) => row.key)).toEqual([SEEDED.parent]);
+        expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.parent)).toEqual(update.rows[0]);
+      }));
+
+    it('still reports a removed run when the update that found it failed', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await runOf(app, SEEDED.open);
+        await app.get(RunRepository).remove(child);
+        app.get(RunRepository).notify(child.key);
+        jest.spyOn(app.get(BacklogRepository), 'labelsFor').mockRejectedValueOnce(new Error('boom'));
+        await expect(rows.update([child.key], new PhaseTimes(app.get(Clock)))).rejects.toThrow('boom');
+        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        expect(update.removed).toEqual([child.key]);
+      }));
+  });
 
   it('reads the cost of an open run on each read, and of an ended run with the change that ended it', () =>
     withApp(async (app) => {
