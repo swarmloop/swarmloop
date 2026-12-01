@@ -1,6 +1,6 @@
 import type { OverviewBucket, OverviewPeriod, OverviewRange } from '../../../contract/api';
 import type { StatsRows, StatsStepRow } from '../../../history/stats/stats.repository';
-import { bucketsOf, shiftDay, totalOf, type CountedRows } from '../../stats/counting';
+import { shiftDay, totalOf, type bucketsOf, type CountedRows } from '../../stats/counting';
 import { localDay, MINUTE_MS } from '../../done-lately/local-day';
 
 /** How many local days back each range reaches, today included; 0 is every day since the first run. */
@@ -59,8 +59,7 @@ function labelOf(key: string): string {
 }
 
 /** The period in one sentence and its chart, counted by the one rule: its totals are the sum of its buckets. */
-export function periodOf(rows: CountedRows, window: CountWindow, now: number): OverviewPeriod {
-  const counted = bucketsOf(rows, window);
+export function periodOf(counted: ReturnType<typeof bucketsOf>, window: CountWindow, now: number): OverviewPeriod {
   const buckets: OverviewBucket[] = counted.map(({ key, usd, merged }) => {
     const start = startOf(key, window.tzOffset);
     return { start: new Date(start).toISOString(), label: labelOf(key), usd, merged, future: start > now };

@@ -50,32 +50,45 @@ function epicMs({ run }: Unit): number {
   return Number.isFinite(ms) && ms > 0 ? ms : 0;
 }
 
+/** What each task merged and each epic merged in the range cost and took, before any count, average or median. */
+interface UnitValues {
+  tasks: { usd: number; workMs: number }[];
+  epics: { usd: number; tasksInside: number; epicMs: number }[];
+}
+
 /**
- * The tasks and the epics merged in the range. An epic's cost is its own and all its tasks'; its time runs from its
- * start to its merge, a task's is the time its agents worked. No cost holds a backlog planner turn.
+ * The values of the tasks and the epics merged in the range. An epic's cost is its own and all its tasks'; its time
+ * runs from its start to its merge, a task's is the time its agents worked. No cost holds a backlog planner turn.
  */
-export function unitsOf(runs: StatsRunRow[], reads: UnitReads): OverviewUnits {
-  const tasks = tasksOf(runs);
-  const epics = epicsOf(runs);
-  const taskUsd = tasks.map(({ ids }) => sumOver(ids, reads.usdOf));
-  const epicUsd = epics.map(({ ids }) => sumOver(ids, reads.usdOf));
+export function unitValuesOf(runs: StatsRunRow[], reads: UnitReads): UnitValues {
   const byId = new Map(runs.map((run) => [run.id, run]));
-  const inside = epics.map(
-    ({ ids }) => ids.slice(1).filter((id) => endedBy(byId.get(id) ?? { state: null }) !== 'skipped').length,
-  );
+  return {
+    tasks: tasksOf(runs).map(({ ids }) => ({ usd: sumOver(ids, reads.usdOf), workMs: reads.workMsOf(ids[0]) })),
+    epics: epicsOf(runs).map((unit) => ({
+      usd: sumOver(unit.ids, reads.usdOf),
+      tasksInside: unit.ids.slice(1).filter((id) => endedBy(byId.get(id) ?? { state: null }) !== 'skipped').length,
+      epicMs: epicMs(unit),
+    })),
+  };
+}
+
+/** The counts, averages and medians of the unit values. */
+export function unitsOfValues({ tasks, epics }: UnitValues): OverviewUnits {
+  const taskUsd = tasks.map(({ usd }) => usd);
+  const epicUsd = epics.map(({ usd }) => usd);
   return {
     tasks: {
       count: tasks.length,
       averageUsd: average(taskUsd),
       medianUsd: dollars(taskUsd),
-      medianMs: median(tasks.map(({ ids }) => reads.workMsOf(ids[0])).filter((ms) => ms > 0)) ?? 0,
+      medianMs: median(tasks.map(({ workMs }) => workMs).filter((ms) => ms > 0)) ?? 0,
     },
     epics: {
       count: epics.length,
-      medianTasks: median(inside) ?? 0,
+      medianTasks: median(epics.map(({ tasksInside }) => tasksInside)) ?? 0,
       averageUsd: average(epicUsd),
       medianUsd: dollars(epicUsd),
-      medianMs: median(epics.map(epicMs).filter((ms) => ms > 0)) ?? 0,
+      medianMs: median(epics.map(({ epicMs: ms }) => ms).filter((ms) => ms > 0)) ?? 0,
     },
   };
 }
