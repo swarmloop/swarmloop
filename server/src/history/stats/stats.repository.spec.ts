@@ -727,7 +727,7 @@ describe('StatsRepository', () => {
 
         expect((await stats.changedTurns(ids[2], [])).map((row) => row.usd)).toEqual([4]);
         expect((await stats.changedTurns(ids[2], [ids[0]])).map((row) => row.usd)).toEqual([1, 4]);
-        expect(await stats.lastTurnId()).toBe(ids[3]);
+        expect(await stats.turnFloor()).toEqual({ lastId: ids[3], openIds: [] });
       } finally {
         await db.close();
       }
@@ -737,11 +737,11 @@ describe('StatsRepository', () => {
       const db = await repositoryDatabase();
       try {
         const stats = db.app.get(StatsRepository);
-        expect(await stats.lastTurnId()).toBe(0);
-        const turn = (key: string, finishedAt: string | null): Partial<BacklogTurnEntity> => ({
+        expect(await stats.turnFloor()).toEqual({ lastId: 0, openIds: [] });
+        const turn = (key: string, finishedAt: string | null, status = 'done'): Partial<BacklogTurnEntity> => ({
           backlogId: 1,
           turnKey: key,
-          status: 'done',
+          status,
           milestoneId: null,
           runtime: 'claude',
           model: 'm',
@@ -749,12 +749,46 @@ describe('StatsRepository', () => {
           createdAt: at,
           finishedAt,
         });
+        const [running, ended] = await db.app
+          .get(DataSource)
+          .getRepository(BacklogTurnEntity)
+          .save([turn('running', null, 'running'), turn('ended', at)]);
+        // The floor holds the last id and a turn still running that began before it.
+        expect(await stats.turnFloor()).toEqual({ lastId: ended.id, openIds: [running.id] });
+        expect((await stats.changedTurns(0, [])).map((row) => row.open)).toEqual([true, false]);
+        expect((await stats.counted(null)).turns.map((row) => row.open)).toEqual([true, false]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('follows only a turn that is running or waiting: a done turn saved before finished_at and a failed turn that never launched are not followed', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const stats = db.app.get(StatsRepository);
+        const turn = (key: string, status: string): Partial<BacklogTurnEntity> => ({
+          backlogId: 1,
+          turnKey: key,
+          status,
+          milestoneId: null,
+          runtime: 'claude',
+          model: 'm',
+          usd: 0,
+          createdAt: at,
+          finishedAt: null,
+        });
+        const [running, waiting] = await db.app
+          .get(DataSource)
+          .getRepository(BacklogTurnEntity)
+          .save([turn('running', 'running'), turn('waiting', 'waiting')]);
         await db.app
           .get(DataSource)
           .getRepository(BacklogTurnEntity)
-          .save([turn('running', null), turn('ended', at)]);
-        expect((await stats.changedTurns(0, [])).map((row) => row.open)).toEqual([true, false]);
-        expect((await stats.counted(null)).turns.map((row) => row.open)).toEqual([true, false]);
+          .save([turn('old-done', 'done'), turn('applied', 'applied'), turn('never-launched', 'failed')]);
+
+        const floor = await stats.turnFloor();
+
+        expect(floor.openIds).toEqual([running.id, waiting.id]);
       } finally {
         await db.close();
       }

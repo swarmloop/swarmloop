@@ -1,7 +1,7 @@
 import type { OverviewUnits } from '../../../contract/api';
 import type { StatsRunRow } from '../../../history/stats/stats.repository';
 import { round } from '../../stats/groups';
-import { countedRunsOf, endedBy, median, sumOver } from '../../stats/units';
+import { countedRunsOf, endedBy, epicMs, median, medianMs, sumOver, taskMs } from '../../stats/units';
 
 /** What a unit's figures are read from, by run id: its spend and the time its agents worked. No planner turn is in a spend. */
 interface UnitReads {
@@ -45,11 +45,6 @@ function average(values: number[]): number {
   return values.length === 0 ? 0 : round(values.reduce((sum, value) => sum + value, 0) / values.length);
 }
 
-function epicMs({ run }: Unit): number {
-  const ms = Date.parse(run.doneAt ?? '') - Date.parse(run.createdAt);
-  return Number.isFinite(ms) && ms > 0 ? ms : 0;
-}
-
 /** What each task merged and each epic merged in the range cost and took, before any count, average or median. */
 export interface UnitValues {
   tasks: { usd: number; workMs: number }[];
@@ -58,16 +53,16 @@ export interface UnitValues {
 
 /**
  * The values of the tasks and the epics merged in the range. An epic's cost is its own and all its tasks'; its time
- * runs from its start to its merge, a task's is the time its agents worked. No cost holds a backlog planner turn.
+ * runs from its start to done, a task's is the time its agents worked. No cost holds a backlog planner turn.
  */
 export function unitValuesOf(runs: StatsRunRow[], reads: UnitReads): UnitValues {
   const byId = new Map(runs.map((run) => [run.id, run]));
   return {
-    tasks: tasksOf(runs).map(({ ids }) => ({ usd: sumOver(ids, reads.usdOf), workMs: reads.workMsOf(ids[0]) })),
+    tasks: tasksOf(runs).map(({ ids }) => ({ usd: sumOver(ids, reads.usdOf), workMs: taskMs(ids[0], reads.workMsOf) })),
     epics: epicsOf(runs).map((unit) => ({
       usd: sumOver(unit.ids, reads.usdOf),
       tasksInside: unit.ids.slice(1).filter((id) => endedBy(byId.get(id) ?? { state: null }) !== 'skipped').length,
-      epicMs: epicMs(unit),
+      epicMs: epicMs(unit.run) ?? 0,
     })),
   };
 }
@@ -81,14 +76,14 @@ export function unitsOfValues({ tasks, epics }: UnitValues): OverviewUnits {
       count: tasks.length,
       averageUsd: average(taskUsd),
       medianUsd: dollars(taskUsd),
-      medianMs: median(tasks.map(({ workMs }) => workMs).filter((ms) => ms > 0)) ?? 0,
+      medianMs: medianMs(tasks.map(({ workMs }) => workMs)) ?? 0,
     },
     epics: {
       count: epics.length,
       medianTasks: median(epics.map(({ tasksInside }) => tasksInside)) ?? 0,
       averageUsd: average(epicUsd),
       medianUsd: dollars(epicUsd),
-      medianMs: median(epics.map(({ epicMs: ms }) => ms).filter((ms) => ms > 0)) ?? 0,
+      medianMs: medianMs(epics.map(({ epicMs: ms }) => ms)) ?? 0,
     },
   };
 }

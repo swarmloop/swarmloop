@@ -203,10 +203,17 @@ describe('facts', () => {
     taskCount: 6,
     averageEpicUsd: 20,
     averageTaskUsd: 4,
-    medianEpicMs: 7_200_000,
-    medianTaskMs: 1_800_000,
-    priciest: { key: 'f95', title: 'Big', tasks: 7, hours: 12.34, returns: 3, usd: 41.234 },
+    priciest: {
+      key: 'f95',
+      title: 'Big',
+      tasks: 7,
+      createdAt: '2026-11-10T00:00:00.000Z',
+      doneAt: '2026-11-10T12:20:24.000Z',
+      returns: 3,
+      usd: 41.234,
+    },
   };
+  const times: AllTimeFacts['times'] = { taskMs: 1_800_000, epicMs: 7_200_000 };
 
   it('counts a task merged on the first try: only a loop row of a return spoils it, never a rebase relaunch', () => {
     const loops = [
@@ -221,7 +228,7 @@ describe('facts', () => {
   });
 
   it('builds the three facts', () => {
-    expect(factsOf({ merged: 59, firstTry: 5 }, { firstTry: { merged: 40, firstTry: 10 }, epics })).toEqual({
+    expect(factsOf({ merged: 59, firstTry: 5 }, { firstTry: { merged: 40, firstTry: 10 }, epics, times })).toEqual({
       firstTry: { merged: 59, firstTry: 5, allTimeOneIn: 4 },
       epicInTasks: { ratio: 5, epicUsd: 20, taskUsd: 4, epicMs: 7_200_000, taskMs: 1_800_000 },
       priciestEpic: { key: 'f95', title: 'Big', tasks: 7, hours: 12.3, returns: 3, usd: 41.23 },
@@ -230,7 +237,7 @@ describe('facts', () => {
 
   it('has no all-time share and no epic facts without a first-try merge or an epic', () => {
     const none = { ...epics, epicCount: 0, priciest: null };
-    expect(factsOf({ merged: 0, firstTry: 0 }, { firstTry: { merged: 3, firstTry: 0 }, epics: none })).toEqual({
+    expect(factsOf({ merged: 0, firstTry: 0 }, { firstTry: { merged: 3, firstTry: 0 }, epics: none, times })).toEqual({
       firstTry: { merged: 0, firstTry: 0, allTimeOneIn: null },
       epicInTasks: null,
       priciestEpic: null,

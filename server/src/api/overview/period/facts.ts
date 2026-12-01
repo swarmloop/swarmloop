@@ -3,13 +3,17 @@ import type { EpicFactsRow, FirstTryRow } from '../../../history/stats/facts.rep
 import type { StatsLoopRow } from '../../../history/stats/stats.repository';
 import { isReturn } from '../../stats/counting';
 import { round } from '../../stats/groups';
+import { epicMs } from '../../stats/units';
 
 const HOUR_DECIMALS = 10;
+const MS_PER_HOUR = 3_600_000;
 
 /** The all-time figures of FactsRepository. */
 export interface AllTimeFacts {
   firstTry: FirstTryRow;
   epics: EpicFactsRow;
+  /** The median time of a task and of an epic, by the definitions of the units module. */
+  times: { taskMs: number | null; epicMs: number | null };
 }
 
 /**
@@ -26,7 +30,7 @@ export function firstTryOf(
 
 /** The three facts: the first-try share of the range against all time, what an epic costs in tasks, and the priciest epic. */
 export function factsOf(inRange: { merged: number; firstTry: number }, allTime: AllTimeFacts): OverviewFacts {
-  const { firstTry, epics } = allTime;
+  const { firstTry, epics, times } = allTime;
   const epicUsd = round(epics.averageEpicUsd);
   const taskUsd = round(epics.averageTaskUsd);
   return {
@@ -40,13 +44,16 @@ export function factsOf(inRange: { merged: number; firstTry: number }, allTime: 
             ratio: Math.round((epics.averageEpicUsd / epics.averageTaskUsd) * 10) / 10,
             epicUsd,
             taskUsd,
-            epicMs: epics.medianEpicMs ?? 0,
-            taskMs: epics.medianTaskMs ?? 0,
+            epicMs: times.epicMs ?? 0,
+            taskMs: times.taskMs ?? 0,
           }
         : null,
     priciestEpic: epics.priciest && {
-      ...epics.priciest,
-      hours: Math.round(epics.priciest.hours * HOUR_DECIMALS) / HOUR_DECIMALS,
+      key: epics.priciest.key,
+      title: epics.priciest.title,
+      tasks: epics.priciest.tasks,
+      hours: Math.round(((epicMs(epics.priciest) ?? 0) / MS_PER_HOUR) * HOUR_DECIMALS) / HOUR_DECIMALS,
+      returns: epics.priciest.returns,
       usd: round(epics.priciest.usd),
     },
   };

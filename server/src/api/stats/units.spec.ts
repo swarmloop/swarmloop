@@ -1,5 +1,6 @@
 import type { StatsRows, StatsRunRow } from '../../history/stats/stats.repository';
 import { buildStats } from './stats';
+import { epicMs, medianMs, taskMs } from './units';
 
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const START = '2026-11-10T08:00:00.000Z';
@@ -192,5 +193,23 @@ describe('epics and tasks', () => {
       expect(stats.epics).toMatchObject({ finished: 2, medianUsd: 4 });
       expect(stats.totals.usd).toBe(8);
     });
+  });
+});
+
+describe('the time of a task and of an epic', () => {
+  it('is the time its agents worked for a task', () => {
+    expect(taskMs(7, (id) => id * 1000)).toBe(7000);
+  });
+
+  it('runs from the start to done for an epic, and is none without a done time or before the start', () => {
+    expect(epicMs({ createdAt: START, doneAt: '2026-11-10T10:00:00.000Z' })).toBe(7_200_000);
+    expect(epicMs({ createdAt: START, doneAt: null })).toBeNull();
+    expect(epicMs({ createdAt: START, doneAt: '2026-11-10T07:00:00.000Z' })).toBeNull();
+  });
+
+  it('has a median that leaves out times of 0 and none', () => {
+    expect(medianMs([null, 0, 10, 20, 40])).toBe(20);
+    expect(medianMs([null, 0])).toBeNull();
+    expect(medianMs([])).toBeNull();
   });
 });
