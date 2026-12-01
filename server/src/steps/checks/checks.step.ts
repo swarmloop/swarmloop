@@ -43,7 +43,7 @@ async function checkedTrees(mounts: SandboxMount[]): Promise<Record<string, stri
 export class ChecksStep extends BaseStep<typeof INPUTS> {
   readonly name: StepName = 'checks';
   readonly inputs = INPUTS;
-  readonly outputs = [ARTIFACTS.issues];
+  readonly outputs = [ARTIFACTS.issues, ARTIFACTS.flaky];
 
   constructor(
     kernel: StepKernel,

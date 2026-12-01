@@ -232,7 +232,7 @@ export const ARTIFACTS = {
   }),
   pipelineRebases: artifact('pipeline_rebases', { writers: ['pipeline'], readers: ['pipeline'], summarize: firstLine }),
   ciWaits: artifact('ci_waits', { writers: ['pipeline'], readers: ['pipeline'], summarize: firstLine }),
-  flaky: artifact('flaky', { writers: ['pipeline'], readers: ['pipeline'], summarize: firstLine }),
+  flaky: artifact('flaky', { writers: ['pipeline', 'checks'], readers: ['pipeline', 'checks'], summarize: firstLine }),
   ciSkip: artifact('ci_skip', {
     writers: ['commit'],
     readers: ['commit', 'merge-request', 'pipeline'],

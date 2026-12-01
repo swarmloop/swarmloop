@@ -44,7 +44,7 @@ describe('fromSwarmloop', () => {
 
   it('rejects a check that is neither a string nor an object, and names the accepted forms', () => {
     expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', checks: [5] }))).toThrow(
-      '.swarmloop.json: "checks" entries must be a command string or an object with "run", and optionally "name" and "paths"',
+      '.swarmloop.json: "checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser" and "artifacts"',
     );
   });
 
@@ -96,6 +96,33 @@ describe('fromSwarmloop', () => {
 
   it('rejects text that is not JSON', () => {
     expect(() => fromSwarmloop('{')).toThrow('.swarmloop.json: is not valid JSON');
+  });
+});
+
+describe('browser checks of the manifest', () => {
+  const screens = {
+    serve: 'npm start',
+    url: 'http://localhost:3000',
+    pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src/'] }],
+  };
+  const manifest = (checks: unknown[], extra: object = {}) =>
+    JSON.stringify({ version: 1, image: 'a', checks, ...extra });
+
+  it('reads browser and artifacts, and leaves a check without them as it is', () => {
+    const checks = [{ run: 'npx e2e', browser: true, artifacts: 'out/' }, { run: 'npm test' }, 'npm run lint'];
+    expect(fromSwarmloop(manifest(checks, { screens })).checks).toEqual(checks);
+  });
+
+  it('refuses an artifacts folder outside the repository', () => {
+    expect(() => fromSwarmloop(manifest([{ run: 'x', artifacts: '../out' }]))).toThrow(
+      '"artifacts" must be a path inside the repository',
+    );
+  });
+
+  it('refuses a browser check when the manifest has no screens', () => {
+    expect(() => fromSwarmloop(manifest([{ run: 'npx e2e', browser: true }]))).toThrow(
+      'a browser check needs "screens"',
+    );
   });
 });
 
