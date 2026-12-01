@@ -19,6 +19,18 @@ describe('serveOn', () => {
     });
   });
 
+  it('gives the serve command the steady seed, clock and time zone', async () => {
+    const { deps, network, launches } = setup();
+    await serveOn(network, deps, () => Promise.resolve());
+    expect(launches[0]?.env).toEqual(
+      expect.arrayContaining([
+        { name: 'SWARMLOOP_SEED', value: '1' },
+        { name: 'SWARMLOOP_NOW', value: '2026-01-01T12:00:00.000Z' },
+        { name: 'TZ', value: 'UTC' },
+      ]),
+    );
+  });
+
   it('hands over the app on the container address once it answers after some tries', async () => {
     const { deps, network, calls } = setup({ failures: 2 });
     const outcome = await serveOn(network, deps, (served) => Promise.resolve(`${served.address} ${served.base}`));
