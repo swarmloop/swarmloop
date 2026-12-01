@@ -17,6 +17,14 @@ function setup() {
 }
 
 describe('listRunImages', () => {
+  it('lists nothing under check-files', async () => {
+    const { config, put } = setup();
+    put('run-1', 'check-files/1/web/0/home-100x200.png');
+    put('run-1', 'check-files/1/web/0/run.webm');
+    put('run-1', 'checks/1/overview-390x844.png');
+    expect((await listRunImages(config, 'run-1')).map((image) => image.screen)).toEqual(['overview']);
+  });
+
   it('lists the pictures with their kind, step, round, screen, size and route, in order', async () => {
     const { config, put } = setup();
     put('run-1', 'checks/2/overview-390x844.png');
