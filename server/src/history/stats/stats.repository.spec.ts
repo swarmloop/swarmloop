@@ -58,6 +58,8 @@ describe('StatsRepository', () => {
       expect(since.runs.map((row) => row.key)).toEqual(['recent']);
       // The old run's step finished inside the range, so it counts there.
       expect(since.steps.map((row) => row.usd)).toEqual([1, 2]);
+      // Neither step recorded a runtime: each carries its run's, also the older run's outside the list.
+      expect(since.steps.map((row) => row.runtime)).toEqual(['claude', 'claude']);
       expect(since.loops.map((row) => row.counter)).toEqual(['pipeline']);
 
       const all = await stats.rows(null);
@@ -126,12 +128,20 @@ describe('StatsRepository', () => {
       const { steps } = await db.app.get(StatsRepository).rows(null);
 
       expect(steps).toHaveLength(2);
-      expect(steps[0]).toMatchObject({ step: 'implement', usd: 0.75, tokensIn: 131, tokensOut: 9, durationMs: 60_000 });
+      expect(steps[0]).toMatchObject({
+        step: 'implement',
+        usd: 0.75,
+        runtime: 'claude',
+        tokensIn: 131,
+        tokensOut: 9,
+        durationMs: 60_000,
+      });
       expect(steps[0]?.ping).toBeUndefined();
       expect(steps[1]).toMatchObject({
         runId: one?.id,
         step: 'implement',
         usd: 0.125,
+        runtime: 'claude',
         tokensIn: 300,
         tokensOut: 2,
         ping: true,
