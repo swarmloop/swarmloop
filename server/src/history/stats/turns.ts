@@ -32,3 +32,18 @@ export async function statsTurns(
     [...(since === null ? [] : [since]), ...milestoneIds],
   );
 }
+
+/** The turns with an id after `afterId` and the turns with the ids listed, in one statement, oldest first. */
+export async function changedTurns(
+  turns: Repository<BacklogTurnEntity>,
+  afterId: number,
+  openIds: number[],
+): Promise<StatsTurnRow[]> {
+  const wanted = ['id > ?', ...(openIds.length === 0 ? [] : [`id IN (${placeholders(openIds)})`])];
+  return turns.manager.query(
+    `SELECT id, backlog_id AS backlogId, milestone_id AS milestoneId, runtime, model, effort,
+       tokens_in AS tokensIn, tokens_out AS tokensOut, usd, COALESCE(finished_at, created_at) AS finishedAt
+     FROM backlog_turns WHERE ${wanted.join(' OR ')} ORDER BY id`,
+    [afterId, ...openIds],
+  );
+}

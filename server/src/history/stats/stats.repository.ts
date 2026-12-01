@@ -8,12 +8,13 @@ import type { DurationRows } from '../runs/run-durations';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { plannedColumn, taskStateColumn } from '../run-state';
 import { placeholders } from '../database/sql-placeholders';
+import { loopRows, stepRows, type StatsLoopRow, type StatsStepRow } from './step-rows';
 import { statsDocuments, type StatsDocument, type WantedDocuments } from './documents';
-import { statsTurns, type StatsTurnRow } from './turns';
+import { changedTurns, statsTurns, type StatsTurnRow } from './turns';
 import type { StatsTaskRow } from './milestone-tasks';
 import { rangeRunsOf, type FoundRun, type StatsDoneRow, type StatsRunRow } from './range-runs';
 
-export type { StatsDoneRow, StatsRunRow };
+export type { StatsDoneRow, StatsRunRow, StatsLoopRow, StatsStepRow };
 import { TITLE_MARK_CHARACTERS } from '../documents/title-marks';
 
 /** How much of a prompt is read for the name and the title: both use only its first lines. */
@@ -45,40 +46,6 @@ const TASK_JOINS = `LEFT JOIN backlog_milestones milestone ON milestone.id = run
 
 /** A run of an active milestone is wanted whether or not it is in the range. */
 const ACTIVE_MILESTONE_RUN = `run.milestone_id IN (SELECT id FROM backlog_milestones WHERE status = 'active')`;
-
-/** What a step read carries besides the step row: what tells a visit from a ping, and the times durations need. */
-interface StepRowExtras {
-  ping: 0 | 1;
-  statId: number;
-  callId: number;
-  stepStartedAt: string | null;
-  startedAt: string;
-  reportMs: number | null;
-}
-
-export type StatsStepRow = Pick<
-  StepStatEntity,
-  | 'runId'
-  | 'step'
-  | 'model'
-  | 'effort'
-  | 'status'
-  | 'killReason'
-  | 'usd'
-  | 'tokensIn'
-  | 'tokensOut'
-  | 'durationMs'
-  | 'finishedAt'
-  | 'shellEdits'
-> & {
-  /** The runtime the step ran on: its own, else its run's. */
-  runtime: string;
-  /** A keep-warm ping of the run: its cost counts, it is no visit and has no agent time. */
-  ping?: true;
-};
-
-export type StatsLoopRow = Pick<LoopEventEntity, 'runId' | 'counter' | 'reason' | 'createdAt'> &
-  Partial<Pick<LoopEventEntity, 'detail'>>;
 
 export type StatsStallRow = Pick<ServerStallEntity, 'startedAt' | 'durationMs' | 'kind'>;
 
@@ -125,6 +92,9 @@ interface CountedReading extends RangeRows {
   /** The runs that hold a task of an active milestone; empty unless they were asked for. */
   tasks: StatsTaskRow[];
 }
+
+/** What `families` gives: every row of the runs of some families, with no range. */
+export type FamilyRows = Pick<CountedReading, 'runs' | 'doneRuns' | 'steps' | 'loops' | 'durationRows'>;
 
 /** What `counted` reads besides the runs created in the range. */
 interface CountedScope {
@@ -186,31 +156,62 @@ export class StatsRepository {
   async counted(since: string | null, scope: CountedScope = {}): Promise<CountedReading> {
     const { firstRunAt, runs, doneRuns, tasks } = await this.runRows(since, scope);
     const turns = await statsTurns(this.turns, since, [...new Set(tasks.map((task) => task.milestoneId))]);
-    const { steps, durationRows } = await this.stepRows(
-      since,
-      runs.map((run) => run.id),
-    );
-    const loops = await this.loopRows(
-      since,
-      runs.map((run) => run.id),
-    );
+    const runIds = runs.map((run) => run.id);
+    const { steps, durationRows } = await stepRows(this.steps.manager, { since, runIds });
+    const loops = await loopRows(this.loops.manager, { since, runIds });
     return { firstRunAt, runs, doneRuns, steps, turns, loops, durationRows, tasks };
   }
 
-  /** The loop rows recorded at `since` or later and those of the runs with these ids (every loop row for a null `since`). */
-  private loopRows(since: string | null, runIds: number[]): Promise<StatsLoopRow[]> {
-    if (since === null && runIds.length === 0) {
-      return Promise.resolve([]);
+  /**
+   * Every run of the families (a top-level run and its subtasks) that hold the runs with these keys, with all their step
+   * rows, loop rows and duration rows, in a fixed number of statements, each filtered by those runs' ids or keys. The
+   * done runs come with no range: the caller applies its own.
+   */
+  async families(runKeys: string[]): Promise<FamilyRows> {
+    const empty: FamilyRows = {
+      runs: [],
+      doneRuns: [],
+      steps: [],
+      loops: [],
+      durationRows: { stats: [], reportMs: new Map() },
+    };
+    if (runKeys.length === 0) {
+      return empty;
     }
-    const wanted = [
-      ...(since === null ? ['1'] : ['created_at >= ?']),
-      ...(since === null || runIds.length === 0 ? [] : [`run_id IN (${placeholders(runIds)})`]),
-    ];
-    return this.loops.manager.query(
-      `SELECT run_id AS runId, counter, reason, detail, created_at AS createdAt FROM loop_events
-       WHERE ${wanted.join(' OR ')} ORDER BY id`,
-      since === null ? [] : [since, ...runIds],
+    const tops = `SELECT COALESCE(parent_run_id, id) FROM runs WHERE key IN (${placeholders(runKeys)})`;
+    const found: FoundRun[] = await this.runs.manager.query(
+      `SELECT ${RUN_COLUMNS}, ${PROMPT_FOR_TITLE} AS prompt FROM runs run
+         WHERE run.id IN (${tops}) OR run.parent_run_id IN (${tops}) ORDER BY run.id`,
+      [TITLE_MARK_CHARACTERS, ...runKeys, ...runKeys],
     );
+    const { runs, doneRuns } = rangeRunsOf(
+      found.map((row) => ({ ...row, firstRunAt: null })),
+      null,
+      false,
+    );
+    const scope = { since: null, runIds: runs.map((run) => run.id), onlyRuns: true };
+    const { steps, durationRows } = await stepRows(this.steps.manager, scope);
+    const loops = await loopRows(this.loops.manager, scope);
+    return { runs, doneRuns, steps, loops, durationRows };
+  }
+
+  /** The tasks of the active milestones with their task state, as `counted` gives them for `activeMilestones`. */
+  async activeMilestoneTasks(): Promise<StatsTaskRow[]> {
+    const found: FoundRun[] = await this.runs.manager.query(
+      `SELECT ${RUN_COLUMNS}, ${TASK_COLUMNS}, ${PROMPT_FOR_TITLE} AS prompt FROM runs run ${TASK_JOINS}
+         WHERE ${ACTIVE_MILESTONE_RUN} ORDER BY run.id`,
+      [TITLE_MARK_CHARACTERS],
+    );
+    return rangeRunsOf(
+      found.map((row) => ({ ...row, firstRunAt: null })),
+      null,
+      false,
+    ).tasks;
+  }
+
+  /** The backlog planner's turns with an id after `afterId` and those with the ids listed, oldest first. */
+  changedTurns(afterId: number, openIds: number[]): Promise<StatsTurnRow[]> {
+    return changedTurns(this.turns, afterId, openIds);
   }
 
   /**
@@ -259,85 +260,5 @@ export class StatsRepository {
       order: { id: 'ASC' },
     });
     return { answers, backlogMessages };
-  }
-
-  /**
-   * The step rows that finished at `since` or later and those of the runs with these ids (every step row for a null
-   * `since`), in one statement, as plain rows: no entity is built for each of thousands. A visit's cost and tokens are the sums of the log rows linked to it, and its
-   * code-review report time the sum of the exchanges that are no helper's. The run's pings follow the visits, one row
-   * each. Every row carries the runtime it ran on: its own, else its run's. The visits also come as the rows the working time is summed from.
-   */
-  private async stepRows(
-    since: string | null,
-    runIds: number[],
-  ): Promise<{ steps: StatsStepRow[]; durationRows: DurationRows }> {
-    const listed = placeholders(runIds);
-    const pingFinished = `CASE WHEN call.finished_at = '' THEN call.started_at ELSE call.finished_at END`;
-    const wantedSteps = `SELECT id FROM step_stats WHERE run_id IN (${listed}) OR finished_at >= ?`;
-    const logScope = since === null ? '' : ` AND step_stat_id IN (${wantedSteps})`;
-    const visitScope = since === null ? '' : ` WHERE step.id IN (${wantedSteps})`;
-    const pingScope = since === null ? '' : ` AND (run.id IN (${listed}) OR ${pingFinished} >= ?)`;
-    const rows: (Omit<StatsStepRow, 'ping'> & StepRowExtras)[] = await this.steps.manager.query(
-      `SELECT 0 AS ping, step.id AS statId, 0 AS callId, step.run_id AS runId, step.step AS step, COALESCE(NULLIF(step.runtime, ''), run.runtime) AS runtime,
-         step.model AS model, step.effort AS effort, step.status AS status, step.kill_reason AS killReason,
-         COALESCE(log.usd, 0) AS usd, COALESCE(log.tokensIn, 0) AS tokensIn, COALESCE(log.tokensOut, 0) AS tokensOut,
-         step.duration_ms AS durationMs, step.finished_at AS finishedAt, step.shell_edits AS shellEdits,
-         step.step_started_at AS stepStartedAt, step.started_at AS startedAt, log.reportMs AS reportMs
-       FROM step_stats step
-       JOIN runs run ON run.id = step.run_id
-       LEFT JOIN (
-         SELECT step_stat_id, SUM(own_usd) AS usd,
-           SUM(input_tokens + cache_read_tokens + cache_write_tokens) AS tokensIn, SUM(output_tokens) AS tokensOut,
-           SUM(CASE WHEN kind <> 'helper' THEN duration_ms END) AS reportMs
-         FROM agent_exchanges WHERE step_stat_id > 0${logScope} GROUP BY step_stat_id
-       ) log ON log.step_stat_id = step.id${visitScope}
-       UNION ALL
-       SELECT 1, 0, call.id, run.id, COALESCE(call.step, ''), COALESCE(NULLIF(call.runtime, ''), run.runtime), call.model, call.effort, 'done', NULL,
-         call.own_usd, call.input_tokens + call.cache_read_tokens + call.cache_write_tokens, call.output_tokens,
-         0, ${pingFinished}, 0, NULL, NULL, NULL
-       FROM agent_exchanges call JOIN runs run ON run.key = call.run_key
-       WHERE call.kind = 'ping'${pingScope}
-       ORDER BY ping, statId, callId`,
-      since === null ? [] : [...runIds, since, ...runIds, since, ...runIds, since],
-    );
-    const steps: StatsStepRow[] = [];
-    const stats: DurationRows['stats'] = [];
-    const reportMs = new Map<number, number>();
-    for (const row of rows) {
-      // Plain assignments: this loop runs once for every step row of the range.
-      const step: StatsStepRow = {
-        runId: row.runId,
-        step: row.step,
-        runtime: row.runtime,
-        model: row.model,
-        effort: row.effort,
-        status: row.status,
-        killReason: row.killReason,
-        usd: row.usd,
-        tokensIn: row.tokensIn,
-        tokensOut: row.tokensOut,
-        durationMs: row.durationMs,
-        finishedAt: row.finishedAt,
-        shellEdits: row.shellEdits,
-      };
-      if (row.ping) {
-        steps.push({ ...step, ping: true });
-        continue;
-      }
-      steps.push(step);
-      stats.push({
-        id: row.statId,
-        runId: row.runId,
-        step: row.step,
-        durationMs: row.durationMs,
-        stepStartedAt: row.stepStartedAt,
-        startedAt: row.startedAt,
-        finishedAt: row.finishedAt,
-      });
-      if (row.reportMs !== null) {
-        reportMs.set(row.statId, Number(row.reportMs) || 0);
-      }
-    }
-    return { steps, durationRows: { stats, reportMs } };
   }
 }
