@@ -40,12 +40,22 @@ describe('DoneLately', () => {
   });
 
   it('says an epic of its tasks, and scrolls its table inside its card', async () => {
-    vi.mocked(getDoneLately).mockResolvedValue([doneItem(mergedRun('epic-1'), { tasks: 4, fixes: 5 })]);
+    vi.mocked(getDoneLately).mockResolvedValue([doneItem(mergedRun('epic-1'), { kind: 'epic', tasks: 4, fixes: 5 })]);
     render(<DoneLately />, { wrapper: PartsWrapper });
     const line = (await screen.findByText('Title of epic-1')).closest('li') as HTMLElement;
     expect(within(line).getByText('epic-1 · epic of 4 tasks')).toBeInTheDocument();
     expect(within(line).getByText('5 fixes')).toBeInTheDocument();
     expect(screen.getByTestId('done-scroll')).toHaveStyle({ overflowX: 'auto' });
+  });
+
+  it('says an epic of one task by its kind, not its count, and a task as a task', async () => {
+    vi.mocked(getDoneLately).mockResolvedValue([
+      doneItem(mergedRun('epic-1'), { kind: 'epic', tasks: 1 }),
+      doneItem(mergedRun('run-2'), { kind: 'task', tasks: 1 }),
+    ]);
+    render(<DoneLately />, { wrapper: PartsWrapper });
+    expect(await screen.findByText('epic-1 · epic of 1 task')).toBeInTheDocument();
+    expect(screen.getByText('run-2 · task')).toBeInTheDocument();
   });
 
   it('renders nothing when there is no done run', async () => {
@@ -64,6 +74,7 @@ describe('DoneLately', () => {
         runKeys: ['task-a', 'task-b'],
         tasks: 2,
         fixes: 3,
+        kind: 'milestone',
         milestone: true,
       }),
     ]);

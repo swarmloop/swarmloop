@@ -21,7 +21,10 @@ function hrefOf(item: DoneLatelyItem): Route {
 
 /** What the line says of its size: a task, or an epic with the number of its tasks. */
 function kindWords(item: DoneLatelyItem): string {
-  return item.milestone || item.tasks > 1 ? `epic of ${item.tasks} tasks` : 'task';
+  if (item.kind === 'task') {
+    return 'task';
+  }
+  return `epic of ${item.tasks} ${item.tasks === 1 ? 'task' : 'tasks'}`;
 }
 
 function fixesWords(fixes: number): string {
