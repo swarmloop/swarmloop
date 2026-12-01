@@ -10,11 +10,13 @@ import { CheckCommandLine } from './check-command-line';
 /** The commands of one checks visit, a line each. The repositories are group headings only when the run has more than one. */
 export function CheckCommands({
   runKey,
+  revision,
   commands,
   visit,
   now,
 }: {
   runKey: string;
+  revision: string;
   commands: CheckCommandView[];
   visit: StepView['visits'][number] | undefined;
   now: number;
@@ -45,6 +47,7 @@ export function CheckCommands({
             <CheckCommandLine
               key={command.index}
               runKey={runKey}
+              revision={revision}
               command={command}
               visit={visit}
               now={now}
