@@ -174,7 +174,8 @@ describe('moneyOf', () => {
   it('splits the range into four groups that add up to the period, leaving out what finished outside it', () => {
     const data = rows({
       steps: [
-        step('code-review', 1, '2026-11-10T08:00:00.000Z'),
+        step('code-review-code', 1, '2026-11-10T08:00:00.000Z'),
+        step('code-review-report', 2, '2026-11-10T08:00:00.000Z'),
         step('implement', 2, '2026-11-10T08:00:00.000Z'),
         step('', 4, '2026-11-10T09:00:00.000Z'),
         step('plan', 8, '2026-11-10T09:00:00.000Z'),
@@ -186,7 +187,7 @@ describe('moneyOf', () => {
 
     const money = moneyOf(data, window);
 
-    expect(money).toEqual({ reviewers: 1, code: 6, planning: 8, backlogPlanner: 32 });
+    expect(money).toEqual({ reviewers: 3, code: 6, planning: 8, backlogPlanner: 32 });
     expect(Object.values(money).reduce((sum, usd) => sum + usd, 0)).toBe(periodOf(data, window, NOW).usd);
   });
 });

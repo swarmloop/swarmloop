@@ -20,7 +20,8 @@ const PLANNING_STEPS: readonly string[] = ['requirements', 'research', 'plan', '
 
 /** The group of an agent step's spend. The backlog planner's turns are no step: they are always `backlogPlanner`. */
 export function spendGroupOf(step: string): Exclude<SpendGroup, 'backlogPlanner'> {
-  if (step === 'code-review') return 'reviewers';
+  // The review step, each reviewer's visit (`code-review-<reviewer>`) and the report (`code-review-report`).
+  if (step === 'code-review' || step.startsWith('code-review-')) return 'reviewers';
   return PLANNING_STEPS.includes(step) ? 'planning' : 'code';
 }
 

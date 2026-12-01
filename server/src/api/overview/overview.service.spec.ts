@@ -9,6 +9,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { Clock } from '../../core/clock';
+import { REBASE_COUNTER } from '../../history/visits/loop-detail';
 import { RunListRows } from '../run-queries/run-list-rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { meterDatabase, type SqliteMeter } from '../sqlite-meter.spec-helpers';
@@ -196,6 +197,67 @@ describe('OverviewService', () => {
       expect(day.facts.firstTry).toMatchObject({ merged: 4, firstTry: 4 });
     }));
 
+  it('counts a return when it is recorded, so a day is the same in Day and Week and in GET /stats, also for a run created before it', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+      const open = await seedRun(app.get(DataSource), { key: 'open', createdAt: '2026-11-09T09:00:00.000Z' });
+      await sendBack(app, open, 'checks', '2026-11-10T07:00:00.000Z');
+      const stats = (days: string) =>
+        new StatsController(app.get(StatsRepository), app.get(RunRepository), { now: () => NOW } as Clock).report(
+          days,
+          String(WARSAW),
+        );
+
+      const day = await overviewOf(app, 'day');
+      const week = await overviewOf(app, 'week');
+
+      const today = (view: Awaited<ReturnType<typeof stats>>) => view.days.find(({ day: key }) => key === '2026-11-10');
+      expect(day.period.returns).toBe(1);
+      // The week also holds `slow`'s return of the 9th.
+      expect(week.period.returns).toBe(2);
+      expect(week.period.buckets[6].start).toBe(day.period.from);
+      expect(day.returns[0]).toMatchObject({ name: 'Checks', count: 1 });
+      expect(today(await stats('1'))?.returns).toBe(1);
+      expect(today(await stats('7'))?.returns).toBe(1);
+    }));
+
+  it('does not count a task as merged on the first try when it was sent back before the range', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+      const before = (await overviewOf(app, 'day')).facts.firstTry;
+      const late = await seedRun(app.get(DataSource), {
+        key: 'late',
+        createdAt: '2026-11-08T09:00:00.000Z',
+        mergedAt: '2026-11-10T08:45:00.000Z',
+      });
+      await sendBack(app, late, 'review', '2026-11-09T11:30:00.000Z');
+
+      const { period, facts } = await overviewOf(app, 'day');
+
+      // Sent back on the 9th and merged on the 10th: a task of today's Day, counted merged, and not first try.
+      expect(facts.firstTry.merged).toBe(before.merged + 1);
+      expect(facts.firstTry.firstTry).toBe(before.firstTry);
+      expect(period.returns).toBe(0);
+    }));
+
+  it('counts the history line of an automatic rebase as no return: not in the period, the sources or the first try', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+      const before = (await overviewOf(app, 'day')).facts.firstTry;
+      const rebased = await seedRun(app.get(DataSource), {
+        key: 'rebased',
+        createdAt: '2026-11-10T06:00:00.000Z',
+        mergedAt: '2026-11-10T08:45:00.000Z',
+      });
+      await sendBack(app, rebased, REBASE_COUNTER, '2026-11-10T07:30:00.000Z');
+
+      const { period, returns, facts } = await overviewOf(app, 'day');
+
+      expect(period.returns).toBe(0);
+      expect(returns.every(({ count }) => count === 0)).toBe(true);
+      expect(facts.firstTry).toEqual({ merged: before.merged + 1, firstTry: before.firstTry + 1, allTimeOneIn: 1 });
+    }));
+
   it('sorts the returns by source, and leaves a planned run out of every count', () =>
     withApp(async (app) => {
       await seedFixture(app);
@@ -245,19 +307,11 @@ describe('OverviewService', () => {
     }));
 
   describe('under the meter', () => {
-    const READS = ['runs', 'step_stats', 'loop_events', 'agent_exchanges', 'backlog_turns', 'backlog_milestones'];
-    // Statements per table of one answer: the counting read, the active milestones, and the facts' aggregates (each reads the
-    // runs it counts from). They stay the same however many runs the database holds.
-    const READ_COUNTS = [
-      ['runs', 10],
-      ['step_stats', 6],
-      ['loop_events', 6],
-      ['agent_exchanges', 6],
-      ['backlog_turns', 1],
-      ['backlog_milestones', 1],
-    ];
     const reads = (sources: string[], table: string): string[] =>
       sources.filter((source) => new RegExp(`\\b(FROM|JOIN)\\s+["\`]?${table}["\`]?\\b`, 'i').test(source));
+    // The statement that selects the runs' own rows; the step statement only joins a run for its runtime.
+    const runRows = (sources: string[]): string[] =>
+      sources.filter((source) => /\bFROM\s+["`]?runs["`]?\b/i.test(source));
 
     async function measured(app: App, meter: SqliteMeter, range: OverviewRange) {
       const rows = app.get(RunListRows);
@@ -270,29 +324,32 @@ describe('OverviewService', () => {
       }
     }
 
-    it('reads each table at most once, and the statements stay fixed as runs outside the range grow', () =>
+    it('reads each table in one statement, none for the all-time figures, and the statements stay fixed as runs outside the range grow', () =>
       withApp(async (app) => {
         await seedFixture(app);
+        // The meter is installed before the first query, and the all-time figures are counted when a run merges, not by a request.
         const meter = meterDatabase(app.get(DataSource));
+        await overviewOf(app, 'day');
         const before = await measured(app, meter, 'day');
-        // Runs of last month outside the day: more rows, the same statements.
+        // Open runs of last month outside the day: more rows, the same statements.
         const data = app.get(DataSource);
         for (let index = 0; index < 20; index += 1) {
-          const run = await seedRun(data, {
-            key: `old-${index}`,
-            createdAt: '2026-09-01T09:00:00.000Z',
-            mergedAt: '2026-09-02T09:00:00.000Z',
-          });
+          const run = await seedRun(data, { key: `old-${index}`, createdAt: '2026-09-01T09:00:00.000Z' });
           await spend(app, run, 1, '2026-09-01T10:00:00.000Z');
         }
         const after = await measured(app, meter, 'day');
 
-        // The planner's turns and the milestones are each read once, and no statement is run twice.
-        expect(reads(before.sources, 'backlog_turns')).toHaveLength(1);
-        expect(reads(before.sources, 'backlog_milestones')).toHaveLength(1);
-        expect(new Set(before.sources).size).toBe(before.sources.length);
-        expect(READS.map((table) => [table, reads(before.sources, table).length])).toEqual(READ_COUNTS);
-        expect(READS.map((table) => reads(after.sources, table).length)).toEqual(READ_COUNTS.map(([, count]) => count));
+        for (const { sources } of [before, after]) {
+          expect(
+            ['step_stats', 'agent_exchanges', 'loop_events', 'backlog_turns', 'backlog_milestones', 'backlogs'].map(
+              (table) => reads(sources, table).length,
+            ),
+          ).toEqual([1, 1, 1, 1, 1, 1]);
+          expect(runRows(sources)).toHaveLength(1);
+          expect(new Set(sources).size).toBe(sources.length);
+        }
+        // The runs, the steps with their log rows, the loop rows and the planner's turns: one statement each.
+        expect(before.statements).toBe(4);
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);
       }));

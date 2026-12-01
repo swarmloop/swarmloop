@@ -77,7 +77,17 @@ describe('counting', () => {
 
   it('puts every agent step in one group of the money, reviewers and planning apart', () => {
     expect(
-      ['code-review', 'requirements', 'research', 'plan', 'plan-improve', 'implement', 'conflicts'].map(spendGroupOf),
-    ).toEqual(['reviewers', 'planning', 'planning', 'planning', 'planning', 'code', 'code']);
+      [
+        'code-review',
+        'code-review-code',
+        'code-review-report',
+        'requirements',
+        'research',
+        'plan',
+        'plan-improve',
+        'implement',
+        'conflicts',
+      ].map(spendGroupOf),
+    ).toEqual(['reviewers', 'reviewers', 'reviewers', 'planning', 'planning', 'planning', 'planning', 'code', 'code']);
   });
 });

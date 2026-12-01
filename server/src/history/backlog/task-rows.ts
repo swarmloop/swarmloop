@@ -5,7 +5,7 @@ import { REASON, type StateReason } from '../../contract/reasons/reason-words';
 import { isPlanned } from '../../contract/states/planned';
 import { runTaskStatus, settled, type SubtaskStatus } from '../../contract/steps/subtask';
 import type { RunEntity } from '../entities';
-import { storedState, taskRunStateOf, waitColumns } from '../run-state';
+import { storedState, taskRunStateOf, waitColumns, type TaskStateRow } from '../run-state';
 
 /** A backlog task as the code above `history/` reads it: the fields of its run, with its dependencies as slugs. */
 export interface BacklogTaskRecord {
@@ -55,7 +55,7 @@ export function plannedReason(message: string): StateReason {
 }
 
 /** Whether the run row is a planned run: a task that has not started. */
-export function isPlannedRun(run: RunEntity): boolean {
+export function isPlannedRun(run: TaskStateRow): boolean {
   const { state, reason } = storedState(run);
   return isPlanned(state, reason);
 }
@@ -66,7 +66,7 @@ export function plannedWait(run: RunEntity, note: string, at: string): Partial<R
 }
 
 /** The status a task shows: the settled one it keeps, `waiting` while its run is planned, else its run's own. */
-export function statusOf(run: RunEntity): SubtaskStatus {
+export function statusOf(run: TaskStateRow): SubtaskStatus {
   const kept = run.taskStatus as SubtaskStatus | null;
   if (kept !== null && settled({ status: kept })) return kept;
   if (isPlannedRun(run)) return 'waiting';

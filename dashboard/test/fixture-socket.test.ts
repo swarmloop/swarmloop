@@ -47,6 +47,10 @@ describe('the fixture socket', () => {
     expect(view.milestones.length).toBeGreaterThan(0);
   });
 
+  it('answers no overview to a client that asks no more', () => {
+    expect(answerPacket('42["overview",null]')).toBeNull();
+  });
+
   it('answers a ping with a pong and ignores an event', () => {
     expect(answerPacket('2')).toBe('3');
     expect(answerPacket('42["watch","run-1"]')).toBeNull();

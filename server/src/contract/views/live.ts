@@ -70,6 +70,6 @@ export type ServerToClientEvents = {
 
 export type ClientToServerEvents = {
   watch: (key: string) => void;
-  /** The range and time zone offset (`getTimezoneOffset()`) of the Overview the client shows. */
-  overview: (query: { range: OverviewRange; tz: number }) => void;
+  /** The range and time zone offset (`getTimezoneOffset()`) of the Overview the client shows; null when it shows none any more. */
+  overview: (query: { range: OverviewRange; tz: number } | null) => void;
 };

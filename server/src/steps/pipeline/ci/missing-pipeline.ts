@@ -2,6 +2,7 @@ import type { RunRepository } from '../../../history/runs/run.repository';
 import type { EventRepository } from '../../../history/documents/event.repository';
 import type { StepResult } from '../../contract/step-contract';
 import { REASON } from '../../../contract/states/run-state';
+import { REBASE_COUNTER } from '../../../history/visits/loop-detail';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { stopRoute } from '../../contract/route';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
@@ -86,7 +87,7 @@ export async function missingPipeline(input: {
     };
   }
   run.attemptsPipeline += 1;
-  await events.recordLoop(run, 'pipeline', run.attemptsPipeline, 'merge conflict: automatic rebase');
+  await events.recordLoop(run, REBASE_COUNTER, run.attemptsPipeline, 'merge conflict: automatic rebase');
   return {
     route: { to: 'wait', reason: 'automatic rebase' },
     summary: `${ctx.opened.startedAt} automatic rebase\n${notes.join('\n')}`,

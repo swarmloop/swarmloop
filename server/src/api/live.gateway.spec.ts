@@ -750,6 +750,18 @@ describe('LiveGateway', () => {
       gateway.onModuleDestroy();
     });
 
+    it('forgets a socket that says it shows no Overview any more', async () => {
+      const { gateway, watched, forgotten } = setup();
+      const client = { id: 'a' } as never;
+
+      await gateway.overview(client, { range: 'day', tz: 0 });
+      await gateway.overview(client, null);
+
+      expect(watched).toHaveLength(1);
+      expect(forgotten).toEqual(['a']);
+      gateway.onModuleDestroy();
+    });
+
     it('asks for each query to be answered again where it sends Done lately, and forgets a socket that leaves', async () => {
       jest.useFakeTimers();
       try {

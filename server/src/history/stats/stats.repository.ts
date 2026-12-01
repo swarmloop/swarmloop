@@ -1,15 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, MoreThanOrEqual, Not, Repository } from 'typeorm';
+import { IsNull, MoreThanOrEqual, Not, Repository } from 'typeorm';
 import { PLAN_CHAT_KIND } from '../../contract/backlog/plan-chat';
 import { BacklogMessageEntity, BacklogTurnEntity } from '../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
 import type { DurationRows } from '../runs/run-durations';
 import { ServerStallEntity } from '../waits/server-stall.entities';
-import { plannedColumn } from '../run-state';
+import { plannedColumn, taskStateColumn } from '../run-state';
 import { placeholders } from '../database/sql-placeholders';
 import { statsDocuments, type StatsDocument, type WantedDocuments } from './documents';
 import { statsTurns, type StatsTurnRow } from './turns';
+import type { StatsTaskRow } from './milestone-tasks';
+import { rangeRunsOf, type FoundRun, type StatsDoneRow, type StatsRunRow } from './range-runs';
+
+export type { StatsDoneRow, StatsRunRow };
 import { TITLE_MARK_CHARACTERS } from '../documents/title-marks';
 
 /** How much of a prompt is read for the name and the title: both use only its first lines. */
@@ -26,11 +30,22 @@ const RUN_COLUMNS = `run.id AS id, run.key AS key, run.title AS title, run.paren
   run.status AS status, run.runtime AS runtime, run.created_at AS createdAt, run.state AS state,
   ${plannedColumn('run')}, run.merge_outcome AS mergeOutcome, run.done_at AS doneAt, run.started_by AS startedBy`;
 
-export type StatsRunRow = Pick<RunEntity, 'id' | 'key' | 'prompt' | 'status' | 'runtime' | 'createdAt'> &
-  Partial<Pick<RunEntity, 'title' | 'parentRunId' | 'state' | 'mergeOutcome' | 'doneAt' | 'startedBy'>> & {
-    /** 1 for a planned run: a backlog task that has not started. */
-    planned?: number;
-  };
+/** The columns of the runs that hold a task of an active milestone, and the milestone and backlog they belong to. */
+const TASK_COLUMNS = `run.backlog_id AS backlogId, run.milestone_id AS milestoneId, run.task_id AS taskId,
+  run.position AS position, ${taskStateColumn('run')} AS taskState, run.depends_refs AS dependsRefs,
+  milestone.number AS milestoneNumber, milestone.title AS milestoneTitle, backlog.name AS backlogName,
+  (milestone.status = 'active') AS inActiveMilestone,
+  CASE WHEN milestone.status = 'active' THEN (
+    SELECT group_concat(depended.task_id, char(31)) FROM run_dependencies link
+    JOIN runs depended ON depended.id = link.depends_on_run_id WHERE link.run_id = run.id
+  ) END AS dependencySlugs`;
+
+const TASK_JOINS = `LEFT JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
+  LEFT JOIN backlogs backlog ON backlog.id = run.backlog_id`;
+
+/** A run of an active milestone is wanted whether or not it is in the range. */
+const ACTIVE_MILESTONE_RUN = `run.milestone_id IN (SELECT id FROM backlog_milestones WHERE status = 'active')`;
+
 /** What a step read carries besides the step row: what tells a visit from a ping, and the times durations need. */
 interface StepRowExtras {
   ping: 0 | 1;
@@ -62,9 +77,6 @@ export type StatsStepRow = Pick<
   ping?: true;
 };
 
-/** A top-level run done in the range, with what a merge counts at its done time. A planned run is never one. */
-export type StatsDoneRow = Pick<StatsRunRow, 'id'> & Pick<StatsRunRow, 'state' | 'mergeOutcome' | 'doneAt'>;
-
 export type StatsLoopRow = Pick<LoopEventEntity, 'runId' | 'counter' | 'reason' | 'createdAt'> &
   Partial<Pick<LoopEventEntity, 'detail'>>;
 
@@ -87,7 +99,8 @@ interface StatsReading extends StatsRows {
   documents: StatsDocument[];
 }
 
-export interface StatsRows {
+/** What the one counting rule counts, read for a range. */
+interface RangeRows {
   /** When the first run of all started, or null before any. A range never reaches back past it. */
   firstRunAt: string | null;
   runs: StatsRunRow[];
@@ -95,11 +108,30 @@ export interface StatsRows {
   doneRuns: StatsDoneRow[];
   /** The step rows that finished in the range, and every step row of the runs listed. */
   steps: StatsStepRow[];
-  /** The backlog planner's turns that ended in the range, and those of the milestones asked for. */
+  /** The backlog planner's turns that ended in the range, and those of the active milestones when they were asked for. */
   turns: StatsTurnRow[];
+  /** The loop rows recorded in the range, and every loop row of the runs listed. */
   loops: StatsLoopRow[];
+}
+
+export interface StatsRows extends RangeRows {
   stalls: StatsStallRow[];
   person: StatsPersonRows;
+}
+
+/** What `counted` gives: the rows of the counting and the step rows' times for the working time. */
+interface CountedReading extends RangeRows {
+  durationRows: DurationRows;
+  /** The runs that hold a task of an active milestone; empty unless they were asked for. */
+  tasks: StatsTaskRow[];
+}
+
+/** What `counted` reads besides the runs created in the range. */
+interface CountedScope {
+  /** The top-level runs done in the range, whenever they were created, and their subtasks, are listed as runs. */
+  mergedRuns?: boolean;
+  /** The tasks of the active milestones come with the runs, and the turns of those milestones with the turns. */
+  activeMilestones?: boolean;
 }
 
 /** The rows the statistics are counted from. Reads only; the counting is the caller's. */
@@ -127,82 +159,90 @@ export class StatsRepository {
 
   /**
    * What `rows` gives, and with it the step rows' times for the working time and the documents. `wanted` names, from
-   * the runs read, the documents to read besides the plan chats: all of them come in one statement. `milestoneIds` adds
-   * the turns of those milestones to the turns read. `withMergedRuns` also lists the top-level runs done since, whenever
-   * they were created, and their subtasks, so a run merged in the range is counted with its steps.
+   * the runs read, the documents to read besides the plan chats: all of them come in one statement.
    */
   async read(
     since: string | null,
     wanted: (runs: StatsRunRow[]) => WantedDocuments[] = () => [],
-    milestoneIds: number[] = [],
-    withMergedRuns = false,
   ): Promise<StatsReading> {
-    const { firstRunAt, runs } = await this.runRows(since, withMergedRuns);
-    const doneRuns = await this.doneRunRows(since);
-    const turns = await statsTurns(this.turns, since, milestoneIds);
+    const counted = await this.counted(since);
     const stalls = await this.stalls.find({
       select: { startedAt: true, durationMs: true, kind: true },
       where: since === null ? {} : { startedAt: MoreThanOrEqual(since) },
       order: { id: 'ASC' },
     });
     const person = await this.personRows(since);
-    const read = await statsDocuments(this.documents, since, wanted(runs));
+    const read = await statsDocuments(this.documents, since, wanted(counted.runs));
     const planChats = read.filter(({ kind }) => kind === PLAN_CHAT_KIND).map(({ body }) => body);
     const documents = read.filter(({ kind }) => kind !== PLAN_CHAT_KIND);
-    const withPeople = { ...person, planChats };
+    const { tasks: _tasks, ...rows } = counted;
+    return { ...rows, stalls, person: { ...person, planChats }, documents };
+  }
+
+  /**
+   * The rows the counting rule counts for a range, each table read in one statement: the runs, the step rows with their
+   * log rows, the loop rows and the backlog planner's turns. No document, person or stall is read.
+   */
+  async counted(since: string | null, scope: CountedScope = {}): Promise<CountedReading> {
+    const { firstRunAt, runs, doneRuns, tasks } = await this.runRows(since, scope);
+    const turns = await statsTurns(this.turns, since, [...new Set(tasks.map((task) => task.milestoneId))]);
     const { steps, durationRows } = await this.stepRows(
       since,
       runs.map((run) => run.id),
     );
-    const loops =
-      runs.length === 0
-        ? []
-        : await this.loops.find({
-            select: { runId: true, counter: true, reason: true, detail: true, createdAt: true },
-            where: since === null ? {} : { runId: In(runs.map((run) => run.id)) },
-          });
-    return { firstRunAt, runs, doneRuns, steps, turns, loops, stalls, person: withPeople, durationRows, documents };
+    const loops = await this.loopRows(
+      since,
+      runs.map((run) => run.id),
+    );
+    return { firstRunAt, runs, doneRuns, steps, turns, loops, durationRows, tasks };
+  }
+
+  /** The loop rows recorded at `since` or later and those of the runs with these ids (every loop row for a null `since`). */
+  private loopRows(since: string | null, runIds: number[]): Promise<StatsLoopRow[]> {
+    if (since === null && runIds.length === 0) {
+      return Promise.resolve([]);
+    }
+    const wanted = [
+      ...(since === null ? ['1'] : ['created_at >= ?']),
+      ...(since === null || runIds.length === 0 ? [] : [`run_id IN (${placeholders(runIds)})`]),
+    ];
+    return this.loops.manager.query(
+      `SELECT run_id AS runId, counter, reason, detail, created_at AS createdAt FROM loop_events
+       WHERE ${wanted.join(' OR ')} ORDER BY id`,
+      since === null ? [] : [since, ...runIds],
+    );
   }
 
   /**
-   * The runs created at `since` or later, each with the prompt its name and title need, and when the first run of all
-   * started, in one statement. The first run's time rides on a row of its own when no run is in the range.
+   * The runs of the range and when the first run of all started, in one statement: each run with the prompt its name and
+   * title need. Besides the runs created at `since` or later it reads the runs done since (the merges are theirs) and, as
+   * `scope` asks, the subtasks of those and the runs that hold a task of an active milestone. The first run's time
+   * rides on a row of its own when no run is wanted.
    */
   private async runRows(
     since: string | null,
-    withMergedRuns: boolean,
-  ): Promise<{ firstRunAt: string | null; runs: StatsRunRow[] }> {
-    const inRange =
+    scope: CountedScope,
+  ): Promise<{ firstRunAt: string | null; runs: StatsRunRow[]; doneRuns: StatsDoneRow[]; tasks: StatsTaskRow[] }> {
+    const { mergedRuns = false, activeMilestones = false } = scope;
+    const wanted =
       since === null
-        ? '1'
-        : withMergedRuns
-          ? `(run.created_at >= ? OR run.done_at >= ? OR run.parent_run_id IN (SELECT id FROM runs WHERE parent_run_id IS NULL AND done_at >= ?))`
-          : 'run.created_at >= ?';
-    const bound = since === null ? [] : withMergedRuns ? [since, since, since] : [since];
-    const found: ({ firstRunAt: string | null; id: number | null } & Omit<StatsRunRow, 'id'>)[] =
-      await this.runs.manager.query(
-        `SELECT earliest.at AS firstRunAt, ${RUN_COLUMNS}, ${PROMPT_FOR_TITLE} AS prompt
+        ? ['1']
+        : [
+            'run.created_at >= ?',
+            'run.done_at >= ?',
+            ...(mergedRuns
+              ? [`run.parent_run_id IN (SELECT id FROM runs WHERE parent_run_id IS NULL AND done_at >= ?)`]
+              : []),
+          ];
+    const found: FoundRun[] = await this.runs.manager.query(
+      `SELECT earliest.at AS firstRunAt, ${RUN_COLUMNS}, ${activeMilestones ? `${TASK_COLUMNS}, ` : ''}${PROMPT_FOR_TITLE} AS prompt
          FROM (SELECT MIN(created_at) AS at FROM runs) earliest
-         LEFT JOIN runs run ON ${inRange} ORDER BY run.id`,
-        [TITLE_MARK_CHARACTERS, ...bound],
-      );
-    const runs = found.flatMap(({ firstRunAt: _firstRunAt, ...run }) =>
-      run.id === null ? [] : [{ ...run, id: run.id }],
+         LEFT JOIN runs run ON (${[...wanted, ...(activeMilestones ? [ACTIVE_MILESTONE_RUN] : [])].join(' OR ')})
+         ${activeMilestones ? TASK_JOINS : ''}
+         ORDER BY run.id`,
+      [TITLE_MARK_CHARACTERS, ...(since === null ? [] : wanted.map(() => since))],
     );
-    return { firstRunAt: found[0]?.firstRunAt ?? null, runs };
-  }
-
-  /** The top-level runs done at `since` or later (every done run when null), planned runs left out, in one statement. */
-  private async doneRunRows(since: string | null): Promise<StatsDoneRow[]> {
-    const found: (StatsDoneRow & { planned: number })[] = await this.runs.manager.query(
-      `SELECT run.id AS id, run.state AS state, run.merge_outcome AS mergeOutcome, run.done_at AS doneAt,
-         ${plannedColumn('run')}
-       FROM runs run WHERE run.parent_run_id IS NULL AND run.done_at IS NOT NULL
-         AND ${since === null ? '1' : 'run.done_at >= ?'}
-       ORDER BY run.id`,
-      since === null ? [] : [since],
-    );
-    return found.filter(({ planned }) => !planned).map(({ planned: _planned, ...run }) => run);
+    return rangeRunsOf(found, since, mergedRuns);
   }
 
   /** What people wrote at `since` or later (ever when null): answers and backlog messages. The plan chats come with the documents. */

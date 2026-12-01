@@ -70,6 +70,8 @@ interface LiveStore {
   watchRun: (key: string | null) => void;
   /** Asks the server for the Overview of a range and time zone offset now, and again on every connect. */
   watchOverview: (range: OverviewRange, tz: number) => void;
+  /** Tells the server this client shows no Overview any more: it is no longer answered, and nothing is asked on connect. */
+  unwatchOverview: () => void;
   /** Connects the socket events to the store and returns the cleanup. */
   attach: () => () => void;
 }
@@ -176,6 +178,10 @@ function createStore(): LiveStore {
     watchOverview(range, tz) {
       overviewQuery = { range, tz };
       liveSocket().emit('overview', overviewQuery);
+    },
+    unwatchOverview() {
+      overviewQuery = null;
+      liveSocket().emit('overview', null);
     },
     attach() {
       const socket = liveSocket();
@@ -318,7 +324,10 @@ export function useCommandEnds(): number {
   return useLiveBridge((snapshot) => snapshot.commandEnds);
 }
 
-export function useLiveActions(): Pick<LiveStore, 'setRuns' | 'showList' | 'setPage' | 'watchRun' | 'watchOverview'> {
-  const { setRuns, showList, setPage, watchRun, watchOverview } = useStore();
-  return { setRuns, showList, setPage, watchRun, watchOverview };
+export function useLiveActions(): Pick<
+  LiveStore,
+  'setRuns' | 'showList' | 'setPage' | 'watchRun' | 'watchOverview' | 'unwatchOverview'
+> {
+  const { setRuns, showList, setPage, watchRun, watchOverview, unwatchOverview } = useStore();
+  return { setRuns, showList, setPage, watchRun, watchOverview, unwatchOverview };
 }

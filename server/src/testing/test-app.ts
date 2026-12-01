@@ -20,6 +20,7 @@ import { PlanChatService } from '../api/backlogs/plan-chat.service';
 import { DoneLatelyController } from '../api/done-lately/done-lately.controller';
 import { DoneLatelyService } from '../api/done-lately/done-lately.service';
 import { LivePush } from '../api/overview/live-push';
+import { AllTimeFactsService } from '../api/overview/all-time-facts';
 import { OverviewController } from '../api/overview/overview.controller';
 import { OverviewService } from '../api/overview/overview.service';
 import { HealthController } from '../api/system/health.controller';
@@ -275,6 +276,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       BacklogChatService,
       CommandHandlers,
       DoneLatelyService,
+      AllTimeFactsService,
       OverviewService,
       LivePush,
       LiveGateway,

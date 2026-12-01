@@ -81,12 +81,9 @@ function DoneLine({ item }: { item: DoneLatelyItem }): ReactElement {
 }
 
 /** The last five finished top-level items, one line each. */
-export function DoneLately(): ReactElement | null {
+export function DoneLately(): ReactElement {
   const { items: lines, loaded, failed } = useDoneLately();
   const state = sectionState({ loaded, failed });
-  if (state === 'ready' && lines.length === 0) {
-    return null;
-  }
   return (
     <Box component="section" aria-label="Done lately" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       <Typography variant="subtitle2" component="h2">
@@ -96,7 +93,10 @@ export function DoneLately(): ReactElement | null {
         <Placeholders count={DONE_SHOWN} height={32} testId="done-placeholder" grid={false} />
       ) : null}
       {state === 'failed' ? <LoadFailed what="what got done" /> : null}
-      {state === 'ready' ? (
+      {state === 'ready' && lines.length === 0 ? (
+        <Typography color="text.secondary">Nothing done yet</Typography>
+      ) : null}
+      {state === 'ready' && lines.length > 0 ? (
         <Box sx={{ overflowX: 'auto' }} data-testid="done-scroll">
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, minWidth: { xs: 560, md: 0 } }}>
             {lines.map((item) => (

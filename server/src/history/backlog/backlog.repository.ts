@@ -40,7 +40,6 @@ import {
   type RequirementRecord,
 } from './writers';
 import { transaction } from '../database/transaction';
-import { activeMilestoneRows, type ActiveMilestoneRows } from './active-milestones';
 
 export type { BacklogTaskRecord };
 
@@ -125,11 +124,6 @@ export class BacklogRepository implements BacklogWriters {
   /** The tasks of a backlog in plan order. */
   tasks(backlogId: number): Promise<BacklogTaskRecord[]> {
     return tasksOn(this.dataSource.manager, backlogId);
-  }
-
-  /** The active milestone of each backlog with its tasks, in one statement. */
-  activeMilestones(): Promise<ActiveMilestoneRows[]> {
-    return activeMilestoneRows(this.dataSource.manager);
   }
 
   /** The task whose started run has this key; a task whose run is still planned has no run key. */

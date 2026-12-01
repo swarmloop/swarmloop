@@ -7,7 +7,7 @@ import { Shell } from '../features/shell';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
 import { activeMilestoneBacklog } from '../test/backlog-fixtures';
-import { receive } from '../test/fake-socket';
+import { emitted, receive } from '../test/fake-socket';
 import { doneItemsOf, mergedRun, overviewView, questionRun, returnsFlow, workingRun } from '../test/overview-fixtures';
 import { QueryWrapper } from '../test/query-wrapper';
 import { listRunsFrom, runsPage } from '../test/runs-page';
@@ -134,6 +134,16 @@ describe('Overview page', () => {
     ).toEqual(['Day', 'Week', '30 days', 'All']);
     expect(within(group).getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true');
     await vi.waitFor(() => expect(getOverview).toHaveBeenCalledWith('week', expect.any(Number)));
+  });
+
+  it('asks the server for the overview while the page is open and ends the watch when it leaves', async () => {
+    const { unmount } = renderPage();
+    await vi.waitFor(() => expect(emitted).toHaveBeenCalledWith('overview', { range: 'week', tz: expect.any(Number) }));
+    expect(emitted).not.toHaveBeenCalledWith('overview', null);
+
+    unmount();
+
+    expect(emitted).toHaveBeenLastCalledWith('overview', null);
   });
 
   it('switches the range, reads that range and keeps it after a remount', async () => {

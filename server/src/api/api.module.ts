@@ -33,6 +33,7 @@ import { StatsController } from './stats/stats.controller';
 import { AgentCallsController } from './agent-calls.controller';
 import { DoneLatelyController } from './done-lately/done-lately.controller';
 import { DoneLatelyService } from './done-lately/done-lately.service';
+import { AllTimeFactsService } from './overview/all-time-facts';
 import { LivePush } from './overview/live-push';
 import { OverviewController } from './overview/overview.controller';
 import { OverviewService } from './overview/overview.service';
@@ -83,6 +84,7 @@ import { RequestTiming } from './request/timing';
   providers: [
     AgentCallQueries,
     DoneLatelyService,
+    AllTimeFactsService,
     OverviewService,
     LivePush,
     RunQueriesService,

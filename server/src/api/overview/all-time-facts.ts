@@ -1,0 +1,76 @@
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import type { RunsView } from '../../contract/api';
+import { FactsRepository } from '../../history/stats/facts.repository';
+import type { AllTimeFacts } from './period/facts';
+
+/** The keys of the runs of `view` that merged, in key order: the same set `FactsRepository.mergedKeys` reads. */
+function mergedKeysOf(view: RunsView): string[] {
+  return view.runs
+    .filter((run) => run.outcome === 'merged')
+    .map((run) => run.key)
+    .sort();
+}
+
+/**
+ * The all-time figures of the Overview, kept in memory: counted from the aggregate reads once when the server starts and
+ * again whenever the runs that merged are not the runs they were counted for. A request reads none of them. The figures
+ * only move when a run merges, because an open run is in none; so the set of merged runs in the run list, which the
+ * list's own change feed keeps current, tells when to count again. A count that failed is tried again by the next
+ * request. A count in flight ends before the module closes.
+ */
+@Injectable()
+export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(AllTimeFactsService.name);
+  private counted: { facts: AllTimeFacts; mergedKeys: string } | undefined;
+  private tail: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly facts: FactsRepository) {}
+
+  onModuleInit(): void {
+    void this.count().catch((error: unknown) => {
+      this.logger.warn(`the all-time figures could not be counted at start: ${String(error)}`);
+    });
+  }
+
+  /** Ends the count in flight. */
+  async onModuleDestroy(): Promise<void> {
+    await this.tail.catch(() => undefined);
+  }
+
+  /**
+   * The figures for the runs of `view`; counted again first when a run merged, or left, since they were counted. When
+   * that count fails the figures counted before are given, and the next request tries again.
+   */
+  async of(view: RunsView): Promise<AllTimeFacts> {
+    const wanted = mergedKeysOf(view).join('\n');
+    if (this.counted?.mergedKeys !== wanted) {
+      try {
+        await this.count(wanted);
+      } catch (error) {
+        if (this.counted === undefined) {
+          throw error;
+        }
+        this.logger.warn(`the all-time figures could not be counted again: ${String(error)}`);
+      }
+    }
+    return (this.counted as { facts: AllTimeFacts }).facts;
+  }
+
+  /** Counts from the aggregates, one count after another; none when the figures are already counted for `wanted` keys. */
+  private count(wanted?: string): Promise<void> {
+    const next = this.tail
+      .catch(() => undefined)
+      .then(async () => {
+        if (wanted !== undefined && this.counted?.mergedKeys === wanted) {
+          return;
+        }
+        const keys = (await this.facts.mergedKeys()).sort();
+        this.counted = {
+          mergedKeys: keys.join('\n'),
+          facts: { firstTry: await this.facts.firstTry(), epics: await this.facts.epics() },
+        };
+      });
+    this.tail = next;
+    return next;
+  }
+}
