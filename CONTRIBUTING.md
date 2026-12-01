@@ -17,11 +17,7 @@ docker compose up -d --build
 
 ## Code structure
 
-- Keep HTTP and CLI entry points in `api/` and `cli/`; they translate input and output.
-- Keep workflow orchestration in `pipeline/` and individual workflow behavior in `steps/`.
-- Keep vendor and provider integrations behind `integrations/` interfaces.
-- Keep persistence in `history/`; business and workflow code uses its services, not its database details.
-- Keep sandbox and process boundaries in `sandbox/`; do not let transport or workflow layers bypass them.
+The map of the code is [Part 2 of ARCHITECTURE.md](ARCHITECTURE.md#part-2-map-of-the-code), and the rules for every change are in [AGENTS.md](AGENTS.md).
 
 ## Checks and pull requests
 
