@@ -285,6 +285,21 @@ describe('OverviewService', () => {
       expect(facts.priciestEpic).toMatchObject({ key: 'epic', tasks: 2, usd: 7, returns: 0 });
     }));
 
+  it('gives a task the same median time in Tasks and epics and in Worth knowing: the time its agents worked', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+
+      const { units, facts } = await overviewOf(app, 'all');
+
+      // Every spend step works 60 s: solo has two, so it worked 120 s, and slow, epic-a and epic-b 60 s each, while
+      // each ran a day or more from its start to its merge.
+      expect(units.tasks.medianMs).toBe(60_000);
+      expect(facts.epicInTasks?.taskMs).toBe(60_000);
+      // An epic runs from its start to its done time, in both parts.
+      expect(units.epics.medianMs).toBeGreaterThan(86_400_000);
+      expect(facts.epicInTasks?.epicMs).toBe(units.epics.medianMs);
+    }));
+
   it('shows what runs now and where the active milestone stands, its spend as the milestone cost of the backlog', () =>
     withApp(async (app) => {
       await seedFixture(app);
@@ -316,7 +331,11 @@ describe('OverviewService', () => {
         const { view } = await rows.read();
         const service = overviewOn(app);
         const figures = await service.figuresOf('week', WARSAW);
-        const answer = figures.answer(view, await new AllTimeFactsService(app.get(FactsRepository)).of(view), NOW);
+        const answer = figures.answer(
+          view,
+          await new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(view),
+          NOW,
+        );
         expect(figures.day).toBe('2026-11-10');
         expect(answer).toEqual(await service.answer(view, 'week', WARSAW));
       } finally {

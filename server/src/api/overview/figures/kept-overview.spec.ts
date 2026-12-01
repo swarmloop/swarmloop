@@ -15,7 +15,7 @@ import { meterDatabase } from '../../sqlite-meter.spec-helpers';
 import { AllTimeFactsService } from '../all-time-facts';
 import { NOW, WARSAW, seedMilestone, seedRun, sendBack, spend } from '../overview.spec-helpers';
 import { OverviewService } from '../overview.service';
-import { KeptOverview } from './kept-overview';
+import { KeptOverview, type OverviewQuery } from './kept-overview';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;
 
@@ -61,21 +61,22 @@ async function keeperOn(
   app: App,
   clock: FakeClock,
   wrap: (service: OverviewService) => OverviewService = (one) => one,
+  query: OverviewQuery = QUERY,
 ) {
-  const facts = await new AllTimeFactsService(app.get(FactsRepository)).of(VIEW);
+  const facts = await new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(VIEW);
   const stats = app.get(StatsRepository);
   const runs = app.get(RunRepository);
   const overview = new OverviewService(clock, stats, { of: async () => facts } as unknown as AllTimeFactsService, runs);
   const kept = new KeptOverview(clock, stats, runs, wrap(overview));
-  await kept.seed(QUERY, await overview.figuresOf(QUERY.range, QUERY.tz), kept.begin());
-  const answer = (): OverviewView | undefined => kept.figures(QUERY)?.answer(VIEW, facts, clock.now());
+  await kept.seed(query, await overview.figuresOf(query.range, query.tz), kept.begin());
+  const answer = (): OverviewView | undefined => kept.figures(query)?.answer(VIEW, facts, clock.now());
   const fresh = async (): Promise<OverviewView> =>
-    (await overview.figuresOf(QUERY.range, QUERY.tz)).answer(VIEW, facts, clock.now());
+    (await overview.figuresOf(query.range, query.tz)).answer(VIEW, facts, clock.now());
   return { kept, stats, runs, overview, answer, fresh };
 }
 
 async function facts(app: App) {
-  return new AllTimeFactsService(app.get(FactsRepository)).of(VIEW);
+  return new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(VIEW);
 }
 
 function counted(kept: KeptOverview): Promise<void> {
@@ -157,6 +158,76 @@ describe('KeptOverview', () => {
       expect((answer() as OverviewView).money.reviewers).toBeGreaterThan(0);
       expect((answer() as OverviewView).money.backlogPlanner).toBe(4);
     }));
+
+  it.each(['day', 'week', '30d', 'all'] as const)(
+    'answers as a fresh read in every range after spends, a return, a merge, planner turns opened before and inside the range and a day change: %s',
+    (range) =>
+      withApp(async (app) => {
+        const { solo, task, backlogId } = await seedFixture(app);
+        const turns = app.get(DataSource).getRepository(BacklogTurnEntity);
+        // A planner turn that began long before the day, the week and the 30 days, with no milestone, and is still running.
+        const turn = (turnKey: string, createdAt: string) => ({
+          backlogId,
+          milestoneId: null,
+          turnKey,
+          status: 'running',
+          runtime: 'claude',
+          model: 'm',
+          usd: 0,
+          finishedAt: null,
+          createdAt,
+        });
+        await turns.insert(turn('long-ago', '2026-10-01T09:00:00.000Z'));
+        const clock = new FakeClock(NOW);
+        const { kept, answer, fresh } = await keeperOn(app, clock, undefined, { range, tz: WARSAW });
+        expect(answer()).toEqual(await fresh());
+
+        await spend(app, solo, 3, '2026-11-10T09:00:00.000Z', 'code-review');
+        await kept.move(['solo']);
+        expect(answer()).toEqual(await fresh());
+
+        await sendBack(app, task, 'checks', '2026-11-10T09:30:00.000Z');
+        await kept.move(['epic-a']);
+        expect(answer()).toEqual(await fresh());
+
+        const mergedAt = '2026-11-10T10:00:00.000Z';
+        await app
+          .get(DataSource)
+          .getRepository(RunEntity)
+          .update(
+            { key: 'epic-a' },
+            {
+              status: 'done',
+              state: 'done',
+              doneAt: mergedAt,
+              mergeOutcome: JSON.stringify({ merged: { repo: { sha: 'abc', by: 'ada', at: mergedAt } } }),
+            },
+          );
+        await kept.move(['epic-a']);
+        expect(answer()).toEqual(await fresh());
+
+        await turns.insert(turn('inside', '2026-11-10T10:10:00.000Z'));
+        await kept.move([]);
+        expect(answer()).toEqual(await fresh());
+
+        // Both turns end today with a cost, the one from before the range too.
+        await turns.update({ turnKey: 'long-ago' }, { status: 'done', usd: 6, finishedAt: '2026-11-10T10:30:00.000Z' });
+        await turns.update({ turnKey: 'inside' }, { status: 'done', usd: 2, finishedAt: '2026-11-10T10:45:00.000Z' });
+        await kept.move([]);
+        expect(answer()).toEqual(await fresh());
+        expect(answer()?.money.backlogPlanner).toBe(8);
+
+        // The local day passes: the query is counted again, then a spend and a move.
+        clock.advance(DAY_MS);
+        const ended = counted(kept);
+        await kept.move([]);
+        await ended;
+        expect(answer()).toEqual(await fresh());
+        await spend(app, solo, 2, '2026-11-11T08:00:00.000Z');
+        await kept.move(['solo']);
+        expect(answer()).toEqual(await fresh());
+      }),
+  );
 
   it('counts a query whose local day passed on the tail, applies the keys that changed meanwhile and tells it ended', () =>
     withApp(async (app) => {

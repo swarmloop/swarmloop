@@ -143,7 +143,7 @@ const ALL_TIME = new WeakMap<TestingModule, AllTimeFactsService>();
 /** The Overview service over the app's repositories, with a clock that stands at `NOW`; one app keeps one set of all-time figures. */
 export function overviewOn(app: TestingModule): OverviewService {
   const clock: Clock = new FakeClock(NOW);
-  const allTime = ALL_TIME.get(app) ?? new AllTimeFactsService(app.get(FactsRepository));
+  const allTime = ALL_TIME.get(app) ?? new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository));
   ALL_TIME.set(app, allTime);
   return new OverviewService(clock, app.get(StatsRepository), allTime, app.get(RunRepository));
 }

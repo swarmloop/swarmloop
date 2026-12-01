@@ -1,6 +1,7 @@
 import type { RunSummary } from '../../contract/api';
 import { DONE_SHOWN, type AcceptedMilestone, type DoneLatelyItem } from '../../contract/views/overview/done';
 import { filterRuns, nested } from '../../contract/views/run-list';
+import { epicMs, taskMs } from '../stats/units';
 
 /** When a finished run ended: its merge or its close; else its start plus its wall clock. Later activity does not move it. */
 function finishedAt(run: RunSummary): number {
@@ -19,6 +20,13 @@ function tasksOf(run: RunSummary, children: Map<string, RunSummary[]>): number {
   return children.get(run.key)?.length || 1;
 }
 
+/** A done run's time by the one definition of the units module: an epic's from its start to its done time, a task's its working time. */
+function timeOf(run: RunSummary): number {
+  if (!run.epic) return taskMs(run.key, () => run.durationMs);
+  const done = finishedAt(run);
+  return epicMs({ createdAt: run.createdAt, doneAt: Number.isFinite(done) ? new Date(done).toISOString() : null }) ?? 0;
+}
+
 function runItem(run: RunSummary, children: Map<string, RunSummary[]>): DoneLatelyItem {
   const totals = run.epic ?? run;
   return {
@@ -28,7 +36,7 @@ function runItem(run: RunSummary, children: Map<string, RunSummary[]>): DoneLate
     run,
     runKeys: [run.key],
     finishedAt: finishedAt(run),
-    durationMs: totals.durationMs,
+    durationMs: timeOf(run),
     usd: totals.usd,
     tasks: tasksOf(run, children),
     fixes: 0,

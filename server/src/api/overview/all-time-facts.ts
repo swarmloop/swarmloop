@@ -1,6 +1,8 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { RunsView } from '../../contract/api';
+import { RunRepository } from '../../history/runs/run.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
+import { epicMs, medianMs, taskMs } from '../stats/units';
 import type { AllTimeFacts } from './period/facts';
 
 /** The keys of the runs of `view` that merged, in key order: the same set `FactsRepository.mergedKeys` reads. */
@@ -25,7 +27,10 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
   private tail: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
 
-  constructor(private readonly facts: FactsRepository) {}
+  constructor(
+    private readonly facts: FactsRepository,
+    private readonly runs: RunRepository,
+  ) {}
 
   onModuleInit(): void {
     void this.count().catch((error: unknown) => {
@@ -80,6 +85,14 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /** The median time of a task and of an epic merged: the units module's definitions over every run's working time. */
+  private async timesOf(): Promise<AllTimeFacts['times']> {
+    const { taskIds, epics } = await this.facts.timedUnits();
+    const durations = await this.runs.durationByRun();
+    const workMsOf = (id: number): number => durations.get(id) ?? 0;
+    return { taskMs: medianMs(taskIds.map((id) => taskMs(id, workMsOf))), epicMs: medianMs(epics.map(epicMs)) };
+  }
+
   /** Counts from the aggregates, one count after another; none when the figures are already counted for `wanted` keys. */
   private count(wanted?: string): Promise<void> {
     const next = this.tail
@@ -91,7 +104,11 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
         const keys = (await this.facts.mergedKeys()).sort();
         this.counted = {
           mergedKeys: keys.join('\n'),
-          facts: { firstTry: await this.facts.firstTry(), epics: await this.facts.epics() },
+          facts: {
+            firstTry: await this.facts.firstTry(),
+            epics: await this.facts.epics(),
+            times: await this.timesOf(),
+          },
         };
         for (const listener of this.listeners) {
           listener();

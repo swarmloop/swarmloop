@@ -21,13 +21,13 @@ export class OverviewService {
   /** The figures of a range and time zone, counted at once from one read of each table. */
   async figuresOf(range: OverviewRange, tzOffset: number): Promise<OverviewFigures> {
     const now = this.clock.now();
-    const lastTurnId = await this.stats.lastTurnId();
+    const floor = await this.stats.turnFloor();
     const rows = await this.stats.counted(rangeStart(now, { days: RANGE_DAYS[range], tzOffset }), {
       mergedRuns: true,
       activeMilestones: true,
     });
     const durations = await this.runs.durationByRun(undefined, rows.durationRows);
-    return OverviewFigures.count(rows, durations, { range, tzOffset }, now, lastTurnId);
+    return OverviewFigures.count(rows, durations, { range, tzOffset }, now, floor);
   }
 
   /**
