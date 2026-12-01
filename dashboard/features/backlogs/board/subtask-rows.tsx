@@ -6,7 +6,7 @@ import { taskStateWord } from '@contract/states/state-words';
 import { localTime } from '../../../lib/format/format';
 import { useCompactBoard } from './compact-layout';
 import type { Task } from './milestone-groups';
-import { CostCell, ROW_COLUMNS, StateCell, TimeCell } from './task-cells';
+import { CostCell, ROW_COLUMNS, ROW_GAP, ROW_PADDING, StateCell, TimeCell } from './task-cells';
 
 type Subtask = Task['subtasks'][number];
 
@@ -30,13 +30,13 @@ function SubtaskRow({ subtask }: { subtask: Subtask }): ReactElement {
       sx={{
         listStyle: 'none',
         minWidth: 0,
-        px: 1,
+        px: `${ROW_PADDING}px`,
         py: 0.5,
         borderTop: 1,
         borderColor: 'divider',
         display: 'grid',
         alignItems: 'center',
-        columnGap: 1,
+        columnGap: `${ROW_GAP}px`,
         rowGap: 0.5,
         gridTemplateColumns: compact ? 'minmax(0, 1fr) auto' : ROW_COLUMNS,
       }}
