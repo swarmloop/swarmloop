@@ -1,10 +1,11 @@
 import type { StatsReason } from '../../../contract/api';
 import type { StatsRunRow } from '../../../history/stats/stats.repository';
+import { bucketsOf } from '../../stats/counting';
 import { factsOf, firstTryOf, type AllTimeFacts } from './facts';
 import { moneyOf } from './money';
-import { periodOf, windowOf, type PeriodRows } from './period';
+import { periodOf, windowOf, type CountWindow, type PeriodRows } from './period';
 import { sourcesOf } from './sources';
-import { mergedTaskIds, unitsOf } from './units';
+import { mergedTaskIds, unitsOfValues, unitValuesOf } from './units';
 
 const WARSAW = -60;
 // 12:30 in Warsaw on 2026-11-10.
@@ -25,6 +26,10 @@ function merged(id: number, doneAt: string) {
   return { id, state: 'done', mergeOutcome: MERGED, doneAt };
 }
 
+function periodIn(data: PeriodRows, window: CountWindow) {
+  return periodOf(bucketsOf(data, window), window, NOW);
+}
+
 describe('periodOf', () => {
   const data = rows({
     steps: [
@@ -41,7 +46,7 @@ describe('periodOf', () => {
   });
 
   it('gives Day the 24 local hours of today, the hours to come empty, and the busiest hour', () => {
-    const period = periodOf(data, windowOf(data, 'day', NOW, WARSAW), NOW);
+    const period = periodIn(data, windowOf(data, 'day', NOW, WARSAW));
 
     expect(period.buckets).toHaveLength(24);
     expect(period.buckets[0]).toMatchObject({ start: '2026-11-09T23:00:00.000Z', label: '00', usd: 1, future: false });
@@ -55,8 +60,8 @@ describe('periodOf', () => {
   });
 
   it('gives the other ranges local days, and a day holds what its hours hold', () => {
-    const week = periodOf(data, windowOf(data, 'week', NOW, WARSAW), NOW);
-    const all = periodOf(data, windowOf(data, 'all', NOW, WARSAW), NOW);
+    const week = periodIn(data, windowOf(data, 'week', NOW, WARSAW));
+    const all = periodIn(data, windowOf(data, 'all', NOW, WARSAW));
 
     expect(week.buckets).toHaveLength(7);
     expect(week.buckets[6]).toMatchObject({ start: '2026-11-09T23:00:00.000Z', label: '10 Nov', usd: 8, merged: 1 });
@@ -70,15 +75,15 @@ describe('periodOf', () => {
 
   it('starts a range no earlier than the first run, and the first planner turn when it came before', () => {
     const early = rows({ firstRunAt: '2026-11-08T10:00:00.000Z' });
-    expect(periodOf(early, windowOf(early, '30d', NOW, WARSAW), NOW).buckets).toHaveLength(3);
+    expect(periodIn(early, windowOf(early, '30d', NOW, WARSAW)).buckets).toHaveLength(3);
     const turned = rows({ ...early, turns: [{ usd: 4, finishedAt: '2026-11-06T10:00:00.000Z' }] });
-    const period = periodOf(turned, windowOf(turned, '30d', NOW, WARSAW), NOW);
+    const period = periodIn(turned, windowOf(turned, '30d', NOW, WARSAW));
     expect(period.buckets).toHaveLength(5);
     expect(period.usd).toBe(4);
   });
 
   it('has no busiest bucket and no returns per task when nothing happened', () => {
-    const period = periodOf(NONE, windowOf(NONE, 'week', NOW, WARSAW), NOW);
+    const period = periodIn(NONE, windowOf(NONE, 'week', NOW, WARSAW));
     expect(period).toMatchObject({ usd: 0, merged: 0, returnsPerTask: 0, busiest: null });
   });
 });
@@ -98,7 +103,7 @@ function run(id: number, extra: Partial<StatsRunRow> = {}): StatsRunRow {
   };
 }
 
-describe('unitsOf', () => {
+describe('unitsOfValues', () => {
   const usd = new Map([
     [1, 2],
     [2, 1],
@@ -121,7 +126,7 @@ describe('unitsOf', () => {
       run(5, { parentRunId: 2, mergeOutcome: null }),
     ];
 
-    expect(unitsOf(runs, reads)).toEqual({
+    expect(unitsOfValues(unitValuesOf(runs, reads))).toEqual({
       // The run alone and the two merged subtasks; the skipped subtask is no task.
       tasks: { count: 3, averageUsd: 3.33, medianUsd: 3, medianMs: 3000 },
       // The epic: 1 + 3 + 5 + 7 with its skipped subtask's spend, 2 tasks inside, 4 hours.
@@ -142,7 +147,7 @@ describe('unitsOf', () => {
       run(6, { parentRunId: 99 }),
     ];
 
-    const { tasks, epics } = unitsOf(runs, reads);
+    const { tasks, epics } = unitsOfValues(unitValuesOf(runs, reads));
     expect(tasks).toEqual({ count: 0, averageUsd: 0, medianUsd: 0, medianMs: 0 });
     expect(epics.count).toBe(0);
   });
@@ -188,7 +193,7 @@ describe('moneyOf', () => {
     const money = moneyOf(data, window);
 
     expect(money).toEqual({ reviewers: 3, code: 6, planning: 8, backlogPlanner: 32 });
-    expect(Object.values(money).reduce((sum, usd) => sum + usd, 0)).toBe(periodOf(data, window, NOW).usd);
+    expect(Object.values(money).reduce((sum, usd) => sum + usd, 0)).toBe(periodIn(data, window).usd);
   });
 });
 

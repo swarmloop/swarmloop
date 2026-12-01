@@ -58,14 +58,3 @@ export const listExtras = (
   ...parentLink(run, keys),
   ...mergeView(run),
 });
-
-/** The subtask runs of each parent, by parent id. */
-export function childrenByParent(runs: RunEntity[]): Map<number, RunEntity[]> {
-  const byParent = new Map<number, RunEntity[]>();
-  for (const run of runs) {
-    if (typeof run.parentRunId === 'number') {
-      byParent.set(run.parentRunId, [...(byParent.get(run.parentRunId) ?? []), run]);
-    }
-  }
-  return byParent;
-}

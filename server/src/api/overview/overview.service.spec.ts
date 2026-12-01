@@ -6,6 +6,7 @@ import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { OverviewRange, OverviewView } from '../../contract/api';
 import { RunRepository } from '../../history/runs/run.repository';
+import { FactsRepository } from '../../history/stats/facts.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { Clock } from '../../core/clock';
@@ -14,6 +15,7 @@ import { RunListRows } from '../run-queries/run-list-rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { meterDatabase, type SqliteMeter } from '../sqlite-meter.spec-helpers';
 import { StatsController } from '../stats/stats.controller';
+import { AllTimeFactsService } from './all-time-facts';
 import { OverviewController } from './overview.controller';
 import {
   NOW,
@@ -306,6 +308,22 @@ describe('OverviewService', () => {
       expect(milestones[0].cost).toEqual(view.milestones[0].cost);
     }));
 
+  it('answers from figuresOf as it answers directly', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+      const rows = app.get(RunListRows);
+      try {
+        const { view } = await rows.read();
+        const service = overviewOn(app);
+        const figures = await service.figuresOf('week', WARSAW);
+        const answer = figures.answer(view, await new AllTimeFactsService(app.get(FactsRepository)).of(view), NOW);
+        expect(figures.day).toBe('2026-11-10');
+        expect(answer).toEqual(await service.answer(view, 'week', WARSAW));
+      } finally {
+        rows.onModuleDestroy();
+      }
+    }));
+
   describe('under the meter', () => {
     const reads = (sources: string[], table: string): string[] =>
       sources.filter((source) => new RegExp(`\\b(FROM|JOIN)\\s+["\`]?${table}["\`]?\\b`, 'i').test(source));
@@ -344,12 +362,13 @@ describe('OverviewService', () => {
             ['step_stats', 'agent_exchanges', 'loop_events', 'backlog_turns', 'backlog_milestones', 'backlogs'].map(
               (table) => reads(sources, table).length,
             ),
-          ).toEqual([1, 1, 1, 1, 1, 1]);
+          ).toEqual([1, 1, 1, 2, 1, 1]);
           expect(runRows(sources)).toHaveLength(1);
           expect(new Set(sources).size).toBe(sources.length);
         }
-        // The runs, the steps with their log rows, the loop rows and the planner's turns: one statement each.
-        expect(before.statements).toBe(4);
+        // The runs, the steps with their log rows, the loop rows and the planner's turns: one statement each, and one more
+        // for the last turn id the kept figures start from (the second read of backlog_turns).
+        expect(before.statements).toBe(5);
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);
       }));

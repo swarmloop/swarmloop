@@ -1,8 +1,10 @@
+import type { PhaseTimes } from '../core/output/phase-times';
 import type { LiveRunUsage } from '../contract/views/live';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import type { LiveGateway } from './live.gateway';
-import type { LivePush, OverviewQuery } from './overview/live-push';
+import type { OverviewQuery } from './overview/figures/kept-overview';
+import type { LivePush } from './overview/live-push';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunUsageReader } from './run-usage';
 
@@ -35,13 +37,17 @@ export function doneOf(first: DoneLatelyItem[]) {
 export function pushOf() {
   const watched: Array<{ socket: string; query: OverviewQuery }> = [];
   const refreshed: unknown[] = [];
+  const refreshedKeys: string[][] = [];
   const forgotten: string[] = [];
   const push = {
     watch: async (socket: { id: string }, query: OverviewQuery) => void watched.push({ socket: socket.id, query }),
-    refresh: async (view: unknown) => void refreshed.push(view),
+    refresh: async (view: unknown, runKeys: string[]) => {
+      refreshed.push(view);
+      refreshedKeys.push(runKeys);
+    },
     forget: (id: string) => void forgotten.push(id),
   } as unknown as LivePush;
-  return { push, watched, refreshed, forgotten };
+  return { push, watched, refreshed, refreshedKeys, forgotten };
 }
 
 /** A live push for specs that are not about the Overview. */
@@ -79,8 +85,15 @@ export function clientOf(told: Array<[string, unknown]> = []) {
 }
 
 /** The run list as the kept rows give it: only the keys and the parent links matter to a publish. */
-export function rowsOf(runs: Array<{ key: string; parentKey?: string }>, recomputed = 1) {
-  return { read: jest.fn().mockResolvedValue({ view: { runs: runs.map(summaryOf) }, recomputed }) };
+export function rowsOf(runs: Array<{ key: string; parentKey?: string }>) {
+  return {
+    read: jest.fn().mockResolvedValue({ view: { runs: runs.map(summaryOf) } }),
+    update: jest.fn(async (keys: string[], _phases: PhaseTimes) => {
+      const wanted = new Set(keys);
+      for (const run of runs) if (wanted.has(run.key) && run.parentKey) wanted.add(run.parentKey);
+      return { rows: runs.filter((run) => wanted.has(run.key)).map(summaryOf), removed: [], read: keys };
+    }),
+  };
 }
 
 /** A run row with the fields the counts read. */
