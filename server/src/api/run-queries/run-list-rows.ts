@@ -5,7 +5,8 @@ import { Clock } from '../../core/clock';
 import type { RunEta } from '../../contract/views/eta';
 import type { EtaTable, LiveRun } from '../../eta/eta.types';
 import type { RunBacklog } from '../../contract/backlog/backlog';
-import type { RunsView } from '../../contract/api';
+import type { RunsView, RunSummary } from '../../contract/api';
+import { PhaseTimes } from '../../core/output/phase-times';
 import type { Subtask } from '../../contract/steps/subtask';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
@@ -26,7 +27,7 @@ import { listPlans, listStates } from '../run-view/list-state';
 import { mergeWaits } from '../run-view/flow/merge-wait';
 import { ownStates, type OwnState } from '../run-view/own-state';
 import { requirementBodies, viewTitle } from '../run-view/run-title';
-import { childrenByParent, listExtras } from '../run-view/status';
+import { listExtras } from '../run-view/status';
 import { EtaSummary } from '../../pipeline/eta-summary';
 import { relaunchSteps } from '../run-view/flow/relaunch';
 import { liveRunOf, runViewEta } from '../run-view/run-eta';
@@ -64,6 +65,10 @@ function newestFirst(a: RunEntity, b: RunEntity): number {
 export class RunListRows implements OnModuleDestroy {
   private readonly kept = new Map<string, KeptRun>();
   private readonly dirty = new Set<string>();
+  /** Runs forgotten by a re-read that failed before it could report them; the next re-read reports them. */
+  private readonly gone = new Set<string>();
+  private readonly keyOfId = new Map<number, string>();
+  private readonly children = new Map<number, Map<string, RunEntity>>();
   private built = false;
   private tail: Promise<unknown> = Promise.resolve();
   private stop: (() => void) | undefined;
@@ -91,33 +96,61 @@ export class RunListRows implements OnModuleDestroy {
   /** The list, and how many runs were read again to make it. Reads run one after another. */
   read(): Promise<{ view: RunsView; recomputed: number }> {
     const next = this.tail.then(async () => {
+      const phases = new PhaseTimes(this.clock);
       await this.waitLog.settled();
       const table = await this.etaSummary.table();
-      const recomputed = await this.refresh();
+      const { read } = await this.refresh(phases);
       await this.refreshSpend();
-      return { view: this.assemble(table), recomputed };
+      return { view: { runs: this.rowsOf([...this.kept.values()], table) }, recomputed: read.length };
     });
     this.tail = next.catch(() => undefined);
     return next;
   }
 
-  private async refresh(): Promise<number> {
+  /**
+   * The rows of these changed keys and of the runs that moved, with their parents: only those runs are read again and
+   * assembled. A list never read is built whole, as `read` does. `removed` holds the keys whose run is gone.
+   */
+  update(keys: string[], phases: PhaseTimes): Promise<{ rows: RunSummary[]; removed: string[]; read: string[] }> {
+    const next = this.tail.then(async () => {
+      await phases.time('wait log', () => this.waitLog.settled());
+      const table = await phases.time('eta table', () => this.etaSummary.table());
+      const { read, removed } = await this.refresh(phases);
+      const wanted = new Set<string>();
+      for (const key of [...keys, ...read]) {
+        const entry = this.kept.get(key);
+        if (!entry) continue;
+        wanted.add(key);
+        const parent = this.parentOf(entry.run);
+        if (parent) wanted.add(parent.run.key);
+      }
+      const entries = [...wanted].map((key) => this.kept.get(key) as KeptRun);
+      const rows = await phases.time('assemble', () => Promise.resolve(this.rowsOf(entries, table)));
+      return { rows, removed, read };
+    });
+    this.tail = next.catch(() => undefined);
+    return next;
+  }
+
+  private async refresh(phases: PhaseTimes): Promise<{ read: string[]; removed: string[] }> {
     if (!this.built) {
       // Changes are heard from the first read on: that read builds every row, so nothing earlier matters.
       this.stop ??= this.live?.onChanged((key) => this.dirty.add(key));
       this.dirty.clear();
-      const everyone = await this.runs.listRuns();
+      const everyone = await phases.time('re-read', () => this.runs.listRuns());
       this.kept.clear();
-      await this.load(everyone, true);
+      this.keyOfId.clear();
+      this.children.clear();
+      await this.load(everyone, true, phases);
       this.built = true;
-      return everyone.length;
+      return { read: everyone.map((run) => run.key), removed: [] };
     }
     this.markMoved();
     const taken = [...this.dirty];
     this.dirty.clear();
-    if (taken.length === 0) return 0;
+    if (taken.length === 0) return { read: [], removed: [] };
     try {
-      return await this.reread(taken);
+      return await this.reread(taken, phases);
     } catch (error) {
       for (const key of taken) this.dirty.add(key);
       throw error;
@@ -140,7 +173,23 @@ export class RunListRows implements OnModuleDestroy {
     }
   }
 
-  private async reread(keys: string[]): Promise<number> {
+  private async reread(keys: string[], phases: PhaseTimes): Promise<{ read: string[]; removed: string[] }> {
+    const { found, fresh } = await phases.time('re-read', () => this.runsOf(keys));
+    const foundKeys = new Set(found.map((run) => run.key));
+    for (const key of keys) {
+      if (!foundKeys.has(key) && this.kept.has(key)) {
+        this.forget(key);
+        this.gone.add(key);
+      }
+    }
+    await this.load(fresh, false, phases);
+    const removed = [...this.gone];
+    this.gone.clear();
+    return { read: fresh.map((run) => run.key), removed };
+  }
+
+  /** The runs of these keys and the parents of those runs, now and as last kept. */
+  private async runsOf(keys: string[]): Promise<{ found: RunEntity[]; fresh: RunEntity[] }> {
     const found = await this.runs.listRuns({ key: In(keys) });
     const foundKeys = new Set(found.map((run) => run.key));
     const parentIds = new Set<number>();
@@ -150,30 +199,62 @@ export class RunListRows implements OnModuleDestroy {
       }
     }
     const parents = parentIds.size === 0 ? [] : await this.runs.listRuns({ id: In([...parentIds]) });
-    const fresh = [...found, ...parents.filter((run) => !foundKeys.has(run.key))];
-    for (const key of keys) {
-      if (!foundKeys.has(key)) this.kept.delete(key);
+    return { found, fresh: [...found, ...parents.filter((run) => !foundKeys.has(run.key))] };
+  }
+
+  private index(runs: RunEntity[]): void {
+    for (const run of runs) {
+      this.keyOfId.set(run.id, run.key);
+      if (typeof run.parentRunId === 'number') {
+        const siblings = this.children.get(run.parentRunId) ?? new Map<string, RunEntity>();
+        siblings.set(run.key, run);
+        this.children.set(run.parentRunId, siblings);
+      }
     }
-    await this.load(fresh, false);
-    return fresh.length;
+  }
+
+  /** Drops a run that is gone from the list and from both indexes. */
+  private forget(key: string): void {
+    const run = this.kept.get(key)?.run;
+    if (!run) return;
+    this.kept.delete(key);
+    this.keyOfId.delete(run.id);
+    if (typeof run.parentRunId === 'number') this.children.get(run.parentRunId)?.delete(key);
+  }
+
+  private childrenOf(run: RunEntity): RunEntity[] {
+    return [...(this.children.get(run.id)?.values() ?? [])];
+  }
+
+  private parentOf(run: RunEntity): KeptRun | undefined {
+    return typeof run.parentRunId === 'number' ? this.kept.get(this.keyOfId.get(run.parentRunId) ?? '') : undefined;
   }
 
   /** Reads what the database holds of these runs, with today's functions, and keeps it. */
-  private async load(runs: RunEntity[], every: boolean): Promise<void> {
+  private async load(runs: RunEntity[], every: boolean, phases: PhaseTimes): Promise<void> {
     if (runs.length === 0) return;
-    const current = new Map([...this.kept].map(([key, entry]) => [key, entry.run]));
-    for (const run of runs) current.set(run.key, run);
-    const childrenOf = childrenByParent([...current.values()]);
+    this.index(runs);
+    const childrenOf = new Map<number, RunEntity[]>();
+    for (const run of runs) {
+      const children = this.childrenOf(run);
+      if (children.length > 0) childrenOf.set(run.id, children);
+    }
     const claimed = new Map(runs.map((run) => [run.key, this.pipeline.claimed(run.key)]));
-    const durations = await this.runs.durationByRun(every ? undefined : runs.map((run) => run.id));
-    const plans = await listPlans(this.documents, runs, childrenOf);
-    const requirements = await requirementBodies(this.documents, runs);
-    const states = await ownStates({ commands: this.commands }, runs, (key) => claimed.get(key) ?? false);
-    const labels = await this.backlogs.labelsFor(runs.map((run) => run.key));
+    const { plans, requirements } = await phases.time('documents', async () => ({
+      plans: await listPlans(this.documents, runs, childrenOf),
+      requirements: await requirementBodies(this.documents, runs),
+    }));
+    const { durations, states, labels } = await phases.time('states', async () => ({
+      durations: await this.runs.durationByRun(every ? undefined : runs.map((run) => run.id)),
+      states: await ownStates({ commands: this.commands }, runs, (key) => claimed.get(key) ?? false),
+      labels: await this.backlogs.labelsFor(runs.map((run) => run.key)),
+    }));
     const unended = runs.filter((run) => run.status !== 'done').map((run) => run.id);
-    const waits = await this.waitLog.waitsOf(unended);
-    const relaunches = await relaunchSteps(this.flows, this.visits, unended);
-    const costs = await this.calls.spendOfRuns(runs.map((run) => run.key));
+    const { waits, relaunches } = await phases.time('waits', async () => ({
+      waits: await this.waitLog.waitsOf(unended),
+      relaunches: await relaunchSteps(this.flows, this.visits, unended),
+    }));
+    const costs = await phases.time('spend', () => this.calls.spendOfRuns(runs.map((run) => run.key)));
     for (const run of runs) {
       this.kept.set(run.key, {
         run,
@@ -190,49 +271,58 @@ export class RunListRows implements OnModuleDestroy {
     }
   }
 
-  /** Puts the rows together from the kept facts, in memory. */
-  private assemble(table: EtaTable): RunsView {
-    const entries = [...this.kept.values()].sort((a, b) => newestFirst(a.run, b.run));
-    const runs = entries.map((entry) => entry.run);
-    const keys = new Map(runs.map((run) => [run.id, run.key]));
-    const childrenOf = childrenByParent(runs);
+  /** Puts the rows of these entries together from the kept facts and the indexes, in memory, newest first. */
+  private rowsOf(entries: KeptRun[], table: EtaTable): RunSummary[] {
+    const sorted = [...entries].sort((a, b) => newestFirst(a.run, b.run));
+    const runs = sorted.map((entry) => entry.run);
+    const childrenOf = new Map<number, RunEntity[]>();
     const plans = new Map<string, Subtask[]>();
-    for (const entry of entries) {
+    const owns = new Map<string, OwnState>();
+    const take = (entry: KeptRun | undefined): void => {
+      if (!entry) return;
+      owns.set(entry.run.key, entry.own);
       if (entry.plan) plans.set(entry.run.key, entry.plan);
+    };
+    for (const entry of sorted) {
+      const children = this.childrenOf(entry.run).sort(newestFirst);
+      if (children.length > 0) childrenOf.set(entry.run.id, children);
+      take(entry);
+      take(this.parentOf(entry.run));
+      for (const child of children) take(this.kept.get(child.key));
     }
+    const keys = this.keyOfId;
     const waits = mergeWaits(plans, runs, keys);
     const usdOf = (run: RunEntity): number => this.kept.get(run.key)?.usd ?? 0;
-    const states = listStates(runs, { keys, childrenOf, plans }, new Map(entries.map((e) => [e.run.key, e.own])));
-    return {
-      runs: entries.map((entry) => {
-        const { run, durationMs, requirements, label } = entry;
-        const eta = this.etaOf(entry, childrenOf, table);
-        return {
-          key: run.key,
-          name: runName(run.key, run.prompt),
-          title: viewTitle(run, requirements ?? null),
-          status: run.status,
-          currentStep: run.currentStep,
-          createdAt: run.createdAt,
-          updatedAt: run.updatedAt,
-          stepStartedAt: run.stepStartedAt,
-          durationMs,
-          usd: usdOf(run),
-          ...listExtras(run, keys),
-          ...(label ? { backlog: label } : {}),
-          ...waits.get(run.key),
-          ...states[run.key],
-          ...epicTotal(run, childrenOf.get(run.id) ?? [], usdOf, this.clock.now()),
-          ...(eta ? { eta } : {}),
-        };
-      }),
-    };
+    const states = listStates(runs, { keys, childrenOf, plans }, owns);
+    return sorted.map((entry) => {
+      const { run, durationMs, requirements, label } = entry;
+      const children = childrenOf.get(run.id) ?? [];
+      const eta = this.etaOf(entry, children, table);
+      return {
+        key: run.key,
+        name: runName(run.key, run.prompt),
+        title: viewTitle(run, requirements ?? null),
+        status: run.status,
+        currentStep: run.currentStep,
+        createdAt: run.createdAt,
+        updatedAt: run.updatedAt,
+        stepStartedAt: run.stepStartedAt,
+        durationMs,
+        usd: usdOf(run),
+        ...listExtras(run, keys),
+        ...(label ? { backlog: label } : {}),
+        ...waits.get(run.key),
+        ...states[run.key],
+        ...epicTotal(run, children, usdOf, this.clock.now()),
+        ...(eta ? { eta } : {}),
+      };
+    });
   }
 
   /** The estimate of a run, from the kept facts of the run and of its tasks' runs; `null` waits for a person. */
-  private etaOf(entry: KeptRun, childrenOf: Map<number, RunEntity[]>, table: EtaTable): RunEta | undefined {
+  private etaOf(entry: KeptRun, children: RunEntity[], table: EtaTable): RunEta | undefined {
     const lives = new Map<string, LiveRun>();
-    for (const child of childrenOf.get(entry.run.id) ?? []) {
+    for (const child of children) {
       const kept = this.kept.get(child.key);
       if (child.taskId && kept) lives.set(child.taskId, liveRunOf(child, kept.own, kept.waits, kept.relaunch));
     }

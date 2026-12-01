@@ -1,11 +1,10 @@
 import { Logger } from '@nestjs/common';
 import type { Server } from 'socket.io';
-import type { RunsView } from '../contract/api';
-import { filterRuns } from '../contract/views/run-list';
+import type { RunsView, RunSummary } from '../contract/api';
 import type { ClientToServerEvents, LiveRunUsage, ServerToClientEvents } from '../contract/views/live';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { Clock } from '../core/clock';
-import { SLOW_MS } from '../core/output/phase-times';
+import { PhaseTimes, SLOW_MS } from '../core/output/phase-times';
 import { DoneLatelyChanges } from './done-lately/changes';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import { type LiveFlowRooms, room } from './live-flow-rooms';
@@ -54,30 +53,23 @@ export class LivePublisher {
     if (this.server().sockets.sockets.size === 0) {
       return;
     }
-    const started = this.clock.now();
+    const phases = new PhaseTimes(this.clock);
+    let read: string[] = [];
     try {
-      const dueDone = this.doneChanges.hasBaseline() && (keys.length > 0 || doneDue);
-      const read = keys.length > 0 || dueDone ? await this.rows.read() : undefined;
-      const { recomputed, built } =
-        read && keys.length > 0 ? await this.publishChanged(keys, read) : { recomputed: 0, built: 0 };
-      const sent = new Map<string, LiveRunUsage>();
-      for (const key of spent) {
-        for (const entry of await this.usage.entries(key)) {
-          sent.set(entry.key, entry);
-        }
+      if (keys.length > 0) {
+        const update = await this.rows.update(keys, phases);
+        read = update.read;
+        await this.publishChanged(keys, update, phases);
       }
-      for (const entry of sent.values()) {
-        this.server().emit('usage', entry);
+      await phases.time('send', () => this.sendUsage(spent));
+      if (this.doneChanges.hasBaseline() && this.changes.hasBaseline() && (keys.length > 0 || doneDue)) {
+        await phases.time('done lately', () => this.publishDone(this.changes.view()));
+        await phases.time('overview', () => this.overviewPush.refresh(this.changes.view()));
       }
-      if (read && dueDone) {
-        await this.publishDone(read.view);
-        await this.overviewPush.refresh(read.view);
-      }
-      const took = this.clock.now() - started;
-      if (took > SLOW_MS) {
-        this.logger.warn(
-          `live update of ${[...new Set([...keys, ...spent])].join(', ')} took ${took} ms, recomputed ${recomputed} rows and built ${built} flows`,
-        );
+      if (phases.took() > SLOW_MS) {
+        const named = [...new Set([...keys, ...spent])].join(', ');
+        const ran = read.length > 0 ? `read runs ${read.join(', ')}` : 'read no runs';
+        this.logger.warn(`live update of ${named} took ${phases.took()} ms: ${phases.line()}; ${ran}`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'live update failed';
@@ -85,33 +77,45 @@ export class LivePublisher {
     }
   }
 
-  /** The `run` event for the changed keys and the flows of the watched rooms; how many rows were recomputed and flows built. */
+  /** One `usage` event per spent key. */
+  private async sendUsage(spent: string[]): Promise<void> {
+    const sent = new Map<string, LiveRunUsage>();
+    for (const key of spent) {
+      for (const entry of await this.usage.entries(key)) {
+        sent.set(entry.key, entry);
+      }
+    }
+    for (const entry of sent.values()) {
+      this.server().emit('usage', entry);
+    }
+  }
+
+  /** The `run` event for the changed rows and the flows of the watched rooms. */
   private async publishChanged(
     keys: string[],
-    { view, recomputed }: { view: RunsView; recomputed: number },
-  ): Promise<{ recomputed: number; built: number }> {
-    const { rows, removed } = this.changes.since(view, keys);
-    if (rows.length > 0 || removed.length > 0) {
-      this.server().emit('run', { rows, removed, counts: filterRuns(view.runs, '', 'all').counts });
-    }
-    this.flows.prune();
-    let built = 0;
-    for (const key of keys) {
-      if (this.watched(key)) {
-        built += 1;
-        await this.flows.publish(key);
+    update: { rows: RunSummary[]; removed: string[] },
+    phases: PhaseTimes,
+  ): Promise<void> {
+    const change = await phases.time('diff', () => Promise.resolve(this.changes.apply(update.rows, update.removed)));
+    await phases.time('send', async () => {
+      if (change && (change.rows.length > 0 || change.removed.length > 0)) {
+        this.server().emit('run', change);
       }
-    }
-    // A subtask's step, cost and time show on its parent's page as its task section and figures.
-    for (const parent of this.parentsToRefresh(keys, view.runs)) {
-      if (this.flows.has(parent)) {
-        await this.refreshTasks(parent);
-      } else {
-        built += 1;
-        await this.flows.publish(parent);
+      this.flows.prune();
+      for (const key of keys) {
+        if (this.watched(key)) {
+          await this.flows.publish(key);
+        }
       }
-    }
-    return { recomputed, built };
+      // A subtask's step, cost and time show on its parent's page as its task section and figures.
+      for (const parent of this.parentsToRefresh(keys, update.rows)) {
+        if (this.flows.has(parent)) {
+          await this.refreshTasks(parent);
+        } else {
+          await this.flows.publish(parent);
+        }
+      }
+    });
   }
 
   /** The `done` event to every socket, only when the items differ from the ones last sent. */
