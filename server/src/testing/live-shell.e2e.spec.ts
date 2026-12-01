@@ -1,13 +1,17 @@
 import 'reflect-metadata';
+import { DataSource } from 'typeorm';
 import { storeRun } from './store-run.spec-helpers';
 import type { Socket } from 'socket.io-client';
-import type { RunSummary } from '../contract/api';
+import type { OverviewRange, OverviewView, RunSummary } from '../contract/api';
 import type { BacklogMessageView, LiveBacklog } from '../contract/backlog/chat';
 import type { PartCounts, RunChange, RunsPage } from '../contract/views/run-list';
 import type { ServerState } from '../contract/states/server-pause';
 import { PeopleService } from '../auth/people/people.service';
 import { BacklogRepository, type BacklogTaskRecord } from '../history/backlog/backlog.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { StepStatEntity } from '../history/entities';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
@@ -282,6 +286,92 @@ describe('the shell follows the server', () => {
         milestone: null,
         task: 'ship',
       });
+    });
+
+    /** A socket that asks for the Overview of a range and keeps the latest `overview` event: the view the dashboard holds. */
+    async function watchOverview(
+      range: OverviewRange,
+    ): Promise<{ held: () => OverviewView | undefined; sent: () => number }> {
+      const socket = await newSocket(app, sockets);
+      const received: OverviewView[] = [];
+      socket.on('overview', (view: OverviewView) => received.push(view));
+      await connect(socket);
+      socket.emit('overview', { range, tz: 0 });
+      await pass();
+      return { held: () => received.at(-1), sent: () => received.length };
+    }
+
+    it('moves Running now, Where we are and the current bucket through the overview event with no HTTP read, and a socket of another range keeps its own answer', async () => {
+      await start();
+      const backlogs = app.app.get(BacklogRepository);
+      const backlog = await backlogs.saveBacklog({
+        name: 'swarmloop',
+        owner: 'ada',
+        repositories: ['demo'],
+        mergeMode: 'ok',
+        paused: false,
+        createdAt: NOW,
+      });
+      const milestone = await backlogs.saveMilestone({
+        backlogId: backlog.id as number,
+        number: 1,
+        title: 'Checkout',
+        goal: '',
+        status: 'active',
+        createdAt: NOW,
+      });
+      await backlogs.saveTask({ ...task(backlog.id as number, KEY), milestoneId: milestone.id ?? null });
+      const day = await watchOverview('day');
+      const week = await watchOverview('week');
+      expect(day.held()).toMatchObject({ range: 'day', running: { runs: [{ key: KEY, usd: 0 }] } });
+      expect(day.held()?.milestones[0]).toMatchObject({ merged: 0, running: 1, total: 1 });
+      expect(week.held()?.range).toBe('week');
+
+      // The run spends: the step row and the call of the log hold it.
+      const run = (await runs().findRun(KEY))!;
+      const stat = await app.app
+        .get(DataSource)
+        .getRepository(StepStatEntity)
+        .save({
+          runId: run.id,
+          step: 'implement',
+          attempt: 1,
+          model: 'm',
+          startedAt: app.clock.iso(),
+          finishedAt: app.clock.iso(),
+          durationMs: 1000,
+          status: 'done',
+        } as Partial<StepStatEntity>);
+      await seedCall(app.app.get(AgentCallRepository), { runKey: KEY, statId: stat.id, usd: 2 });
+      await moveTo('running', 'checks');
+      expect(day.held()?.running.runs[0].usd).toBe(2);
+      expect(day.held()?.period.buckets[0].usd).toBe(2);
+      expect(week.held()?.period.usd).toBe(2);
+
+      // A change that leaves the answer as it is sends nothing.
+      const sent = [day.sent(), week.sent()];
+      await storeRun(runs(), (await runs().findRun(KEY))!);
+      await pass();
+      expect([day.sent(), week.sent()]).toEqual(sent);
+
+      // The run merges.
+      const merging = (await runs().findRun(KEY))!;
+      writeRunState(merging, {
+        status: 'done',
+        currentStep: 'done',
+        merge: { merged: { demo: { sha: null, by: null, at: app.clock.iso(), url: null } } },
+      });
+      // A merge counts at the time the run is done.
+      merging.doneAt = app.clock.iso();
+      await storeRun(runs(), merging);
+      await pass();
+      expect(day.held()?.running.runs).toEqual([]);
+      expect(day.held()?.milestones[0]).toMatchObject({ merged: 1, running: 0, percent: 100 });
+      expect(day.held()?.period.buckets[0]).toMatchObject({ usd: 2, merged: 1 });
+      expect(week.held()?.period.merged).toBe(1);
+
+      const read = await fetch(`${app.url}/overview?range=day&tz=0`, { headers: app.auth });
+      expect(day.held()).toEqual(await read.json());
     });
 
     it("carries a planner message to another screen's socket live, for the Planner dot, and keeps it when an event has none", async () => {

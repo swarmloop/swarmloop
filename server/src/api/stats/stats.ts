@@ -17,6 +17,9 @@ export { localDay, outcomeOf };
 
 const RETURN_BUCKETS = ['0', '1', '2', '3', '4+'];
 
+/** The widest time-zone offset a viewer's clock can have, in minutes. */
+export const MAX_TZ_OFFSET = 14 * 60;
+
 /** The last `days` local days, or every day when `days` is 0. Either way the days start no earlier than the first run. */
 export interface StatsRange {
   days: number;
