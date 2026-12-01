@@ -1,4 +1,4 @@
-import type { RunSummary } from '../api';
+import type { RunSummary } from '../../api';
 
 /** How many items Done lately shows. */
 export const DONE_SHOWN = 5;
@@ -18,6 +18,12 @@ export interface DoneLatelyItem {
   finishedAt: number;
   durationMs: number;
   usd: number;
+  /** How many tasks the line holds: 1 for a task, the subtask count for an epic, the sum over its runs for a milestone. */
+  tasks: number;
+  /** The returns of its runs and their subtasks; a relaunch after a rebase is not one. */
+  fixes: number;
+  /** What the line is: a task, an epic (a run with subtasks), or a milestone line. */
+  kind: 'task' | 'epic' | 'milestone';
   /** True for a milestone: it has no single merge request. */
   milestone: boolean;
 }

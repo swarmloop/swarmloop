@@ -38,6 +38,19 @@ describe('the fixture socket', () => {
     expect(answerPacket('40')).toMatch(/^40\{"sid":"[^"]+"\}$/);
   });
 
+  it('answers an overview query with the fixture view of its range', () => {
+    const answer = answerPacket('42["overview",{"range":"day","tz":-60}]') ?? '';
+    expect(answer.startsWith('42["overview",')).toBe(true);
+    const [event, view] = JSON.parse(answer.slice(2)) as [string, { range: string; milestones: unknown[] }];
+    expect(event).toBe('overview');
+    expect(view.range).toBe('day');
+    expect(view.milestones.length).toBeGreaterThan(0);
+  });
+
+  it('answers no overview to a client that asks no more', () => {
+    expect(answerPacket('42["overview",null]')).toBeNull();
+  });
+
   it('answers a ping with a pong and ignores an event', () => {
     expect(answerPacket('2')).toBe('3');
     expect(answerPacket('42["watch","run-1"]')).toBeNull();

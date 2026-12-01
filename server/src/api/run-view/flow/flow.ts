@@ -12,7 +12,7 @@ import {
   requireReviewer,
 } from '../../../contract/steps/steps';
 import { storedReviewers } from '../../../agent-result/stored-review';
-import { readLoopDetail } from '../../../history/visits/loop-detail';
+import { readLoopDetail, REBASE_COUNTER } from '../../../history/visits/loop-detail';
 import type { LoopEventEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { shortLine } from '../../../contract/reasons/short-text';
@@ -164,9 +164,9 @@ type ReturnEdge = FlowView['returns'][number];
 const WHY_CHARS = 60;
 const CHECKS_COUNTER = 'checks';
 
-/** The latest loop event of a counter. */
-function latestLoop(loops: LoopEventEntity[], counter: string): LoopEventEntity | undefined {
-  return [...loops].reverse().find((loop) => loop.counter === counter);
+/** The latest loop event of a counter, or of any of the counters given. */
+function latestLoop(loops: LoopEventEntity[], ...counters: string[]): LoopEventEntity | undefined {
+  return [...loops].reverse().find((loop) => counters.includes(loop.counter));
 }
 
 /** The failed command a checks return names, when its loop event has one. */
@@ -174,9 +174,17 @@ function failedCommand(loop: LoopEventEntity | undefined): string | undefined {
   return readLoopDetail(loop?.detail).commands?.[0];
 }
 
-/** What a counter's latest loop event says: why in short, when it happened and the return in words. */
-function loopFacts(counter: string, loops: LoopEventEntity[], rows: CheckCommandView[]): Partial<ReturnEdge> {
-  const loop = latestLoop(loops, counter);
+/**
+ * What a counter's latest loop event says: why in short, when it happened and the return in words. `alsoFrom` names
+ * the counters of other history lines that stand for the same edge.
+ */
+function loopFacts(
+  counter: string,
+  loops: LoopEventEntity[],
+  rows: CheckCommandView[],
+  alsoFrom: string[] = [],
+): Partial<ReturnEdge> {
+  const loop = latestLoop(loops, counter, ...alsoFrom);
   if (!loop) return {};
   const why = counter === CHECKS_COUNTER ? failedCommand(loop) : undefined;
   const text = why ?? shortLine(loop.reason.split('\n')[0] ?? '', WHY_CHARS);
@@ -232,7 +240,8 @@ export function returns(
       count: run.attemptsPipeline,
       from: 'pipeline',
       to: 'implement',
-      ...loopFacts('pipeline', loops, rows),
+      // The automatic rebase is no return of CI, but the edge still says why its run went back.
+      ...loopFacts('pipeline', loops, rows, [REBASE_COUNTER]),
     });
   }
   if (run.attemptsChecks > 0) {

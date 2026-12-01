@@ -1,0 +1,115 @@
+import type { RunsView } from '../../contract/api';
+import type { EpicFactsRow, FactsRepository, FirstTryRow } from '../../history/stats/facts.repository';
+import { AllTimeFactsService } from './all-time-facts';
+
+const EPICS: EpicFactsRow = {
+  epicCount: 0,
+  taskCount: 0,
+  averageEpicUsd: 0,
+  averageTaskUsd: 0,
+  medianEpicMs: null,
+  medianTaskMs: null,
+  priciest: null,
+};
+
+/** A repository that counts the reads it is asked for and gives the first-try row it is told to. */
+function repository(merged: string[]) {
+  const state: { merged: string[]; firstTry: FirstTryRow; reads: number; failing: boolean } = {
+    merged,
+    firstTry: { merged: 1, firstTry: 1 },
+    reads: 0,
+    failing: false,
+  };
+  const facts = {
+    mergedKeys: async () => {
+      state.reads += 1;
+      if (state.failing) throw new Error('database busy');
+      return [...state.merged];
+    },
+    firstTry: async () => state.firstTry,
+    epics: async () => EPICS,
+  } as unknown as FactsRepository;
+  return { state, facts };
+}
+
+function viewOf(...merged: string[]): RunsView {
+  return { runs: [...merged.map((key) => ({ key, outcome: 'merged' })), { key: 'open', outcome: null }] } as RunsView;
+}
+
+describe('AllTimeFactsService', () => {
+  it('counts when the server starts and counts nothing more while the runs that merged stay the same', async () => {
+    const { state, facts } = repository(['a', 'b']);
+    const service = new AllTimeFactsService(facts);
+
+    service.onModuleInit();
+    const first = await service.of(viewOf('b', 'a'));
+    const again = await service.of(viewOf('a', 'b'));
+
+    expect(first.firstTry).toEqual({ merged: 1, firstTry: 1 });
+    expect(again).toBe(first);
+    expect(state.reads).toBe(1);
+    await service.onModuleDestroy();
+  });
+
+  it('counts again when a run merges, and when one leaves', async () => {
+    const { state, facts } = repository(['a']);
+    const service = new AllTimeFactsService(facts);
+    await service.of(viewOf('a'));
+
+    state.merged = ['a', 'b'];
+    state.firstTry = { merged: 2, firstTry: 1 };
+    const merged = await service.of(viewOf('a', 'b'));
+    state.merged = ['b'];
+    state.firstTry = { merged: 1, firstTry: 0 };
+    const removed = await service.of(viewOf('b'));
+
+    expect(merged.firstTry).toEqual({ merged: 2, firstTry: 1 });
+    expect(removed.firstTry).toEqual({ merged: 1, firstTry: 0 });
+  });
+
+  it('counts once for requests that ask together', async () => {
+    const { state, facts } = repository([]);
+    const service = new AllTimeFactsService(facts);
+    await service.of(viewOf());
+
+    state.merged = ['a'];
+    await Promise.all([service.of(viewOf('a')), service.of(viewOf('a')), service.of(viewOf('a'))]);
+
+    expect(state.reads).toBe(2);
+  });
+
+  it('gives the figures counted before when a new count fails, and tries again on the next request', async () => {
+    const { state, facts } = repository([]);
+    const service = new AllTimeFactsService(facts);
+    const before = await service.of(viewOf());
+
+    state.failing = true;
+    state.merged = ['a'];
+    expect(await service.of(viewOf('a'))).toBe(before);
+
+    state.failing = false;
+    state.firstTry = { merged: 5, firstTry: 5 };
+    expect((await service.of(viewOf('a'))).firstTry).toEqual({ merged: 5, firstTry: 5 });
+  });
+
+  it('fails a request when nothing was ever counted, and the next one counts', async () => {
+    const { state, facts } = repository([]);
+    const service = new AllTimeFactsService(facts);
+    state.failing = true;
+
+    await expect(service.of(viewOf())).rejects.toThrow('database busy');
+
+    state.failing = false;
+    expect((await service.of(viewOf())).epics).toEqual(EPICS);
+  });
+
+  it('ends a count in flight before the module closes', async () => {
+    const { state, facts } = repository([]);
+    const service = new AllTimeFactsService(facts);
+    service.onModuleInit();
+
+    await service.onModuleDestroy();
+
+    expect(state.reads).toBe(1);
+  });
+});

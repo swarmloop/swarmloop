@@ -1,5 +1,5 @@
 import type { RunSummary } from '../../contract/api';
-import { DONE_SHOWN, type AcceptedMilestone, type DoneLatelyItem } from '../../contract/views/overview-done';
+import { DONE_SHOWN, type AcceptedMilestone, type DoneLatelyItem } from '../../contract/views/overview/done';
 import { filterRuns, nested } from '../../contract/views/run-list';
 
 /** When a finished run ended: its merge or its close; else its start plus its wall clock. Later activity does not move it. */
@@ -14,7 +14,12 @@ function finishedAt(run: RunSummary): number {
   return Date.parse(run.createdAt) + run.durationMs;
 }
 
-function runItem(run: RunSummary): DoneLatelyItem {
+/** How many tasks a run holds: its subtasks, or itself when it has none. */
+function tasksOf(run: RunSummary, children: Map<string, RunSummary[]>): number {
+  return children.get(run.key)?.length || 1;
+}
+
+function runItem(run: RunSummary, children: Map<string, RunSummary[]>): DoneLatelyItem {
   const totals = run.epic ?? run;
   return {
     key: run.key,
@@ -25,11 +30,18 @@ function runItem(run: RunSummary): DoneLatelyItem {
     finishedAt: finishedAt(run),
     durationMs: totals.durationMs,
     usd: totals.usd,
+    tasks: tasksOf(run, children),
+    fixes: 0,
+    kind: children.get(run.key)?.length ? 'epic' : 'task',
     milestone: false,
   };
 }
 
-function milestoneItem(milestone: AcceptedMilestone, rows: Map<string, RunSummary>): DoneLatelyItem[] {
+function milestoneItem(
+  milestone: AcceptedMilestone,
+  rows: Map<string, RunSummary>,
+  children: Map<string, RunSummary[]>,
+): DoneLatelyItem[] {
   const keys = new Set(milestone.runKeys);
   const runs = [...keys].flatMap((key) => rows.get(key) ?? []);
   if (runs.length === 0) {
@@ -48,6 +60,9 @@ function milestoneItem(milestone: AcceptedMilestone, rows: Map<string, RunSummar
       finishedAt: Math.max(...ends),
       durationMs: Math.max(...ends) - start,
       usd: runs.reduce((sum, run) => sum + (run.epic ?? run).usd, 0),
+      tasks: runs.reduce((sum, run) => sum + tasksOf(run, children), 0),
+      fixes: 0,
+      kind: 'milestone',
       milestone: true,
     },
   ];
@@ -60,8 +75,12 @@ function milestoneItem(milestone: AcceptedMilestone, rows: Map<string, RunSummar
 export function doneItems(runs: RunSummary[], milestones: AcceptedMilestone[]): DoneLatelyItem[] {
   const done = filterRuns(runs, '', 'done').visible;
   const rows = new Map(done.map((run) => [run.key, run]));
+  const { children } = nested(runs);
   const own = nested(done).tops.filter((run) => !run.backlog || run.backlog.milestone === null);
-  return [...own.map(runItem), ...milestones.flatMap((milestone) => milestoneItem(milestone, rows))]
+  return [
+    ...own.map((run) => runItem(run, children)),
+    ...milestones.flatMap((milestone) => milestoneItem(milestone, rows, children)),
+  ]
     .sort((left, right) => right.finishedAt - left.finishedAt)
     .slice(0, DONE_SHOWN);
 }

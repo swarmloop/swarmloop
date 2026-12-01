@@ -3,7 +3,7 @@
 Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
 
 **Target.** Rule 17. The dashboard reads the run's own state live over the websocket. Its screens:
-- **Overview:** now, what needs you, done lately, numbers;
+- **Overview:** a header with the local time and a range (`Day`, `Week`, `30 days`, `All`, kept per viewer), `Needs you` above everything and only when someone is needed, then `Where we are`, `Running now`, the period with its chart, `Tasks and epics`, `What sends work back`, `Where the money goes`, `Done lately` and `Worth knowing`; no figure stands alone. Live, the server sends an `overview` event for each viewer's own range and time zone, only when what it would answer changes, for as long as the page is open (leaving it ends the watch), and the page reads `GET /overview` again after a reconnect and when the range changes;
 - **Runs:** epics grouped with their tasks, under the tabs Active, Done, All and Planned; a planned run shows only under Planned and in no count;
 - **Run page:** `Brief` in its header, and the flow board by phase, the conversation with the planner, the history of visits, documents and logs; the reference images, the plan's mockups and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
 - **Backlogs:** one table per backlog, grouped by milestone (active, queued, proposed, accepted folded, then `Backlog items`); a task is a row with its order, state, dependencies, cost and time, and opens to its subtasks or, when it has not split, to its description and editor; tasks and milestones are put in order by dragging, with mouse, touch or keyboard;

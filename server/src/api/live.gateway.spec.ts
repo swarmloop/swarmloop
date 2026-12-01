@@ -12,6 +12,8 @@ import {
   clientOf,
   doneOf,
   noDone,
+  noPush,
+  pushOf,
   noUsage,
   rowsOf,
   runsOf,
@@ -19,7 +21,7 @@ import {
   summaryOf,
   usageOf,
 } from './live.gateway.spec-helpers';
-import type { DoneLatelyItem } from '../contract/views/overview-done';
+import type { DoneLatelyItem } from '../contract/views/overview/done';
 
 const auth = {} as AuthService;
 
@@ -40,6 +42,7 @@ describe('LiveGateway', () => {
         new FakeClock(),
         noUsage(),
         noDone(),
+        noPush(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -65,6 +68,7 @@ describe('LiveGateway', () => {
         new FakeClock(),
         noUsage(),
         noDone(),
+        noPush(),
       );
       const sent: Array<{ room: string; entry: unknown }> = [];
       gateway.server = serverOf(1, watched, sent);
@@ -108,6 +112,7 @@ describe('LiveGateway', () => {
             { key: 'run-1', ...figures },
           ]),
           noDone(),
+          noPush(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         gateway.server = serverOf(1, watchedRooms, sent);
@@ -184,6 +189,7 @@ describe('LiveGateway', () => {
           clock,
           usageOf([{ key: 'epic', tokens: 1, usd: 2, cpuPeak: 3, memPeak: 4 }]),
           noDone(),
+          noPush(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         const server = serverOf(options.connected, options.watched, sent);
@@ -277,6 +283,7 @@ describe('LiveGateway', () => {
         new FakeClock(),
         noUsage(),
         noDone(),
+        noPush(),
       );
       const joined: string[] = [];
       const told: Array<[string, unknown]> = [];
@@ -306,6 +313,7 @@ describe('LiveGateway', () => {
       new FakeClock(),
       noUsage(),
       noDone(),
+      noPush(),
     );
     const sent: unknown[] = [];
     gateway.server = {
@@ -330,6 +338,7 @@ describe('LiveGateway', () => {
       new FakeClock(),
       noUsage(),
       noDone(),
+      noPush(),
     );
     const sent: unknown[] = [];
     gateway.server = {
@@ -354,6 +363,7 @@ describe('LiveGateway', () => {
         new FakeClock(),
         noUsage(),
         noDone(),
+        noPush(),
       );
       const sent: unknown[] = [];
       gateway.server = {
@@ -404,6 +414,7 @@ describe('LiveGateway', () => {
         new FakeClock(),
         noUsage(),
         noDone(),
+        noPush(),
       );
       const server = serverOf(connected, []);
       gateway.server = server;
@@ -470,6 +481,7 @@ describe('LiveGateway', () => {
         new FakeClock(),
         noUsage(),
         noDone(),
+        noPush(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -494,6 +506,7 @@ describe('LiveGateway', () => {
         new FakeClock(),
         noUsage(),
         noDone(),
+        noPush(),
       );
       const sent: Array<{ room: string; entry: unknown }> = [];
       gateway.server = {
@@ -558,6 +571,7 @@ describe('LiveGateway', () => {
         new FakeClock(),
         noUsage(),
         done.service,
+        noPush(),
       );
       const server = serverOf(1, []);
       gateway.server = server;
@@ -683,6 +697,7 @@ describe('LiveGateway', () => {
         new FakeClock(),
         noUsage(),
         noDone(),
+        noPush(),
       );
       let middleware!: (socket: unknown, next: (error?: Error) => void) => void;
       gateway.afterInit({ use: (fn: typeof middleware) => (middleware = fn) } as never);
@@ -697,6 +712,72 @@ describe('LiveGateway', () => {
       }));
       expect((await connect(check, {}))?.message).toBe('log in first');
       expect(await connect(check, { cookie: 'swarmloop_session=abc' })).toBeUndefined();
+    });
+  });
+
+  describe('overview', () => {
+    function setup(done: DoneLatelyItem[] = []) {
+      const hub = new LiveHub();
+      const rows = rowsOf([{ key: 'run-1' }]);
+      const { push, watched, refreshed, forgotten } = pushOf();
+      const gateway = new LiveGateway(
+        hub,
+        { flow: jest.fn() } as unknown as RunQueriesService,
+        auth,
+        new ContainerGate(),
+        rows as unknown as RunListRows,
+        new FakeClock(),
+        noUsage(),
+        doneOf(done).service,
+        push,
+      );
+      gateway.server = serverOf(1, []);
+      gateway.onModuleInit();
+      return { hub, gateway, watched, refreshed, forgotten };
+    }
+
+    it('answers a query at once and ignores a bad one', async () => {
+      const { gateway, watched } = setup();
+      const client = { id: 'a' } as never;
+
+      await gateway.overview(client, { range: '30d', tz: -60 });
+      await gateway.overview(client, { range: 'year', tz: 0 });
+      await gateway.overview(client, { range: 'day', tz: 1.5 });
+      await gateway.overview(client, { range: 'day', tz: 841 });
+      await gateway.overview(client, undefined);
+
+      expect(watched).toEqual([{ socket: 'a', query: { range: '30d', tz: -60 } }]);
+      gateway.onModuleDestroy();
+    });
+
+    it('forgets a socket that says it shows no Overview any more', async () => {
+      const { gateway, watched, forgotten } = setup();
+      const client = { id: 'a' } as never;
+
+      await gateway.overview(client, { range: 'day', tz: 0 });
+      await gateway.overview(client, null);
+
+      expect(watched).toHaveLength(1);
+      expect(forgotten).toEqual(['a']);
+      gateway.onModuleDestroy();
+    });
+
+    it('asks for each query to be answered again where it sends Done lately, and forgets a socket that leaves', async () => {
+      jest.useFakeTimers();
+      try {
+        const { hub, gateway, refreshed, forgotten } = setup();
+        await gateway.handleConnection({ emit: jest.fn() } as never);
+
+        hub.changed('run-1');
+        await jest.advanceTimersByTimeAsync(100);
+        gateway.handleDisconnect({ id: 'a' } as never);
+        gateway.onModuleDestroy();
+
+        expect(refreshed).toEqual([expect.objectContaining({ runs: [expect.objectContaining({ key: 'run-1' })] })]);
+        expect(forgotten).toEqual(['a']);
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

@@ -6,6 +6,7 @@ import { RunStop } from '../../../../agent/run/stop';
 import { StepStopped } from '../../../../agent/run/step-stopped';
 import { backlogPlanAgents, type Agent } from '../../../../config/agents/agents';
 import { AppConfig } from '../../../../config/env/env';
+import { Clock } from '../../../../core/clock';
 import { LiveHub } from '../../../../live/live.hub';
 import { SwarmloopError } from '../../../../core/errors/swarmloop-error';
 import { AttachmentStore } from '../../../../history/files/attachment-store';
@@ -110,6 +111,7 @@ export class BacklogTurnRunner {
     private readonly calls: AgentCallRepository,
     private readonly ties: TurnTies,
     private readonly takes: TurnTakes,
+    private readonly clock: Clock,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -184,10 +186,11 @@ export class BacklogTurnRunner {
     if (names.size > 0) await this.attachments.copy(backlogMessageKey(backlogId), turnKey, [...names]);
   }
 
-  /** Saves the turn's row with its cost and tokens as the log sums them for the turn's key. */
+  /** Saves the turn's row with its cost and tokens as the log sums them for the turn's key, and when its last launch ended. */
   private async withLogCost(row: BacklogTurnRecord): Promise<BacklogTurnRecord> {
     return this.chat.saveTurn({
       ...row,
+      finishedAt: this.clock.iso(),
       usd: await this.calls.spendOfTurn(row.turnKey),
       ...(await this.calls.turnTokens(row.turnKey)),
     });

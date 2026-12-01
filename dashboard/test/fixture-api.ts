@@ -72,6 +72,8 @@ export async function answer(url: string): Promise<Answer> {
       return { status: 200, body: base.statsView() };
     case '/backlogs':
       return { status: 200, body: [] };
+    case '/overview':
+      return { status: 200, body: overview.overviewView() };
     case '/overview/done':
       return { status: 200, body: overview.doneItemsOf(rows) };
     case '/readiness':

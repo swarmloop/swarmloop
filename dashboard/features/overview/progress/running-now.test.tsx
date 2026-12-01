@@ -1,0 +1,41 @@
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { overviewView } from '../../../test/overview-fixtures';
+import { mediaWidth } from '../../../test/viewport';
+import { RunningNow } from './running-now';
+
+mediaWidth(390);
+
+describe('RunningNow', () => {
+  it('shows an epic with its tasks and own spend, and a task with its kind and spend', () => {
+    render(<RunningNow running={overviewView().running} />);
+    const epic = screen.getByText('Rebuild the cart').closest('div') as HTMLElement;
+    expect(within(epic).getByText('shop-10 · Epic · 3 tasks')).toBeInTheDocument();
+    expect(within(epic).getByText(/^Started /)).toHaveTextContent(/done about \d\d:\d\d/);
+    expect(within(epic).getByText(/Spent so far/)).toHaveTextContent('Spent so far $14.20');
+    expect(within(epic).getByText(/Cart page/)).toHaveTextContent('Cart page · Reviewing · $5.10');
+    expect(within(epic).getByText(/Waits for shop-10-2/)).toHaveTextContent('no estimate yet');
+    expect(within(epic).getByText(/Epic itself/)).toHaveTextContent('$2.10');
+    expect(screen.getByText('shop-11 · Task')).toBeInTheDocument();
+    expect(screen.getByText('Fix the tax rounding').closest('a')).toHaveAttribute('href', '/runs/shop-11');
+  });
+
+  it('links `and N more` to the run list with a touch target of 40 px on a phone', () => {
+    render(<RunningNow running={overviewView().running} />);
+    const more = screen.getByRole('link', { name: 'and 2 more' });
+    expect(more).toHaveAttribute('href', '/');
+    expect(more).toHaveStyle({ minHeight: '40px' });
+    expect(screen.getByText('Fix the tax rounding').closest('a')).toHaveStyle({ minHeight: '40px' });
+  });
+
+  it('says so when nothing runs and hides the link without more runs', () => {
+    render(<RunningNow running={{ runs: [], more: 0 }} />);
+    expect(screen.getByText('Nothing running')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('shows placeholders while the data comes', () => {
+    render(<RunningNow running={undefined} />);
+    expect(screen.getAllByTestId('running-now-placeholder')).toHaveLength(3);
+  });
+});

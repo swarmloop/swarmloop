@@ -1,6 +1,7 @@
 import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   OnGatewayConnection,
+  OnGatewayDisconnect,
   OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
@@ -13,6 +14,8 @@ import { filterRuns } from '../contract/views/run-list';
 import { LiveFlowRooms, room } from './live-flow-rooms';
 import { DoneLatelyChanges } from './done-lately/changes';
 import { DoneLatelyService } from './done-lately/done-lately.service';
+import { LivePush } from './overview/live-push';
+import { isOverviewQuery } from './overview/range-query';
 import { RunListChanges } from './run-queries/run-list-changes';
 import { pageOf } from './run-queries/run-list-page';
 import { RunListRows } from './run-queries/run-list-rows';
@@ -50,7 +53,9 @@ export function allowHandshake(
   transports: ['websocket'],
   allowRequest: allowHandshake,
 })
-export class LiveGateway implements OnModuleInit, OnModuleDestroy, OnGatewayConnection, OnGatewayInit {
+export class LiveGateway
+  implements OnModuleInit, OnModuleDestroy, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit
+{
   @WebSocketServer()
   server!: Server<ClientToServerEvents, ServerToClientEvents>;
 
@@ -76,6 +81,7 @@ export class LiveGateway implements OnModuleInit, OnModuleDestroy, OnGatewayConn
     private readonly clock: Clock,
     private readonly usage: RunUsageReader,
     private readonly doneLately: DoneLatelyService,
+    private readonly overviewPush: LivePush,
   ) {
     this.flows = new LiveFlowRooms(runs, () => this.server);
   }
@@ -137,6 +143,10 @@ export class LiveGateway implements OnModuleInit, OnModuleDestroy, OnGatewayConn
     await this.sendDone(client, view);
   }
 
+  handleDisconnect(client: Socket<ClientToServerEvents, ServerToClientEvents>): void {
+    this.overviewPush.forget(client.id);
+  }
+
   /** The Done lately items to a new socket; the first connect sets what later changes are compared with. */
   private async sendDone(client: Socket<ClientToServerEvents, ServerToClientEvents>, view: RunsView): Promise<void> {
     try {
@@ -162,6 +172,27 @@ export class LiveGateway implements OnModuleInit, OnModuleDestroy, OnGatewayConn
     }
     await client.join(room(key));
     await this.flows.watch(client, key);
+  }
+
+  /**
+   * A socket's Overview query: it is answered at once, and again whenever its answer changes. A null query says the
+   * socket shows no Overview any more: it is no longer answered. Any other bad query is ignored.
+   */
+  @SubscribeMessage('overview')
+  async overview(client: Socket<ClientToServerEvents, ServerToClientEvents>, query: unknown): Promise<void> {
+    if (query === null) {
+      this.overviewPush.forget(client.id);
+      return;
+    }
+    if (!isOverviewQuery(query)) {
+      return;
+    }
+    try {
+      const { range, tz } = query;
+      await this.overviewPush.watch(client, { range, tz }, (await this.rows.read()).view);
+    } catch (error) {
+      this.logger.error(error instanceof Error ? error.message : 'overview failed');
+    }
   }
 
   /** At most one `events` message per run in a 500 ms window; the window ends with the latest entry. */
@@ -233,6 +264,7 @@ export class LiveGateway implements OnModuleInit, OnModuleDestroy, OnGatewayConn
       }
       if (read && dueDone) {
         await this.publishDone(read.view);
+        await this.overviewPush.refresh(read.view);
       }
       const took = this.clock.now() - started;
       if (took > SLOW_PUBLISH_MS) {

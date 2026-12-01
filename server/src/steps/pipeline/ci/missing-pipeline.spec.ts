@@ -11,6 +11,7 @@ import type { StepContext } from '../../step-core';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import type { RunRebase } from '../../run-rebase';
 import type { StepResult } from '../../contract/step-contract';
+import { REBASE_COUNTER, NON_RETURN_COUNTERS } from '../../../history/visits/loop-detail';
 import { missingPipeline, missingRuns } from './missing-pipeline';
 import type { Seen } from '../report/report';
 
@@ -23,6 +24,8 @@ interface World {
   run: { key: string; attemptsPipeline: number; currentStep: string; status: string };
   ref: PipelineRef;
   conflicts: (string | null)[];
+  /** The counters of the loop rows the step recorded. */
+  loops: string[];
   stored: Record<string, unknown>;
   /** Whether the epic's parts are all settled. */
   idle: boolean;
@@ -44,6 +47,7 @@ function world(attemptsPipeline = 0): World {
     run: { key: KEY, attemptsPipeline, currentStep: 'pipeline', status: 'running' },
     ref: { project: 'group/demo', ref: 'feature/task', sha },
     conflicts: [],
+    loops: [],
     stored: { repos: ['demo'] },
     idle: true,
   };
@@ -75,7 +79,12 @@ function look(
   return missingPipeline({
     ctx,
     runs: {} as RunRepository,
-    events: { recordLoop: () => Promise.resolve() } as unknown as EventRepository,
+    events: {
+      recordLoop: (_run: unknown, counter: string) => {
+        w.loops.push(counter);
+        return Promise.resolve();
+      },
+    } as unknown as EventRepository,
     rebase,
     halted: () => false,
     root: w.root,
@@ -109,6 +118,9 @@ describe('missingPipeline', () => {
 
     expect(result.route).toMatchObject({ to: 'wait', reason: 'automatic rebase' });
     expect(w.run.attemptsPipeline).toBe(1);
+    // The rebase is written under a counter that is no return, never under CI's.
+    expect(w.loops).toEqual([REBASE_COUNTER]);
+    expect(NON_RETURN_COUNTERS).toContain(REBASE_COUNTER);
     const ended = await result.afterClose?.({ exitCode: 0, message: '' });
     expect(w.conflicts).toEqual([HOST_TEXT]);
     expect(ended?.resume).toBe(false);

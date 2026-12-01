@@ -160,6 +160,7 @@ describe('every reader of a run state agrees with the stored state', () => {
       change: {
         status: 'done',
         currentStep: 'done',
+        doneAt: app.get(Clock).iso(),
         merge: { merged: { demo: { sha: 'abc', by: null, at: 'x', url: null } } },
       },
     });

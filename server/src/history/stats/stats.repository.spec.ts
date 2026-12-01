@@ -1,10 +1,15 @@
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall, seedPingCall } from '../agent-calls/agent-call.spec-helpers';
-import { BacklogMessageEntity } from '../backlog/planner.entities';
+import { BacklogMessageEntity, BacklogTurnEntity } from '../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { BacklogRepository, type BacklogTaskRecord } from '../backlog/backlog.repository';
+import { RunRepository } from '../runs/run.repository';
+import { writeRunState } from '../run-state';
+import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { activeMilestonesOf } from './milestone-tasks';
 import { StatsRepository } from './stats.repository';
 
 function run(key: string, createdAt: string): Partial<RunEntity> {
@@ -17,6 +22,67 @@ function run(key: string, createdAt: string): Partial<RunEntity> {
     createdAt,
     updatedAt: createdAt,
   };
+}
+
+const NOW = '2026-11-12T10:00:00Z';
+
+function task(backlogId: number, slug: string, overrides: Partial<BacklogTaskRecord> = {}): BacklogTaskRecord {
+  return {
+    key: `${slug}-1`,
+    attachmentsOwner: null,
+    backlogId,
+    milestoneId: null,
+    slug,
+    title: `Task ${slug}`,
+    description: 'Do the work',
+    repositories: ['web'],
+    covers: [],
+    depends: [],
+    files: [],
+    proof: [],
+    attachments: [],
+    manual: false,
+    fixesMain: null,
+    status: 'pending',
+    runKey: null,
+    note: '',
+    runNow: false,
+    mergeOk: false,
+    merged: {},
+    madeBy: 'planner',
+    position: 1,
+    createdAt: NOW,
+    ...overrides,
+  };
+}
+
+function saveBacklog(backlogs: BacklogRepository, name: string) {
+  return backlogs.saveBacklog({
+    name,
+    owner: 'ada',
+    repositories: ['web'],
+    mergeMode: 'ok',
+    paused: true,
+    createdAt: NOW,
+  });
+}
+
+function milestone(backlogId: number, number: number, status: 'active' | 'queued') {
+  return { backlogId, number, title: `Milestone ${number}`, goal: '', status, createdAt: NOW };
+}
+
+/** A backlog whose active milestone holds a task for each slug. */
+async function seedActiveMilestone(
+  db: Awaited<ReturnType<typeof repositoryDatabase>>,
+  slugs: string[],
+): Promise<{ backlogId: number; milestoneId: number }> {
+  const backlogs = db.app.get(BacklogRepository);
+  const backlogId = (await saveBacklog(backlogs, `backlog-${slugs.join('-')}`)).id as number;
+  const milestoneId = (await backlogs.saveMilestone(milestone(backlogId, 1, 'active'))).id as number;
+  for (const [index, slug] of slugs.entries()) {
+    await backlogs.saveTask(task(backlogId, slug, { milestoneId, position: index + 1 }));
+  }
+  return { backlogId, milestoneId };
 }
 
 describe('StatsRepository', () => {
@@ -50,23 +116,30 @@ describe('StatsRepository', () => {
           createdAt: '2026-10-01T01:00:00.000Z',
         },
         { runId: recent.id, counter: 'pipeline', attempt: 1, reason: 'ci', createdAt: '2026-11-05T01:00:00.000Z' },
+        // A run created before the range, sent back inside it: a return counts when it is recorded.
+        { runId: old.id, counter: 'checks', attempt: 1, reason: 'lint', createdAt: '2026-11-05T02:00:00.000Z' },
       ]);
       const stats = db.app.get(StatsRepository);
 
       const since = await stats.rows('2026-11-01T00:00:00.000Z');
       expect(since.firstRunAt).toBe('2026-10-01T00:00:00.000Z');
       expect(since.runs.map((row) => row.key)).toEqual(['recent']);
-      expect(since.steps.map((row) => row.usd)).toEqual([2]);
-      expect(since.loops.map((row) => row.counter)).toEqual(['pipeline']);
+      // The old run's step finished inside the range, so it counts there.
+      expect(since.steps.map((row) => row.usd)).toEqual([1, 2]);
+      // Neither step recorded a runtime: each carries its run's, also the older run's outside the list.
+      expect(since.steps.map((row) => row.runtime)).toEqual(['claude', 'claude']);
+      expect(since.loops.map((row) => row.counter)).toEqual(['pipeline', 'checks']);
 
       const all = await stats.rows(null);
       expect(all.runs.map((row) => row.key)).toEqual(['old', 'recent']);
       expect(all.steps).toHaveLength(2);
-      expect(all.loops).toHaveLength(2);
+      expect(all.loops).toHaveLength(3);
       expect(await stats.rows('2027-01-01T00:00:00.000Z')).toEqual({
         firstRunAt: '2026-10-01T00:00:00.000Z',
         runs: [],
+        doneRuns: [],
         steps: [],
+        turns: [],
         loops: [],
         stalls: [],
         person: { answers: [], planChats: [], backlogMessages: [] },
@@ -123,12 +196,20 @@ describe('StatsRepository', () => {
       const { steps } = await db.app.get(StatsRepository).rows(null);
 
       expect(steps).toHaveLength(2);
-      expect(steps[0]).toMatchObject({ step: 'implement', usd: 0.75, tokensIn: 131, tokensOut: 9, durationMs: 60_000 });
+      expect(steps[0]).toMatchObject({
+        step: 'implement',
+        usd: 0.75,
+        runtime: 'claude',
+        tokensIn: 131,
+        tokensOut: 9,
+        durationMs: 60_000,
+      });
       expect(steps[0]?.ping).toBeUndefined();
       expect(steps[1]).toMatchObject({
         runId: one?.id,
         step: 'implement',
         usd: 0.125,
+        runtime: 'claude',
         tokensIn: 300,
         tokensOut: 2,
         ping: true,
@@ -340,6 +421,184 @@ describe('StatsRepository', () => {
         ['planned', 1],
         ['waiting', 0],
         ['plain', 0],
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the backlog turns that ended in the range, a turn with no end at its creation, and the turns of the active milestones', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const { milestoneId } = await seedActiveMilestone(db, ['first']);
+      const turn = (
+        key: string,
+        createdAt: string,
+        extra: Partial<BacklogTurnEntity> = {},
+      ): Partial<BacklogTurnEntity> => ({
+        backlogId: 1,
+        turnKey: key,
+        status: 'done',
+        runtime: 'claude',
+        model: 'm',
+        usd: 2,
+        milestoneId: null,
+        finishedAt: null,
+        createdAt,
+        ...extra,
+      });
+      await db.app
+        .get(DataSource)
+        .getRepository(BacklogTurnEntity)
+        .save([
+          turn('ended-inside', '2026-10-01T00:00:00.000Z', { finishedAt: '2026-11-05T00:00:00.000Z' }),
+          turn('ended-before', '2026-11-04T00:00:00.000Z', { finishedAt: '2026-10-05T00:00:00.000Z' }),
+          turn('no-end-inside', '2026-11-06T00:00:00.000Z'),
+          turn('no-end-before', '2026-10-06T00:00:00.000Z'),
+          turn('of-milestone', '2026-10-07T00:00:00.000Z', { milestoneId, effort: 'high' }),
+        ]);
+      const stats = db.app.get(StatsRepository);
+      const since = '2026-11-01T00:00:00.000Z';
+
+      const inRange = await stats.read(since);
+      const withMilestone = await stats.counted(since, { activeMilestones: true });
+
+      expect(inRange.turns.map((row) => row.finishedAt)).toEqual([
+        '2026-11-05T00:00:00.000Z',
+        '2026-11-06T00:00:00.000Z',
+      ]);
+      expect(withMilestone.turns.map((row) => [row.finishedAt, row.milestoneId])).toEqual([
+        ['2026-11-05T00:00:00.000Z', null],
+        ['2026-11-06T00:00:00.000Z', null],
+        ['2026-10-07T00:00:00.000Z', milestoneId],
+      ]);
+      expect(withMilestone.turns[2]).toMatchObject({ runtime: 'claude', model: 'm', effort: 'high', usd: 2 });
+      expect((await stats.read(null)).turns).toHaveLength(5);
+    } finally {
+      await db.close();
+    }
+  });
+
+  describe('the tasks of the active milestones', () => {
+    it("reads each backlog's active milestone with its tasks, planned ones with their run key, and the tasks of no other milestone", async () => {
+      const db = await repositoryDatabase();
+      try {
+        const backlogs = db.app.get(BacklogRepository);
+        const shop = (await saveBacklog(backlogs, 'shop')).id as number;
+        const empty = (await saveBacklog(backlogs, 'empty')).id as number;
+        const active = (await backlogs.saveMilestone(milestone(shop, 1, 'active'))).id as number;
+        const queued = (await backlogs.saveMilestone(milestone(shop, 2, 'queued'))).id as number;
+        await backlogs.saveMilestone(milestone(empty, 1, 'queued'));
+        const inMilestone = { milestoneId: active, depends: [] as string[] };
+        await backlogs.saveTask(task(shop, 'first', { ...inMilestone, position: 1 }));
+        await backlogs.saveTask(task(shop, 'second', { ...inMilestone, position: 2, depends: ['first', 'outside'] }));
+        await backlogs.saveTask(task(shop, 'third', { ...inMilestone, position: 3, status: 'skipped' }));
+        await backlogs.saveTask(task(shop, 'later', { milestoneId: queued, depends: [], position: 4 }));
+        await backlogs.saveTask(task(shop, 'loose', { depends: [], position: 5 }));
+        await db.app.get(RunRepository).change('first-1', (row) => {
+          writeRunState(row, { status: 'running', currentStep: 'research', ownerPid: process.pid });
+        });
+
+        const { tasks, runs } = await db.app.get(StatsRepository).counted('2099-01-01T00:00:00.000Z', {
+          activeMilestones: true,
+        });
+
+        expect(runs).toEqual([]);
+        expect(activeMilestonesOf(tasks)).toEqual([
+          {
+            backlog: 'shop',
+            milestone: { id: active, number: 1, title: 'Milestone 1' },
+            tasks: [
+              { key: 'first-1', slug: 'first', status: 'running', depends: [], position: 1, runKey: 'first-1' },
+              {
+                key: 'second-1',
+                slug: 'second',
+                status: 'waiting',
+                depends: ['first', 'outside'],
+                position: 2,
+                runKey: 'second-1',
+              },
+              { key: 'third-1', slug: 'third', status: 'skipped', depends: [], position: 3, runKey: 'third-1' },
+            ],
+          },
+        ]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('gives nothing when no milestone is active, and no task unless they are asked for', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const backlogs = db.app.get(BacklogRepository);
+        const id = (await saveBacklog(backlogs, 'shop')).id as number;
+        await backlogs.saveMilestone(milestone(id, 1, 'queued'));
+        const stats = db.app.get(StatsRepository);
+
+        expect((await stats.counted(null, { activeMilestones: true })).tasks).toEqual([]);
+
+        await seedActiveMilestone(db, ['one']);
+        expect((await stats.counted(null)).tasks).toEqual([]);
+        expect((await stats.counted(null, { activeMilestones: true })).tasks).toHaveLength(1);
+      } finally {
+        await db.close();
+      }
+    });
+  });
+
+  it('reads each table once for a range, the runs by their own rows, and reads no document, person or stall', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const { milestoneId } = await seedActiveMilestone(db, ['task']);
+      const meter = meterDatabase(data);
+      const stats = db.app.get(StatsRepository);
+
+      const { sources } = await meter.measure(() =>
+        stats.counted('2026-11-01T00:00:00.000Z', { mergedRuns: true, activeMilestones: true }),
+      );
+
+      const reads = (table: string): number =>
+        sources.filter((source) => new RegExp(`\\b(FROM|JOIN)\\s+["\`]?${table}["\`]?\\b`, 'i').test(source)).length;
+      expect(
+        ['step_stats', 'agent_exchanges', 'loop_events', 'backlog_turns', 'backlog_milestones', 'backlogs'].map(reads),
+      ).toEqual([1, 1, 1, 1, 1, 1]);
+      // The runs' rows come from one statement; the step statement only joins the run for its runtime.
+      expect(sources.filter((source) => /\bFROM\s+["`]?runs["`]?\b/i.test(source))).toHaveLength(1);
+      expect(['documents', 'commands', 'backlog_messages', 'server_stalls'].map(reads)).toEqual([0, 0, 0, 0]);
+      expect(milestoneId).toBeGreaterThan(0);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the top-level runs done in the range whenever they were created, and no planned run', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const reason = JSON.stringify({ code: 'NOT_STARTED', message: 'Waits for f95', on: 'backlog' });
+      const [parent] = await db.app
+        .get(DataSource)
+        .getRepository(RunEntity)
+        .save([{ ...run('parent', '2026-10-01T00:00:00.000Z'), state: 'done', doneAt: '2026-11-05T00:00:00.000Z' }]);
+      await db.app
+        .get(DataSource)
+        .getRepository(RunEntity)
+        .save([
+          { ...run('child', '2026-10-01T00:00:00.000Z'), parentRunId: parent.id, doneAt: '2026-11-05T00:00:00.000Z' },
+          { ...run('earlier', '2026-10-01T00:00:00.000Z'), state: 'done', doneAt: '2026-10-05T00:00:00.000Z' },
+          { ...run('open', '2026-10-01T00:00:00.000Z'), doneAt: null },
+          {
+            ...run('planned', '2026-10-01T00:00:00.000Z'),
+            state: 'waiting',
+            stateReason: reason,
+            doneAt: '2026-11-05T00:00:00.000Z',
+          },
+        ]);
+
+      const { doneRuns } = await db.app.get(StatsRepository).read('2026-11-01T00:00:00.000Z');
+
+      expect(doneRuns).toEqual([
+        { id: parent.id, state: 'done', mergeOutcome: null, doneAt: '2026-11-05T00:00:00.000Z' },
       ]);
     } finally {
       await db.close();

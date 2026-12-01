@@ -1,7 +1,14 @@
 export { DoneLately } from './sections/done-lately';
 export { NeedsYou } from './sections/needs-you';
-export { NowSection } from './sections/now-section';
-export { compactCount, percent, returnsWords } from './format';
 export { OverviewFooter } from './footer';
-export { OverviewNumbers } from './numbers';
+export { OverviewHeader } from './header';
+export { useOverviewRange } from './range';
+export { useOverview } from './use-overview';
 export { Placeholders } from './sections/section-state';
+export { WhereWeAre } from './progress/where-we-are';
+export { RunningNow } from './progress/running-now';
+export { PeriodChart } from './period/chart';
+export { Units } from './period/units';
+export { SendsBack } from './period/sends-back';
+export { Money } from './period/money';
+export { WorthKnowing } from './period/worth-knowing';

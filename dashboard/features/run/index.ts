@@ -9,5 +9,4 @@ export { FeedLog } from './conversation/feed-log';
 export { InfoLine } from './conversation/entries/info-line';
 export { MessageBubble } from './conversation/message-bubble';
 export { ProblemCard } from './conversation/entries/problem-card';
-export { phaseOf } from './status/phases';
 export { NewRunDialog, ProjectPicker, useRemoteList } from './new-run';
