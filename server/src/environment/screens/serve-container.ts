@@ -5,6 +5,7 @@ import { runLogPath } from '../../core/output/run-logs';
 import { delay } from '../../core/runtime/delay';
 import { dockerFailure, type CheckNetwork } from '../../sandbox/containers/check-network';
 import { agentStateDir, sandboxUserId, type ProjectLaunch } from '../../sandbox/launch/launch';
+import { steadyServeEnv } from '../../sandbox/render/steady-page';
 import { prepareRunTmp, runTmpDir } from '../../sandbox/mounts/run-tmp';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { ScreensConfig } from '../image/manifest-types';
@@ -100,7 +101,7 @@ export async function serveOn<T>(
   const child = await startShell(
     sandbox,
     {
-      input: { ...input, step: `${input.step}-screens` },
+      input: { ...input, step: `${input.step}-screens`, env: steadyServeEnv },
       launch: deps.launch,
       command: screens.serve,
       mount: deps.mount,
