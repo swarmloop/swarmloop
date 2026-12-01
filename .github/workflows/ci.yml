@@ -174,12 +174,31 @@ jobs:
           cache-dependency-path: |
             dashboard/package-lock.json
             package-lock.json
+      - name: Start the renderer built from this commit
+        run: |
+          docker build -t swarmloop-renderer docker/renderer
+          docker run -d --name renderer -e RENDERER_PROXY=direct:// -p 9222:9222 --add-host=host.docker.internal:host-gateway swarmloop-renderer
+          curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:9222/json/version
       - run: npm ci
         working-directory: dashboard
       - run: bash scripts/ci-tools.sh dashboard-test
       - run: node scripts/check-installed.mjs dashboard
       - run: npm test
         working-directory: dashboard
+      - run: npx next build
+        working-directory: dashboard
+        env:
+          SWARMLOOP_API_URL: http://host.docker.internal:3922
+          SWARMLOOP_SOCKET_URL: http://host.docker.internal:3922
+          SWARMLOOP_PUBLIC_URL: http://host.docker.internal:3921
+      - run: npm run test:browser
+        working-directory: dashboard
+        env:
+          SWARMLOOP_API_URL: http://host.docker.internal:3922
+          SWARMLOOP_SOCKET_URL: http://host.docker.internal:3922
+          SWARMLOOP_PUBLIC_URL: http://host.docker.internal:3921
+          SWARMLOOP_CDP_URL: http://127.0.0.1:9222
+          SWARMLOOP_APP_URL: http://host.docker.internal:3921
 
   dashboard-build:
     runs-on: ubuntu-latest
