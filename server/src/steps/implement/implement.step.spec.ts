@@ -82,7 +82,7 @@ describe('implement step', () => {
       jest.spyOn(app.get(EnvironmentService), 'check').mockImplementation(async () => {
         checks += 1;
         if (mode === 'infrastructure') throw new SwarmloopError('sandbox unavailable');
-        if (checks > 1 && mode === 'fixed') return { passed: 0, total: 0 };
+        if (checks > 1 && mode === 'fixed') return { passed: 0, total: 0, flaky: [] };
         await documents.putDocument(run, 'return', `## checks\n${failure}\n`);
         throw new RequiredCheckFailed(failure);
       });
@@ -197,7 +197,7 @@ describe('implement step', () => {
       launch: { image: 'test-image', cliVolume: 'test-cli', path: '/usr/bin', certFile: false, caches: [] },
       record: { repo: 'billing-api', config: { source: '.swarmloop.json', cache: [], checks: [] } },
     });
-    jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 0, total: 0 });
+    jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 0, total: 0, flaky: [] });
     await seed(app, 'PROJ-902', 'approve', 'billing-api\n', [
       'change the page - files: src/overview/page.ts - proof: x',
     ]);
@@ -547,7 +547,7 @@ describe('implement step', () => {
       launch: { image: 'test-image', cliVolume: 'test-cli', path: '/usr/bin', certFile: false, caches: [] },
       record: { repo: 'billing-api', config: { source: '.swarmloop.json', cache: [], checks: [] } },
     });
-    jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 0, total: 0 });
+    jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 0, total: 0, flaky: [] });
     await seed(app, 'PROJ-641', 'approve');
     const runs = app.get(RunRepository);
     const documents = app.get(DocumentRepository);

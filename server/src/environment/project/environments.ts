@@ -17,6 +17,7 @@ import type { SandboxService } from '../../sandbox/sandbox.service';
 import { addCheckRows } from '../checks/check-rows';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
 import { checkRun, originHosts } from './config';
+import { flakyPasses, type FlakyPass } from '../checks/browser-flaky';
 import { failuresOf, withCommand, type FailureDeps } from '../checks/check-failures';
 import { checksFingerprint } from '../checks/fingerprint';
 import { CHECKS_PASS, ENVIRONMENT, readRecord, skipIfPassed } from '../checks/repo-pass';
@@ -185,11 +186,15 @@ export class ProjectEnvironments {
    * with `paths` is skipped, unless the last return named it (`named`), when the run's diff does not touch them or when
    * it passed earlier in this run on the same files under them; a change outside every `paths` list runs all.
    */
-  async check(input: EnvironmentInput, named: FailedCommand[] = []): Promise<{ passed: number; total: number }> {
+  async check(
+    input: EnvironmentInput,
+    named: FailedCommand[] = [],
+  ): Promise<{ passed: number; total: number; flaky: FlakyPass[] }> {
     const attemptId = input.run.activeAttempt ?? '';
     const repos: CheckedRepo[] = [];
     const starts = new Map<CheckedRepo, VisitStart>();
     const failures: CheckFailure[] = [];
+    const flaky: FlakyPass[] = [];
     let passed = 0;
     let total = 0;
     for (const mount of input.mounts) {
@@ -229,6 +234,7 @@ export class ProjectEnvironments {
       const own = await failuresOf(this.failureDeps(), input, repo);
       failures.push(...own);
       if (own.length === 0) {
+        flaky.push(...(await flakyPasses(this.failureDeps(), input, repo)));
         passed += repo.rows.length;
         await this.documents.putDocument(
           input.run,
@@ -249,7 +255,7 @@ export class ProjectEnvironments {
       const failed = failures.flatMap((failure) => (failure.failed ? [failure.failed] : []));
       throw repeated ? new RequiredCheckRepeated(repeated.repeated) : new RequiredCheckFailed(body, failed);
     }
-    return { passed, total };
+    return { passed, total, flaky };
   }
 
   /**
