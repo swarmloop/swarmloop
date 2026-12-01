@@ -1,5 +1,7 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Logger, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { Actor } from '../../auth/guard/actor.decorator';
+import { Clock } from '../../core/clock';
+import { PhaseTimes, SLOW_MS } from '../../core/output/phase-times';
 import type { BacklogView } from '../../contract/backlog/backlog';
 import type {
   AddItemBody,
@@ -19,9 +21,12 @@ import { BacklogQueries } from '../../pipeline/backlog/queries';
 
 @Controller('backlogs')
 export class BacklogsController {
+  private readonly logger = new Logger(BacklogsController.name);
+
   constructor(
     private readonly actions: BacklogActions,
     private readonly queries: BacklogQueries,
+    private readonly clock: Clock,
   ) {}
 
   @Post()
@@ -30,8 +35,13 @@ export class BacklogsController {
   }
 
   @Get()
-  list(): Promise<BacklogView[]> {
-    return this.queries.list();
+  async list(): Promise<BacklogView[]> {
+    const phases = new PhaseTimes(this.clock);
+    const views = await this.queries.list(phases);
+    if (phases.took() > SLOW_MS) {
+      this.logger.warn(`GET /backlogs took ${phases.took()} ms: ${phases.line()}`);
+    }
+    return views;
   }
 
   @Get(':name')
