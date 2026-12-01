@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
+import type { OverviewRange } from '@contract/api';
+import { overviewView } from './overview-fixtures';
 
 const WEBSOCKET_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -61,10 +63,21 @@ export function decodeFrames(bytes: Buffer): { frames: Frame[]; rest: Buffer } {
 /** The Engine.IO packet a server sends first. */
 export const OPEN_PACKET = `0${JSON.stringify({ sid: 'fixture', upgrades: [], pingInterval: 3_600_000, pingTimeout: 3_600_000, maxPayload: 1_000_000 })}`;
 
-/** The packet that answers one a client sent: a Socket.IO connect gets its connect, a ping gets a pong, an event gets none. */
+const OVERVIEW_EVENT = '42["overview",';
+
+/** The `overview` event that answers an `overview` query: the fixture view for the range asked. */
+function overviewAnswer(packet: string): string {
+  const query = JSON.parse(packet.slice(OVERVIEW_EVENT.length, -1)) as { range: OverviewRange };
+  return `${OVERVIEW_EVENT}${JSON.stringify({ ...overviewView(), range: query.range })}]`;
+}
+
+/** The packet that answers one a client sent: a Socket.IO connect gets its connect, a ping gets a pong, an `overview` query gets the fixture view, any other event gets none. */
 export function answerPacket(packet: string): string | null {
   if (packet.startsWith('40')) {
     return `40${JSON.stringify({ sid: 'fixture-socket' })}`;
+  }
+  if (packet.startsWith(OVERVIEW_EVENT)) {
+    return overviewAnswer(packet);
   }
   return packet === '2' ? '3' : null;
 }
@@ -99,7 +112,7 @@ function accept(request: IncomingMessage, connection: Duplex): void {
   connection.on('error', () => connection.destroy());
 }
 
-/** Answers the WebSocket upgrade of the dashboard's live socket, so that its header says live. Every event the page sends is ignored. */
+/** Answers the WebSocket upgrade of the dashboard's live socket, so that its header says live. Every event the page sends is ignored but the `overview` query. */
 export function attachSocket(server: Server): void {
   server.on('upgrade', accept);
 }

@@ -7,6 +7,7 @@ import type { FlowView, RunSummary } from '@contract/api';
 import type { LiveBacklog } from '@contract/backlog/chat';
 import type { LiveCommand, LiveEvents, LiveLog, LiveRunUsage } from '@contract/views/live';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
+import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
 import type { Part, PartCounts, RunChange, RunsPage } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
 import { applyRunChange } from './live/apply-run-change';
@@ -50,6 +51,8 @@ interface LiveSnapshot {
   usage: Record<string, LiveRunUsage>;
   /** The items of Done lately from the last `done` event; null until the first one. */
   done: DoneLatelyItem[] | null;
+  /** The Overview from the last `overview` event, for the range and time zone last asked for; null until the first one. */
+  overview: OverviewView | null;
   /** True while the server holds new containers for a restart. */
   paused: boolean;
   /** Moves each time a command of no run ends. */
@@ -65,6 +68,8 @@ interface LiveStore {
   /** Stores a page of the view it was asked for; an answer for an older view is dropped. */
   setPage: (page: RunsPage, view: ListView, append: boolean) => void;
   watchRun: (key: string | null) => void;
+  /** Asks the server for the Overview of a range and time zone offset now, and again on every connect. */
+  watchOverview: (range: OverviewRange, tz: number) => void;
   /** Connects the socket events to the store and returns the cleanup. */
   attach: () => () => void;
 }
@@ -95,10 +100,12 @@ function createStore(): LiveStore {
     events: null,
     usage: {},
     done: null,
+    overview: null,
     paused: false,
     commandEnds: 0,
   };
   let watched: string | null = null;
+  let overviewQuery: { range: OverviewRange; tz: number } | null = null;
   const statuses = new Map<string, string>();
   // What a backlog's page shows of its labelled runs, so a resent row that did not change moves nothing.
   const labelled = new Map<string, { shown: string; backlog: string }>();
@@ -166,12 +173,19 @@ function createStore(): LiveStore {
       }
       update({ flow: null, logs: [], events: null });
     },
+    watchOverview(range, tz) {
+      overviewQuery = { range, tz };
+      liveSocket().emit('overview', overviewQuery);
+    },
     attach() {
       const socket = liveSocket();
       const onConnect = (): void => {
         update({ connected: true, connects: snapshot.connects + 1 });
         if (watched !== null) {
           socket.emit('watch', watched);
+        }
+        if (overviewQuery !== null) {
+          socket.emit('overview', overviewQuery);
         }
       };
       const onDisconnect = (): void => update({ connected: false });
@@ -225,6 +239,7 @@ function createStore(): LiveStore {
             : {}),
         });
       const onDone = (items: DoneLatelyItem[]): void => update({ done: items });
+      const onOverview = (view: OverviewView): void => update({ overview: view });
       const onServer = (state: ServerState): void => update({ paused: state.paused });
       const onCommand = (_entry: LiveCommand): void => update({ commandEnds: snapshot.commandEnds + 1 });
       socket.on('connect', onConnect);
@@ -237,6 +252,7 @@ function createStore(): LiveStore {
       socket.on('backlog', onBacklog);
       socket.on('usage', onUsage);
       socket.on('done', onDone);
+      socket.on('overview', onOverview);
       socket.on('server', onServer);
       socket.on('command', onCommand);
       if (socket.connected) {
@@ -253,6 +269,7 @@ function createStore(): LiveStore {
         socket.off('backlog', onBacklog);
         socket.off('usage', onUsage);
         socket.off('done', onDone);
+        socket.off('overview', onOverview);
         socket.off('server', onServer);
         socket.off('command', onCommand);
       };
@@ -301,7 +318,7 @@ export function useCommandEnds(): number {
   return useLiveBridge((snapshot) => snapshot.commandEnds);
 }
 
-export function useLiveActions(): Pick<LiveStore, 'setRuns' | 'showList' | 'setPage' | 'watchRun'> {
-  const { setRuns, showList, setPage, watchRun } = useStore();
-  return { setRuns, showList, setPage, watchRun };
+export function useLiveActions(): Pick<LiveStore, 'setRuns' | 'showList' | 'setPage' | 'watchRun' | 'watchOverview'> {
+  const { setRuns, showList, setPage, watchRun, watchOverview } = useStore();
+  return { setRuns, showList, setPage, watchRun, watchOverview };
 }
