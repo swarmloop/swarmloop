@@ -12,6 +12,8 @@ export interface CheckNetwork {
   name: string;
   /** The address a container has on this network. */
   addressOf(container: string): Promise<string>;
+  /** The egress proxy's address on this network: where its browser door listens. */
+  egressAddress(): Promise<string>;
 }
 
 function escaped(text: string): string {
@@ -66,7 +68,11 @@ export class CheckNetworks {
       await this.deps.docker(['network', 'connect', name, EGRESS_CONTAINER]).catch(async (error: unknown) => {
         throw await dockerFailure(ready, `docker network connect ${name} ${EGRESS_CONTAINER}`, error);
       });
-      return await use({ name, addressOf: (container) => this.addressOf(name, container) });
+      return await use({
+        name,
+        addressOf: (container) => this.addressOf(name, container),
+        egressAddress: () => this.addressOf(name, EGRESS_CONTAINER),
+      });
     } finally {
       await this.drop(name);
     }
