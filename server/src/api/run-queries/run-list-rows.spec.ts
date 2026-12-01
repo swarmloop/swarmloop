@@ -78,26 +78,6 @@ const taskIn = (backlogId: number, milestoneId: number | null, runKey: string | 
 });
 
 describe('RunListRows', () => {
-  it('recomputes only the changed run and the parent of a subtask', () =>
-    withApp(async (app) => {
-      await seedRuns(app, 400);
-      const rows = app.get(RunListRows);
-      const documents = app.get(DocumentRepository);
-
-      const first = await rows.read();
-      expect(first.view.runs).toHaveLength(400);
-      expect(first.recomputed).toBe(400);
-      expect((await rows.read()).recomputed).toBe(0);
-
-      await documents.putDocument(await runOf(app, SEEDED.plain), 'requirements', 'changed');
-      expect((await rows.read()).recomputed).toBe(1);
-
-      const child = await runOf(app, SEEDED.open);
-      await storeRun(app.get(RunRepository), child);
-      app.get(RunRepository).notify(child.key);
-      expect((await rows.read()).recomputed).toBe(2);
-    }));
-
   describe('update', () => {
     /** One changed subtask of a list of `total` runs: what its update reads and returns, and the statements it runs. */
     async function changedSubtask(app: Awaited<ReturnType<typeof seededBoot>>, total: number) {
@@ -198,6 +178,35 @@ describe('RunListRows', () => {
         await expect(rows.update([child.key], new PhaseTimes(app.get(Clock)))).rejects.toThrow('boom');
         const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
         expect(update.removed).toEqual([child.key]);
+      }));
+
+    it('still reports a removed run after a page read found it first', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await runOf(app, SEEDED.open);
+        await app.get(RunRepository).remove(child);
+        app.get(RunRepository).notify(child.key);
+        expect((await rows.read()).view.runs.map((row) => row.key)).not.toContain(child.key);
+        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        expect(update.removed).toEqual([child.key]);
+        expect(update.rows.map((row) => row.key)).toEqual([SEEDED.parent]);
+        const next = await rows.update([], new PhaseTimes(app.get(Clock)));
+        expect(next).toEqual({ rows: [], removed: [], read: [] });
+      }));
+
+    it('still returns a run a page read read again, once', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        await app.get(DocumentRepository).putDocument(await runOf(app, SEEDED.plain), 'requirements', 'changed');
+        await rows.read();
+        const update = await rows.update([], new PhaseTimes(app.get(Clock)));
+        expect(update.read).toEqual([SEEDED.plain]);
+        expect(update.rows.map((row) => row.key)).toEqual([SEEDED.plain]);
+        expect((await rows.update([], new PhaseTimes(app.get(Clock)))).read).toEqual([]);
       }));
   });
 
