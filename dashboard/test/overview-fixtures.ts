@@ -82,6 +82,7 @@ export function doneItem(run: RunSummary, overrides: Partial<DoneLatelyItem> = {
     usd: run.usd,
     tasks: 1,
     fixes: 0,
+    kind: 'task',
     milestone: false,
     ...overrides,
   };

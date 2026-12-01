@@ -32,6 +32,7 @@ function runItem(run: RunSummary, children: Map<string, RunSummary[]>): DoneLate
     usd: totals.usd,
     tasks: tasksOf(run, children),
     fixes: 0,
+    kind: children.get(run.key)?.length ? 'epic' : 'task',
     milestone: false,
   };
 }
@@ -61,6 +62,7 @@ function milestoneItem(
       usd: runs.reduce((sum, run) => sum + (run.epic ?? run).usd, 0),
       tasks: runs.reduce((sum, run) => sum + tasksOf(run, children), 0),
       fixes: 0,
+      kind: 'milestone',
       milestone: true,
     },
   ];

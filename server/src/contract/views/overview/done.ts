@@ -22,6 +22,8 @@ export interface DoneLatelyItem {
   tasks: number;
   /** The returns of its runs and their subtasks; a relaunch after a rebase is not one. */
   fixes: number;
+  /** What the line is: a task, an epic (a run with subtasks), or a milestone line. */
+  kind: 'task' | 'epic' | 'milestone';
   /** True for a milestone: it has no single merge request. */
   milestone: boolean;
 }
