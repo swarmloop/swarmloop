@@ -724,7 +724,7 @@ describe('LiveGateway', () => {
     function setup(done: DoneLatelyItem[] = []) {
       const hub = new LiveHub();
       const rows = rowsOf([{ key: 'run-1' }]);
-      const { push, watched, refreshed, forgotten } = pushOf();
+      const { push, watched, refreshed, refreshedKeys, forgotten } = pushOf();
       const gateway = new LiveGateway(
         hub,
         { flow: jest.fn() } as unknown as RunQueriesService,
@@ -738,7 +738,7 @@ describe('LiveGateway', () => {
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
-      return { hub, gateway, watched, refreshed, forgotten };
+      return { hub, gateway, watched, refreshed, refreshedKeys, forgotten };
     }
 
     it('answers a query at once and ignores a bad one', async () => {
@@ -770,7 +770,7 @@ describe('LiveGateway', () => {
     it('asks for each query to be answered again where it sends Done lately, and forgets a socket that leaves', async () => {
       jest.useFakeTimers();
       try {
-        const { hub, gateway, refreshed, forgotten } = setup();
+        const { hub, gateway, refreshed, refreshedKeys, forgotten } = setup();
         await gateway.handleConnection({ emit: jest.fn() } as never);
 
         hub.changed('run-1');
@@ -779,6 +779,7 @@ describe('LiveGateway', () => {
         gateway.onModuleDestroy();
 
         expect(refreshed).toEqual([expect.objectContaining({ runs: [expect.objectContaining({ key: 'run-1' })] })]);
+        expect(refreshedKeys).toEqual([['run-1']]);
         expect(forgotten).toEqual(['a']);
       } finally {
         jest.useRealTimers();

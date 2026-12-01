@@ -727,6 +727,34 @@ describe('StatsRepository', () => {
 
         expect((await stats.changedTurns(ids[2], [])).map((row) => row.usd)).toEqual([4]);
         expect((await stats.changedTurns(ids[2], [ids[0]])).map((row) => row.usd)).toEqual([1, 4]);
+        expect(await stats.lastTurnId()).toBe(ids[3]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('flags a turn with no finished_at as open, as a boolean, and gives 0 as the last id of none', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const stats = db.app.get(StatsRepository);
+        expect(await stats.lastTurnId()).toBe(0);
+        const turn = (key: string, finishedAt: string | null): Partial<BacklogTurnEntity> => ({
+          backlogId: 1,
+          turnKey: key,
+          status: 'done',
+          milestoneId: null,
+          runtime: 'claude',
+          model: 'm',
+          usd: 0,
+          createdAt: at,
+          finishedAt,
+        });
+        await db.app
+          .get(DataSource)
+          .getRepository(BacklogTurnEntity)
+          .save([turn('running', null), turn('ended', at)]);
+        expect((await stats.changedTurns(0, [])).map((row) => row.open)).toEqual([true, false]);
+        expect((await stats.counted(null)).turns.map((row) => row.open)).toEqual([true, false]);
       } finally {
         await db.close();
       }
