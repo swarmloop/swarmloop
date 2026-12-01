@@ -65,13 +65,16 @@ describe('DoneLatelyService', () => {
       await seedReturns(app, 'epic-1-b', 0);
       await seedReturns(app, 'task-b', 3);
       await seedReturns(app, 'plain-5', 0);
+      await seedFinished(app, 'solo-epic', { at: '2026-02-11T00:00:00.000Z' });
+      await seedFinished(app, 'solo-epic-a', { at: '2026-02-11T00:00:00.000Z', parent: 'solo-epic' });
 
       const items = await itemsOf(app);
       const by = (key: string) => items.find((item) => item.key === key);
 
-      expect(by('epic-1')).toMatchObject({ tasks: 2, fixes: 3 });
-      expect(by('shop/1')).toMatchObject({ tasks: 3, fixes: 3 });
-      expect(by('created-first')).toMatchObject({ tasks: 1, fixes: 0 });
+      expect(by('epic-1')).toMatchObject({ kind: 'epic', tasks: 2, fixes: 3 });
+      expect(by('solo-epic')).toMatchObject({ kind: 'epic', tasks: 1 });
+      expect(by('shop/1')).toMatchObject({ kind: 'milestone', tasks: 3, fixes: 3 });
+      expect(by('created-first')).toMatchObject({ kind: 'task', tasks: 1, fixes: 0 });
     }));
 
   it('picks by finish time, not creation order, and not by later unrelated activity', () =>
