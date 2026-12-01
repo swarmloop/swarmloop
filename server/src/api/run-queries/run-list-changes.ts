@@ -1,29 +1,43 @@
 import type { RunsView, RunSummary } from '../../contract/api';
+import type { RunChange } from '../../contract/views/run-list';
+import { RunListCounts } from './run-list-counts';
 
-/** The run rows last sent to the sockets, by key, so a change sends only what differs. */
+/** Newest first, then by key. */
+function newestFirst(a: RunSummary, b: RunSummary): number {
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
+  return a.key < b.key ? 1 : -1;
+}
+
+/** The run rows last sent to the sockets, by key, and the tab counts moved by each change. */
 export class RunListChanges {
-  private sent = new Map<string, string>();
+  private readonly sent = new Map<string, RunSummary>();
+  private counts = new RunListCounts();
+  private based = false;
 
   hasBaseline(): boolean {
-    return this.sent.size > 0;
+    return this.based;
   }
 
+  /** The rows of the first connect's read are what later changes are compared with. */
   reset(view: RunsView): void {
-    this.sent = new Map(view.runs.map((row) => [row.key, JSON.stringify(row)]));
+    this.sent.clear();
+    for (const row of view.runs) this.sent.set(row.key, row);
+    this.counts = new RunListCounts();
+    this.counts.move(view.runs, []);
+    this.based = true;
   }
 
-  /** The rows of `keys`, their parents and every new or changed row in view order, and the keys that left the list. */
-  since(view: RunsView, keys: string[]): { rows: RunSummary[]; removed: string[] } {
-    const wanted = new Set(keys);
-    for (const row of view.runs) {
-      if (wanted.has(row.key) && row.parentKey) {
-        wanted.add(row.parentKey);
-      }
-    }
-    const rows = view.runs.filter((row) => wanted.has(row.key) || this.sent.get(row.key) !== JSON.stringify(row));
-    const present = new Set(view.runs.map((row) => row.key));
-    const removed = [...this.sent.keys()].filter((key) => !present.has(key));
-    this.reset(view);
-    return { rows, removed };
+  /** Keeps the changed rows and drops the removed keys; nothing before a baseline. */
+  apply(rows: RunSummary[], removed: string[]): RunChange | undefined {
+    if (!this.based) return undefined;
+    for (const key of removed) this.sent.delete(key);
+    for (const row of rows) this.sent.set(row.key, row);
+    this.counts.move(rows, removed);
+    return { rows, removed, counts: this.counts.counts() };
+  }
+
+  /** The kept rows, newest first. */
+  view(): RunsView {
+    return { runs: [...this.sent.values()].sort(newestFirst) };
   }
 }

@@ -23,6 +23,7 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AllTimeFactsService.name);
   private counted: { facts: AllTimeFacts; mergedKeys: string } | undefined;
   private tail: Promise<unknown> = Promise.resolve();
+  private readonly listeners = new Set<() => void>();
 
   constructor(private readonly facts: FactsRepository) {}
 
@@ -56,6 +57,29 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
     return (this.counted as { facts: AllTimeFacts }).facts;
   }
 
+  /**
+   * The figures counted so far, at once: never waits for a count. When the runs that merged moved, a count starts on the
+   * tail and the figures counted before are given (none before the first). A failed count is logged, and the next call
+   * tries again.
+   */
+  current(view: RunsView): AllTimeFacts | undefined {
+    const wanted = mergedKeysOf(view).join('\n');
+    if (this.counted?.mergedKeys !== wanted) {
+      this.count(wanted).catch((error: unknown) => {
+        this.logger.warn(`the all-time figures could not be counted again: ${String(error)}`);
+      });
+    }
+    return this.counted?.facts;
+  }
+
+  /** Calls `listener` after each count; the function it returns stops that. */
+  onCounted(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
   /** Counts from the aggregates, one count after another; none when the figures are already counted for `wanted` keys. */
   private count(wanted?: string): Promise<void> {
     const next = this.tail
@@ -69,6 +93,9 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
           mergedKeys: keys.join('\n'),
           facts: { firstTry: await this.facts.firstTry(), epics: await this.facts.epics() },
         };
+        for (const listener of this.listeners) {
+          listener();
+        }
       });
     this.tail = next;
     return next;

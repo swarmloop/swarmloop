@@ -8,15 +8,13 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { ClientToServerEvents, LiveEvents, LiveRunUsage, ServerToClientEvents } from '../contract/views/live';
+import { ClientToServerEvents, LiveEvents, ServerToClientEvents } from '../contract/views/live';
 import { RunQueriesService } from './run-queries/run-queries.service';
-import { filterRuns } from '../contract/views/run-list';
 import { LiveFlowRooms, room } from './live-flow-rooms';
-import { DoneLatelyChanges } from './done-lately/changes';
 import { DoneLatelyService } from './done-lately/done-lately.service';
+import { LivePublisher } from './live-publisher';
 import { LivePush } from './overview/live-push';
 import { isOverviewQuery } from './overview/range-query';
-import { RunListChanges } from './run-queries/run-list-changes';
 import { pageOf } from './run-queries/run-list-page';
 import { RunListRows } from './run-queries/run-list-rows';
 import type { RunsView } from '../contract/api';
@@ -33,9 +31,6 @@ import { RunUsageReader } from './run-usage';
 
 /** Changes within this window go out as one `run` event. */
 const BATCH_MS = 100;
-
-/** A publish that takes longer than this is logged. */
-const SLOW_PUBLISH_MS = 1000;
 
 const PUBLIC_URL = () => rawEnv().SWARMLOOP_PUBLIC_URL ?? readDefaultSettings().SWARMLOOP_PUBLIC_URL;
 
@@ -61,9 +56,8 @@ export class LiveGateway
 
   private readonly logger = new Logger(LiveGateway.name);
   private readonly stop: Array<() => void> = [];
-  private readonly changes = new RunListChanges();
-  private readonly doneChanges = new DoneLatelyChanges();
   private readonly flows: LiveFlowRooms;
+  private readonly publisher: LivePublisher;
   private readonly batch = new Set<string>();
   /** Keys whose spend, tokens or peaks moved in this batch; they send a `usage` event, not a page. */
   private readonly spent = new Set<string>();
@@ -78,12 +72,13 @@ export class LiveGateway
     private readonly auth: AuthService,
     private readonly gate: ContainerGate,
     private readonly rows: RunListRows,
-    private readonly clock: Clock,
-    private readonly usage: RunUsageReader,
+    clock: Clock,
+    usage: RunUsageReader,
     private readonly doneLately: DoneLatelyService,
     private readonly overviewPush: LivePush,
   ) {
     this.flows = new LiveFlowRooms(runs, () => this.server);
+    this.publisher = new LivePublisher(rows, clock, usage, doneLately, overviewPush, this.flows, () => this.server);
   }
 
   /** A socket needs the session cookie or a personal token, like a request. */
@@ -136,9 +131,7 @@ export class LiveGateway
   async handleConnection(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
     client.emit('server', { paused: this.gate.paused() });
     const { view } = await this.rows.read();
-    if (!this.changes.hasBaseline()) {
-      this.changes.reset(view);
-    }
+    this.publisher.setBaseline(view);
     client.emit('runs', pageOf(view.runs, { part: 'active', q: '' }));
     await this.sendDone(client, view);
   }
@@ -151,9 +144,7 @@ export class LiveGateway
   private async sendDone(client: Socket<ClientToServerEvents, ServerToClientEvents>, view: RunsView): Promise<void> {
     try {
       const items = await this.doneLately.fromView(view);
-      if (!this.doneChanges.hasBaseline()) {
-        this.doneChanges.reset(items);
-      }
+      this.publisher.setDoneBaseline(items);
       client.emit('done', items);
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : 'done lately failed');
@@ -233,109 +224,7 @@ export class LiveGateway
       this.doneDue = false;
       this.batchTimer = undefined;
       markEntered(`live update ${[...new Set([...keys, ...spent])].join(', ')}`);
-      void this.publish(keys, spent, doneDue);
+      void this.publisher.publish(keys, spent, doneDue);
     }, BATCH_MS);
-  }
-
-  /**
-   * Sends the changed rows to every socket and the flow of each run, and of its parent, to the room that watches it,
-   * then one `usage` event per spent key. A spent key builds no flow and moves no finished item, so a batch of spent
-   * keys alone reads no rows. Once a connect set the Done lately baseline, a batch with changed keys or a backlog change
-   * works the items out once from the rows read and sends them when they changed. Nothing without a socket.
-   */
-  private async publish(keys: string[], spent: string[], doneDue: boolean): Promise<void> {
-    if (this.server.sockets.sockets.size === 0) {
-      return;
-    }
-    const started = this.clock.now();
-    try {
-      const dueDone = this.doneChanges.hasBaseline() && (keys.length > 0 || doneDue);
-      const read = keys.length > 0 || dueDone ? await this.rows.read() : undefined;
-      const { recomputed, built } =
-        read && keys.length > 0 ? await this.publishChanged(keys, read) : { recomputed: 0, built: 0 };
-      const sent = new Map<string, LiveRunUsage>();
-      for (const key of spent) {
-        for (const entry of await this.usage.entries(key)) {
-          sent.set(entry.key, entry);
-        }
-      }
-      for (const entry of sent.values()) {
-        this.server.emit('usage', entry);
-      }
-      if (read && dueDone) {
-        await this.publishDone(read.view);
-        await this.overviewPush.refresh(read.view);
-      }
-      const took = this.clock.now() - started;
-      if (took > SLOW_PUBLISH_MS) {
-        this.logger.warn(
-          `live update of ${[...new Set([...keys, ...spent])].join(', ')} took ${took} ms, recomputed ${recomputed} rows and built ${built} flows`,
-        );
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'live update failed';
-      this.logger.error(message);
-    }
-  }
-
-  /** The `run` event for the changed keys and the flows of the watched rooms; how many rows were recomputed and flows built. */
-  private async publishChanged(
-    keys: string[],
-    { view, recomputed }: { view: RunsView; recomputed: number },
-  ): Promise<{ recomputed: number; built: number }> {
-    const { rows, removed } = this.changes.since(view, keys);
-    if (rows.length > 0 || removed.length > 0) {
-      this.server.emit('run', { rows, removed, counts: filterRuns(view.runs, '', 'all').counts });
-    }
-    this.flows.prune();
-    let built = 0;
-    for (const key of keys) {
-      if (this.watched(key)) {
-        built += 1;
-        await this.flows.publish(key);
-      }
-    }
-    // A subtask's step, cost and time show on its parent's page as its task section and figures.
-    for (const parent of this.parentsToRefresh(keys, view.runs)) {
-      if (this.flows.has(parent)) {
-        await this.refreshTasks(parent);
-      } else {
-        built += 1;
-        await this.flows.publish(parent);
-      }
-    }
-    return { recomputed, built };
-  }
-
-  /** The `done` event to every socket, only when the items differ from the ones last sent. */
-  private async publishDone(view: RunsView): Promise<void> {
-    const items = this.doneChanges.since(await this.doneLately.fromView(view));
-    if (items) {
-      this.server.emit('done', items);
-    }
-  }
-
-  private watched(key: string): boolean {
-    return this.server.sockets.adapter.rooms.has(room(key));
-  }
-
-  /** The watched parents of the changed keys that did not change themselves, each once. */
-  private parentsToRefresh(keys: string[], runs: Array<{ key: string; parentKey?: string }>): Set<string> {
-    const parents = new Set<string>();
-    for (const key of keys) {
-      const parentKey = runs.find((row) => row.key === key)?.parentKey;
-      if (parentKey && !keys.includes(parentKey) && this.watched(parentKey)) {
-        parents.add(parentKey);
-      }
-    }
-    return parents;
-  }
-
-  private async refreshTasks(parent: string): Promise<void> {
-    const entry = (await this.usage.entries(parent)).find((item) => item.key === parent);
-    if (entry) {
-      const { tokens, usd, cpuPeak, memPeak } = entry;
-      await this.flows.publishTasks(parent, { tokens, usd, cpuPeak, memPeak });
-    }
   }
 }

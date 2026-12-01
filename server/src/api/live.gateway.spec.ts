@@ -32,7 +32,7 @@ describe('LiveGateway', () => {
     try {
       const hub = new LiveHub();
       const runs = { list: jest.fn(), flow: jest.fn() };
-      const rows = { read: jest.fn().mockRejectedValue(new Error('boom')) };
+      const rows = { update: jest.fn().mockRejectedValue(new Error('boom')) };
       const gateway = new LiveGateway(
         hub,
         runs as unknown as RunQueriesService,
@@ -175,10 +175,10 @@ describe('LiveGateway', () => {
           }),
           tasks: jest.fn(async () => ({ taskLine: 'line' })),
         };
-        const rows = rowsOf([{ key: 'run-1' }], 3);
-        rows.read.mockImplementation(async () => {
+        const rows = rowsOf([{ key: 'run-1' }]);
+        rows.update.mockImplementation(async () => {
           options.read?.(clock);
-          return { view: { runs: [summaryOf({ key: 'run-1', parentKey: options.parentKey })] }, recomputed: 3 };
+          return { rows: [summaryOf({ key: 'run-1', parentKey: options.parentKey })], removed: [], read: ['run-1'] };
         });
         const gateway = new LiveGateway(
           hub,
@@ -195,6 +195,7 @@ describe('LiveGateway', () => {
         const server = serverOf(options.connected, options.watched, sent);
         gateway.server = server;
         gateway.onModuleInit();
+        if (options.connected > 0) await gateway.handleConnection({ emit: jest.fn() } as never);
         if (options.seeded) {
           await gateway.watch(clientOf(), 'epic');
           sent.length = 0;
@@ -239,13 +240,15 @@ describe('LiveGateway', () => {
       expect(watched.sent).toEqual([{ room: 'run:run-1', entry: { key: 'run-1' } }]);
     });
 
-    it('logs a publish over one second with its duration and recomputed rows', async () => {
+    it('logs a publish over one second with its duration, phases and runs read', async () => {
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
       try {
         await publishOf({ connected: 1, watched: [], read: (clock) => clock.advance(1000) });
         expect(warn).not.toHaveBeenCalled();
         await publishOf({ connected: 1, watched: [], read: (clock) => clock.advance(1500) });
-        expect(warn).toHaveBeenCalledWith('live update of run-1 took 1500 ms, recomputed 3 rows and built 0 flows');
+        expect(warn).toHaveBeenCalledWith(
+          'live update of run-1 took 1500 ms: diff 0 ms, send 0 ms, done lately 0 ms, overview 0 ms; read runs run-1',
+        );
       } finally {
         warn.mockRestore();
       }
@@ -255,7 +258,9 @@ describe('LiveGateway', () => {
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
       try {
         await publishOf({ connected: 1, watched: ['run:run-1'], flow: (clock) => clock.advance(1500) });
-        expect(warn).toHaveBeenCalledWith('live update of run-1 took 1500 ms, recomputed 3 rows and built 1 flows');
+        expect(warn).toHaveBeenCalledWith(
+          'live update of run-1 took 1500 ms: diff 0 ms, send 1500 ms, done lately 0 ms, overview 0 ms; read runs run-1',
+        );
       } finally {
         warn.mockRestore();
       }
@@ -719,7 +724,7 @@ describe('LiveGateway', () => {
     function setup(done: DoneLatelyItem[] = []) {
       const hub = new LiveHub();
       const rows = rowsOf([{ key: 'run-1' }]);
-      const { push, watched, refreshed, forgotten } = pushOf();
+      const { push, watched, refreshed, refreshedKeys, forgotten } = pushOf();
       const gateway = new LiveGateway(
         hub,
         { flow: jest.fn() } as unknown as RunQueriesService,
@@ -733,7 +738,7 @@ describe('LiveGateway', () => {
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
-      return { hub, gateway, watched, refreshed, forgotten };
+      return { hub, gateway, watched, refreshed, refreshedKeys, forgotten };
     }
 
     it('answers a query at once and ignores a bad one', async () => {
@@ -765,7 +770,7 @@ describe('LiveGateway', () => {
     it('asks for each query to be answered again where it sends Done lately, and forgets a socket that leaves', async () => {
       jest.useFakeTimers();
       try {
-        const { hub, gateway, refreshed, forgotten } = setup();
+        const { hub, gateway, refreshed, refreshedKeys, forgotten } = setup();
         await gateway.handleConnection({ emit: jest.fn() } as never);
 
         hub.changed('run-1');
@@ -774,6 +779,7 @@ describe('LiveGateway', () => {
         gateway.onModuleDestroy();
 
         expect(refreshed).toEqual([expect.objectContaining({ runs: [expect.objectContaining({ key: 'run-1' })] })]);
+        expect(refreshedKeys).toEqual([['run-1']]);
         expect(forgotten).toEqual(['a']);
       } finally {
         jest.useRealTimers();

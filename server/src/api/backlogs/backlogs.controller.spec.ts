@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { SLOW_MS } from '../../core/output/phase-times';
 import type { BacklogActions } from '../../pipeline/backlog/actions/actions';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
@@ -38,7 +41,11 @@ function controller() {
   return {
     answer,
     queries,
-    controller: new BacklogsController(actions as unknown as BacklogActions, queries as unknown as BacklogQueries),
+    controller: new BacklogsController(
+      actions as unknown as BacklogActions,
+      queries as unknown as BacklogQueries,
+      new FakeClock(),
+    ),
   };
 }
 
@@ -81,6 +88,46 @@ describe('BacklogsController', () => {
     expect(await routes.list()).toEqual([VIEW]);
     expect(await routes.view('shop')).toBe(VIEW);
     expect(queries.view).toHaveBeenCalledWith('shop');
+  });
+
+  describe('slow line', () => {
+    /** A clock that moves `step` ms each time it is read, so every timed phase takes that long. */
+    class TickingClock extends FakeClock {
+      constructor(private readonly step: number) {
+        super();
+      }
+
+      override now(): number {
+        this.advance(this.step);
+        return super.now();
+      }
+    }
+
+    const listWith = (clock: FakeClock) =>
+      new BacklogsController({} as unknown as BacklogActions, queriesOver('green', [], [task('a')]), clock).list();
+
+    it('writes one warn line with the time of each phase when the list takes over the slow limit', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        await listWith(new TickingClock(SLOW_MS));
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toMatch(
+          /^GET \/backlogs took \d+ ms: backlog reads \d+ ms, started runs \d+ ms, task figures \d+ ms, assemble \d+ ms$/,
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('writes no line when the list is quick', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        await listWith(new FakeClock());
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
   });
 });
 

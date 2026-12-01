@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { BacklogTaskView, BacklogView } from '../../contract/backlog/backlog';
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { fileRoute } from '../../contract/documents/run-files';
+import type { PhaseTimes } from '../../core/output/phase-times';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../history/entities';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
@@ -13,6 +14,20 @@ import { shownFacts } from './planner/facts/record-facts';
 
 const EVENT_LIMIT = 50;
 
+type StoredBacklog = NonNullable<Awaited<ReturnType<BacklogRepository['findBacklog']>>>;
+
+/** What one backlog's reads gave, for the view that is assembled from them. */
+interface BacklogReads {
+  milestones: Awaited<ReturnType<BacklogRepository['milestones']>>;
+  requirements: Awaited<ReturnType<BacklogRepository['requirements']>>;
+  tasks: Awaited<ReturnType<BacklogRepository['tasks']>>;
+  decisions: Awaited<ReturnType<BacklogRepository['decisions']>>;
+  events: Awaited<ReturnType<BacklogRepository['events']>>;
+  turnUsd: Awaited<ReturnType<BacklogChatRepository['usdByMilestone']>>;
+  runs: ReadonlyMap<string, RunEntity>;
+  figures: Awaited<ReturnType<TaskFigures['of']>>;
+}
+
 /** What the routes answer about backlogs. It only reads. */
 @Injectable()
 export class BacklogQueries {
@@ -23,8 +38,8 @@ export class BacklogQueries {
     private readonly figures: TaskFigures,
   ) {}
 
-  async list(): Promise<BacklogView[]> {
-    return Promise.all((await this.backlogs.listBacklogs()).map((backlog) => this.build(backlog)));
+  async list(phases?: PhaseTimes): Promise<BacklogView[]> {
+    return Promise.all((await this.backlogs.listBacklogs()).map((backlog) => this.build(backlog, phases)));
   }
 
   async view(name: string): Promise<BacklogView> {
@@ -55,20 +70,37 @@ export class BacklogQueries {
     return found.flat();
   }
 
-  private async build(
-    backlog: NonNullable<Awaited<ReturnType<BacklogRepository['findBacklog']>>>,
-  ): Promise<BacklogView> {
+  private async build(backlog: StoredBacklog, phases?: PhaseTimes): Promise<BacklogView> {
     const id = backlog.id as number;
-    const [milestones, requirements, tasks, decisions, events, turnUsd] = await Promise.all([
-      this.backlogs.milestones(id),
-      this.backlogs.requirements(id),
-      this.backlogs.tasks(id),
-      this.backlogs.decisions(id),
-      this.backlogs.events(id, EVENT_LIMIT),
-      this.chat.usdByMilestone(id),
-    ]);
-    const runs = await this.startedRuns(tasks);
-    const figures = await this.figures.of(runs);
+    const [milestones, requirements, tasks, decisions, events, turnUsd] = await this.timed(
+      phases,
+      'backlog reads',
+      () =>
+        Promise.all([
+          this.backlogs.milestones(id),
+          this.backlogs.requirements(id),
+          this.backlogs.tasks(id),
+          this.backlogs.decisions(id),
+          this.backlogs.events(id, EVENT_LIMIT),
+          this.chat.usdByMilestone(id),
+        ]),
+    );
+    const runs = await this.timed(phases, 'started runs', () => this.startedRuns(tasks));
+    const figures = await this.timed(phases, 'task figures', () => this.figures.of(runs));
+    return this.timed(phases, 'assemble', () =>
+      Promise.resolve(
+        this.assemble(backlog, { milestones, requirements, tasks, decisions, events, turnUsd, runs, figures }),
+      ),
+    );
+  }
+
+  /** Runs the read, and adds its time to the phase when the caller keeps phase times. */
+  private timed<T>(phases: PhaseTimes | undefined, name: string, work: () => Promise<T>): Promise<T> {
+    return phases === undefined ? work() : phases.time(name, work);
+  }
+
+  private assemble(backlog: StoredBacklog, reads: BacklogReads): BacklogView {
+    const { milestones, requirements, tasks, decisions, events, turnUsd, runs, figures } = reads;
     const figureOf = (runKey: string | null) =>
       (runKey === null ? undefined : figures.byRun.get(runKey)) ?? noFigures();
     const costed = tasks.map((task) => ({ milestoneId: task.milestoneId, usd: figureOf(task.runKey).usd }));
