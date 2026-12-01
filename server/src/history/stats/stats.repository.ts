@@ -11,7 +11,7 @@ import { plannedColumn, taskStateColumn } from '../run-state';
 import { placeholders } from '../database/sql-placeholders';
 import { loopRows, stepRows, type StatsLoopRow, type StatsStepRow } from './step-rows';
 import { statsDocuments, type StatsDocument, type WantedDocuments } from './documents';
-import { changedTurns, lastTurnId, statsTurns, type StatsTurnRow } from './turns';
+import { changedTurns, statsTurns, turnFloor, type StatsTurnRow, type TurnFloor } from './turns';
 import type { StatsTaskRow } from './milestone-tasks';
 import { rangeRunsOf, type FoundRun, type StatsDoneRow, type StatsRunRow } from './range-runs';
 
@@ -228,9 +228,9 @@ export class StatsRepository {
     return changedTurns(this.turns, afterId, openIds);
   }
 
-  /** The highest id of a backlog planner turn, 0 when there is none. */
-  lastTurnId(): Promise<number> {
-    return lastTurnId(this.turns);
+  /** The highest id of a backlog planner turn (0 when there is none) and the ids of the turns still running. */
+  turnFloor(): Promise<TurnFloor> {
+    return turnFloor(this.turns);
   }
 
   /**

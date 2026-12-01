@@ -11,7 +11,8 @@ const RANGES: OverviewRange[] = ['day', 'week', '30d', 'all'];
 const VIEW: RunsView = { runs: [] };
 const ALL_TIME = {
   firstTry: { merged: 4, firstTry: 2 },
-  epics: { epicCount: 0, taskCount: 0, averageEpicUsd: 0, averageTaskUsd: 0, medianEpicMs: null, medianTaskMs: null },
+  epics: { epicCount: 0, taskCount: 0, averageEpicUsd: 0, averageTaskUsd: 0 },
+  times: { taskMs: null, epicMs: null },
 } as unknown as AllTimeFacts;
 
 const merged = (at: string): string => JSON.stringify({ merged: { repo: { sha: 'abc', by: 'ada', at } } });
@@ -177,7 +178,15 @@ describe('OverviewFigures', () => {
   });
 
   it('starts the last turn id at the one the count was given', () => {
-    const figures = OverviewFigures.count({ ...base(), turns: [] }, DURATIONS, { range: 'week', tzOffset: 0 }, NOW, 9);
+    const floor = { lastId: 9, openIds: [3] };
+    const figures = OverviewFigures.count(
+      { ...base(), turns: [] },
+      DURATIONS,
+      { range: 'week', tzOffset: 0 },
+      NOW,
+      floor,
+    );
     expect(figures.lastTurnId).toBe(9);
+    expect(figures.openTurnIds).toEqual([3]);
   });
 });

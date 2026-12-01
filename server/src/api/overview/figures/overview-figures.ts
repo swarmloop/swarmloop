@@ -1,7 +1,7 @@
 import type { OverviewRange, OverviewUnits, OverviewView, RunsView } from '../../../contract/api';
 import { activeMilestonesOf, type StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import type { FamilyRows } from '../../../history/stats/stats.repository';
-import type { StatsTurnRow } from '../../../history/stats/turns';
+import type { StatsTurnRow, TurnFloor } from '../../../history/stats/turns';
 import { localDay } from '../../done-lately/local-day';
 import { bucketsOf } from '../../stats/counting';
 import { round } from '../../stats/groups';
@@ -118,20 +118,25 @@ export class OverviewFigures {
     private readonly firstRunAt: string | null,
   ) {}
 
-  /** The figures counted at once from one full reading. */
+  /** The figures counted at once from one full reading; `floor` is where the turns are followed from afterwards. */
   static count(
     reading: FiguresReading,
     durations: ReadonlyMap<number, number>,
     query: { range: OverviewRange; tzOffset: number },
     now: number,
-    afterTurnId = 0,
+    floor: TurnFloor = { lastId: 0, openIds: [] },
   ): OverviewFigures {
     const { range, tzOffset } = query;
     const since = rangeStart(now, { days: RANGE_DAYS[range], tzOffset });
     const figures = new OverviewFigures({ range, tzOffset, since, to: localDay(now, tzOffset) }, reading.firstRunAt);
-    figures.lastTurnId = afterTurnId;
+    figures.lastTurnId = floor.lastId;
+    for (const id of floor.openIds) figures.openTurns.add(id);
     figures.moveFamilies(reading, durations, []);
-    figures.moveTurns(reading.turns);
+    // The reading holds the turns the range counts: each is counted as it is, whatever its time.
+    for (const turn of reading.turns) {
+      figures.countTurn(turn);
+      figures.followTurn(turn);
+    }
     figures.setTasks(reading.tasks);
     return figures;
   }
@@ -141,7 +146,10 @@ export class OverviewFigures {
     return this.query.to;
   }
 
-  /** The planner turns `changedTurns` must give again: those still running may end. */
+  /**
+   * The planner turns `changedTurns` must give again: those still running may end, those that began before the range
+   * too, which a fresh read leaves out until they change.
+   */
   get openTurnIds(): number[] {
     return [...this.openTurns];
   }
@@ -169,18 +177,37 @@ export class OverviewFigures {
     for (const [id, family] of next) this.addFamily(id, contributionOf(family, durations, this.query));
   }
 
-  /** Puts these turns in place of the turns kept under the same ids. */
+  /**
+   * Puts these turns in place of the turns kept under the same ids. A turn that the range does not reach (it ended before
+   * the range's start) and that is not kept is as a fresh read leaves it: counted in no figure, though it is followed while
+   * it runs, so it counts from the moment it ends inside the range.
+   */
   moveTurns(turns: StatsTurnRow[]): void {
     for (const turn of turns) {
-      const old = this.turns.get(turn.id);
-      if (old) this.moveTurn(old, -1);
-      const next = turnContributionOf(turn, this.query);
-      this.turns.set(turn.id, next);
-      this.moveTurn(next, 1);
-      if (turn.open) this.openTurns.add(turn.id);
-      else this.openTurns.delete(turn.id);
-      this.lastTurnId = Math.max(this.lastTurnId, turn.id);
+      if (this.turns.has(turn.id) || this.reaches(turn)) this.countTurn(turn);
+      this.followTurn(turn);
     }
+  }
+
+  /** Whether a fresh read of the range selects a turn that ended at this time: the rule of `statsTurns`. */
+  private reaches({ finishedAt }: StatsTurnRow): boolean {
+    return this.query.since === null || finishedAt >= this.query.since;
+  }
+
+  /** Puts the turn's contribution, by the one counting rule, in place of the one kept under its id. */
+  private countTurn(turn: StatsTurnRow): void {
+    const old = this.turns.get(turn.id);
+    if (old) this.moveTurn(old, -1);
+    const next = turnContributionOf(turn, this.query);
+    this.turns.set(turn.id, next);
+    this.moveTurn(next, 1);
+  }
+
+  /** Notes the turn's id, and that `changedTurns` must give it again while it runs. */
+  private followTurn(turn: StatsTurnRow): void {
+    if (turn.open) this.openTurns.add(turn.id);
+    else this.openTurns.delete(turn.id);
+    this.lastTurnId = Math.max(this.lastTurnId, turn.id);
   }
 
   setTasks(tasks: StatsTaskRow[]): void {

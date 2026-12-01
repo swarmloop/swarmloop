@@ -139,10 +139,25 @@ describe('FactsRepository', () => {
         averageEpicUsd: 11,
         // small-1 1, big-1 3, big-2 5, solo 4.
         averageTaskUsd: 3.25,
-        medianEpicMs: 4 * 3_600_000,
-        medianTaskMs: 3.5 * 3_600_000,
-        priciest: { key: 'big', title: 'The big one', tasks: 2, hours: 6, returns: 3, usd: 20 },
+        priciest: {
+          key: 'big',
+          title: 'The big one',
+          tasks: 2,
+          createdAt: '2026-11-10T00:00:00.000Z',
+          doneAt: '2026-11-10T06:00:00.000Z',
+          returns: 3,
+          usd: 20,
+        },
       });
+      // The tasks merged (small-1, big-1, big-2, solo), the epics merged (small, big) by start and done time.
+      const timed = await db.app.get(FactsRepository).timedUnits();
+      expect([...timed.taskIds].sort((a, b) => a - b)).toEqual(
+        [small1.id, big1.id, big2.id, solo.id].sort((a, b) => a - b),
+      );
+      expect([...timed.epics].sort((a, b) => (a.doneAt ?? '').localeCompare(b.doneAt ?? ''))).toEqual([
+        { createdAt: '2026-11-10T00:00:00.000Z', doneAt: '2026-11-10T02:00:00.000Z' },
+        { createdAt: '2026-11-10T00:00:00.000Z', doneAt: '2026-11-10T06:00:00.000Z' },
+      ]);
     } finally {
       await db.close();
     }
@@ -153,13 +168,12 @@ describe('FactsRepository', () => {
     try {
       const facts = db.app.get(FactsRepository);
       expect(await facts.firstTry()).toEqual({ merged: 0, firstTry: 0 });
+      expect(await facts.timedUnits()).toEqual({ taskIds: [], epics: [] });
       expect(await facts.epics()).toEqual({
         epicCount: 0,
         taskCount: 0,
         averageEpicUsd: 0,
         averageTaskUsd: 0,
-        medianEpicMs: null,
-        medianTaskMs: null,
         priciest: null,
       });
     } finally {
