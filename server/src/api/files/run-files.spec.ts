@@ -51,6 +51,11 @@ describe('RunFiles', () => {
     ]);
   });
 
+  it('lists no check files before a check keeps any', async () => {
+    const { files } = await setup();
+    expect((await files.view('proj-1')).checkFiles).toEqual([]);
+  });
+
   it('lists every attachment with its path, and image attachments as references of the start', async () => {
     const { files, attach } = await setup();
     await attach('shot.png', png(800, 600));

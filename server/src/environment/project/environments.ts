@@ -7,8 +7,8 @@ import { runShell, type ShellDeps } from './run-shell';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
-import type { RunEntity } from '../../history/entities';
 import type { LiveHub } from '../../live/live.hub';
+import type { RunEntity } from '../../history/entities';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
@@ -16,11 +16,10 @@ import { agentImage } from '../../sandbox/launch/launch';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import { addCheckRows } from '../checks/check-rows';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
-import { checkRun, originHosts, readEnvironmentConfig } from './config';
+import { checkRun, originHosts } from './config';
 import { failuresOf, withCommand, type FailureDeps } from '../checks/check-failures';
 import { checksFingerprint } from '../checks/fingerprint';
-import { countsFor } from '../../history/visits/gate-stamp';
-import { git } from '../../git/git';
+import { CHECKS_PASS, ENVIRONMENT, readRecord, skipIfPassed } from '../checks/repo-pass';
 import { ImageBuildFailed, imagePath, resolveProjectImage } from '../image/project-image';
 import { ProjectLaunches } from './launches';
 import { checksDefinition, HeadEnvironmentUnreadable, type ImageSource } from '../checks/definition';
@@ -38,8 +37,7 @@ function headFailure(error: unknown): string | null {
   return error instanceof HeadEnvironmentUnreadable || error instanceof ImageBuildFailed ? error.message : null;
 }
 
-export const ENVIRONMENT = 'environment';
-const CHECKS_PASS = 'checks_pass';
+export { ENVIRONMENT };
 /** A completed check rejected the code; implementation can repair it using the saved feedback. */
 export class RequiredCheckFailed extends SwarmloopError {
   constructor(
@@ -209,7 +207,7 @@ export class ProjectEnvironments {
         continue;
       }
       const fingerprint = await this.fingerprint(input, prepared);
-      const skipped = await this.skipIfPassed(input, prepared, fingerprint);
+      const skipped = await skipIfPassed({ documents: this.documents, live: this.live }, input, prepared, fingerprint);
       const start = skipped ? null : await visitStart(mount, prepared, (args, ms) => this.sandbox.run(args, ms));
       const { rows, byPaths } = await addCheckRows(
         { documents: this.documents, commands: this.commands, live: this.live },
@@ -321,54 +319,8 @@ export class ProjectEnvironments {
     return checksFingerprint(input, prepared, (args, timeoutMs) => this.sandbox.run(args, timeoutMs));
   }
 
-  /** True when these checks already passed on the same files: it records the skip and runs nothing. */
-  private async skipIfPassed(
-    input: EnvironmentInput,
-    prepared: PreparedEnvironment,
-    fingerprint: string,
-  ): Promise<boolean> {
-    const repo = prepared.record.repo;
-    const stored = await this.documents.latestBody(input.key, `${CHECKS_PASS}:${repo}`);
-    const pass = stored ? (JSON.parse(stored) as { generation?: number; fingerprint: string; step: string }) : null;
-    if (!pass || !countsFor(input.run, pass, fingerprint)) {
-      return false;
-    }
-    const tail = `skipped: these checks passed on the same files in ${pass.step}`;
-    await this.documents.putDocument(
-      input.run,
-      'checks',
-      JSON.stringify({ repo, skipped: true, sameAs: pass.step, exitCode: 0, tail }),
-    );
-    this.live?.log({ key: input.key, step: input.step, body: `${tail}\n` });
-    return true;
-  }
-
-  /** The config is read once per run and kept, so a change the agent commits does not move the run to another image. */
-  protected async record(input: {
-    run: RunEntity;
-    key: string;
-    mounts: SandboxMount[];
-  }): Promise<EnvironmentRecord | null> {
-    const legacy = await this.documents.latestBody(input.key, ENVIRONMENT);
-    for (const mount of input.mounts) {
-      const repo = basename(mount.hostPath);
-      const scoped = await this.documents.latestBody(input.key, `${ENVIRONMENT}:${repo}`);
-      if (scoped === 'null') continue;
-      const record = JSON.parse(scoped ?? legacy ?? 'null') as EnvironmentRecord | null;
-      if (record?.repo === repo) {
-        if (!scoped) await this.documents.putDocument(input.run, `${ENVIRONMENT}:${repo}`, JSON.stringify(record));
-        return record;
-      }
-      const ref = await git(['-C', mount.hostPath, 'rev-parse', '--verify', 'HEAD^{commit}']);
-      const config = await readEnvironmentConfig(mount.hostPath, ref);
-      if (config) {
-        const record: EnvironmentRecord = { repo: basename(mount.hostPath), ref, config };
-        await this.documents.putDocument(input.run, ENVIRONMENT, JSON.stringify(record));
-        await this.documents.putDocument(input.run, `${ENVIRONMENT}:${record.repo}`, JSON.stringify(record));
-        return record;
-      }
-      await this.documents.putDocument(input.run, `${ENVIRONMENT}:${repo}`, 'null');
-    }
-    return null;
+  /** The run's stored environment of the first repository that has one. */
+  protected record(input: { run: RunEntity; key: string; mounts: SandboxMount[] }): Promise<EnvironmentRecord | null> {
+    return readRecord({ documents: this.documents }, input);
   }
 }

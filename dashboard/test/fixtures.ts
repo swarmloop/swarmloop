@@ -171,6 +171,7 @@ export function runFilesView(overrides: Partial<RunFilesView> = {}): RunFilesVie
       { id: 'sketch.png', name: 'sketch.png', size: 10, path: '/files/run-1/attachments/sketch.png' },
       { id: 'brief.pdf', name: 'brief.pdf', size: 10, path: '/files/run-1/attachments/brief.pdf' },
     ],
+    checkFiles: [],
     ...overrides,
   };
 }

@@ -5,7 +5,7 @@ import type { DesignConfig, ScreensConfig } from '../image/manifest-types';
 export const DEFAULT_DESIGN: DesignConfig = { rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' };
 
 /** A path inside the repository: relative, normalised and never leaving it. */
-const repoPath = (key: string) =>
+export const repoPath = (key: string): Joi.StringSchema =>
   Joi.string()
     .min(1)
     .custom((value: string, helpers) =>

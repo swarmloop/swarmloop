@@ -49,7 +49,11 @@ export class RunFiles {
     const references = await Promise.all(
       attached.filter((ref) => fileKind(ref.name).type.startsWith('image/')).map((ref) => this.reference(key, ref)),
     );
-    return { images: [...(await listRunImages(this.config, key)), ...references], attachments: attached };
+    return {
+      images: [...(await listRunImages(this.config, key)), ...references],
+      attachments: attached,
+      checkFiles: [],
+    };
   }
 
   private async attachmentRefs(key: string): Promise<AttachmentRef[]> {

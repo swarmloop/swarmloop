@@ -65,7 +65,7 @@ function Wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => {
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
   vi.mocked(getStep).mockResolvedValue(stepView());
-  vi.mocked(getRunFiles).mockResolvedValue({ images: [], attachments: [] });
+  vi.mocked(getRunFiles).mockResolvedValue({ images: [], attachments: [], checkFiles: [] });
 });
 
 describe('StepDetail', () => {

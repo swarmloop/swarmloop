@@ -16,7 +16,7 @@ import type {
 import { CACHE_ROOT, isCachePath } from '../image/cache-path';
 import { fromDevcontainer } from '../image/devcontainer-config';
 import { NETWORKS, hostsSchema, projectHosts } from './hosts';
-import { designSchema, resolvedDesign, screensSchema } from './screens-schema';
+import { designSchema, repoPath, resolvedDesign, screensSchema } from './screens-schema';
 
 export const SWARMLOOP_FILE = '.swarmloop.json';
 const SWARMLOOP_DIR = '.swarmloop';
@@ -47,13 +47,15 @@ const checkEntry = Joi.alternatives()
       run: Joi.string().min(1).required(),
       name: Joi.string().min(1),
       paths: Joi.array().items(Joi.string().min(1)).min(1),
+      browser: Joi.boolean(),
+      artifacts: repoPath('artifacts'),
     }),
   )
   .messages({
     'alternatives.match':
-      '"checks" entries must be a command string or an object with "run", and optionally "name" and "paths"',
+      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser" and "artifacts"',
     'alternatives.types':
-      '"checks" entries must be a command string or an object with "run", and optionally "name" and "paths"',
+      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser" and "artifacts"',
   });
 
 const gitSchema = Joi.object({
@@ -171,6 +173,9 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     throw new SwarmloopError(`${SWARMLOOP_FILE}: ${message}`);
   });
   const checks = value.checks ?? [];
+  if (!value.screens && checks.some((entry) => typeof entry !== 'string' && entry.browser)) {
+    throw new SwarmloopError(`${SWARMLOOP_FILE}: a browser check needs "screens", which serves the app it tests`);
+  }
   const design = resolvedDesign(value.design, value.screens);
   return {
     source: SWARMLOOP_FILE,

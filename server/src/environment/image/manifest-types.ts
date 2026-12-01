@@ -1,5 +1,12 @@
-/** A check: a command string, or the command with a short name and the git pathspecs it covers. */
-export type CheckEntry = string | { run: string; name?: string; paths?: string[] };
+/** The folder, relative to the repository, where a browser check writes its screenshots, videos and traces. @public */
+export const DEFAULT_CHECK_ARTIFACTS = 'test-results/';
+
+/**
+ * A check: a command string, or the command with a short name and the git pathspecs it covers. A `browser` check
+ * gets the renderer's browser and the app `screens` serves, and its `artifacts` folder is kept with the run.
+ */
+export type CheckEntry =
+  string | { run: string; name?: string; paths?: string[]; browser?: boolean; artifacts?: string };
 
 /** Where the agent's toolchain comes from: the image, one setup command, caches, and the checks it must run. */
 export interface EnvironmentConfig {
