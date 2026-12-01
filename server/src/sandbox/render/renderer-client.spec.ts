@@ -6,6 +6,8 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { Egress } from '../containers/egress';
 import type { FontFace } from './font-check';
 import { RendererClient, type RenderBrowser } from './renderer-client';
+import { RendererUnavailable } from './renderer-unavailable';
+import { STEADY_NOW } from './steady-page';
 
 /** A PNG of the viewport's size: the signature and an IHDR chunk are all a header check reads. */
 function png(width: number, height: number): Buffer {
@@ -44,6 +46,10 @@ function fakeBrowser(options: FakeOptions = {}) {
     routes: [] as Route[],
     /** What the page was asked to do, in order. */
     events: [] as string[],
+    clock: [] as { time: string }[],
+    scripts: [] as string[],
+    /** What the browser's own close calls did, in order. */
+    closes: [] as string[],
   };
   let viewport = { width: 0, height: 0 };
   let connected = true;
@@ -81,22 +87,51 @@ function fakeBrowser(options: FakeOptions = {}) {
       return Promise.resolve();
     },
     waitForLoadState: () => Promise.resolve(),
+    close: () => {
+      seen.events.push('page closed');
+      return Promise.resolve();
+    },
   };
   const browser: RenderBrowser = {
     isConnected: () => connected,
     newContext: (contextOptions) => {
       seen.contexts.push(contextOptions);
+      const id = `context-${seen.contexts.length}`;
       return Promise.resolve({
+        clock: {
+          install: (clock: { time: string }) => {
+            seen.clock.push(clock);
+            return Promise.resolve();
+          },
+        },
+        addInitScript: (script: string) => {
+          seen.scripts.push(script);
+          return Promise.resolve();
+        },
+        newCDPSession: () => {
+          seen.events.push('session opened');
+          return Promise.resolve({
+            send: () => {
+              seen.events.push('context id read');
+              return Promise.resolve({ targetInfo: { browserContextId: id } });
+            },
+            detach: () => Promise.resolve(),
+          });
+        },
         route: (matches: Route['matches'], handle: Route['handle']) => {
           seen.routes.push({ matches, handle });
           return Promise.resolve();
         },
         newPage: () => Promise.resolve(page),
-        close: () => Promise.resolve(),
+        close: () => {
+          seen.closes.push(`context ${id}`);
+          return Promise.resolve();
+        },
       });
     },
     close: () => {
       seen.closed += 1;
+      seen.closes.push('browser');
       return Promise.resolve();
     },
   };
@@ -120,13 +155,28 @@ function setup(options: FakeOptions = {}, connectError?: Error) {
       });
     },
   } as unknown as Egress;
+  const relays = { opened: [] as { contextId: string; allowFrom: string; browserUrl: string }[], closed: 0 };
+  const state2 = { relayError: undefined as Error | undefined };
   const client = new RendererClient({
     cdpUrl: 'http://198.19.0.3:9222',
     egress: () => egress,
+    openRelay: (request) => {
+      if (state2.relayError) {
+        return Promise.reject(state2.relayError);
+      }
+      relays.opened.push(request);
+      return Promise.resolve({
+        target: `198.19.0.4:${40000 + relays.opened.length}`,
+        close: () => {
+          relays.closed += 1;
+          return Promise.resolve();
+        },
+      });
+    },
     connect: () => (state.connectError ? Promise.reject(state.connectError) : Promise.resolve(fake.browser)),
   });
   const dir = mkdtempSync(join(tmpdir(), 'swarmloop-render-'));
-  return { client, fake, lease, state, dir };
+  return { client, fake, lease, state, relays, relayFailure: state2, dir };
 }
 
 const sizes = (dir: string) => [
@@ -164,7 +214,11 @@ describe('RendererClient', () => {
     expect(result.ok).toBe(true);
     expect(fake.seen.opened).toEqual(['http://localhost:3921/', 'http://localhost:3921/']);
     expect(fake.seen.contexts).toEqual([
-      { proxy: { server: 'http://198.19.0.2:3128', username: 'lease-a', password: 'secret' } },
+      {
+        proxy: { server: 'http://198.19.0.2:3128', username: 'lease-a', password: 'secret' },
+        reducedMotion: 'reduce',
+        timezoneId: 'UTC',
+      },
     ]);
     expect(lease.leased).toEqual([{ hosts: ['localhost:3921'], run: 'run-1' }]);
   });
@@ -199,7 +253,12 @@ describe('RendererClient', () => {
       const session = { cookies: [{ name: 'sid', value: 'test' }], origins: [] };
       await client.render(request(dir, { session }));
       expect(fake.seen.contexts).toEqual([
-        { proxy: { server: 'http://198.19.0.2:3128', username: 'lease-a', password: 'secret' }, storageState: session },
+        {
+          proxy: { server: 'http://198.19.0.2:3128', username: 'lease-a', password: 'secret' },
+          storageState: session,
+          reducedMotion: 'reduce',
+          timezoneId: 'UTC',
+        },
       ]);
     });
 
@@ -357,5 +416,116 @@ describe('RendererClient', () => {
     await expect(
       client.render({ run: 'run-1', source: { url: 'http://a/' }, sizes: [], hosts: ['a'], fonts: [] }),
     ).rejects.toThrow('needs the egress proxy');
+  });
+
+  it('opens a capture context with the clock at the steady time and a seeded Math.random', async () => {
+    const { client, fake, dir } = setup();
+    await client.render({
+      run: 'run-1',
+      source: { url: 'http://localhost:3921/' },
+      sizes: sizes(dir),
+      hosts: ['localhost:3921'],
+      fonts: [],
+    });
+    expect(fake.seen.clock).toEqual([{ time: STEADY_NOW }]);
+    expect(fake.seen.scripts).toHaveLength(1);
+    expect(fake.seen.scripts[0]).toContain('Math.random');
+  });
+
+  describe('opening a browser for a check', () => {
+    const check = { run: 'run-1', hosts: ['10.9.0.7:3921'], fonts: [] as string[] };
+
+    it('hands over the relay address, with the context id, and ends everything after use', async () => {
+      const { client, fake, lease, relays } = setup();
+      const seen = await client.openCheckBrowser(check, (browser) => Promise.resolve(browser.target));
+      expect(seen).toBe('198.19.0.4:40001');
+      expect(relays.opened).toEqual([
+        { browserUrl: 'http://198.19.0.3:9222', contextId: 'context-1', allowFrom: '198.19.0.2' },
+      ]);
+      expect(lease.leased).toEqual([{ hosts: ['10.9.0.7:3921'], run: 'run-1' }]);
+      expect(fake.seen.contexts[0]).toMatchObject({ reducedMotion: 'reduce', timezoneId: 'UTC' });
+      expect(fake.seen.clock).toEqual([{ time: STEADY_NOW }]);
+      expect(relays.closed).toBe(1);
+      expect(fake.seen.closes).toEqual(['context context-1', 'browser']);
+      expect(lease.released).toBe(1);
+    });
+
+    it('gives two calls at once two contexts, two leases and two relays', async () => {
+      const { client, lease, relays, fake } = setup();
+      const inside: string[] = [];
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const calls = [1, 2].map(() =>
+        client.openCheckBrowser(check, async (browser) => {
+          inside.push(browser.target);
+          await gate;
+        }),
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(inside).toHaveLength(2);
+      release();
+      await Promise.all(calls);
+      expect(new Set(relays.opened.map((relay) => relay.contextId)).size).toBe(2);
+      expect(fake.seen.contexts).toHaveLength(2);
+      expect(lease.leased).toHaveLength(2);
+      expect(relays.opened).toHaveLength(2);
+      expect(lease.released).toBe(2);
+      expect(relays.closed).toBe(2);
+    });
+
+    it('throws RendererUnavailable when the renderer cannot be reached, releases the lease and reports it down', async () => {
+      const { client, lease, relays } = setup({}, new Error('ECONNREFUSED'));
+      await expect(client.openCheckBrowser(check, () => Promise.resolve())).rejects.toBeInstanceOf(RendererUnavailable);
+      expect(lease.released).toBe(1);
+      expect(relays.opened).toEqual([]);
+      expect(await client.stillDown()).toContain('ECONNREFUSED');
+    });
+
+    it('refuses without the egress proxy before it leases or connects', async () => {
+      const client = new RendererClient({ cdpUrl: 'http://x:9222', egress: () => null });
+      await expect(client.openCheckBrowser(check, () => Promise.resolve())).rejects.toThrow('needs the egress proxy');
+    });
+
+    it('is an outage, not a failure, when the browser goes away while the context is made ready', async () => {
+      const { client, lease } = setup({ gotoError: new Error('Target closed'), dropped: true });
+      const signIn = { url: 'http://10.9.0.7:3921/login', fields: {}, submit: '#go' };
+      const call = client.openCheckBrowser({ ...check, signIn }, () => Promise.resolve());
+      await expect(call).rejects.toBeInstanceOf(RendererUnavailable);
+      expect(lease.released).toBe(1);
+    });
+
+    it('closes the relay, context, browser and lease when use fails, and passes the error on', async () => {
+      const { client, fake, lease, relays } = setup();
+      await expect(client.openCheckBrowser(check, () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
+      expect(relays.closed).toBe(1);
+      expect(fake.seen.closes).toEqual(['context context-1', 'browser']);
+      expect(lease.released).toBe(1);
+    });
+
+    it('closes the context, browser and lease when the relay cannot open', async () => {
+      const { client, fake, lease, relayFailure } = setup();
+      relayFailure.relayError = new Error('no port');
+      await expect(client.openCheckBrowser(check, () => Promise.resolve())).rejects.toThrow('no port');
+      expect(fake.seen.closes).toEqual(['context context-1', 'browser']);
+      expect(lease.released).toBe(1);
+    });
+
+    it('signs in on a page that is closed before the context id is read, and starts with the session', async () => {
+      const { client, fake } = setup();
+      const signIn = { url: 'http://10.9.0.7:3921/login', fields: { '#user': 'test' }, submit: '#go' };
+      const session = { cookies: [], origins: [] };
+      await client.openCheckBrowser({ ...check, signIn, session }, () => Promise.resolve());
+      expect(fake.seen.events).toEqual([
+        'fill #user=test',
+        'click #go',
+        'page closed',
+        'session opened',
+        'context id read',
+        'page closed',
+      ]);
+      expect(fake.seen.contexts[0]).toMatchObject({ storageState: session });
+    });
   });
 });
