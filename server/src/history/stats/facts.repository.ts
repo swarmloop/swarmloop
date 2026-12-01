@@ -104,6 +104,14 @@ interface Totals {
 export class FactsRepository {
   constructor(@InjectRepository(RunEntity) private readonly runs: Repository<RunEntity>) {}
 
+  /** The keys of the runs done with a merged outcome, in key order: what the all-time figures were counted from. */
+  async mergedKeys(): Promise<string[]> {
+    const rows: { key: string }[] = await this.runs.manager.query(
+      `SELECT run.key AS key FROM runs run WHERE ${mergedRunSql('run')} ORDER BY run.key`,
+    );
+    return rows.map(({ key }) => key);
+  }
+
   /** The tasks merged and those that merged on the first try: with no return of their own. */
   async firstTry(): Promise<FirstTryRow> {
     const [row] = await this.query<FirstTryRow>(

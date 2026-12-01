@@ -10,6 +10,7 @@ import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entiti
 import { RunRepository } from '../../history/runs/run.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
+import { AllTimeFactsService } from './all-time-facts';
 import { OverviewService } from './overview.service';
 
 /** 12:30 on 2026-11-10 in Warsaw in winter (tz -60). */
@@ -137,14 +138,12 @@ export async function seedMilestone(app: TestingModule): Promise<{ backlogId: nu
   return { backlogId: backlog.id as number, milestoneId: milestone.id as number };
 }
 
-/** The Overview service over the app's repositories, with a clock that stands at `NOW`. */
+const ALL_TIME = new WeakMap<TestingModule, AllTimeFactsService>();
+
+/** The Overview service over the app's repositories, with a clock that stands at `NOW`; one app keeps one set of all-time figures. */
 export function overviewOn(app: TestingModule): OverviewService {
   const clock: Clock = new FakeClock(NOW);
-  return new OverviewService(
-    clock,
-    app.get(StatsRepository),
-    app.get(FactsRepository),
-    app.get(BacklogRepository),
-    app.get(RunRepository),
-  );
+  const allTime = ALL_TIME.get(app) ?? new AllTimeFactsService(app.get(FactsRepository));
+  ALL_TIME.set(app, allTime);
+  return new OverviewService(clock, app.get(StatsRepository), allTime, app.get(RunRepository));
 }

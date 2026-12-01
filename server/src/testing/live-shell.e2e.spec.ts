@@ -369,9 +369,29 @@ describe('the shell follows the server', () => {
       expect(day.held()?.milestones[0]).toMatchObject({ merged: 1, running: 0, percent: 100 });
       expect(day.held()?.period.buckets[0]).toMatchObject({ usd: 2, merged: 1 });
       expect(week.held()?.period.merged).toBe(1);
+      // The all-time figures are counted again when the run merges.
+      expect(day.held()?.facts.firstTry).toEqual({ merged: 1, firstTry: 1, allTimeOneIn: 1 });
 
       const read = await fetch(`${app.url}/overview?range=day&tz=0`, { headers: app.auth });
       expect(day.held()).toEqual(await read.json());
+    });
+
+    it('sends no more overview events to a socket that says it shows none any more', async () => {
+      await start();
+      const socket = await newSocket(app, sockets);
+      const received: OverviewView[] = [];
+      socket.on('overview', (view: OverviewView) => received.push(view));
+      await connect(socket);
+      socket.emit('overview', { range: 'day', tz: 0 });
+      await pass();
+      expect(received).toHaveLength(1);
+
+      socket.emit('overview', null);
+      await pass();
+      await moveTo('running', 'checks');
+      await pass();
+
+      expect(received).toHaveLength(1);
     });
 
     it("carries a planner message to another screen's socket live, for the Planner dot, and keeps it when an event has none", async () => {

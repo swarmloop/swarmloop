@@ -5,7 +5,6 @@ import { BacklogRepository } from './backlog.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
 import { writeRunState } from '../run-state';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 
 async function withBacklogs(
   body: (backlogs: BacklogRepository, db: Awaited<ReturnType<typeof repositoryDatabase>>) => Promise<void>,
@@ -407,63 +406,4 @@ describe('BacklogRepository', () => {
       expect(await backlogs.latestMainEvent(id, 'web_1')).toBeNull();
       expect(await backlogs.latestMainEvent(id, '%')).toBeNull();
     }));
-  describe('activeMilestones', () => {
-    const milestone = (backlogId: number, number: number, status: 'active' | 'queued') => ({
-      backlogId,
-      number,
-      title: `Milestone ${number}`,
-      goal: '',
-      status,
-      createdAt: NOW,
-    });
-
-    it("gives the tasks of each backlog's active milestone in one statement, planned ones with their run key", () =>
-      withBacklogs(async (backlogs, db) => {
-        const meter = meterDatabase(db.app.get(DataSource));
-        const shop = (await seedBacklog(backlogs, 'shop')).id as number;
-        const empty = (await seedBacklog(backlogs, 'empty')).id as number;
-        const active = (await backlogs.saveMilestone(milestone(shop, 1, 'active'))).id as number;
-        const queued = (await backlogs.saveMilestone(milestone(shop, 2, 'queued'))).id as number;
-        await backlogs.saveMilestone(milestone(empty, 1, 'queued'));
-        const inMilestone = { milestoneId: active, depends: [] as string[] };
-        await backlogs.saveTask(task(shop, 'first', { ...inMilestone, position: 1 }));
-        await backlogs.saveTask(task(shop, 'second', { ...inMilestone, position: 2, depends: ['first', 'outside'] }));
-        await backlogs.saveTask(task(shop, 'third', { ...inMilestone, position: 3, status: 'skipped' }));
-        await backlogs.saveTask(task(shop, 'later', { milestoneId: queued, depends: [], position: 4 }));
-        await backlogs.saveTask(task(shop, 'loose', { depends: [], position: 5 }));
-        await startRun(db, 'first-1');
-
-        const { result: rows, sources } = await meter.measure(() => backlogs.activeMilestones());
-
-        // Loading a running run also reads its open wait, as every read of a run does; the milestones and their tasks are one statement.
-        expect(sources.filter((source) => source.includes('backlog_milestones'))).toHaveLength(1);
-        expect(sources.filter((source) => /FROM "runs"/.test(source))).toHaveLength(1);
-        expect(rows).toEqual([
-          {
-            backlog: 'shop',
-            milestone: { id: active, number: 1, title: 'Milestone 1' },
-            tasks: [
-              { key: 'first-1', slug: 'first', status: 'running', depends: [], position: 1, runKey: 'first-1' },
-              {
-                key: 'second-1',
-                slug: 'second',
-                status: 'waiting',
-                depends: ['first', 'outside'],
-                position: 2,
-                runKey: 'second-1',
-              },
-              { key: 'third-1', slug: 'third', status: 'skipped', depends: [], position: 3, runKey: 'third-1' },
-            ],
-          },
-        ]);
-      }));
-
-    it('gives nothing when no milestone is active', () =>
-      withBacklogs(async (backlogs) => {
-        const id = (await seedBacklog(backlogs)).id as number;
-        await backlogs.saveMilestone(milestone(id, 1, 'queued'));
-
-        expect(await backlogs.activeMilestones()).toEqual([]);
-      }));
-  });
 });

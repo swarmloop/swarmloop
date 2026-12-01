@@ -385,6 +385,18 @@ export function plannedColumn(alias: string): string {
   return `IFNULL(${alias}.state = 'waiting' AND ${alias}.state_reason LIKE '%"code":"${REASON.notStarted}"%', 0) AS planned`;
 }
 
+/** The columns of a run row that tell the status of the task the run holds. */
+export type TaskStateRow = Pick<
+  RunEntity,
+  'status' | 'taskStatus' | 'state' | 'stateReason' | 'mergeOutcome' | 'currentStep'
+>;
+
+/** The select expression of a raw read over the run table `alias`: the run's `TaskStateRow` as one JSON object. */
+export function taskStateColumn(alias: string): string {
+  return `json_object('status', ${alias}.status, 'taskStatus', ${alias}.task_status, 'state', ${alias}.state,
+    'stateReason', ${alias}.state_reason, 'mergeOutcome', ${alias}.merge_outcome, 'currentStep', ${alias}.current_step)`;
+}
+
 /** The SQL condition of a raw read over the run table `alias` that holds for a run done with a merged outcome (`readOutcome` reads the same). */
 export function mergedRunSql(alias: string): string {
   return `(${alias}.state = 'done' AND CASE WHEN json_valid(${alias}.merge_outcome)

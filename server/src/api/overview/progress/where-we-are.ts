@@ -1,22 +1,8 @@
 import type { RunSummary } from '../../../contract/api';
 import { isPlanned } from '../../../contract/states/planned';
-import type { SubtaskStatus } from '../../../contract/states/run-state';
 import type { OverviewMilestone } from '../../../contract/views/overview/progress';
+import type { ActiveMilestoneRows } from '../../../history/stats/milestone-tasks';
 import { milestoneCost } from '../../../pipeline/backlog/milestone-cost';
-
-/** The active milestone of one backlog with its tasks, as the backlog's rows hold them. */
-export interface ActiveMilestoneRows {
-  backlog: string;
-  milestone: { id: number; number: number; title: string };
-  tasks: {
-    key: string;
-    slug: string;
-    status: SubtaskStatus;
-    depends: string[];
-    position: number;
-    runKey: string | null;
-  }[];
-}
 
 /** How many tasks Up next names. */
 const UP_NEXT = 3;

@@ -329,6 +329,23 @@ describe('useLiveBridge', () => {
     expect(emitted).toHaveBeenCalledWith('overview', { range: 'day', tz: -60 });
   });
 
+  it('tells the server that no overview is shown any more, and asks for none on the next connect', () => {
+    let actions: ReturnType<typeof useLiveActions> | undefined;
+    function Watcher() {
+      actions = useLiveActions();
+      return null;
+    }
+    render(<Watcher />, { wrapper: LiveBridgeProvider });
+    act(() => actions?.watchOverview('week', -60));
+
+    act(() => actions?.unwatchOverview());
+    expect(emitted).toHaveBeenLastCalledWith('overview', null);
+
+    emitted.mockClear();
+    act(() => receive('connect'));
+    expect(emitted).not.toHaveBeenCalledWith('overview', expect.anything());
+  });
+
   it('asks for no overview on connect until a page has asked', () => {
     render(<Probe />, { wrapper: LiveBridgeProvider });
     act(() => receive('connect'));

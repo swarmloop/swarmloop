@@ -4,6 +4,7 @@ import { seedCall, seedPingCall } from '../agent-calls/agent-call.spec-helpers';
 import { BacklogTurnEntity } from '../backlog/planner.entities';
 import { LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { REBASE_COUNTER } from '../visits/loop-detail';
 import { FactsRepository } from './facts.repository';
 
 const MERGED = JSON.stringify({ merged: { repo: { sha: 'abc', by: 'ada', at: '2026-11-10T09:00:00.000Z' } } });
@@ -78,6 +79,7 @@ describe('FactsRepository', () => {
           loop(watched.id, 'merge-watch'),
           loop(watched.id, 'ci-wait'),
           loop(watched.id, 'stall'),
+          loop(watched.id, REBASE_COUNTER),
           loop(solo.id, 'stall'),
           loop(merged.id, 'checks'),
           loop(epic.id, 'review'),
@@ -86,6 +88,8 @@ describe('FactsRepository', () => {
       // The tasks are solo, returned, watched and the merged subtask. The epic is no task, the closed run did not merge,
       // the planned run and the skipped subtask are in no count. Returned and the subtask have a return of their own.
       expect(await db.app.get(FactsRepository).firstTry()).toEqual({ merged: 4, firstTry: 2 });
+      // The runs done with a merged outcome, the planned and the closed one left out.
+      expect(await db.app.get(FactsRepository).mergedKeys()).toEqual(['epic', 'epic-a', 'returned', 'solo', 'watched']);
     } finally {
       await db.close();
     }

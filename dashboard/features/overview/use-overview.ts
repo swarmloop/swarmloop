@@ -12,15 +12,17 @@ import { useLiveActions, useLiveBridge, useOnReconnect } from '../shell';
  */
 export function useOverview(range: OverviewRange): OverviewView | undefined {
   const client = useQueryClient();
-  const { watchOverview } = useLiveActions();
+  const { watchOverview, unwatchOverview } = useLiveActions();
   const tz = new Date(Date.now()).getTimezoneOffset();
   const key = useMemo(() => ['overview', range, tz], [range, tz]);
   const live = useLiveBridge((snapshot) => snapshot.overview);
   const query = useQuery({ queryKey: key, queryFn: () => getOverview(range, tz) });
 
+  // The watch ends with the page: the server answers no Overview to a client that shows none.
   useEffect(() => {
     watchOverview(range, tz);
-  }, [watchOverview, range, tz]);
+    return unwatchOverview;
+  }, [watchOverview, unwatchOverview, range, tz]);
 
   // An answer still on its way is older than the event: drop it before the event's view is set.
   useEffect(() => {

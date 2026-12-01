@@ -2,7 +2,8 @@ import type { RunSummary } from '../../../contract/api';
 import { REASON } from '../../../contract/states/run-state';
 import type { SubtaskStatus } from '../../../contract/states/run-state';
 import { milestoneCost } from '../../../pipeline/backlog/milestone-cost';
-import { whereWeAre, type ActiveMilestoneRows } from './where-we-are';
+import type { ActiveMilestoneRows } from '../../../history/stats/milestone-tasks';
+import { whereWeAre } from './where-we-are';
 
 type Task = ActiveMilestoneRows['tasks'][number];
 

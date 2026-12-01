@@ -65,9 +65,12 @@ export const OPEN_PACKET = `0${JSON.stringify({ sid: 'fixture', upgrades: [], pi
 
 const OVERVIEW_EVENT = '42["overview",';
 
-/** The `overview` event that answers an `overview` query: the fixture view for the range asked. */
-function overviewAnswer(packet: string): string {
-  const query = JSON.parse(packet.slice(OVERVIEW_EVENT.length, -1)) as { range: OverviewRange };
+/** The `overview` event that answers an `overview` query: the fixture view for the range asked, none for a client that asks no more. */
+function overviewAnswer(packet: string): string | null {
+  const query = JSON.parse(packet.slice(OVERVIEW_EVENT.length, -1)) as { range: OverviewRange } | null;
+  if (query === null) {
+    return null;
+  }
   return `${OVERVIEW_EVENT}${JSON.stringify({ ...overviewView(), range: query.range })}]`;
 }
 

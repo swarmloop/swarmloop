@@ -8297,16 +8297,16 @@
       "usd": 268.62,
       "tokensIn": 7365270,
       "tokensOut": 3735270,
-      "reviewReturns": 55,
+      "reviewReturns": 100,
       "pipelineReturns": 0,
       "returnsByKind": [
         {
-          "kind": "review",
-          "returns": 55
+          "kind": "checks",
+          "returns": 100
         },
         {
-          "kind": "checks",
-          "returns": 50
+          "kind": "review",
+          "returns": 100
         }
       ],
       "firstPass": 37,
@@ -9092,7 +9092,7 @@
           "failed": 0
         },
         "usd": 0,
-        "returns": 105,
+        "returns": 200,
         "merged": 0,
         "closed": 0,
         "medianToMergeMs": null,
@@ -9191,12 +9191,12 @@
     ],
     "reasons": [
       {
-        "name": "failed",
-        "returns": 55
+        "name": "checks",
+        "returns": 100
       },
       {
-        "name": "checks",
-        "returns": 50
+        "name": "failed",
+        "returns": 100
       }
     ],
     "ciReturns": {

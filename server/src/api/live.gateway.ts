@@ -174,9 +174,16 @@ export class LiveGateway
     await this.flows.watch(client, key);
   }
 
-  /** A socket's Overview query: it is answered at once, and again whenever its answer changes. A bad query is ignored. */
+  /**
+   * A socket's Overview query: it is answered at once, and again whenever its answer changes. A null query says the
+   * socket shows no Overview any more: it is no longer answered. Any other bad query is ignored.
+   */
   @SubscribeMessage('overview')
   async overview(client: Socket<ClientToServerEvents, ServerToClientEvents>, query: unknown): Promise<void> {
+    if (query === null) {
+      this.overviewPush.forget(client.id);
+      return;
+    }
     if (!isOverviewQuery(query)) {
       return;
     }

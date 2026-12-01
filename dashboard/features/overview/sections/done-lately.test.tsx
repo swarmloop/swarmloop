@@ -58,10 +58,11 @@ describe('DoneLately', () => {
     expect(screen.getByText('run-2 · task')).toBeInTheDocument();
   });
 
-  it('renders nothing when there is no done run', async () => {
+  it('says that nothing is done yet, under its heading, when there is no done run', async () => {
     vi.mocked(getDoneLately).mockResolvedValue([]);
-    const { container } = render(<DoneLately />, { wrapper: PartsWrapper });
-    await vi.waitFor(() => expect(container).toBeEmptyDOMElement());
+    render(<DoneLately />, { wrapper: PartsWrapper });
+    expect(await screen.findByText('Nothing done yet')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Done lately' })).toBeInTheDocument();
   });
 
   it('shows an accepted milestone as one epic line that opens its backlog, with its tasks and fixes', async () => {
