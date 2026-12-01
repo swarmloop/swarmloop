@@ -39,6 +39,16 @@ describe('failuresOf', () => {
     });
   });
 
+  it('puts the files block of a failed check after its log', async () => {
+    const { deps, repo, input } = setup('f1');
+    repo.results[1] = { exitCode: 2, tail: 'red e2e', files: 'Files of this check (1 kept)' };
+    const failures = await failuresOf(deps, input, repo);
+    expect(failures[1].body).toBe(
+      'web: required check failed (exit 2):\n$ npm run e2e\nred e2e\n\nFiles of this check (1 kept)',
+    );
+    expect(failures[0].body).toBe('web: required check failed (exit 1):\n$ npm test\nred unit');
+  });
+
   it('still fails when the checks changed project files', async () => {
     const { deps, repo, input } = setup('f2');
     const failures = await failuresOf(deps, input, repo);

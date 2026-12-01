@@ -8,6 +8,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
+import type { BrowserRunner } from '../checks/browser/check-run';
 import type { EnvironmentRecord } from './types';
 import { ENVIRONMENT, ProjectEnvironments } from './environments';
 
@@ -45,6 +46,8 @@ export function setup(
     RUNTIME?: 'claude' | 'codex';
     /** The cores and memory Docker answers with. Unknown by default. */
     machine?: { cpus: number; memoryBytes: number };
+    /** Runs the browser checks, as the renderer and the check network do in the server. */
+    browser?: BrowserRunner;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-env-root-'));
@@ -184,6 +187,7 @@ export function setup(
     documents,
     commands,
     live,
+    browser: options.browser,
   });
   const input = {
     run: {} as RunEntity,
