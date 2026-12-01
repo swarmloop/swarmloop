@@ -88,7 +88,7 @@ export function buildStats(
   const firstDay = [to, ...instants.map((at) => localDay(at, range.tzOffset))].sort()[0];
   const from = range.days > 0 ? [shiftDay(to, 1 - range.days), firstDay].sort()[1] : firstDay;
   const days = emptyDays(from, to);
-  const spend = spendOf(rows.steps, rows.turns, new Map(rows.runs.map((run) => [run.id, run.runtime])));
+  const spend = spendOf(rows.steps, rows.turns);
   const returns = returnsOf(rows.loops);
   const daily = bucketsOf(rows, { from, to, tzOffset: range.tzOffset, unit: 'day' });
   for (const { key, usd, returns: back, merged } of daily) {

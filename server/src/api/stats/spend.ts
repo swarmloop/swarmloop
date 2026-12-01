@@ -47,10 +47,10 @@ function addTurn(turn: StatsTurnRow, sums: TurnSums): void {
 }
 
 /**
- * Spend and tokens: in all, by run, by step, by model and by agent. A step that recorded no runtime ran on the runtime
- * of its run. A backlog planner turn counts once in the totals and each split, under `Backlog planner` by step; it is of no run.
+ * Spend and tokens: in all, by run, by step, by model and by agent. A step's runtime is its own or its run's, as the
+ * step rows carry it. A backlog planner turn counts once in the totals and each split, under `Backlog planner` by step; it is of no run.
  */
-export function spendOf(steps: StatsStepRow[], turns: StatsTurnRow[], runtimes: Map<number, string>): Spend {
+export function spendOf(steps: StatsStepRow[], turns: StatsTurnRow[]): Spend {
   const totals = { usd: 0, tokensIn: 0, tokensOut: 0, agentMs: 0 };
   const byRun = new Map<number, { usd: number; tokens: number }>();
   const shellEdits = new Map<number, number>();
@@ -67,13 +67,10 @@ export function spendOf(steps: StatsStepRow[], turns: StatsTurnRow[], runtimes: 
     shellEdits.set(step.runId, (shellEdits.get(step.runId) ?? 0) + step.shellEdits);
     const run = byRun.get(step.runId) ?? { usd: 0, tokens: 0 };
     byRun.set(step.runId, { usd: run.usd + step.usd, tokens: run.tokens + tokens });
-    const runtime = step.runtime ?? runtimes.get(step.runId);
-    if (runtime !== undefined) {
-      const agents = byAgent.get(step.runId) ?? new Map<string, { usd: number; tokens: number }>();
-      const agent = agents.get(runtime) ?? { usd: 0, tokens: 0 };
-      agents.set(runtime, { usd: agent.usd + step.usd, tokens: agent.tokens + tokens });
-      byAgent.set(step.runId, agents);
-    }
+    const agents = byAgent.get(step.runId) ?? new Map<string, { usd: number; tokens: number }>();
+    const agent = agents.get(step.runtime) ?? { usd: 0, tokens: 0 };
+    agents.set(step.runtime, { usd: agent.usd + step.usd, tokens: agent.tokens + tokens });
+    byAgent.set(step.runId, agents);
     // A limited launch and a ping add their spend to the shares but are no visit of the step.
     const visits = limited(step) || step.ping ? 0 : 1;
     if (agentStep(step)) {

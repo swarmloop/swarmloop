@@ -7,11 +7,14 @@ const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const WARSAW = -60;
 const NO_PERSON: StatsRows['person'] = { answers: [], planChats: [], backlogMessages: [] };
 
+/** The runtime of each run of the fixtures: what a step row carries when it recorded none of its own. */
+const RUN_RUNTIMES: Record<number, string> = { 1: 'claude', 2: 'codex', 3: 'claude', 4: 'cursor', 9: 'claude' };
+
 function step(runId: number, name: string, usd: number, finishedAt: string, extra: Partial<StatsStepRow> = {}) {
   return {
     runId,
     step: name,
-    runtime: null,
+    runtime: RUN_RUNTIMES[runId] ?? 'claude',
     model: usd > 0 ? 'model-a' : null,
     effort: null,
     status: 'done',
@@ -567,7 +570,11 @@ describe('stats range', () => {
         run(4, { parentRunId: 1, status: 'waiting' }),
         run(5, { status: 'running' }),
       ];
-      const steps = [step(1, 'plan', 1, at), step(2, 'implement', 3, at), step(3, 'implement', 2, at)];
+      const steps = [
+        step(1, 'plan', 1, at, { runtime: 'claude' }),
+        step(2, 'implement', 3, at, { runtime: 'claude' }),
+        step(3, 'implement', 2, at, { runtime: 'claude' }),
+      ];
       const loops = [{ runId: 2, counter: 'review', reason: 'review_quality', createdAt: at }];
 
       const stats = view(loops, runs, steps);
@@ -711,7 +718,7 @@ describe('the backlog planner turns in the report', () => {
     doneRuns: [],
     steps: [
       step(1, 'implement', 2, '2026-11-08T11:00:00.000Z'),
-      step(2, 'plan', 1, '2026-11-08T12:00:00.000Z'),
+      step(2, 'plan', 1, '2026-11-08T12:00:00.000Z', { runtime: 'claude' }),
       step(3, 'implement', 3, '2026-11-09T10:00:00.000Z'),
       // A step of a run created before the range that finished inside it.
       step(9, 'implement', 5, '2026-11-09T09:00:00.000Z', { runtime: 'claude' }),
@@ -740,6 +747,14 @@ describe('the backlog planner turns in the report', () => {
     expect([withTurn.tasks, withTurn.epics]).toEqual([without.tasks, without.epics]);
     expect(withTurn.runs.map(({ key, usd }) => [key, usd])).toEqual(without.runs.map(({ key, usd }) => [key, usd]));
     expect(withTurn.totals.runs).toBe(2);
+  });
+
+  it('counts a step of a run outside the list under its run runtime, with no count, so agents add up to the total', () => {
+    const stats = buildStats(data(), new Map(), NOW, { days: 7, tzOffset: WARSAW });
+
+    // Run 9 is not among the runs read: its 5 dollars are in the total and in claude's share, which counts the runs listed only.
+    expect(stats.agents.find((entry) => entry.name === 'claude')).toMatchObject({ usd: 11, count: 4 });
+    expect(sum(stats.agents)).toBe(stats.totals.usd);
   });
 
   it('gives a turn that ended before the first run its own day, so the total and the days hold it', () => {
