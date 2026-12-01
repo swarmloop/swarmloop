@@ -93,7 +93,7 @@ export async function serveOn<T>(
 ): Promise<ServeOutcome<T>> {
   const { root, sandbox, input, screens } = deps;
   const userId = sandboxUserId();
-  const unit = `screens-${basename(deps.mount.hostPath)}`;
+  const unit = `screens-${basename(deps.mount.hostPath)}-${input.step}`;
   const tmp = await prepareRunTmp(runTmpDir(root, input.key, unit), userId, true);
   const log = new ServeLog(runLogPath(root, input.key, `${input.step}-screens-${deps.round}`));
   log.add(`$ ${screens.serve}`);

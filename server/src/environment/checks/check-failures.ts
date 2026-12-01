@@ -36,7 +36,10 @@ export async function failuresOf(
   );
   const failures: CheckFailure[] = failed.map((item) => ({
     repo: name,
-    body: `${name}: required check failed (exit ${item.exitCode}):\n${withCommand(item.command, item.tail)}`,
+    body: [
+      `${name}: required check failed (exit ${item.exitCode}):\n${withCommand(item.command, item.tail)}`,
+      ...(item.files ? [item.files] : []),
+    ].join('\n\n'),
     repeated: repeated.has(item.command)
       ? `${name}: ${item.command} failed again on unchanged files after a relaunch`
       : '',

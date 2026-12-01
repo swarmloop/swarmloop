@@ -6,11 +6,14 @@ import type { CheckCommandRepository } from '../../history/commands/check-comman
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { CheckCommandEntity } from '../../history/entities';
 import type { LiveHub } from '../../live/live.hub';
-import type { CheckedRepo, EnvironmentInput } from '../project/types';
+import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput } from '../project/types';
 import { CheckSlots } from './check-slots';
 import { CheckCapacity } from './check-capacity';
 import type { CpuSlice } from '../../sandbox/launch/types';
+import { checkRun } from '../project/config';
 import { liveSamples, runShell, type ShellDeps } from '../project/run-shell';
+import type { ShellInput } from '../project/shell-launch';
+import type { BrowserEntry, BrowserRunner } from './browser/browser-check';
 
 const GB = 1024 ** 3;
 
@@ -24,9 +27,15 @@ interface CheckPoolDeps {
   live?: Pick<LiveHub, 'changed' | 'log'>;
   halted?: (key: string) => boolean;
   shell: () => ShellDeps;
+  /** Runs a browser check with the browser and the app it needs. Without it a browser check runs as any check. */
+  browser?: BrowserRunner;
 }
 
-type CheckResult = { exitCode: number; tail: string };
+/** The browser entry of a row, or undefined for a check without `browser`. */
+function browserEntryOf(repo: CheckedRepo, row: CheckCommandEntity): BrowserEntry | undefined {
+  const entry = repo.prepared.record.config.checks.find((item) => checkRun(item) === row.command);
+  return typeof entry === 'object' && entry.browser === true ? { row, artifacts: entry.artifacts } : undefined;
+}
 
 /** What a command that waits for a free place shows. */
 export function waitingText(ahead: number): string {
@@ -169,33 +178,25 @@ export class CheckPool {
     place: number,
     cpuSlice?: CpuSlice | null,
   ): Promise<CheckResult> {
-    const { clock, shell } = this.deps;
+    const { clock } = this.deps;
     await this.mark(input, row, { status: 'running', startedAt: clock.iso() });
     const name = row.name ?? row.command;
-    let outcome: Awaited<ReturnType<typeof runOnceMore>>;
+    let outcome: CheckOutcome;
     try {
-      outcome = await runOnceMore(
-        shell(),
-        input,
-        repo.prepared.launch,
-        row.command,
-        repo.mount,
-        {
-          index: row.commandIndex,
-          name,
-          file: checkOutputPath(shell().root, input.key, input.step, attemptId, row.commandIndex),
-        },
-        place,
-        cpuSlice,
-      );
+      outcome = await this.launch(input, attemptId, repo, row, place, cpuSlice);
     } catch (error) {
       await this.mark(input, row, { status: 'failed', endedAt: clock.iso() });
       throw error;
+    }
+    if (outcome.rendererDown !== undefined) {
+      await this.mark(input, row, { status: 'failed', exitCode: outcome.exitCode, endedAt: clock.iso() });
+      return { exitCode: outcome.exitCode, tail: outcome.tail, rendererDown: outcome.rendererDown };
     }
     const killedAt = outcome.outOfMemoryBytes;
     const result: CheckResult = {
       exitCode: outcome.exitCode,
       tail: killedAt === undefined ? outcome.tail : `ran out of memory at ${gigabytes(killedAt)} GB`,
+      ...(outcome.files ? { files: outcome.files } : {}),
     };
     await this.mark(input, row, {
       status: result.exitCode === 0 ? 'passed' : 'failed',
@@ -205,12 +206,47 @@ export class CheckPool {
     await this.deps.documents.putDocument(
       input.run,
       'checks',
-      JSON.stringify({ repo: repo.prepared.record.repo, command: row.command, ...result }),
+      JSON.stringify({
+        repo: repo.prepared.record.repo,
+        command: row.command,
+        exitCode: result.exitCode,
+        tail: result.tail,
+      }),
     );
     if (killedAt !== undefined) {
       throw outOfMemoryError(repo.prepared.record.repo, name, killedAt);
     }
     return result;
+  }
+
+  /** Launches the command of a row: a browser check with its browser and app, any other as it is. */
+  private async launch(
+    input: EnvironmentInput,
+    attemptId: string,
+    repo: CheckedRepo,
+    row: CheckCommandEntity,
+    place: number,
+    cpuSlice?: CpuSlice | null,
+  ): Promise<CheckOutcome> {
+    const { shell, browser } = this.deps;
+    const check = {
+      index: row.commandIndex,
+      name: row.name ?? row.command,
+      file: checkOutputPath(shell().root, input.key, input.step, attemptId, row.commandIndex),
+    };
+    const once = (launch?: Pick<ShellInput, 'network' | 'env'>) =>
+      runOnceMore(
+        shell(),
+        { ...input, ...launch },
+        repo.prepared.launch,
+        row.command,
+        repo.mount,
+        check,
+        place,
+        cpuSlice,
+      );
+    const entry = browser ? browserEntryOf(repo, row) : undefined;
+    return browser && entry ? browser(input, repo, entry, once) : once();
   }
 
   private async mark(
