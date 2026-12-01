@@ -710,6 +710,7 @@ describe('the backlog planner turns in the report', () => {
     tokensOut: 20,
     usd: 4,
     finishedAt: '2026-11-09T09:30:00.000Z',
+    open: false,
   };
   const data = (): StatsRows => ({
     firstRunAt: '2026-11-01T00:00:00.000Z',

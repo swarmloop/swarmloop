@@ -1,3 +1,4 @@
+import { LiveHub } from '../../live/live.hub';
 import { EventRepository } from './event.repository';
 import { readLoopDetail } from '../visits/loop-detail';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
@@ -44,6 +45,23 @@ describe('EventRepository', () => {
       const [first, second] = await events.listLoops(run.id);
       expect(readLoopDetail(first.detail)).toEqual({ commands: ['npm test'] });
       expect(second.detail).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('announces the run it recorded a loop for, after the row is listed', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const events = db.app.get(EventRepository);
+      const run = await db.app.get(RunRepository).begin('run-3', 'checks');
+      const noticed: string[] = [];
+      db.app.get(LiveHub).onChanged((key) => noticed.push(key));
+
+      await events.recordLoop(run, 'checks', 1, 'required checks failed');
+
+      expect(noticed).toEqual(['run-3']);
+      expect(await events.listLoops(run.id)).toHaveLength(1);
     } finally {
       await db.close();
     }

@@ -22,6 +22,7 @@ import { DoneLatelyService } from '../api/done-lately/done-lately.service';
 import { LivePush } from '../api/overview/live-push';
 import { AllTimeFactsService } from '../api/overview/all-time-facts';
 import { OverviewController } from '../api/overview/overview.controller';
+import { KeptOverview } from '../api/overview/figures/kept-overview';
 import { OverviewService } from '../api/overview/overview.service';
 import { HealthController } from '../api/system/health.controller';
 import { LiveGateway } from '../api/live.gateway';
@@ -278,6 +279,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       DoneLatelyService,
       AllTimeFactsService,
       OverviewService,
+      KeptOverview,
       LivePush,
       LiveGateway,
     ],

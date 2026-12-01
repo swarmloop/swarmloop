@@ -1,12 +1,13 @@
 import type { RunSummary } from '../../contract/api';
+import { filterRuns } from '../../contract/views/run-list';
 import { RunListChanges } from './run-list-changes';
 
-function view(...rows: Array<{ key: string; parentKey?: string; title?: string }>) {
-  return { runs: rows.map((row) => ({ title: '', ...row }) as RunSummary) };
+function row(key: string, extra: Partial<RunSummary> = {}): RunSummary {
+  return { title: '', name: '', state: 'running', createdAt: '2026-01-01T00:00:00Z', key, ...extra } as RunSummary;
 }
 
 describe('RunListChanges', () => {
-  const base = view({ key: 'a' }, { key: 'b', parentKey: 'a' }, { key: 'c' });
+  const base = { runs: [row('a'), row('b', { parentKey: 'a' }), row('c')] };
 
   it('has no baseline until a view is kept', () => {
     const changes = new RunListChanges();
@@ -15,21 +16,29 @@ describe('RunListChanges', () => {
     expect(changes.hasBaseline()).toBe(true);
   });
 
-  it('returns a keyed row with its parent, and not an unchanged row', () => {
+  it('keeps and returns nothing before a baseline', () => {
     const changes = new RunListChanges();
-    changes.reset(base);
-    const { rows, removed } = changes.since(base, ['b']);
-    expect(rows.map((row) => row.key)).toEqual(['a', 'b']);
-    expect(removed).toEqual([]);
+    expect(changes.apply([row('a')], ['b'])).toBeUndefined();
+    expect(changes.view().runs).toEqual([]);
   });
 
-  it('returns a row that differs or is new, and the key that left the list, then keeps the view', () => {
+  it('returns the given rows and the removed keys with the counts of the kept rows', () => {
     const changes = new RunListChanges();
     changes.reset(base);
-    const next = view({ key: 'a', title: 'new title' }, { key: 'd' });
-    const first = changes.since(next, []);
-    expect(first.rows.map((row) => row.key)).toEqual(['a', 'd']);
-    expect(first.removed).toEqual(['b', 'c']);
-    expect(changes.since(next, [])).toEqual({ rows: [], removed: [] });
+    const done = row('c', { state: 'done' });
+    const change = changes.apply([done, row('d')], ['b']);
+    expect(change?.rows.map((r) => r.key)).toEqual(['c', 'd']);
+    expect(change?.removed).toEqual(['b']);
+    expect(change?.counts).toEqual(filterRuns(changes.view().runs, '', 'all').counts);
+    expect(change?.counts).toEqual({ active: 2, done: 1, planned: 0, all: 3 });
+  });
+
+  it('gives the kept rows newest first and without the removed rows', () => {
+    const changes = new RunListChanges();
+    changes.reset({
+      runs: [row('a', { createdAt: '2026-01-01T00:00:00Z' }), row('b', { createdAt: '2026-01-03T00:00:00Z' })],
+    });
+    changes.apply([row('c', { createdAt: '2026-01-02T00:00:00Z' })], ['a']);
+    expect(changes.view().runs.map((r) => r.key)).toEqual(['b', 'c']);
   });
 });
