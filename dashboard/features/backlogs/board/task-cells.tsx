@@ -14,8 +14,27 @@ import { duration, localTime, money } from '../../../lib/format/format';
 import { RunStateIcon, toneColor } from '../../run';
 import type { Task } from './milestone-groups';
 
+/**
+ * The least width in px of each column of a task row, in order. The title column (the fourth) takes the room that is
+ * left, and keeps at least this much before the board shows cards.
+ */
+const ROW_TRACKS = [40, 28, 56, 16, 160, 120, 40, 72, 128, 112];
+const TITLE_TRACK = 3;
+
+/** The gap between the columns of a row, in px. */
+export const ROW_GAP = 8;
+
+/** The padding at each side of a row, in px. */
+export const ROW_PADDING = 8;
+
 /** The columns of a task row; every row and subtask row of the board uses them, so the columns line up. */
-export const ROW_COLUMNS = '40px 28px 56px minmax(0, 1fr) 160px 120px 40px 72px 128px 112px';
+export const ROW_COLUMNS = ROW_TRACKS.map((width, index) =>
+  index === TITLE_TRACK ? 'minmax(0, 1fr)' : `${width}px`,
+).join(' ');
+
+/** The width a task row needs: its columns, the gaps between them and its padding. A narrower board shows cards. */
+export const ROW_WIDTH =
+  ROW_TRACKS.reduce((sum, width) => sum + width, 0) + ROW_GAP * (ROW_TRACKS.length - 1) + 2 * ROW_PADDING;
 
 /** The word of a task: its run's own word while the run waits for a person or has failed, else the task's own. */
 export function taskWord(task: Task): StateWord {
