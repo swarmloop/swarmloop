@@ -16,8 +16,8 @@ import { CheckNetworks } from '../sandbox/containers/check-network';
 import { RendererClient } from '../sandbox/render/renderer-client';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { root } from '../history/files/run-paths';
-import { ArtifactTurns } from './checks/browser/artifact-turns';
-import { runBrowserCheck } from './checks/browser/browser-check';
+import { ArtifactTurns } from './checks/browser/folder-turns';
+import { runBrowserCheck } from './checks/browser/check-run';
 import type { EnvironmentInput, FailedCommand, PreparedEnvironment } from './project/types';
 import { ProjectEnvironments } from './project/environments';
 

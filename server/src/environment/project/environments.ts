@@ -2,7 +2,7 @@ import { basename } from 'path';
 import type { SwarmloopEnv } from '../../config/env/env';
 import { resolveRepoRoot } from '../../config/env/repo-root';
 import type { Clock } from '../../core/clock';
-import type { BrowserRunner } from '../checks/browser/browser-check';
+import type { BrowserRunner } from '../checks/browser/check-run';
 import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore, waitingText } from '../checks/check-pool';
 import { runShell, type ShellDeps } from './run-shell';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';

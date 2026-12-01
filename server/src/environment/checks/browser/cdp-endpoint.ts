@@ -5,8 +5,8 @@ import type { CheckNetwork } from '../../../sandbox/containers/check-network';
 type EndpointOutcome<T> = { ok: true; value: T } | { ok: false; log: string };
 
 /**
- * Opens the CDP door of a check network on the egress proxy for the browser at `target`, gives `use` the endpoint a
- * check reaches it at, and releases the door when `use` ends, also when it throws.
+ * Opens the CDP door of a check network on the egress proxy for the browser at the given address, gives `use` the
+ * endpoint a check reaches it at, and releases the door when `use` ends, also when it throws.
  */
 export async function withBrowserEndpoint<T>(
   egress: Egress | null,

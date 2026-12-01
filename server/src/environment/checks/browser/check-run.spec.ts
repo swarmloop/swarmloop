@@ -11,9 +11,9 @@ import { RendererUnavailable } from '../../../sandbox/render/renderer-unavailabl
 import type { ScreensConfig } from '../../image/manifest-types';
 import type { ServeDeps, Served } from '../../screens/serve-container';
 import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../../project/types';
-import { ArtifactTurns } from './artifact-turns';
-import { runBrowserCheck, type BrowserCheckDeps } from './browser-check';
-import { withBrowserEndpoint } from './browser-endpoint';
+import { ArtifactTurns } from './folder-turns';
+import { runBrowserCheck, type BrowserCheckDeps } from './check-run';
+import { withBrowserEndpoint } from './cdp-endpoint';
 
 const serveLog = jest.fn();
 let serveFails: string | null = null;

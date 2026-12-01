@@ -6,7 +6,7 @@ import type { RunEntity } from '../../history/entities';
 import type { SampleDraft } from '../../history/visits/visit';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
-import type { BrowserRunner } from '../checks/browser/browser-check';
+import type { BrowserRunner } from '../checks/browser/check-run';
 import { commitFiles, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
 import { ENVIRONMENT, RequiredCheckFailed, RequiredCheckRepeated } from './environments';

@@ -12,9 +12,9 @@ import { serveOn, type Served } from '../../screens/serve-container';
 import { signInOf } from '../../screens/sign-in';
 import type { ShellInput } from '../../project/shell-launch';
 import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../../project/types';
-import { withBrowserEndpoint } from './browser-endpoint';
-import type { ArtifactTurns } from './artifact-turns';
-import { artifactsPath, keepArtifacts } from './check-artifacts';
+import { withBrowserEndpoint } from './cdp-endpoint';
+import type { ArtifactTurns } from './folder-turns';
+import { artifactsPath, keepArtifacts } from './keep-artifacts';
 
 export interface BrowserCheckDeps {
   config: AppConfig;

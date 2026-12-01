@@ -8,7 +8,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
-import type { BrowserRunner } from '../checks/browser/browser-check';
+import type { BrowserRunner } from '../checks/browser/check-run';
 import type { EnvironmentRecord } from './types';
 import { ENVIRONMENT, ProjectEnvironments } from './environments';
 

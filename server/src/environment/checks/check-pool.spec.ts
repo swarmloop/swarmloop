@@ -14,7 +14,7 @@ import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { CheckPool, ChecksStopped } from './check-pool';
 import type { CheckedRepo, EnvironmentInput } from '../project/types';
 import type { CheckEntry } from '../image/manifest-types';
-import type { BrowserRunner } from './browser/browser-check';
+import type { BrowserRunner } from './browser/check-run';
 import { LiveHub } from '../../live/live.hub';
 import { RequiredCheckFailed } from '../project/environments';
 

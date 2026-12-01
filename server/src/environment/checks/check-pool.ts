@@ -13,7 +13,7 @@ import type { CpuSlice } from '../../sandbox/launch/types';
 import { checkRun } from '../project/config';
 import { liveSamples, runShell, type ShellDeps } from '../project/run-shell';
 import type { ShellInput } from '../project/shell-launch';
-import type { BrowserEntry, BrowserRunner } from './browser/browser-check';
+import type { BrowserEntry, BrowserRunner } from './browser/check-run';
 
 const GB = 1024 ** 3;
 

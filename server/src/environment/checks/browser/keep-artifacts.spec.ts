@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
-import { keepArtifacts } from './check-artifacts';
+import { keepArtifacts } from './keep-artifacts';
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), 'check-artifacts-'));
