@@ -5,6 +5,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { activeMilestonesOf } from '../../history/stats/milestone-tasks';
 import { StatsRepository, type StatsRows } from '../../history/stats/stats.repository';
 import { localDay } from '../done-lately/local-day';
+import { bucketsOf } from '../stats/counting';
 import { returnsOf } from '../stats/returns';
 import { rangeStart } from '../stats/stats';
 import { AllTimeFactsService } from './all-time-facts';
@@ -12,7 +13,7 @@ import { factsOf, firstTryOf } from './period/facts';
 import { moneyOf } from './period/money';
 import { periodOf, RANGE_DAYS, windowOf, type CountWindow } from './period/period';
 import { sourcesOf } from './period/sources';
-import { mergedTaskIds, unitsOf } from './period/units';
+import { mergedTaskIds, unitsOfValues, unitValuesOf } from './period/units';
 import { runningNow } from './progress/running-now';
 import { whereWeAre } from './progress/where-we-are';
 
@@ -73,11 +74,13 @@ export class OverviewService {
       range,
       running: runningNow(view.runs),
       milestones: whereWeAre(activeMilestonesOf(rows.tasks), new Map(view.runs.map((run) => [run.key, run])), turnUsd),
-      period: periodOf(rows, window, now),
-      units: unitsOf(merged, {
-        usdOf: (id) => runUsd.get(id) ?? 0,
-        workMsOf: (id) => durations.get(id) ?? 0,
-      }),
+      period: periodOf(bucketsOf(rows, window), window, now),
+      units: unitsOfValues(
+        unitValuesOf(merged, {
+          usdOf: (id) => runUsd.get(id) ?? 0,
+          workMsOf: (id) => durations.get(id) ?? 0,
+        }),
+      ),
       returns: sourcesOf(returnsOf(returnsIn(rows.loops, window)).reasons),
       money: moneyOf(rows, window),
       // A task is first try when none of its returns, recorded whenever, was sent back: all its loop rows are read.
