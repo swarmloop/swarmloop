@@ -2,6 +2,7 @@ import { basename } from 'path';
 import type { SwarmloopEnv } from '../../config/env/env';
 import { resolveRepoRoot } from '../../config/env/repo-root';
 import type { Clock } from '../../core/clock';
+import type { BrowserRunner } from '../checks/browser/check-run';
 import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore, waitingText } from '../checks/check-pool';
 import { runShell, type ShellDeps } from './run-shell';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -13,6 +14,7 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
 import { agentImage } from '../../sandbox/launch/launch';
+import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import { addCheckRows } from '../checks/check-rows';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
@@ -38,6 +40,14 @@ function headFailure(error: unknown): string | null {
   return error instanceof HeadEnvironmentUnreadable || error instanceof ImageBuildFailed ? error.message : null;
 }
 
+/** A browser check that failed while the renderer was gone is no failure of the change: the checks wait for the renderer. */
+function renderStillDown(repos: CheckedRepo[]): void {
+  const down = repos.flatMap((repo) => repo.results).find((result) => result?.rendererDown !== undefined);
+  if (down?.rendererDown !== undefined) {
+    throw new RendererUnavailable(down.rendererDown);
+  }
+}
+
 export { ENVIRONMENT };
 /** A completed check rejected the code; implementation can repair it using the saved feedback. */
 export class RequiredCheckFailed extends SwarmloopError {
@@ -60,6 +70,8 @@ interface EnvironmentDeps {
   commands: Pick<CheckCommandRepository, 'add' | 'save'>;
   live?: Pick<LiveHub, 'log' | 'changed'>;
   halted?: (key: string) => boolean;
+  /** Runs a browser check with its browser and app. */
+  browser?: BrowserRunner;
 }
 
 /**
@@ -90,6 +102,7 @@ export class ProjectEnvironments {
       live: deps.live,
       halted: deps.halted,
       shell: () => this.shellDeps(),
+      browser: deps.browser,
     });
     this.launches = new ProjectLaunches(deps);
   }
@@ -229,24 +242,12 @@ export class ProjectEnvironments {
       }
     }
     await this.pool.runAll(input, attemptId, repos);
+    renderStillDown(repos);
     for (const repo of repos) {
-      await recordPasses({ clock: this.clock, documents: this.documents }, input, repo, starts.get(repo) ?? null);
-      const own = await failuresOf(this.failureDeps(), input, repo);
-      failures.push(...own);
-      if (own.length === 0) {
-        flaky.push(...(await flakyPasses(this.failureDeps(), input, repo)));
-        passed += repo.rows.length;
-        await this.documents.putDocument(
-          input.run,
-          `${CHECKS_PASS}:${repo.prepared.record.repo}`,
-          JSON.stringify({
-            generation: input.run.generation,
-            fingerprint: repo.fingerprint,
-            step: input.step,
-            at: this.clock.iso(),
-          }),
-        );
-      }
+      const judged = await this.judged(input, repo, starts.get(repo) ?? null);
+      failures.push(...judged.failures);
+      flaky.push(...judged.flaky);
+      passed += judged.passed;
     }
     if (failures.length > 0) {
       const body = failures.map((failure) => failure.body).join('\n\n');
@@ -258,9 +259,34 @@ export class ProjectEnvironments {
     return { passed, total, flaky };
   }
 
+  /** Records the passes of a repository, and what its commands answered: its failures, its flaky passes and how many passed. */
+  private async judged(
+    input: EnvironmentInput,
+    repo: CheckedRepo,
+    start: VisitStart | null,
+  ): Promise<{ failures: CheckFailure[]; flaky: FlakyPass[]; passed: number }> {
+    await recordPasses({ clock: this.clock, documents: this.documents }, input, repo, start);
+    const failures = await failuresOf(this.failureDeps(), input, repo);
+    if (failures.length > 0) {
+      return { failures, flaky: [], passed: 0 };
+    }
+    const flaky = await flakyPasses(this.failureDeps(), input, repo);
+    await this.documents.putDocument(
+      input.run,
+      `${CHECKS_PASS}:${repo.prepared.record.repo}`,
+      JSON.stringify({
+        generation: input.run.generation,
+        fingerprint: repo.fingerprint,
+        step: input.step,
+        at: this.clock.iso(),
+      }),
+    );
+    return { failures, flaky, passed: repo.rows.length };
+  }
+
   /**
    * Runs the named failed commands again, one after the other, in the image `check` uses: the one the changed files define. A command the project
-   * no longer lists is dropped. Records nothing: the full checks step stays the only gate. Returns the ones still red.
+   * no longer lists, and a browser check, is dropped. Records nothing: the full checks step stays the only gate. Returns the ones still red.
    */
   async rerun(input: EnvironmentInput, failed: FailedCommand[]): Promise<FailedCommand[]> {
     const red: FailedCommand[] = [];
@@ -281,7 +307,10 @@ export class ProjectEnvironments {
         continue;
       }
       const repo = prepared.record.repo;
-      const listed = (prepared.record.config.checks ?? []).map(checkRun);
+      // A browser check needs the renderer and the app, which only the checks step gives it: that step judges it.
+      const listed = (prepared.record.config.checks ?? [])
+        .filter((entry) => typeof entry === 'string' || entry.browser !== true)
+        .map(checkRun);
       for (const { command } of failed.filter((item) => item.repo === repo && listed.includes(item.command))) {
         const result = await this.pool.withPlace(
           input,

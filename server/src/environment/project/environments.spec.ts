@@ -5,6 +5,8 @@ import { readCheckOutput } from '../../core/output/check-output';
 import type { RunEntity } from '../../history/entities';
 import type { SampleDraft } from '../../history/visits/visit';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
+import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
+import type { BrowserRunner } from '../checks/browser/check-run';
 import { commitFiles, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
 import { ENVIRONMENT, RequiredCheckFailed, RequiredCheckRepeated } from './environments';
@@ -337,6 +339,17 @@ describe('ProjectEnvironments', () => {
         ]);
       });
 
+      it('ends in the renderer wait, with no failure and no record of one, when the renderer went away', async () => {
+        const browserRunner: BrowserRunner = async (_input, _repo, _entry, run) => ({
+          ...(await run({ network: 'swarmloop-check-r1-1', env: [] })),
+          rendererDown: 'connection refused',
+        });
+        const { service, input, stored } = setup({ config: browser, checkCode: 2, browser: browserRunner });
+        await expect(service.check(input)).rejects.toBeInstanceOf(RendererUnavailable);
+        expect(stored.map((item) => item.kind)).not.toContain('return');
+        expect(failures(stored)).toEqual([]);
+      });
+
       it('returns none while the check still fails', async () => {
         const { service, input } = setup({ config: browser, checkCode: 2 });
         await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
@@ -437,6 +450,25 @@ describe('ProjectEnvironments checks', () => {
       expect(spawned.slice(known.spawned).map((launch) => launch.project?.shell)).toEqual(['npm run lint']);
       expect(spawned.at(-1)?.allowHosts).toEqual([]);
       expect({ rows: rows.length, stored: stored.length }).toEqual({ rows: known.rows, stored: known.stored });
+    });
+
+    it('leaves a browser check to the checks step, which alone gives it the renderer and the app', async () => {
+      const entries = [{ run: 'npm run e2e', browser: true }, 'npm run lint'];
+      const screens = {
+        serve: 'npm start',
+        url: 'http://localhost:3000',
+        pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src/'] }],
+      };
+      const { service, input, spawned } = setup({ config: { ...manifest, screens, checks: entries }, checkCode: 1 });
+      const repo = basename(input.mounts[0].hostPath);
+      await service.prepare(input);
+      const known = spawned.length;
+      const red = await service.rerun(input, [
+        { repo, command: 'npm run e2e', tail: '' },
+        { repo, command: 'npm run lint', tail: '' },
+      ]);
+      expect(spawned.slice(known).map((launch) => launch.project?.shell)).toEqual(['npm run lint']);
+      expect(red.map((item) => item.command)).toEqual(['npm run lint']);
     });
 
     it('runs a named command in a numbered check place', async () => {

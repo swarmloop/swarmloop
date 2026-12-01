@@ -12,7 +12,12 @@ import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { CheckCommandRepository } from '../history/commands/check-command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { LiveHub } from '../live/live.hub';
+import { CheckNetworks } from '../sandbox/containers/check-network';
+import { RendererClient } from '../sandbox/render/renderer-client';
 import { SandboxService } from '../sandbox/sandbox.service';
+import { root } from '../history/files/run-paths';
+import { ArtifactTurns } from './checks/browser/folder-turns';
+import { runBrowserCheck } from './checks/browser/check-run';
 import type { EnvironmentInput, FailedCommand, PreparedEnvironment } from './project/types';
 import { ProjectEnvironments } from './project/environments';
 
@@ -26,7 +31,10 @@ export class EnvironmentService extends ProjectEnvironments {
     commands: CheckCommandRepository,
     @Optional() live?: LiveHub,
     @Optional() haltedRuns?: HaltedRuns,
+    @Optional() renderer?: RendererClient,
+    @Optional() networks?: CheckNetworks,
   ) {
+    const turns = new ArtifactTurns();
     super({
       env: () => config.env,
       clock,
@@ -35,6 +43,26 @@ export class EnvironmentService extends ProjectEnvironments {
       commands,
       live,
       halted: (key) => haltedRuns?.halted(key) ?? false,
+      browser:
+        renderer && networks
+          ? (input, repo, entry, run) =>
+              runBrowserCheck(
+                {
+                  config,
+                  turns,
+                  root: root(config),
+                  clock,
+                  sandbox,
+                  networks,
+                  renderer,
+                  egress: () => sandbox.egress(),
+                },
+                input,
+                repo,
+                entry,
+                run,
+              )
+          : undefined,
     });
     haltedRuns?.onHalted((key) => this.stopWaiting(key));
   }

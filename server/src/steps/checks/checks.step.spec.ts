@@ -20,6 +20,7 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { AppConfig } from '../../config/env/env';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
@@ -215,6 +216,23 @@ describe('checks step', () => {
       expect(done.message).toContain('sandbox unavailable');
       const run = (await runs.findRun('PROJ-203')) as RunEntity;
       expect([run.status, run.currentStep]).toEqual(['failed', 'checks']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('waits for the renderer, with its next try and no return, when it is down during a browser check', async () => {
+    const { app, runs } = await booted('PROJ-206');
+    try {
+      jest.spyOn(app.get(EnvironmentService), 'check').mockRejectedValue(new RendererUnavailable('connection refused'));
+      await app.get(PipelineService).step('checks', 'PROJ-206');
+      const run = (await runs.findRun('PROJ-206')) as RunEntity;
+      expect([run.status, run.currentStep, run.attemptsChecks]).toEqual(['waiting', 'checks', 0]);
+      const reason = JSON.parse(run.stateReason ?? '{}') as { code: string; message: string };
+      expect(reason.code).toBe(ERROR_CODES.DOCKER_UNAVAILABLE);
+      expect(reason.message).toContain('the renderer did not answer: connection refused');
+      expect(reason.message).toContain('next try at');
+      expect(await app.get(DocumentRepository).latestBody('PROJ-206', 'return')).toBeNull();
     } finally {
       await app.close();
     }
