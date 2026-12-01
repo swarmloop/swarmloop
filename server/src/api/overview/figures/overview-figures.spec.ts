@@ -44,6 +44,7 @@ function turn(id: number, usd: number, finishedAt: string, milestoneId: number |
     tokensOut: 1,
     usd,
     finishedAt,
+    open: false,
   };
 }
 
@@ -164,12 +165,19 @@ describe('OverviewFigures', () => {
     expect(answerOf(counted(old, 'day')).period.merged).toBe(0);
   });
 
-  it('asks again for the planner turns that recorded no spend', () => {
+  it('asks again only for the planner turns still running', () => {
     const figures = counted(base(), 'week');
-    figures.moveTurns([{ ...turn(5, 0, '2026-11-10T10:00:00.000Z'), tokensIn: 0, tokensOut: 0 }]);
+    figures.moveTurns([{ ...turn(5, 0, '2026-11-10T10:00:00.000Z'), tokensIn: 0, tokensOut: 0, open: true }]);
     expect(figures.lastTurnId).toBe(5);
     expect(figures.openTurnIds).toEqual([5]);
     figures.moveTurns([turn(5, 0.2, '2026-11-10T10:05:00.000Z')]);
     expect(figures.openTurnIds).toEqual([]);
+    figures.moveTurns([{ ...turn(6, 0, '2026-11-10T10:06:00.000Z'), tokensIn: 0, tokensOut: 0 }]);
+    expect(figures.openTurnIds).toEqual([]);
+  });
+
+  it('starts the last turn id at the one the count was given', () => {
+    const figures = OverviewFigures.count({ ...base(), turns: [] }, DURATIONS, { range: 'week', tzOffset: 0 }, NOW, 9);
+    expect(figures.lastTurnId).toBe(9);
   });
 });

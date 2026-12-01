@@ -362,12 +362,13 @@ describe('OverviewService', () => {
             ['step_stats', 'agent_exchanges', 'loop_events', 'backlog_turns', 'backlog_milestones', 'backlogs'].map(
               (table) => reads(sources, table).length,
             ),
-          ).toEqual([1, 1, 1, 1, 1, 1]);
+          ).toEqual([1, 1, 1, 2, 1, 1]);
           expect(runRows(sources)).toHaveLength(1);
           expect(new Set(sources).size).toBe(sources.length);
         }
-        // The runs, the steps with their log rows, the loop rows and the planner's turns: one statement each.
-        expect(before.statements).toBe(4);
+        // The runs, the steps with their log rows, the loop rows and the planner's turns: one statement each, and one more
+        // for the last turn id the kept figures start from (the second read of backlog_turns).
+        expect(before.statements).toBe(5);
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);
       }));
