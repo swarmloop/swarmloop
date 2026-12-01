@@ -5,6 +5,7 @@ import { runLogPath } from '../../core/output/run-logs';
 import { delay } from '../../core/runtime/delay';
 import { dockerFailure, type CheckNetwork } from '../../sandbox/containers/check-network';
 import { agentStateDir, sandboxUserId, type ProjectLaunch } from '../../sandbox/launch/launch';
+import { steadyServeEnv } from '../../sandbox/render/steady-page';
 import { prepareRunTmp, runTmpDir } from '../../sandbox/mounts/run-tmp';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { ScreensConfig } from '../image/manifest-types';
@@ -43,6 +44,8 @@ export interface ServeDeps {
   screens: ScreensConfig;
   /** The capture's round, for the name of the log. */
   round: string;
+  /** Set by a check that serves its own app beside others of the repository: its index names its folders. */
+  index?: number;
   /** Waits between two asks; the clock's own time decides when to stop. */
   pause?: (ms: number) => Promise<void>;
 }
@@ -92,7 +95,7 @@ export async function serveOn<T>(
 ): Promise<ServeOutcome<T>> {
   const { root, sandbox, input, screens } = deps;
   const userId = sandboxUserId();
-  const unit = `screens-${basename(deps.mount.hostPath)}`;
+  const unit = `screens-${basename(deps.mount.hostPath)}${deps.index === undefined ? '' : `-${deps.index}`}`;
   const tmp = await prepareRunTmp(runTmpDir(root, input.key, unit), userId, true);
   const log = new ServeLog(runLogPath(root, input.key, `${input.step}-screens-${deps.round}`));
   log.add(`$ ${screens.serve}`);
@@ -100,7 +103,7 @@ export async function serveOn<T>(
   const child = await startShell(
     sandbox,
     {
-      input: { ...input, step: `${input.step}-screens` },
+      input: { ...input, step: `${input.step}-screens`, env: steadyServeEnv },
       launch: deps.launch,
       command: screens.serve,
       mount: deps.mount,

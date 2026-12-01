@@ -21,6 +21,8 @@ export interface EnvironmentInput {
   runtime: RuntimeName;
   /** Where the samples of the containers started for this input go: the visit of the step that asked. */
   samples?: SampleDraft[];
+  /** The number of the visit of the step that asked, as the run page shows it: where a check's kept files are listed. */
+  attempt?: number;
 }
 
 /** What a run keeps about its environment: the config it started with and how the setup went. */
@@ -39,6 +41,21 @@ export interface PreparedEnvironment {
   origins?: string[];
 }
 
+/** What one check command answered. */
+export interface CheckResult {
+  exitCode: number;
+  tail: string;
+  /** A browser check's kept files, as the text block a return to implement carries. Absent when it kept none. */
+  files?: string;
+  /** The renderer's words when the browser check failed because the renderer went away: a wait, not a failure. */
+  rendererDown?: string;
+}
+
+/** What a check command that ended answered: its result, and the memory it was killed at when it ran out. */
+export interface CheckOutcome extends CheckResult {
+  outOfMemoryBytes?: number;
+}
+
 /** One repository of a checks run: its commands as rows, in order, and what each one answered. */
 export interface CheckedRepo {
   mount: SandboxMount;
@@ -46,7 +63,7 @@ export interface CheckedRepo {
   /** Before the first command: the files the commands start from. */
   fingerprint: string;
   rows: CheckCommandEntity[];
-  results: ({ exitCode: number; tail: string } | undefined)[];
+  results: (CheckResult | undefined)[];
 }
 
 /** One reason the checks did not pass. `repeated` is the reason text when this command failed before on the same files, else empty. */

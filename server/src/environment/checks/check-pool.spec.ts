@@ -13,6 +13,8 @@ import { SERVER_PAUSE_NOTE } from '../../contract/states/server-pause';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { CheckPool, ChecksStopped } from './check-pool';
 import type { CheckedRepo, EnvironmentInput } from '../project/types';
+import type { CheckEntry } from '../image/manifest-types';
+import type { BrowserRunner } from './browser/check-run';
 import { LiveHub } from '../../live/live.hub';
 import { RequiredCheckFailed } from '../project/environments';
 
@@ -42,6 +44,8 @@ function setup(options: {
   readCores?: () => Promise<{ cpus: number } | undefined>;
   /** Keeps a command running until it resolves, so a spec orders which place frees first. */
   holdClose?: (launch: SandboxLaunch) => Promise<void> | undefined;
+  /** Runs a browser check, as the environment does with the renderer. */
+  browser?: BrowserRunner;
 }) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-pool-'));
   const spawned: SandboxLaunch[] = [];
@@ -105,6 +109,7 @@ function setup(options: {
     documents,
     commands,
     live,
+    browser: options.browser,
     shell: () => ({
       root,
       clock,
@@ -123,11 +128,11 @@ function setup(options: {
       samples: options.samples,
     }) as EnvironmentInput;
   const input = inputOf('r1');
-  const repoOf = (names: string[]): CheckedRepo => {
+  const repoOf = (names: string[], checks: CheckEntry[] = names): CheckedRepo => {
     const rows = names.map((name, index) => ({ commandIndex: index, command: name, name }) as CheckCommandEntity);
     return {
       mount: { hostPath: join(root, 'repo'), containerPath: '/work' },
-      prepared: { launch: { image: 'img' }, record: { repo: 'repo' } },
+      prepared: { launch: { image: 'img' }, record: { repo: 'repo', config: { checks } } },
       fingerprint: 'f',
       rows,
       results: [],
@@ -380,5 +385,89 @@ describe('CheckPool', () => {
     live.onChanged((key) => seen.push(`${key}:${repo.rows[0].status}`));
     await pool.runAll(input, 'a1', [repo]);
     expect(seen).toEqual(['r1:undefined', 'r1:running', 'r1:passed']);
+  });
+
+  describe('a browser check', () => {
+    const e2e = { run: 'npx e2e run', browser: true, artifacts: 'shots' };
+
+    it('runs through the browser runner, which gives the launch its network and variables', async () => {
+      const entries: unknown[] = [];
+      const browser: BrowserRunner = async (_input, _repo, entry, run) => {
+        entries.push({ index: entry.row.commandIndex, artifacts: entry.artifacts });
+        return run({ network: 'swarmloop-check-r1-1', env: [{ name: 'SWARMLOOP_APP_URL', value: 'http://app/' }] });
+      };
+      const { pool, input, repoOf, spawned } = setup({ exits: () => 0, browser });
+      const repo = repoOf(['npx e2e run', 'npm test'], [e2e, 'npm test']);
+      await pool.runAll(input, 'a1', [repo]);
+      expect(entries).toEqual([{ index: 0, artifacts: 'shots' }]);
+      const [browserLaunch, plainLaunch] = ['npx e2e run', 'npm test'].map((command) =>
+        spawned.find((launch) => launch.project?.shell === command),
+      );
+      expect(browserLaunch).toMatchObject({
+        network: 'swarmloop-check-r1-1',
+        env: [{ name: 'SWARMLOOP_APP_URL', value: 'http://app/' }],
+      });
+      expect(plainLaunch?.network).toBeUndefined();
+      expect(plainLaunch?.env).toBeUndefined();
+    });
+
+    it('carries the files block of a failed run on its result', async () => {
+      const browser: BrowserRunner = async (_input, _repo, _entry, run) => ({
+        ...(await run({ network: 'swarmloop-check-r1-1', env: [] })),
+        files: 'Files of this check',
+      });
+      const { pool, input, repoOf } = setup({ exits: () => 1, browser });
+      const repo = repoOf(['npx e2e run'], [e2e]);
+      await pool.runAll(input, 'a1', [repo]);
+      expect(repo.results[0]).toMatchObject({ exitCode: 1, files: 'Files of this check' });
+    });
+
+    it('leaves no failure and no running row when the renderer was down', async () => {
+      const browser: BrowserRunner = async () => ({ exitCode: 1, tail: 'red', rendererDown: 'connection refused' });
+      const { pool, input, repoOf, checkDocuments } = setup({ exits: () => 0, browser });
+      const repo = repoOf(['npx e2e run'], [e2e]);
+      await pool.runAll(input, 'a1', [repo]);
+      expect(repo.results[0]?.rendererDown).toBe('connection refused');
+      expect(repo.rows[0].status).toBe('failed');
+      expect(checkDocuments()).toEqual([]);
+    });
+
+    it('lets browser checks on one artifacts folder take turns while holding no place, so another check runs', async () => {
+      const live = new LiveHub();
+      let plainPassed = () => undefined as void;
+      const plainDone = new Promise<void>((resolve) => {
+        plainPassed = resolve;
+      });
+      const started: number[] = [];
+      const browser: BrowserRunner = async (_input, _repo, entry, run) => {
+        started.push(entry.row.commandIndex);
+        if (entry.row.commandIndex === 0) await plainDone;
+        return run({ network: 'swarmloop-check-r1-1', env: [] });
+      };
+      const { pool, input, repoOf } = setup({ exits: () => 0, browser, live, limit: { value: 2 } });
+      const repo = repoOf(
+        ['npx e2e run', 'npx e2e other', 'npm test'],
+        [e2e, { ...e2e, run: 'npx e2e other' }, 'npm test'],
+      );
+      let secondWhilePlainPassed: string | undefined = 'unset';
+      live.onChanged(() => {
+        if (repo.rows[2].status === 'passed' && secondWhilePlainPassed === 'unset') {
+          secondWhilePlainPassed = repo.rows[1].status;
+          plainPassed();
+        }
+      });
+      await pool.runAll(input, 'a1', [repo]);
+      expect(secondWhilePlainPassed).toBeUndefined();
+      expect(started).toEqual([0, 1]);
+      expect(repo.rows.map((row) => row.status)).toEqual(['passed', 'passed', 'passed']);
+    });
+
+    it('runs as any check when the manifest does not mark it a browser check', async () => {
+      const browser = jest.fn();
+      const { pool, input, repoOf, spawned } = setup({ exits: () => 0, browser });
+      await pool.runAll(input, 'a1', [repoOf(['npm test'], [{ run: 'npm test', paths: ['src'] }])]);
+      expect(browser).not.toHaveBeenCalled();
+      expect(spawned).toHaveLength(1);
+    });
   });
 });

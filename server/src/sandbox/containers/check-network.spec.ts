@@ -88,6 +88,29 @@ describe('CheckNetworks', () => {
     expect(calls.findIndex((call) => call[1] === 'rm')).toBeLessThan(create);
   });
 
+  it('keeps the network of a call that is still running when another call of the same key starts', async () => {
+    const { networks, calls, docker } = setup();
+    const existing = new Set(['swarmloop-check-run-1-9']);
+    docker.mockImplementation((args: string[]) => {
+      calls.push(args);
+      if (args[1] === 'ls') return Promise.resolve([...existing].join('\n'));
+      if (args[1] === 'create') existing.add(args[3]);
+      if (args[1] === 'rm') existing.delete(args[2]);
+      return Promise.resolve('');
+    });
+    let firstName = '';
+    let second = '';
+    await networks.withNetwork('run-1', 'codex', async (first) => {
+      firstName = first.name;
+      second = await networks.withNetwork('run-1', 'codex', (network) => Promise.resolve(network.name));
+      expect(existing.has(firstName)).toBe(true);
+    });
+    const removed = calls.filter((call) => call[1] === 'rm').map((call) => call[2]);
+    expect(removed.slice(0, 2)).toEqual(['swarmloop-check-run-1-9', second]);
+    expect(removed.indexOf(firstName)).toBe(removed.length - 1);
+    expect(calls.filter((call) => call[1] === 'disconnect' && call[3] === firstName)).toHaveLength(1);
+  });
+
   it('gives each call a network of its own', async () => {
     const { networks } = setup();
     const first = await networks.withNetwork('run-1', 'codex', (network) => Promise.resolve(network.name));
@@ -104,6 +127,15 @@ describe('CheckNetworks', () => {
     const inspect = calls.find((call) => call[0] === 'inspect');
     expect(inspect?.[2]).toContain('.IPAddress');
     expect(inspect?.[2]).toContain('swarmloop-check-run-1-');
+  });
+
+  it('reads the address of the egress proxy on the network', async () => {
+    const { networks, calls } = setup();
+    const address = await networks.withNetwork('run-1', 'codex', (network) => network.egressAddress());
+    expect(address).toBe('10.9.0.7');
+    const inspect = calls.find((call) => call[0] === 'inspect');
+    expect(inspect?.[2]).toContain('swarmloop-check-run-1-');
+    expect(inspect?.[3]).toBe(EGRESS_CONTAINER);
   });
 
   it('throws before any docker call when the egress proxy is off', async () => {

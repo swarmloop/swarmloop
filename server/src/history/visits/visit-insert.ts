@@ -25,6 +25,14 @@ export function tablesOf(manager: EntityManager): VisitTables {
 /** How a visit that ended on a provider limit is recorded. */
 export const LIMIT_VISIT = { status: 'interrupted', killReason: ERROR_CODES.RUNTIME_LIMIT } as const;
 
+/** The number the next visit of a step gets: the visits of the step before it that were no provider limit, plus one. */
+export async function nextAttempt(stepStats: Repository<StepStatEntity>, runId: number, step: string): Promise<number> {
+  // A launch that ended on a provider limit is no attempt: the visit after it keeps the number.
+  const all = await stepStats.count({ where: { runId, step } });
+  const limited = await stepStats.count({ where: { runId, step, ...LIMIT_VISIT } });
+  return all - limited + 1;
+}
+
 export async function insertVisit(
   { stepStats, samples, httpCalls, documents }: VisitTables,
   calls: AgentCallRepository,
@@ -32,17 +40,13 @@ export async function insertVisit(
   visit: VisitDraft,
   attemptId: string | null,
 ): Promise<StepStatEntity> {
-  // A launch that ended on a provider limit is no attempt: the visit after it keeps the number.
-  const previous =
-    (await stepStats.count({ where: { runId: run.id, step: visit.step } })) -
-    (await stepStats.count({ where: { runId: run.id, step: visit.step, ...LIMIT_VISIT } }));
   const stats = summarizeSamples(visit.samples);
   const now = visit.finishedAt;
   const stat = await stepStats.save(
     stepStats.create({
       runId: run.id,
       step: visit.step,
-      attempt: previous + 1,
+      attempt: await nextAttempt(stepStats, run.id, visit.step),
       runtime: visit.runtime ?? null,
       model: visit.model,
       effort: visit.effort ?? null,

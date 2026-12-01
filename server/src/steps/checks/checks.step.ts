@@ -5,6 +5,8 @@ import { StepName } from '../../contract/steps/steps';
 import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
+import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
+import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { EventRepository } from '../../history/documents/event.repository';
 import { captureTree } from '../../git/worktree-tree';
 import { root } from '../../history/files/run-paths';
@@ -15,6 +17,8 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
 import { failedCommands } from '../implement/returns/failed-commands';
 import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/state/record';
+import { recordFlaky } from '../shared/reports/flaky-recorder';
+import { RunNames } from '../shared/reports/run-names';
 import { issueOf } from '../shared/visits/handoff';
 import { originProject } from '../pipeline/report/report';
 import { StepKernel } from '../step-kernel';
@@ -43,12 +47,15 @@ async function checkedTrees(mounts: SandboxMount[]): Promise<Record<string, stri
 export class ChecksStep extends BaseStep<typeof INPUTS> {
   readonly name: StepName = 'checks';
   readonly inputs = INPUTS;
-  readonly outputs = [ARTIFACTS.issues];
+  readonly outputs = [ARTIFACTS.issues, ARTIFACTS.flaky, ARTIFACTS.pipelineLog, ARTIFACTS.mergeRequest];
 
   constructor(
     kernel: StepKernel,
     private readonly environments: EnvironmentService,
     private readonly events: EventRepository,
+    private readonly flaky: FlakyTestRepository,
+    private readonly registry: CodeHostRegistry,
+    private readonly names: RunNames,
     @Optional() @Inject(SCREEN_CAPTURE) private readonly screens?: ScreenCapture,
   ) {
     super(kernel);
@@ -66,12 +73,26 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       mounts,
       runtime: agentFor(this.config.env, opened.run, 'implement').runtime,
       samples,
+      attempt: await this.visits.nextAttempt(opened.run.id, this.name),
     };
     try {
       const named = await failedCommands(this.environments, await ctx.reread(ARTIFACTS.issues), place);
-      const checks = checksLine(
-        await ctx.activity('Server checks', () => this.environments.check(place, named), checksLine),
-      );
+      const result = await ctx.activity('Server checks', () => this.environments.check(place, named), checksLine);
+      const checks = checksLine(result);
+      if (result.flaky.length > 0) {
+        const found = await Promise.all(
+          result.flaky.map(async ({ repo, ...pass }) => ({
+            ...pass,
+            project: repo,
+            ref: await this.names.branch(opened.run, repo),
+            seed: '',
+          })),
+        );
+        const blocked = await recordFlaky({ flaky: this.flaky }, ctx, found, () => this.registry.hostFor(opened.run));
+        if (blocked) {
+          return { ...blocked, visit: { samples } };
+        }
+      }
       if (this.screens) {
         const attempt = opened.run.attemptsChecks + 1;
         await captureScreens(this.screens, { key, prompt: opened.run.prompt, attempt }, mounts);

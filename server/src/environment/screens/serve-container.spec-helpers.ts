@@ -6,6 +6,7 @@ import { PassThrough } from 'stream';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
 import type { CheckNetwork } from '../../sandbox/containers/check-network';
+import type { Egress } from '../../sandbox/containers/egress';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import type { ScreensConfig } from '../image/manifest-types';
 import type { ServeDeps } from './serve-container';
@@ -100,7 +101,12 @@ export function setupServing(options: ServingOptions = {}) {
     }),
   };
   const mount = { hostPath: '/tmp/worktrees/r1/demo', containerPath: '/work/demo' };
-  const network: CheckNetwork = { name: 'swarmloop-check-r1-1', addressOf: () => Promise.resolve('10.9.0.7') };
+  const network: CheckNetwork = {
+    name: 'swarmloop-check-r1-1',
+    egress: {} as Egress,
+    addressOf: () => Promise.resolve('10.9.0.7'),
+    egressAddress: () => Promise.resolve('10.9.0.3'),
+  };
   const deps: ServeDeps = {
     root,
     clock,

@@ -1,5 +1,3 @@
-import { baseBranch } from '../../../git/base-ref';
-import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { type AppConfig, type SwarmloopEnv } from '../../../config/env/env';
 import type { EventRepository } from '../../../history/documents/event.repository';
 import type { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
@@ -11,6 +9,7 @@ import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
+import { flakyBlock, mainRef } from '../../shared/reports/flaky-recorder';
 import { readFailures } from '../ci/host';
 import { pipelineReturn } from '../ci/only';
 import { REASON } from '../../../contract/states/run-state';
@@ -75,17 +74,6 @@ export async function red(
   await deps.events.recordLoop(opened.run, 'pipeline', opened.run.attemptsPipeline, reason, detail);
   const issues = failureIssues(failures, body);
   return finish('waiting', report(opened, 'pipeline failed', body), 'waiting', body, issues);
-}
-
-/** The ref a flaky record on the main line is compared with: the merge request target. */
-export function mainRef(prompt: string | null | undefined): string {
-  return baseBranch(prompt) ?? 'main';
-}
-
-/** The end of a step that meets a test that already failed and passed on the same code twice. */
-export function flakyBlock(opened: OpenedStep, test: string): StepResult {
-  const body = `${ERROR_CODES.TEST_FLAKY}: ${test} failed and passed on the same code twice; fix the race, not the test\n`;
-  return stopEnd(report(opened, body.trim()), ERROR_CODES.TEST_FLAKY, body);
 }
 
 async function sameFailure(ctx: StepContext, seen: Seen[]): Promise<boolean> {

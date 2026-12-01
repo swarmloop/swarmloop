@@ -1,28 +1,12 @@
+import './resolve-hook.ts';
 import { createServer, type Server } from 'node:http';
-import { register } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { MeView } from '@contract/api';
 import type { ReadinessView } from '@contract/views/readiness';
-import { attachSocket } from './fixture-socket.ts';
 
 const DEFAULT_PORT = 3922;
 const LOCALHOST = '127.0.0.1';
 const CHECKED_AT = '2026-01-01T00:00:00.000Z';
-
-/** Plain node with type stripping loads neither `@contract/*` nor a relative path without its extension; vitest loads both on its own. */
-const RESOLVE_HOOK = `
-let contract;
-export function initialize(data) { contract = data.contract; }
-export function resolve(specifier, context, next) {
-  if (specifier.startsWith('@contract/')) {
-    return next(new URL(specifier.slice('@contract/'.length) + '.ts', contract).href, context);
-  }
-  if (/^\\.\\.?\\//.test(specifier) && !/\\.(?:[cm]?[jt]sx?|json)$/.test(specifier)) {
-    return next(specifier + '.ts', context);
-  }
-  return next(specifier, context);
-}
-`;
 
 const READINESS: ReadinessView = {
   checkedAt: CHECKED_AT,
@@ -33,16 +17,7 @@ const READINESS: ReadinessView = {
 
 const ME: MeView = { user: 'fixture', provider: 'fixture', avatarUrl: null, version: 'dev', sourceUrl: null };
 
-let hooked = false;
-
 async function fixtures() {
-  if (!hooked) {
-    register(`data:text/javascript,${encodeURIComponent(RESOLVE_HOOK)}`, {
-      parentURL: import.meta.url,
-      data: { contract: new URL('../../server/src/contract/', import.meta.url).href },
-    });
-    hooked = true;
-  }
   const [overview, runs, base] = await Promise.all([
     import('./overview-fixtures'),
     import('./runs-page'),
@@ -99,8 +74,11 @@ export function start(port: number = DEFAULT_PORT, host: string = LOCALHOST): Se
       },
     );
   });
-  attachSocket(server);
-  server.listen(port, host);
+  // The socket loads its fixtures by paths that only the resolve hook understands, so it loads after the hook is registered.
+  void import('./fixture-socket.ts').then(({ attachSocket }) => {
+    attachSocket(server);
+    server.listen(port, host);
+  });
   return server;
 }
 

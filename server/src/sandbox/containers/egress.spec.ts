@@ -3,6 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import {
+  CDP_DOOR_PORT,
   EGRESS_CONTAINER,
   EGRESS_IP,
   EGRESS_NETWORK,
@@ -71,7 +72,9 @@ function fakeDocker(state: State) {
     }
     if (first === 'logs') {
       return Promise.resolve(
-        state.proxy?.running ? '{"event":"listening","port":3128}\n{"event":"listening","port":3129}\n' : '',
+        state.proxy?.running
+          ? ['3128', '3129', String(CDP_DOOR_PORT)].map((port) => `{"event":"listening","port":${port}}\n`).join('')
+          : '',
       );
     }
     if (first === 'rm') {
@@ -326,6 +329,38 @@ describe('Egress', () => {
     await egress.lease({ hosts: [] });
     const left = readdirSync(policyDir);
     expect(left.filter((name) => name.startsWith('lease-'))).toEqual([]);
+  });
+
+  it('writes the door of a check network with its target and expiry, and release removes it', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const door = await egress.openCdpDoor({ door: '172.30.0.3', target: '198.19.0.4:41000' });
+    const file = join(policyDir, 'cdp-172.30.0.3.json');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      target: '198.19.0.4:41000',
+      expiresAt: 1_000 + 26 * 60 * 60_000,
+    });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    door.release();
+    expect(readdirSync(policyDir)).toEqual([]);
+  });
+
+  it('replaces the file of a door whose address comes back', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    await egress.openCdpDoor({ door: '172.30.0.3', target: '198.19.0.4:41000' });
+    await egress.openCdpDoor({ door: '172.30.0.3', target: '198.19.0.4:42000' });
+    const file = join(policyDir, 'cdp-172.30.0.3.json');
+    expect(JSON.parse(readFileSync(file, 'utf8')).target).toBe('198.19.0.4:42000');
+  });
+
+  it('drops an expired door file and keeps a live one, however old', async () => {
+    const { egress, policyDir, tick } = setup({ image: 'sha256:abc' });
+    await egress.openCdpDoor({ door: '172.30.0.3', target: 'a:1' });
+    tick(11 * 60_000);
+    await egress.openCdpDoor({ door: '172.30.0.4', target: 'a:2' });
+    expect(readdirSync(policyDir).sort()).toEqual(['cdp-172.30.0.3.json', 'cdp-172.30.0.4.json']);
+    tick(26 * 60 * 60_000 - 11 * 60_000 + 1);
+    await egress.lease({ hosts: [] });
+    expect(readdirSync(policyDir).filter((name) => name.startsWith('cdp-'))).toEqual(['cdp-172.30.0.4.json']);
   });
 
   it('drops a policy that a crashed server left behind once it has expired', async () => {
