@@ -175,7 +175,7 @@ describe('LiveGateway', () => {
           }),
           tasks: jest.fn(async () => ({ taskLine: 'line' })),
         };
-        const rows = rowsOf([{ key: 'run-1' }], 3);
+        const rows = rowsOf([{ key: 'run-1' }]);
         rows.update.mockImplementation(async () => {
           options.read?.(clock);
           return { rows: [summaryOf({ key: 'run-1', parentKey: options.parentKey })], removed: [], read: ['run-1'] };

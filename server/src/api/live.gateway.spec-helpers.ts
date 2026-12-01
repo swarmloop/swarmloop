@@ -85,9 +85,9 @@ export function clientOf(told: Array<[string, unknown]> = []) {
 }
 
 /** The run list as the kept rows give it: only the keys and the parent links matter to a publish. */
-export function rowsOf(runs: Array<{ key: string; parentKey?: string }>, recomputed = 1) {
+export function rowsOf(runs: Array<{ key: string; parentKey?: string }>) {
   return {
-    read: jest.fn().mockResolvedValue({ view: { runs: runs.map(summaryOf) }, recomputed }),
+    read: jest.fn().mockResolvedValue({ view: { runs: runs.map(summaryOf) } }),
     update: jest.fn(async (keys: string[], _phases: PhaseTimes) => {
       const wanted = new Set(keys);
       for (const run of runs) if (wanted.has(run.key) && run.parentKey) wanted.add(run.parentKey);

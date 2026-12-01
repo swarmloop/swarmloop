@@ -65,7 +65,9 @@ function newestFirst(a: RunEntity, b: RunEntity): number {
 export class RunListRows implements OnModuleDestroy {
   private readonly kept = new Map<string, KeptRun>();
   private readonly dirty = new Set<string>();
-  /** Runs forgotten by a re-read that failed before it could report them; the next re-read reports them. */
+  /** Runs any re-read read again, a page read's included; only `update` reports and drains them. */
+  private readonly moved = new Set<string>();
+  /** Runs any re-read forgot; only `update` reports and drains them, so a page read cannot swallow a removal. */
   private readonly gone = new Set<string>();
   private readonly keyOfId = new Map<number, string>();
   private readonly children = new Map<number, Map<string, RunEntity>>();
@@ -93,15 +95,15 @@ export class RunListRows implements OnModuleDestroy {
     this.stop?.();
   }
 
-  /** The list, and how many runs were read again to make it. Reads run one after another. */
-  read(): Promise<{ view: RunsView; recomputed: number }> {
+  /** The list, built as a fresh read would. Reads run one after another. */
+  read(): Promise<{ view: RunsView }> {
     const next = this.tail.then(async () => {
       const phases = new PhaseTimes(this.clock);
       await this.waitLog.settled();
       const table = await this.etaSummary.table();
-      const { read } = await this.refresh(phases);
+      await this.refresh(phases);
       await this.refreshSpend();
-      return { view: { runs: this.rowsOf([...this.kept.values()], table) }, recomputed: read.length };
+      return { view: { runs: this.rowsOf([...this.kept.values()], table) } };
     });
     this.tail = next.catch(() => undefined);
     return next;
@@ -109,13 +111,17 @@ export class RunListRows implements OnModuleDestroy {
 
   /**
    * The rows of these changed keys and of the runs that moved, with their parents: only those runs are read again and
-   * assembled. A list never read is built whole, as `read` does. `removed` holds the keys whose run is gone.
+   * assembled. A list never read is built whole, as `read` does. `removed` and `read` hold what any re-read found
+   * since the last update, a page read's included, so a read between a change and its update loses nothing.
    */
   update(keys: string[], phases: PhaseTimes): Promise<{ rows: RunSummary[]; removed: string[]; read: string[] }> {
     const next = this.tail.then(async () => {
       await phases.time('wait log', () => this.waitLog.settled());
       const table = await phases.time('eta table', () => this.etaSummary.table());
-      const { read, removed } = await this.refresh(phases);
+      const building = !this.built;
+      await this.refresh(phases);
+      const read = building ? [...this.kept.keys()] : [...this.moved];
+      const removed = [...this.gone];
       const wanted = new Set<string>();
       for (const key of [...keys, ...read]) {
         const entry = this.kept.get(key);
@@ -126,13 +132,15 @@ export class RunListRows implements OnModuleDestroy {
       }
       const entries = [...wanted].map((key) => this.kept.get(key) as KeptRun);
       const rows = await phases.time('assemble', () => Promise.resolve(this.rowsOf(entries, table)));
+      this.moved.clear();
+      this.gone.clear();
       return { rows, removed, read };
     });
     this.tail = next.catch(() => undefined);
     return next;
   }
 
-  private async refresh(phases: PhaseTimes): Promise<{ read: string[]; removed: string[] }> {
+  private async refresh(phases: PhaseTimes): Promise<void> {
     if (!this.built) {
       // Changes are heard from the first read on: that read builds every row, so nothing earlier matters.
       this.stop ??= this.live?.onChanged((key) => this.dirty.add(key));
@@ -143,14 +151,14 @@ export class RunListRows implements OnModuleDestroy {
       this.children.clear();
       await this.load(everyone, true, phases);
       this.built = true;
-      return { read: everyone.map((run) => run.key), removed: [] };
+      return;
     }
     this.markMoved();
     const taken = [...this.dirty];
     this.dirty.clear();
-    if (taken.length === 0) return { read: [], removed: [] };
+    if (taken.length === 0) return;
     try {
-      return await this.reread(taken, phases);
+      await this.reread(taken, phases);
     } catch (error) {
       for (const key of taken) this.dirty.add(key);
       throw error;
@@ -173,19 +181,21 @@ export class RunListRows implements OnModuleDestroy {
     }
   }
 
-  private async reread(keys: string[], phases: PhaseTimes): Promise<{ read: string[]; removed: string[] }> {
+  private async reread(keys: string[], phases: PhaseTimes): Promise<void> {
     const { found, fresh } = await phases.time('re-read', () => this.runsOf(keys));
     const foundKeys = new Set(found.map((run) => run.key));
     for (const key of keys) {
       if (!foundKeys.has(key) && this.kept.has(key)) {
         this.forget(key);
+        this.moved.delete(key);
         this.gone.add(key);
       }
     }
     await this.load(fresh, false, phases);
-    const removed = [...this.gone];
-    this.gone.clear();
-    return { read: fresh.map((run) => run.key), removed };
+    for (const run of fresh) {
+      this.moved.add(run.key);
+      this.gone.delete(run.key);
+    }
   }
 
   /** The runs of these keys and the parents of those runs, now and as last kept. */

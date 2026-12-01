@@ -4,11 +4,21 @@ import { SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { startWaitColumns, stateOfStatus, writeOpenItemState } from '../../history/run-state';
 import { listPlans, listStates } from './list-state';
 import { ownStates } from './own-state';
-import { childrenByParent } from './status';
 
 function run(id: number, key: string, extra: Partial<RunEntity> = {}): RunEntity {
   const row = { id, key, status: 'waiting', currentStep: 'implement', stateReason: null, ...extra } as RunEntity;
   return extra.state ? row : { ...row, ...stateOfStatus(row) };
+}
+
+/** The subtask runs of each parent, by parent id. */
+function childrenByParent(runs: RunEntity[]): Map<number, RunEntity[]> {
+  const byParent = new Map<number, RunEntity[]>();
+  for (const item of runs) {
+    if (typeof item.parentRunId === 'number') {
+      byParent.set(item.parentRunId, [...(byParent.get(item.parentRunId) ?? []), item]);
+    }
+  }
+  return byParent;
 }
 
 /** A waiting run as its writer stores it when its documents hold an open question or an unsaved paste. */
