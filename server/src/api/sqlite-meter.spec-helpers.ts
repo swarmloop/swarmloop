@@ -71,7 +71,9 @@ export function meterDatabase(data: DataSource): SqliteMeter {
           if (property === 'iterate') {
             return counted(result as Iterable<unknown>);
           }
-          strings.push(...rowsStrings(result));
+          for (const text of rowsStrings(result)) {
+            strings.push(text);
+          }
           return result;
         };
       },
@@ -81,7 +83,9 @@ export function meterDatabase(data: DataSource): SqliteMeter {
 
   function* counted(rows: Iterable<unknown>): Generator<unknown> {
     for (const row of rows) {
-      strings.push(...rowStrings(row));
+      for (const text of rowStrings(row)) {
+        strings.push(text);
+      }
       yield row;
     }
   }

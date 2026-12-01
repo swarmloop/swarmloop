@@ -13,7 +13,7 @@ function spend(runId: number, usd: number): StatsRows['steps'][number] {
   return {
     runId,
     step: 'implement',
-    runtime: null,
+    runtime: 'claude',
     model: 'model-a',
     effort: null,
     status: 'done',
