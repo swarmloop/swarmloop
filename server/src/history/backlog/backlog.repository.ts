@@ -167,6 +167,20 @@ export class BacklogRepository implements BacklogWriters {
     return rows.map(toEvent);
   }
 
+  /** The newest change of a task's description, read over the whole backlog with no window; null when it never changed. */
+  async lastDescriptionChange(backlogId: number, slug: string): Promise<BacklogEventRecord | null> {
+    const row = await this.dataSource.manager
+      .createQueryBuilder(BacklogEventEntity, 'event')
+      .where('event.backlog_id = :backlogId', { backlogId })
+      .andWhere("event.kind = 'action'")
+      .andWhere("json_extract(event.facts, '$.action') = 'change task'")
+      .andWhere("json_extract(event.facts, '$.task') = :slug", { slug })
+      .andWhere("json_extract(event.facts, '$.before') IS NOT NULL")
+      .orderBy('event.id', 'DESC')
+      .getOne();
+    return row === null ? null : toEvent(row);
+  }
+
   /** Whether the backlog has an event with this key. */
   async hasEvent(backlogId: number, key: string): Promise<boolean> {
     return (await this.dataSource.manager.count(BacklogEventEntity, { where: { backlogId, eventKey: key } })) > 0;

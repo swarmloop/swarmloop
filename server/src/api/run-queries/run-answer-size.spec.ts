@@ -74,8 +74,9 @@ describe('a run with a 10 MB log', () => {
 
   it('plans the queries of the run page with indexes', async () => {
     await withBigRun(async (_queries, app) => {
-      const queries: [string, string][] = [
-        ['documents', 'run_id'],
+      // A run's documents are found through the index of run, kind and id, which starts with the run.
+      const queries: [string, string, string?][] = [
+        ['documents', 'run_id', 'IDX_documents_run_kind_id'],
         ['documents', 'step_stat_id'],
         ['step_stats', 'run_id'],
         ['agent_exchanges', 'step_stat_id'],
@@ -84,11 +85,11 @@ describe('a run with a 10 MB log', () => {
         ['loop_events', 'run_id'],
         ['flows', 'run_id'],
       ];
-      for (const [table, column] of queries) {
+      for (const [table, column, index = `IDX_${table}_${column}`] of queries) {
         const plan: { detail: string }[] = await app
           .get(DataSource)
           .query(`EXPLAIN QUERY PLAN SELECT * FROM "${table}" WHERE "${column}" = 1`);
-        expect(plan.map((row) => row.detail).join('\n')).toContain(`USING INDEX IDX_${table}_${column}`);
+        expect(plan.map((row) => row.detail).join('\n')).toContain(`USING INDEX ${index}`);
       }
     });
   });

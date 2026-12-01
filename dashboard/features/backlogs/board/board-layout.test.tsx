@@ -6,6 +6,7 @@ import { changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogView, boardBacklog, task } from '../../../test/backlog-fixtures';
 import { mediaWidth, overflowing } from '../../../test/viewport';
 import { BoardPlaceholder } from './first-paint';
+import { ROW_WIDTH } from './task-cells';
 import { BoardTable } from './table';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
@@ -166,6 +167,19 @@ describe('the board beside an open panel on a wide screen', () => {
     render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
 
     expect(screen.getByText('Covers')).toBeInTheDocument();
+  });
+
+  it('switches to cards below the width its columns, gaps and padding give, which is 860 px', () => {
+    expect(ROW_WIDTH).toBe(860);
+
+    measuring(ROW_WIDTH);
+    const wide = render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    expect(screen.getByText('Covers')).toBeInTheDocument();
+    wide.unmount();
+
+    measuring(ROW_WIDTH - 1);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    expect(screen.queryByText('Covers')).not.toBeInTheDocument();
   });
 });
 

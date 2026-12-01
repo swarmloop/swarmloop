@@ -73,6 +73,7 @@ import { DropPersonalSplit1795600000000 } from './1795600000000-drop-personal-sp
 import { FlakyTests1795700000000 } from './1795700000000-flaky-tests';
 import { CheckCommandsAttemptIndex1795800000000 } from './1795800000000-check-commands-attempt-index';
 import { TurnFinishedAt1799100000000 } from './1799100000000-turn-finished-at';
+import { DocumentAuthor1799200000000 } from './1799200000000-document-author';
 
 export const migrations = [
   InitialSchema1793664000000,
@@ -147,4 +148,5 @@ export const migrations = [
   TurnMilestoneChain1798900000000,
   TaskSlugUnique1799000000000,
   TurnFinishedAt1799100000000,
+  DocumentAuthor1799200000000,
 ];

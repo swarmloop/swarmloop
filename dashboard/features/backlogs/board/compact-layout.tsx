@@ -1,8 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useState, type RefObject } from 'react';
 
-/** The width a task row needs: its columns, the gaps between them and its padding. A narrower board shows cards. */
-export const ROW_WIDTH = 860;
-
 const CompactBoard = createContext(false);
 
 /** Tells the rows below whether the board shows the two-line cards of a phone. */
