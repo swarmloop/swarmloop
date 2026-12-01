@@ -226,7 +226,7 @@ export const ARTIFACTS = {
     summarize: deliverySummary,
   }),
   pipelineLog: artifact('pipeline_log', {
-    writers: ['pipeline'],
+    writers: ['pipeline', 'checks'],
     readers: ['pipeline', 'implement', 'implement-improve'],
     summarize: summarizePipeline,
   }),
@@ -253,8 +253,8 @@ export const ARTIFACTS = {
   pendingRebase: artifact('pending_rebase', { writers: [], readers: [], external: true, summarize: firstLine }),
   commit: artifact('commit', { writers: ['commit', 'merge-request'], readers: ['commit'], summarize: firstLine }),
   mergeRequest: artifact('merge_request', {
-    writers: ['merge-request', 'pipeline'],
-    readers: ['pipeline'],
+    writers: ['merge-request', 'pipeline', 'checks'],
+    readers: ['pipeline', 'checks'],
     summarize: firstLine,
   }),
   reviewReport: artifact('review_report', {

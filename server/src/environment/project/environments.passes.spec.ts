@@ -41,7 +41,7 @@ describe('checks that passed on the same files', () => {
     expect(run.statuses()).toEqual(['passed', 'skipped', 'passed']);
     writeFiles(run.repo, { 'dashboard/b.ts': 'b\n' });
     const done = await run.visit();
-    expect(done).toEqual({ passed: 3, total: 3 });
+    expect(done).toEqual({ passed: 3, total: 3, flaky: [] });
     expect(run.statuses()).toEqual(['skipped', 'passed', 'passed']);
     const reason = `passed on these files at ${AT}`;
     expect(run.stored.map((item) => item.body)).toContain(
