@@ -16,10 +16,26 @@ export interface RunImageView {
   path: string;
 }
 
-/** Every file a person can open from a run: its pictures and its attachments. The files route answers with it. @public */
+/** What a file a check kept is: a picture, a video or a trace, told by its extension. @public */
+export type RunCheckFileKind = 'image' | 'video' | 'trace';
+
+/** One file a check kept from its artifacts folder, with the route that serves it. */
+export interface RunCheckFileView {
+  attempt: number;
+  repo: string;
+  /** The command of the check that wrote it. */
+  command: string;
+  kind: RunCheckFileKind;
+  /** The path inside the check's artifacts folder. */
+  name: string;
+  path: string;
+}
+
+/** Every file a person can open from a run: its pictures, its attachments and what its checks kept. The files route answers with it. @public */
 export interface RunFilesView {
   images: RunImageView[];
   attachments: AttachmentRef[];
+  checkFiles: RunCheckFileView[];
 }
 
 /** The route that serves one file of an owner's folder. Each segment is encoded, so a name cannot leave its folder. */
