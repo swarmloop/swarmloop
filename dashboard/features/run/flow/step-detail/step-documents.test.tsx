@@ -23,6 +23,7 @@ function documents(overrides: Partial<ComponentProps<typeof StepDocuments>> = {}
     logs: '',
     document: '',
     runKey: 'run-1',
+    revision: 'r1',
     events: [],
     issues: new Map(),
     ...overrides,

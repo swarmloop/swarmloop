@@ -125,6 +125,7 @@ export function StepDetail({
       <LoadEarlier onTop={stored.loadEarlier}>
         <StepDocuments
           runKey={runKey}
+          revision={revision}
           events={eventsError ? [] : events}
           issues={issues}
           shownChecks={shownChecks}

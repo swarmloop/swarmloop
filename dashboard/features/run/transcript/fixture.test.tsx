@@ -406,6 +406,7 @@ describe('a running agent step with events', () => {
     return (
       <StepDocuments
         runKey="run-1"
+        revision="r1"
         events={events}
         issues={new Map()}
         shownChecks={[]}
