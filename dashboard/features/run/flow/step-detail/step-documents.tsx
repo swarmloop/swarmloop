@@ -33,6 +33,7 @@ function useStableNotes(visits: StepView['visits'] | undefined): ReadonlyMap<str
 
 export function StepDocuments({
   runKey,
+  revision,
   events,
   issues,
   shownChecks,
@@ -49,6 +50,7 @@ export function StepDocuments({
   planRevision = null,
 }: {
   runKey: string;
+  revision: string;
   /** What the step recorded: null while it is read, empty for a visit from before events were kept. */
   events: StepEvent[] | null;
   /** The issues of the whole run, for the link from a card to the window the issue came from. */
@@ -83,7 +85,9 @@ export function StepDocuments({
         restarted={restarted}
         feed={events === null || recorded}
       />
-      {commands ? <CheckCommands runKey={runKey} commands={commands} visit={visit} now={now} /> : null}
+      {commands ? (
+        <CheckCommands runKey={runKey} revision={revision} commands={commands} visit={visit} now={now} />
+      ) : null}
       <VisitFeed
         runKey={runKey}
         events={events}
