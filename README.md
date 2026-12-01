@@ -139,7 +139,7 @@ Give one of these, swarmloop reads the first it finds on the committed branch:
    | `image` | The image to work in. Give this or `dockerfile`, not both. |
    | `dockerfile` | A file under `.swarmloop/` that builds the image, with `.swarmloop/` as its build context. |
    | `setup` | One command that installs dependencies. Optional. |
-   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository. |
+   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"?, "browser"?, "artifacts"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository. `"browser": true` makes it a browser check (see below); `artifacts` is the folder it writes screenshots, videos and traces to, `test-results/` by default. |
    | `cache` | Absolute paths below `/home/sandbox/` that survive between runs, such as a package-manager cache. |
    | `network` | `registries` (default): the agent may install and upgrade packages itself. `setup`: only the setup reaches the registries, and the agent gets the model API alone. Choose `setup` when dependencies should change only by hand. Optional. |
 
@@ -154,6 +154,27 @@ How it runs:
 - The agent runs `checks` while working. After `implement-improve`, the `checks` step runs every declared check in each repository's project image, without network or model credentials. It has no agent. Up to `CHECKS_PARALLEL` check commands run at once on the whole server, across all runs and subtasks; the rest wait in line, showing `waiting for a free check slot (<n> ahead)`. All of them run: a failure does not stop the others. When any command failed, one return lists every failed command with its repository, exit code and the last lines of its output, and the run goes back to `implement`, as it does after a review. The full output of every command is kept under `data/`, and its CPU and memory are sampled like the agent's. A run without the checks phase goes on without them. A command without a `name` is shown by a short label made from it (at most 24 characters, such as `npm test server`), unique within the repository. A command with `paths` runs only when the run's diff against its base touches one of them; otherwise it is skipped with `no change under <paths>`, except when the last return named it. When CI fails in a job named like a command that its paths skipped on the same commit, the return says `<name> was skipped by its paths`. Checks must be executable shell commands, without placeholders. Without declared checks there is no local completion gate; CI remains the final judge.
 - Planning and read-only review limits belong to those stages; they are not implementation requirements. Implementation and Resume receive the current environment's execution rules. Without a project environment, the agent keeps the local test restriction. Explicit task restrictions are preserved, and conflicts with required checks must be reported.
 - Project containers receive a temporary, read-only copy of Git metadata, so tools can read tracked files and diffs even in linked worktrees. The original Git state, credentials and host configuration are not mounted.
+- A check with `"browser": true` needs `screens`. It runs with the app served by `screens` and swarmloop's browser attached, and gets two variables: `SWARMLOOP_CDP_URL`, the CDP endpoint of a browser context of its own, and `SWARMLOOP_APP_URL`, the address of the app. It needs no browser of its own. After each check, its `artifacts` folder is moved into the run.
+  - Playwright Test: a fixture attaches to the browser, and `baseURL` comes from the app address.
+
+    ```ts
+    // playwright.config.ts
+    export default defineConfig({ use: { baseURL: process.env.SWARMLOOP_APP_URL } });
+
+    // in the test file
+    const test = base.extend<object, { browser: Browser }>({
+      browser: [
+        async ({ playwright }, use) => {
+          const browser = await playwright.chromium.connectOverCDP(process.env.SWARMLOOP_CDP_URL ?? '');
+          await use(browser);
+          await browser.close();
+        },
+        { scope: 'worker' },
+      ],
+    });
+    ```
+
+  - TesterArmy e2e: connect with `web({ connect: { cdpEndpoint: () => process.env.SWARMLOOP_CDP_URL } })` and run `npx e2e run --strict-cache` with `E2E_TELEMETRY_DISABLED=1`. Commit the cache folder; the check runs no model.
 - The reviewers and CI come after it, as before. CI stays the final judge.
 - The environment is frozen during a run. When an explicit Rebase changes the base commit, it refreshes the environment from that commit, including its Dockerfile, and reruns setup. Uncommitted or feature-branch manifest edits do not replace these trusted checks.
 - Keep it the same as CI: the same image or version, and one command, such as `npm run check`, that both CI and `checks` call.
