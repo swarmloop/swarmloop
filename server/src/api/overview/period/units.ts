@@ -51,7 +51,7 @@ function epicMs({ run }: Unit): number {
 }
 
 /** What each task merged and each epic merged in the range cost and took, before any count, average or median. */
-interface UnitValues {
+export interface UnitValues {
   tasks: { usd: number; workMs: number }[];
   epics: { usd: number; tasksInside: number; epicMs: number }[];
 }
