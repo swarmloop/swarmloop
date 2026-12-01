@@ -1,11 +1,12 @@
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import type { AuthService } from '../auth/sessions/auth.service';
 import type { LiveRunUsage } from '../contract/views/live';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { LiveHub } from '../live/live.hub';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import { LiveGateway } from './live.gateway';
-import { clientOf, noDone, noPush, rowsOf, runsOf, serverOf, usageOf } from './live.gateway.spec-helpers';
+import { clientOf, noDone, noPush, rowsOf, runsOf, serverOf, summaryOf, usageOf } from './live.gateway.spec-helpers';
 import type { RunListRows } from './run-queries/run-list-rows';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 
@@ -118,6 +119,7 @@ describe('what the gateway sends to the room of an epic', () => {
       const server = serverOf(1, ['run:epic'], toRooms);
       gateway.server = server;
       gateway.onModuleInit();
+      await gateway.handleConnection({ emit: jest.fn() } as never);
       await gateway.watch(clientOf(), 'epic');
       toRooms.length = 0;
       built.length = 0;
@@ -163,5 +165,79 @@ describe('what the gateway sends to the room of an epic', () => {
     const parent = await epicScenario((hub) => hub.changed('epic'), {});
     expect(parent.built).toEqual(['epic']);
     expect(parent.toRooms).toEqual([]);
+  });
+});
+
+describe('the slow line of a live update', () => {
+  const ROW_PHASES = ['wait log', 'eta table', 're-read', 'documents', 'states', 'waits', 'spend', 'assemble'];
+
+  it('writes one line with the time of every phase and the runs read', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    jest.useFakeTimers();
+    try {
+      const clock = new FakeClock();
+      const hub = new LiveHub();
+      const rows = rowsOf([{ key: 'run-1' }]);
+      rows.update.mockImplementation(async (_keys, phases) => {
+        ROW_PHASES.forEach((name, index) => phases.add(name, index + 1));
+        clock.advance(1500);
+        return { rows: [summaryOf({ key: 'run-1' })], removed: [], read: ['run-1', 'epic'] };
+      });
+      const gateway = new LiveGateway(
+        hub,
+        { flow: async (key: string) => ({ key }) } as unknown as RunQueriesService,
+        {} as AuthService,
+        new ContainerGate(),
+        rows as unknown as RunListRows,
+        clock,
+        usageOf([]),
+        noDone(),
+        noPush(),
+      );
+      gateway.server = serverOf(1, []);
+      gateway.onModuleInit();
+      await gateway.handleConnection({ emit: jest.fn() } as never);
+      hub.changed('run-1');
+      await jest.advanceTimersByTimeAsync(100);
+      gateway.onModuleDestroy();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        'live update of run-1 took 1500 ms: wait log 1 ms, eta table 2 ms, re-read 3 ms, documents 4 ms, states 5 ms, ' +
+          'waits 6 ms, spend 7 ms, assemble 8 ms, diff 0 ms, send 0 ms, done lately 0 ms, overview 0 ms; read runs run-1, epic',
+      );
+    } finally {
+      jest.useRealTimers();
+      warn.mockRestore();
+    }
+  });
+
+  it('reads no rows for a batch that is only Done lately due', async () => {
+    jest.useFakeTimers();
+    try {
+      const hub = new LiveHub();
+      const rows = rowsOf([{ key: 'run-1' }]);
+      const gateway = new LiveGateway(
+        hub,
+        {} as unknown as RunQueriesService,
+        {} as AuthService,
+        new ContainerGate(),
+        rows as unknown as RunListRows,
+        new FakeClock(),
+        usageOf([]),
+        noDone(),
+        noPush(),
+      );
+      gateway.server = serverOf(1, []);
+      gateway.onModuleInit();
+      await gateway.handleConnection({ emit: jest.fn() } as never);
+      rows.read.mockClear();
+      hub.backlogWritten();
+      await jest.advanceTimersByTimeAsync(100);
+      gateway.onModuleDestroy();
+      expect(rows.read).not.toHaveBeenCalled();
+      expect(rows.update).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
