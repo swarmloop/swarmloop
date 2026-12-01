@@ -93,6 +93,55 @@ describe('fromClient', () => {
     expect(foreign.reply).toMatchObject({ id: 11, sessionId: 'S-FOREIGN', error: {} });
   });
 
+  it.each(['Browser.setWindowBounds', 'Browser.getWindowBounds'])(
+    'passes %s only for a window of its own targets',
+    (method) => {
+      const scope = createScope(CONTEXT);
+      const other = createScope('OTHER');
+      attach(scope, 'OWN', 'S-OWN');
+      fromBrowser(
+        { method: 'Target.attachedToTarget', params: { sessionId: 'S-THEIRS', ...info('THEIRS', 'OTHER') } },
+        other,
+      );
+      const lookup = { id: 30, sessionId: 'S-OWN', method: 'Browser.getWindowForTarget' };
+      expect(fromClient(lookup, scope).upstream).toEqual([lookup]);
+      const answer = { id: 30, sessionId: 'S-OWN', result: { windowId: 7, bounds: {} } };
+      expect(fromBrowser(answer, scope)).toEqual(answer);
+      fromClient({ id: 31, sessionId: 'S-THEIRS', method: 'Browser.getWindowForTarget' }, other);
+      fromBrowser({ id: 31, sessionId: 'S-THEIRS', result: { windowId: 8, bounds: {} } }, other);
+
+      const windowCommand = (windowId: number) => ({ id: 32, method, params: { windowId, bounds: {} } });
+      expect(fromClient(windowCommand(7), scope).upstream).toHaveLength(1);
+      for (const windowId of [8, 99]) {
+        const refused = fromClient(windowCommand(windowId), scope);
+        expect(refused.upstream).toEqual([]);
+        expect(refused.reply?.error?.message).toContain('window');
+      }
+    },
+  );
+
+  it('learns no window from a failed or targetless Browser.getWindowForTarget', () => {
+    const scope = createScope(CONTEXT);
+    attach(scope, 'OWN', 'S-OWN');
+    fromClient({ id: 33, sessionId: 'S-OWN', method: 'Browser.getWindowForTarget' }, scope);
+    fromBrowser({ id: 33, sessionId: 'S-OWN', error: { code: -32000, message: 'No window' } }, scope);
+    fromClient({ id: 34, method: 'Browser.getWindowForTarget' }, scope);
+    fromBrowser({ id: 34, result: { windowId: 5, bounds: {} } }, scope);
+    const setBounds = (windowId: number) => ({ id: 35, method: 'Browser.setWindowBounds', params: { windowId } });
+    expect(fromClient(setBounds(5), scope).upstream).toEqual([]);
+    expect(fromClient(setBounds(0), scope).upstream).toEqual([]);
+  });
+
+  it('refuses Target.detachFromTarget for a session not of its own', () => {
+    const scope = createScope(CONTEXT);
+    attach(scope, 'OWN', 'S-OWN');
+    const detach = (sessionId: string) => ({ id: 36, method: 'Target.detachFromTarget', params: { sessionId } });
+    expect(fromClient(detach('S-OWN'), scope).upstream).toHaveLength(1);
+    const refused = fromClient(detach('S-FOREIGN'), scope);
+    expect(refused.upstream).toEqual([]);
+    expect(refused.reply?.error?.message).toContain('session');
+  });
+
   it('passes a listed command of the browser upstream unchanged', () => {
     const command = { id: 12, method: 'Browser.getVersion' };
     expect(fromClient(command, createScope(CONTEXT))).toEqual({ upstream: [command], reply: null });

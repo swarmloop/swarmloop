@@ -22,6 +22,10 @@ export interface CdpScope {
   sessions: Map<string, string>;
   /** Ids of Target.getTargets commands the client sent and the browser has not answered. */
   pendingTargetLists: Set<number>;
+  /** Window ids the browser named for targets of this scope: the only windows its commands may name. */
+  windows: Set<number>;
+  /** Ids of Browser.getWindowForTarget commands for a target of this scope that the browser has not answered. */
+  pendingWindowLookups: Set<number>;
   /** Ids of the commands the relay itself sent, whose replies the client never sees. */
   relayIds: Set<number>;
   nextRelayId: number;
@@ -75,6 +79,8 @@ export function createScope(contextId: string): CdpScope {
     targets: new Set(),
     sessions: new Map(),
     pendingTargetLists: new Set(),
+    windows: new Set(),
+    pendingWindowLookups: new Set(),
     relayIds: new Set(),
     nextRelayId: RELAY_ID_START,
     owed: [],
@@ -124,6 +130,13 @@ function listTargets(message: CdpMessage, scope: CdpScope): ClientOutcome {
   return pass(message);
 }
 
+/** A window lookup names a target of the scope or comes on one of its sessions, so the window it answers is the scope's own. */
+function lookUpWindow(message: CdpMessage, scope: CdpScope): ClientOutcome {
+  const namesTarget = typeof message.params?.targetId === 'string' || message.sessionId !== undefined;
+  if (message.id !== undefined && namesTarget) scope.pendingWindowLookups.add(message.id);
+  return pass(message);
+}
+
 function scopedCommand(message: CdpMessage, scope: CdpScope): ClientOutcome {
   switch (message.method) {
     case 'Target.createTarget':
@@ -138,6 +151,8 @@ function scopedCommand(message: CdpMessage, scope: CdpScope): ClientOutcome {
       return answer(message, {});
     case 'Target.getTargets':
       return listTargets(message, scope);
+    case 'Browser.getWindowForTarget':
+      return lookUpWindow(message, scope);
     case undefined:
     default:
       return CONTEXT_COMMANDS.has(message.method ?? '') ? inOwnContext(message, scope) : pass(message);
@@ -152,6 +167,19 @@ function allowed(message: CdpMessage): boolean {
   return !browserLevel || BROWSER_COMMANDS.has(method) || CONTEXT_COMMANDS.has(method);
 }
 
+/** The text that refuses a command naming a window or a session that is not of the scope, or null. */
+function foreignObject(params: Record<string, unknown> | undefined, scope: CdpScope): string | null {
+  const windowId = params?.windowId;
+  if (windowId !== undefined && !scope.windows.has(windowId as number)) {
+    return 'The window is not one of this connection';
+  }
+  const sessionId = params?.sessionId;
+  if (typeof sessionId === 'string' && !scope.sessions.has(sessionId)) {
+    return 'The session is not one of this connection';
+  }
+  return null;
+}
+
 /** The message to send upstream, or the reply that refuses or answers it here. */
 export function fromClient(message: CdpMessage, scope: CdpScope): ClientOutcome {
   if (message.sessionId && !scope.sessions.has(message.sessionId)) {
@@ -161,6 +189,8 @@ export function fromClient(message: CdpMessage, scope: CdpScope): ClientOutcome 
   if (typeof targetId === 'string' && !scope.targets.has(targetId)) {
     return refuse(message, 'The target is not one of this connection');
   }
+  const foreign = foreignObject(message.params, scope);
+  if (foreign) return refuse(message, foreign);
   const contextId = message.params?.browserContextId;
   if (contextId !== undefined && contextId !== scope.contextId) {
     return refuse(message, 'The browser context is not the one of this connection');
@@ -235,6 +265,8 @@ function reply(message: CdpMessage, id: number, scope: CdpScope): CdpMessage | n
     const targetInfos = infos.filter((info) => info.browserContextId === scope.contextId);
     return { ...message, result: { ...message.result, targetInfos } };
   }
+  const windowId = message.result?.windowId;
+  if (scope.pendingWindowLookups.delete(id) && typeof windowId === 'number') scope.windows.add(windowId);
   return message;
 }
 
