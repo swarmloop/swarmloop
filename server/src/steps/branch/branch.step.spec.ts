@@ -139,7 +139,7 @@ describe('branch step', () => {
       await seed(app, 'PROJ-35', 'demo\n', 'Ship the field');
       const documents = app.get<Repository<DocumentEntity>>(getRepositoryToken(DocumentEntity));
       const run = await app.get(RunRepository).findRun('PROJ-34');
-      run!.split = true;
+      run!.epicAt = '2026-01-01T00:00:00.000Z';
       await storeRun(app.get(RunRepository), run!);
       await documents.save(
         documents.create({

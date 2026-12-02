@@ -414,7 +414,7 @@ export async function backlogHarness(parallel = 3) {
     async markSplit(key: string) {
       const run = await runs.findRun(key);
       if (!run) throw new Error(`no run ${key}`);
-      run.split = true;
+      run.epicAt = '2026-01-01T00:00:00.000Z';
       await storeRun(runs, run);
       await documents.putDocument(run, 'subtasks', JSON.stringify([{ id: 'a', title: 'a', status: 'waiting' }]));
     },

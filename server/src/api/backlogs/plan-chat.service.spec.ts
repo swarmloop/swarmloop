@@ -195,7 +195,7 @@ describe('PlanChatService', () => {
       await withPlanChat(async ({ app, turns }) => {
         const runs = app.get(RunRepository);
         const run = await save(runs, 'proj-7', 'done', 'done');
-        run.split = true;
+        run.epicAt = '2026-01-01T00:00:00.000Z';
         writeRunState(run, { status: 'done', currentStep: 'done' });
         await storeRun(runs, run);
         const takeMessages = jest.fn();
@@ -208,7 +208,7 @@ describe('PlanChatService', () => {
       await withPlanChat(async ({ app, turns }) => {
         const runs = app.get(RunRepository);
         const run = await save(runs, 'proj-8', 'implement', 'waiting');
-        run.split = true;
+        run.epicAt = '2026-01-01T00:00:00.000Z';
         await storeRun(runs, run);
         const takeMessages = jest.fn();
         await splitChat(app, turns, takeMessages).record('proj-8', { message: 'add d' }, 'cmd-1');

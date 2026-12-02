@@ -48,7 +48,7 @@ function splitEpic(next: 'resume' | 'start' | 'stay' | 'resolve') {
     resume: undefined as unknown,
     start: undefined as unknown,
   };
-  const run = { key: 'PROJ-1', split: true };
+  const run = { key: 'PROJ-1', epicAt: '2026-01-01T00:00:00.000Z' };
   const service = new RunRebaseService(
     {
       rebase: async (...args: unknown[]) => {

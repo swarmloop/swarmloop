@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { isEpic } from '../contract/steps/subtask';
 import { mkdirSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -212,8 +213,10 @@ function wireImplement(module: TestingModule, steps: Map<StepName, Step>, realIm
       'implement',
       Object.create(scripted, {
         execute: {
-          value: async (key: string, stepOptions: StepOptions, snapshot?: StepSnapshot) =>
-            ((await runs.findRun(key))?.split ? real : scripted).execute(key, stepOptions, snapshot),
+          value: async (key: string, stepOptions: StepOptions, snapshot?: StepSnapshot) => {
+            const run = await runs.findRun(key);
+            return (run && isEpic(run) ? real : scripted).execute(key, stepOptions, snapshot);
+          },
         },
       }) as Step,
     );

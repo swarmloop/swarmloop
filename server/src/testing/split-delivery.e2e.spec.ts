@@ -50,7 +50,7 @@ async function world(
   const runs = app.app.get(RunRepository);
   const documents = app.app.get(DocumentRepository);
   const parent = await save(runs, KEY, 'implement', 'waiting');
-  parent.split = true;
+  parent.epicAt = '2026-01-01T00:00:00.000Z';
   parent.projects = 'demo\n';
   await storeRun(runs, parent);
   await documents.putDocument(parent, 'requirements', requirements);

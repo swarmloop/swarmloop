@@ -4,7 +4,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import type { AgentProfile, ArtifactValue, InputSpec, Route, StepInput, StepResult } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
-import { isEffort, raisesEffort, type Effort } from '../../contract/steps/effort';
+import { raisesEffort, type Effort } from '../../contract/steps/effort';
 import { isSubtask, type Subtask } from '../../contract/steps/subtask';
 import { clearEpic, markEpic } from '../../history/run-state';
 import { root } from '../../history/files/run-paths';
@@ -155,7 +155,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const continued = await resumableChat(root(this.config), key, 'plan-improve', runtime);
     const impact = storedImpact(await ctx.reread(ARTIFACTS.researchResult), await ctx.reread(ARTIFACTS.impact));
     // A plan amended after implement started may not split, as a subtask's plan may not.
-    const base = splitLimits(ctx.opened.run, this.config.env.SPLIT_MAX_TASKS);
+    const base = splitLimits(ctx.opened.run, this.config.env);
     const limits = (await planAmended(this.documents, this.visits, ctx.opened.run))
       ? { ...base, maySplit: false }
       : base;
@@ -264,15 +264,15 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
   }
 
   /**
-   * A fresh split of a run marks it an epic and plans once more only when that raises the effort the agent just ran
-   * at. A plan answer clears the mark.
+   * A fresh split of a run marks it an epic, whatever EPIC_EFFORT is, and plans once more only when the epic effort
+   * raises the effort the agent just ran at. An answer that does not split clears the mark.
    */
   private epicRoute(run: RunEntity, split: boolean, ran: Effort | undefined): Route {
     if (!split) {
       if (run.epicAt) clearEpic(run);
       return { to: 'next' };
     }
-    if (!run.epicAt && !isSubtask(run) && isEffort(this.config.env.EPIC_EFFORT)) {
+    if (!run.epicAt && !isSubtask(run)) {
       markEpic(run, this.clock.iso());
       return raisesEffort(agentFor(this.config.env, run, 'plan-improve').effort, ran)
         ? { to: 'jump', step: 'plan-improve' }

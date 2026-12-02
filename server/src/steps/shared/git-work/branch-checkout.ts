@@ -1,3 +1,4 @@
+import { isEpic } from '../../../contract/steps/subtask';
 import { Injectable } from '@nestjs/common';
 import { existsSync, statSync } from 'fs';
 import { root } from '../../../history/files/run-paths';
@@ -24,7 +25,7 @@ export class BranchCheckout {
 
   /** Puts a repository added to the run on its branch, storing the name first when it has none. */
   async ensure(run: RunEntity, repo: string, committed: boolean): Promise<void> {
-    const lines = await this.names.store(run, [repo], run.split);
+    const lines = await this.names.store(run, [repo], isEpic(run));
     await this.checkout(run.key, repo, lines.get(repo) ?? '', committed);
   }
 

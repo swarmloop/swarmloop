@@ -315,7 +315,7 @@ describe('research step', () => {
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
       const parent = await runs.openWaiting('PROJ-25', '/target');
-      parent.split = true;
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
       await storeRun(runs, parent);
       const child = await runs.begin('PROJ-25-t1', 'prepare');
       child.status = 'waiting';

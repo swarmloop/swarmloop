@@ -62,6 +62,11 @@ export function isSubtask(run: { parentRunId?: number | null }): boolean {
   return typeof run.parentRunId === 'number';
 }
 
+/** An epic is a top-level run whose plan split: `epicAt` marks it. */
+export function isEpic(run: { parentRunId?: number | null; epicAt?: string | null }): boolean {
+  return !isSubtask(run) && typeof run.epicAt === 'string' && run.epicAt !== '';
+}
+
 /** A task whose work no longer holds up the tasks that depend on it. */
 export function settled(task: Pick<Subtask, 'status'>): boolean {
   return task.status === 'merged' || task.status === 'skipped';

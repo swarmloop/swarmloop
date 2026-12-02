@@ -349,7 +349,7 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
 
   it('resumes a blocked part of an epic, and the part goes on', async () => {
     const { id, run } = await blockedTask('implement');
-    run.split = true;
+    run.epicAt = '2026-01-01T00:00:00.000Z';
     writeRunState(run, {
       status: 'waiting',
       currentStep: 'implement',

@@ -5,11 +5,9 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/run/runner';
 import { DocumentRepository } from '../../history/documents/document.repository';
-import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { resultAnswer } from '../../testing/result-answer';
 import { boot, planBlock, result, seed, writeEnv } from './plan.step.spec-helpers';
-import { storeRun } from '../../testing/store-run.spec-helpers';
 
 const TASK = { id: 'a', title: 'Add it', depends: [], files: ['a.ts'], proof: 'a.spec.ts', description: 'Adds it.' };
 const split = (tasks: unknown[]): string =>
@@ -18,15 +16,13 @@ const split = (tasks: unknown[]): string =>
 /** Runs the plan step of a run that may split with these answers, one per launch. */
 async function planWith(key: string, answers: string[]) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-result-'));
-  await writeEnv(root);
+  await writeEnv(root, undefined, 'auto');
   mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
   const agent = jest.fn();
   for (const answer of answers) agent.mockResolvedValueOnce(result(answer));
   const app = await boot(root, agent);
   try {
     await seed(app, key, '');
-    const runs = app.get(RunRepository);
-    await storeRun(runs, { ...(await runs.findRun(key))!, split: true });
     const done = await app.get(PipelineService).step('plan', key);
     const documents = app.get(DocumentRepository);
     const stored: Record<string, string | null> = {};

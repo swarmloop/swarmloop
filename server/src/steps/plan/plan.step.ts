@@ -166,7 +166,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       mounts,
     );
     const session = await this.sessionFor(ctx.opened.run);
-    const limits = splitLimits(ctx.opened.run, this.config.env.SPLIT_MAX_TASKS);
+    const limits = splitLimits(ctx.opened.run, this.config.env);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const subtask = isSubtask(ctx.opened.run);

@@ -75,6 +75,7 @@ import { CheckCommandsAttemptIndex1795800000000 } from './1795800000000-check-co
 import { TurnFinishedAt1799100000000 } from './1799100000000-turn-finished-at';
 import { DocumentAuthor1799200000000 } from './1799200000000-document-author';
 import { RebaseCounter1799300000000 } from './1799300000000-rebase-counter';
+import { EpicFromSplit1799400000000 } from './1799400000000-epic-from-split';
 
 export const migrations = [
   InitialSchema1793664000000,
@@ -151,4 +152,5 @@ export const migrations = [
   TurnFinishedAt1799100000000,
   DocumentAuthor1799200000000,
   RebaseCounter1799300000000,
+  EpicFromSplit1799400000000,
 ];

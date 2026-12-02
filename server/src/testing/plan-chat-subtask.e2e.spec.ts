@@ -131,7 +131,7 @@ describe("a person writes to a running subtask's planner", () => {
     const runs = flow.app.app.get(RunRepository);
     const documents = flow.app.app.get(DocumentRepository);
     const parent = (await runs.findRun(PARENT))!;
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     await storeRun(runs, parent);
     await documents.putDocument(

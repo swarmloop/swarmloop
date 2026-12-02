@@ -34,6 +34,7 @@ async function epicApp(
   answers: string[],
   start: StepName = 'plan-improve',
   planAgent = 'claude:opus-5.5-extra-high',
+  options: { split?: 'auto' | 'off'; epicAt?: string; stored?: unknown[] } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-improve-epic-'));
   await writeEnv(root, undefined, {
@@ -41,6 +42,7 @@ async function epicApp(
     AGENTS_IMPLEMENT: 'claude:grok-4.7',
     AGENTS_REVIEW: 'claude:opus-5.5-extra-high',
     EPIC_EFFORT: epicEffort,
+    SPLIT: options.split ?? 'auto',
   });
   mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
   const agent = jest.fn();
@@ -52,12 +54,12 @@ async function epicApp(
   const seeded = await runs.begin(key, start);
   seeded.status = 'waiting';
   seeded.currentStep = start;
-  seeded.split = true;
+  seeded.epicAt = options.epicAt ?? null;
   await storeRun(runs, seeded);
   const unreviewed = { name: '', overview: '', items: ['add the field'], decision: null };
   await documents.putDocument(seeded, 'requirements', withPlan('{"prompt":"ship the field"}\n', unreviewed));
   await documents.putDocument(seeded, 'repos', 'billing-api\n');
-  await documents.putDocument(seeded, 'subtasks', `${JSON.stringify(stored)}\n`);
+  await documents.putDocument(seeded, 'subtasks', `${JSON.stringify(options.stored ?? stored)}\n`);
   await documents.putDocument(seeded, 'contract', '- the column is called `split`\n');
   const input = (call: number) => agent.mock.calls[call]?.[0] as AgentRunInput;
   const visit = () => app.get(PipelineService).step('plan-improve', key);
@@ -135,6 +137,30 @@ describe('plan-improve step of an epic', () => {
     },
   );
 
+  it('keeps the mark and the started tasks of an epic when the server SPLIT is off', async () => {
+    const started = [{ ...stored[0], status: 'running' }];
+    // A started task keeps its contract, so the answer repeats the stored text.
+    const same = resultAnswer('Done.', {
+      summary: ['checked'],
+      contract: [{ id: 'item-1', text: 'the column is called `split`', owner: 'a' }],
+      tasks: [{ ...task, id: 'column', title: 'Add the column', depends: [] }],
+    });
+    const { app, visit, state } = await epicApp('PROJ-77', 'xhigh', [same], 'plan-improve', undefined, {
+      split: 'off',
+      epicAt: '2026-01-01T00:00:00.000Z',
+      stored: started,
+    });
+    try {
+      await visit();
+      const after = await state();
+      expect(after.run?.epicAt).toBe('2026-01-01T00:00:00.000Z');
+      expect(after.run?.currentStep).toBe('branch');
+      expect(after.subtasks.map((item) => item.title)).toEqual(['Add the column']);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('runs the same checks on the extra visit', async () => {
     const { app, visit, state } = await epicApp('PROJ-71', 'xhigh', [
       tasksAnswer('First graph'),
@@ -165,12 +191,12 @@ describe('plan-improve step of an epic', () => {
     }
   });
 
-  it('routes next as before when EPIC_EFFORT is empty', async () => {
+  it('marks the epic and routes next when EPIC_EFFORT is empty', async () => {
     const { app, visit, state } = await epicApp('PROJ-73', '', [tasksAnswer('First graph')]);
     try {
       await visit();
       const after = await state();
-      expect(after.run?.epicAt).toBeNull();
+      expect(after.run?.epicAt).toBeTruthy();
       expect(after.run?.currentStep).toBe('branch');
     } finally {
       await app.close();

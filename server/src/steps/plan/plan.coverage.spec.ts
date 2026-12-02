@@ -38,7 +38,7 @@ interface Options {
 async function planWith(answers: string[], options: Options = {}) {
   const key = 'PROJ-60';
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-coverage-'));
-  await writeEnv(root);
+  await writeEnv(root, undefined, options.split ? 'auto' : 'off');
   mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
   await writeFile(join(root, 'worktrees', key, 'billing-api', 'AGENTS.md'), 'Keep it small.\n');
   if (options.chat) writeChat(root, key, options.subtask ? 'claude' : undefined);
@@ -52,7 +52,6 @@ async function planWith(answers: string[], options: Options = {}) {
     const parent = options.subtask ? await runs.openWaiting(`${key}-parent`, '/target') : null;
     await storeRun(runs, {
       ...run,
-      split: options.split ?? false,
       ...(parent
         ? {
             parentRunId: parent.id,

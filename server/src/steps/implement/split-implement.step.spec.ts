@@ -15,8 +15,7 @@ import { storedState, writeRunState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
-import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
-import { createTestApp, type TestApp } from '../../testing/test-app';
+import type { TestApp } from '../../testing/test-app';
 import { NO_CI_NOTE } from './split/pass';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
@@ -461,23 +460,6 @@ describe('split implement', () => {
     await settle(app);
 
     expect((await parentState(app)).state).toBe('stopped');
-  });
-});
-
-describe('a new run', () => {
-  it('splits through the command door when SPLIT is left at its default', async () => {
-    const app = await createTestApp({ env: FAKE_MODEL_KEY });
-    try {
-      const response = await fetch(`${app.url}/runs`, {
-        method: 'POST',
-        headers: { ...app.auth, 'content-type': 'application/json' },
-        body: JSON.stringify({ key: 'PROJ-301', prompt: 'Ship it', projects: ['demo'] }),
-      });
-      expect(response.status).toBe(202);
-      expect((await app.app.get(RunRepository).findRun('PROJ-301'))?.split).toBe(true);
-    } finally {
-      await app.close();
-    }
   });
 });
 
