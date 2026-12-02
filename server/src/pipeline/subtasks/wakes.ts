@@ -1,6 +1,6 @@
 import type { Logger } from '@nestjs/common';
 import { TIMED_RETRY_CODES } from '../../contract/commands/run-actions';
-import { isSubtask } from '../../contract/steps/subtask';
+import { isSubtask, isEpic } from '../../contract/steps/subtask';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
@@ -111,7 +111,7 @@ export class SubtaskWakes {
   /** A split parent in implement with subtask runs: a pass that already runs, or is queued, is enough for a resume. */
   async hasPass(key: string): Promise<boolean> {
     const run = await this.runs.findRun(key);
-    return !!run?.split && run.currentStep === 'implement' && (await this.runs.children(run)).length > 0;
+    return !!run && isEpic(run) && run.currentStep === 'implement' && (await this.runs.children(run)).length > 0;
   }
 
   /** Between passes: the parent waits for its subtasks, or a blocked subtask stopped it. */

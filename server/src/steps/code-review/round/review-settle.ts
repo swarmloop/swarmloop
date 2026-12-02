@@ -20,7 +20,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { askReviewer, reviewAsks } from './review-ask';
 import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { waitForPlanner } from '../../implement/asking/question';
-import { isSubtask } from '../../../contract/steps/subtask';
+import { isSubtask, isEpic } from '../../../contract/steps/subtask';
 import { askedReviewer } from '../../shared/review-rounds/reviewer-labels';
 import type { Exchange } from './review-exchange';
 import { closeReview, failed, noteHandoff, usageOf, writeReport } from '../report/review-report';
@@ -199,7 +199,7 @@ export class ReviewSettle {
     const { opened } = ctx;
     const none: { documents: DocumentDraft[]; pass: Route } = { documents: recorded, pass: { to: 'next' } };
     const pass: Route = { to: 'jump', step: 'implement' };
-    if (!this.epicRound || !opened.run.split || opinions.some((item) => item.decision === 'return')) return none;
+    if (!this.epicRound || !isEpic(opened.run) || opinions.some((item) => item.decision === 'return')) return none;
     if ((await ctx.reread(ARTIFACTS.epicRound))?.trim() !== 'open') return none;
     const { conflict } = await this.epicRound.finish(opened.run);
     if (conflict) {

@@ -1,3 +1,4 @@
+import { isEpic } from '../../contract/steps/subtask';
 import { agentFor } from '../../config/agents/agents';
 import { Injectable, Optional } from '@nestjs/common';
 import type {
@@ -178,7 +179,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     const requirementList = await ctx.reread(ARTIFACTS.requirementList);
     const coverage = await ctx.reread(ARTIFACTS.requirementCoverage);
     const plan = await approvedPlan(this.documents, run.key);
-    const split = run.split;
+    const split = isEpic(run);
     return {
       handoff,
       list: requirementList?.length ? requirementList : null,

@@ -104,7 +104,7 @@ export class PlanConversation {
 
   /** What a reply may do: a run that implemented without splitting amends its plan and may not split, whatever its settings. */
   async limits(run: RunEntity): Promise<TaskLimits> {
-    const base = splitLimits(run, this.config.env.SPLIT_MAX_TASKS);
+    const base = splitLimits(run, this.config.env);
     return (await implementedWithoutTasks(this.documents, this.visits, run)) ? { ...base, maySplit: false } : base;
   }
 

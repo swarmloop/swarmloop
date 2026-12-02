@@ -61,7 +61,7 @@ async function splitWorld(key: string, agent: jest.Mock) {
   const runs = app.get(RunRepository);
   const documents = app.get(DocumentRepository);
   const run = (await runs.findRun(key))!;
-  await storeRun(runs, { ...run, split: true });
+  await storeRun(runs, { ...run, epicAt: '2026-01-01T00:00:00.000Z' });
   await documents.putDocument(run, 'subtasks', `${JSON.stringify(TASKS)}\n`);
   await documents.putDocument(run, REBASE_CONFLICT, 'pending-implement\n');
   return { app, tree, root, runs, documents };
@@ -146,7 +146,6 @@ describe('implement with a parked conflict of an epic whose tasks are open', () 
       const parent = await world.runs.openWaiting('PROJ-703', '/target');
       await storeRun(world.runs, {
         ...(await world.runs.findRun(key))!,
-        split: false,
         parentRunId: parent.id,
         taskId: 't1',
       });
@@ -191,7 +190,6 @@ describe('implement with a parked conflict of an epic whose tasks are open', () 
       const parent = await world.runs.openWaiting('PROJ-704', '/target');
       await storeRun(world.runs, {
         ...(await world.runs.findRun(key))!,
-        split: false,
         parentRunId: parent.id,
         taskId: 't1',
       });
@@ -245,7 +243,7 @@ describe('implement with a parked conflict of a split parent’s own edits', () 
       // A task of an epic: not split itself, so its next visit is its own checklist.
       const parent = await world.runs.openWaiting('PROJ-706', '/target');
       const run = (await world.runs.findRun(key))!;
-      await storeRun(world.runs, { ...run, split: false, parentRunId: parent.id, taskId: 't1' });
+      await storeRun(world.runs, { ...run, parentRunId: parent.id, taskId: 't1' });
       await world.documents.putDocument(run, 'implementation', '- changed the field\n');
       await world.documents.putDocument(run, REBASE_CONFLICT, ownConflictMarker(OWN_TEXT));
       const chat = world.app.get(PlanChatStore);

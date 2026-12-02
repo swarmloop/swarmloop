@@ -1,10 +1,11 @@
 import { planItemText } from '../../contract/documents/plan-item';
-import { isSubtask, type Subtask } from '../../contract/steps/subtask';
+import { isEpic, isSubtask, type Subtask } from '../../contract/steps/subtask';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue } from '../contract/step-contract';
 import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/plan/split-fields';
 import { isPartId, PART_ID_MAX_LENGTH } from '../../core/errors/pipeline-result';
+import type { SwarmloopEnv } from '../../config/env/env';
 import { keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
 
 interface TaskGraph {
@@ -17,15 +18,18 @@ interface TaskGraph {
 }
 
 export interface TaskLimits {
-  /** False for a subtask and for a run with `SPLIT=off`. */
+  /** False for a subtask, and for a run that has not split when the server's `SPLIT` is `off`. */
   maySplit: boolean;
   /** The safety limit on the number of tasks. */
   maxTasks: number;
 }
 
-/** A subtask never splits. Any other run splits when its `split` flag says so. */
-export function splitLimits(run: RunEntity, maxTasks: number): TaskLimits {
-  return { maySplit: run.split && !isSubtask(run), maxTasks };
+/**
+ * A subtask never splits. The server's `SPLIT` decides whether a run that has not split may split; an epic keeps its
+ * split whatever `SPLIT` is now, so its planner can still add tasks.
+ */
+export function splitLimits(run: RunEntity, env: Pick<SwarmloopEnv, 'SPLIT' | 'SPLIT_MAX_TASKS'>): TaskLimits {
+  return { maySplit: !isSubtask(run) && (env.SPLIT === 'auto' || isEpic(run)), maxTasks: env.SPLIT_MAX_TASKS };
 }
 
 /** The same limits with no cap on the task count: the plan step stores an oversized plan, and plan-improve merges it. */

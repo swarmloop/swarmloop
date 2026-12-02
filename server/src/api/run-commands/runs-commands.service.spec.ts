@@ -18,7 +18,6 @@ import { PHASES } from '../../contract/steps/steps';
 import { RunAnswersService } from './run-answers.service';
 import { RunCommandsService } from './run-commands.service';
 import { RunSubtaskCommandsService } from './run-subtask-commands.service';
-import { AppConfig } from '../../config/env/env';
 import { RunQueriesService } from '../run-queries/run-queries.service';
 import { httpStatus } from '../runs.controller';
 import { save, visit } from '../../testing/runs.spec-helpers';
@@ -172,7 +171,7 @@ describe('runs api', () => {
     try {
       const repository = app.get(RunRepository);
       const saved = await save(repository, 'proj-14', 'implement', 'blocked');
-      saved.split = true;
+      saved.epicAt = '2026-01-01T00:00:00.000Z';
       writeRunState(saved, { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped.' } });
       await storeRun(repository, saved);
       const before = (await repository.findRun('proj-14'))?.generation;
@@ -275,6 +274,59 @@ describe('runs api', () => {
     } finally {
       await app.close();
     }
+  });
+
+  describe('a run with a subtask run', () => {
+    /** A parent that waits at implement with one child, whose plan split (epicAt set) or not. */
+    async function withChild(epicAt: string | null, pipeline: { startDetached: jest.Mock; stop: jest.Mock }) {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-epic-mark-'));
+      const app = await seededBoot(root, pipeline);
+      const runs = app.get(RunRepository);
+      const parent = await save(runs, 'proj-mark', 'implement', 'waiting');
+      parent.epicAt = epicAt;
+      await storeRun(runs, parent);
+      const child = await save(runs, 'proj-mark-a', 'implement', 'waiting');
+      child.parentRunId = parent.id;
+      child.taskId = 'a';
+      await storeRun(runs, child);
+      return { app, runs };
+    }
+
+    it.each([
+      ['stops the subtasks of a run whose plan split', '2026-01-01T00:00:00.000Z', ['proj-mark-a']],
+      ['leaves the subtasks of a run whose plan did not split', null, []],
+    ])('%s', async (_name, epicAt, stopped) => {
+      const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: 'ok' }) };
+      const { app } = await withChild(epicAt, pipeline);
+      try {
+        const seen: string[] = [];
+        app.get(CommandService).register('stop', async (key) => {
+          seen.push(key);
+          return { key, status: 'stopped' };
+        });
+        await app.get(RunCommandsService).stop('proj-mark');
+        expect(seen).toEqual(stopped);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it.each([
+      ['removes the subtask runs of a run whose plan split', '2026-01-01T00:00:00.000Z', false],
+      ['leaves the subtask runs of a run whose plan did not split', null, true],
+    ])('%s', async (_name, epicAt, kept) => {
+      const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: 'ok' }) };
+      const { app, runs } = await withChild(epicAt, pipeline);
+      try {
+        const commands = app.get(RunCommandsService);
+        app.get(CommandService).register('remove', (key) => commands.remove(key));
+        await commands.remove('proj-mark');
+        expect(await runs.findRun('proj-mark')).toBeNull();
+        expect(!!(await runs.findRun('proj-mark-a'))).toBe(kept);
+      } finally {
+        await app.close();
+      }
+    });
   });
 
   it('does not resume a run that waits on a rebase conflict Resume cannot continue', async () => {
@@ -540,65 +592,6 @@ describe('runs api', () => {
     }
   });
 
-  describe('split', () => {
-    const body = { key: 'proj-6', prompt: 'Ship the field', projects: ['demo'] };
-
-    async function planned(split: 'auto' | 'off', extra: { split?: boolean } = {}) {
-      const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-split-'));
-      const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
-      const app = await seededBoot(root, pipeline);
-      app.get(AppConfig).env.SPLIT = split;
-      try {
-        const commands = app.get(RunCommandsService);
-        const plan = await commands.plan({ ...body, ...extra });
-        await commands.start({ ...body, ...extra });
-        return { plan, row: await app.get(RunRepository).findRun(plan.key) };
-      } finally {
-        await app.close();
-      }
-    }
-
-    it('split defaults from SPLIT', async () => {
-      expect((await planned('off')).plan.split).toBe(false);
-      expect((await planned('off')).row?.split).toBe(false);
-      const auto = await planned('auto');
-      expect(auto.plan.split).toBe(true);
-      expect(auto.row?.split).toBe(true);
-    });
-
-    it('the body value wins for a new run', async () => {
-      const on = await planned('off', { split: true });
-      expect(on.row?.split).toBe(true);
-      expect((await planned('auto', { split: false })).plan.split).toBe(false);
-    });
-
-    it('a subtask is always off', async () => {
-      const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-split-subtask-'));
-      const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'started' }) };
-      const app = await seededBoot(root, pipeline);
-      app.get(AppConfig).env.SPLIT = 'auto';
-      try {
-        const parent = await save(app.get(RunRepository), 'PROJ-301', 'implement', 'waiting');
-        parent.projects = 'demo\n';
-        await storeRun(app.get(RunRepository), parent);
-        await app.get(DocumentRepository).putDocument(parent, 'requirements', '{"prompt":"Ship"}\n');
-        const task: Subtask = {
-          id: 't1',
-          title: 'T',
-          description: '',
-          depends: [],
-          files: [],
-          proof: 'p',
-          status: 'pending',
-        };
-        await app.get(RunSubtaskCommandsService).startSubtask(parent, task);
-        expect((await app.get(RunRepository).findRun('PROJ-301-t1'))?.split).toBe(false);
-      } finally {
-        await app.close();
-      }
-    });
-  });
-
   describe('subtasks', () => {
     const task: Subtask = {
       id: 't1',
@@ -717,7 +710,7 @@ describe('runs api', () => {
       try {
         const runs = app.get(RunRepository);
         const parent = await save(runs, 'proj-skip', 'implement', 'waiting');
-        parent.split = true;
+        parent.epicAt = '2026-01-01T00:00:00.000Z';
         await storeRun(runs, parent);
         await app.get(DocumentRepository).putDocument(parent, 'subtasks', `${JSON.stringify(taskList)}\n`);
         const child = await save(runs, 'proj-skip-a', 'implement', status);
@@ -749,7 +742,7 @@ describe('runs api', () => {
     try {
       const runs = app.get(RunRepository);
       const parent = await save(runs, 'proj-pass', 'implement', 'running');
-      parent.split = true;
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
       parent.ownerPid = process.pid;
       await storeRun(runs, parent);
       const child = await save(runs, 'proj-pass-a', 'research', 'running');

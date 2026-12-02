@@ -135,23 +135,4 @@ describe('a run uses the starter settings', () => {
       await app.close();
     }
   });
-
-  it.each([
-    ['auto', undefined, true],
-    ['off', undefined, false],
-    ['auto', false, false],
-    ['off', true, true],
-  ] as const)(
-    'the server SPLIT=%s decides a run sent with split %s: it plans split %s',
-    async (split, sent, planned) => {
-      const { app, env } = await world();
-      try {
-        (env as { SPLIT: string }).SPLIT = split;
-        const body = { key: 'p-8', prompt: 'x', projects: ['demo'], ...(sent === undefined ? {} : { split: sent }) };
-        expect((await app.get(RunCommandsService).plan(body)).split).toBe(planned);
-      } finally {
-        await app.close();
-      }
-    },
-  );
 });

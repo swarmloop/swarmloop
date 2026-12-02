@@ -55,7 +55,7 @@ export class RunSubtaskCommandsService {
     }
     const plan = await this.subtaskPlan(parent, task);
     const link = { parentRunId: parent.id, taskId: task.id, startedBy: parent.startedBy, agents: parent.agents };
-    return this.commands.startPlanned({ ...plan, split: false, ...link });
+    return this.commands.startPlanned({ ...plan, ...link });
   }
 
   /** The waiting run of a task. It is listed under the parent, but has no worktree until `launchSubtask`. */

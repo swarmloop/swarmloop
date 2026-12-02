@@ -65,10 +65,10 @@ async function withFigures(
   }
 }
 
-async function open(runs: RunRepository, key: string, change: RunStateChange = { status: 'running' }, split = false) {
+async function open(runs: RunRepository, key: string, change: RunStateChange = { status: 'running' }, epic = false) {
   const run = await runs.insertRun(runs.newWaitingRun(key, null, 'ada'));
   return runs.change(run.key, (row) => {
-    row.split = split;
+    row.epicAt = epic ? '2026-01-01T00:00:00.000Z' : null;
     writeRunState(row, change);
     row.currentStep = 'implement';
   });

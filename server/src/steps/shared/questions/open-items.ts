@@ -4,7 +4,7 @@ import { jiraIssueKey } from '../../../integrations/issue-tracker/jira/url';
 import { answered, openQuestions } from './answers';
 import { readStoredQuestions } from './question-parts';
 import { withoutSkipped } from '../subtasks/subtask-question-line';
-import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/steps/subtask';
+import { parseSubtasks, SUBTASKS_KIND, isEpic } from '../../../contract/steps/subtask';
 import { research } from '../../../agent-result/definitions/plan/research';
 import { storedResult } from '../../../agent-result/stored-result';
 import type { ResearchResult } from '../../../agent-result/definitions/plan/research';
@@ -75,7 +75,7 @@ export function openItems(run: RunEntity, documents: DocumentEntity[], pasteUrls
     // A question the planner escalated to the person who started the run waits in the questions at the step the run is at.
     itemsOut.push(...questionItems(documents, 'questions', [], run.currentStep, true));
   }
-  if (run.split && run.currentStep === 'implement') {
+  if (isEpic(run) && run.currentStep === 'implement') {
     // A question of a skipped task is asked of no one.
     const items = questionItems(documents, 'subtask_questions', [], run.currentStep);
     const asked = new Set(

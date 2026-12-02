@@ -8,6 +8,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **kept capabilities**: what must keep working, and which tasks touch it.
 - **files**: every task names every file it changes, and tasks that share a file go one after another (rule 19).
 
+**When a run may split, and what marks an epic.** A run may split when it is not a subtask and either the server's `SPLIT` is `auto` or the run is already an epic (`splitLimits`, `steps/plan/tasks.ts`); there is no per-run flag, and no start, create body or row decides it. An epic keeps its tasks and may add tasks whatever `SPLIT` is now. An epic is a run whose plan split: plan-improve marks it with `epicAt` when the plan becomes a split and clears the mark when the improved plan does not split. Every check of an epic (stop, remove, rebase, branch names, implement, code review, wakes, epic leftovers, task figures, open items) reads that mark through `isEpic` (`contract/steps/subtask.ts`); a run whose plan did not split is no epic, whoever made its row and whatever `SPLIT` was.
+
 Its implement step is the **split pass**, which runs on every change and in this order:
 
 1. Commit the epic's own edits onto its branch. A conflict here goes to the epic's implement agent once every task is settled.

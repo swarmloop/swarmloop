@@ -68,7 +68,7 @@ describe('RunUsageReader', () => {
     const { app, runs, reader, queries } = await setup('swarmloop-usage-epic-');
     try {
       const parent = await save(runs, 'proj-u2', 'implement', 'waiting');
-      parent.split = true;
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
       await storeRun(runs, parent);
       await seedCall(app.get(AgentCallRepository), { runKey: parent.key, usd: 2 });
       await app.get(DocumentRepository).putDocument(parent, 'subtasks', `${JSON.stringify([{ id: 'a' }])}\n`);

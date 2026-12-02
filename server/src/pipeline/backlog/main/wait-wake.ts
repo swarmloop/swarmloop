@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { REASON } from '../../../contract/reasons/reason-words';
-import { settled } from '../../../contract/steps/subtask';
+import { settled, isEpic } from '../../../contract/steps/subtask';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -37,7 +37,7 @@ export class MainWaitWake {
       const tasks = backlogTasks(records, new Set(), new Map());
       for (const record of records) {
         const run = record.runKey === null || settled(record) ? null : await this.runs.findRun(record.runKey);
-        if (!run || run.split || run.parentRunId !== null || !waitsForMain(run)) continue;
+        if (!run || isEpic(run) || run.parentRunId !== null || !waitsForMain(run)) continue;
         await readMains(this.host, record.repositories, backlog.owner, mains);
         const task = tasks.find((found) => found.id === record.slug) as BacklogTask;
         await this.wake(backlog, record, task, tasks, run, mains);

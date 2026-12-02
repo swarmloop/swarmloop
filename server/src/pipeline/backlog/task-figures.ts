@@ -3,6 +3,7 @@ import type { BacklogSubtaskView, BacklogTaskView } from '../../contract/backlog
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import type { SubtaskStatus } from '../../contract/steps/subtask';
+import { isEpic } from '../../contract/steps/subtask';
 import type { LiveRun } from '../../eta/eta.types';
 import { runEta } from '../../eta/run-eta';
 import { runKind } from '../../eta/working-time';
@@ -59,7 +60,9 @@ export class TaskFigures {
     const started = [...runs.values()];
     // Only a split run has subtasks, so the others cost no read of them.
     const children = new Map(
-      await Promise.all(started.map(async (run) => [run.key, run.split ? await this.runs.children(run) : []] as const)),
+      await Promise.all(
+        started.map(async (run) => [run.key, isEpic(run) ? await this.runs.children(run) : []] as const),
+      ),
     );
     const everyRun = [...started, ...[...children.values()].flat()];
     const [spend, waits, table, requests] = await Promise.all([
