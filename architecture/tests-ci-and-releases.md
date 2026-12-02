@@ -11,4 +11,4 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Golden traces** record the exact behaviour of the main flows and change only when a task names that behaviour change.
 - **CI** is one workflow with the same commands as the checks, and it alone runs the server and dashboard tests ([checks and the project environment](checks-and-the-project-environment.md)).
 - **The dashboard's own browser test** (`*.browser.test.ts`, run by `npm run test:browser`) runs in the `dashboard-test` job, against the renderer, built from `docker/renderer` and started in that job, attached over CDP. Vitest excludes it. swarmloop's own `.swarmloop.json` gains no browser check.
-- **A release** tags a version, builds the images, runs a smoke test and publishes.
+- **A release** tags a version, builds the images, runs a smoke test and publishes. The smoke test runs each architecture (amd64, arm64) on its own native runner, with no emulation.
