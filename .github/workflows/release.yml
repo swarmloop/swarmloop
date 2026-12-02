@@ -88,17 +88,20 @@ jobs:
 
   smoke:
     needs: [version, build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: read
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-qemu-action@v4
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -108,7 +111,6 @@ jobs:
         env:
           SWARMLOOP_REGISTRY: ${{ needs.version.outputs.repo }}
           SWARMLOOP_VERSION: ${{ needs.version.outputs.version }}
-          DOCKER_DEFAULT_PLATFORM: linux/${{ matrix.arch }}
         run: |
           set -eu
           docker compose -f compose.yml pull

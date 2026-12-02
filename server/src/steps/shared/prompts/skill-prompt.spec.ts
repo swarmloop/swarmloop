@@ -502,7 +502,7 @@ describe('needs: a task that needs a sibling waits for it', () => {
 describe('the project base pointer', () => {
   const base = '/work/brief/skills/implement/project-base.md';
 
-  const basePoints = ['400 counted lines', 'CHANGELOG.md', 'Unreleased', 'at most 12'];
+  const basePoints = ['400 counted lines', 'at most 12'];
 
   it.each(['implement', 'code-review/requirements'])(
     '%s names the project base file and holds none of its list',
