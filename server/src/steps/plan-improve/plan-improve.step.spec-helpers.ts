@@ -67,7 +67,8 @@ export async function seed(app: Awaited<ReturnType<typeof boot>>, key: string): 
   await documents.putDocument(seeded, 'repos', 'billing-api\n');
 }
 
-export async function writeEnv(root: string): Promise<void> {
+/** Writes the settings of a plan-improve spec. The server's `SPLIT` is `off` unless the spec lets the planner split. */
+export async function writeEnv(root: string, split: 'auto' | 'off' = 'off'): Promise<void> {
   await writeFile(
     join(root, '.env'),
     [
@@ -99,6 +100,7 @@ export async function writeEnv(root: string): Promise<void> {
       'AGENTS_IMPLEMENT=cursor:grok-4.7',
       'AGENTS_REVIEW=cursor:opus-5.5-extra-high',
       'EPIC_EFFORT=',
+      `SPLIT=${split}`,
       'SWARMLOOP_API_PORT=3920',
       'SWARMLOOP_API_HOST=127.0.0.1',
       `SWARMLOOP_ROOT=${root}`,
@@ -114,7 +116,7 @@ export async function improveSplit(
   options: { split?: boolean; tasks?: boolean; stored?: unknown[]; keep?: string; received?: string } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-improve-split-'));
-  await writeEnv(root);
+  await writeEnv(root, (options.split ?? true) ? 'auto' : 'off');
   mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
   if (options.received) {
     mkdirSync(join(root, 'data', 'agent-state', key, 'plan'), { recursive: true });
@@ -137,7 +139,6 @@ export async function improveSplit(
     await seed(app, key);
     const runs = app.get(RunRepository);
     const run = (await runs.findRun(key))!;
-    await storeRun(runs, { ...run, split: options.split ?? true });
     const documents = app.get(DocumentRepository);
     if (options.tasks ?? true) {
       await documents.putDocument(run, 'subtasks', `${JSON.stringify(options.stored ?? storedTasks)}\n`);

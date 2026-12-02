@@ -36,11 +36,14 @@ const splitAnswer = (tasks: Subtask[]): string =>
   });
 
 async function improve(agent: jest.Mock, tasks: Subtask[] = []) {
-  const golden = await goldenApp('plan-improve-golden', { agent, worktrees: [`${KEY}/billing-api`] });
+  const golden = await goldenApp('plan-improve-golden', {
+    agent,
+    worktrees: [`${KEY}/billing-api`],
+    env: { SPLIT: tasks.length > 0 ? 'auto' : 'off' },
+  });
   const seeded = await golden.runs.begin(KEY, 'plan-improve');
   seeded.status = 'waiting';
   seeded.currentStep = 'plan-improve';
-  seeded.split = tasks.length > 0;
   await storeRun(golden.runs, seeded);
   const unreviewed = { name: '', overview: '', items: ['add the field'], decision: null };
   await golden.seedDocuments.putDocument(seeded, 'requirements', withPlan('{"prompt":"ship the field"}\n', unreviewed));

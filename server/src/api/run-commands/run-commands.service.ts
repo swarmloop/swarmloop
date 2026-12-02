@@ -15,6 +15,7 @@ import type { SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
 import { SubtaskClose } from './subtask-close';
 import { storedState, writeRunState } from '../../history/run-state';
 import { PhaseName, pipelineStepOf, STEPS } from '../../contract/steps/steps';
+import { isEpic } from '../../contract/steps/subtask';
 import { REASON } from '../../contract/states/run-state';
 import { stoppedReason } from '../../pipeline/commands/stop-close';
 import { checkBlockResumeStep } from '../../steps/shared/visits/check-block-resume';
@@ -49,8 +50,6 @@ export interface StartPlan {
   startedBy?: string | null;
   /** The parent's stored agents, copied to its subtask. */
   agents?: StoredAgents | null;
-  /** The planner may split the run into subtasks. Never set for a subtask. */
-  split?: boolean;
 }
 
 @Injectable()
@@ -123,7 +122,6 @@ export class RunCommandsService {
       phases,
       phasesGiven: body.phases !== undefined,
       projects,
-      split: this.splits(body),
     };
   }
 
@@ -144,8 +142,6 @@ export class RunCommandsService {
         plan.startedBy ?? null,
         plan.agents ?? null,
       );
-    } else if (!existing && plan.split && !path) {
-      await this.runs.openSplit(key);
     }
     if (!existing || (plan.phasesGiven && !this.runs.held(existing))) {
       await this.flows.noteFlow(key, phases, null);
@@ -192,7 +188,7 @@ export class RunCommandsService {
     if (result.exitCode !== 0) {
       throw new ConflictException(result.message);
     }
-    if (run.split) {
+    if (isEpic(run)) {
       await this.holdParent(key, by);
       await this.subtasks.stopAll(run, by);
     }
@@ -216,7 +212,7 @@ export class RunCommandsService {
 
   /** Stops the parent and removes the runs and worktrees of its subtasks. A parent without subtasks is as it was. */
   private async dropSubtasks(parent: RunEntity): Promise<void> {
-    if (!parent.split) return;
+    if (!isEpic(parent)) return;
     await this.pipeline.stop(parent.key);
     await this.holdParent(parent.key);
     await this.closing.removeAll(parent);
@@ -233,7 +229,7 @@ export class RunCommandsService {
     if (stopped.exitCode !== 0) {
       throw new ConflictException(stopped.message);
     }
-    if (run.split) {
+    if (isEpic(run)) {
       await this.holdParent(key);
       await this.closing.removeAll(run);
     }
@@ -262,7 +258,7 @@ export class RunCommandsService {
       return { key, status: 'done' };
     }
     const run = await this.runs.findRun(key);
-    if (run?.split && (!start || start.by === 'person') && storedState(run).state === 'stopped') {
+    if (run && isEpic(run) && (!start || start.by === 'person') && storedState(run).state === 'stopped') {
       await this.subtasks.resumeStopped(run);
     }
     const result = await this.startResumed(key, run, prompt, start);
@@ -297,11 +293,6 @@ export class RunCommandsService {
       family.map((run) => run.key),
     );
     return { key: session, run: await this.runs.findRun(session) };
-  }
-
-  /** A subtask never splits. A new run follows `split` in its body, else the server's `SPLIT`. */
-  private splits(body: CreateRunBody): boolean {
-    return body.split ?? this.config.env.SPLIT === 'auto';
   }
 
   private async rememberPrompt(key: string, prompt: string): Promise<void> {

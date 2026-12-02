@@ -53,7 +53,7 @@ describe('plan step agents', () => {
 
   it('names the agents again in the follow-up of a plan that goes on in its chat', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-agents-'));
-    await writeEnv(root);
+    await writeEnv(root, undefined, 'auto');
     mkdirSync(join(root, 'worktrees', 'PROJ-73', 'billing-api'), { recursive: true });
     writeChat(root, 'PROJ-73');
     const agent = jest
@@ -64,7 +64,7 @@ describe('plan step agents', () => {
     try {
       await seed(app, 'PROJ-73', '');
       const runs = app.get(RunRepository);
-      await storeRun(runs, { ...(await runs.findRun('PROJ-73'))!, split: true, agents: AGENTS });
+      await storeRun(runs, { ...(await runs.findRun('PROJ-73'))!, agents: AGENTS });
       await app.get(PipelineService).step('plan', 'PROJ-73');
       const run = await runs.findRun('PROJ-73');
       await app.get(DocumentRepository).putDocument(run!, 'answers', 'question: which column type?\nanswer: text\n');

@@ -68,7 +68,7 @@ describe('a parent and its subtasks talk both ways', () => {
 
   it('answers a question, takes a reported decision and gives a handed-back part to a new task, and ends done with no person', async () => {
     const parent = await save(runs(), KEY, 'implement', 'waiting');
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     await storeRun(runs(), parent);
     await documents().putDocument(parent, 'requirements', requirements);

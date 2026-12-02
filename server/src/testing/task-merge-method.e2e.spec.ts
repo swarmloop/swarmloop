@@ -82,7 +82,7 @@ describe('a task merges with the method the repository allows', () => {
         fakeHost: { mergeMethods: ['merge'] },
       });
       const parent = await save(runs(), KEY, 'implement', 'waiting');
-      parent.split = true;
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
       parent.projects = 'demo\n';
       parent.codeHost = 'gitlab';
       await storeRun(runs(), parent);

@@ -275,7 +275,7 @@ describe('code-review step', () => {
     await seed(app, 'PROJ-97');
     const runs = app.get(RunRepository);
     const run = await runs.findRun('PROJ-97');
-    run!.split = true;
+    run!.epicAt = '2026-01-01T00:00:00.000Z';
     await storeRun(runs, run!);
     const documents = app.get(DocumentRepository);
     await documents.putDocument(

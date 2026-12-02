@@ -241,7 +241,7 @@ describe('PlannerChain', () => {
   it('leaves the question a subtask hands up to a backlog epic with the backlog planner', async () => {
     const h = await setup();
     try {
-      await storeRun(h.runs, { ...h.epic, split: true, currentStep: 'implement' });
+      await storeRun(h.runs, { ...h.epic, epicAt: '2026-01-01T00:00:00.000Z', currentStep: 'implement' });
       await seedBacklogTask(h.db.app, 'EPIC-1');
       h.epicAnswers.push(null);
 

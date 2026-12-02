@@ -38,7 +38,7 @@ const greenTask: Subtask = {
 async function waitingParent(app: TestApp, recorded: boolean, blocked = false) {
   const runs = app.app.get(RunRepository);
   const parent = await save(runs, KEY, 'implement', 'waiting');
-  parent.split = true;
+  parent.epicAt = '2026-01-01T00:00:00.000Z';
   writeRunState(
     parent,
     blocked

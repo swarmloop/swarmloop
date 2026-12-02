@@ -94,7 +94,7 @@ export function epicMainKit(flow: () => Flow) {
   /** The epic waits between passes, in a backlog of its own, with a run and a worktree for each subtask. */
   async function seedEpic(list: Subtask[], ownFile?: [string, string]): Promise<void> {
     const parent = await save(runs(), KEY, 'implement', 'waiting');
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     parent.codeHost = 'gitlab';
     await storeRun(runs(), parent);

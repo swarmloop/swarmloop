@@ -2,7 +2,7 @@ import { agentFor } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
+import { DataSource, FindOptionsWhere, In, IsNull, Not, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
@@ -224,16 +224,6 @@ export class RunRepository {
     return this.insertRun(run);
   }
 
-  /** The run row of a split run. The command door may have made it already: then it is marked split. */
-  async openSplit(key: string): Promise<RunEntity> {
-    if (await this.findRun(key)) {
-      return this.change(key, (run) => {
-        run.split = true;
-      });
-    }
-    return this.insertRun(Object.assign(this.newWaitingRun(key, null), { split: true }));
-  }
-
   async openWaiting(key: string, targetPath: string): Promise<RunEntity> {
     return this.insertRun(this.newWaitingRun(key, targetPath));
   }
@@ -364,6 +354,11 @@ export class RunRepository {
 
   async listRuns(where?: FindOptionsWhere<RunEntity>): Promise<RunEntity[]> {
     return this.runs.find({ where, order: { createdAt: 'DESC', id: 'DESC' } });
+  }
+
+  /** The epics (top-level runs whose plan split) in the given status, newest first. */
+  async listEpics(status: string): Promise<RunEntity[]> {
+    return this.listRuns({ parentRunId: IsNull(), epicAt: Not(IsNull()), status });
   }
 
   /** Drop this run's rows and the files swarmloop stored for it. The worktrees, agent state and /tmp folders go through RunFolders. */

@@ -15,8 +15,6 @@ export interface CreateRunBody extends CommandInput {
   path?: string;
   projects?: string[];
   phases?: string[];
-  /** May the planner split the run into subtasks. The server's `SPLIT` decides when it is missing. */
-  split?: boolean;
   /** Ids of uploaded files (`POST /uploads`) the run's agents read. */
   attachments?: string[];
 }

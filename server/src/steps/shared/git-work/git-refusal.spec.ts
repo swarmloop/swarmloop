@@ -22,7 +22,6 @@ const run = {
   key: KEY,
   parentRunId: null,
   taskId: null,
-  split: false,
   targetPath: null,
 } as unknown as RunEntity;
 const scope = { run, repo: 'demo', repos: ['demo'] };
