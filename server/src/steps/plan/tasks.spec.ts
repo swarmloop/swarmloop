@@ -2,6 +2,8 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { planItemParts } from '../../contract/documents/plan-item';
 import type { Subtask } from '../../contract/steps/subtask';
+import { testEnv } from '../../config/env/env.spec-helpers';
+import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import { plan } from '../../agent-result/definitions/plan/plan';
 import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/plan/split-fields';
@@ -14,6 +16,7 @@ import {
   planItemsFromTasks,
   reaches,
   renderContract,
+  splitLimits,
   splitOutputs,
   startedTasks,
   taskErrors,
@@ -47,6 +50,30 @@ const item = (text: string, id = '', owner = ''): ContractItem => ({ id, text, o
 function answer(tasks: SplitTask[], extra: Partial<SplitFields> = {}): SplitFields {
   return { contract: [item('the field is called `split`')], tasks, keep: [], ...extra };
 }
+
+describe('splitLimits', () => {
+  const run = (parentRunId: number | null, epicAt: string | null = null) => ({ parentRunId, epicAt }) as RunEntity;
+
+  it('lets a run that is no subtask split when the server SPLIT is auto', () => {
+    expect(splitLimits(run(null), testEnv({ SPLIT: 'auto', SPLIT_MAX_TASKS: 9 }))).toEqual({
+      maySplit: true,
+      maxTasks: 9,
+    });
+  });
+
+  it('does not let a run split when the server SPLIT is off', () => {
+    expect(splitLimits(run(null), testEnv({ SPLIT: 'off' })).maySplit).toBe(false);
+  });
+
+  it('lets an epic split when the server SPLIT is off, and a run with no epicAt not', () => {
+    expect(splitLimits(run(null, '2026-01-01T00:00:00.000Z'), testEnv({ SPLIT: 'off' })).maySplit).toBe(true);
+    expect(splitLimits(run(null), testEnv({ SPLIT: 'off' })).maySplit).toBe(false);
+  });
+
+  it('never lets a subtask split', () => {
+    expect(splitLimits(run(4), testEnv({ SPLIT: 'auto' })).maySplit).toBe(false);
+  });
+});
 
 describe('taskErrors', () => {
   it('has none for a valid graph, and the graph keeps every field', () => {

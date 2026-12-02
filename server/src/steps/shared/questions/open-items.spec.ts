@@ -5,7 +5,7 @@ import { renderQuestions } from '../../research/record';
 import { openItems } from './open-items';
 
 const AT = '2026-01-01T00:00:00.000Z';
-const epic = { split: true, currentStep: 'implement' } as RunEntity;
+const epic = { epicAt: '2026-01-01T00:00:00.000Z', currentStep: 'implement' } as RunEntity;
 
 const task = (id: string, status: Subtask['status']): Subtask => ({
   id,

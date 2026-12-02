@@ -37,7 +37,7 @@ export function epicMerges(flow: () => Flow, key: string) {
   /** The parent has started its parts. */
   async function seed(ids: string[]): Promise<void> {
     const parent = await save(runs(), key, 'implement', 'waiting');
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     parent.codeHost = 'gitlab';
     await storeRun(runs(), parent);

@@ -38,9 +38,9 @@ describe('conditionalUpdate', () => {
   it('matches a boolean and a JSON column in the form the database stores them', async () => {
     const { db, runs, row } = await open();
     try {
-      const read = (column: string) => ({ split: false, baseTips: null })[column];
-      expect(await conditionalUpdate(runs, row.id, { split: true }, read)).toBe(true);
-      expect(await conditionalUpdate(runs, row.id, { split: false }, read)).toBe(false);
+      const read = (column: string) => ({ manual: false, baseTips: null })[column];
+      expect(await conditionalUpdate(runs, row.id, { manual: true }, read)).toBe(true);
+      expect(await conditionalUpdate(runs, row.id, { manual: false }, read)).toBe(false);
       await runs.update({ id: row.id }, { baseTips: { web: 'a' } });
       const readTips = () => ({ web: 'a' });
       expect(await conditionalUpdate(runs, row.id, { baseTips: { web: 'b' } }, readTips)).toBe(true);

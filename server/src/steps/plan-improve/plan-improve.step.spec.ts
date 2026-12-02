@@ -207,7 +207,7 @@ describe('plan-improve step with split', () => {
     options: { split?: boolean; tasks?: boolean; stored?: typeof storedTasks; keep?: string } = {},
   ) {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-improve-split-'));
-    await writeEnv(root, { EPIC_EFFORT: '' });
+    await writeEnv(root, { EPIC_EFFORT: '', SPLIT: (options.split ?? true) ? 'auto' : 'off' });
     mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
     const agent = jest.fn().mockResolvedValue(result(answer));
     const app = await boot(root, agent);
@@ -215,7 +215,6 @@ describe('plan-improve step with split', () => {
       await seed(app, key);
       const runs = app.get(RunRepository);
       const run = (await runs.findRun(key))!;
-      await storeRun(runs, { ...run, split: options.split ?? true });
       if (options.tasks ?? true) {
         const documents = app.get(DocumentRepository);
         await documents.putDocument(run, 'subtasks', `${JSON.stringify(options.stored ?? storedTasks)}\n`);
@@ -436,7 +435,7 @@ describe('plan-improve step agents', () => {
   /** Runs the step once on a run with the stored agents and returns the launch it made. */
   async function launched(key: string, options: { split: boolean; subtask?: boolean; chat?: boolean }) {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-improve-agents-'));
-    await writeEnv(root);
+    await writeEnv(root, { SPLIT: options.split ? 'auto' : 'off' });
     mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
     if (options.chat) {
       mkdirSync(join(root, 'data', 'agent-state', key, 'plan'), { recursive: true });
@@ -454,7 +453,6 @@ describe('plan-improve step agents', () => {
       const parent = options.subtask ? await runs.openWaiting(`${key}-parent`, '/target') : null;
       await storeRun(runs, {
         ...run,
-        split: options.split,
         agents: AGENTS,
         ...(parent ? { parentRunId: parent.id, taskId: 't1' } : {}),
       });
@@ -504,6 +502,7 @@ async function writeEnv(root: string, overrides: Record<string, string> = {}): P
     AGENTS_PLAN: 'cursor:opus-5.5-extra-high',
     AGENTS_IMPLEMENT: 'cursor:grok-4.7',
     AGENTS_REVIEW: 'cursor:opus-5.5-extra-high',
+    SPLIT: 'off',
     SWARMLOOP_ROOT: root,
     ...overrides,
   });

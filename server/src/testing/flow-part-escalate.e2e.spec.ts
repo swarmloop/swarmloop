@@ -124,7 +124,7 @@ describe('the planner of an epic escalates the question of a part', () => {
   /** The epic of a backlog task, with one part that waits in research with its question. */
   async function epicWithAskingPart(): Promise<string> {
     const epic = await save(get(RunRepository), KEY, 'implement', 'waiting');
-    epic.split = true;
+    epic.epicAt = '2026-01-01T00:00:00.000Z';
     epic.projects = 'demo\n';
     await storeRun(get(RunRepository), epic);
     await documents().putDocument(epic, 'requirements', requirements);

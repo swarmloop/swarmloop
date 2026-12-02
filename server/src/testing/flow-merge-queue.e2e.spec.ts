@@ -100,7 +100,7 @@ describe('the feature branch stays green: every merge is of a task tested on top
 
   async function seedEpic(list: Subtask[]): Promise<void> {
     const parent = await save(runs(), KEY, 'implement', 'waiting');
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     parent.codeHost = 'gitlab';
     await storeRun(runs(), parent);

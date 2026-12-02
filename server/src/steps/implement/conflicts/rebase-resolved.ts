@@ -4,7 +4,7 @@ import type { FlowRepository } from '../../../history/documents/flow.repository'
 import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
-import { settled, withStatuses } from '../../../contract/steps/subtask';
+import { settled, withStatuses, isEpic } from '../../../contract/steps/subtask';
 import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
@@ -43,7 +43,7 @@ export interface RebaseDeps {
 
 /** True for a split run whose tasks are not all settled: its conflict resolution is checked and reviewed in a round, and it has no checklist to go back to. */
 export async function inRound(ctx: ModelStepContext): Promise<boolean> {
-  if (!ctx.opened.run.split) return false;
+  if (!isEpic(ctx.opened.run)) return false;
   const tasks = (await ctx.reread(ARTIFACTS.subtasks)) ?? [];
   return tasks.length > 0 && !withStatuses(tasks).every(settled);
 }
@@ -65,7 +65,7 @@ export async function resolvedResult(
   // A split run keeps no implementation of its own until its tasks are settled: its record is the tasks.
   const existing =
     stored ??
-    (ctx.opened.run.split && tasks.length > 0 ? { implementation: settledRecord(tasks).lines, summary: [] } : null);
+    (isEpic(ctx.opened.run) && tasks.length > 0 ? { implementation: settledRecord(tasks).lines, summary: [] } : null);
   if (!existing?.implementation.length) {
     throw new SwarmloopError('implementation is missing');
   }

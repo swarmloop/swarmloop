@@ -1,4 +1,5 @@
 import { waitsOnMerge } from '../../contract/states/waits';
+import { isEpic } from '../../contract/steps/subtask';
 import type { RunEntity } from '../entities';
 import { storedState } from '../run-state';
 
@@ -6,7 +7,7 @@ import { storedState } from '../run-state';
 export function runOver(run: RunEntity): boolean {
   const { state, reason } = storedState(run);
   if (state === 'stopped') return true;
-  const epic = run.parentRunId === null && run.epicAt !== null;
+  const epic = isEpic(run);
   // A plain run or a part that is ready to merge has ended too; an epic's parent still gets answers and a merge look until it merges or closes.
   return state === 'done' || (!epic && (state === 'failed' || waitsOnMerge(state, reason)));
 }

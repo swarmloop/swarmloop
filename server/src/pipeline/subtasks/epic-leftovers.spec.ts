@@ -124,6 +124,19 @@ describe('EpicLeftovers', () => {
     expect(storedState(await child(app, 'b')).reason?.message).toBe('the epic was closed');
   });
 
+  it('leaves the tasks of a done run whose plan did not split', async () => {
+    const host = await endedEpic(MERGED);
+    const runs = app.app.get(RunRepository);
+    await runs.change(KEY, (parent) => {
+      parent.epicAt = null;
+    });
+
+    await pass();
+
+    expect(host.closed).toEqual([]);
+    expect(storedState(await child(app, 'a')).outcome).not.toBe('skipped');
+  });
+
   it('changes nothing on a second pass', async () => {
     const host = await endedEpic(MERGED);
     await pass();

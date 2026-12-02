@@ -125,7 +125,7 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
     'RunCommandsService.stop of a parent that waits between passes',
     async () => {
       const run = storedRun('waiting', SUBTASK_WAIT_CODES[0]);
-      run.split = true;
+      run.epicAt = '2026-01-01T00:00:00.000Z';
       const runs = releasing(run);
       const nothing = null as never;
       const commands = new RunCommandsService(

@@ -80,7 +80,8 @@ export async function seed(app: Awaited<ReturnType<typeof boot>>, key: string, q
   await documents.putDocument(seeded, 'questions', questions);
 }
 
-export async function writeEnv(root: string, planTimeout = 1200000): Promise<void> {
+/** Writes the settings of a plan spec. The server's `SPLIT` is `off` unless the spec lets the planner split. */
+export async function writeEnv(root: string, planTimeout = 1200000, split: 'auto' | 'off' = 'off'): Promise<void> {
   await writeEnvOverrides(root, {
     REQUIREMENTS_VIA: 'direct',
     GITLAB_BASE_URL: '',
@@ -92,6 +93,7 @@ export async function writeEnv(root: string, planTimeout = 1200000): Promise<voi
     AGENTS_PLAN: 'cursor:opus-5.5-extra-high',
     AGENTS_IMPLEMENT: 'cursor:grok-4.7',
     AGENTS_REVIEW: 'cursor:opus-5.5-extra-high',
+    SPLIT: split,
     SWARMLOOP_ROOT: root,
   });
 }
@@ -120,7 +122,7 @@ export interface SplitOptions {
 
 export async function runSplit(key: string, answer: string, options: SplitOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-split-'));
-  await writeEnv(root);
+  await writeEnv(root, undefined, (options.split ?? true) ? 'auto' : 'off');
   if (options.runtime) {
     const env = join(root, '.env');
     writeFileSync(env, readFileSync(env, 'utf8').replaceAll('=cursor:', `=${options.runtime}:`));
@@ -141,7 +143,6 @@ export async function runSplit(key: string, answer: string, options: SplitOption
     const parent = options.subtask ? await runs.openWaiting(`${key}-parent`, '/target') : null;
     await storeRun(runs, {
       ...seeded,
-      split: options.split ?? true,
       ...(options.rules ? { agents: { main: { plan: [{ runtime: 'claude', model: 'm-claude' }] } } } : {}),
       ...(options.agents ? { agents: options.agents } : {}),
       ...(parent ? { parentRunId: parent.id, taskId: 't1' } : {}),

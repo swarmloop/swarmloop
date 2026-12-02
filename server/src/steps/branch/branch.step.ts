@@ -1,3 +1,4 @@
+import { isEpic } from '../../contract/steps/subtask';
 import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
 import { StepName } from '../../contract/steps/steps';
@@ -74,7 +75,7 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
 
   /** A run the planner split. Only a run that may split has a `subtasks` document to look for. */
   private async splits(ctx: StepContext): Promise<boolean> {
-    return ctx.opened.run.split && ((await ctx.reread(ARTIFACTS.subtasks))?.length ?? 0) > 0;
+    return isEpic(ctx.opened.run) && ((await ctx.reread(ARTIFACTS.subtasks))?.length ?? 0) > 0;
   }
 
   /** The subtasks of a split run start from the feature branch, so it reaches origin before they do. A refused name is answered once. */

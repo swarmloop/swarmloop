@@ -70,7 +70,7 @@ export function gapEpic(flow: () => Awaited<ReturnType<typeof createFlowHarness>
   /** A three-task epic whose tasks merged; the parent went on to its checks. */
   async function epic() {
     const parent = await save(runs(), key, 'implement', 'waiting');
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     await storeRun(runs(), parent);
     const list = ['R1', 'R2', 'R3'].map((id) => ({ id, text: `Requirement ${id}` }));

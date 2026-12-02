@@ -41,7 +41,7 @@ async function splitRun(app: TestApp, key: string): Promise<void> {
   const runs = app.app.get(RunRepository);
   const documents = app.app.get(DocumentRepository);
   const parent = await save(runs, key, 'implement', 'waiting');
-  parent.split = true;
+  parent.epicAt = '2026-01-01T00:00:00.000Z';
   parent.projects = 'demo\n';
   await storeRun(runs, parent);
   await documents.putDocument(parent, 'requirements', requirements(key));

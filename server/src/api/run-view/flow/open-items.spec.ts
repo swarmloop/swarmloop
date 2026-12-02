@@ -35,7 +35,7 @@ describe('open questions of the run view', () => {
   });
 
   it('lists the subtask questions of a split parent at implement, and not its old research questions', () => {
-    const split = { currentStep: 'implement', split: true } as RunEntity;
+    const split = { currentStep: 'implement', epicAt: '2026-01-01T00:00:00.000Z' } as RunEntity;
     const items = (documents: DocumentEntity[]) => openItems(split, documents, []);
 
     const [item] = items([
@@ -108,7 +108,7 @@ describe('open questions of the run view', () => {
       asker: 'code-review',
     });
 
-    const split = { currentStep: 'implement', split: true } as RunEntity;
+    const split = { currentStep: 'implement', epicAt: '2026-01-01T00:00:00.000Z' } as RunEntity;
     const subtask = doc('subtask_questions', '- Subtask a asks: which? (asked t)\n');
     const own = [{ question: 'Subtask a asks: which? (asked t)', parts }];
     expect(openItems(split, [subtask, doc('question_parts', JSON.stringify(own))], [])[0].parts).toEqual(parts);

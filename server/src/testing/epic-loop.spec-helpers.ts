@@ -111,7 +111,7 @@ export function epicLoop(flow: Awaited<ReturnType<typeof createFlowHarness>>, ke
   /** b merged at some time, then the epic's pass saw it; the task waits at implement with its worktree folder in place. */
   async function seed(): Promise<void> {
     const parent = await save(runs(), key, 'implement', 'waiting');
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     await storeRun(runs(), parent);
     await documents().putDocument(parent, 'requirements', requirements);

@@ -257,7 +257,7 @@ function asked(
 }
 
 describe('PlannerTurns answering a step question', () => {
-  const implementing = { split: false, currentStep: 'implement', workspace: 'ready', parentRunId: null } as RunEntity;
+  const implementing = { currentStep: 'implement', workspace: 'ready', parentRunId: null } as RunEntity;
 
   it('puts a question and a message in the order they came, and leaves out what was declined', async () => {
     const { turns } = asked(

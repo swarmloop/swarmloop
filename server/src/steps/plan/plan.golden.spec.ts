@@ -11,11 +11,14 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 const KEY = 'PROJ-40';
 
 async function plan(agent: jest.Mock, questions: string, split = false) {
-  const golden = await goldenApp('plan-golden', { agent, worktrees: [`${KEY}/billing-api`] });
+  const golden = await goldenApp('plan-golden', {
+    agent,
+    worktrees: [`${KEY}/billing-api`],
+    env: { SPLIT: split ? 'auto' : 'off' },
+  });
   const seeded = await golden.runs.begin(KEY, 'plan');
   seeded.status = 'waiting';
   seeded.currentStep = 'plan';
-  seeded.split = split;
   await storeRun(golden.runs, seeded);
   await golden.seedDocuments.putDocument(seeded, 'requirements', '{"prompt":"ship the field"}\n');
   await golden.seedDocuments.putDocument(seeded, 'repos', 'billing-api\n');

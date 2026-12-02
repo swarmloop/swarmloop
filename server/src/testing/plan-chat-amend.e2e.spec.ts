@@ -47,14 +47,17 @@ describe('a person writes to the planner after implement started, on a run that 
 
   async function start(scripts: Record<string, ScriptedAnswer[]>, split = false): Promise<void> {
     blocks = new MessageDuringImplement({ ...scripts, plan: [firstPlan, ...(scripts.plan ?? [])] });
-    flow = await createFlowHarness(KEY, { blocks, realImplement: 'all', implementCommits: true });
+    flow = await createFlowHarness(KEY, {
+      blocks,
+      realImplement: 'all',
+      implementCommits: true,
+      env: { SPLIT: split ? 'auto' : 'off' },
+    });
     flow.fastWaits();
     blocks.advance = () => flow.app.clock.advance(1000);
     const documents = flow.app.app.get(DocumentRepository);
     const run = await remember(flow.app.app.get(RunRepository), documents, KEY, 'plan', 'waiting');
     // `split` is what the settings let the planner do, not what it did: a run that may split and made one plan has no tasks.
-    run.split = split;
-    await storeRun(flow.app.app.get(RunRepository), run);
     await documents.putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the field"}]\n');
   }
 
