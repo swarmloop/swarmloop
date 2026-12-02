@@ -20,7 +20,6 @@ function memory(files: Record<string, string>): DocFiles {
 const pages = [
   'README.md',
   'CONTRIBUTING.md',
-  'CHANGELOG.md',
   ...readdirSync(join(root, 'docs'))
     .filter((name) => name.endsWith('.md'))
     .map((name) => `docs/${name}`),

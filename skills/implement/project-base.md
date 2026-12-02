@@ -14,7 +14,6 @@ When the requirements name no stack, the plan picks one and says why.
 - `.gitignore`.
 - `.env.example` naming every setting with its meaning and no real value. The defaults of the settings are in one place, never scattered through the code. A real `.env` is never committed.
 - `README.md`: what the project is, how to set it up and run it, and the commands of the checks.
-- `CHANGELOG.md` with an `Unreleased` section.
 - The checks, each check its own command, added to the environment's own file: `.swarmloop.json`, or `customizations.swarmloop.checks` of the devcontainer when that is the repository's environment, never a `.swarmloop.json` with checks and no image or Dockerfile. A minimal example of a whole `.swarmloop.json`, with placeholders:
 
 ```json
