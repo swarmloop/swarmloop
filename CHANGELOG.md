@@ -6,6 +6,8 @@ This format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), an
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-02
+
 ### Added
 - f132: Screens are drawn in one place by swarmloop's renderer, and a project names its `screens` and `design` in `.swarmloop.json`; every change to a screen is judged by looking at it. (#795)
 - b04: The Backlogs page shows each backlog as one table, grouped by milestone, with every task's order, state, dependencies, cost and time. (#809)
