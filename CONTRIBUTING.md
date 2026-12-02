@@ -31,7 +31,7 @@ A fault found by a real run gets a spec in `server/src/testing/faults/` first, a
 
 ## Releases
 
-A release is a tag on `main`: `git tag v0.2.0 && git push origin v0.2.0`. The release workflow builds the images, starts the stack from them, moves `:latest` to them and creates the GitHub release with `compose.yml` only, and pulls the images with `docker compose -f compose.yml pull`. A tag with a suffix (`v0.2.0-rc1`) is a prerelease and leaves `:latest` alone. Add the version to `CHANGELOG.md` before tagging.
+A release is a tag on `main`: `git tag v0.2.0 && git push origin v0.2.0`. The release workflow builds the images, starts the stack from them, moves `:latest` to them and creates the GitHub release with `compose.yml` only, and pulls the images with `docker compose -f compose.yml pull`. A tag with a suffix (`v0.2.0-rc1`) is a prerelease and leaves `:latest` alone.
 
 ## Briefs
 
