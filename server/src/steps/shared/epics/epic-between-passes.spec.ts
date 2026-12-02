@@ -4,7 +4,13 @@ import { writeRunState } from '../../../history/run-state';
 import { betweenPasses, takesMain } from './epic-between-passes';
 
 function epic(change: Parameters<typeof writeRunState>[1]): RunEntity {
-  const run = { key: 'f1', split: true, currentStep: 'implement', stateReason: null, mergeOutcome: null } as RunEntity;
+  const run = {
+    key: 'f1',
+    epicAt: '2026-01-01T00:00:00.000Z',
+    currentStep: 'implement',
+    stateReason: null,
+    mergeOutcome: null,
+  } as RunEntity;
   writeRunState(run, change);
   return run;
 }
@@ -68,8 +74,8 @@ describe('takesMain', () => {
     expect(await takes({ subtasks: open }, change)).toBe(false);
   });
 
-  it('is false for a run that is not split', async () => {
-    expect(await takes({ subtasks: open }, asksPlanner, { split: false })).toBe(false);
+  it('is false for a run whose plan did not split', async () => {
+    expect(await takes({ subtasks: open }, asksPlanner, { epicAt: null })).toBe(false);
   });
 
   it.each([

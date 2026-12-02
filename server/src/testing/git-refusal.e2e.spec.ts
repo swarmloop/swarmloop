@@ -183,7 +183,7 @@ describe('a host refusal of a name', () => {
   it('renames a refused branch of a split run in the repository and pushes it under the new name', async () => {
     await start({}, { branch: BRANCH_RULE }, [answerWith({ branch: 'work/{slug}' })]);
     const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
-    run.split = true;
+    run.epicAt = '2026-01-01T00:00:00.000Z';
     await storeRun(flow.app.app.get(RunRepository), run);
     await flow.app.app.get(DocumentRepository).putDocument(run, 'subtasks', SUBTASKS);
     git(join(flow.app.root, 'demo.git'), ['branch', '-D', `feature/${KEY}-ship-the-field`]);

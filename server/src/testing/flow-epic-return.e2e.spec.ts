@@ -62,7 +62,7 @@ describe('a return to a split parent whose tasks are merged', () => {
     flow = await createFlowHarness(KEY, { blocks, realImplement: 'all', realReview: true, implementCommits, env });
     const documents = flow.app.app.get(DocumentRepository);
     const run = await remember(flow.app.app.get(RunRepository), documents, KEY, 'code-review', 'waiting');
-    run.split = true;
+    run.epicAt = '2026-01-01T00:00:00.000Z';
     run.projects = 'demo\n';
     await storeRun(flow.app.app.get(RunRepository), run);
     await documents.putDocument(run, 'requirements', REQUIREMENTS);

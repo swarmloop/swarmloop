@@ -8,7 +8,6 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { resultAnswer } from '../../testing/result-answer';
 import { boot, result, seed, writeEnv } from './plan-improve.step.spec-helpers';
-import { storeRun } from '../../testing/store-run.spec-helpers';
 
 const KEY = 'PROJ-61';
 const LIST = Array.from({ length: 9 }, (_, index) => ({ id: `R${index + 1}`, text: `requirement ${index + 1}` }));
@@ -30,7 +29,6 @@ async function improveWith(answers: string[]) {
     await seed(app, KEY);
     const runs = app.get(RunRepository);
     const run = (await runs.findRun(KEY))!;
-    await storeRun(runs, { ...run, split: false });
     const documents = app.get(DocumentRepository);
     await documents.putDocument(run, 'requirement_list', `${JSON.stringify(LIST)}\n`);
     await documents.putDocument(run, 'requirement_coverage', `${JSON.stringify(COVERAGE)}\n`);

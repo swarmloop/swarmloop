@@ -40,6 +40,8 @@ jest.mock('os', () => {
   return { ...actual, tmpdir: () => process.env.RUNS_REBASE_SPEC_TMP ?? actual.tmpdir() };
 });
 
+const EPIC_AT = '2026-01-01T00:00:00.000Z';
+
 describe('runs api', () => {
   let ownTmp: string;
 
@@ -466,7 +468,7 @@ describe('runs api', () => {
   });
 
   describe('a split parent', () => {
-    async function splitParent(subtaskStatus: 'running' | 'done') {
+    async function splitParent(subtaskStatus: 'running' | 'done', epicAt: string | null = EPIC_AT) {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-split-'));
       const { tree, clone } = featureWorktree(root, 'proj-60');
       writeFileSync(join(tree, 'src', 'field.ts'), 'export const field = 1;\n');
@@ -482,7 +484,7 @@ describe('runs api', () => {
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
       const parent = await remember(runs, documents, 'proj-60', 'implement', 'waiting');
-      parent.split = true;
+      parent.epicAt = epicAt;
       await storeRun(runs, parent);
       await documents.putDocument(
         parent,
@@ -533,7 +535,7 @@ describe('runs api', () => {
         const runs = app.get(RunRepository);
         const documents = app.get(DocumentRepository);
         const parent = await remember(runs, documents, 'proj-61', 'implement', 'waiting');
-        parent.split = true;
+        parent.epicAt = '2026-01-01T00:00:00.000Z';
         writeRunState(parent, {
           status: 'waiting',
           currentStep: 'implement',
@@ -576,6 +578,18 @@ describe('runs api', () => {
         await app.get(RunRebaseService).rebase('proj-60');
         expect((await runs.findRun('proj-60'))?.generation).toBe(before + 1);
         expect(rebased).toEqual(['proj-60-a']);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('rebases a run whose plan did not split as a plain run and sends no subtask a Rebase', async () => {
+      const { app, runs, rebased } = await splitParent('done', null);
+      try {
+        const before = (await runs.findRun('proj-60'))?.generation ?? 0;
+        await app.get(RunRebaseService).rebase('proj-60');
+        expect((await runs.findRun('proj-60'))?.generation).toBe(before + 1);
+        expect(rebased).toEqual([]);
       } finally {
         await app.close();
       }

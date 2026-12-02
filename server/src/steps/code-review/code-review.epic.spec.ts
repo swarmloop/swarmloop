@@ -207,7 +207,7 @@ describe('code review of an epic whose resolution round is open', () => {
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
       const run = (await runs.findRun(key))!;
-      run.split = true;
+      run.epicAt = '2026-01-01T00:00:00.000Z';
       await storeRun(runs, run);
       await documents.putDocument(run, 'subtasks', JSON.stringify(tasks));
       if (round !== null) await documents.putDocument(run, 'epic_round', round);

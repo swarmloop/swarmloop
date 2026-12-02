@@ -35,7 +35,7 @@ describe('a part of a slug run', () => {
     try {
       const runs = app.get(RunRepository);
       const parent = await save(runs, 'epic-conflict-implement-mwu2hcx3', 'implement', 'waiting');
-      parent.split = true;
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
       parent.projects = 'demo\n';
       await storeRun(runs, parent);
       const documents = app.get(DocumentRepository);
@@ -61,7 +61,7 @@ describe('a part of a slug run', () => {
     try {
       const runs = app.get(RunRepository);
       const parent = await save(runs, 'epic-depends', 'implement', 'waiting');
-      parent.split = true;
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
       parent.projects = 'demo\n';
       await storeRun(runs, parent);
       await app
@@ -104,7 +104,7 @@ describe('a part of a slug run', () => {
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
       const parent = await save(runs, 'epic-skip-asks', 'implement', 'waiting');
-      parent.split = true;
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
       parent.projects = 'demo\n';
       writeRunState(parent, {
         status: 'waiting',

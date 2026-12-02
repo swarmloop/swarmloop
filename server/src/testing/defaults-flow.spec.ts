@@ -53,7 +53,7 @@ describe('the defaults the server ships, in a whole flow that sets nothing', () 
   it('plans a split, plans no second time at the shipped epic effort, and goes on past plan-improve', async () => {
     const runs = app.app.get(RunRepository);
     const documents = app.app.get(DocumentRepository);
-    const run = await runs.openSplit(KEY);
+    const run = await runs.insertRun(runs.newWaitingRun(KEY, null));
     mkdirSync(join(app.root, 'worktrees', KEY, 'billing-api'), { recursive: true });
     run.currentStep = 'plan';
     await storeRun(runs, run);
@@ -65,7 +65,6 @@ describe('the defaults the server ships, in a whole flow that sets nothing', () 
     expect(agent.launches.map((launch) => launch.step)).toEqual(['plan', 'plan-improve']);
     expect(agent.launches.map((launch) => launch.effort)).toEqual(['high', 'high']);
     const stored = (await runs.findRun(KEY))!;
-    expect(stored.split).toBe(true);
     expect(stored.epicAt).toBeTruthy();
     const tasks = parseSubtasks(await documents.latestBody(KEY, 'subtasks'));
     expect(tasks.map((task) => [task.id, task.depends])).toEqual([

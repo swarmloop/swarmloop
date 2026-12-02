@@ -15,14 +15,22 @@ export class RunDependencyRepository {
   async dependenciesOf(runIds: readonly number[]): Promise<DependencyMap> {
     if (runIds.length === 0) return new Map();
     const rows = await this.rows.find({ where: { runId: In([...runIds]) }, order: { dependsOnRunId: 'ASC' } });
-    return group(rows, (row) => row.runId, (row) => row.dependsOnRunId);
+    return group(
+      rows,
+      (row) => row.runId,
+      (row) => row.dependsOnRunId,
+    );
   }
 
   /** The runs that depend on each of `runIds`. A run nothing waits for is absent. */
   async dependentsOf(runIds: readonly number[]): Promise<DependencyMap> {
     if (runIds.length === 0) return new Map();
     const rows = await this.rows.find({ where: { dependsOnRunId: In([...runIds]) }, order: { runId: 'ASC' } });
-    return group(rows, (row) => row.dependsOnRunId, (row) => row.runId);
+    return group(
+      rows,
+      (row) => row.dependsOnRunId,
+      (row) => row.runId,
+    );
   }
 
   /** Makes `dependsOnRunIds` the dependencies of `runId`: the rows it had before and are not in the list go. */

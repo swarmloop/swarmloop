@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { isHostOutage } from '../../core/errors/swarmloop-error';
 import { RunRef } from '../../contract/api';
+import { isEpic } from '../../contract/steps/subtask';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { WorkspaceGuard } from '../../pipeline/lifecycle/workspace-guard';
@@ -40,7 +41,7 @@ export class RunRebaseService {
     if (run) await this.workspace.ensureForRequest(run);
     const next = await this.rebaseOrConflict(key, byParent, main !== undefined, keepsWait, hostConflict);
     // An epic whose rebase conflicted moves none: the end of its resolution round moves them.
-    if (run?.split && next !== 'resolve') await this.tasksMove.move(run);
+    if (run && isEpic(run) && next !== 'resolve') await this.tasksMove.move(run);
     if (next === 'stay') return { key, status: await this.stayedState(key) };
     // A parent's or main's rebase of an idle task is the machine's start; a person's rebase keeps the default.
     const machine = byParent || main !== undefined;

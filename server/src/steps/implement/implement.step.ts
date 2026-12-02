@@ -6,7 +6,7 @@ import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
 import { root } from '../../history/files/run-paths';
 import { resumableChat } from '../../agent/run/session';
-import { CONTRACT_KIND, isSubtask } from '../../contract/steps/subtask';
+import { CONTRACT_KIND, isSubtask, isEpic } from '../../contract/steps/subtask';
 import { StepOptions } from '../../core/errors/pipeline-result';
 import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
@@ -198,7 +198,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
 
   /** The subtask list and contract of a split run, then the amendment its answers made. */
   private async mergedSections(ctx: ModelStepContext): Promise<VisitStart['merged']> {
-    const split = ctx.opened.run.split
+    const split = isEpic(ctx.opened.run)
       ? withSubtasks(withContract([], await ctx.reread(ARTIFACTS.contract)), await ctx.reread(ARTIFACTS.subtasks))
       : [];
     return [...split, ...planAmendment(await amendmentOf(this.documents, this.visits, ctx.opened.run))];

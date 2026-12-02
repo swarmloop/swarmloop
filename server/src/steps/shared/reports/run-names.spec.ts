@@ -12,7 +12,7 @@ import { RunNames } from './run-names';
 const KEY = 'PROJ-7';
 const REQUIREMENTS = JSON.stringify({ prompt: 'Ship the field\n', tickets: [{ key: KEY, summary: 'Ship the field' }] });
 const TODAY = 'feature/PROJ-7-ship-the-field';
-const run = { id: 1, key: KEY, parentRunId: null, taskId: null, split: false } as unknown as RunEntity;
+const run = { id: 1, key: KEY, parentRunId: null, taskId: null } as unknown as RunEntity;
 
 let dir: string;
 

@@ -13,7 +13,7 @@ import { completeRebase, rebaseFeatureRepos } from '../git/rebase';
 import { hostConflictMarker } from './shared/git-work/host-conflict-marker';
 import { git } from '../git/git';
 import { withWorktrees } from '../git/worktree-lock';
-import { isSubtask } from '../contract/steps/subtask';
+import { isSubtask, isEpic } from '../contract/steps/subtask';
 import { isHostOutage, SwarmloopError } from '../core/errors/swarmloop-error';
 import { mountsForStep, repoNames, worktreePath } from '../git/repo-names';
 import { ARTIFACTS } from './contract/artifacts';
@@ -124,7 +124,8 @@ export class RunRebase {
       return 'resolve';
     }
     await this.settleParkedMarker(run);
-    if (byMain || run.split) await withWorktrees(paths, async () => this.publishRebased(key, run, names, stop.leases));
+    if (byMain || isEpic(run))
+      await withWorktrees(paths, async () => this.publishRebased(key, run, names, stop.leases));
     if (stays) return 'stay';
     if (hostConflict !== null && [...heads].every(([repo, before]) => moved.get(repo) === before)) {
       return this.handHostConflict(key, hostConflict);
@@ -215,7 +216,7 @@ export class RunRebase {
 
   /** True when no subtask of the run runs or is held; a run with no subtasks is idle. */
   async subtasksIdle(run: RunEntity): Promise<boolean> {
-    if (!run.split) return true;
+    if (!isEpic(run)) return true;
     const children = await this.runs.children(run);
     return !children.some((child) => child.status === 'running' || this.runs.held(child));
   }

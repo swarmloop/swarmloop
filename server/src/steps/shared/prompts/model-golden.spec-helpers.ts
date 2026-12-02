@@ -26,13 +26,15 @@ interface GoldenOptions {
   agent?: jest.Mock;
   /** Directories created under `worktrees/` of the root. */
   worktrees?: string[];
+  /** Settings written over the defaults of the app, such as `SPLIT`. */
+  env?: Record<string, string>;
   configure?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
 }
 
 /** A fresh root, a pinned clock, and the repositories a real step is built from. `documents` records every kind read. */
 export async function goldenApp(prefix: string, options: GoldenOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), `swarmloop-${prefix}-`));
-  await writeEnv(root, undefined, { EPIC_EFFORT: '' });
+  await writeEnv(root, undefined, { EPIC_EFFORT: '', ...options.env });
   for (const path of options.worktrees ?? []) mkdirSync(join(root, 'worktrees', path), { recursive: true });
   seedMigratedDatabase(root);
   const builder = Test.createTestingModule({

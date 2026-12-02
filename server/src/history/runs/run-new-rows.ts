@@ -37,7 +37,6 @@ export function waitingRow(
     stepStartedAt: null,
     parentRunId: null,
     taskId: null,
-    split: false,
     startedBy,
   });
 }

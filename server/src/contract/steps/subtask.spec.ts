@@ -1,5 +1,6 @@
 import type { RunState } from '../states/run-state';
 import {
+  isEpic,
   parseSubtasks,
   readyTasks,
   shownTaskState,
@@ -10,6 +11,21 @@ import {
   type Subtask,
   type TaskRunState,
 } from './subtask';
+
+describe('isEpic', () => {
+  it('is true for a top-level run whose plan split', () => {
+    expect(isEpic({ parentRunId: null, epicAt: '2026-01-01T00:00:00.000Z' })).toBe(true);
+  });
+
+  it('is false for a run with no epic mark', () => {
+    expect(isEpic({ parentRunId: null, epicAt: null })).toBe(false);
+    expect(isEpic({ parentRunId: null })).toBe(false);
+  });
+
+  it('is false for a subtask', () => {
+    expect(isEpic({ parentRunId: 4, epicAt: '2026-01-01T00:00:00.000Z' })).toBe(false);
+  });
+});
 
 describe('parseSubtasks', () => {
   it('parseSubtasks reads depends and status', () => {

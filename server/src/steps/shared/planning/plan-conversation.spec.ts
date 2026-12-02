@@ -39,7 +39,7 @@ const answered = {
 const OLD = ['old item - files: a.ts - proof: a.spec.ts'];
 const NEW = ['new item - files: a.ts - proof: a.spec.ts'];
 
-function setup(options: { chat?: boolean; split?: boolean; env?: Record<string, string> } = {}) {
+function setup(options: { chat?: boolean; split?: boolean; epic?: boolean; env?: Record<string, string> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'swarmloop-plan-conversation-'));
   mkdirSync(join(dir, 'data'), { recursive: true });
   mkdirSync(agentStateDir(dir, 'run-1', sessionHome('plan')), { recursive: true });
@@ -52,7 +52,7 @@ function setup(options: { chat?: boolean; split?: boolean; env?: Record<string, 
   const run = {
     key: 'run-1',
     targetPath: dir,
-    split: options.split ?? false,
+    epicAt: options.epic ? '2026-01-01T00:00:00.000Z' : null,
     agentCalls: 0,
     spentUsd: 0,
   } as unknown as RunEntity;
@@ -92,7 +92,13 @@ function setup(options: { chat?: boolean; split?: boolean; env?: Record<string, 
     } as never,
     documents as never,
     new AppConfig(
-      testEnv({ SWARMLOOP_ROOT: dir, AGENTS_PLAN: 'claude:m-plan', PLAN_TIMEOUT_MS: 1234, ...options.env }),
+      testEnv({
+        SWARMLOOP_ROOT: dir,
+        AGENTS_PLAN: 'claude:m-plan',
+        PLAN_TIMEOUT_MS: 1234,
+        SPLIT: options.split ? 'auto' : 'off',
+        ...options.env,
+      }),
     ),
     new FakeClock(),
     store as never,
@@ -342,8 +348,8 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
     keep: [],
   };
 
-  function started() {
-    const made = setup({ split: true });
+  function started(options: { split?: boolean; epic?: boolean } = { split: true }) {
+    const made = setup(options);
     made.stored[ARTIFACTS.subtasks.kind] = [task('a', 'merged'), task('c', 'running', ['a'])];
     made.stored[ARTIFACTS.contract.kind] = '- store UTC';
     made.stored[ARTIFACTS.keep.kind] = [];
@@ -371,6 +377,16 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
     expect(written[ARTIFACTS.contract.kind]).toBe('- store UTC\n\n- d uses c');
     expect((written[ARTIFACTS.planResult.kind] as { tasks: unknown[] }).tasks).toHaveLength(3);
     expect(log.revisions).toMatchObject([{ added: ['Task d - files: d.ts - proof: d.spec.ts'] }]);
+  });
+
+  it('still appends added tasks to an epic when the server SPLIT is off', async () => {
+    const { conversation, ctx } = started({ split: false, epic: true });
+
+    const applied = await conversation.applyReply(ctx, reply, 'also d');
+
+    const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
+    const tasks = written[ARTIFACTS.subtasks.kind] as { id: string }[];
+    expect(tasks.map((item) => item.id)).toEqual(['a', 'c', 'd']);
   });
 
   it('changes nothing for a reply without tasks', async () => {

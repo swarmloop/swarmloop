@@ -112,7 +112,7 @@ describe('a person’s Stop holds', () => {
 
   it('holds a stopped subtask against the needs pass, a planner answer, the subtask port and the reconciler', async () => {
     const parent = await save(runs(), KEY, 'implement', 'waiting');
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     await storeRun(runs(), parent);
     await documents().putDocument(parent, 'requirements', requirements);

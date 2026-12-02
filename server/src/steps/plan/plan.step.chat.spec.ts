@@ -12,7 +12,6 @@ import { resultAnswer } from '../../testing/result-answer';
 import { planChatFollowUp } from './plan.prompts';
 import { readPlan, withPlan } from './record';
 import { boot, planBlock, result, seed, writeChat, writeEnv } from './plan.step.spec-helpers';
-import { storeRun } from '../../testing/store-run.spec-helpers';
 
 const KEY = 'PROJ-60';
 const OLD = ['add the field - files: a.ts - proof: a.spec.ts'];
@@ -29,9 +28,12 @@ const message = (text: string, key = 'message-1', at = '2026-11-17T09:00:00.000Z
 });
 
 /** A run whose plan is stored and approved, with the plan chat the first visit left, and the agent's next answers. */
-async function planned(answers: ReturnType<typeof result>[], options: { chat?: boolean; plan?: boolean } = {}) {
+async function planned(
+  answers: ReturnType<typeof result>[],
+  options: { chat?: boolean; plan?: boolean; split?: boolean } = {},
+) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-chat-'));
-  await writeEnv(root);
+  await writeEnv(root, undefined, options.split ? 'auto' : 'off');
   mkdirSync(join(root, 'worktrees', KEY, 'billing-api'), { recursive: true });
   if (options.chat !== false) writeChat(root, KEY);
   const agent = jest.fn();
@@ -217,19 +219,20 @@ describe('plan step with a person message on a split run', () => {
   const added = { ...task('b', 'pending', ['a']), status: undefined };
 
   async function splitRun(status: string) {
-    const flow = await planned([
-      reply({
-        reply: 'Added b.',
-        summary: ['b'],
-        contract: [{ id: 'item-1', text: 'b uses a', owner: 'a' }],
-        tasks: [added],
-        keep: [],
-        covers: [['R1']],
-      }),
-    ]);
+    const flow = await planned(
+      [
+        reply({
+          reply: 'Added b.',
+          summary: ['b'],
+          contract: [{ id: 'item-1', text: 'b uses a', owner: 'a' }],
+          tasks: [added],
+          keep: [],
+          covers: [['R1']],
+        }),
+      ],
+      { split: true },
+    );
     const run = (await flow.runs.findRun(KEY))!;
-    run.split = true;
-    await storeRun(flow.runs, run);
     await flow.documents.putDocument(run, 'subtasks', `${JSON.stringify([task('a', status)])}\n`);
     await flow.documents.putDocument(run, 'contract', '- store UTC\n');
     await flow.store.appendEntry(KEY, message('Also add b'));

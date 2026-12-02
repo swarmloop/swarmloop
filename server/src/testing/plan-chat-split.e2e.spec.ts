@@ -77,7 +77,6 @@ describe('a person writes to the planner of a split run after its tasks started'
       'waiting',
     );
     run.codeHost = 'gitlab';
-    run.split = true;
     run.projects = 'demo\n';
     await storeRun(flow.app.app.get(RunRepository), run);
     await flow.app.app.get(DocumentRepository).putDocument(run, 'requirement_list', `${JSON.stringify(REQUESTS)}\n`);

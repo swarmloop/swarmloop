@@ -1,4 +1,4 @@
-import { settled, withStatuses } from '../../../contract/steps/subtask';
+import { settled, withStatuses, isEpic } from '../../../contract/steps/subtask';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -20,7 +20,7 @@ export async function implementRunner(
   subtasks: Pick<SubtaskOps, 'settledAt'>,
   run: RunEntity | null,
 ): Promise<'agent' | 'split'> {
-  const tasks = run?.split ? await reader.reread(run.key, ARTIFACTS.subtasks) : null;
+  const tasks = run && isEpic(run) ? await reader.reread(run.key, ARTIFACTS.subtasks) : null;
   if (!run || !tasks?.length) return 'agent';
   const { key } = run;
   const marker = ((await reader.reread(key, ARTIFACTS.rebaseConflict)) ?? '').trim();

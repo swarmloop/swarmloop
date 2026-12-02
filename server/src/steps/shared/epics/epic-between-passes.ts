@@ -1,3 +1,4 @@
+import { isEpic } from '../../../contract/steps/subtask';
 import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../../contract/reasons/error-codes';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunRepository } from '../../../history/runs/run.repository';
@@ -47,7 +48,7 @@ export async function takesMain(
   runs: Pick<RunRepository, 'findSubtask'>,
   parent: RunEntity,
 ): Promise<boolean> {
-  if (!parent.split) return false;
+  if (!isEpic(parent)) return false;
   if (betweenPasses(parent)) return true;
   if (!asksAtImplement(parent) && !waitsForMainAtImplement(parent)) return false;
   const subtasks = { settledAt: (run: RunEntity, id: string) => settledAt(runs, documents, run, id) };

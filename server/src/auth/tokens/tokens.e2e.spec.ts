@@ -161,7 +161,7 @@ describe('a run started through a token', () => {
       const parent = (await runs.findRun(KEY))!;
       expect(parent.startedBy).toBe('ann');
       writeRunState(parent, { status: 'waiting', currentStep: 'implement' });
-      parent.split = true;
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
       parent.projects = 'demo\n';
       await storeRun(runs, parent);
       const documents = app.app.get(DocumentRepository);

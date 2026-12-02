@@ -50,7 +50,7 @@ describe('a person’s Stop and Resume of an epic', () => {
 
   async function epicWithTasks(): Promise<void> {
     const parent = await save(runs(), KEY, 'implement', 'waiting');
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     await storeRun(runs(), parent);
     await documents().putDocument(parent, 'requirements', requirements);

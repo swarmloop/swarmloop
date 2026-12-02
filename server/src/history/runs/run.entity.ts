@@ -108,7 +108,7 @@ export class RunEntity {
   @Column({ name: 'task_id', type: 'text', nullable: true })
   taskId!: string | null;
 
-  /** The planner may split this run into subtasks. Always false for a subtask. */
+  /** No reader or writer: may-split is the server's SPLIT and an epic is marked by epicAt. Kept mapped so a database that synchronize builds matches the migrations (1794700000000-run-split adds it). */
   @Column({ type: 'boolean', default: false })
   split!: boolean;
 
@@ -120,7 +120,7 @@ export class RunEntity {
   @Column({ type: 'simple-json', nullable: true })
   agents!: StoredAgents | null;
 
-  /** ISO time the plan became a split, from when the parent's agents run at the epic effort. Null for any other run. */
+  /** ISO time the run's plan became a split; set for every split plan by plan-improve, cleared when the improved plan does not split. Null for any other run. */
   @Column({ name: 'epic_at', type: 'text', nullable: true })
   epicAt!: string | null;
 

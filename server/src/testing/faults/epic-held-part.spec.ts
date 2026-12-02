@@ -112,7 +112,7 @@ describe('an epic whose part is held when the person answers its question', () =
 
   it('keeps the answer, waits on the part as running, and hands the answer down once the drive ended', async () => {
     const parent = await save(runs(), KEY, 'implement', 'waiting');
-    parent.split = true;
+    parent.epicAt = '2026-01-01T00:00:00.000Z';
     parent.projects = 'demo\n';
     await storeRun(runs(), parent);
     await documents().putDocument(parent, 'requirements', requirements);

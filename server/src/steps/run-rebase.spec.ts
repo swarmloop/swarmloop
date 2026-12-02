@@ -28,6 +28,7 @@ jest.mock('./shared/visits/gate', () => ({
 }));
 
 const PAST_GUARD = 'past the guard';
+const EPIC_AT = '2026-01-01T00:00:00.000Z';
 const SUBTASK_BLOCKED = 'SUBTASK_BLOCKED';
 
 /** Each state a stored run can derive to without extra facts, with the stored row that gives it. */
@@ -76,7 +77,7 @@ function rebaseOf(run: RunEntity, backToDraft: () => Promise<void> = async () =>
 function runOf(row: (typeof ROWS)[number]): RunEntity {
   const run = {
     key: 'f36-1',
-    split: false,
+    epicAt: null,
     currentStep: 'implement',
     stateReason: null,
     mergeOutcome: null,
@@ -117,23 +118,29 @@ describe('run rebase', () => {
   });
 
   it.each([
-    ['a split epic blocked by a subtask', { split: true }, SUBTASK_BLOCKED, true, PAST_GUARD],
+    ['a split epic blocked by a subtask', { epicAt: EPIC_AT }, SUBTASK_BLOCKED, true, PAST_GUARD],
     [
       'a split epic blocked by a subtask, sent by a person',
-      { split: true },
+      { epicAt: EPIC_AT },
       SUBTASK_BLOCKED,
       false,
       'f36-1 is waiting',
     ],
-    ['a run waiting on a person that is not split', { split: false }, SUBTASK_BLOCKED, true, 'f36-1 is waiting'],
-    ['a split epic blocked for another reason', { split: true }, REASON.ciNotRun, true, 'f36-1 is waiting'],
+    [
+      'a run whose plan did not split, waiting on a person',
+      { epicAt: null },
+      SUBTASK_BLOCKED,
+      true,
+      'f36-1 is waiting',
+    ],
+    ['a split epic blocked for another reason', { epicAt: EPIC_AT }, REASON.ciNotRun, true, 'f36-1 is waiting'],
   ])('takes a main move of %s', async (_name, link, code, byMain, outcome) => {
     const run = { ...runOf({ state: 'waiting', status: 'waiting', code }), ...link };
     await expect(rebaseOf(run).rebase('f36-1', false, false, byMain)).rejects.toThrow(outcome);
   });
 
   it('refuses a main move of an epic that runs', async () => {
-    const run = { ...runOf({ state: 'working', status: 'running' }), split: true };
+    const run = { ...runOf({ state: 'working', status: 'running' }), epicAt: EPIC_AT };
     await expect(rebaseOf(run).rebase('f36-1', false, false, true)).rejects.toThrow('f36-1 is working');
   });
 
@@ -158,8 +165,13 @@ describe('run rebase', () => {
 });
 
 /** A rebase whose move ends as `stop`, over fakes that record the documents, the stamps and where the run was started. */
-function movingRun(currentStep: string, status: string, stop: 'clean' | 'conflict') {
-  const run = { key: 'f36-1', split: false, generation: 1, currentStep, mergeOutcome: null } as unknown as RunEntity;
+function movingRun(
+  currentStep: string,
+  status: string,
+  stop: 'clean' | 'conflict',
+  { epicAt = null, publisher = {} }: { epicAt?: string | null; publisher?: object } = {},
+) {
+  const run = { key: 'f36-1', epicAt, generation: 1, currentStep, mergeOutcome: null } as unknown as RunEntity;
   writeRunState(run, { status, currentStep });
   const bodies: Record<string, string> = {
     [ARTIFACTS.repos.kind]: 'demo',
@@ -201,7 +213,7 @@ function movingRun(currentStep: string, status: string, stop: 'clean' | 'conflic
     { tokensFor: async () => ({}) } as never,
     { branchOf: async () => 'feature/x', commitMessageOf: async () => 'msg' } as never,
     { of: async () => ({}) } as never,
-    {} as never,
+    publisher as never,
   );
   return { rebase, run, seen };
 }
@@ -215,6 +227,26 @@ describe('run rebase outcomes', () => {
     expect(seen.stamps).toEqual([[ARTIFACTS.reviewReport.kind, { generation: 2, fingerprint: 'moved-tree' }]]);
     expect(run.currentStep).toBe('checks');
     expect(seen.flow).toEqual([['f36-1', ['checks', 'ci'], 'checks', 'rebase']]);
+  });
+
+  it('publishes the rebased branch of a run whose plan split, so its subtasks move onto it', async () => {
+    const published: string[] = [];
+    const publisher = { publishRebased: async (key: string) => void published.push(key) };
+    const { rebase } = movingRun('pipeline', 'waiting', 'clean', { epicAt: EPIC_AT, publisher });
+
+    await rebase.rebase('f36-1', false, false, false, false, null);
+
+    expect(published).toEqual(['f36-1']);
+  });
+
+  it('publishes nothing for a run whose plan did not split', async () => {
+    const published: string[] = [];
+    const publisher = { publishRebased: async (key: string) => void published.push(key) };
+    const { rebase } = movingRun('pipeline', 'waiting', 'clean', { publisher });
+
+    await rebase.rebase('f36-1', false, false, false, false, null);
+
+    expect(published).toEqual([]);
   });
 
   it('a clean move of a done run starts at checks', async () => {
