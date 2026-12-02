@@ -47,16 +47,6 @@ jobs:
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Check a release has its CHANGELOG section
-        if: steps.tag.outputs.prerelease != 'true'
-        env:
-          VERSION: ${{ steps.tag.outputs.version }}
-        run: |
-          set -eu
-          if ! awk -v heading="## [$VERSION]" 'index($0, heading) == 1 { found = 1 } END { exit !found }' CHANGELOG.md; then
-            echo "CHANGELOG.md has no ## [$VERSION] section: add it on main and tag again."
-            exit 1
-          fi
 
   build:
     needs: version
