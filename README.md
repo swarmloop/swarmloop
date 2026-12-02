@@ -14,7 +14,7 @@
   <img alt="Built with NestJS and Next.js" src="https://img.shields.io/badge/built%20with-NestJS%20%2B%20Next.js-e0234e.svg">
 </p>
 
-[Quick start](#quick-start) · [Documentation](#documentation) · [Changelog](CHANGELOG.md)
+[Quick start](#quick-start) · [Documentation](#documentation) · [Releases](https://github.com/swarmloop/swarmloop/releases)
 
 </div>
 
@@ -51,7 +51,7 @@ The commands print the dashboard's address once the stack is ready: [http://127.
 - [Metrics](docs/metrics.md): what swarmloop measures about its own work and where to read it.
 - [Troubleshooting](docs/troubleshooting.md): what each readiness item checks and what to do when it warns or fails.
 
-For contributors: [ARCHITECTURE.md](ARCHITECTURE.md) is the one model of the code, [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up and send a change, and [AGENTS.md](AGENTS.md) holds the rules for every change. See also the [changelog](CHANGELOG.md) and [SECURITY.md](SECURITY.md).
+For contributors: [ARCHITECTURE.md](ARCHITECTURE.md) is the one model of the code, [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up and send a change, and [AGENTS.md](AGENTS.md) holds the rules for every change. See also [SECURITY.md](SECURITY.md).
 
 ## License
 
