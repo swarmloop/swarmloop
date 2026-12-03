@@ -5,12 +5,12 @@ import { decide, parseAllow } from '../guard/allow-list';
 import { AuthService, type Credentials } from './auth.service';
 import { CheckoutRepos } from '../connections/checkout-repos';
 import { ConnectionsService } from '../connections/connections.service';
-import { cookieOptions, type CookieResponse } from './cookies';
+import { setSessionCookie, type CookieResponse } from './cookies';
 import { takesOverApp } from '../people/first-run-maker';
 import { HostAppsService } from '../oauth/host-apps.service';
 import { problemUrl, safeNext } from './login-problem';
 import { PeopleService } from '../people/people.service';
-import { SESSION_COOKIE, SESSION_DAYS, SessionService } from './session.service';
+import { SessionService } from './session.service';
 
 type Headers = Credentials & { host?: string };
 
@@ -73,11 +73,7 @@ export class SignInService {
       await this.connect(provider, identity.user, identity.grant);
     }
     const session = await this.sessions.create(identity.user, provider.name);
-    response.cookie(SESSION_COOKIE, session.id, {
-      ...cookieOptions(this.config),
-      path: '/',
-      maxAge: SESSION_DAYS * 24 * 3600 * 1000,
-    });
+    setSessionCookie(response, this.config, session.id);
     return safeNext(next);
   }
 
