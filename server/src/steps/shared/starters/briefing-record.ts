@@ -1,3 +1,4 @@
+import { KeyedQueue } from '../../../core/runtime/keyed-queue';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -16,7 +17,7 @@ type Records = Record<string, BriefingRecord>;
 
 /** The per-chat record in a run's `starter_briefing` document. Writes of one run go one after another. */
 export class BriefingRecords {
-  private readonly tails = new Map<string, Promise<void>>();
+  private readonly queue = new KeyedQueue();
 
   constructor(private readonly documents: DocumentRepository) {}
 
@@ -27,8 +28,7 @@ export class BriefingRecords {
 
   /** Sets the record of one chat, replacing the one it had, and keeps the records of the other chats. */
   async write(run: RunEntity, chatId: string, record: BriefingRecord): Promise<void> {
-    const before = this.tails.get(run.key) ?? Promise.resolve();
-    const turn = before.then(async () => {
+    await this.queue.run(run.key, async () => {
       const records = await this.all(run.key);
       await this.documents.putDocument(
         run,
@@ -36,13 +36,6 @@ export class BriefingRecords {
         JSON.stringify({ ...records, [chatId]: record }),
       );
     });
-    const tail = turn.catch(() => undefined);
-    this.tails.set(run.key, tail);
-    try {
-      await turn;
-    } finally {
-      if (this.tails.get(run.key) === tail) this.tails.delete(run.key);
-    }
   }
 
   private async all(key: string): Promise<Records> {

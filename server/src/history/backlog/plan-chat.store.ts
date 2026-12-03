@@ -7,13 +7,14 @@ import {
   type PlanChatWait,
   type PlanRevision,
 } from '../../contract/backlog/plan-chat';
+import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { DocumentRepository } from '../documents/document.repository';
 import { RunRepository } from '../runs/run.repository';
 
 /** The plan chat of a run: its entries and plan revisions, written one after another per run. */
 @Injectable()
 export class PlanChatStore {
-  private readonly tails = new Map<string, Promise<void>>();
+  private readonly queue = new KeyedQueue();
 
   constructor(
     private readonly runs: RunRepository,
@@ -111,7 +112,7 @@ export class PlanChatStore {
 
   /** Runs after every earlier change of the same run, and ends before the returned promise does. */
   private change(key: string, edit: (log: PlanChatLog) => PlanChatLog): Promise<void> {
-    const run = (this.tails.get(key) ?? Promise.resolve()).then(async () => {
+    return this.queue.run(key, async () => {
       const found = await this.runs.findRun(key);
       if (!found) {
         throw new NotFoundException(`${key} is missing`);
@@ -119,11 +120,5 @@ export class PlanChatStore {
       const log = edit(await this.read(key));
       await this.documents.putDocument(found, PLAN_CHAT_KIND, `${JSON.stringify(log)}\n`);
     });
-    const tail = run.catch(() => undefined);
-    this.tails.set(key, tail);
-    void tail.then(() => {
-      if (this.tails.get(key) === tail) this.tails.delete(key);
-    });
-    return run;
   }
 }
