@@ -24,7 +24,7 @@ export class BacklogStart implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.port.register(async ({ key, title, prompt, projects, owner, from, files }) => {
+    this.port.register(async ({ key, title, prompt, projects, owner, from, files, mains }) => {
       const agents = (await this.settings.read(owner))?.agents ?? null;
       // The row exists, so the start command does not ask for the owner's credentials: a missing one keeps the task
       // planned, and the next pass tries again.
@@ -39,6 +39,7 @@ export class BacklogStart implements OnModuleInit {
         run.createdAt = this.clock.iso();
         Object.assign(run, ownerColumns(owner, agents, run.createdAt));
         run.title ||= title;
+        run.mainAtStart = mains;
         writeRunState(run, { status: 'waiting' });
       });
       try {

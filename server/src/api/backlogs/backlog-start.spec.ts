@@ -62,6 +62,7 @@ const request = (extra: Partial<Start> = {}): Start => ({
   owner: 'ada',
   from: 'task-1',
   files: [],
+  mains: [{ repository: 'web', state: 'green' }],
   ...extra,
 });
 
@@ -107,6 +108,13 @@ describe('BacklogStart', () => {
     await started(test).start(request());
 
     expect(test.stored).toMatchObject({ startedBy: 'ada', agents, title: 'Ship the field' });
+  });
+
+  it('records the state of main the task started on', async () => {
+    const test = doubles();
+    await started(test).start(request({ mains: [{ repository: 'web', state: 'red' }] }));
+
+    expect(test.stored.mainAtStart).toEqual([{ repository: 'web', state: 'red' }]);
   });
 
   it('keeps the title a run has', async () => {

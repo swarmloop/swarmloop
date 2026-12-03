@@ -166,7 +166,7 @@ describe('liveOffers', () => {
     ]);
   });
 
-  it('keeps an offered task only while it has not started, is not settled and is outside the active milestone', () => {
+  it('keeps an offered task only while it has not started, and is not settled, whatever its milestone', () => {
     const view = backlogView({
       tasks: [
         task({ slug: 'idle', title: 'Idle one', status: 'waiting', milestone: null }),
@@ -180,6 +180,7 @@ describe('liveOffers', () => {
 
     expect(liveOffers(planner({ offers }), view, undefined)).toEqual([
       { kind: 'task', slug: 'idle', title: 'Idle one' },
+      { kind: 'task', slug: 'inside', title: 'Pay by card' },
     ]);
   });
 });

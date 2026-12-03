@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import { BacklogLabel } from '../../../../../components/ui/backlog-label';
 import { when } from '../../../../../lib/format/format';
 import type { FlowView } from '@contract/api';
+import { MainAtStartLines } from './main-at-start';
 import { personLabel } from '@contract/people/people';
 
 /** The line under the state: the run key, its backlog, who started it, its projects. On a phone a chip keeps its whole label. */
@@ -45,6 +46,7 @@ export function RunIdentity({ flow, phone }: { flow: FlowView; phone: boolean })
           sx={{ height: 22, fontSize: 12, ...chipWhole }}
         />
       ) : null}
+      <MainAtStartLines mains={flow.mainAtStart} />
     </Box>
   );
 }

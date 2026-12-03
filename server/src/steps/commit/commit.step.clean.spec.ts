@@ -97,7 +97,7 @@ describe('commit step on a clean tree', () => {
     const host = {
       readBranchHead: async () => ({ sha: head, httpCalls: [] }),
       readBranchPipeline: async () => ({
-        snapshot: { ...red, runs: [red], checks: [], awaiting: [] },
+        snapshot: { ...red, runs: [red], checks: [] },
         httpCalls: [],
       }),
       rerunFailedJobs: rerun,

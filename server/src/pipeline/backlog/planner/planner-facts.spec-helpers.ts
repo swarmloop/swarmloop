@@ -145,6 +145,7 @@ export async function plannerFacts() {
         summary: '',
         annotations: [],
         workflow: true,
+        counts: true,
       };
       fake.setPipeline(project, pipelineOf('failed', [failed as never]));
       fake.setTrace(trace);
