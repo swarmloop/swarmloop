@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -10,6 +10,7 @@ import type { Repository } from 'typeorm';
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { writeEnvOverrides } from '../../testing/env.spec-helpers';
 import { DocumentEntity } from '../../history/entities';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { AGENT_RUNNER } from '../../agent/run/runner';
 import { PipelineModule } from '../../pipeline/pipeline.module';
@@ -18,6 +19,7 @@ import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpe
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { PASTE_READER } from '../../integrations/linked-pages/paste-page.reader';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { ARTIFACTS } from '../contract/artifacts';
 
 describe('branch step', () => {
   it('creates the feature branch only in the repos document', async () => {
@@ -163,6 +165,98 @@ describe('branch step', () => {
     }
   });
 
+  describe('with a mockup the plan drew', () => {
+    const HTML = '<html><body>Home</body></html>';
+    const MOCKUP = 'design/mockups/home.html';
+
+    /** A run whose plan drew the home mockup into its worktree, still off its branch. */
+    async function drawn(prefix: string, key: string, onDisk: string): Promise<{ app: TestingModule; tree: string }> {
+      const root = await mkdtemp(join(tmpdir(), prefix));
+      const demo = repoWithMain(root, 'demo', SCREENS_MANIFEST);
+      const tree = addDetached(demo, join(root, 'worktrees', key, 'demo'));
+      const app = await boot(root);
+      await seed(app, key, 'demo\n', 'Ship the field');
+      const run = await app.get(RunRepository).findRun(key);
+      const plan = {
+        summary: [],
+        plan: ['draw it - files: a - proof: b'],
+        questions: [],
+        tasks: [],
+        contract: [],
+        keep: [],
+      };
+      await app
+        .get(DocumentRepository)
+        .putDocument(
+          run!,
+          ARTIFACTS.planResult.kind,
+          ARTIFACTS.planResult.format({ ...plan, mockups: [{ screen: 'home', change: 'new', html: HTML }] }),
+        );
+      mkdirSync(join(tree, 'design', 'mockups'), { recursive: true });
+      writeFileSync(join(tree, MOCKUP), onDisk);
+      return { app, tree };
+    }
+
+    it('carries the mockup onto the feature branch', async () => {
+      const { app, tree } = await drawn('swarmloop-branch-mockup-', 'PROJ-40', HTML);
+      try {
+        const result = await app.get(PipelineService).step('branch', 'PROJ-40');
+        expect(result.exitCode).toBe(0);
+        expect(git(tree, ['branch', '--show-current'])).toBe('feature/PROJ-40-ship-the-field');
+        expect(readFileSync(join(tree, MOCKUP), 'utf8')).toBe(HTML);
+        expect((await app.get(RunRepository).findRun('PROJ-40'))?.currentStep).toBe('implement');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('carries a mockup an earlier plan visit drew and a later visit kept', async () => {
+      const { app, tree } = await drawn('swarmloop-branch-kept-', 'PROJ-43', HTML);
+      try {
+        const run = await app.get(RunRepository).findRun('PROJ-43');
+        const later = { summary: ['kept'], plan: ['build it - files: a - proof: b'], questions: [], tasks: [] };
+        await app
+          .get(DocumentRepository)
+          .putDocument(
+            run!,
+            ARTIFACTS.planResult.kind,
+            ARTIFACTS.planResult.format({ ...later, contract: [], keep: [] }),
+          );
+        expect((await app.get(PipelineService).step('branch', 'PROJ-43')).exitCode).toBe(0);
+        expect(git(tree, ['branch', '--show-current'])).toBe('feature/PROJ-43-ship-the-field');
+        expect(readFileSync(join(tree, MOCKUP), 'utf8')).toBe(HTML);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('still refuses a worktree with a file the run did not write', async () => {
+      const { app, tree } = await drawn('swarmloop-branch-stray-', 'PROJ-41', HTML);
+      try {
+        mkdirSync(join(tree, 'src'));
+        writeFileSync(join(tree, 'src', 'stray.ts'), 'export {};\n');
+        const result = await app.get(PipelineService).step('branch', 'PROJ-41');
+        expect(result.exitCode).toBe(1);
+        expect(result.message).toContain('demo worktree is dirty');
+        expect(git(tree, ['branch', '--show-current'])).toBe('');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('refuses a mockup file whose content the plan did not write', async () => {
+      const { app, tree } = await drawn('swarmloop-branch-edited-', 'PROJ-42', '<html>changed by someone</html>');
+      try {
+        const result = await app.get(PipelineService).step('branch', 'PROJ-42');
+        expect(result.exitCode).toBe(1);
+        expect(result.message).toContain('demo worktree is dirty');
+        expect(git(tree, ['branch', '--show-current'])).toBe('');
+      } finally {
+        await app.close();
+      }
+    });
+  });
+
   it('stops when a named repo has no worktree', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-branch-missing-'));
     const app = await boot(root);
@@ -242,12 +336,23 @@ function addDetached(clone: string, worktree: string): string {
   return worktree;
 }
 
-function repoWithMain(root: string, dirName: string): string {
+const SCREENS_MANIFEST = JSON.stringify({
+  version: 1,
+  image: 'node:22',
+  screens: {
+    serve: 'npm start',
+    url: 'http://localhost:3000',
+    pages: [{ name: 'home', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['web/home'] }],
+  },
+});
+
+function repoWithMain(root: string, dirName: string, manifest?: string): string {
   const clone = join(root, dirName);
   const remote = join(root, `${dirName}.git`);
   git(root, ['init', '-b', 'main', clone]);
   writeFileSync(join(clone, 'README'), `${dirName}\n`);
-  git(clone, ['add', 'README']);
+  if (manifest) writeFileSync(join(clone, '.swarmloop.json'), manifest);
+  git(clone, ['add', '.']);
   git(clone, ['-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'commit', '-m', dirName]);
   git(root, ['init', '--bare', remote]);
   git(clone, ['remote', 'add', 'origin', remote]);

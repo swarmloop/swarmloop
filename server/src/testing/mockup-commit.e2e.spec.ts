@@ -2,6 +2,12 @@ import 'reflect-metadata';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { BacklogChatService } from '../api/backlogs/backlog-chat.service';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { RunRepository } from '../history/runs/run.repository';
+import { CommandService } from '../pipeline/commands/command.service';
+import { PERSON_RESUME } from '../pipeline/commands/resume-sender';
+import { RunNames } from '../steps/shared/reports/run-names';
+import { git, remember } from './runs.spec-helpers';
 import { BACKLOG, OWNER, bootMockupFlow, planOf, turnOf } from './mockup-flow.spec-helpers';
 
 const KEY = 'm55';
@@ -99,5 +105,51 @@ describe('an approved mockup is committed by the run that made it, as its HTML s
     await world.commit(design);
 
     expect(world.committedPaths(design).sort()).toEqual(['design/mockups/home.html', 'design/mockups/settings.html']);
+  });
+
+  /** The run's plan drew the home page with an agent's approval: the mockup is in the worktree on its base commit. */
+  async function drawnBeforeBranch(): Promise<string> {
+    world = await bootMockupFlow(KEY, 'agent', { plan: [planOf(HOME)], planner: [] }, { git: true, branch: true });
+    const runs = await world.start(['a']);
+    await world.plan(runs.a);
+    expect(readFileSync(join(world.tree(runs.a), 'design/mockups/home.html'), 'utf8')).toBe(HOME.html);
+    expect(git(world.tree(runs.a), ['branch', '--show-current'])).not.toBe(await branchOf(runs.a));
+    return runs.a;
+  }
+
+  async function branchOf(runKey: string): Promise<string> {
+    return (await world.get(RunNames).branchOf(await world.run(runKey), ['demo']))('demo');
+  }
+
+  it('a run whose plan drew a mockup goes through plan-improve, branch and commit, and its branch carries the mockup', async () => {
+    const run = await drawnBeforeBranch();
+    expect((await world.run(run)).currentStep).toBe('plan-improve');
+
+    await world.step('plan-improve', run);
+    expect((await world.run(run)).currentStep).toBe('branch');
+    await world.step('branch', run);
+    expect((await world.run(run)).currentStep).toBe('implement');
+    await world.commit(run);
+
+    const branch = await branchOf(run);
+    expect(git(world.tree(run), ['branch', '--show-current'])).toBe(branch);
+    expect(git(world.tree(run), ['show', `${branch}:design/mockups/home.html`])).toBe(HOME.html);
+    expect(world.committedPaths(run)).toContain('design/mockups/home.html');
+  });
+
+  it('a run stopped at its branch step with its mockup in the worktree goes on after Resume', async () => {
+    const run = await drawnBeforeBranch();
+    await remember(world.get(RunRepository), world.get(DocumentRepository), run, 'branch', 'failed');
+
+    // The harness holds the starts of any key but its own; the run drives itself here.
+    jest.restoreAllMocks();
+    await world.get(CommandService).submit('resume', run, { ...PERSON_RESUME });
+    await world.flow.app.pipeline.whenIdle(run);
+
+    const after = await world.run(run);
+    expect(after.currentStep).not.toBe('branch');
+    expect(after.status).not.toBe('failed');
+    expect(git(world.tree(run), ['branch', '--show-current'])).toBe(await branchOf(run));
+    expect(readFileSync(join(world.tree(run), 'design/mockups/home.html'), 'utf8')).toBe(HOME.html);
   });
 });

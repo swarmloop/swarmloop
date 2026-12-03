@@ -11,6 +11,7 @@ import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/commands/command.service';
+import type { StepName } from '../contract/steps/steps';
 import { RunNames } from '../steps/shared/reports/run-names';
 import type {
   CapturePagesInput,
@@ -95,6 +96,8 @@ interface MockupWorld {
   plan(runKey: string, committed?: Record<string, string>): Promise<void>;
   /** The run takes the real commit step, on the real git worktree of a flow booted with `git`. */
   commit(runKey: string): Promise<void>;
+  /** The run takes the named real step, and the passes after it settle. */
+  step(name: StepName, runKey: string): Promise<void>;
   /** The paths the last commit of the run's worktree holds. */
   committedPaths(runKey: string): string[];
   /** The worktree of `runKey` is a copy of the one of `earlier`, as the repository holds it after that run's commit. */
@@ -116,7 +119,7 @@ export async function bootMockupFlow(
   key: string,
   approval: 'person' | 'planner' | 'agent',
   scripts: { plan: ScriptedAnswer[]; planner: ScriptedAnswer[] },
-  options: { git?: boolean } = {},
+  options: { git?: boolean; branch?: boolean } = {},
 ): Promise<MockupWorld> {
   const blocks = new BlockAgentRunner({ plan: scripts.plan, 'backlog-plan': scripts.planner });
   const capture = new LateCapture();
@@ -124,7 +127,9 @@ export async function bootMockupFlow(
     env: { CHECKOUTS_ROOT: '.', ...FAKE_MODEL_KEY },
     realImplement: false,
     realReview: false,
-    ...(options.git ? { realSteps: ['commit' as const] } : {}),
+    ...(options.git
+      ? { realSteps: options.branch ? ['branch' as const, 'commit' as const] : ['commit' as const] }
+      : {}),
     blocks,
     screenCapture: capture,
   });
@@ -143,7 +148,7 @@ export async function bootMockupFlow(
     writeFileSync(join(tree, '.swarmloop.json'), screensManifest(approval));
     git(tree, ['add', '.swarmloop.json']);
     git(tree, ['commit', '-q', '-m', 'base']);
-    await onBranch(run, tree);
+    if (!options.branch) await onBranch(run, tree);
   }
 
   async function onBranch(run: RunEntity, tree: string): Promise<void> {
@@ -206,10 +211,11 @@ export async function bootMockupFlow(
       await get(DocumentRepository).putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the page"}]\n');
       await world.again(runKey);
     },
-    async commit(runKey: string): Promise<void> {
-      await flow.app.pipeline.step('commit', runKey);
+    async step(name: StepName, runKey: string): Promise<void> {
+      await flow.app.pipeline.step(name, runKey);
       await flow.app.pipeline.whenIdle(runKey);
     },
+    commit: (runKey: string) => world.step('commit', runKey),
     committedPaths: (runKey: string) =>
       git(world.tree(runKey), ['show', '--name-only', '--format=', 'HEAD']).split('\n').filter(Boolean),
     async startFrom(runKey: string, earlier: string): Promise<void> {

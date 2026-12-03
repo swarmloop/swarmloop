@@ -1,0 +1,57 @@
+import { mkdirSync, writeFileSync } from 'fs';
+import { mkdtemp } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import type { EnvironmentConfig } from '../../../environment/image/manifest-types';
+import { foreignPaths, ownWrites } from './own-writes';
+
+const base: EnvironmentConfig = { source: '.swarmloop.json', cache: [], checks: [] };
+const environment = (mockups?: string): EnvironmentConfig =>
+  mockups ? { ...base, design: { rules: 'DESIGN.md', approval: 'person', mockups } } : base;
+
+const home = { screen: 'home', change: 'new', html: '<h1>Home</h1>' } as const;
+
+describe('ownWrites', () => {
+  it('puts a drawn mockup in the default mockups folder with its stored HTML', () => {
+    expect([...ownWrites(environment(), [home])]).toEqual([['design/mockups/home.html', '<h1>Home</h1>']]);
+  });
+
+  it('puts it in the mockups folder the project names', () => {
+    expect([...ownWrites(environment('docs/ui/'), [home])]).toEqual([['docs/ui/home.html', '<h1>Home</h1>']]);
+  });
+
+  it('has no writes without an environment', () => {
+    expect(ownWrites(undefined, [home]).size).toBe(0);
+  });
+});
+
+describe('foreignPaths', () => {
+  async function tree(): Promise<string> {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-own-writes-'));
+    mkdirSync(join(root, 'design', 'mockups'), { recursive: true });
+    writeFileSync(join(root, 'design', 'mockups', 'home.html'), home.html);
+    return root;
+  }
+
+  it('does not count a planned path that holds the stored HTML', async () => {
+    const own = ownWrites(environment(), [home]);
+    expect(await foreignPaths(await tree(), ['design/mockups/home.html'], own)).toEqual([]);
+  });
+
+  it('counts a planned path that holds other content', async () => {
+    const own = ownWrites(environment(), [{ ...home, html: '<h1>Other</h1>' }]);
+    expect(await foreignPaths(await tree(), ['design/mockups/home.html'], own)).toEqual(['design/mockups/home.html']);
+  });
+
+  it('counts a planned path whose file is missing', async () => {
+    const own = ownWrites(environment(), [{ ...home, screen: 'about' }]);
+    expect(await foreignPaths(await tree(), ['design/mockups/about.html'], own)).toEqual(['design/mockups/about.html']);
+  });
+
+  it('counts a path the plan did not write', async () => {
+    const own = ownWrites(environment(), [home]);
+    expect(await foreignPaths(await tree(), ['design/mockups/home.html', 'src/stray.ts'], own)).toEqual([
+      'src/stray.ts',
+    ]);
+  });
+});

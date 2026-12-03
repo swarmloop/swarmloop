@@ -10,6 +10,7 @@ import { BranchCheckout } from '../shared/git-work/branch-checkout';
 import { RunNames } from '../shared/reports/run-names';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
+import type { PlanMockup } from '../../agent-result/definitions/plan/plan';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
@@ -18,6 +19,7 @@ const INPUTS = {
   requirements: { artifact: ARTIFACTS.requirements, need: 'run' },
   repos: { artifact: ARTIFACTS.repos, need: 'start' },
   pipelineRef: { artifact: ARTIFACTS.pipelineRef, need: 'optional' },
+  planResult: { artifact: ARTIFACTS.planResult, need: 'optional', late: true },
 } as const satisfies InputSpec;
 
 @Injectable()
@@ -47,11 +49,13 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
     // A run that has committed owns the commits of its branch. Before that, a branch of the same name was left by
     // an earlier run of this key, such as one removed in the panel.
     const committed = input.pipelineRef !== null;
+    // The plan's drawn mockups are in the worktree before the branch exists. The switch carries them onto it.
+    const mockups = await this.drawnMockups(run);
     await ctx.activity(
       `Check out ${name}`,
       async () => {
         for (const repo of repos) {
-          await this.branches.checkout(key, repo, branchOf(repo), committed);
+          await this.branches.checkout(key, repo, branchOf(repo), committed, mockups);
         }
       },
       () => `on ${name}`,
@@ -71,6 +75,16 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
       outputs: [],
       handoff: `- checked out ${name}\n`,
     };
+  }
+
+  /**
+   * Every mockup the plan drew, oldest visit first. A visit that keeps an approved mockup sends no entry for it, so the
+   * latest plan result alone does not name the file an earlier visit wrote; the latest entry of a screen is what is on disk.
+   */
+  private async drawnMockups(run: RunEntity): Promise<PlanMockup[]> {
+    const { artifact } = this.inputs.planResult;
+    const bodies = await this.kernel.documents.bodiesOfKind(run.id, artifact.kind);
+    return bodies.flatMap((body) => artifact.parse(body).mockups ?? []);
   }
 
   /** A run the planner split. Only a run that may split has a `subtasks` document to look for. */
