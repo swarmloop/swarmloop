@@ -1,14 +1,13 @@
 import { isAbsolute, resolve, sep } from 'path';
 import { RUN_LOGS_PATH } from '../../core/output/run-logs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { BRIEF_FOLDERS, BRIEF_MOUNT, briefFolderPath } from '../../core/files/brief-folders';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { assertInsideWork } from '../mounts/allowed-path';
 import type { ProjectLaunch } from './types';
 
 const WORKTREE = /^\/work(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,63})?(?:\/\.git)?$/;
 const WORK_MOUNT = /^\/work(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$/;
-const BRIEF_MOUNT = '/work/brief';
-const ATTACHMENTS_MOUNT = '/work/brief/attachments';
 const GIT_METADATA = /^\/swarmloop-git\/git-[A-Za-z0-9]+$/;
 const SUBPATH = /^[A-Za-z0-9._/-]+$/;
 const AGENT_COMMANDS = new Set(['agent', 'claude', 'codex']);
@@ -37,7 +36,8 @@ function isEmptyWork(mount: SandboxMount, emptyWork: string): boolean {
 }
 
 export function assertMount(mount: SandboxMount, home: string, workRoots: string[], emptyWork: string): void {
-  const files = mount.containerPath === ATTACHMENTS_MOUNT && mount.readonly === true;
+  const files =
+    BRIEF_FOLDERS.some((folder) => briefFolderPath(folder) === mount.containerPath) && mount.readonly === true;
   if (!files && !WORKTREE.test(mount.containerPath) && !GIT_METADATA.test(mount.containerPath)) {
     throw new SwarmloopError('sandbox mount is not allowed');
   }

@@ -458,6 +458,22 @@ describe('sandbox launch', () => {
       expect(() => sandboxArgs(files(false), home)).toThrow('sandbox mount is not allowed');
     });
 
+    it('lets the read-only images folder of a run through and refuses it writable', () => {
+      const pictures = (readonly: boolean) =>
+        launch({
+          mounts: [{ hostPath: '/data/runs/PROJ-1/images', containerPath: '/work/brief/images', readonly }],
+        });
+      expect(sandboxArgs(pictures(true), home).join(' ')).toContain('dst=/work/brief/images,readonly=true');
+      expect(() => sandboxArgs(pictures(false), home)).toThrow('sandbox mount is not allowed');
+    });
+
+    it('refuses any other path under the brief', () => {
+      const under = (containerPath: string) =>
+        launch({ mounts: [{ hostPath: '/data/runs/PROJ-1/other', containerPath, readonly: true }] });
+      expect(() => sandboxArgs(under('/work/brief/other'), home)).toThrow('sandbox mount is not allowed');
+      expect(() => sandboxArgs(under('/work/brief/attachments/sub'), home)).toThrow('sandbox mount is not allowed');
+    });
+
     it('refuses a symlink that leaves the allowed roots', () => {
       const base = realpathSync(mkdtempSync(join(tmpdir(), 'swarmloop-link-')));
       mkdirSync(join(base, 'repo'));

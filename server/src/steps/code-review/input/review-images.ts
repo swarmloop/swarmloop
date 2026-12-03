@@ -1,3 +1,4 @@
+import { briefFolderPath } from '../../../core/files/brief-folders';
 import { readdir } from 'fs/promises';
 import { join } from 'path';
 import type { AppConfig } from '../../../config/env/env';
@@ -7,8 +8,8 @@ import { attachmentsDir, imagesDir } from '../../../history/files/run-paths';
 import type { OutsideRead } from '../../shared/requirement-reads/outside-reads';
 import { designFiles } from '../../shared/screens/design-files';
 
-const IMAGES_PATH = '/work/brief/images';
-const ATTACHMENTS_PATH = '/work/brief/attachments';
+const IMAGES_PATH = briefFolderPath('images');
+const ATTACHMENTS_PATH = briefFolderPath('attachments');
 /** The paths the section sends the reviewer to, which its prompt allows reading. */
 export const IMAGE_READS: OutsideRead[] = [
   { path: `${IMAGES_PATH}/`, what: 'the screenshots and reference images of the run' },
