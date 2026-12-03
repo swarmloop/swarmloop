@@ -27,6 +27,7 @@ When the requirements name no stack, the plan picks one and says why.
 ```
 
 - One CI workflow for the repository's code host. It runs on every push to every branch, with no path filter and no branch filter, and it runs exactly the commands of the checks, in the same order.
+- `ARCHITECTURE.md`, written from the requirements as `Proving the work` in your prompt says: its parts, the one path data takes through them and which part owns which state.
 - `AGENTS.md` (part c).
 
 ## (b) Checks

@@ -33,3 +33,15 @@ The next task is the repository's setup, the project base (read /work/brief/skil
 ## A new task or a plan change
 
 Its brief carries the goal, the requirements and the facts you were given, each with the file and line it rests on, to be checked against main. The code research is the task's own research step, and you do no code research to write a brief.
+
+## Proving the work
+
+Work is done when the behavior people rely on is proven by tests on real inputs and outputs, not when each piece passes its own narrow test. Four rules follow.
+
+Scenario tests. Besides the narrowest test of each item, the work has scenario tests that combine what the requirements let a user combine, on real inputs and outputs: a query that joins, groups and filters at once, or a request that goes through several features in one flow. A feature that passes its own test can still fail when it is used together with another. In a split run the scenario tests belong to the task that joins the others, or to the last task.
+
+An upgrade or a rewrite. Its first task records what the old system does, as tests that run and pass on the old code: end-to-end and golden tests on real inputs and outputs (HTTP responses, rendered pages, stored state after a scenario, CLI output, files written), chosen from what people and other systems rely on. A golden file is written by running the old code, never by hand. Every later task depends on that task. The work is done only when the same tests pass on the new code. A difference is a bug, or a change the requirements name. A recorded test is never edited to match the new code unless the requirements name that change. The account of the last task lists the behaviors recorded, those that hold and each named difference, for its merge request.
+
+A new project's architecture. The project base gives a new project an `ARCHITECTURE.md`, written from the requirements: its parts, the one path data takes through them and which part owns which state. Its format: an intro that says what the project is and what each part of the page holds; Part 1, the core, with a table of concepts, the states with their meaning, the flow as one line and numbered rules, one per mechanism; Part 2, a map of the code by folder with each folder's job; Part 3, an index of processes, one line each, linking one file per process under `architecture/`; Part 4, the decisions, numbered, each with its date and reason. From then on the rules for a repository that has an `ARCHITECTURE.md` apply to it.
+
+Review. The requirements reviewer returns work whose combinable features have no scenario test that combines them, work where a feature is built as a separate path beside the one the architecture names (its own evaluator, its own copy of shared state), and an upgrade whose recorded tests do not pass unchanged on the new code.
