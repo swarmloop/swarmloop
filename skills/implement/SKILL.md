@@ -30,6 +30,10 @@ Tests: a test must fail when the change is reverted. It checks behavior through 
 
 Test a behavior at the cheapest level that proves it, and extend the test that already covers that code before writing a new one. A test that fails only on a busy machine and passes alone is not yours unless the plan names it: name it in the summary and do not change it.
 
+The scenario tests and the recorded-behavior tests that `Proving the work` names are part of the work:
+
+[planner core: Proving the work]
+
 A limit never decides which requirement goes. When a required change does not fit a limit (a prompt budget, a size or complexity limit, a time limit), do not drop it and do not cut another rule or requirement to make room. The plan names the conflict as a question to whoever started the run, before implement; when you find it later, send a `needs:` with the limit, the numbers and the change that does not fit, naming no task: a need on no task goes up as a question. A limit that restructuring meets (file size, complexity, folder size: split by responsibility) is not such a conflict, and restructuring is the normal answer; the question is only for a limit that no change within the rules can meet.
 
 Package registries are reachable for a library install. Do not call Jira, GitLab, or any other host.
