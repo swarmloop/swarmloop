@@ -33,7 +33,7 @@ import { LiveHub } from '../../live/live.hub';
 
 interface CommandContext {
   commandId: string;
-  /** The login of the person who asked; null for the server's own commands. */
+  /** Who asked: the login of a person, or the planner that gave the command; null for the server's own commands. */
   actor: string | null;
 }
 
@@ -48,7 +48,7 @@ export interface SubmitOptions {
   idempotencyKey?: string;
   expectedRevision?: number;
   create?: { targetPath: string | null; startedBy?: string | null; agents?: StoredAgents | null };
-  /** The person who asks. Resume, replay and rebase by a person take over a run recorded as machine. */
+  /** Who asks: a person's login, or the planner that gives the command. Resume, replay and rebase by a person take over a run recorded as machine. */
   actor?: string | null;
   /** Runs this command in this process instead of the registered handler. The CLI uses it. */
   run?: CommandHandler;
