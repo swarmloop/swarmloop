@@ -14,6 +14,7 @@ export interface GitlabJob {
 /** A commit status that an external app posted (`description` is its text). */
 export interface GitlabStatus extends GitlabJob {
   description?: string | null;
+  ref?: string;
   target_url?: string | null;
   author?: { name?: string };
 }
@@ -92,13 +93,14 @@ export function jobCheck(row: GitlabJob): PipelineCheck {
   };
 }
 
-export function statusCheck(row: GitlabStatus): PipelineCheck {
+/** A status counts when it is of the branch read or names no ref; a status of another ref (a tag) is only shown. */
+export function statusCheck(row: GitlabStatus, branch: string): PipelineCheck {
   return {
     ...jobCheck(row),
     app: row.author?.name ?? 'external status',
     url: row.target_url ?? '',
     summary: row.description ?? '',
     workflow: false,
-    counts: true,
+    counts: !row.ref || row.ref === branch,
   };
 }

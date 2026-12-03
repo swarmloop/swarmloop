@@ -11,6 +11,7 @@ interface GitlabPipeline {
   status?: string;
   web_url?: string;
   source?: string;
+  tag?: boolean;
   failure_reason?: string;
   yaml_errors?: string;
 }
@@ -104,10 +105,16 @@ export abstract class GitlabCi extends GitlabMergeRequests {
           headers,
           calls,
         )) as GitlabJob[];
+        rows.forEach((row) => jobIds.add(row.id ?? 0));
+        const own = rows.filter((row) => row.retried !== true).map(jobCheck);
+        if (detail.tag === true) {
+          // A tag's pipeline is shown with the checks but is no run of the branch.
+          checks.push(...own.map((check) => ({ ...check, counts: false })));
+          continue;
+        }
+        checks.push(...own);
         const scopes = jobScopes(detail.status ?? '');
         const listed = scopes && (jobs || scopes.includes('failed')) ? rows.flatMap((row) => asJob(row) ?? []) : [];
-        rows.forEach((row) => jobIds.add(row.id ?? 0));
-        checks.push(...rows.filter((row) => row.retried !== true).map(jobCheck));
         runs.push({
           id: id as number,
           status: pipelineStatus(detail.status),
@@ -126,7 +133,7 @@ export abstract class GitlabCi extends GitlabMergeRequests {
           headers,
           calls,
         )) as GitlabStatus[];
-        checks.push(...statuses.filter((row) => !jobIds.has(row.id ?? 0)).map(statusCheck));
+        checks.push(...statuses.filter((row) => !jobIds.has(row.id ?? 0)).map((row) => statusCheck(row, ref.ref)));
       }
       return { snapshot: snapshotOf(runs, checks), httpCalls: calls };
     } catch (error) {

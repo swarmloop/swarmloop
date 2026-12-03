@@ -284,6 +284,56 @@ describe('gitlab host', () => {
     expect(result.snapshot?.status).toBe('running');
   });
 
+  it('shows a failed status of a tag ref without making the branch red', async () => {
+    mockFetch([
+      [{ id: 9, sha: 'abc', status: 'success', source: 'push' }],
+      { id: 9, status: 'success' },
+      [{ id: 1, name: 'build', stage: 'build', status: 'success' }],
+      [{ id: 60, name: 'smoke', status: 'failed', ref: 'v1.0' }],
+    ]);
+    const result = await service().readBranchPipeline({ project: 'group/demo', ref: 'feature/PROJ-1', sha: 'abc' });
+    expect(result.snapshot?.status).toBe('success');
+    expect(result.snapshot?.checks.map((check) => [check.name, check.counts])).toEqual([
+      ['build', true],
+      ['smoke', false],
+    ]);
+  });
+
+  it('adds no run for a tag pipeline, shows its jobs and keeps the branch green', async () => {
+    mockFetch([
+      [
+        { id: 10, sha: 'abc', status: 'failed', source: 'schedule' },
+        { id: 9, sha: 'abc', status: 'success', source: 'push' },
+      ],
+      { id: 10, status: 'failed', tag: true },
+      [{ id: 2, name: 'release', stage: 'deploy', status: 'failed' }],
+      { id: 9, status: 'success' },
+      [{ id: 1, name: 'build', stage: 'build', status: 'success' }],
+      [{ id: 2, name: 'release', status: 'failed', ref: 'v1.0' }],
+    ]);
+    const result = await service().readBranchPipeline({ project: 'group/demo', ref: 'feature/PROJ-1', sha: 'abc' });
+    expect(result.snapshot?.runs.map((run) => run.id)).toEqual([9]);
+    expect(result.snapshot?.status).toBe('success');
+    expect(result.snapshot?.checks.map((check) => [check.name, check.counts])).toEqual([
+      ['release', false],
+      ['build', true],
+    ]);
+  });
+
+  it.each([
+    ['the branch ref', 'feature/PROJ-1'],
+    ['no ref', undefined],
+  ])('makes the branch red for a failed status of an outside app with %s', async (_name, ref) => {
+    mockFetch([
+      [{ id: 9, sha: 'abc', status: 'success', source: 'push' }],
+      { id: 9, status: 'success' },
+      [],
+      [{ id: 60, name: 'sonar', status: 'failed', ...(ref ? { ref } : {}) }],
+    ]);
+    const result = await service().readBranchPipeline({ project: 'group/demo', ref: 'feature/PROJ-1', sha: 'abc' });
+    expect(result.snapshot?.status).toBe('failed');
+  });
+
   it('returns no pipeline when the branch has none', async () => {
     mockFetch([[]]);
     const result = await service().readBranchPipeline({ project: 'group/demo', ref: 'feature/PROJ-1' });
