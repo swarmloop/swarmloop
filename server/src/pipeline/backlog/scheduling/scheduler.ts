@@ -145,7 +145,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     for (const pass of open) {
       const mine = chosen.get(pass.id) ?? [];
       await this.say(pass, mains, mine, started + taken);
-      for (const task of mine) await this.start(pass, task);
+      for (const task of mine) await this.start(pass, task, mains);
     }
   }
 
@@ -213,7 +213,7 @@ export class BacklogScheduler implements OnModuleDestroy {
   }
 
   /** Starts the planned run of the task. A start that throws leaves the run planned, and the next tick tries again. */
-  private async start(pass: BacklogPass, task: BacklogTask): Promise<void> {
+  private async start(pass: BacklogPass, task: BacklogTask, mains: ReadonlyMap<string, MainReading>): Promise<void> {
     const record = pass.records.get(task.id) as BacklogTaskRecord;
     try {
       await this.port.start({
@@ -224,6 +224,10 @@ export class BacklogScheduler implements OnModuleDestroy {
         owner: pass.owner,
         from: record.attachmentsOwner ?? record.key,
         files: record.attachments.map(({ name }) => name),
+        mains: record.repositories.map((repository) => ({
+          repository,
+          state: mains.get(repository)?.state ?? 'unreadable',
+        })),
       });
       await this.update(pass, task.id, { attachmentsOwner: null });
     } catch (error) {

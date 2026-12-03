@@ -222,6 +222,15 @@ describe('BacklogScheduler', () => {
       expect((await h.task(id, 'own')).note).toBe('waits for a green main of web');
     }));
 
+  it('hands the start the state of main it read in each repository of the task', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      h.setMain('web', 'red');
+      await h.seedTask(id, 'now', { milestoneId, runNow: true });
+      await h.tick();
+      expect(h.starts[0]?.mains).toEqual([{ repository: 'web', state: 'red' }]);
+    }));
+
   it('starts a fixes_main task on its red main while every other task of that repository waits', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
@@ -318,6 +327,7 @@ describe('BacklogScheduler', () => {
           owner: 'ada',
           from: saved.key,
           files: [],
+          mains: [{ repository: 'web', state: 'green' }],
         },
       ]);
       expect(await rows()).toBe(before);
