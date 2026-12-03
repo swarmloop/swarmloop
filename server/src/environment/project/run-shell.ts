@@ -14,6 +14,7 @@ import type { SampleDraft } from '../../history/visits/visit';
 import type { LiveHub } from '../../live/live.hub';
 import { containerSampler } from '../../sandbox/containers/container-sampler';
 import type { ManifestHosts, ProjectLaunch } from '../../sandbox/launch/launch';
+import { killedByMemoryCap } from '../../sandbox/limits/memory-cap-kill';
 import { prepareRunTmp, runTmpDir } from '../../sandbox/mounts/run-tmp';
 import { agentStateDir, sandboxUserId } from '../../sandbox/launch/launch';
 import type { SandboxService } from '../../sandbox/sandbox.service';
@@ -178,8 +179,12 @@ export async function runShell(
     writeFileSync(outputFile, `${lines.join('\n')}\n`);
   }
   const tail = markedTail(lines, total, TAIL_LINES, TAIL_CHARS, logFile);
-  // 137 is a kill by the container's memory cap unless swarmloop killed it: the timeout or a Stop.
-  return exitCode === 137 && !timedOut && !deps.halted?.(input.key) && child.memoryCapBytes !== undefined
+  return killedByMemoryCap({
+    exitCode,
+    memoryCapBytes: child.memoryCapBytes,
+    killedBySwarmloop: timedOut,
+    stopped: deps.halted?.(input.key) ?? false,
+  })
     ? { exitCode, tail, outOfMemoryBytes: child.memoryCapBytes }
     : { exitCode, tail };
 }
