@@ -9,7 +9,7 @@ import { stoppedWords } from '../../contract/states/state-words';
 /** The kill reason a Stop leaves on the visit it ends. */
 const STOP_KILL_REASON = 'stop';
 
-/** The reason a Stop stores: who stopped the run is kept when a login is known. */
+/** The reason a Stop stores: who stopped the run, a person's login or a planner, is kept when it is known. */
 export function stoppedReason(by?: string): StateReason {
   return { code: REASON.stopped, message: stoppedWords(by), ...(by ? { by } : {}) };
 }

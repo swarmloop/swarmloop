@@ -8,7 +8,7 @@ import type { CheckCommandView } from '../../../contract/api';
 import { actionsFor } from '../../../contract/commands/run-actions';
 import { REASON } from '../../../contract/states/run-state';
 import { REBASE_COUNTER } from '../../../history/visits/loop-detail';
-import { stoppedWords } from '../../../contract/states/state-words';
+import { BACKLOG_PLANNER_ACTOR, stoppedWords } from '../../../contract/states/state-words';
 import { stateColumns, stateOfStatus, storedState, writeRunState } from '../../../history/run-state';
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
@@ -645,6 +645,9 @@ describe('sentence of a stop with its own next step', () => {
   it('says who stopped a stopped run and until what, in the words of its reason', () => {
     const stopped = run('stopped', 'implement', 'STOPPED', { by: 'ann' });
     expect(say(stopped)).toBe(stoppedWords('ann'));
+    const byPlanner = say(run('stopped', 'implement', 'STOPPED', { by: BACKLOG_PLANNER_ACTOR }));
+    expect(byPlanner).toBe(stoppedWords(BACKLOG_PLANNER_ACTOR));
+    expect(byPlanner).toContain('Stopped by the backlog planner');
     expect(say(run('failed', 'implement', 'STOPPED'))).toBe(stoppedWords());
     expect(say(run('stopped', 'implement', 'STOPPED', { by: 'ann' }))).toContain(
       "Only a person's Resume starts it again",
