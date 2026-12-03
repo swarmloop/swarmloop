@@ -1,12 +1,12 @@
 import { planItemText } from '../../contract/documents/plan-item';
-import { isEpic, isSubtask, type Subtask } from '../../contract/steps/subtask';
+import { hasStarted, isEpic, isSubtask, type Subtask } from '../../contract/steps/subtask';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue } from '../contract/step-contract';
 import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/plan/split-fields';
 import { isPartId, PART_ID_MAX_LENGTH } from '../../core/errors/pipeline-result';
 import type { SwarmloopEnv } from '../../config/env/env';
-import { keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
+import { keepAfter, keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
 
 interface TaskGraph {
   contract: string;
@@ -82,44 +82,60 @@ export function buildGraph(value: SplitFields): TaskGraph {
 /** The graph a run stores: its tasks, the contract text and the kept capabilities. */
 export type StoredGraph = Pick<TaskGraph, 'contract' | 'tasks' | 'keep'>;
 
-/** The tasks the split pass opened a run for: they have a status, and it is not the `pending` a plan writes. */
+/** The tasks that have started: the one definition is `hasStarted`. */
 export function startedTasks(tasks: Subtask[]): Subtask[] {
-  return tasks.filter((task) => task.status && task.status !== 'pending');
+  return tasks.filter(hasStarted);
 }
 
 /**
  * The stored graph with the tasks, contract entries and keep lines of `added` appended. Stored tasks and their
  * dependencies stay as they are; an added task that shares a file with another task depends on the earlier one.
- * The merged graph is checked as a whole: the errors come back and no graph is built when it is not valid.
+ * The merged task list is checked as a whole, and the keep lines the reply adds against it. The stored keep lines are
+ * not checked: they are carried and brought in line with the list, so a line that names a dropped task never refuses
+ * a reply. A stored line no task can carry any more is not in the graph: it comes back in `gone`, for the caller to
+ * record why. The errors come back and no graph is built when the reply is not valid.
  */
 export function withAddedTasks(
   stored: StoredGraph,
   added: SplitFields,
   limits: TaskLimits,
-): { graph: TaskGraph | null; errors: string[] } {
+): { graph: TaskGraph | null; errors: string[]; gone: KeepLine[] } {
   const errors = taskErrors(
     {
       contract: [{ id: '', text: stored.contract, owner: '' }, ...added.contract],
       tasks: [...stored.tasks, ...added.tasks],
-      keep: [...stored.keep, ...added.keep],
+      keep: added.keep,
     },
     limits,
   );
   if (errors.length > 0) {
-    return { graph: null, errors };
+    return { graph: null, errors, gone: [] };
   }
   const built = buildGraph(added);
   // The stored tasks are chained as copies: only the added tasks gain dependencies.
   const copies = stored.tasks.map((task) => ({ ...task, depends: [...task.depends] }));
   const decisions = [...built.decisions, ...chainSharedFiles([...copies, ...built.tasks])];
   const contract = [stored.contract, built.contract].filter((part) => part.trim()).join('\n\n');
-  const graph = {
-    contract,
-    tasks: [...stored.tasks, ...built.tasks],
-    decisions,
-    keep: [...stored.keep, ...added.keep],
+  const tasks = [...stored.tasks, ...built.tasks];
+  const followed = keepAfter(stored.keep, stored.tasks, tasks);
+  const graph = { contract, tasks, decisions, keep: [...followed.keep, ...added.keep] };
+  return { graph, errors, gone: followed.gone };
+}
+
+/** The plan result with the whole task list of a merged graph, as the planner writes tasks. */
+export function withTasksOf<T extends { tasks: SplitTask[] }>(result: T, tasks: Subtask[]): T {
+  return {
+    ...result,
+    tasks: tasks.map(({ id, title, depends, files, proof, description, covers }) => ({
+      id,
+      title,
+      depends,
+      files,
+      proof,
+      description,
+      covers,
+    })),
   };
-  return { graph, errors };
 }
 
 /** The check of a reply that adds tasks to a stored graph: no error means the merged graph is valid. */

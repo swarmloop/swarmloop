@@ -188,8 +188,8 @@ export const ARTIFACTS = {
     summarize: (list) => listSummary(list.length, 'requirements', list[0]?.text),
   }),
   keep: artifact('keep', {
-    writers: ['plan', 'plan-improve'],
-    readers: ['plan-improve', 'code-review'],
+    writers: ['plan', 'plan-improve', 'implement'],
+    readers: ['plan-improve', 'implement', 'code-review'],
     codec: jsonArrayCodec<KeepLine>(),
     summarize: (lines) => listSummary(lines.length, 'kept capabilities', lines[0]?.capability),
   }),

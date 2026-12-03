@@ -379,6 +379,30 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
     expect(log.revisions).toMatchObject([{ added: ['Task d - files: d.ts - proof: d.spec.ts'] }]);
   });
 
+  it('accepts a reply when a stored keep line names a dropped task, and writes keep lines that name only listed tasks', async () => {
+    const { conversation, ctx, stored, log } = started();
+    const line = { capability: 'login works', proof: 'l.spec.ts' };
+    stored[ARTIFACTS.keep.kind] = [
+      { ...line, tasks: ['c', 'dropped'] },
+      { capability: 'gone', proof: 'g.spec.ts', tasks: ['dropped'] },
+    ];
+
+    const applied = await conversation.applyReply(ctx, reply, 'also d');
+
+    const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
+    const ids = (written[ARTIFACTS.subtasks.kind] as { id: string }[]).map((item) => item.id);
+    expect(written[ARTIFACTS.keep.kind]).toEqual([{ ...line, tasks: ['c'] }]);
+    expect(ids).toEqual(['a', 'c', 'd']);
+    expect(log.revisions).toMatchObject([
+      { version: 2, added: ['Task d - files: d.ts - proof: d.spec.ts'] },
+      {
+        version: 3,
+        reason: 'Kept capability "gone" goes: its tasks were dropped and no task left covers their requirements',
+        dropped: ['gone - proof: g.spec.ts'],
+      },
+    ]);
+  });
+
   it('still appends added tasks to an epic when the server SPLIT is off', async () => {
     const { conversation, ctx } = started({ split: false, epic: true });
 

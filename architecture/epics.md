@@ -5,15 +5,17 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 **Target.** An epic is a run (rule 1). Its plan splits the work into tasks, only when its own implement and review agents would not do the whole change well in one pass, and sizes each task for the subtask agents. A task has:
 - `depends`, and `covers` (requirement ids);
 - a **contract**: decisions any task may rely on, with a log of who decided what;
-- **kept capabilities**: what must keep working, and which tasks touch it.
+- **kept capabilities**: what must keep working, and which tasks touch it. The lines follow the task list: a dropped task leaves each line that names it, a line left with no task moves to the tasks that cover the dropped task's requirements, or goes with a recorded reason. A reply is checked only for what it adds, never for a stored line it cannot change.
 - **files**: every task names every file it changes, and tasks that share a file go one after another (rule 19).
+
+A task **has not started** while its status is `pending` (as planned) or `waiting` (as the split pass stores it); `hasStarted` (`contract/steps/subtask.ts`) is the one test. Only a task that has not started may change or go: the plan review, a plan reply, a starter answer and merge look all use it. Every other status (running, green, blocked, merged, skipped) is started, and is only taken as stored.
 
 **When a run may split, and what marks an epic.** A run may split when it is not a subtask and either the server's `SPLIT` is `auto` or the run is already an epic (`splitLimits`, `steps/plan/tasks.ts`); there is no per-run flag, and no start, create body or row decides it. An epic keeps its tasks and may add tasks whatever `SPLIT` is now. An epic is a run whose plan split: plan-improve marks it with `epicAt` when the plan becomes a split and clears the mark when the improved plan does not split. Every check of an epic (stop, remove, rebase, branch names, implement, code review, wakes, epic leftovers, task figures, open items) reads that mark through `isEpic` (`contract/steps/subtask.ts`); a run whose plan did not split is no epic, whoever made its row and whatever `SPLIT` was.
 
 Its implement step is the **split pass**, which runs on every change and in this order:
 
 1. Commit the epic's own edits onto its branch. A conflict here goes to the epic's implement agent once every task is settled.
-2. Take the child runs' reports and questions, and answer them through the epic's planner (rule 8). An answer may add, change or drop a task that has not started, or make a task wait for a sibling.
+2. Take the child runs' reports and questions, and answer them through the epic's planner (rule 8). An answer may add, change or drop a task that has not started (defined above), or make a task wait for a sibling.
 3. Turn the final review's partial or missing requirements into new tasks (gaps).
 4. Take each task's *needs*: what it needs from a sibling, and wait for it.
 5. Follow each task's state from its run.
