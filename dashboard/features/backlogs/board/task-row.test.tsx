@@ -7,7 +7,6 @@ import { mergeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogView, boardBacklog, task } from '../../../test/backlog-fixtures';
 import { TaskRow } from './task-row';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   mergeBacklogTask: vi.fn(),
   changeBacklogTask: vi.fn(),

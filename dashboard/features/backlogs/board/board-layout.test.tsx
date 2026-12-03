@@ -9,7 +9,6 @@ import { BoardPlaceholder } from './first-paint';
 import { ROW_WIDTH } from './task-cells';
 import { BoardTable } from './table';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   changeBacklogTask: vi.fn(),
   addBacklogTasks: vi.fn(),

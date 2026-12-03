@@ -1,7 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getSession, listProjects, listRemote, listRuns } from '../lib/endpoints/endpoints';
@@ -12,7 +11,6 @@ import { listRunsFrom } from '../test/runs-page';
 import { mediaWidth } from '../test/viewport';
 import { DashboardShell } from './dashboard-shell';
 
-vi.mock('next/navigation', () => ({ usePathname: vi.fn(), useRouter: vi.fn(), useSearchParams: vi.fn() }));
 vi.mock('../lib/endpoints/endpoints', () => ({
   listRuns: vi.fn(),
   removeRun: vi.fn(),
@@ -42,9 +40,7 @@ function renderShell(): void {
 
 beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: null });
-  vi.mocked(usePathname).mockReturnValue('/backlogs/swarmloop');
-  vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as unknown as ReturnType<typeof useSearchParams>);
-  vi.mocked(useRouter).mockReturnValue({ push: vi.fn(), replace: vi.fn() } as unknown as ReturnType<typeof useRouter>);
+  window.history.pushState(null, '', '/backlogs/swarmloop');
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
   vi.mocked(listRemote).mockResolvedValue({
