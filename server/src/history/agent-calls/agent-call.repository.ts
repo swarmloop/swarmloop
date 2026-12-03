@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, Not } from 'typeorm';
+import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { AgentExchangeEntity } from './agent-exchange.entity';
 import type {
   AgentCallRow,
@@ -23,8 +24,8 @@ function parse<T>(text: string | null, fallback: T): T {
 /** The one writer of the log, `agent_exchanges`: one row per call, helper, failover and ping. Its reads are plain sums over rows; nothing derived is stored. */
 @Injectable()
 export class AgentCallRepository {
-  /** The last write queued for each row. Writes to one row run one after another; an entry goes when its queue drains. */
-  private readonly queues = new Map<number, Promise<void>>();
+  /** Writes to one row run one after another. The failure of one write does not stop the next. */
+  private readonly queue = new KeyedQueue<number>();
 
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
@@ -64,7 +65,7 @@ export class AgentCallRepository {
 
   /** Adds one model request to the row's own sums and to its per-model usage, in the same write. The first request also sets what the row's first request read from the cache, once. `promptTokens` is the whole prompt of the request (its input and cache tokens), which a caller that adds only a part of the request passes; it is the request's own sum when left out, and null leaves the row's last prompt size as it is. */
   addRequest(id: number, request: RequestUsage, promptTokens?: number | null): Promise<void> {
-    return this.queued(id, async () => {
+    return this.queue.run(id, async () => {
       const [row] = await this.dataSource.query<{ usage: string | null; prices: string | null }[]>(
         `SELECT usage, prices FROM agent_exchanges WHERE id = ?`,
         [id],
@@ -109,7 +110,7 @@ export class AgentCallRepository {
   async markUsageFinal(ids: number[]): Promise<void> {
     await Promise.all(
       ids.map((id) =>
-        this.queued(id, async () => {
+        this.queue.run(id, async () => {
           await this.dataSource.query(`UPDATE agent_exchanges SET usage_from = 'final' WHERE id = ?`, [id]);
         }),
       ),
@@ -117,7 +118,7 @@ export class AgentCallRepository {
   }
 
   finish(id: number, end: CallEnd): Promise<void> {
-    return this.queued(id, async () => {
+    return this.queue.run(id, async () => {
       await this.dataSource.query(
         `UPDATE agent_exchanges SET
            end_kind = ?, finished_at = ?, duration_ms = ?, response_text = ?, chat_id = COALESCE(?, chat_id),
@@ -148,7 +149,7 @@ export class AgentCallRepository {
   }
 
   setTies(id: number, ties: Tie[]): Promise<void> {
-    return this.queued(id, async () => {
+    return this.queue.run(id, async () => {
       await this.dataSource.query(`UPDATE agent_exchanges SET ties = ? WHERE id = ?`, [JSON.stringify(ties), id]);
     });
   }
@@ -258,19 +259,5 @@ export class AgentCallRepository {
       names.map((name) => values[name]),
     );
     return rows[0].id;
-  }
-
-  /** Runs a write after the writes already queued for the row. The failure of one write does not stop the next. */
-  private queued(id: number, write: () => Promise<void>): Promise<void> {
-    const previous = this.queues.get(id) ?? Promise.resolve();
-    const run = previous.then(write);
-    const tail = run.catch(() => undefined);
-    this.queues.set(id, tail);
-    void tail.then(() => {
-      if (this.queues.get(id) === tail) {
-        this.queues.delete(id);
-      }
-    });
-    return run;
   }
 }

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import type { Clock } from '../../core/clock';
+import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { originRef, promptBase } from '../base-ref';
@@ -41,26 +42,10 @@ export async function fetchBranch(cwd: string, repo: string, branch: string, hos
   return origin ? fetchSource(cwd, repo, origin, branch, hosts, 'prepare') : false;
 }
 
-const checkoutFetches = new Map<string, Promise<void>>();
+const checkoutFetches = new KeyedQueue();
 
 /** First attempt, then at most three retries when git reports `cannot lock ref`. */
 const FETCH_LOCK_ATTEMPTS = 4;
-
-function withCheckoutLock<T>(checkout: string, run: () => Promise<T>): Promise<T> {
-  const previous = checkoutFetches.get(checkout) ?? Promise.resolve();
-  const current = previous.then(run, run);
-  const settled = current.then(
-    () => undefined,
-    () => undefined,
-  );
-  checkoutFetches.set(checkout, settled);
-  void settled.then(() => {
-    if (checkoutFetches.get(checkout) === settled) {
-      checkoutFetches.delete(checkout);
-    }
-  });
-  return current;
-}
 
 /** Fetch one source branch. One fetch runs at a time per checkout. A missing ref tries the next candidate. A ref lock is retried. A transient host or network failure is retried, then the step waits. Any other fetch failure stops the step. */
 async function fetchSource(
@@ -80,7 +65,7 @@ async function fetchSource(
     throw new SwarmloopError(sshFailure(repo, origin, registry, step));
   }
   const checkout = await cloneSource(cwd);
-  return withCheckoutLock(checkout, () => fetchLocked(cwd, repo, url, refspec, name, secret, step, hosts.clock));
+  return checkoutFetches.run(checkout, () => fetchLocked(cwd, repo, url, refspec, name, secret, step, hosts.clock));
 }
 
 async function fetchLocked(

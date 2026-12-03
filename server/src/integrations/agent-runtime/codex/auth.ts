@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, rename, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import { KeyedQueue } from '../../../core/runtime/keyed-queue';
 
 const TOKEN_URL = 'https://auth.openai.com/oauth/token';
 /** OpenAI's public client id for the Codex CLI. */
@@ -32,7 +33,8 @@ export function codexAuthDeps(clock: { now(): number }): CodexAuthDeps {
   return { fetch: (...args) => fetch(...args), now: () => clock.now() };
 }
 
-const queues = new Map<string, Promise<unknown>>();
+/** One refresh per credential at a time in the process, whichever store asks. */
+const refreshes = new KeyedQueue();
 
 /**
  * One owner for the ChatGPT login.
@@ -56,13 +58,7 @@ export class CodexAuthStore {
     const dir = join(this.dir, credential);
     const isEnv = credential === ENV_CREDENTIAL;
     const load = (): Promise<string> => this.load(dir, seed, isEnv ? EXPIRED_ENV : EXPIRED_CONNECTION, isEnv);
-    const previous = queues.get(dir) ?? Promise.resolve();
-    const next = previous.then(load, load);
-    queues.set(
-      dir,
-      next.catch(() => undefined),
-    );
-    return next;
+    return refreshes.run(dir, load);
   }
 
   private async load(dir: string, seed: string, expired: string, isEnv: boolean): Promise<string> {
