@@ -99,5 +99,5 @@ Times are in milliseconds unless the name says otherwise. An agent entry is `run
 | `GITLAB_OAUTH_CLIENT_ID` | empty: no GitLab login button | The client ID of a GitLab application. |
 | `GITLAB_OAUTH_CLIENT_SECRET` | empty: no GitLab login button | The client secret of that GitLab application. |
 | `SWARMLOOP_ALLOW` | empty: a person who can push to a repository this server works on | Who may log in, comma-separated: `github:<user>`, `github-org:<org>`, `gitlab:<user>`, `gitlab-group:<group>`. A non-empty list works as written. |
-| `SWARMLOOP_TOKEN` | empty: no token | A personal API token from Settings → API tokens, for the CLI and scripts. A value set before personal tokens existed becomes the first admin's token. |
+| `SWARMLOOP_TOKEN` | empty: no token | A personal API token from Settings → API tokens, for scripts. A value set before personal tokens existed becomes the first admin's token. |
 | `SWARMLOOP_SECRET` | empty: a key is made in `data/secret` | The secret that stored credentials are encrypted with. |

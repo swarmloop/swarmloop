@@ -2,9 +2,6 @@
   "name": "swarmloop",
   "private": true,
   "license": "Apache-2.0",
-  "bin": {
-    "swarmloop": "./bin/swarmloop"
-  },
   "devDependencies": {
     "@eslint/js": "9.39.5",
     "@next/eslint-plugin-next": "15.5.29",
@@ -29,7 +26,6 @@
   },
   "scripts": {
     "build": "npm run build --prefix server",
-    "test": "npm test --prefix server",
-    "swarmloop": "node server/dist/main.js"
+    "test": "npm test --prefix server"
   }
 }

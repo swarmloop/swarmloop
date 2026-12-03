@@ -103,18 +103,4 @@ describe('the check image', () => {
     const bare = { ...input, mounts: [{ hostPath: sharedRepo({ 'README.md': 'x\n' }), containerPath: '/work' }] };
     expect(await service.checkImage(bare)).toBeNull();
   });
-
-  it('is the image of a checkout with no run, and keeps no record of it', async () => {
-    const { service, input, stored } = serviceOf();
-    const prepared = await service.detachedImage({ mounts: input.mounts, runtime: input.runtime });
-    expect(prepared?.launch).toMatchObject({ image: 'node:22-bookworm-slim', cliVolume: expect.any(String) });
-    expect(prepared?.record.config.checks).toEqual(['npm test']);
-    expect(stored.size).toBe(0);
-  });
-
-  it('is null for a checkout with no run and no environment', async () => {
-    const { service, input } = serviceOf();
-    const mounts = [{ hostPath: sharedRepo({ 'README.md': 'x\n' }), containerPath: '/work' }];
-    expect(await service.detachedImage({ mounts, runtime: input.runtime })).toBeNull();
-  });
 });

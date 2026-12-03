@@ -33,7 +33,7 @@ const STALE_MS = 60_000;
 const FIRST_WAIT_MS = 1000;
 /**
  * Says whether a run can start. Every check only reads: no pull, no write to a remote, no model call.
- * The same report serves `GET /readiness` and `swarmloop doctor`.
+ * The report serves `GET /readiness`.
  */
 @Injectable()
 export class ReadinessService {
@@ -81,7 +81,7 @@ export class ReadinessService {
     }
   }
 
-  /** Measures the sizes once and builds a report, for `swarmloop doctor`. The cached report stays as it is. */
+  /** Measures the sizes once and builds a full report now; the cached report stays as it is. */
   async fresh(): Promise<ReadinessView> {
     await Promise.all([this.meter.measure(), this.sandbox.machine()]);
     return this.build();

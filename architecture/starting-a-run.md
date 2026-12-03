@@ -2,10 +2,9 @@
 
 Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
 
-**Target.** A run starts from one of four sources, all through the one start command:
+**Target.** A run starts from one of three sources, all through the one start command:
 
 - the New run dialog (a prompt, tickets, linked pages, attachments and repositories);
-- the CLI (`bin/swarmloop run`);
 - a backlog task;
 - an epic starting a child run.
 

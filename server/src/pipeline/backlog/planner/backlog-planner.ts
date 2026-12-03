@@ -56,7 +56,7 @@ export class BacklogPlanner implements OnModuleDestroy {
     @Optional() private readonly live?: LiveHub,
   ) {}
 
-  /** Starts the planner of the API server: it subscribes to the events pass and recovers the turns a stop left. A CLI process never starts it. */
+  /** Starts the planner of the API server: it subscribes to the events pass and recovers the turns a stop left. */
   async start(): Promise<void> {
     this.unsubscribe = this.scheduler.afterEvents(() => this.wakeWaiting());
     await this.recover();

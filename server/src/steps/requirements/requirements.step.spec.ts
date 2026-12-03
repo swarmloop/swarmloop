@@ -54,7 +54,7 @@ describe('requirements step', () => {
     try {
       await tracker.fetch('PROJ-2', runDir);
       await tracker.fetch('PROJ-2', runDir);
-      const result = await app.get(PipelineService).fetch('PROJ-2');
+      const result = await app.get(PipelineService).run('PROJ-2', { prompt: 'Do the ticket' });
       expect(result.exitCode).toBe(0);
       expect(agent).not.toHaveBeenCalled();
 
@@ -134,7 +134,7 @@ describe('requirements step', () => {
     const paste = jest.fn().mockResolvedValue('pasted-body');
     const app = await boot(root, server.base, 'direct', paste, jest.fn());
     try {
-      const result = await app.get(PipelineService).fetch('PROJ-2');
+      const result = await app.get(PipelineService).run('PROJ-2', { prompt: 'Do the ticket' });
       expect(result.exitCode).toBe(0);
       expect(paste.mock.calls.map((call) => String(call[0])).filter((url) => url.includes('/browse/'))).toEqual([]);
       expect(hits['PROJ-9']).toBe(1);
@@ -169,7 +169,7 @@ describe('requirements step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-fail-'));
     const app = await boot(root, server.base, 'direct', jest.fn(), jest.fn());
     try {
-      const result = await app.get(PipelineService).fetch('PROJ-2');
+      const result = await app.get(PipelineService).run('PROJ-2', { prompt: 'Do the ticket' });
       expect(result.exitCode).toBe(1);
       expect(result.message).toContain('issue fetch failed');
       expect(existsSync(join(root, 'runs', 'PROJ-2', 'requirements.json'))).toBe(false);
@@ -188,7 +188,7 @@ describe('requirements step', () => {
     await writeEnv(root, 'http://127.0.0.1:9', 'direct', { JIRA_API_TOKEN: '' });
     const app = await boot(root, 'http://127.0.0.1:9', 'direct', jest.fn(), jest.fn(), false);
     try {
-      const result = await app.get(PipelineService).fetch('PROJ-2');
+      const result = await app.get(PipelineService).run('PROJ-2', { prompt: 'Do the ticket' });
       expect(result.exitCode).toBe(1);
       expect(result.message).toContain('JIRA_API_TOKEN');
       expect(existsSync(join(root, 'runs', 'PROJ-2', 'requirements.json'))).toBe(false);
@@ -203,7 +203,7 @@ describe('requirements step', () => {
     const agent = jest.fn().mockResolvedValue(emptyAgent());
     const app = await boot(root, server.base, 'agent', jest.fn().mockResolvedValue('pasted-body'), agent);
     try {
-      const result = await app.get(PipelineService).fetch('PROJ-2');
+      const result = await app.get(PipelineService).run('PROJ-2', { prompt: 'Do the ticket' });
       expect(agent).not.toHaveBeenCalled();
       expect(result.exitCode).toBe(0);
       const record = JSON.parse(await requirementsBody(app)) as {
@@ -604,8 +604,6 @@ describe('requirements step', () => {
       expect(second.exitCode).toBe(0);
       const documents = app.get<Repository<DocumentEntity>>(getRepositoryToken(DocumentEntity));
       expect((await documents.find()).filter((row) => row.kind === 'requirements')).toHaveLength(1);
-      const fetched = await app.get(PipelineService).fetch('PROJ-2');
-      expect(fetched.exitCode).toBe(0);
       const requirementRows = (await documents.find()).filter((row) => row.kind === 'requirements');
       expect(requirementRows).toHaveLength(1);
       expect(requirementRows[0]?.body).toContain('Do the ticket');
