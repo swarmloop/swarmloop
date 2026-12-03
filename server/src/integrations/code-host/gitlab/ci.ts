@@ -128,7 +128,7 @@ export abstract class GitlabCi extends GitlabMergeRequests {
         )) as GitlabStatus[];
         checks.push(...statuses.filter((row) => !jobIds.has(row.id ?? 0)).map(statusCheck));
       }
-      return { snapshot: snapshotOf(runs, checks, []), httpCalls: calls };
+      return { snapshot: snapshotOf(runs, checks), httpCalls: calls };
     } catch (error) {
       this.rethrow(error, calls);
     }

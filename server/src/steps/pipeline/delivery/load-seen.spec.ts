@@ -22,7 +22,7 @@ function stubHost(): CodeHost {
       ref.project === quiet.project
         ? Promise.resolve({ snapshot: null, httpCalls: [call] })
         : Promise.resolve({
-            snapshot: { ...run, runs: [run], checks: [], awaiting: [] },
+            snapshot: { ...run, runs: [run], checks: [] },
             httpCalls: [],
           }),
     rerunFailedJobs: () => Promise.resolve({ httpCalls: [] }),

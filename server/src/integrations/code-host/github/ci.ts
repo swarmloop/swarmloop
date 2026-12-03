@@ -2,16 +2,7 @@ import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { FetchFailed } from '../../../core/errors/swarmloop-error';
 import { snapshotOf } from '../calls/check-status';
 import { GithubMergeRequests, repoPath } from './merge-requests';
-import {
-  asJob,
-  awaitedChecks,
-  checkStatus,
-  listJobs,
-  parentHasChecks,
-  readChecks,
-  runsOf,
-  type GithubRun,
-} from './checks';
+import { asJob, checkStatus, listJobs, parentHasChecks, readChecks, runsOf, type GithubRun } from './checks';
 import type { PipelineJob, PipelineRef, PipelineRun, PipelineSnapshot } from '../code-host';
 
 /** The CI of a GitHub repository: its Actions runs, checks and statuses. */
@@ -92,7 +83,7 @@ export abstract class GithubCi extends GithubMergeRequests {
       const read = (url: string): Promise<unknown> =>
         this.readJson(url, headers, calls, undefined, 'github pipeline failed');
       const checks = await readChecks(read, `${api}/repos/${project}`, ref.sha || runs[0]?.head_sha || ref.ref, runs);
-      return { snapshot: snapshotOf(rows, checks, awaitedChecks(runs, checks)), httpCalls: calls };
+      return { snapshot: snapshotOf(rows, checks), httpCalls: calls };
     } catch (error) {
       this.rethrow(error, calls);
     }

@@ -66,6 +66,7 @@ function check(status: PipelineCheck['status']): PipelineCheck {
     summary: '',
     annotations: [],
     workflow: true,
+    counts: true,
   };
 }
 

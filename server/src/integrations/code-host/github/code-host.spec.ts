@@ -50,7 +50,6 @@ describe('github host', () => {
       jobs,
       runs: [{ id: 9, status: 'failed', url, jobs }],
       checks: [],
-      awaiting: [],
     });
     const trace = await host.readJobTrace('acme/demo', 4);
     expect(trace.trace).toBe('assertion failed');
@@ -424,7 +423,6 @@ describe('github host', () => {
       ]);
       const { snapshot } = await service().readBranchPipeline(ref);
       expect(snapshot?.status).toBe('success');
-      expect(snapshot?.awaiting).toEqual([]);
     });
 
     it('follows every page of check runs', async () => {
@@ -439,46 +437,6 @@ describe('github host', () => {
       const { snapshot } = await service().readBranchPipeline(ref);
       expect(snapshot?.checks).toHaveLength(101);
       expect(seen[3]?.url).toContain('page=2');
-    });
-
-    it('waits for the code scanning check that CodeQL default setup starts after its run', async () => {
-      mockFetch([
-        { workflow_runs: [run(10, 'CodeQL', 'success', { event: 'dynamic', pull_requests: [{ number: 1 }] })] },
-        { jobs: [] },
-        { check_runs: [] },
-        { statuses: [] },
-      ]);
-      const { snapshot } = await service().readBranchPipeline(ref);
-      expect(snapshot?.status).toBe('success');
-      expect(snapshot?.awaiting).toEqual(['Code scanning results']);
-    });
-
-    it('awaits nothing once the code scanning check exists or the CodeQL run failed', async () => {
-      mockFetch([
-        { workflow_runs: [run(10, 'CodeQL', 'success', { event: 'dynamic' })] },
-        { jobs: [] },
-        { check_runs: [checkRun(71, 'Code scanning results', 'success')] },
-        { statuses: [] },
-      ]);
-      expect((await service().readBranchPipeline(ref)).snapshot?.awaiting).toEqual([]);
-      mockFetch([
-        { workflow_runs: [run(10, 'CodeQL', 'failure', { event: 'dynamic' })] },
-        { jobs: [] },
-        { check_runs: [] },
-        { statuses: [] },
-      ]);
-      expect((await service().readBranchPipeline(ref)).snapshot?.awaiting).toEqual([]);
-    });
-
-    it('does not wait for code scanning after a dynamic run that is not CodeQL or has no pull request', async () => {
-      const quiet = [{ jobs: [] }, { check_runs: [] }, { statuses: [] }];
-      mockFetch([
-        { workflow_runs: [run(10, 'Copilot', 'success', { event: 'dynamic', pull_requests: [{}] })] },
-        ...quiet,
-      ]);
-      expect((await service().readBranchPipeline(ref)).snapshot?.awaiting).toEqual([]);
-      mockFetch([{ workflow_runs: [run(10, 'CodeQL', 'success', { event: 'dynamic', pull_requests: [] })] }, ...quiet]);
-      expect((await service().readBranchPipeline(ref)).snapshot?.awaiting).toEqual([]);
     });
 
     it('reports a commit that has an app check and no workflow run', async () => {

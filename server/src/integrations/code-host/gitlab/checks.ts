@@ -88,6 +88,7 @@ export function jobCheck(row: GitlabJob): PipelineCheck {
     summary: '',
     annotations: [],
     workflow: true,
+    counts: true,
   };
 }
 
@@ -98,5 +99,6 @@ export function statusCheck(row: GitlabStatus): PipelineCheck {
     url: row.target_url ?? '',
     summary: row.description ?? '',
     workflow: false,
+    counts: true,
   };
 }

@@ -56,7 +56,7 @@ function unsupported(): never {
 
 /** Scripted state of the default branch pipeline that a spec gives to `setPipeline`. */
 export function pipelineOf(status: string, checks: PipelineCheck[] = [], url = ''): PipelineSnapshot {
-  return { id: 1, status, url, jobs: [], runs: [], checks, awaiting: [] };
+  return { id: 1, status, url, jobs: [], runs: [], checks };
 }
 
 /** An in-memory code host for the backlog specs: several projects on one fake domain, scripted by the spec. */
