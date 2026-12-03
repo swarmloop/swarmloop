@@ -12,6 +12,7 @@ import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { answerSection } from './asking/question';
 import { RENDER_REQUESTS_PER_VISIT, type RenderOffer } from './screen-renders';
+import { briefFolderPath } from '../../core/files/brief-folders';
 
 /** The planner's answer to a conflict question, as the lines that end a conflict prompt's body. */
 function answerLines(answer: PlanChatEntry | null | undefined): string[] {
@@ -113,7 +114,7 @@ function answersReview(notes: string | null): boolean {
 /** What a pass is told of the renders it may ask for, when its plan touches a screen of the project. */
 function renderLines(offer: Pick<RenderOffer, 'pages' | 'references'>): string[] {
   return [
-    `The checklist touches these screens: ${offer.pages.join(', ')}. Name them in \`render\` to have the server render them: it sends you the PNG paths under /work/brief/images in this chat. Open each image, correct the look, and ask again when you changed it. At most ${RENDER_REQUESTS_PER_VISIT} renders are made in a visit. Never start a browser of your own.`,
+    `The checklist touches these screens: ${offer.pages.join(', ')}. Name them in \`render\` to have the server render them: it sends you the PNG paths under ${briefFolderPath('images')} in this chat. Open each image, correct the look, and ask again when you changed it. At most ${RENDER_REQUESTS_PER_VISIT} renders are made in a visit. Never start a browser of your own.`,
     ...(offer.references.length > 0
       ? ['Reference images to compare with:', ...offer.references.map((path) => `- ${path}`)]
       : []),

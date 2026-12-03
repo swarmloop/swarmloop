@@ -1,3 +1,4 @@
+import { briefFolderPath } from '../../../../core/files/brief-folders';
 import { Injectable } from '@nestjs/common';
 import { AttachmentStore } from '../../../../history/files/attachment-store';
 import { BacklogRepository } from '../../../../history/backlog/backlog.repository';
@@ -37,7 +38,7 @@ function approvalFacts(parts: QuestionParts[]): Facts {
 }
 
 /** The folder the turn's agent reads the whole texts in, read only. */
-const TURN_FILES = '/work/brief/attachments';
+const TURN_FILES = briefFolderPath('attachments');
 
 /** Gives each event of a turn the facts the planner needs to act on it, in plain words. It reads, and writes only the whole texts into the turn's folder. */
 @Injectable()
