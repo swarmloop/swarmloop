@@ -1,3 +1,4 @@
+import { once } from 'events';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -15,7 +16,7 @@ import type { RunEntity } from '../../../history/entities';
 import type { VisitDraft } from '../../../history/visits/visit';
 import type { SandboxService } from '../../../sandbox/sandbox.service';
 import { AgentLauncher } from './agent-launcher';
-import { controlled, type Child, until } from './agent-launcher.spec-helpers';
+import { recordedEvents, spawnedChildren, type Child } from './agent-launcher.spec-helpers';
 import { LimitFailover } from '../limits/limit-failover';
 
 const CHAT = JSON.stringify({ session_id: 'chat-9' });
@@ -60,12 +61,7 @@ describe('AgentLauncher relaunch', () => {
       );
     }
     const clock = new FakeClock();
-    const children: Child[] = [];
-    const spawn = jest.fn(() => {
-      const child = controlled();
-      children.push(child);
-      return Promise.resolve(child);
-    });
+    const { children, spawn, nth } = spawnedChildren();
     let sampled!: () => void;
     const firstSample = new Promise<void>((resolve) => (sampled = resolve));
     const stats = jest.fn(async () => {
@@ -84,18 +80,8 @@ describe('AgentLauncher relaunch', () => {
     const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop());
     const launcher = new AgentLauncher(runner, new RunStop());
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
-    const events: StepEventDraft[] = [];
-    const scope = {
-      runId: 1,
-      attemptId: 'attempt-1',
-      step: 'implement' as const,
-      root,
-      clock,
-      sink: (event: StepEventDraft) => {
-        events.push(event);
-        return Promise.resolve();
-      },
-    };
+    const { events, sink, next } = recordedEvents();
+    const scope = { runId: 1, attemptId: 'attempt-1', step: 'implement' as const, root, clock, sink };
     const tools = (): string[] => events.flatMap((event) => (event.kind === 'agent.tool' ? [event.target] : []));
     const running = runInStepScope(scope, () =>
       launcher.launch({
@@ -113,17 +99,16 @@ describe('AgentLauncher relaunch', () => {
         mounts: [{ hostPath: root, containerPath: '/work/demo' }],
       }),
     );
-    await until(() => children.length === 1);
+    await nth(1);
     // The first sample comes when the runner reads the stream live, so the chunks below are not replayed in one go.
     await firstSample;
     children[0].stdout.write(`${CHAT}\n${toolStarted(FIRST_COMMAND)}\n`);
     await first(children[0], clock);
-    await until(() => children.length === 2);
+    await nth(2);
     clock.advance(1_000);
     children[1].stdout.write(`${toolStarted(SECOND_COMMAND)}\n${toolCompleted()}\n`);
     // The second launch is still running: its tool must already be in the log.
-    await until(() => tools().includes(SECOND_COMMAND));
-    const live = events.find((event) => event.kind === 'agent.tool' && event.target === SECOND_COMMAND);
+    const live = await next((event) => event.kind === 'agent.tool' && event.target === SECOND_COMMAND);
     children[1].stdout.write(`${JSON.stringify({ type: 'result', result: 'done' })}\n`);
     children[1].exit(0);
     await running;
@@ -135,8 +120,9 @@ describe('AgentLauncher relaunch', () => {
       // Awake samples, each shorter than a suspension, until the 20 s limit is used.
       for (let second = 0; second < 2; second += 1) {
         clock.advance(10_000);
+        const delivered = once(child.stdout, 'data');
         child.stdout.write(`${THINKING}\n`);
-        await new Promise((resolve) => setImmediate(resolve));
+        await delivered;
       }
     });
     expect(tools).toEqual([FIRST_COMMAND, SECOND_COMMAND]);
@@ -181,12 +167,7 @@ describe('AgentLauncher loop', () => {
       JSON.stringify({ fetchedAt: new Date().toISOString(), prices: { m: price } }),
     );
     const clock = new FakeClock();
-    const children: Child[] = [];
-    const spawn = jest.fn(() => {
-      const child = controlled();
-      children.push(child);
-      return Promise.resolve(child);
-    });
+    const { children, spawn, nth } = spawnedChildren();
     const sandbox = {
       assertReady: jest.fn().mockResolvedValue(undefined),
       spawn,
@@ -199,18 +180,8 @@ describe('AgentLauncher loop', () => {
     const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop());
     const launcher = new AgentLauncher(runner, new RunStop(), undefined, config);
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
-    const events: StepEventDraft[] = [];
-    const scope = {
-      runId: 1,
-      attemptId: 'attempt-1',
-      step: 'implement' as const,
-      root,
-      clock,
-      sink: (event: StepEventDraft) => {
-        events.push(event);
-        return Promise.resolve();
-      },
-    };
+    const { events, sink } = recordedEvents();
+    const scope = { runId: 1, attemptId: 'attempt-1', step: 'implement' as const, root, clock, sink };
     const running = runInStepScope(scope, () =>
       launcher.launch({
         root,
@@ -228,16 +199,16 @@ describe('AgentLauncher loop', () => {
       }),
     );
     const hints = (): StepEventDraft[] => events.filter((event) => event.kind === 'agent.loop_hint');
-    return { children, spawn, running, hints, events };
+    return { children, spawn, nth, running, hints, events };
   }
 
   it('hints once into the same chat, then ends the step when the agent keeps repeating the command', async () => {
-    const { children, spawn, running, hints, events } = await loop();
-    await until(() => children.length === 1);
+    const { children, spawn, nth, running, hints, events } = await loop();
+    await nth(1);
     const failing = failedShell('npm test 2>&1 | tail -n 5', 'Cannot find module x\nmore');
     children[0].stdout.write(`${CHAT}\n${failing}\n${failing}\n`);
 
-    await until(() => children.length === 2);
+    await nth(2);
     expect(hints()).toMatchObject([{ command: 'npm test', errorLine: 'Cannot find module x', count: 2 }]);
     expect(JSON.stringify(spawn.mock.calls[1])).toContain('chat-9');
 
@@ -269,12 +240,7 @@ describe('AgentLauncher host sleep', () => {
       JSON.stringify({ fetchedAt: new Date().toISOString(), prices: { m: price } }),
     );
     const clock = new FakeClock();
-    const children: Child[] = [];
-    const spawn = jest.fn(() => {
-      const child = controlled();
-      children.push(child);
-      return Promise.resolve(child);
-    });
+    const { children, spawn, nth } = spawnedChildren();
     const sandbox = {
       assertReady: jest.fn().mockResolvedValue(undefined),
       spawn,
@@ -285,18 +251,8 @@ describe('AgentLauncher host sleep', () => {
     const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop());
     const launcher = new AgentLauncher(runner, new RunStop());
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
-    const events: StepEventDraft[] = [];
-    const scope = {
-      runId: 1,
-      attemptId: 'attempt-1',
-      step: 'implement' as const,
-      root,
-      clock,
-      sink: (event: StepEventDraft) => {
-        events.push(event);
-        return Promise.resolve();
-      },
-    };
+    const { events, sink, next } = recordedEvents();
+    const scope = { runId: 1, attemptId: 'attempt-1', step: 'implement' as const, root, clock, sink };
     const running = runInStepScope(scope, () =>
       launcher.launch({
         root,
@@ -313,16 +269,16 @@ describe('AgentLauncher host sleep', () => {
         mounts: [{ hostPath: root, containerPath: '/work/demo' }],
       }),
     );
-    return { children, running, events, clock };
+    return { children, nth, next, running, events, clock };
   }
 
   it('stores no host suspension and does not kill a launch whose clock jumps 40 minutes between two samples', async () => {
     jest.useFakeTimers({ doNotFake: ['setImmediate'] });
     try {
-      const { children, running, events, clock } = await launched();
-      await until(() => children.length === 1);
+      const { children, nth, next, running, events, clock } = await launched();
+      await nth(1);
       children[0].stdout.write(`${CHAT}\n${THINKING}\n`);
-      await until(() => events.some((event) => event.kind === 'agent.launched'));
+      await next((event) => event.kind === 'agent.launched');
       clock.advance(SAMPLE_MS);
       jest.advanceTimersByTime(SAMPLE_MS);
       clock.advance(40 * 60_000);
