@@ -208,6 +208,41 @@ describe('BacklogScheduler', () => {
       expect((await h.task(id, 'a')).note).toContain('next try at 2026-11-12T10:05:00Z');
     }));
 
+  it('starts a run now task whose depends are merged on a red main and on a pending main', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      h.setMain('web', 'red');
+      await h.seedTask(id, 'dep', { milestoneId, status: 'merged' });
+      await h.seedTask(id, 'now', { milestoneId, runNow: true, depends: ['dep'] });
+      await h.seedTask(id, 'later', { milestoneId, runNow: true, depends: ['now'] });
+      await h.tick();
+      expect(h.started()).toEqual(['now']);
+      await h.backlogs.saveTask({ ...(await h.task(id, 'now')), status: 'merged' });
+      h.setMain('web', 'no-pipeline');
+      await h.tick();
+      expect(h.started()).toEqual(['now', 'later']);
+    }));
+
+  it('starts a run now task of an active milestone on a red main, and holds the same task without run now', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      h.setMain('web', 'red');
+      await h.seedTask(id, 'now', { milestoneId, runNow: true });
+      await h.seedTask(id, 'own', { milestoneId });
+      await h.tick();
+      expect(h.started()).toEqual(['now']);
+      expect((await h.task(id, 'own')).note).toBe('waits for a green main of web');
+    }));
+
+  it('hands the start the state of main it read in each repository of the task', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      h.setMain('web', 'red');
+      await h.seedTask(id, 'now', { milestoneId, runNow: true });
+      await h.tick();
+      expect(h.starts[0]?.mains).toEqual([{ repository: 'web', state: 'red' }]);
+    }));
+
   it('starts a fixes_main task on its red main while every other task of that repository waits', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
@@ -304,6 +339,7 @@ describe('BacklogScheduler', () => {
           owner: 'ada',
           from: saved.key,
           files: [],
+          mains: [{ repository: 'web', state: 'green' }],
         },
       ]);
       expect(await rows()).toBe(before);

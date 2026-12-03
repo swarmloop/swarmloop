@@ -24,7 +24,6 @@ export async function loadSeen(
           jobs: result.snapshot?.jobs ?? [],
           runs: result.snapshot?.runs ?? [],
           checks: result.snapshot?.checks ?? [],
-          awaiting: result.snapshot?.awaiting ?? [],
         },
       };
     }),

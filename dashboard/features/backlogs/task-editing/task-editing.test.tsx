@@ -264,20 +264,20 @@ describe('task editing', () => {
     expect(screen.queryByRole('button', { name: 'Move Started one' })).not.toBeInTheDocument();
   });
 
-  it('offers Run now to the owner outside the active milestone only', async () => {
+  it('runs the task now when the owner clicks Run now', async () => {
     panel();
     await openMenu('Later one');
     await user.click(screen.getByRole('menuitem', { name: 'Run now' }));
     expect(runBacklogTaskNow).toHaveBeenCalledWith('swarmloop', 'later');
   });
 
-  it('does not offer Run now inside the active milestone or to a non-owner', async () => {
+  it('offers the owner Run now inside the active milestone too', async () => {
     panel();
     await openMenu('Pay by card');
-    expect(screen.queryByRole('menuitem', { name: 'Run now' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Run now' })).toBeInTheDocument();
   });
 
-  it('does not offer Run now to a person who is not the owner', async () => {
+  it('does not offer Run now to a non-owner', async () => {
     panel('bob');
     await openMenu('Later one');
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();

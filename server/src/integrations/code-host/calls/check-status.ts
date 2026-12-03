@@ -18,8 +18,8 @@ function aggregateStatus(statuses: string[]): string {
 }
 
 /** The commit-level snapshot, or null when the commit has no run and no app check. Job checks are not counted twice. */
-export function snapshotOf(runs: PipelineRun[], checks: PipelineCheck[], awaiting: string[]): PipelineSnapshot | null {
-  const app = checks.filter((check) => !check.workflow);
+export function snapshotOf(runs: PipelineRun[], checks: PipelineCheck[]): PipelineSnapshot | null {
+  const app = checks.filter((check) => check.counts && !check.workflow);
   const status = aggregateStatus([...runs.map((run) => run.status), ...app.map((check) => check.status)]);
   if (status === 'none') {
     return null;
@@ -34,7 +34,6 @@ export function snapshotOf(runs: PipelineRun[], checks: PipelineCheck[], awaitin
     jobs: lead?.jobs ?? [],
     runs,
     checks,
-    awaiting,
   };
 }
 

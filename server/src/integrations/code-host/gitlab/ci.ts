@@ -11,9 +11,13 @@ interface GitlabPipeline {
   status?: string;
   web_url?: string;
   source?: string;
+  tag?: boolean;
   failure_reason?: string;
   yaml_errors?: string;
 }
+
+/** The sources of a pipeline that is no run of the branch: a schedule's pipeline is shown, never counted. */
+const UNCOUNTED_SOURCES = ['schedule'];
 
 /** The detail statuses of a pipeline that has not started. */
 const QUEUED = ['pending', 'created', 'waiting_for_resource'];
@@ -60,12 +64,12 @@ export abstract class GitlabCi extends GitlabMergeRequests {
       const { root: base, headers } = this.credentials();
       const listed = await this.readCiJson(
         ref.project,
-        `${base}/api/v4/projects/${encodeURIComponent(ref.project)}/pipelines?ref=${encodeURIComponent(ref.ref)}&per_page=1`,
+        `${base}/api/v4/projects/${encodeURIComponent(ref.project)}/pipelines?ref=${encodeURIComponent(ref.ref)}&per_page=20`,
         headers,
         calls,
         'gitlab pipeline failed',
       );
-      return { found: pipelinesOf(listed, '').length > 0, httpCalls: calls };
+      return { found: pipelinesOf(listed, '').some(countsAsRun), httpCalls: calls };
     } catch (error) {
       this.rethrow(error, calls);
     }
@@ -91,7 +95,8 @@ export abstract class GitlabCi extends GitlabMergeRequests {
       const runs: PipelineRun[] = [];
       const checks: PipelineCheck[] = [];
       const jobIds = new Set<number>();
-      for (const { id } of pipelines) {
+      for (const pipeline of pipelines) {
+        const id = pipeline.id;
         const detail = (await this.readJson(
           `${base}/api/v4/projects/${project}/pipelines/${id}`,
           headers,
@@ -104,10 +109,16 @@ export abstract class GitlabCi extends GitlabMergeRequests {
           headers,
           calls,
         )) as GitlabJob[];
+        rows.forEach((row) => jobIds.add(row.id ?? 0));
+        const own = rows.filter((row) => row.retried !== true).map(jobCheck);
+        if (detail.tag === true || !countsAsRun(pipeline)) {
+          // A tag's or a schedule's pipeline is shown with the checks but is no run of the branch.
+          checks.push(...own.map((check) => ({ ...check, workflow: false, counts: false })));
+          continue;
+        }
+        checks.push(...own);
         const scopes = jobScopes(detail.status ?? '');
         const listed = scopes && (jobs || scopes.includes('failed')) ? rows.flatMap((row) => asJob(row) ?? []) : [];
-        rows.forEach((row) => jobIds.add(row.id ?? 0));
-        checks.push(...rows.filter((row) => row.retried !== true).map(jobCheck));
         runs.push({
           id: id as number,
           status: pipelineStatus(detail.status),
@@ -126,9 +137,9 @@ export abstract class GitlabCi extends GitlabMergeRequests {
           headers,
           calls,
         )) as GitlabStatus[];
-        checks.push(...statuses.filter((row) => !jobIds.has(row.id ?? 0)).map(statusCheck));
+        checks.push(...statuses.filter((row) => !jobIds.has(row.id ?? 0)).map((row) => statusCheck(row, ref.ref)));
       }
-      return { snapshot: snapshotOf(runs, checks, []), httpCalls: calls };
+      return { snapshot: snapshotOf(runs, checks), httpCalls: calls };
     } catch (error) {
       this.rethrow(error, calls);
     }
@@ -199,6 +210,10 @@ export abstract class GitlabCi extends GitlabMergeRequests {
     }
     throw new FetchFailed('gitlab pipeline failed', calls);
   }
+}
+
+function countsAsRun(pipeline: GitlabPipeline): boolean {
+  return !UNCOUNTED_SOURCES.includes(pipeline.source ?? '');
 }
 
 /** The pipelines of one commit, newest first: those of `sha`, or of the newest pipeline's commit when there is no sha. */

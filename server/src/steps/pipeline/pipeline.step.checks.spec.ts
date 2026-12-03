@@ -14,7 +14,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
-import { appCheck, boot, call, fakeWait, seed, shot, withChecks } from './pipeline.step.spec-helpers';
+import { appCheck, boot, call, fakeWait, seed, withChecks } from './pipeline.step.spec-helpers';
 
 const TIMING = 'TICK_MS=15000\nPIPELINE_TIMEOUT_MS=1800000\nPIPELINE_START_TIMEOUT_MS=180000\n';
 const NOTES = [
@@ -27,7 +27,6 @@ const NOTES = [
     message: 'second',
   },
 ];
-const SCANNING = 'Code scanning results';
 
 /** Runs the pipeline step against a fake host that answers `answer(pollNumber)`. */
 async function stepWith(key: string, answer: (poll: number) => PipelineSnapshot, extra = TIMING) {
@@ -54,16 +53,6 @@ async function stepWith(key: string, answer: (poll: number) => PipelineSnapshot,
 
 describe('pipeline step on every check of the commit', () => {
   afterEach(() => jest.restoreAllMocks());
-
-  it('waits for a code scanning check that appears two minutes after ci finished', async () => {
-    const result = await stepWith('PROJ-500', (poll) =>
-      poll <= 8
-        ? shot('success', [], [], [SCANNING])
-        : withChecks('success', [appCheck({ summary: '2 alerts', annotations: NOTES })]),
-    );
-    expect(result.run?.currentStep).toBe('implement');
-    expect(result.returned).toContain('job: CodeQL / Code scanning results');
-  });
 
   it('lists every annotation of a failed code scanning check in the return', async () => {
     const result = await stepWith('PROJ-501', () =>
@@ -98,15 +87,5 @@ describe('pipeline step on every check of the commit', () => {
     expect(result.run?.currentStep).toBe('implement');
     expect(result.returned).toContain('deploy/preview did not finish within 1 minutes');
     expect(result.cancel).not.toHaveBeenCalled();
-  });
-
-  it('ends green when the expected code scanning check never shows up', async () => {
-    const result = await stepWith(
-      'PROJ-505',
-      () => shot('success', [], [], [SCANNING]),
-      'TICK_MS=15000\nPIPELINE_TIMEOUT_MS=60000\nPIPELINE_START_TIMEOUT_MS=1000\n',
-    );
-    expect(result.run?.currentStep).not.toBe('implement');
-    expect(result.log).toContain('result: pass');
   });
 });

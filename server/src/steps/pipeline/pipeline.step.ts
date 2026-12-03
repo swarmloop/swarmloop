@@ -341,8 +341,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     if (note) {
       return red(this.redDeps, ctx, env, seen, host, note, true);
     }
-    const settled = seen.map((item) => ({ ...item, awaiting: [] }));
-    return this.route(ctx, env, scope, settled, verdictOf(settled), host, reruns);
+    return this.route(ctx, env, scope, seen, verdictOf(seen), host, reruns);
   }
 
   /** A finished run with no failed job: see `infraRoute`. */
