@@ -559,6 +559,23 @@ describe('github host', () => {
       },
     );
 
+    it('is red for a failed push run when a newer pull request run of the same workflow passes on the commit', async () => {
+      mockFetch([
+        {
+          workflow_runs: [
+            run(42, 'ci', 'success', { workflow_id: 7, run_number: 42, event: 'pull_request' }),
+            run(41, 'ci', 'failure', { workflow_id: 7, run_number: 41, event: 'push' }),
+          ],
+        },
+        { jobs: [] },
+        { jobs: [] },
+        ...QUIET,
+      ]);
+      const { snapshot } = await service().readBranchPipeline(ref);
+      expect(snapshot?.status).toBe('failed');
+      expect(snapshot?.runs.map((item) => item.id)).toEqual([42, 41]);
+    });
+
     it('is red for a failed check run of an outside app', async () => {
       mockFetch([
         { workflow_runs: [run(9, 'ci', 'success')] },
