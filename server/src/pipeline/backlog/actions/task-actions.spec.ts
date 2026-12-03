@@ -685,14 +685,14 @@ describe('run now', () => {
     }
   });
 
-  it('refuses a task in an active milestone', async () => {
+  it('runs a task of an active milestone now', async () => {
     const harness = await backlogHarness();
     try {
       const backlog = (await harness.seedBacklog('shop')) as { id: number };
       const milestone = (await harness.seedMilestone(backlog.id, 1, 'active')) as { id: number };
       await harness.seedTask(backlog.id, 'one', { milestoneId: milestone.id });
-      await expect(harness.actions.runTaskNow('ada', 'shop', 'one')).rejects.toThrow(ConflictException);
-      expect((await harness.task(backlog.id, 'one')).runNow).toBe(false);
+      await harness.actions.runTaskNow('ada', 'shop', 'one');
+      expect((await harness.task(backlog.id, 'one')).runNow).toBe(true);
     } finally {
       await harness.db.close();
     }

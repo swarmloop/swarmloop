@@ -186,7 +186,7 @@ describe('PlannerRules', () => {
         'no milestone is active',
       );
     }));
-  it('passes an offer of a proposed milestone and of an idle task outside the active milestone', () =>
+  it('passes an offer of a proposed milestone and of an idle task', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
       await harness.backlogs.saveMilestone({
@@ -219,9 +219,13 @@ describe('PlannerRules', () => {
       );
       expect(await refusal(harness, { action: 'offerRun', task: 'going' })).toBe('going has started');
       expect(await refusal(harness, { action: 'offerRun', task: 'dropped' })).toBe('dropped is skipped');
-      expect(await refusal(harness, { action: 'offerRun', task: 'inside' })).toBe(
-        'inside is in the active milestone and starts by itself',
-      );
+    }));
+
+  it('passes an offer of an idle task inside the active milestone', () =>
+    withPlanner(async (harness) => {
+      const { backlogId, milestoneId } = await harness.seed();
+      await harness.task(backlogId, milestoneId, 'inside');
+      expect(await refusal(harness, { action: 'offerRun', task: 'inside' })).toBeNull();
     }));
 
   describe('a question that asks for the OK of a mockup', () => {

@@ -36,7 +36,6 @@ export function TaskMenu({
   const [moving, setMoving] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [refusal, setRefusal] = useState('');
-  const active = view.milestones.find((item) => item.status === 'active');
   const close = (): void => {
     setAnchor(null);
     setMoving(false);
@@ -86,7 +85,7 @@ export function TaskMenu({
     <MenuItem key="edit" onClick={edit}>
       Edit
     </MenuItem>,
-    ...(owner && task.milestone !== active?.number
+    ...(owner
       ? [
           <MenuItem key="run" onClick={() => act(() => runBacklogTaskNow(view.name, task.slug))}>
             Run now

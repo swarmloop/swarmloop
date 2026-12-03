@@ -11,7 +11,9 @@ function CheckRow({ check }: { check: AttemptCheck }): ReactElement {
   const opens = check.status === 'failed' && (check.annotations.length > 0 || check.summary !== '');
   return (
     <Box component="li" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-      {[check.name, check.app, check.status, duration(check.durationMs)].filter(Boolean).join(' · ')}
+      {[check.name, check.app, check.status, check.counts === false ? 'does not count' : '', duration(check.durationMs)]
+        .filter(Boolean)
+        .join(' · ')}
       {check.url ? (
         <>
           {' · '}

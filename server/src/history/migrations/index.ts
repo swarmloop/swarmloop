@@ -77,6 +77,7 @@ import { DocumentAuthor1799200000000 } from './1799200000000-document-author';
 import { RebaseCounter1799300000000 } from './1799300000000-rebase-counter';
 import { EpicFromSplit1799400000000 } from './1799400000000-epic-from-split';
 import { TurnInputDigest1799500000000 } from './1799500000000-turn-input-digest';
+import { RunMainAtStart1799500000000 } from './1799500000000-run-main-at-start';
 
 export const migrations = [
   InitialSchema1793664000000,
@@ -155,4 +156,5 @@ export const migrations = [
   RebaseCounter1799300000000,
   EpicFromSplit1799400000000,
   TurnInputDigest1799500000000,
+  RunMainAtStart1799500000000,
 ];

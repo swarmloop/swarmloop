@@ -26,10 +26,9 @@ interface Dated {
 
 /**
  * The starts of a message the owner can still take: the milestone it proposes and the starts it offers, each only
- * while the milestone is still proposed, or the task has not started and is outside the active milestone.
+ * while the milestone is still proposed, or the task has not started and is not settled.
  */
 export function liveOffers(message: BacklogMessageView, view: BacklogView, first: number | undefined): LiveOffer[] {
-  const active = view.milestones.find((item) => item.status === 'active');
   const offered = message.offers.map((offer) => ('milestone' in offer ? offer.milestone : offer.task));
   const asked = [...(message.proposes === null ? [] : [message.proposes]), ...offered];
   const live: LiveOffer[] = [];
@@ -40,7 +39,7 @@ export function liveOffers(message: BacklogMessageView, view: BacklogView, first
       continue;
     }
     const task = view.tasks.find((item) => item.slug === name);
-    if (task && !task.runKey && !settled(task) && task.milestone !== active?.number) {
+    if (task && !task.runKey && !settled(task)) {
       live.push({ kind: 'task', slug: name, title: task.title });
     }
   }

@@ -23,7 +23,7 @@ import {
   candidates,
   dependencyWait,
   filesWait,
-  mainWait,
+  startWait,
   placeWait,
   repositoriesOf,
   type BacklogTask,
@@ -130,7 +130,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     for (const pass of open) {
       pass.queue = candidates(pass.tasks);
       await readMains(this.host, repositoriesOf(pass.queue), pass.owner, mains);
-      pass.queue = pass.queue.filter((task) => mainWait(task, pass.tasks, mains) === null);
+      pass.queue = pass.queue.filter((task) => startWait(task, pass.tasks, mains) === null);
     }
     const held = await this.backlogs.heldPlaces();
     const free = Math.max(0, this.config.env.BACKLOG_PARALLEL - held);
@@ -146,7 +146,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     for (const pass of open) {
       const mine = chosen.get(pass.id) ?? [];
       await this.say(pass, mains, mine, held + taken);
-      for (const task of mine) await this.start(pass, task);
+      for (const task of mine) await this.start(pass, task, mains);
     }
   }
 
@@ -206,7 +206,7 @@ export class BacklogScheduler implements OnModuleDestroy {
         task.mayStart && task.status === 'waiting'
           ? (filesWait(task) ??
             dependencyWait(task, pass.tasks) ??
-            mainWait(task, pass.tasks, mains) ??
+            startWait(task, pass.tasks, mains) ??
             (taken.has(task.id) ? '' : placeWait(held)))
           : '';
       await this.update(pass, task.id, { note });
@@ -214,7 +214,7 @@ export class BacklogScheduler implements OnModuleDestroy {
   }
 
   /** Starts the planned run of the task. A start that throws leaves the run planned, and the next tick tries again. */
-  private async start(pass: BacklogPass, task: BacklogTask): Promise<void> {
+  private async start(pass: BacklogPass, task: BacklogTask, mains: ReadonlyMap<string, MainReading>): Promise<void> {
     const record = pass.records.get(task.id) as BacklogTaskRecord;
     try {
       await this.port.start({
@@ -225,6 +225,10 @@ export class BacklogScheduler implements OnModuleDestroy {
         owner: pass.owner,
         from: record.attachmentsOwner ?? record.key,
         files: record.attachments.map(({ name }) => name),
+        mains: record.repositories.map((repository) => ({
+          repository,
+          state: mains.get(repository)?.state ?? 'unreadable',
+        })),
       });
       await this.update(pass, task.id, { attachmentsOwner: null });
     } catch (error) {

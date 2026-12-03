@@ -14,6 +14,7 @@ export interface GitlabJob {
 /** A commit status that an external app posted (`description` is its text). */
 export interface GitlabStatus extends GitlabJob {
   description?: string | null;
+  ref?: string;
   target_url?: string | null;
   author?: { name?: string };
 }
@@ -88,15 +89,21 @@ export function jobCheck(row: GitlabJob): PipelineCheck {
     summary: '',
     annotations: [],
     workflow: true,
+    counts: true,
   };
 }
 
-export function statusCheck(row: GitlabStatus): PipelineCheck {
+/** A merge request pipeline's ref, which the pipelines of a branch do not list. */
+const MERGE_REQUEST_REF = /^refs\/merge-requests\//;
+
+/** A status counts when it names no ref, the branch read or one of its merge requests; a status of another ref (a tag) is only shown. */
+export function statusCheck(row: GitlabStatus, branch: string): PipelineCheck {
   return {
     ...jobCheck(row),
     app: row.author?.name ?? 'external status',
     url: row.target_url ?? '',
     summary: row.description ?? '',
     workflow: false,
+    counts: !row.ref || row.ref === branch || MERGE_REQUEST_REF.test(row.ref),
   };
 }

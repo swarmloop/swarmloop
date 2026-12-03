@@ -1,4 +1,5 @@
-import { newestPerWorkflow } from './check-status';
+import type { PipelineCheck } from '../code-host';
+import { newestPerWorkflow, snapshotOf } from './check-status';
 
 interface Row {
   id: number;
@@ -31,5 +32,29 @@ describe('newestPerWorkflow', () => {
   it('returns a single row unchanged', () => {
     const rows = [{ id: 1, workflow: 'ci', number: 1 }];
     expect(newestPerWorkflow(rows, workflowOf, numberOf)).toEqual(rows);
+  });
+});
+
+describe('snapshotOf', () => {
+  const app: PipelineCheck = {
+    id: 5,
+    name: 'scan',
+    app: 'scanner',
+    status: 'failed',
+    durationMs: 0,
+    url: '',
+    summary: '',
+    annotations: [],
+    workflow: false,
+    counts: false,
+  };
+  const green = { id: 1, status: 'success', url: '', jobs: [] };
+
+  it('leaves the status alone for a failed check that does not count', () => {
+    expect(snapshotOf([green], [app])?.status).toBe('success');
+  });
+
+  it('makes the status failed for the same check when it counts', () => {
+    expect(snapshotOf([green], [{ ...app, counts: true }])?.status).toBe('failed');
   });
 });

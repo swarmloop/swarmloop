@@ -10,6 +10,7 @@ import {
   unchangedSincePipeline,
   renderPass,
   verdictOf,
+  waitingFor,
   type Seen,
 } from './report';
 import { renderFail } from './failure-report';
@@ -34,7 +35,6 @@ function item(overrides: Partial<Seen> = {}): Seen {
     status: 'success',
     jobs: [],
     checks: [],
-    awaiting: [],
     ...overrides,
   };
   return { runs: [{ id: 5, status: seen.status, url: seen.url, jobs: seen.jobs }], ...seen };
@@ -134,6 +134,7 @@ describe('pipeline report', () => {
         { path: 'b.ts', line: 9, level: 'warning', title: '', message: 'second' },
       ],
       workflow: false,
+      counts: true,
     };
 
     it('reads a failed app check as a defect even when a job never started', () => {
@@ -159,10 +160,23 @@ describe('pipeline report', () => {
       expect(renderFail([failure], [item({ status: 'failed' })])).toContain(`\n\n${lines}\n`);
     });
 
-    it('waits while a check is expected and keeps its checks out of the facts when none were listed', () => {
-      expect(verdictOf([item({ awaiting: ['Code scanning results'] })])).toBe('wait');
+    it('ignores a running or failed check that does not count', () => {
+      const running = { ...check, status: 'running' as const, counts: false };
+      const failed = { ...check, counts: false };
+      expect(verdictOf([item({ status: 'success', checks: [running, failed] })])).toBe('green');
+      expect(waitingFor([item({ status: 'success', checks: [running] })])).toBeNull();
+      expect(waitingFor([item({ status: 'success', checks: [{ ...running, counts: true }] })])).toBe(
+        'waiting for check Code scanning results',
+      );
+    });
+
+    it('keeps its checks out of the facts when none were listed', () => {
       expect(checkFacts([item()])).toEqual({});
       expect(checkFacts([item({ checks: [check] })]).checks?.[0]).toMatchObject({ name: 'Code scanning results' });
+      expect(checkFacts([item({ checks: [{ ...check, counts: false }] })]).checks?.[0]).toMatchObject({
+        counts: false,
+      });
+      expect(checkFacts([item({ checks: [{ ...check, counts: true }] })]).checks?.[0]).toMatchObject({ counts: true });
     });
   });
 });

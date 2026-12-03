@@ -191,6 +191,24 @@ describe('runs api', () => {
     }
   });
 
+  it('shows the main state the run started on, and nothing for a run that has none', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-main-at-start-'));
+    const app = await seededBoot(root);
+    try {
+      const runs = app.get(RunRepository);
+      const run = await save(runs, 'proj-main', 'implement', 'waiting');
+      await save(runs, 'proj-plain', 'implement', 'waiting');
+      await runs.change(run.key, (row) => {
+        row.mainAtStart = [{ repository: 'web', state: 'red' }];
+      });
+      const queries = app.get(RunQueriesService);
+      expect((await queries.flow('proj-main')).mainAtStart).toEqual([{ repository: 'web', state: 'red' }]);
+      expect(await queries.flow('proj-plain')).not.toHaveProperty('mainAtStart');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('shows the stored failure instead of the status word', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-error-'));
     const app = await seededBoot(root);

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { MainAtStart } from '../../../contract/api';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 /** What the scheduler asks for when it starts a task: a run like the one New run makes. */
@@ -15,6 +16,8 @@ export interface BacklogStart {
   from: string;
   /** The names of the files the task lists; only these move into the run. */
   files: string[];
+  /** The state of main in each of the task's repositories, as the pass read it; the run records it. */
+  mains: MainAtStart[];
 }
 
 type BacklogStartFunction = (start: BacklogStart) => Promise<void>;
