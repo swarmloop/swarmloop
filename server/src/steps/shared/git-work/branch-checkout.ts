@@ -1,14 +1,18 @@
 import { isEpic } from '../../../contract/steps/subtask';
+import type { PlanMockup } from '../../../agent-result/definitions/plan/plan';
 import { Injectable } from '@nestjs/common';
 import { existsSync, statSync } from 'fs';
 import { root } from '../../../history/files/run-paths';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
-import { git, gitDetail, gitMissing } from '../../../git/git';
+import { porcelainPaths } from '../../../git/commit-paths';
+import { git, gitDetail, gitMissing, gitRaw } from '../../../git/git';
 import { worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
 import type { RunEntity } from '../../../history/runs/run.entity';
 import { StepKernel } from '../../step-kernel';
 import { RunNames } from '../reports/run-names';
+import { repositoryScreens } from '../screens/repository-screens';
+import { foreignPaths, ownWrites } from './own-writes';
 
 /** Puts a run's worktree on the branch of its requirements, leaving another run's commits under a ref. */
 @Injectable()
@@ -26,24 +30,30 @@ export class BranchCheckout {
   /** Puts a repository added to the run on its branch, storing the name first when it has none. */
   async ensure(run: RunEntity, repo: string, committed: boolean): Promise<void> {
     const lines = await this.names.store(run, [repo], isEpic(run));
-    await this.checkout(run.key, repo, lines.get(repo) ?? '', committed);
+    await this.checkout(run.key, repo, lines.get(repo) ?? '', committed, []);
   }
 
-  async checkout(key: string, repo: string, branch: string, committed: boolean): Promise<void> {
+  /** Puts the worktree on the branch. `mockups` are the plan's own writes, which the switch carries onto it. */
+  async checkout(key: string, repo: string, branch: string, committed: boolean, mockups: PlanMockup[]): Promise<void> {
     const worktree = worktreePath(root(this.kernel.config), key, repo);
     if (!existsSync(worktree) || !statSync(worktree).isDirectory()) {
       throw new SwarmloopError(`${repo} is not a worktree`);
     }
-    await withWorktree(worktree, () => this.switchTo(worktree, repo, branch, committed));
+    await withWorktree(worktree, () => this.switchTo(worktree, repo, branch, committed, mockups));
   }
 
-  private async switchTo(worktree: string, repo: string, branch: string, committed: boolean): Promise<void> {
+  private async switchTo(
+    worktree: string,
+    repo: string,
+    branch: string,
+    committed: boolean,
+    mockups: PlanMockup[],
+  ): Promise<void> {
     const current = await git(['-C', worktree, 'branch', '--show-current']);
     if (current === branch) {
       return;
     }
-    const dirty = await git(['-C', worktree, 'status', '--porcelain']);
-    if (dirty) {
+    if ((await this.foreignChanges(worktree, mockups)).length > 0) {
       throw new SwarmloopError(`${repo} worktree is dirty`);
     }
     try {
@@ -68,6 +78,17 @@ export class BranchCheckout {
       }
       throw new SwarmloopError(`${repo} branch failed: ${gitDetail(error)}`);
     }
+  }
+
+  /** What the worktree holds that the run did not write itself: the plan's own writes are not counted. */
+  private async foreignChanges(worktree: string, mockups: PlanMockup[]): Promise<string[]> {
+    const status = await gitRaw(['-C', worktree, 'status', '--porcelain=v1', '-z', '-uall']);
+    const paths = porcelainPaths(status);
+    if (paths.length === 0 || mockups.length === 0) {
+      return paths;
+    }
+    const own = ownWrites((await repositoryScreens(worktree))?.environment, mockups);
+    return foreignPaths(worktree, paths, own);
   }
 }
 
