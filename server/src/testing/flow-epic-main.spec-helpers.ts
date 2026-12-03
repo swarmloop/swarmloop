@@ -5,6 +5,7 @@ import { join } from 'path';
 import { agentFor } from '../config/agents/agents';
 import { AppConfig } from '../config/env/env';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
+import type { StepName } from '../contract/steps/steps';
 import type { Subtask } from '../contract/steps/subtask';
 import { branchName, summaryForBranch } from '../git/naming/git-names';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
@@ -60,12 +61,14 @@ export async function bootEpicFlow(
   repoFiles?: Record<string, string>,
   blocks?: BlockAgentRunner,
   greenMain = true,
+  /** Real steps besides the checks. */
+  realSteps: StepName[] = [],
 ): Promise<Flow> {
   const flow = await createFlowHarness(KEY, {
     env: { CHECKOUTS_ROOT: '.', ...FAKE_MODEL_KEY },
     realHost: true,
     taskWorktrees: true,
-    realSteps: ['checks'],
+    realSteps: ['checks', ...realSteps],
     repoFiles,
     blocks,
     sandboxCalls: docker.calls,

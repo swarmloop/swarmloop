@@ -163,7 +163,7 @@ export const ARTIFACTS = {
   }),
   planResult: artifact(plan.kind, {
     writers: ['plan'],
-    readers: ['plan', 'plan-improve', 'implement', 'implement-improve', 'code-review'],
+    readers: ['plan', 'plan-improve', 'branch', 'implement', 'implement-improve', 'code-review'],
     codec: resultArtifactCodec<PlanResult>(plan),
     summarize: (result) => listSummary(result.plan.length || result.tasks.length, 'plan items', result.plan[0]),
   }),
