@@ -23,7 +23,7 @@ import {
   candidates,
   dependencyWait,
   filesWait,
-  mainWait,
+  startWait,
   placeWait,
   repositoriesOf,
   type BacklogTask,
@@ -129,7 +129,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     for (const pass of open) {
       pass.queue = candidates(pass.tasks);
       await readMains(this.host, repositoriesOf(pass.queue), pass.owner, mains);
-      pass.queue = pass.queue.filter((task) => mainWait(task, pass.tasks, mains) === null);
+      pass.queue = pass.queue.filter((task) => startWait(task, pass.tasks, mains) === null);
     }
     const started = await this.backlogs.startedUnmergedCount();
     const free = Math.max(0, this.config.env.BACKLOG_PARALLEL - started);
@@ -205,7 +205,7 @@ export class BacklogScheduler implements OnModuleDestroy {
         task.mayStart && task.status === 'waiting'
           ? (filesWait(task) ??
             dependencyWait(task, pass.tasks) ??
-            mainWait(task, pass.tasks, mains) ??
+            startWait(task, pass.tasks, mains) ??
             (taken.has(task.id) ? '' : placeWait(started)))
           : '';
       await this.update(pass, task.id, { note });

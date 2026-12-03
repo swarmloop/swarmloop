@@ -8,6 +8,7 @@ import {
   mayStart,
   placeWait,
   repositoriesOf,
+  startWait,
   type MainReading,
 } from './task-readiness';
 import type { TaskRunState } from '../../../contract/steps/subtask';
@@ -169,6 +170,24 @@ describe('mainWait', () => {
   it('stops holding for a fixes_main task once it is merged or skipped', () => {
     const list = tasksOf([record('fix', { fixesMain: 'web', status: 'merged' }), record('other')]);
     expect(mainWait(list[1], list, new Map([['web', green]]))).toBeNull();
+  });
+});
+
+describe('startWait', () => {
+  const list = tasksOf([record('now', { runNow: true }), record('own'), record('fix', { fixesMain: 'web' })]);
+  const red = new Map<string, MainReading>([['web', { state: 'red' }]]);
+
+  it('is null for a task the owner runs now, on a red main and with a fixer', () => {
+    expect(startWait(list[0], list, red)).toBeNull();
+    expect(startWait(list[0], list, new Map([['web', green]]))).toBeNull();
+  });
+
+  it('equals mainWait for any other task', () => {
+    for (const mains of [red, new Map([['web', green]])]) {
+      expect(startWait(list[1], list, mains)).toBe(mainWait(list[1], list, mains));
+      expect(startWait(list[2], list, mains)).toBe(mainWait(list[2], list, mains));
+    }
+    expect(startWait(list[1], list, red)).toBe('waits for fix, which fixes the main of web');
   });
 });
 

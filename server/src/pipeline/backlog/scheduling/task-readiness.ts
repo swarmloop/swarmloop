@@ -23,6 +23,8 @@ export interface BacklogTask extends Subtask {
   cycle: string | null;
   /** In an active milestone, or the owner asked to run it now. */
   mayStart: boolean;
+  /** The owner asked to run it now. */
+  runNow: boolean;
   /** A task it depends on that merged and whose merge the planner has not read yet. A task with it set waits. */
   unreadMerge?: string;
 }
@@ -72,6 +74,7 @@ export function backlogTasks(
       fixesMain: record.fixesMain,
       runKey: record.runKey,
       mayStart: mayStart(record, activeMilestones),
+      runNow: record.runNow,
       ...(unread === undefined ? {} : { unreadMerge: unread }),
     };
     const run = record.runKey === null ? undefined : runs.get(record.runKey);
@@ -116,6 +119,15 @@ export function mainWait(
     if (!mainPasses(reading)) return `waits for a green main of ${repo}`;
   }
   return null;
+}
+
+/** Why a task may not start now for main's state, or null. A person's Run does not wait for main; every start the server makes on its own does. */
+export function startWait(
+  task: BacklogTask,
+  tasks: BacklogTask[],
+  mains: ReadonlyMap<string, MainReading>,
+): string | null {
+  return task.runNow ? null : mainWait(task, tasks, mains);
 }
 
 /** The requirements this task depends on whose tasks are not all settled, or that no task covers yet. */

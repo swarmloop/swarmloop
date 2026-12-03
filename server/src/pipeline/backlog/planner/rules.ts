@@ -108,7 +108,7 @@ export class PlannerRules {
     }
   }
 
-  /** An offer names one start that only the owner takes and that the owner could take now: a proposed milestone, or an idle task outside the active milestone. */
+  /** An offer names one start that only the owner takes and that the owner could take now: a proposed milestone, or an idle task, whatever its milestone. */
   private async offerRefusal(
     reads: BacklogWriters,
     backlog: BacklogRecord,
@@ -127,10 +127,7 @@ export class PlannerRules {
     if (task === undefined) return `${offer.task} is not a task of this backlog`;
     if (task.runKey) return `${offer.task} has started`;
     if (settled(task)) return `${offer.task} is ${task.status}`;
-    const active = milestones.find((milestone) => milestone.status === 'active');
-    return active !== undefined && task.milestoneId === active.id
-      ? `${offer.task} is in the active milestone and starts by itself`
-      : null;
+    return null;
   }
 
   private verdict(action: BacklogTurnAction, refusal: string | null): Judgement {
