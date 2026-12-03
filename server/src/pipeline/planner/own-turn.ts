@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Clock } from '../../core/clock';
+import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import type { RunEntity } from '../../history/entities';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { isSubtask } from '../../contract/steps/subtask';
@@ -38,7 +39,7 @@ const STAYS_STOPPED = 'The run stays stopped. Resume starts it.';
 @Injectable()
 export class PlannerOwnTurn {
   private readonly logger = new Logger(PlannerOwnTurn.name);
-  private readonly tails = new Map<string, Promise<void>>();
+  private readonly queue = new KeyedQueue();
   /** The outage keys of the takes in flight: a take under one of them returns at once. */
   private readonly outages = new Set<string>();
 
@@ -61,15 +62,9 @@ export class PlannerOwnTurn {
   async take(key: string, busy: () => Promise<boolean>, outage?: string): Promise<void> {
     if (outage && this.outages.has(outage)) return;
     if (outage) this.outages.add(outage);
-    const before = this.tails.get(key) ?? Promise.resolve();
-    const mine = before.then(async () => {
+    const mine = this.queue.run(key, async () => {
       if (outage && !(await this.waitsFor(key, outage))) return;
       if (!(await busy())) await this.takeNow(key);
-    });
-    const tail = mine.catch(() => undefined);
-    this.tails.set(key, tail);
-    void tail.then(() => {
-      if (this.tails.get(key) === tail) this.tails.delete(key);
     });
     try {
       await mine;

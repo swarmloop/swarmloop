@@ -7,6 +7,7 @@ import { AppConfig } from '../../config/env/env';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { Clock } from '../../core/clock';
 import { cleanFileName } from '../../core/files/clean-file-name';
+import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { attachmentsDir, imagesDir, uploadsDir } from './run-paths';
 
 const DAY_MS = 86_400_000;
@@ -31,7 +32,7 @@ function stagedDirOf(uploads: string, id: unknown): string {
 /** The files of a run: staged when uploaded, moved into the run's read-only attachments folder when it takes them. */
 @Injectable()
 export class AttachmentStore {
-  private readonly tails = new Map<string, Promise<unknown>>();
+  private readonly queue = new KeyedQueue();
 
   constructor(
     private readonly config: AppConfig,
@@ -70,12 +71,7 @@ export class AttachmentStore {
     if (wanted.length === 0) {
       return Promise.resolve([]);
     }
-    const run = (this.tails.get(key) ?? Promise.resolve()).then(() => this.claimAll(key, wanted, shared));
-    this.tails.set(
-      key,
-      run.catch(() => undefined),
-    );
-    return run;
+    return this.queue.run(key, () => this.claimAll(key, wanted, shared));
   }
 
   /**
@@ -83,12 +79,7 @@ export class AttachmentStore {
    * copy is replaced and the source stays in place.
    */
   copy(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
-    const run = (this.tails.get(toKey) ?? Promise.resolve()).then(() => this.copyAll(fromKey, toKey, names));
-    this.tails.set(
-      toKey,
-      run.catch(() => undefined),
-    );
-    return run;
+    return this.queue.run(toKey, () => this.copyAll(fromKey, toKey, names));
   }
 
   /**
@@ -96,7 +87,7 @@ export class AttachmentStore {
    * source is gone was moved before, so a replayed move changes nothing.
    */
   move(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
-    return this.queued(toKey, () => this.moveAll(fromKey, toKey, names));
+    return this.queue.run(toKey, () => this.moveAll(fromKey, toKey, names));
   }
 
   /**
@@ -104,7 +95,7 @@ export class AttachmentStore {
    * `name`, so a chat can show it. The run's picture stays in place.
    */
   copyImage(runKey: string, picture: string, toKey: string, name: string): Promise<void> {
-    return this.queued(toKey, async () => {
+    return this.queue.run(toKey, async () => {
       const source = resolve(imagesDir(this.config, runKey), picture);
       if (!source.startsWith(`${imagesDir(this.config, runKey)}${sep}`)) {
         throw new BadRequestException('the picture is not in the run images');
@@ -119,7 +110,7 @@ export class AttachmentStore {
 
   /** Removes the named files from one key's attachments folder; a file that is not there stays gone. */
   drop(key: string, names: readonly string[]): Promise<void> {
-    return this.queued(key, async () => {
+    return this.queue.run(key, async () => {
       for (const name of names) {
         await rm(join(attachmentsDir(this.config, key), basename(name)), { force: true });
       }
@@ -128,12 +119,7 @@ export class AttachmentStore {
 
   /** Writes one text file into one key's attachments folder, read only, after the earlier writes to that folder. */
   write(key: string, name: string, text: string): Promise<void> {
-    const run = (this.tails.get(key) ?? Promise.resolve()).then(() => this.writeText(key, basename(name), text));
-    this.tails.set(
-      key,
-      run.catch(() => undefined),
-    );
-    return run;
+    return this.queue.run(key, () => this.writeText(key, basename(name), text));
   }
 
   /** The names of the files a run has, in order. It reads without waiting: every agent launch asks, and a wait would move the launches of concurrent steps against each other. */
@@ -178,15 +164,6 @@ export class AttachmentStore {
         refs.push(meta.key === undefined ? await this.adopt(key, meta) : await this.lend(shared as string, key, meta));
     }
     return refs;
-  }
-
-  private queued(key: string, work: () => Promise<void>): Promise<void> {
-    const run = (this.tails.get(key) ?? Promise.resolve()).then(work);
-    this.tails.set(
-      key,
-      run.catch(() => undefined),
-    );
-    return run;
   }
 
   private async moveAll(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
