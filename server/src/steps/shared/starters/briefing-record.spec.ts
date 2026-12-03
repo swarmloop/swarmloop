@@ -56,6 +56,23 @@ describe('the briefing record of a subtask', () => {
     }
   });
 
+  it('does not let a failed write stop the next write of the same run', async () => {
+    const { db, run, documents, records } = await setup();
+    try {
+      const put = jest.spyOn(documents, 'putDocument').mockRejectedValueOnce(new Error('disk full'));
+      const failed = records.write(run, 'chat-1', sent('one'));
+      const next = records.write(run, 'chat-2', sent('two'));
+
+      await expect(failed).rejects.toThrow('disk full');
+      await next;
+      put.mockRestore();
+      expect(await records.read(run.key, 'chat-1')).toBeNull();
+      expect(await records.read(run.key, 'chat-2')).toEqual(sent('two'));
+    } finally {
+      await db.close();
+    }
+  });
+
   it('reads an unreadable document as no record', async () => {
     const { db, run, documents, records } = await setup();
     try {

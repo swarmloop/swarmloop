@@ -6,12 +6,12 @@ import { DataSource, FindOptionsWhere, In, IsNull, Not, Repository } from 'typeo
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
+import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, changedColumns, readValue } from './run-read';
 import { claimedColumns, stampWaitSince, storedState, stateColumns, titleColumns, unseenStartWait } from '../run-state';
 import { claimedRow, waitingRow } from './run-new-rows';
 import { conditionalUpdate } from './conditional-write';
-import { KeyedQueue } from '../database/keyed-queue';
 import { RunOpenItems } from './run-open-items';
 import { RunDependencyRepository } from './dependencies/run-dependency.repository';
 import { transaction } from '../database/transaction';

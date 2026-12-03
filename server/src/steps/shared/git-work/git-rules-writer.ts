@@ -4,6 +4,7 @@ import { basename, join } from 'path';
 import { Injectable } from '@nestjs/common';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import { KeyedQueue } from '../../../core/runtime/keyed-queue';
 import { readEnvironmentConfig, SWARMLOOP_FILE } from '../../../environment/project/config';
 import type { GitRules } from '../../../agent-result/definitions/implementation/git-change';
 
@@ -11,7 +12,7 @@ import type { GitRules } from '../../../agent-result/definitions/implementation/
 @Injectable()
 export class GitRulesWriter {
   /** The writes to one file, one after another. */
-  private readonly queues = new Map<string, Promise<void>>();
+  private readonly queue = new KeyedQueue();
 
   /**
    * Writes the rules into every repository of the mounts. A repository with only a devcontainer gets no file: the
@@ -35,13 +36,7 @@ export class GitRulesWriter {
     if (!existsSync(file) && (await readEnvironmentConfig(mount.hostPath))) {
       return noteFor(mount, rules);
     }
-    const previous = this.queues.get(file) ?? Promise.resolve();
-    const done = previous.then(() => merge(file, rules));
-    this.queues.set(
-      file,
-      done.catch(() => undefined),
-    );
-    await done;
+    await this.queue.run(file, () => merge(file, rules));
     return '';
   }
 }
