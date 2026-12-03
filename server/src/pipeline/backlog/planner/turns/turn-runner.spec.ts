@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { HostUnavailable } from '../../../../core/errors/swarmloop-error';
 import { backlogMessageKey } from '../../../../history/backlog/message-key';
+import { StartRefused } from '../../../../steps/shared/agent-start/start-refused';
 import { plannerChatKey } from '../chat-key';
 import { plannerTurnsHarness } from '../planner-turns.spec-helpers';
 import { turnResult } from '../planner-scenarios.spec-helpers';
@@ -33,7 +34,7 @@ describe('BacklogTurnRunner', () => {
   it('runs a turn, applies its result and records the visit on the turn', () =>
     withTurn(async (h, id) => {
       h.agent.script = [turnResult('Here is the plan.')];
-      expect(await h.runner.run('one', 'turn-a')).toEqual({ status: 'done' });
+      expect(await h.runner.run('one', 'turn-a', 'machine')).toEqual({ status: 'done' });
 
       expect(h.agent.launches).toHaveLength(1);
       expect(h.agent.launches[0].mounts.every((mount) => mount.readonly)).toBe(true);
@@ -54,7 +55,7 @@ describe('BacklogTurnRunner', () => {
       await h.backlogs.recordEvent(id, 'merged-b', 'task-merged', { slug: 'b' });
       await h.chat.takeInto(id, 'turn-a');
       h.agent.script = [turnResult('Done.', { action: 'deleteTask', task: 'a', revision: 0 })];
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
 
       const rows = await h.logOf('turn-a');
       expect(rows).toHaveLength(1);
@@ -71,7 +72,7 @@ describe('BacklogTurnRunner', () => {
   it('ties a turn that names nothing to the first running task, marked general', () =>
     withTurn(async (h, id) => {
       await h.seedTask(id, 'going', { runKey: 'going-1', status: 'running' });
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
       const [row] = await h.logOf('turn-a');
       expect(JSON.parse(row.ties ?? '[]')).toEqual([{ task: 'going', run: 'going-1', general: true }]);
     }));
@@ -88,14 +89,14 @@ describe('BacklogTurnRunner', () => {
         await told?.();
         seen.push((await h.chat.findTurn('turn-a'))?.reason ?? 'no turn');
       };
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
       expect(seen).toEqual([place, '']);
       expect(h.shown.map((entry) => entry.turn?.reason)).toEqual([place, '']);
     }));
 
   it('launches a turn whose messages have no files with no attachments', () =>
     withTurn(async (h) => {
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
       expect(h.attachments.names('turn-a')).toEqual([]);
     }));
 
@@ -105,14 +106,14 @@ describe('BacklogTurnRunner', () => {
       const refs = await h.attachments.claim(backlogMessageKey(id), [file.id]);
       await h.chat.addPersonMessage(id, 'see', 'm2', refs);
       await h.chat.takeInto(id, 'turn-a');
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
       expect(h.attachments.names('turn-a')).toEqual(['shot.png']);
     }));
 
   it('names a refused action once in a follow-up and applies the corrected answer', () =>
     withTurn(async (h, id) => {
       h.agent.script = [turnResult('First try.', outside), turnResult('Second try.')];
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
 
       expect(h.agent.launches).toHaveLength(2);
       expect(h.agent.launches[1].prompt).toContain('is not a repository of this backlog');
@@ -123,7 +124,7 @@ describe('BacklogTurnRunner', () => {
   it('names a refused action once, then drops it with a line in the chat when the answer keeps it', () =>
     withTurn(async (h, id) => {
       h.agent.script = [turnResult('First try.', outside), turnResult('Second try.', outside)];
-      expect(await h.runner.run('one', 'turn-a')).toEqual({ status: 'done' });
+      expect(await h.runner.run('one', 'turn-a', 'machine')).toEqual({ status: 'done' });
 
       expect(h.agent.launches).toHaveLength(2);
       expect(await h.backlogs.tasks(id)).toEqual([]);
@@ -144,7 +145,7 @@ describe('BacklogTurnRunner', () => {
         turnResult('First try.', { action: 'changeTask', task: 'a', revision: 0, description: 'Planner text' }),
         turnResult('Second try.', { action: 'changeTask', task: 'a', revision: 1, description: 'Planner text' }),
       ];
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
 
       expect(h.agent.launches).toHaveLength(2);
       expect(h.agent.launches[1].prompt).toContain(
@@ -166,7 +167,7 @@ describe('BacklogTurnRunner', () => {
         await h.chat.addPersonMessage(id, 'one more thing', 'm2', []);
         await h.chat.takeInto(id, 'turn-a');
       };
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
 
       expect(h.agent.launches[2].prompt).toContain('a changed since it was read: it is now revision 1');
       expect(await h.backlogs.tasks(id)).toMatchObject([{ title: 'By a person', description: 'Do a', revision: 1 }]);
@@ -177,7 +178,7 @@ describe('BacklogTurnRunner', () => {
   it('closes the worktrees and throws when the agent fails', () =>
     withTurn(async (h) => {
       h.agent.script = ['crash'];
-      await expect(h.runner.run('one', 'turn-a')).rejects.toThrow("The planner's agent did not finish");
+      await expect(h.runner.run('one', 'turn-a', 'machine')).rejects.toThrow("The planner's agent did not finish");
       expect(h.workspace.closed).toEqual(['turn-a']);
       expect(await h.chat.findTurn('turn-a')).toMatchObject({ tokensIn: 10, usd: 0.1 });
     }));
@@ -187,7 +188,7 @@ describe('BacklogTurnRunner', () => {
       const retryAt = new Date(h.db.clock.now() + 5 * 60_000).toISOString();
       const error = new HostUnavailable('github.com', 'Could not resolve host: github.com', retryAt);
       h.failNextOpen(error);
-      await expect(h.runner.run('one', 'turn-a')).resolves.toEqual({
+      await expect(h.runner.run('one', 'turn-a', 'machine')).resolves.toEqual({
         status: 'waiting',
         reason: error.message,
         resumesAt: retryAt,
@@ -200,7 +201,7 @@ describe('BacklogTurnRunner', () => {
   it("ends with the next try of the model host and records the try's cost on the turn", () =>
     withTurn(async (h) => {
       h.agent.script = ['outage'];
-      const outcome = await h.runner.run('one', 'turn-a');
+      const outcome = await h.runner.run('one', 'turn-a', 'machine');
 
       expect(outcome).toMatchObject({ status: 'waiting', reason: expect.stringContaining('api.anthropic.com') });
       expect(h.agent.launches).toHaveLength(1);
@@ -211,7 +212,7 @@ describe('BacklogTurnRunner', () => {
     withTurn(async (h) => {
       h.runStop.halt('turn-a');
       h.agent.script = [turnResult('Back.')];
-      await expect(h.runner.run('one', 'turn-a')).resolves.toEqual({ status: 'done' });
+      await expect(h.runner.run('one', 'turn-a', 'machine')).resolves.toEqual({ status: 'done' });
       expect(h.runStop.halted('turn-a')).toBe(false);
     }));
 
@@ -219,7 +220,7 @@ describe('BacklogTurnRunner', () => {
     withTurn(
       async (h) => {
         h.agent.script = ['limit', 'limit'];
-        const outcome = await h.runner.run('one', 'turn-a');
+        const outcome = await h.runner.run('one', 'turn-a', 'machine');
 
         expect(outcome).toEqual({
           status: 'waiting',
@@ -240,7 +241,7 @@ describe('BacklogTurnRunner', () => {
         await h.seedTask(id, 'a', { status: 'waiting' });
         await h.seedTask(id, 'going', { runKey: 'going-1', status: 'running' });
         h.agent.script = ['limit', 'limit'];
-        await h.runner.run('one', 'turn-a');
+        await h.runner.run('one', 'turn-a', 'machine');
         const rows = await h.logOf('turn-a');
         expect(rows.map((row) => row.endKind)).toEqual(['limit', 'limit']);
         for (const row of rows) {
@@ -251,7 +252,7 @@ describe('BacklogTurnRunner', () => {
         await h.backlogs.recordEvent(id, 'merged-a', 'task-merged', { slug: 'a' });
         await h.chat.takeInto(id, 'turn-b');
         h.agent.script = ['limit', 'limit'];
-        await h.runner.run('one', 'turn-b');
+        await h.runner.run('one', 'turn-b', 'machine');
         for (const row of await h.logOf('turn-b')) {
           expect(JSON.parse(row.ties ?? '[]')).toEqual([{ task: 'a', general: false }]);
         }
@@ -263,7 +264,7 @@ describe('BacklogTurnRunner', () => {
     withTurn(
       async (h) => {
         h.agent.script = [turnResult('Hi.')];
-        await h.runner.run('one', 'turn-a');
+        await h.runner.run('one', 'turn-a', 'machine');
         expect(h.agent.launches[0].helper).toEqual({ model: 'h-claude', effort: 'low', prompt: readerPrompt() });
       },
       { AGENTS_BACKLOG_PLAN: 'claude:m-claude', AGENTS_READ: 'codex:h-codex,claude:h-claude:low' },
@@ -273,7 +274,7 @@ describe('BacklogTurnRunner', () => {
     withTurn(
       async (h) => {
         h.agent.script = ['limit', turnResult('Hi.')];
-        await h.runner.run('one', 'turn-a');
+        await h.runner.run('one', 'turn-a', 'machine');
         expect(h.agent.launches.map((launch) => launch.runtime)).toEqual(['claude', 'codex']);
         expect(h.agent.launches[0].helper).toEqual({ model: 'h-claude', effort: 'medium', prompt: readerPrompt() });
         expect(h.agent.launches[1].helper).toBeUndefined();
@@ -293,7 +294,7 @@ describe('BacklogTurnRunner', () => {
           await h.chat.addPersonMessage(id, 'more', 'm2', []);
           await h.chat.takeInto(id, 'turn-a');
         };
-        await h.runner.run('one', 'turn-a');
+        await h.runner.run('one', 'turn-a', 'machine');
 
         expect(h.agent.launches.map((launch) => launch.runtime)).toEqual(['codex', 'claude', 'claude']);
         expect(h.agent.launches.map((launch) => launch.helper)).toEqual([
@@ -309,8 +310,8 @@ describe('BacklogTurnRunner', () => {
     withTurn(
       async (h) => {
         h.agent.script = [turnResult('First try.', outside), turnResult('Second try.'), turnResult('Again.')];
-        await h.runner.run('one', 'turn-a');
-        await h.runner.run('one', 'turn-a');
+        await h.runner.run('one', 'turn-a', 'machine');
+        await h.runner.run('one', 'turn-a', 'machine');
         expect(h.agent.launches.length).toBeGreaterThanOrEqual(3);
         expect(h.agent.launches.map((launch) => launch.helper?.prompt)).toEqual(
           h.agent.launches.map(() => readerPrompt()),
@@ -323,7 +324,7 @@ describe('BacklogTurnRunner', () => {
     withTurn(
       async (h) => {
         h.agent.script = [turnResult('Hi.')];
-        await h.runner.run('one', 'turn-a');
+        await h.runner.run('one', 'turn-a', 'machine');
         expect(h.agent.launches[0].helper).toBeUndefined();
       },
       { AGENTS_BACKLOG_PLAN: 'claude:m-claude', AGENTS_READ: '' },
@@ -333,7 +334,7 @@ describe('BacklogTurnRunner', () => {
     withTurn(
       async (h) => {
         h.agent.script = [turnResult('Hi.')];
-        await h.runner.run('one', 'turn-a');
+        await h.runner.run('one', 'turn-a', 'machine');
         expect(h.agent.launches[0].helper).toBeUndefined();
       },
       { AGENTS_BACKLOG_PLAN: 'claude:m-claude', AGENTS_READ: 'claude:h-claude', READ_ROLES: 'plan,research' },
@@ -343,7 +344,7 @@ describe('BacklogTurnRunner', () => {
     withTurn(
       async (h) => {
         h.agent.script = [turnResult('Hi.')];
-        await h.runner.run('one', 'turn-a');
+        await h.runner.run('one', 'turn-a', 'machine');
         expect(h.agent.launches[0].runtime).toBe('cursor');
         expect(h.agent.launches[0].helper).toBeUndefined();
       },
@@ -358,7 +359,7 @@ describe('BacklogTurnRunner', () => {
         await h.chat.addPersonMessage(id, 'one more thing', 'm2', []);
         await h.chat.takeInto(id, 'turn-a');
       };
-      expect(await h.runner.run('one', 'turn-a')).toEqual({ status: 'done' });
+      expect(await h.runner.run('one', 'turn-a', 'machine')).toEqual({ status: 'done' });
 
       expect(h.agent.launches).toHaveLength(2);
       expect(h.agent.launches[1].prompt).toContain('one more thing');
@@ -375,7 +376,7 @@ describe('BacklogTurnRunner', () => {
         await h.backlogs.recordEvent(id, 'main-red:web:abc', 'main-red', { repository: 'web', head: 'abc' });
         await h.chat.takeInto(id, 'turn-a');
       };
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
 
       expect(h.agent.launches).toHaveLength(2);
       expect(h.agent.launches[1].prompt).toContain('- main red at ');
@@ -391,7 +392,7 @@ describe('BacklogTurnRunner', () => {
           await h.chat.addPersonMessage(id, 'more', 'm2', []);
           await h.chat.takeInto(id, 'turn-a');
         };
-        await h.runner.run('one', 'turn-a');
+        await h.runner.run('one', 'turn-a', 'machine');
 
         expect(h.agent.launches.map((launch) => launch.helper)).toEqual([
           { model: 'h-claude', effort: 'low', prompt: readerPrompt() },
@@ -404,7 +405,7 @@ describe('BacklogTurnRunner', () => {
   it('launches once and applies the answer when the turn took nothing while it worked', () =>
     withTurn(async (h, id) => {
       h.agent.script = [turnResult('Only.')];
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
       expect(h.agent.launches).toHaveLength(1);
       expect(await h.lines(id)).toEqual(['person: plan it', 'planner: Only.']);
     }));
@@ -418,7 +419,7 @@ describe('BacklogTurnRunner', () => {
         await h.chat.addPersonMessage(id, 'more', 'm2', []);
         await h.chat.takeInto(id, 'turn-a');
       };
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
 
       const rows = await h.logOf('turn-a');
       expect(rows).toHaveLength(2);
@@ -427,16 +428,40 @@ describe('BacklogTurnRunner', () => {
       expect(await h.chat.findTurn('turn-a')).toMatchObject({ usd: 1, tokensIn: 20 });
     }));
 
+  it('refuses a second turn on the input of the last finished turn and records the refused start, and a person starts it', () =>
+    withTurn(async (h, id) => {
+      h.brief.fixed = 'plan the backlog';
+      await h.runner.run('one', 'turn-a', 'machine');
+      expect((await h.chat.findTurn('turn-a'))?.inputDigest).toEqual(expect.any(String));
+      await h.chat.addPersonMessage(id, 'and this', 'm2', []);
+      await h.openTurn(id, 'turn-b');
+
+      const refused = await h.runner.run('one', 'turn-b', 'machine').catch((error: unknown) => error);
+
+      expect(refused).toBeInstanceOf(StartRefused);
+      expect(refused).toMatchObject({
+        kind: 'same-input',
+        message: "Not started again: same input as the planner's last turn",
+      });
+      expect(h.agent.launches).toHaveLength(1);
+      expect(await h.logOf('turn-b')).toMatchObject([
+        { endKind: 'refused', refusedReason: "Not started again: same input as the planner's last turn" },
+      ]);
+
+      await h.runner.run('one', 'turn-b', 'person');
+      expect(h.agent.launches).toHaveLength(2);
+    }));
+
   describe('the planner chat of the backlog', () => {
     const CLAUDE = { AGENTS_BACKLOG_PLAN: 'claude:claude-opus-5-5:high' };
 
     /** Runs turn-a, then opens turn-b with a new message and runs it. */
     async function secondTurn(h: Harness, id: number, answers: Parameters<typeof turnResult>[0][] = []) {
-      await h.runner.run('one', 'turn-a');
+      await h.runner.run('one', 'turn-a', 'machine');
       await h.chat.addPersonMessage(id, 'and this', 'm2', []);
       await h.openTurn(id, 'turn-b');
       h.agent.script = answers.map((text) => turnResult(text));
-      await h.runner.run('one', 'turn-b');
+      await h.runner.run('one', 'turn-b', 'machine');
     }
 
     it('starts the chat from the whole brief, and the next turn resumes it with the changes and stores what it has seen', () =>
@@ -463,7 +488,7 @@ describe('BacklogTurnRunner', () => {
         async (h, id) => {
           const logged = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
           try {
-            await h.runner.run('one', 'turn-a');
+            await h.runner.run('one', 'turn-a', 'machine');
             await h.chat.addPersonMessage(id, 'and this', 'm2', []);
             await h.openTurn(id, 'turn-b');
             h.agent.started = async () => {
@@ -471,7 +496,7 @@ describe('BacklogTurnRunner', () => {
               await h.chat.addPersonMessage(id, 'one more', 'm3', []);
               await h.chat.takeInto(id, 'turn-b');
             };
-            await h.runner.run('one', 'turn-b');
+            await h.runner.run('one', 'turn-b', 'machine');
 
             const [, renewed, followUp] = h.agent.launches;
             expect(renewed.prompt).toMatch(/plan one in turn-b$/);
@@ -491,11 +516,11 @@ describe('BacklogTurnRunner', () => {
     it('sends the whole brief to the next agent when a usage limit moves a resumed turn', () =>
       withTurn(
         async (h, id) => {
-          await h.runner.run('one', 'turn-a');
+          await h.runner.run('one', 'turn-a', 'machine');
           await h.chat.addPersonMessage(id, 'and this', 'm2', []);
           await h.openTurn(id, 'turn-b');
           h.agent.script = ['limit', turnResult('Moved.')];
-          await h.runner.run('one', 'turn-b');
+          await h.runner.run('one', 'turn-b', 'machine');
 
           const [, resumed, moved] = h.agent.launches;
           expect(resumed.prompt).toMatch(/changes for one in turn-b$/);
@@ -507,11 +532,11 @@ describe('BacklogTurnRunner', () => {
     it('sends the whole brief to the next agent when a turn starts on a runtime that is cooling', () =>
       withTurn(
         async (h, id) => {
-          await h.runner.run('one', 'turn-a');
+          await h.runner.run('one', 'turn-a', 'machine');
           await h.chat.addPersonMessage(id, 'and this', 'm2', []);
           await h.openTurn(id, 'turn-b');
           await h.cool('claude');
-          await h.runner.run('one', 'turn-b');
+          await h.runner.run('one', 'turn-b', 'machine');
 
           const [, started] = h.agent.launches;
           expect(started).toMatchObject({ runtime: 'codex', prompt: expect.stringMatching(/plan one in turn-b$/) });
@@ -522,7 +547,7 @@ describe('BacklogTurnRunner', () => {
     it('stores no seen state on a turn that fails', () =>
       withTurn(async (h) => {
         h.agent.script = ['crash'];
-        await expect(h.runner.run('one', 'turn-a')).rejects.toThrow();
+        await expect(h.runner.run('one', 'turn-a', 'machine')).rejects.toThrow();
         expect((await h.chat.findTurn('turn-a'))?.seenState).toBeNull();
       }));
   });
@@ -531,7 +556,7 @@ describe('BacklogTurnRunner', () => {
     it('is BACKLOG_PLAN_TIMEOUT_MS with no continue message', () =>
       withTurn(
         async (h) => {
-          await h.runner.run('one', 'turn-a');
+          await h.runner.run('one', 'turn-a', 'machine');
           expect(h.agent.launches[0]).toMatchObject({ timeLimitMs: 120_000, continuePrompt: null });
         },
         { BACKLOG_PLAN_TIMEOUT_MS: 120_000, PLAN_TIMEOUT_MS: 999_000 },
@@ -541,7 +566,7 @@ describe('BacklogTurnRunner', () => {
       withTurn(
         async (h) => {
           h.agent.script = ['timeout'];
-          await expect(h.runner.run('one', 'turn-a')).rejects.toThrow(
+          await expect(h.runner.run('one', 'turn-a', 'machine')).rejects.toThrow(
             'The planner stopped at its time limit of 2 minutes.',
           );
           expect(await h.chat.findTurn('turn-a')).toMatchObject({

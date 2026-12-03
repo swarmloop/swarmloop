@@ -71,7 +71,6 @@
       "exclude": "\\.spec(-helpers)?\\.ts$",
       "allowFiles": [
         "server/src/steps/shared/agent-start/agent-door.ts",
-        "server/src/pipeline/backlog/planner/turns/turn-runner.ts",
         "server/src/steps/shared/agent-start/agent-launcher.ts",
         "server/src/pipeline/pipeline.module.ts",
         "server/src/pipeline/lifecycle/run-settler.ts"

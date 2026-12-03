@@ -2,7 +2,7 @@ import { DataSource } from 'typeorm';
 import { AppConfig, type SwarmloopEnv } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
-import { seedCall, seedPingCall } from '../../../history/agent-calls/agent-call.spec-helpers';
+import { seedCall, seedPingCall, seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
@@ -60,6 +60,24 @@ describe('SpendLimit.overLimit', () => {
   it('gives null for a run that is not stored', () =>
     withLimit({ MAX_RUN_USD: 2 }, async (limit) => {
       expect(await limit.overLimit({ id: 9999 })).toBeNull();
+    }));
+});
+
+describe('SpendLimit.turnOverLimit', () => {
+  it('stops a turn whose logged cost reaches MAX_RUN_USD, in words that name the limit and what clears it', () =>
+    withLimit({ MAX_RUN_USD: 2 }, async (limit, _run, calls) => {
+      await seedTurnCall(calls, { turnKey: 'turn-a', usd: 1.5 });
+      expect(await limit.turnOverLimit('turn-a')).toBeNull();
+      await seedTurnCall(calls, { turnKey: 'turn-a', usd: 0.5 });
+      expect(await limit.turnOverLimit('turn-a')).toBe(
+        'spent $2.00 of MAX_RUN_USD $2.00. Resume runs the turn past the limit; a higher MAX_RUN_USD lets the planner go on by itself',
+      );
+    }));
+
+  it('reads only the rows of its own turn', () =>
+    withLimit({ MAX_RUN_USD: 2 }, async (limit, _run, calls) => {
+      await seedTurnCall(calls, { turnKey: 'turn-b', usd: 5 });
+      expect(await limit.turnOverLimit('turn-a')).toBeNull();
     }));
 });
 

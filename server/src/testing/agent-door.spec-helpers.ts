@@ -9,6 +9,7 @@ import { VisitStartRepository } from '../history/visits/visit-start.repository';
 import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import type { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { SpendLimit } from '../steps/shared/limits/spend-limit';
+import { TurnInput } from '../steps/shared/visits/turn-input';
 
 /** Anything that finds the app's providers: the application a spec booted. */
 interface Providers {
@@ -30,6 +31,7 @@ export function doorAround(
     app.get(AppConfig),
     app.get(RunStop),
     app.get(Clock),
+    app.get(TurnInput),
   );
 }
 

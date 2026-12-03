@@ -210,6 +210,34 @@ describe('BacklogPlanner', () => {
       expect(h.agent.launches).toHaveLength(1);
     }));
 
+  it("fails the turn a machine starts on the last turn's input, shows the reason, and runs it on a person's Resume", () =>
+    withTurns(async (h) => {
+      const id = await backlogOf(h);
+      h.brief.fixed = 'plan the backlog';
+      h.agent.script = [turnResult('First.')];
+      await h.say(id, 'plan something');
+      await h.planner.whenIdle();
+      await h.say(id, 'and then this');
+      await h.planner.whenIdle();
+
+      const [, second] = await h.turnsOf(id);
+      expect(second).toMatchObject({
+        status: 'failed',
+        reason: "Not started again: same input as the planner's last turn",
+      });
+      expect((await h.lines(id)).at(-1)).toContain(
+        "planner: This turn failed: Not started again: same input as the planner's last turn",
+      );
+      expect(h.agent.launches).toHaveLength(1);
+
+      h.agent.script = [turnResult('Second.')];
+      await h.planner.resume('one');
+      await h.planner.whenIdle();
+      expect(h.agent.launches).toHaveLength(2);
+      expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['done', 'done']);
+      expect((await h.lines(id)).at(-1)).toBe('planner: Second.');
+    }));
+
   it('shows a failed turn with its reason, keeps its events, and runs it again with the same events on Resume', () =>
     withTurns(async (h) => {
       const id = await backlogOf(h);

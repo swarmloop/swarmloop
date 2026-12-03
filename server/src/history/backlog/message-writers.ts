@@ -47,6 +47,8 @@ export interface BacklogTurnRecord {
   milestoneId?: number | null;
   /** When the turn's last launch ended; null or unset for a turn saved before it. */
   finishedAt?: string | null;
+  /** The digest of the brief the turn's agent started on, written by the door; null or unset on a turn that never launched. */
+  inputDigest?: string | null;
 }
 
 export function toMessage(row: BacklogMessageEntity): BacklogMessageRecord {

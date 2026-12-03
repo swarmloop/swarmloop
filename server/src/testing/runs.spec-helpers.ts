@@ -23,6 +23,7 @@ import { EpicTasksMove } from '../steps/shared/epics/epic-tasks-move';
 import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { SpendLimit } from '../steps/shared/limits/spend-limit';
+import { TurnInput } from '../steps/shared/visits/turn-input';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { RunStop } from '../agent/run/stop';
 import { PipelineService } from '../pipeline/pipeline.service';
@@ -89,6 +90,7 @@ export async function boot(
       StartGate,
       AgentDoor,
       SpendLimit,
+      TurnInput,
       {
         provide: RunGuards,
         useFactory: (runs: RunRepository, documents: DocumentRepository, limit: SpendLimit) =>

@@ -25,6 +25,8 @@ import { refusalLine, refusalQuestion, sameInput, sameInputCode } from '../visit
 import { SpendLimit } from '../limits/spend-limit';
 import { StartRefused } from './start-refused';
 import type { ChainRefusal } from './start-refused';
+import { TurnInput } from '../visits/turn-input';
+import type { TurnStart } from '../visits/turn-input';
 import { readVisitInput, startInput } from '../visits/visit-input';
 import type { StartInputParts } from '../visits/visit-input';
 
@@ -73,9 +75,9 @@ interface StepVisit {
 }
 
 /**
- * The one door every agent start of a run passes: a person's Stop, the spend limit (MAX_RUN_USD, the run's one budget,
- * for every start but a person's), the refusal of a start of the machine or a planner on the input its last visit had,
- * and the one rule for write tools.
+ * The one door every agent start passes, a run's and a backlog planner turn's: a person's Stop, the spend limit
+ * (MAX_RUN_USD, the run's one budget, for every start but a person's), the refusal of a start of the machine or a
+ * planner on the input its last visit had, and the one rule for write tools.
  */
 @Injectable()
 export class AgentDoor {
@@ -92,6 +94,7 @@ export class AgentDoor {
     private readonly config: AppConfig,
     private readonly runStop: RunStop,
     private readonly clock: Clock,
+    private readonly turns: TurnInput,
   ) {}
 
   /**
@@ -191,6 +194,29 @@ export class AgentDoor {
       createdAt: this.clock.iso(),
     });
     start.admitted?.(startId);
+    return this.launcher.launch(request);
+  }
+
+  /**
+   * A backlog planner turn's start. A turn has no run, so its spend is the turn's own and its input is its brief, which
+   * the backlog's last finished turn is compared with. A person's start (Resume) goes past both; the start is recorded
+   * on the turn's row. Write tools are refused here as for any start that is no step's visit.
+   */
+  async turn(start: TurnStart, request: AgentLaunchRequest): Promise<LaunchResult> {
+    if (request.tools === 'write') throw await this.refused(request, StartRefused.write());
+    if (this.runStop.halted(request.key)) throw new StepStopped();
+    if (start.by !== 'person') {
+      const why = await this.limit.turnOverLimit(start.turnKey);
+      if (why) {
+        throw await this.refused(
+          request,
+          StartRefused.limit(`The planner's turn is over the spend limit and was not started: ${why}`),
+        );
+      }
+      const refusal = await this.turns.refusal(start);
+      if (refusal) throw await this.refused(request, StartRefused.sameInput(refusal));
+    }
+    await this.turns.note(start);
     return this.launcher.launch(request);
   }
 

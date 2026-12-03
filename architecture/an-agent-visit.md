@@ -4,7 +4,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 
 **Target.**
 
-1. **The door** (rule 2) checks the input fingerprint against the last start, the money limit (`MAX_RUN_USD`) for a start that is not a person's, the loop limit and a free agent place. It records the start.
+1. **The door** (rule 2) checks the input fingerprint against the last start, the money limit (`MAX_RUN_USD`) for a start that is not a person's, the loop limit and a free agent place. It records the start. Every agent start passes it, a backlog planner turn's included. For a turn the fingerprint is its brief, compared with the backlog's last finished turn, and a relaunch of the same turn (after a wait, a crash or a failure) is not a new start; the money limit is `MAX_RUN_USD` on the turn's own spend; the start is recorded on the turn; and a person's Resume goes past the input and money checks.
 2. **The launch** resolves the role's agent, from the person's saved agents or else the env lists. It builds the prompt from:
    - the step's skill;
    - the `AGENTS.md` of each mounted repository;
