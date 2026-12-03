@@ -21,6 +21,7 @@ function record(slug: string, position: number, overrides: Partial<BacklogTaskRe
     fixesMain: null,
     status: 'waiting',
     runKey: null,
+    runState: null,
     note: '',
     runNow: false,
     mergeOk: false,
@@ -88,6 +89,30 @@ describe('chainBacklog', () => {
     expect(chained.touched).toEqual([]);
     expect(chained.decisions).toEqual([]);
     expect(dependsOf(chained)).toEqual({ a: [], b: [] });
+  });
+
+  it.each(['failed', 'stopped'] as const)(
+    'a task gets no edge to a started task whose run %s, and returns it as it is',
+    (runState) => {
+      const cannotMove = record('earlier', 1, { files: ['x.ts'], runKey: 'earlier-1', status: 'blocked', runState });
+      const chained = chainBacklog([cannotMove, record('later', 2, { files: ['x.ts'] })], MILESTONES);
+      expect(chained.tasks[0]).toBe(cannotMove);
+      expect(dependsOf(chained).later).toEqual([]);
+      expect(chained.touched).toEqual([]);
+      expect(chained.decisions).toEqual([]);
+    },
+  );
+
+  it.each(['working', 'waiting'] as const)('a task waits for a started task whose run is %s', (runState) => {
+    const chained = chainBacklog(
+      [
+        record('earlier', 2, { files: ['x.ts'], runKey: 'earlier-1', status: 'running', runState }),
+        record('later', 1, { files: ['x.ts'] }),
+      ],
+      MILESTONES,
+    );
+    expect(dependsOf(chained)).toEqual({ later: ['earlier'], earlier: [] });
+    expect(chained.decisions).toEqual(['later depends on earlier: both change x.ts']);
   });
 
   it('gives and gains no edge for a settled task, and returns it as it is', () => {

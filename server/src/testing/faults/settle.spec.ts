@@ -26,6 +26,7 @@ function task(backlogId: number, runKey: string): BacklogTaskRecord {
     fixesMain: null,
     status: 'running',
     runKey,
+    runState: 'working',
     note: '',
     runNow: false,
     mergeOk: false,

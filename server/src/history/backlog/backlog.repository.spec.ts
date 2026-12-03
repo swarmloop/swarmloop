@@ -4,7 +4,7 @@ import type { BacklogTaskRecord } from './backlog.repository';
 import { BacklogRepository } from './backlog.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
-import { writeRunState } from '../run-state';
+import { writeRunState, type RunStateChange } from '../run-state';
 
 async function withBacklogs(
   body: (backlogs: BacklogRepository, db: Awaited<ReturnType<typeof repositoryDatabase>>) => Promise<void>,
@@ -38,6 +38,7 @@ function task(backlogId: number, slug: string, overrides: Partial<BacklogTaskRec
     fixesMain: 'web',
     status: 'pending',
     runKey: null,
+    runState: null,
     note: '',
     runNow: false,
     mergeOk: false,
@@ -60,10 +61,14 @@ async function seedBacklog(backlogs: BacklogRepository, name = 'swarmloop') {
   });
 }
 
-/** The run of a saved task starts: it takes a step, as the start command makes it. */
-async function startRun(db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string): Promise<void> {
+/** The run of a saved task starts: it takes a step, as the start command makes it, or the state `change` gives. */
+async function startRun(
+  db: Awaited<ReturnType<typeof repositoryDatabase>>,
+  key: string,
+  change: RunStateChange = { status: 'running', currentStep: 'research', ownerPid: process.pid },
+): Promise<void> {
   await db.app.get(RunRepository).change(key, (run) => {
-    writeRunState(run, { status: 'running', currentStep: 'research', ownerPid: process.pid });
+    writeRunState(run, change);
   });
 }
 
@@ -125,12 +130,12 @@ describe('BacklogRepository', () => {
       const backlog = await seedBacklog(backlogs);
       const first = await backlogs.saveTask(task(backlog.id as number, 'b', { position: 2 }));
       await backlogs.saveTask(task(backlog.id as number, 'a', { position: 1 }));
-      expect(first).toMatchObject({ status: 'waiting', runKey: null, key: 'b-1' });
+      expect(first).toMatchObject({ status: 'waiting', runKey: null, runState: null, key: 'b-1' });
       await startRun(db, 'b-1');
 
       const tasks = await backlogs.tasks(backlog.id as number);
       expect(tasks.map((entry) => entry.slug)).toEqual(['a', 'b']);
-      expect(tasks[1]).toMatchObject({ status: 'running', runKey: 'b-1' });
+      expect(tasks[1]).toMatchObject({ status: 'running', runKey: 'b-1', runState: 'working' });
       expect(await backlogs.findTaskByRunKey('b-1')).toMatchObject({ slug: 'b' });
       expect(await backlogs.findTaskByRunKey('a-1')).toBeNull();
       expect(await backlogs.findTaskByRunKey('missing')).toBeNull();
@@ -356,19 +361,26 @@ describe('BacklogRepository', () => {
       expect(await query('SELECT COUNT(*) AS n FROM flows')).toEqual([{ n: 1 }]);
     }));
 
-  it('counts started tasks that are not merged or skipped', () =>
+  it('counts a place only for a task whose run or a subtask of its run is working', () =>
     withBacklogs(async (backlogs, db) => {
-      const backlog = await seedBacklog(backlogs);
-      const id = backlog.id as number;
+      const id = (await seedBacklog(backlogs)).id as number;
       await backlogs.saveTask(task(id, 'idle'));
-      await backlogs.saveTask(task(id, 'running'));
-      await backlogs.saveTask(task(id, 'asking'));
+      await backlogs.saveTask(task(id, 'working'));
+      await backlogs.saveTask(task(id, 'waiting'));
+      await backlogs.saveTask(task(id, 'failed'));
+      await backlogs.saveTask(task(id, 'stopped'));
+      const parent = await backlogs.saveTask(task(id, 'parent'));
       await backlogs.saveTask(task(id, 'merged', { status: 'merged' }));
-      await backlogs.saveTask(task(id, 'skipped', { status: 'skipped' }));
-      await startRun(db, 'running-1');
-      await startRun(db, 'asking-1');
+      await startRun(db, 'working-1');
+      await startRun(db, 'waiting-1', { status: 'waiting', currentStep: 'implement' });
+      await startRun(db, 'failed-1', { status: 'failed', currentStep: 'implement' });
+      await startRun(db, 'stopped-1', { status: 'stopped', currentStep: 'implement' });
+      await startRun(db, 'parent-1', { status: 'waiting', currentStep: 'implement' });
+      const runs = db.app.get(RunRepository);
+      await runs.openSubtask('parent-1-sub', parent.id as number, 'sub');
+      await startRun(db, 'parent-1-sub');
 
-      expect(await backlogs.startedUnmergedCount()).toBe(2);
+      expect(await backlogs.heldPlaces()).toBe(2);
     }));
 
   it('shows the settled status a task keeps over the state of its run', () =>

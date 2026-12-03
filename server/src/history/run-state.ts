@@ -372,14 +372,6 @@ export function ownerColumns(
   return { startedBy: login, agents, ownerSince: at };
 }
 
-/** The SQL condition, over the run table `alias`, that holds for a planned run: the wait for the backlog, `parameter` its reason code pattern. */
-export function plannedRunCondition(alias: string): { sql: string; parameters: Record<string, string> } {
-  return {
-    sql: `(IFNULL(${alias}.state, '') = 'waiting' AND IFNULL(${alias}.stateReason, '') LIKE :planned)`,
-    parameters: { planned: `%"code":"${REASON.notStarted}"%` },
-  };
-}
-
 /** The select column `planned` of a raw read over the run table `alias`: 1 for a planned run, else 0. */
 export function plannedColumn(alias: string): string {
   return `IFNULL(${alias}.state = 'waiting' AND ${alias}.state_reason LIKE '%"code":"${REASON.notStarted}"%', 0) AS planned`;
