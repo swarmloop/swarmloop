@@ -23,6 +23,7 @@ describe('github host', () => {
         workflow_runs: [
           {
             id: 9,
+            event: 'push',
             head_sha: 'abc',
             status: 'completed',
             conclusion: 'failure',
@@ -50,7 +51,6 @@ describe('github host', () => {
       jobs,
       runs: [{ id: 9, status: 'failed', url, jobs }],
       checks: [],
-      awaiting: [],
     });
     const trace = await host.readJobTrace('acme/demo', 4);
     expect(trace.trace).toBe('assertion failed');
@@ -95,7 +95,7 @@ describe('github host', () => {
 
   it('keeps timed out, cancelled, startup failure and queued jobs under their own status', async () => {
     mockFetch([
-      { workflow_runs: [{ id: 9, head_sha: 'abc', status: 'completed', conclusion: 'failure' }] },
+      { workflow_runs: [{ id: 9, event: 'push', head_sha: 'abc', status: 'completed', conclusion: 'failure' }] },
       {
         jobs: [
           { id: 1, name: 'a', status: 'completed', conclusion: 'timed_out' },
@@ -174,6 +174,7 @@ describe('github host', () => {
         workflow_runs: [
           {
             id: 9,
+            event: 'push',
             head_sha: 'abc',
             status: 'completed',
             conclusion: 'cancelled',
@@ -203,7 +204,11 @@ describe('github host', () => {
 
   it('keeps the name of an in-progress job', async () => {
     mockFetch([
-      { workflow_runs: [{ id: 9, status: 'in_progress', html_url: 'https://github.com/acme/demo/actions/runs/9' }] },
+      {
+        workflow_runs: [
+          { id: 9, event: 'push', status: 'in_progress', html_url: 'https://github.com/acme/demo/actions/runs/9' },
+        ],
+      },
       { jobs: [{ id: 4, name: 'test', status: 'in_progress', conclusion: null }] },
       ...QUIET,
     ]);
@@ -218,8 +223,30 @@ describe('github host', () => {
     const ref = { project: 'acme/demo', ref: 'main', sha: 'tip' };
 
     it('is found by an Actions run of the branch', async () => {
-      mockFetch([{ workflow_runs: [{ id: 9, status: 'completed', conclusion: 'success' }] }]);
+      mockFetch([{ workflow_runs: [{ id: 9, event: 'push', status: 'completed', conclusion: 'success' }] }]);
       expect((await service().readBranchHasPipeline(ref)).found).toBe(true);
+    });
+
+    it('is found by a push run when a newer dynamic or schedule run is listed first', async () => {
+      const seen = mockFetch([
+        {
+          workflow_runs: [
+            { id: 11, event: 'dynamic', status: 'in_progress' },
+            { id: 10, event: 'schedule', status: 'completed', conclusion: 'success' },
+            { id: 9, event: 'push', status: 'completed', conclusion: 'success' },
+          ],
+        },
+      ]);
+      expect((await service().readBranchHasPipeline(ref)).found).toBe(true);
+      expect(seen[0]?.url).toContain('per_page=20');
+    });
+
+    it('is not found by a run of a tag or a schedule alone', async () => {
+      mockFetch([
+        { workflow_runs: [{ id: 9, event: 'schedule', status: 'completed', conclusion: 'success' }] },
+        { parents: [] },
+      ]);
+      expect((await service().readBranchHasPipeline(ref)).found).toBe(false);
     });
 
     it('is found by a commit status of the parent of a tip that has none yet', async () => {
@@ -244,7 +271,11 @@ describe('github host', () => {
 
   it('skips the job list while a run is still going', async () => {
     const seen = mockFetch([
-      { workflow_runs: [{ id: 9, status: 'in_progress', html_url: 'https://github.com/acme/demo/actions/runs/9' }] },
+      {
+        workflow_runs: [
+          { id: 9, event: 'push', status: 'in_progress', html_url: 'https://github.com/acme/demo/actions/runs/9' },
+        ],
+      },
     ]);
     const pipeline = await service().readBranchPipeline({ project: 'acme/demo', ref: 'feature/PROJ-1-ship' }, false);
     expect(pipeline.snapshot?.status).toBe('running');
@@ -256,8 +287,16 @@ describe('github host', () => {
     const seen = mockFetch([
       {
         workflow_runs: [
-          { id: 11, workflow_id: 7, run_number: 2, head_sha: 'abc', status: 'completed', conclusion: 'success' },
-          { id: 10, workflow_id: 7, run_number: 1, head_sha: 'abc', status: 'queued' },
+          {
+            id: 11,
+            event: 'push',
+            workflow_id: 7,
+            run_number: 2,
+            head_sha: 'abc',
+            status: 'completed',
+            conclusion: 'success',
+          },
+          { id: 10, event: 'push', workflow_id: 7, run_number: 1, head_sha: 'abc', status: 'queued' },
         ],
       },
       { jobs: [] },
@@ -277,9 +316,25 @@ describe('github host', () => {
     mockFetch([
       {
         workflow_runs: [
-          { id: 21, workflow_id: 1, run_number: 5, head_sha: 'abc', status: 'completed', conclusion: 'success' },
-          { id: 22, workflow_id: 2, run_number: 1, head_sha: 'abc', status: 'in_progress' },
-          { id: 20, workflow_id: 1, run_number: 4, head_sha: 'abc', status: 'completed', conclusion: 'failure' },
+          {
+            id: 21,
+            event: 'push',
+            workflow_id: 1,
+            run_number: 5,
+            head_sha: 'abc',
+            status: 'completed',
+            conclusion: 'success',
+          },
+          { id: 22, event: 'push', workflow_id: 2, run_number: 1, head_sha: 'abc', status: 'in_progress' },
+          {
+            id: 20,
+            event: 'push',
+            workflow_id: 1,
+            run_number: 4,
+            head_sha: 'abc',
+            status: 'completed',
+            conclusion: 'failure',
+          },
         ],
       },
       { jobs: [] },
@@ -298,7 +353,7 @@ describe('github host', () => {
   });
 
   it('counts the jobs of a queued run, so a run without any can be told from one that runs', async () => {
-    mockFetch([{ workflow_runs: [{ id: 9, run_number: 1, status: 'queued' }] }, { jobs: [] }, ...QUIET]);
+    mockFetch([{ workflow_runs: [{ id: 9, event: 'push', run_number: 1, status: 'queued' }] }, { jobs: [] }, ...QUIET]);
     const pipeline = await service().readBranchPipeline({ project: 'acme/demo', ref: 'feature/PROJ-1-ship' }, false);
     expect(pipeline.snapshot?.runs).toMatchObject([{ id: 9, status: 'running', total: 0, queued: true }]);
   });
@@ -310,7 +365,11 @@ describe('github host', () => {
       status: at < 2 ? 'in_progress' : 'completed',
       conclusion: at < 2 ? null : 'success',
     }));
-    mockFetch([{ workflow_runs: [{ id: 9, run_number: 1, status: 'in_progress' }] }, { jobs }, ...QUIET]);
+    mockFetch([
+      { workflow_runs: [{ id: 9, event: 'push', run_number: 1, status: 'in_progress' }] },
+      { jobs },
+      ...QUIET,
+    ]);
     const pipeline = await service().readBranchPipeline({ project: 'acme/demo', ref: 'feature/PROJ-1-ship' });
     expect(pipeline.snapshot?.runs).toMatchObject([{ id: 9, total: 12, queued: false }]);
   });
@@ -325,6 +384,7 @@ describe('github host', () => {
       conclusion,
       html_url: `https://github.com/acme/demo/actions/runs/${id}`,
       check_suite_id: id * 10,
+      event: 'push',
       ...extra,
     });
     const checkRun = (id: number, name: string, conclusion: string, extra: object = {}) => ({
@@ -336,11 +396,17 @@ describe('github host', () => {
       html_url: `https://github.com/acme/demo/runs/${id}`,
       ...extra,
     });
-    const scanning = (extra: object = {}) => checkRun(71, 'Code scanning results', 'failure', extra);
+    const scanning = (extra: object = {}) =>
+      checkRun(71, 'Code scanning results', 'failure', {
+        app: { name: 'CodeQL', slug: 'github-advanced-security' },
+        ...extra,
+      });
+    const outside = (extra: object = {}) =>
+      checkRun(72, 'deploy', 'failure', { app: { name: 'Vercel', slug: 'vercel' }, ...extra });
 
     it('does not take the first run as the result when a second workflow fails later', async () => {
       mockFetch([
-        { workflow_runs: [run(10, 'CodeQL', 'success', { event: 'dynamic' }), run(9, 'ci', 'failure')] },
+        { workflow_runs: [run(10, 'CodeQL', 'success'), run(9, 'ci', 'failure')] },
         { jobs: [] },
         { jobs: [{ id: 4, name: 'lint', conclusion: 'failure' }] },
         { check_runs: [] },
@@ -348,9 +414,15 @@ describe('github host', () => {
       ]);
       const { snapshot } = await service().readBranchPipeline(ref);
       expect(snapshot?.status).toBe('failed');
-      expect(snapshot?.id).toBe(9);
       expect(snapshot?.runs.map((item) => item.id)).toEqual([10, 9]);
+      expect(snapshot?.id).toBe(9);
       expect(snapshot?.jobs).toEqual([{ id: 4, name: 'ci / lint', stage: '', status: 'failed', allowFailure: false }]);
+    });
+
+    it('asks only for the runs of the commit it is given, so other runs cannot push them out of the page', async () => {
+      const seen = mockFetch([{ workflow_runs: [] }, { check_runs: [] }, { statuses: [] }]);
+      await service().readBranchPipeline(ref);
+      expect(seen[0]?.url).toContain('&head_sha=abc&');
     });
 
     it('reads a failed code scanning check with every annotation and its summary', async () => {
@@ -370,8 +442,7 @@ describe('github host', () => {
         ],
       ]);
       const { snapshot } = await service().readBranchPipeline(ref);
-      expect(snapshot?.status).toBe('failed');
-      expect(snapshot?.id).toBe(71);
+      expect(snapshot?.status).toBe('success');
       expect(snapshot?.checks.map((check) => [check.name, check.workflow])).toEqual([
         ['ci / lint', true],
         ['Code scanning results', false],
@@ -424,7 +495,6 @@ describe('github host', () => {
       ]);
       const { snapshot } = await service().readBranchPipeline(ref);
       expect(snapshot?.status).toBe('success');
-      expect(snapshot?.awaiting).toEqual([]);
     });
 
     it('follows every page of check runs', async () => {
@@ -441,51 +511,133 @@ describe('github host', () => {
       expect(seen[3]?.url).toContain('page=2');
     });
 
-    it('waits for the code scanning check that CodeQL default setup starts after its run', async () => {
-      mockFetch([
-        { workflow_runs: [run(10, 'CodeQL', 'success', { event: 'dynamic', pull_requests: [{ number: 1 }] })] },
-        { jobs: [] },
-        { check_runs: [] },
-        { statuses: [] },
-      ]);
-      const { snapshot } = await service().readBranchPipeline(ref);
-      expect(snapshot?.status).toBe('success');
-      expect(snapshot?.awaiting).toEqual(['Code scanning results']);
-    });
-
-    it('awaits nothing once the code scanning check exists or the CodeQL run failed', async () => {
-      mockFetch([
-        { workflow_runs: [run(10, 'CodeQL', 'success', { event: 'dynamic' })] },
-        { jobs: [] },
-        { check_runs: [checkRun(71, 'Code scanning results', 'success')] },
-        { statuses: [] },
-      ]);
-      expect((await service().readBranchPipeline(ref)).snapshot?.awaiting).toEqual([]);
-      mockFetch([
-        { workflow_runs: [run(10, 'CodeQL', 'failure', { event: 'dynamic' })] },
-        { jobs: [] },
-        { check_runs: [] },
-        { statuses: [] },
-      ]);
-      expect((await service().readBranchPipeline(ref)).snapshot?.awaiting).toEqual([]);
-    });
-
-    it('does not wait for code scanning after a dynamic run that is not CodeQL or has no pull request', async () => {
-      const quiet = [{ jobs: [] }, { check_runs: [] }, { statuses: [] }];
-      mockFetch([
-        { workflow_runs: [run(10, 'Copilot', 'success', { event: 'dynamic', pull_requests: [{}] })] },
-        ...quiet,
-      ]);
-      expect((await service().readBranchPipeline(ref)).snapshot?.awaiting).toEqual([]);
-      mockFetch([{ workflow_runs: [run(10, 'CodeQL', 'success', { event: 'dynamic', pull_requests: [] })] }, ...quiet]);
-      expect((await service().readBranchPipeline(ref)).snapshot?.awaiting).toEqual([]);
-    });
-
     it('reports a commit that has an app check and no workflow run', async () => {
-      mockFetch([{ workflow_runs: [] }, { check_runs: [scanning()] }, { statuses: [] }, []]);
+      mockFetch([{ workflow_runs: [] }, { check_runs: [outside()] }, { statuses: [] }, []]);
       const { snapshot } = await service().readBranchPipeline(ref);
       expect(snapshot?.runs).toEqual([]);
       expect(snapshot?.status).toBe('failed');
+    });
+
+    it('leaves the branch green for a failed check run of a workflow that is no run of the branch', async () => {
+      mockFetch([
+        { workflow_runs: [run(9, 'ci', 'success')] },
+        { jobs: [] },
+        {
+          check_runs: [
+            checkRun(80, 'release', 'failure', {
+              check_suite: { id: 999 },
+              app: { name: 'GitHub Actions', slug: 'github-actions' },
+            }),
+          ],
+        },
+        { statuses: [] },
+        [],
+      ]);
+      const { snapshot } = await service().readBranchPipeline(ref);
+      expect(snapshot?.status).toBe('success');
+      expect(snapshot?.checks).toMatchObject([{ name: 'release', status: 'failed', counts: false }]);
+    });
+
+    it('leaves the branch green for a failed code scanning check, which stays listed', async () => {
+      mockFetch([
+        { workflow_runs: [run(9, 'ci', 'success')] },
+        { jobs: [] },
+        { check_runs: [scanning()] },
+        { statuses: [] },
+        [],
+      ]);
+      const { snapshot } = await service().readBranchPipeline(ref);
+      expect(snapshot?.status).toBe('success');
+      expect(snapshot?.checks).toMatchObject([{ name: 'Code scanning results', status: 'failed', counts: false }]);
+    });
+
+    it.each(['push', 'pull_request', 'pull_request_target'])(
+      'is red for a failed %s run of the branch',
+      async (event) => {
+        mockFetch([{ workflow_runs: [run(9, 'ci', 'failure', { event })] }, { jobs: [] }, ...QUIET]);
+        expect((await service().readBranchPipeline(ref)).snapshot?.status).toBe('failed');
+      },
+    );
+
+    it('is red for a failed push run when a newer pull request run of the same workflow passes on the commit', async () => {
+      mockFetch([
+        {
+          workflow_runs: [
+            run(42, 'ci', 'success', { workflow_id: 7, run_number: 42, event: 'pull_request' }),
+            run(41, 'ci', 'failure', { workflow_id: 7, run_number: 41, event: 'push' }),
+          ],
+        },
+        { jobs: [] },
+        { jobs: [] },
+        ...QUIET,
+      ]);
+      const { snapshot } = await service().readBranchPipeline(ref);
+      expect(snapshot?.status).toBe('failed');
+      expect(snapshot?.runs.map((item) => item.id)).toEqual([42, 41]);
+    });
+
+    it('is red for a failed check run of an outside app', async () => {
+      mockFetch([
+        { workflow_runs: [run(9, 'ci', 'success')] },
+        { jobs: [] },
+        { check_runs: [outside()] },
+        { statuses: [] },
+        [],
+      ]);
+      const { snapshot } = await service().readBranchPipeline(ref);
+      expect(snapshot?.status).toBe('failed');
+      expect(snapshot?.checks).toMatchObject([{ name: 'deploy', counts: true }]);
+    });
+
+    it('is running for a running check run of an outside app', async () => {
+      mockFetch([
+        { workflow_runs: [run(9, 'ci', 'success')] },
+        { jobs: [] },
+        { check_runs: [outside({ status: 'in_progress', conclusion: null })] },
+        { statuses: [] },
+      ]);
+      expect((await service().readBranchPipeline(ref)).snapshot?.status).toBe('running');
+    });
+
+    it('is red for a failed commit status', async () => {
+      mockFetch([
+        { workflow_runs: [run(9, 'ci', 'success')] },
+        { jobs: [] },
+        { check_runs: [] },
+        { statuses: [{ id: 5, state: 'error', context: 'ci/other' }] },
+      ]);
+      const { snapshot } = await service().readBranchPipeline(ref);
+      expect(snapshot?.status).toBe('failed');
+      expect(snapshot?.checks).toMatchObject([{ name: 'ci/other', counts: true }]);
+    });
+
+    it('leaves the branch green for failed runs of a schedule and a dynamic event, with their check runs', async () => {
+      mockFetch([
+        {
+          workflow_runs: [
+            run(9, 'ci', 'success'),
+            run(10, 'nightly', 'failure', { event: 'schedule' }),
+            run(11, 'CodeQL', 'failure', { event: 'dynamic' }),
+          ],
+        },
+        { jobs: [] },
+        {
+          check_runs: [
+            checkRun(81, 'nightly', 'failure', { check_suite: { id: 100 }, app: { slug: 'github-actions' } }),
+            checkRun(82, 'Analyze', 'failure', { check_suite: { id: 110 }, app: { slug: 'github-actions' } }),
+          ],
+        },
+        { statuses: [] },
+        [],
+        [],
+      ]);
+      const { snapshot } = await service().readBranchPipeline(ref);
+      expect(snapshot?.status).toBe('success');
+      expect(snapshot?.runs.map((item) => item.id)).toEqual([9]);
+      expect(snapshot?.checks.map((check) => [check.name, check.counts])).toEqual([
+        ['nightly', false],
+        ['Analyze', false],
+      ]);
     });
   });
 

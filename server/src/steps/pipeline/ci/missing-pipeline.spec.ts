@@ -102,7 +102,6 @@ function look(
         jobs: [],
         runs: [],
         checks: [],
-        awaiting: [],
       },
     ],
     missing: ['demo'],
@@ -214,7 +213,6 @@ describe('missingRuns', () => {
     jobs: [],
     runs: [],
     checks: [],
-    awaiting: [],
   });
 
   it('does not list a repository whose project is not watched', async () => {
@@ -241,6 +239,7 @@ describe('missingRuns', () => {
       summary: '',
       annotations: [],
       workflow: false,
+      counts: true,
     };
     await expect(lookAt(world(), [{ ...noRun('group/demo'), checks: [check] }])).resolves.toEqual([]);
   });

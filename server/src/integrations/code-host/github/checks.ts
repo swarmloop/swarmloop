@@ -8,7 +8,6 @@ export interface GithubRun {
   workflow_id?: number;
   run_number?: number;
   event?: string;
-  pull_requests?: unknown[];
   head_sha?: string;
   status?: string;
   conclusion?: string | null;
@@ -18,7 +17,7 @@ export interface GithubRun {
 }
 
 interface GithubCheckRun extends GithubRun {
-  app?: { name?: string };
+  app?: { name?: string; slug?: string };
   check_suite?: { id?: number };
   started_at?: string | null;
   completed_at?: string | null;
@@ -44,8 +43,13 @@ interface GithubAnnotation {
 
 type Read = (url: string) => Promise<unknown>;
 
-const SCANNING = 'Code scanning results';
 const MAX_PAGES = 50;
+
+/** The events of a branch's own runs; a tag, a schedule or a dynamic run is no run of the branch. */
+const BRANCH_EVENTS = ['push', 'pull_request', 'pull_request_target'];
+
+/** Apps whose check runs are shown with the branch's checks but never make it red or pending when they are in no counted run. */
+const UNCOUNTED_APPS = ['github-actions', 'github-advanced-security'];
 
 export function checkStatus(row: GithubRun): PipelineCheck['status'] {
   if (row.status !== 'completed') {
@@ -63,29 +67,22 @@ export function checkStatus(row: GithubRun): PipelineCheck['status'] {
   return row.conclusion === 'action_required' ? 'manual' : 'failed';
 }
 
-/** The runs of one commit, the newest of each workflow: those of `sha`, or of the newest run's commit when there is no sha. */
+/** The branch's own runs of one commit, the newest of each workflow and event (a push run and a pull request run of one workflow are both the branch's): those of `sha`, or of the newest run's commit when there is no sha. */
 export function runsOf(body: unknown, sha: string): GithubRun[] {
   const rows = (body as { workflow_runs?: unknown } | null)?.workflow_runs;
   if (!Array.isArray(rows)) {
     throw new SwarmloopError('github pipeline failed');
   }
-  const runs = (rows as (GithubRun | null)[]).filter((run): run is GithubRun => Boolean(run?.id));
+  const runs = (rows as (GithubRun | null)[]).filter(
+    (run): run is GithubRun => Boolean(run?.id) && BRANCH_EVENTS.includes(run?.event ?? ''),
+  );
   const head = sha || runs[0]?.head_sha;
   const ofHead = runs.filter((run) => !head || run.head_sha === head);
   return newestPerWorkflow(
     ofHead,
-    (run) => run.workflow_id ?? run.name ?? '',
+    (run) => `${run.workflow_id ?? run.name ?? ''}/${run.event}`,
     (run) => run.run_number ?? run.id ?? 0,
   );
-}
-
-/** CodeQL default setup starts its `Code scanning results` check on a pull request after its own run has ended. */
-export function awaitedChecks(runs: GithubRun[], checks: PipelineCheck[]): string[] {
-  const dynamic = runs.find(
-    (run) => run.event === 'dynamic' && run.name === 'CodeQL' && (run.pull_requests?.length ?? 0) > 0,
-  );
-  const waiting = dynamic && checkStatus(dynamic) === 'success' && !checks.some((c) => c.name.startsWith(SCANNING));
-  return waiting ? [SCANNING] : [];
 }
 
 /** Every page of a list; a short page is the last one. */
@@ -128,6 +125,7 @@ function checkRun(row: GithubCheckRun, runs: GithubRun[]): PipelineCheck {
     summary: '',
     annotations: [],
     workflow: workflow !== undefined,
+    counts: workflow !== undefined || !UNCOUNTED_APPS.includes(row.app?.slug ?? ''),
   };
 }
 
@@ -143,6 +141,7 @@ function commitStatus(row: GithubStatus): PipelineCheck {
     summary: failed ? (row.description ?? '') : '',
     annotations: [],
     workflow: false,
+    counts: true,
   };
 }
 

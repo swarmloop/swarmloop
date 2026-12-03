@@ -155,6 +155,7 @@ export class RunQueriesService {
       ...(await dependencyChips(this.dependencies, this.runs, run)),
       brief: briefOf({ run, documents, backlog: label?.name, change }),
       ...(run.startedBy ? { startedBy: run.startedBy } : {}),
+      ...(run.mainAtStart ? { mainAtStart: run.mainAtStart } : {}),
       ...(run.ownerSince ? { ownerSince: run.ownerSince } : {}),
       ...(await tasksAndEta(this.taskSources(), run, documents, children, state)),
       ...epicTotal(shown, children, await spendLookup([run, ...children], this.calls), this.clock.now()),

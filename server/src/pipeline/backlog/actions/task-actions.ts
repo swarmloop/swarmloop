@@ -188,15 +188,12 @@ export class BacklogTaskActions {
     return this.queries.view(name);
   }
 
-  /** Run now is the owner's: a task outside an active milestone joins the scheduler at once. */
+  /** Run now is the owner's, also in an active milestone, and starts as soon as its depends are merged, whatever main's state. */
   async runTaskNow(actor: string | null, name: string, slug: string): Promise<BacklogView> {
     const { who, backlog } = await this.support.owned(actor, name);
     const task = this.moves.find(await this.backlogs.tasks(backlog.id as number), slug);
     checkNotStartedForChange(task);
     checkNotSettled(task);
-    const milestone = (await this.backlogs.milestones(backlog.id as number)).find(({ id }) => id === task.milestoneId);
-    if (milestone?.status === 'active')
-      throw new ConflictException(`${slug} is in an active milestone: it starts there`);
     checkRunnable({ ...task, runNow: true });
     await this.backlogs.transaction(async (writers) => {
       await writers.saveTask({ ...task, runNow: true });
