@@ -12,8 +12,10 @@ import { createTestApp, type TestApp } from '../../testing/test-app';
 import { startFakeHosts, type FakeHost } from '../oauth/fake-hosts.spec-helpers';
 import { startFakeGithub } from '../connections/fake-provider.spec-helpers';
 import { redirectOf } from './login-problem.spec-helpers';
+import { SessionService } from './session.service';
 
 const TOKEN = 'machine-secret';
+const DAY = 24 * 3600 * 1000;
 const GITLAB_TOKENS = {
   provider: 'gitlab',
   base: 'https://gitlab.com',
@@ -101,6 +103,7 @@ describe('login and the auth guard', () => {
     const cookie = sessionCookie(response);
     expect(cookie).toMatch(/^swarmloop_session=[0-9a-f]{64}$/);
     expect(response.headers.get('set-cookie')).toMatch(/HttpOnly.*SameSite=Lax|SameSite=Lax.*HttpOnly/);
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=1209600');
     expect((await fetch(`${app.url}/runs`, { headers: { cookie } })).status).toBe(200);
     expect(await (await fetch(`${app.url}/auth/me`, { headers: { cookie } })).json()).toEqual({
       user: 'ann',
@@ -246,6 +249,56 @@ describe('login and the auth guard', () => {
     expect(out.status).toBe(201);
     expect(out.headers.get('set-cookie')).toContain('swarmloop_session=;');
     expect((await fetch(`${app.url}/runs`, { headers: { cookie } })).status).toBe(401);
+  });
+
+  describe('a session lasts 14 days from the last request', () => {
+    const setSession = (response: Response) =>
+      response.headers.getSetCookie().find((cookie) => cookie.startsWith('swarmloop_session='));
+    const runs = (headers: Record<string, string>) => fetch(`${app.url}/runs`, { headers });
+
+    it('keeps a session alive while it is used and ends it after 14 days without a request', async () => {
+      await start('github:ann');
+      const cookie = sessionCookie(await login('ann'));
+      app.clock.advance(13 * DAY);
+      expect((await runs({ cookie })).status).toBe(200);
+      app.clock.advance(7 * DAY);
+      expect((await runs({ cookie })).status).toBe(200);
+      app.clock.advance(14 * DAY);
+      expect((await runs({ cookie })).status).toBe(401);
+    });
+
+    it('writes the renewed expiry once a day', async () => {
+      await start('github:ann');
+      const cookie = sessionCookie(await login('ann'));
+      const id = cookie.split('=')[1];
+      const sessions = app.app.get(SessionService);
+      const first = (await sessions.find(id))?.expiresAt;
+      app.clock.advance(3600 * 1000);
+      expect(setSession(await runs({ cookie }))).toBeUndefined();
+      expect((await sessions.find(id))?.expiresAt).toBe(first);
+      app.clock.advance(2 * DAY);
+      expect(setSession(await runs({ cookie }))).toBeDefined();
+      const renewed = (await sessions.find(id))?.expiresAt;
+      expect(renewed).not.toBe(first);
+      app.clock.advance(3600 * 1000);
+      expect(setSession(await runs({ cookie }))).toBeUndefined();
+      expect((await sessions.find(id))?.expiresAt).toBe(renewed);
+    });
+
+    it('sets the session cookie again with 14 days on renewal and none for a personal token', async () => {
+      await start('github:ann');
+      const cookie = sessionCookie(await login('ann'));
+      app.clock.advance(2 * DAY);
+      const renewed = setSession(await runs({ cookie }));
+      expect(renewed).toContain(`${cookie}; `);
+      expect(renewed).toContain('Max-Age=1209600');
+      expect(renewed).toContain('HttpOnly');
+      expect(renewed).toContain('Path=/');
+      app.clock.advance(20 * DAY);
+      const byToken = await runs({ authorization: (await app.personToken('ann')).authorization });
+      expect(byToken.status).toBe(200);
+      expect(setSession(byToken)).toBeUndefined();
+    });
   });
 
   it('answers 401 on every route but /health and /auth/* without a session or token', async () => {

@@ -9,6 +9,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { AuthGuard } from '../../auth/guard/auth.guard';
 import { AuthService } from '../../auth/sessions/auth.service';
+import { SessionService } from '../../auth/sessions/session.service';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { Clock, SystemClock } from '../../core/clock';
@@ -72,11 +73,12 @@ describe('the files routes', () => {
           useValue: { findRun: (key: string) => Promise.resolve(key === 'proj-1' ? { key } : null) },
         },
         { provide: APP_GUARD, useClass: AuthGuard },
+        { provide: SessionService, useValue: {} },
         {
           provide: AuthService,
           useValue: {
             check: (credentials: { cookie?: string }) =>
-              Promise.resolve({ allowed: credentials.cookie === 'in', actor: 'ann', via: 'session' }),
+              Promise.resolve({ allowed: credentials.cookie === 'in', actor: 'ann', via: 'session', session: null }),
           },
         },
       ],
