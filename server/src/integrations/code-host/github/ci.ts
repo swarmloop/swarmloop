@@ -34,7 +34,7 @@ export abstract class GithubCi extends GithubMergeRequests {
       const repo = `${api}/repos/${repoPath(ref.project)}`;
       const body = await this.readCiJson(
         ref.project,
-        `${repo}/actions/runs?branch=${encodeURIComponent(ref.ref)}&per_page=1`,
+        `${repo}/actions/runs?branch=${encodeURIComponent(ref.ref)}&per_page=20`,
         headers,
         calls,
         'github pipeline failed',
