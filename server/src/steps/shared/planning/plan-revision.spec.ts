@@ -1,4 +1,4 @@
-import { buildRevision } from './plan-revision';
+import { buildRevision, keepGoneRevisions } from './plan-revision';
 
 const at = '2026-11-17T10:00:00.000Z';
 
@@ -42,5 +42,25 @@ describe('buildRevision', () => {
     expect(buildRevision({ before: ['a', 'b'], after: ['b', 'a'], reason: 'r', known: [], at }).summary).toBe(
       'Reordered the items',
     );
+  });
+});
+
+describe('keepGoneRevisions', () => {
+  const line = (capability: string) => ({ capability, proof: `${capability}.spec.ts`, tasks: ['x'] });
+  const known = [{ version: 4, reason: 'x', summary: 's', added: [], changed: [], dropped: [], at }];
+
+  it('is one revision for each line, numbered after the known ones, with the line dropped and the reason', () => {
+    const revisions = keepGoneRevisions([line('login'), line('export')], known, at);
+    expect(revisions.map((revision) => [revision.version, revision.dropped])).toEqual([
+      [5, ['login - proof: login.spec.ts']],
+      [6, ['export - proof: export.spec.ts']],
+    ]);
+    expect(revisions[0].reason).toBe(
+      'Kept capability "login" goes: its tasks were dropped and no task left covers their requirements',
+    );
+  });
+
+  it('is none for no line', () => {
+    expect(keepGoneRevisions([], known, at)).toEqual([]);
   });
 });

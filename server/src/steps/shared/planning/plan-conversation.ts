@@ -13,7 +13,7 @@ import type { RunEntity } from '../../../history/entities';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { root } from '../../../history/files/run-paths';
 import { VisitRepository } from '../../../history/visits/visit.repository';
-import { isSubtask, type Subtask } from '../../../contract/steps/subtask';
+import { isSubtask } from '../../../contract/steps/subtask';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { completePlan, type PlanResult } from '../../../agent-result/definitions/plan/plan';
 import { replyHasPlan, planReplyFor, type PlanReplyResult } from '../../../agent-result/definitions/plan/reply';
@@ -32,6 +32,7 @@ import {
   splitOutputs,
   startedTasks,
   withAddedTasks,
+  withTasksOf,
   type StoredGraph,
   type TaskLimits,
 } from '../../plan/tasks';
@@ -51,7 +52,8 @@ import { HOST_VISIT, isModelOutage, ModelHostUnavailable } from '../limits/model
 import { ResultInvalid } from '../questions/answer-errors';
 import { answerErrorsDocument } from '../questions/stored-answer-errors';
 import { planErrors } from './plan-errors';
-import { buildRevision } from './plan-revision';
+import { buildRevision, keepGoneRevisions } from './plan-revision';
+import type { KeepLine } from '../prompts/keep-lines';
 import { withAdditions } from '../requirement-reads/requirement-additions';
 import { implementedWithoutTasks } from './amendment';
 import { coverageOf } from '../requirement-reads/requirement-coverage';
@@ -273,14 +275,15 @@ export class PlanConversation {
     stored: StoredGraph | null,
   ): Promise<Required<AppliedReply>> {
     const run = ctx.opened.run;
-    const graph = stored ? this.merged(stored, result) : isSplit(result) ? buildGraph(result) : null;
+    const added = stored ? this.merged(stored, result) : null;
+    const graph = added?.graph ?? (isSplit(result) ? buildGraph(result) : null);
     const body = (await ctx.reread(ARTIFACTS.requirements)) ?? '';
     const before = readPlan(body);
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks), before?.name, before?.overview)
       : planFields(result.plan, before?.name, before?.overview);
     const prior = (await currentPlan(this.documents, run.key))?.items ?? [];
-    await this.record(ctx, reply, reason, { before: prior, after: fields.items });
+    await this.record(ctx, reply, reason, { before: prior, after: fields.items }, added?.gone);
     return {
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(body, fields) },
@@ -315,7 +318,7 @@ export class PlanConversation {
         listOf: () => grown,
         unitsOf: (value) =>
           stored
-            ? coverageUnits({ ...completePlan({}), tasks: this.merged(stored, completePlan(value)).tasks })
+            ? coverageUnits({ ...completePlan({}), tasks: this.merged(stored, completePlan(value)).graph.tasks })
             : improveUnits(completePlan(value), coverage),
       },
       reply,
@@ -330,19 +333,26 @@ export class PlanConversation {
     return startedTasks(stored.tasks).length > 0 ? stored : null;
   }
 
-  /** The stored graph with the tasks of a checked reply appended. */
+  /** The stored graph with the tasks of a checked reply appended, and the kept capabilities that no task carries any more. */
   private merged(stored: StoredGraph, reply: PlanResult) {
-    const { graph, errors } = withAddedTasks(stored, reply, { maySplit: true, maxTasks: Number.POSITIVE_INFINITY });
+    const { graph, errors, gone } = withAddedTasks(stored, reply, {
+      maySplit: true,
+      maxTasks: Number.POSITIVE_INFINITY,
+    });
     if (!graph) throw new SwarmloopError(`added tasks are not valid: ${errors.join('; ')}`);
-    return graph;
+    return { graph, gone };
   }
 
-  /** The reply entry, and the revision when the plan items changed. A reply of an event that was recorded is not written again. */
+  /**
+   * The reply entry, and the revision when the plan items changed, then one revision for each kept capability that
+   * went. A reply of an event that was recorded is not written again.
+   */
   private async record(
     ctx: ModelStepContext,
     reply: PlanReplyResult,
     reason: string,
     items: { before: string[]; after: string[] } | null,
+    gone: KeepLine[] = [],
   ): Promise<void> {
     const key = ctx.opened.run.key;
     const entryKey = `reply-${ctx.opened.startedAt}`;
@@ -351,7 +361,9 @@ export class PlanConversation {
     const at = this.clock.iso();
     const changed = items && JSON.stringify(items.before) !== JSON.stringify(items.after);
     const revision = changed ? buildRevision({ ...items, reason, known: log.revisions, at }) : null;
-    if (revision) await this.chat.appendRevision(key, revision);
+    const known = revision ? [...log.revisions, revision] : log.revisions;
+    const revisions = [...(revision ? [revision] : []), ...keepGoneRevisions(gone, known, at)];
+    for (const next of revisions) await this.chat.appendRevision(key, next);
     await this.chat.appendEntry(key, {
       key: entryKey,
       role: 'planner',
@@ -372,20 +384,4 @@ function keptOf(error: unknown, result: LaunchResult | null) {
     return { result: error.result ?? result, hostWait: null, answerErrors: error.errors };
   }
   return { result, hostWait: null, answerErrors: null };
-}
-
-/** The plan result with the whole task list of the merged graph, as the planner writes tasks. */
-function withTasksOf(result: PlanResult, tasks: Subtask[]): PlanResult {
-  return {
-    ...result,
-    tasks: tasks.map(({ id, title, depends, files, proof, description, covers }) => ({
-      id,
-      title,
-      depends,
-      files,
-      proof,
-      description,
-      covers,
-    })),
-  };
 }

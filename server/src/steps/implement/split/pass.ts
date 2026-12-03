@@ -26,6 +26,7 @@ import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { handOver, settledView } from './handover';
+import { followKeep } from './keep-follow';
 import type { MergeLook } from '../conflicts/merge-look';
 import type { SplitMerge } from './merge';
 import { REBASED_PREFIX } from './rebase';
@@ -124,8 +125,11 @@ export class SplitPass {
     const parts = placed.parts;
     const taken =
       gapped.taken === null ? [] : [{ artifact: ARTIFACTS.starterTaken, value: JSON.stringify(gapped.taken) }];
+    const kept = await followKeep(ctx, stored, tasks);
+    await this.deps.subtasks.recordRevisions(run, kept.changes, startedAt);
     const outputs: StepResult['outputs'] = [
       ...(JSON.stringify(tasks) === before ? [] : [{ artifact: ARTIFACTS.subtasks, value: tasks }]),
+      ...kept.outputs,
       ...(placed.contract === read ? [] : [{ artifact: ARTIFACTS.contract, value: placed.contract }]),
       ...(looked.looks === null ? [] : [{ artifact: ARTIFACTS.mergeLook, value: looked.looks }]),
       ...(questions === asked ? [] : [{ artifact: ARTIFACTS.subtaskQuestions, value: questions }]),
