@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { Clock } from '../../../core/clock';
+import type { StartBy } from '../../../core/errors/pipeline-result';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import type { BacklogRecord, BacklogTurnRecord } from '../../../history/backlog/writers';
@@ -92,7 +93,7 @@ export class BacklogPlanner implements OnModuleDestroy {
     const failed = resumeTarget(await this.chat.turnsOf(id));
     if (!failed) throw new NoFailedTurn(`${backlogName} has no failed turn to resume`);
     if (this.running.has(id)) throw new SwarmloopError(`${backlogName}: the planner is working on a turn`);
-    this.begin(id, () => this.execute(backlog, failed.turnKey));
+    this.begin(id, () => this.execute(backlog, failed.turnKey, 'person'));
   }
 
   /** On the end of each events pass: wakes a backlog whose last turn does not hold it, for messages and events no turn has taken and for those its failed turns hold. */
@@ -121,7 +122,7 @@ export class BacklogPlanner implements OnModuleDestroy {
   /** A running turn's rows a dead process left open are ended, with their cost kept, before the turn launches again. */
   private async runAgain(backlog: BacklogRecord, turn: BacklogTurnRecord): Promise<void> {
     if (turn.status === 'running') await this.runner.closeLeftOpen(turn.turnKey);
-    await this.execute(backlog, turn.turnKey);
+    await this.execute(backlog, turn.turnKey, 'machine');
   }
 
   /** Starts the work of a backlog, then the turns that were asked for meanwhile, one after the other. */
@@ -175,11 +176,14 @@ export class BacklogPlanner implements OnModuleDestroy {
       milestoneId: active?.id ?? null,
     });
     await this.chat.takeInto(backlogId, turnKey, failed);
-    await this.execute(backlog, turnKey);
+    await this.execute(backlog, turnKey, 'machine');
   }
 
-  /** Runs a turn that exists: an applied one is only sent again; any other launches. Its end is written and shown; a usage limit or a code host outage ends in a wait. */
-  private async execute(backlog: BacklogRecord, turnKey: string): Promise<void> {
+  /**
+   * Runs a turn that exists: an applied one is only sent again; any other launches, started by a person (Resume) or by
+   * the machine. Its end is written and shown; a usage limit or a code host outage ends in a wait.
+   */
+  private async execute(backlog: BacklogRecord, turnKey: string, by: StartBy): Promise<void> {
     const turn = (await this.chat.findTurn(turnKey)) as BacklogTurnRecord;
     try {
       if (turn.status === 'applied') {
@@ -194,7 +198,7 @@ export class BacklogPlanner implements OnModuleDestroy {
         if (items.messages.length + items.events.length === 0) {
           await this.mark(turn, { status: 'done' });
         } else {
-          await this.runTaking(backlog, turnKey);
+          await this.runTaking(backlog, turnKey, by);
         }
       }
     } catch (error) {
@@ -204,10 +208,10 @@ export class BacklogPlanner implements OnModuleDestroy {
   }
 
   /** Runs the turn with its take window open: what comes meanwhile is taken into it. The window closes before the turn waits, fails or ends. */
-  private async runTaking(backlog: BacklogRecord, turnKey: string): Promise<void> {
+  private async runTaking(backlog: BacklogRecord, turnKey: string, by: StartBy): Promise<void> {
     this.takes.open(backlog.id as number, turnKey, () => this.publishTurn(backlog, turnKey));
     try {
-      const outcome = await this.runner.run(backlog.name, turnKey);
+      const outcome = await this.runner.run(backlog.name, turnKey, by);
       await this.takes.close(turnKey);
       if (outcome.status === 'waiting') await this.waitFor(backlog, turnKey, outcome);
     } finally {
@@ -218,7 +222,7 @@ export class BacklogPlanner implements OnModuleDestroy {
   /** The timer's work: the turn runs only when it still waits for its next try, never after it was sent or done meanwhile. */
   private async executeWaiting(backlog: BacklogRecord, turnKey: string): Promise<void> {
     const turn = await this.chat.findTurn(turnKey);
-    if (turn && waitsForTry(turn)) await this.execute(backlog, turnKey);
+    if (turn && waitsForTry(turn)) await this.execute(backlog, turnKey, 'machine');
   }
 
   /** Sends again what an applied turn recorded. A code host outage is a wait; any other error is thrown. */
