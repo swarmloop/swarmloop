@@ -1,13 +1,12 @@
-import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { sandboxModelLister } from '../agent/models/model-list';
 import { warmModelLists } from '../agent/models/runtime-model-lists';
 import { credentialFor } from '../config/agents/agents';
-import { AppConfig } from '../config/env/env';
+import type { AppConfig } from '../config/env/env';
 import { resolveRepoRoot } from '../config/env/repo-root';
-import { Clock } from '../core/clock';
-import { SandboxService } from '../sandbox/sandbox.service';
+import type { Clock } from '../core/clock';
+import type { SandboxService } from '../sandbox/sandbox.service';
 
 /**
  * Gives each runtime its model list before agents are resolved: the root, the `worktrees` mount and the lister are the
@@ -28,18 +27,4 @@ export async function warmRuntimeModelLists(
       return null;
     }
   });
-}
-
-/** The CLI process resolves agents too, so it reads the model lists the levels depend on before a command runs. */
-@Injectable()
-export class ModelListsBootstrap implements OnApplicationBootstrap {
-  constructor(
-    private readonly config: AppConfig,
-    private readonly sandbox: SandboxService,
-    private readonly clock: Clock,
-  ) {}
-
-  async onApplicationBootstrap(): Promise<void> {
-    await warmRuntimeModelLists(this.config.env, this.sandbox, this.clock);
-  }
 }

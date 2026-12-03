@@ -123,7 +123,7 @@ describe('a start refused at the door of an agent start inside the code-review s
     const stopping = new BlockAgentRunner();
     await boot(stopping);
     await atReview();
-    /** The Stop as another process or the CLI stores it: the run's state only. */
+    /** The Stop as another server process stores it: the run's state only. */
     orderReviewers(async () => {
       const runs = flow.app.app.get(RunRepository);
       await runs.release((await runs.findRun(KEY))!, {

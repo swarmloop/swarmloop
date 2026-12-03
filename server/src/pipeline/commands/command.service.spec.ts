@@ -121,38 +121,6 @@ describe('CommandService', () => {
     }
   });
 
-  it('lets one of the API and the CLI write the run when both start at once', async () => {
-    const testApp = await app('writer');
-    try {
-      const runs = testApp.get(RunRepository);
-      await save(runs, 'proj-1', 'implement', 'waiting');
-      const commands = testApp.get(CommandService);
-      const claims: string[] = [];
-      const take = async (): Promise<{ exitCode: number; message: string }> => {
-        const claimed = await runs.claim('proj-1', 'implement');
-        claims.push(claimed.activeAttempt ?? '');
-        return { exitCode: 0, message: 'proj-1 started' };
-      };
-      commands.register('resume', async () => {
-        await take();
-        return started;
-      });
-
-      const settled = await Promise.allSettled([
-        commands.submit('resume', 'proj-1', {}),
-        commands.inProcess('resume', 'proj-1', {}, take),
-      ]);
-
-      expect(claims).toHaveLength(1);
-      expect(settled.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
-      const row = await runs.findRun('proj-1');
-      expect(row?.activeAttempt).toBe(claims[0]);
-      expect(row?.state).toBe('working');
-    } finally {
-      await testApp.close();
-    }
-  });
-
   it('refuses a start while a writer holds the run, with the code and the state', async () => {
     const testApp = await app('busy');
     try {
@@ -279,25 +247,6 @@ describe('CommandService', () => {
         status: 409,
         response: { message: 'run is blocked' },
       });
-    } finally {
-      await testApp.close();
-    }
-  });
-
-  it('lets the CLI run a block that Resume cannot continue', async () => {
-    const testApp = await app('cli-blocked');
-    try {
-      await save(testApp.get(RunRepository), 'proj-1', 'prepare', 'blocked');
-      const ran: string[] = [];
-      const run = async () => {
-        ran.push('proj-1');
-        return { exitCode: 0, message: 'proj-1 started' };
-      };
-
-      const result = await testApp.get(CommandService).inProcess('resume', 'proj-1', {}, run);
-
-      expect(ran).toEqual(['proj-1']);
-      expect(result).toEqual({ exitCode: 0, message: 'proj-1 started' });
     } finally {
       await testApp.close();
     }

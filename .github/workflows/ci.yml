@@ -282,18 +282,6 @@ jobs:
           SWARMLOOP_REGISTRY: local
           SWARMLOOP_VERSION: ci
         run: bash scripts/smoke-stack.sh
-      - name: Capture swarmloop's own screens
-        env:
-          SWARMLOOP_REGISTRY: local
-          SWARMLOOP_VERSION: ci
-        run: bash scripts/capture-screens.sh "$RUNNER_TEMP/screens"
-      - name: Upload the screens
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screens
-          path: ${{ runner.temp }}/screens
-          if-no-files-found: warn
       - name: Configure compose.yml with and without a .env
         run: |
           set -eu

@@ -25,7 +25,7 @@ swarmloop runs coding agents through a fixed flow: requirements, research, plan,
 
 ## Code structure
 
-- The server layers under `server/src/` are fixed (`eslint.config.mjs`, boundaries): `server/src/api/` and `server/src/cli/` translate input and output, `server/src/pipeline/` orchestrates, `server/src/steps/` holds each step, `server/src/history/` owns persistence, `server/src/sandbox/` owns process and container boundaries, `server/src/integrations/` holds vendors. `server/src/contract/` is shared with the dashboard and imports only its own files.
+- The server layers under `server/src/` are fixed (`eslint.config.mjs`, boundaries): `server/src/api/` translates input and output, `server/src/pipeline/` orchestrates, `server/src/steps/` holds each step, `server/src/history/` owns persistence, `server/src/sandbox/` owns process and container boundaries, `server/src/integrations/` holds vendors. `server/src/contract/` is shared with the dashboard and imports only its own files.
 - A step reaches another step's behavior through a service in `server/src/steps/shared/`, never through the other step's class.
 - The state of a run is written only through `server/src/history/run-state.ts`.
 - Time through `Clock`, config through `AppConfig`, logs through a Nest `Logger`. Named exports in the server.

@@ -5,7 +5,6 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
-    "start": "node dist/main.js",
     "test": "jest --randomize --maxWorkers=50%",
     "migration:run": "npm run build && typeorm -d dist/history/data-source.js migration:run",
     "migration:generate": "npm run build && typeorm -d dist/history/data-source.js migration:generate"
@@ -21,7 +20,6 @@
     "better-sqlite3": "^12.4.1",
     "cyrillic-to-translit-js": "^3.2.1",
     "joi": "^17.13.3",
-    "nest-commander": "^3.20.1",
     "playwright-core": "1.65.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",

@@ -341,7 +341,7 @@ export async function plannerTurnsHarness(
       harness.planner = planner();
       await harness.planner.start();
     },
-    /** A new planner over the same database that is not started, as the planner of a CLI process is. */
+    /** A new planner over the same database that is not started, as the planner of another server process is. */
     restartWithoutStart(): void {
       harness.planner = planner();
     },

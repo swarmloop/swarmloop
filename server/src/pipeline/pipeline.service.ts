@@ -179,19 +179,6 @@ export class PipelineService implements OnApplicationBootstrap {
     return this.lifecycle.startDetached(key, options, only);
   }
 
-  async fetch(key: string): Promise<PipelineResult> {
-    const invalid = this.lifecycle.keyError(key);
-    if (invalid) return invalid;
-    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return { exitCode: 1, message: `${key} is not a Jira key` };
-    if (await this.lifecycle.busy(key)) return { exitCode: 1, message: `${key} is already running` };
-    try {
-      return await this.requirements.fetch(key);
-    } catch (error) {
-      const message = error instanceof SwarmloopError ? error.message : 'requirements failed';
-      return { exitCode: 1, message };
-    }
-  }
-
   async step(name: string, key: string, options: StepOptions = {}): Promise<PipelineResult> {
     const invalid = this.lifecycle.keyError(key);
     if (invalid) return invalid;

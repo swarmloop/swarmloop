@@ -2,12 +2,11 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["bin/*", "scripts/*.mjs", "docker/**/*.mjs", "eslint.config.mjs", "eslint.strict.config.mjs"],
+      "entry": ["scripts/*.mjs", "docker/**/*.mjs", "eslint.config.mjs", "eslint.strict.config.mjs"],
       "project": ["scripts/**/*.mjs", "docker/**/*.mjs", "*.mjs"]
     },
     "server": {
       "entry": [
-        "src/main.ts",
         "src/api-main.ts",
         "src/**/*.module.ts",
         "src/**/*.spec.ts",

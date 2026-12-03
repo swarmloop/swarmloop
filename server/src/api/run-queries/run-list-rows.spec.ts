@@ -250,10 +250,12 @@ describe('RunListRows', () => {
 
       let release!: () => void;
       const held = new Promise<void>((resolve) => (release = resolve));
-      await app.get(CommandService).accept('answer', SEEDED.plain, {}, { run: () => held.then(() => null) });
+      const commands = app.get(CommandService);
+      commands.register('answer', () => held.then(() => null));
+      await commands.accept('answer', SEEDED.plain, {});
       await same();
       release();
-      await app.get(CommandService).idle();
+      await commands.idle();
       await same();
 
       await app.get(VisitRepository).finishVisit(await runOf(app, SEEDED.plain), {
