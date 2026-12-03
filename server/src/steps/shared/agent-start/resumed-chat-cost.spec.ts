@@ -18,7 +18,7 @@ import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import type { SandboxService } from '../../../sandbox/sandbox.service';
 import { AgentLauncher } from './agent-launcher';
-import { controlled, type Child, until } from './agent-launcher.spec-helpers';
+import { spawnedChildren } from './agent-launcher.spec-helpers';
 import { AgentCallRecorder } from './agent-call-recorder';
 import { CallContexts } from './call-context';
 
@@ -75,14 +75,10 @@ async function visitsOfOneChat(
       JSON.stringify({ fetchedAt: new Date().toISOString(), prices: { m: price } }),
     );
     const clock = new FakeClock();
-    const children: Child[] = [];
+    const { children, spawn, nth } = spawnedChildren();
     const sandbox = {
       assertReady: jest.fn().mockResolvedValue(undefined),
-      spawn: jest.fn(() => {
-        const child = controlled();
-        children.push(child);
-        return Promise.resolve(child);
-      }),
+      spawn,
       stats: jest.fn().mockResolvedValue({ cpuPercent: 0, rssBytes: 0 }),
       kill: jest.fn().mockResolvedValue(undefined),
     } as unknown as SandboxService;
@@ -162,7 +158,7 @@ async function visitsOfOneChat(
           mounts: [{ hostPath: db.root, containerPath: '/work/demo' }],
         }),
       );
-      await until(() => children.length === index + 1);
+      await nth(index + 1);
       children[index].stdout.write(`${CHAT}\n${resultLine(line)}\n`);
       const result = await running;
       usd.push(result.usd);
