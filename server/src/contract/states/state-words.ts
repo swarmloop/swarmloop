@@ -42,6 +42,9 @@ export const OUTCOME_WORDS: Readonly<Record<RunOutcome, WordShape>> = {
   skipped: { word: 'Skipped', tone: 'neutral', icon: 'skipped' },
 };
 
+/** The actor of a command the backlog planner gives, which a stopped run names as "Stopped by the backlog planner". */
+export const BACKLOG_PLANNER_ACTOR = 'the backlog planner';
+
 /** What a stopped run's reason says: who stopped it, what starts it again, and what stays. */
 export function stoppedWords(by?: string | null): string {
   return `Stopped by ${by ?? 'a person'}. Only a person's Resume starts it again. Commits, pushes and merge requests stay: Stop is not a rollback.`;

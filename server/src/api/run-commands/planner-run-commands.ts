@@ -8,6 +8,7 @@ import { QuestionPassOn } from '../../pipeline/planner/question-pass-on';
 import { RedMainWait } from '../../pipeline/backlog/main/red-main-wait';
 import { RunRepository } from '../../history/runs/run.repository';
 import { PlanChatService } from '../backlogs/plan-chat.service';
+import { BACKLOG_PLANNER_ACTOR } from '../../contract/states/state-words';
 
 /**
  * Answers that each name a question go the way the person's route sends them. Any other answer goes as a message,
@@ -18,7 +19,10 @@ function answerPayload(answers: TurnAnswer[]): { answers: TurnAnswer[] } | { mes
   return { message: answers.map((answer) => answer.body.trim()).join('\n\n') };
 }
 
-/** Sends the planner's commands to a run the way the person's routes do: the same commands, the owner as the person. */
+/**
+ * Sends the planner's commands to a run the way the person's routes do: the same commands, the owner as the person,
+ * except the stop, which names the backlog planner.
+ */
 @Injectable()
 export class PlannerRunCommands implements OnModuleInit {
   constructor(
@@ -58,7 +62,7 @@ export class PlannerRunCommands implements OnModuleInit {
         await this.commands.submit('skip', command.run, { taskId: command.task }, options);
         return;
       case 'stop':
-        await this.commands.submit('stop', command.run, {}, options);
+        await this.commands.submit('stop', command.run, {}, { ...options, actor: BACKLOG_PLANNER_ACTOR });
         return;
       case 'planChat':
         await this.chat.sendToPlanner(command.run, command.message, owner, idempotencyKey);
