@@ -69,6 +69,45 @@ describe('the plan skill and the planner core', () => {
   });
 });
 
+describe('the proving rule', () => {
+  const mark = '[planner core: Proving the work]';
+  const proving = plannerCoreSection('Proving the work');
+
+  it('states the proving rule once in the core', () => {
+    for (const phrase of [
+      'Besides the narrowest test of each item, the work has scenario tests',
+      'the task that joins the others, or to the last task',
+      'records what the old system does, as tests that run and pass on the old code',
+      'A golden file is written by running the old code, never by hand',
+      'Every later task depends on that task',
+      'never edited to match the new code unless the requirements name that change',
+      'the behaviors recorded, those that hold and each named difference',
+      '`ARCHITECTURE.md`, written from the requirements: its parts, the one path data takes through them and which part owns which state',
+      'The requirements reviewer returns work whose combinable features have no scenario test',
+    ]) {
+      expect(proving).toContain(phrase);
+    }
+    expect(core.replace(proving, '')).not.toContain('scenario tests');
+  });
+
+  it('is taken into a first plan prompt by its mark, above Split, and not into a prompt with the whole core', () => {
+    expect(raw.split(mark)).toHaveLength(2);
+    expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Split'));
+    expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Answer a person'));
+    for (const split of [false, true]) {
+      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      expect(prompt).toContain(proving);
+      expect(prompt).not.toContain('Pass up what you do not hold');
+    }
+  });
+
+  it.each(['implement', 'implement-improve', 'code-review/requirements'])('is taken into the %s prompt', (name) => {
+    const text = readFileSync(join(__dirname, `../../../../skills/${name}/SKILL.md`), 'utf8');
+    expect(text.split(mark)).toHaveLength(2);
+    expect(skillPrompt(name, 'x', ['repo'])).toContain(proving);
+  });
+});
+
 describe('the plan skill, Decide what you hold', () => {
   it('decides from the decisions the run holds, with a one-line reason, and escalates only what none of them settles', () => {
     expect(section).toContain('the decisions you already hold');

@@ -12,6 +12,8 @@ One line, quoted in the report: what the change gives, in plain words.
 
 At most 5 bullets, one line each: what was built. For a split parent, the whole change.
 
+For the last task of an upgrade or a rewrite, Done lists the behaviors recorded, those that hold and each named difference, from the Implementation section; when they do not fit, a bullet names the test files that record them all.
+
 ### Worth a look
 
 At most 3 places a person should read, each a file or an area and the reason to read there. Leave it empty when nothing needs a look.

@@ -46,6 +46,20 @@ describe('code-review skills', () => {
     expect(skill('code')).not.toMatch(/`Today`/);
   });
 
+  it('has the requirements skill return what `Proving the work` names, and name it in its decision', () => {
+    const text = skill('requirements');
+    expect(text).toContain(
+      'return what it says the reviewer returns, naming the features, the second path or the recorded behavior',
+    );
+    expect(text).toContain('and `Proving the work` finds nothing to return');
+  });
+
+  it('has the report list the recorded behavior of an upgrade in Done, and name the files when it does not fit', () => {
+    const text = skill('report');
+    expect(text).toContain('the behaviors recorded, those that hold and each named difference');
+    expect(text).toContain('names the test files that record them all');
+  });
+
   it('has the requirements skill judge screen requirements against the images, in a section only a screens prompt keeps', () => {
     const text = skill('requirements');
     expect(text).toContain('\n## Screens\n');
