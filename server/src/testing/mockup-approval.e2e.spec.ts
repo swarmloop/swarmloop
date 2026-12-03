@@ -1,8 +1,13 @@
 import 'reflect-metadata';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { AgentLaunchPrep } from '../agent/launch/prep';
+import { AppConfig } from '../config/env/env';
+import { testEnv } from '../config/env/env.spec-helpers';
 import { BacklogChatService } from '../api/backlogs/backlog-chat.service';
 import { DocumentRepository } from '../history/documents/document.repository';
+import { ClaudeRuntime } from '../integrations/agent-runtime/claude/claude.runtime';
+import { sandboxArgs, type SandboxLaunch } from '../sandbox/launch/launch';
 import { BACKLOG, OWNER, bootMockupFlow, planOf, turnOf } from './mockup-flow.spec-helpers';
 
 const KEY = 'm53';
@@ -19,6 +24,47 @@ describe('a new page waits for the OK of its mockup through the one question pat
   async function held(runKey: string) {
     const item = (await world.items(runKey)).at(-1)!;
     return { item, parts: item.parts };
+  }
+
+  /** The docker arguments of the step's real launch, through the real mount guard, which the test app's sandbox stub never runs. */
+  function launchArgs(runKey: string, step: string): string[] {
+    const root = world.flow.app.root;
+    const prep = new AgentLaunchPrep(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })));
+    const workMount = { hostPath: world.tree(runKey), containerPath: '/work/demo' };
+    const launch = prep.prepare(
+      {
+        prompt: 'short',
+        workspace: workMount.hostPath,
+        outputFile: join(root, 'out.txt'),
+        sessionFile: join(root, 'session.json'),
+        runtime: 'claude',
+        model: 'claude-sonnet-5-5',
+        agentCalls: 0,
+        spentUsd: 0,
+        resumeChatId: null,
+        runKey,
+        step,
+        attemptId: 'attempt-1',
+        mounts: [workMount],
+        tools: 'write',
+      },
+      new ClaudeRuntime(),
+      false,
+    );
+    const sandbox: SandboxLaunch = {
+      runtime: 'claude',
+      runKey,
+      step,
+      attemptId: 'attempt-1',
+      mounts: [workMount, ...launch.mounts],
+      workRoots: [join(root, 'worktrees')],
+      emptyWork: join(root, 'data', 'empty-work'),
+      allowHosts: [],
+      command: ['claude', ...launch.args],
+      userId: launch.userId,
+      statePath: launch.statePath,
+    };
+    return sandboxArgs(sandbox, '/Users/dev', '');
   }
 
   it('shows the person the image in the backlog chat, takes their words as the OK, and lets another task go on', async () => {
@@ -135,6 +181,19 @@ describe('a new page waits for the OK of its mockup through the one question pat
     expect((await world.run(runs.a)).currentStep).toBe('plan-improve');
     expect(await world.items(runs.a)).toEqual([]);
     expect(existsSync(join(world.tree(runs.a), 'design/mockups/home.html'))).toBe(true);
+  });
+
+  it('a run whose plan drew a mockup goes on through plan-improve, and its launch mounts the images read only', async () => {
+    world = await bootMockupFlow(KEY, 'agent', { plan: [planOf(HOME)], planner: [] });
+    const runs = await world.start(['a']);
+
+    await world.plan(runs.a);
+
+    expect((await world.run(runs.a)).currentStep).toBe('plan-improve');
+    const mounts = launchArgs(runs.a, 'plan-improve').filter((arg) => arg.includes('dst=/work/brief/images'));
+    expect(mounts).toEqual([
+      expect.stringMatching(/^type=bind,src=.+\/images,dst=\/work\/brief\/images,readonly=true$/),
+    ]);
   });
 
   it('gives a later task on the screen its approved mockup as the reference', async () => {
