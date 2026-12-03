@@ -6,9 +6,22 @@ const ref: PipelineRef = { project: 'group/app', ref: 'feature/x', sha: 'head1' 
 
 function snapshot(status: PipelineCheck['status'], withCheck: boolean): PipelineSnapshot {
   const checks = withCheck
-    ? [{ id: 1, name: 'test', app: '', status, durationMs: 1, url: '', summary: '', annotations: [], workflow: true }]
+    ? [
+        {
+          id: 1,
+          name: 'test',
+          app: '',
+          status,
+          durationMs: 1,
+          url: '',
+          summary: '',
+          annotations: [],
+          workflow: true,
+          counts: true,
+        },
+      ]
     : [];
-  return { id: 1, status, url: '', jobs: [], runs: [], checks, awaiting: [] };
+  return { id: 1, status, url: '', jobs: [], runs: [], checks };
 }
 
 /** A host with scripted answers. A pipeline read on a host with CI off fails, as the rule must never ask it. */

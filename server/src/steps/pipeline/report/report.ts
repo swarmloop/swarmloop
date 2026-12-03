@@ -15,7 +15,6 @@ export interface Seen {
   jobs: PipelineJob[];
   runs: PipelineRun[];
   checks: PipelineCheck[];
-  awaiting: string[];
 }
 
 /** A workflow run or pipeline that the host can act on. */
@@ -145,7 +144,7 @@ export type InfraCode = 'CI_NOT_RUN' | 'CI_TIMEOUT';
 
 /** The checks of a commit that no workflow ran (code scanning, an external app) and whose status is in `counted`. */
 export function appChecks(item: Seen, counted: string[]): PipelineCheck[] {
-  return item.checks.filter((check) => !check.workflow && counted.includes(check.status));
+  return item.checks.filter((check) => check.counts && !check.workflow && counted.includes(check.status));
 }
 
 /** The note of a wait that ended while app checks were still pending, or null when none were. */
@@ -290,7 +289,7 @@ export function waitingFor(seen: Seen[]): string | null {
     );
     return `waiting for ci run ${first.id}: ${active} of ${total} jobs running`;
   }
-  const names = seen.flatMap((item) => [...appChecks(item, ['running']).map((check) => check.name), ...item.awaiting]);
+  const names = seen.flatMap((item) => appChecks(item, ['running']).map((check) => check.name));
   return names.length > 0 ? `waiting for check ${names.join(', ')}` : null;
 }
 
@@ -312,7 +311,7 @@ export function verdictOf(seen: Seen[]): Verdict {
   if (active.length === 0) {
     return 'absent';
   }
-  if (active.some((status) => status !== 'success') || seen.some((item) => item.awaiting.length > 0)) {
+  if (active.some((status) => status !== 'success')) {
     return 'wait';
   }
   return 'green';

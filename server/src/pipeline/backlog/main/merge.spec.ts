@@ -15,7 +15,18 @@ async function withHarness(body: (harness: Harness) => Promise<void>): Promise<v
 }
 
 function failed(name: string, status: PipelineCheck['status']): PipelineCheck {
-  return { id: 1, name, app: '', status, durationMs: 1, url: '', summary: '', annotations: [], workflow: true };
+  return {
+    id: 1,
+    name,
+    app: '',
+    status,
+    durationMs: 1,
+    url: '',
+    summary: '',
+    annotations: [],
+    workflow: true,
+    counts: true,
+  };
 }
 
 /** A backlog with a task whose run is done with one request on web (iid 5). */

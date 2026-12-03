@@ -8,7 +8,6 @@ export interface GithubRun {
   workflow_id?: number;
   run_number?: number;
   event?: string;
-  pull_requests?: unknown[];
   head_sha?: string;
   status?: string;
   conclusion?: string | null;
@@ -44,7 +43,6 @@ interface GithubAnnotation {
 
 type Read = (url: string) => Promise<unknown>;
 
-const SCANNING = 'Code scanning results';
 const MAX_PAGES = 50;
 
 export function checkStatus(row: GithubRun): PipelineCheck['status'] {
@@ -77,15 +75,6 @@ export function runsOf(body: unknown, sha: string): GithubRun[] {
     (run) => run.workflow_id ?? run.name ?? '',
     (run) => run.run_number ?? run.id ?? 0,
   );
-}
-
-/** CodeQL default setup starts its `Code scanning results` check on a pull request after its own run has ended. */
-export function awaitedChecks(runs: GithubRun[], checks: PipelineCheck[]): string[] {
-  const dynamic = runs.find(
-    (run) => run.event === 'dynamic' && run.name === 'CodeQL' && (run.pull_requests?.length ?? 0) > 0,
-  );
-  const waiting = dynamic && checkStatus(dynamic) === 'success' && !checks.some((c) => c.name.startsWith(SCANNING));
-  return waiting ? [SCANNING] : [];
 }
 
 /** Every page of a list; a short page is the last one. */
@@ -128,6 +117,7 @@ function checkRun(row: GithubCheckRun, runs: GithubRun[]): PipelineCheck {
     summary: '',
     annotations: [],
     workflow: workflow !== undefined,
+    counts: true,
   };
 }
 
@@ -143,6 +133,7 @@ function commitStatus(row: GithubStatus): PipelineCheck {
     summary: failed ? (row.description ?? '') : '',
     annotations: [],
     workflow: false,
+    counts: true,
   };
 }
 

@@ -111,6 +111,12 @@ export interface PipelineCheck {
   annotations: CheckAnnotation[];
   /** True for a job of a workflow run or pipeline. */
   workflow: boolean;
+  /**
+   * Whether the check makes the branch's state. A job of a counted run and an outside CI app's check of the branch do.
+   * A check of a tag, a schedule, a dynamic event or code scanning does not: it is only shown.
+   * Count a check on its own when `counts && !workflow`; list it as failing or pending when `counts`.
+   */
+  counts: boolean;
 }
 
 /** One CI run of a host: a workflow run or a pipeline. */
@@ -133,8 +139,6 @@ export interface PipelineSnapshot {
   jobs: PipelineJob[];
   runs: PipelineRun[];
   checks: PipelineCheck[];
-  /** Checks that the host is known to start later. */
-  awaiting: string[];
 }
 
 export interface PipelineDiagnosis {

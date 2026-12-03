@@ -8,7 +8,18 @@ import type { RepositoryOrigins } from './repository-origins';
 import type { RunNames } from '../reports/run-names';
 
 function check(name: string, status: PipelineCheck['status'], durationMs = 1000): PipelineCheck {
-  return { id: 1, name, app: '', status, durationMs, url: '', summary: '', annotations: [], workflow: true };
+  return {
+    id: 1,
+    name,
+    app: '',
+    status,
+    durationMs,
+    url: '',
+    summary: '',
+    annotations: [],
+    workflow: true,
+    counts: true,
+  };
 }
 
 const run = { codeHost: 'backlog-fake', startedBy: 'ada', key: 'PROJ-1', parentRunId: null, taskId: null };
@@ -151,6 +162,18 @@ describe('RepositoryHost', () => {
       failing: ['lint'],
       pending: ['test', 'deploy'],
     });
+  });
+
+  it('names no check that does not count in a gate', async () => {
+    const { fake, host } = setup();
+    fake.setGate('acme/web', 7, { mergeability: 'blocked', blockedBy: 'checks' });
+    fake.setChecks('acme/web', 7, [
+      { ...check('scan', 'failed'), counts: false },
+      { ...check('preview', 'running'), counts: false },
+      check('lint', 'failed'),
+    ]);
+
+    await expect(host.gate(run, request, 'feature')).resolves.toMatchObject({ failing: ['lint'], pending: [] });
   });
 
   it('reads the head the host reports for a merged request', async () => {
