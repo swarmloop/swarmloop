@@ -18,6 +18,10 @@ Each checklist item is one entry of the plan and ends with `files:` (the paths i
 
 A proof is the narrowest test that shows the behavior. Extend the test that already covers that code, and plan a new test only for a behavior no test covers yet. Test at the cheapest level that proves it: a function through its own interface, a component alone. Render a whole page or dialog, or type through one, only to prove its layout or its flow.
 
+Besides those proofs, the work has the tests `Proving the work` asks for:
+
+[planner core: Proving the work]
+
 The prompt may hold a `Requirements list` section: one `<id>: <text>` line per requirement. Every item, and in a split every task, names in `covers` the ids of that list it serves. In a plan, `covers` has one list of ids per item, in the order of the items. Every id of the list is covered by at least one item or task, and an id that is not in the list is never named.
 
 The prompt may hold an `Impact` section: the capabilities the task touches, one `- <capability> | <file> | <status>` line each. Every `kept` capability that the checklist touches gets an item `keep: <capability> - files: <paths> - proof: <test>`.

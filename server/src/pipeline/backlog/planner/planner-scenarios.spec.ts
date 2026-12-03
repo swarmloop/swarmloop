@@ -400,7 +400,10 @@ describe('planner scenarios: scripted turn results', () => {
           action: 'addTasks',
           tasks: [
             task('environment', { files: ['.swarmloop.json', '.swarmloop/Dockerfile'] }),
-            task('setup', { depends: ['environment'] }),
+            task('setup', {
+              depends: ['environment'],
+              files: ['AGENTS.md', 'ARCHITECTURE.md', '.github/workflows/ci.yml'],
+            }),
             task('feature', { depends: ['setup'] }),
           ],
         }),
@@ -410,6 +413,32 @@ describe('planner scenarios: scripted turn results', () => {
         ['environment', []],
         ['setup', ['environment']],
         ['feature', ['setup']],
+      ]);
+      expect(records.find((record) => record.slug === 'setup')?.files).toContain('ARCHITECTURE.md');
+    }));
+
+  it("plans an upgrade's recording task first and makes every later task depend on it", () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('An upgrade first records what the old system does; every later task depends on that record.', {
+          action: 'addTasks',
+          tasks: [
+            task('record-old-behavior', {
+              files: ['tests/recorded/orders.e2e.spec.ts', 'tests/recorded/golden/orders.json'],
+            }),
+            task('migrate-store', { depends: ['record-old-behavior'] }),
+            task('migrate-api', { depends: ['record-old-behavior', 'migrate-store'] }),
+          ],
+        }),
+      );
+      const records = await harness.tasks(backlogId);
+      expect(records.map((record) => [record.slug, record.depends])).toEqual([
+        ['record-old-behavior', []],
+        ['migrate-store', ['record-old-behavior']],
+        ['migrate-api', ['record-old-behavior', 'migrate-store']],
       ]);
     }));
 });
