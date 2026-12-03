@@ -1,4 +1,4 @@
-import { BacklogScreen } from '../../../features/backlogs';
+import { BacklogScreen } from '../../../../features/backlogs';
 
 export default async function BacklogPage({
   params,

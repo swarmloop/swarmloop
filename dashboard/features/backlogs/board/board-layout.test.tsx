@@ -95,6 +95,17 @@ describe('the board at 375 px', () => {
     expect(getComputedStyle(screen.getByRole('button', { name: 'Move Task f124' })).height).toBe('40px');
   });
 
+  it('opens the card of the task the path names and closes it with its chevron', async () => {
+    window.history.pushState(null, '', '/backlogs/swarmloop/tasks/f122');
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+
+    expect(screen.getByRole('link', { name: 'Write the header' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Hide details of Task f122' }));
+
+    expect(window.location.pathname).toBe('/backlogs/swarmloop');
+    expect(screen.queryByRole('link', { name: 'Write the header' })).not.toBeInTheDocument();
+  });
+
   it('does not overflow sideways with ten tasks per milestone', () => {
     expect(overflowing(crowded())).toEqual([]);
   });
