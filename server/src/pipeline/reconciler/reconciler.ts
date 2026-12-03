@@ -112,10 +112,7 @@ export class Reconciler implements OnModuleDestroy {
     await this.exclusive(() => this.reconcileRunsNow());
   }
 
-  /**
-   * Starts the timer. Only the API server calls it: a CLI process holds no claims for the runs it does not drive,
-   * so its timer would take the runs of the server for dead ones.
-   */
+  /** Starts the timer. Only the API server calls it. */
   schedule(): void {
     this.stop();
     this.awake = new AwakeTime(this.clock, this.config.env.RECONCILE_MS);

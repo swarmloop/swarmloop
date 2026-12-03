@@ -23,7 +23,7 @@ interface Options extends ServingOptions {
   /** What the renderer answers to a render, or a failure to throw. */
   render?: (request: RenderRequest) => Promise<{ ok: boolean; log: string }>;
   egress?: boolean;
-  /** The run row is missing, as for a checkout captured from the CLI. */
+  /** The run row is missing. */
   noRun?: boolean;
 }
 
@@ -50,7 +50,6 @@ function setup(options: Options = {}) {
       origins: [] as string[],
     });
   const checkImage = jest.fn(prepared);
-  const detachedImage = jest.fn(prepared);
   const agents = 'codex:m';
   const config = new AppConfig(
     testEnv({ AGENTS_PLAN: agents, AGENTS_IMPLEMENT: agents, AGENTS_REVIEW: agents, SWARMLOOP_ROOT: root }),
@@ -61,15 +60,15 @@ function setup(options: Options = {}) {
     serving.sandbox as unknown as SandboxService,
     networks,
     { render } as unknown as RendererClient,
-    { checkImage, detachedImage } as unknown as EnvironmentService,
+    { checkImage } as unknown as EnvironmentService,
     {
       findRun: () => Promise.resolve(options.noRun ? null : ({ key: 'r1', targetPath: null } as RunEntity)),
     } as unknown as RunRepository,
   );
   const screens: ScreensConfig = { ...baseScreens, ...options.screens };
   const environment = { source: 'manifest', cache: [], checks: [], screens };
-  const call = (pages = ['home'], detached?: boolean) =>
-    service.capturePages({ key: 'r1', step: 'checks', round: '1', environment, tree, pages, detached });
+  const call = (pages = ['home']) =>
+    service.capturePages({ key: 'r1', step: 'checks', round: '1', environment, tree, pages });
   return {
     service,
     call,
@@ -77,7 +76,6 @@ function setup(options: Options = {}) {
     docker,
     tree,
     checkImage,
-    detachedImage,
     root,
     environment,
     sandbox: serving.sandbox,
@@ -99,16 +97,6 @@ const gone = (docker: string[][]) =>
 
 describe('CaptureService', () => {
   describe('pages', () => {
-    it('captures a checkout with no run through the detached image and names its images', async () => {
-      const { call, render, checkImage, detachedImage } = setup({ noRun: true });
-      const result = await call(['home'], true);
-      expect(result.ok).toBe(true);
-      expect(result.images[0]?.path).toBe(fileRoute('r1', 'images', 'checks/1/home-1440x900.png'));
-      expect(sent(render).source).toEqual({ url: `http://${ADDRESS}:3921/` });
-      expect(detachedImage).toHaveBeenCalledTimes(1);
-      expect(checkImage).not.toHaveBeenCalled();
-    });
-
     it('keeps the requests of a render that went through with the run, next to its images', async () => {
       const { call, root } = setup({
         render: () => Promise.resolve({ ok: true, log: 'requests of the render:\nGET cdn.example.com refused r1' }),
@@ -119,7 +107,7 @@ describe('CaptureService', () => {
       expect(kept).toContain('GET cdn.example.com refused r1');
     });
 
-    it('still refuses a key that is not a run when the call is not detached', async () => {
+    it('refuses a key that is not a run', async () => {
       const { call } = setup({ noRun: true });
       await expect(call(['home'])).rejects.toThrow('r1 is not a run: no screens to capture');
     });

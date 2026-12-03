@@ -59,23 +59,6 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
     super(kernel);
   }
 
-  async fetch(key: string): Promise<PipelineResult> {
-    const prior = await this.runs.findRun(key);
-    const prompt = prior?.prompt ?? undefined;
-    const keys = new Set<string>();
-    // A subtask takes its requirements from its prompt only, whatever the parent used.
-    if (!prior || !isSubtask(prior)) {
-      keys.add(key);
-      const existing = parseRecord(await this.reader.reread(key, ARTIFACTS.requirements));
-      for (const ticket of existing?.tickets ?? []) {
-        if (ticket.key) {
-          keys.add(ticket.key);
-        }
-      }
-    }
-    return this.perform(key, async (ctx) => this.conclude(ctx, await this.produce(ctx, prompt, [...keys])));
-  }
-
   override async execute(key: string, options: StepOptions = {}, snapshot?: StepSnapshot): Promise<PipelineResult> {
     let prompt: string | undefined;
     try {
@@ -305,17 +288,6 @@ function parseProgress(body: string | null): { issues: Record<string, IssueBundl
     return { issues: parsed.issues ?? {} };
   } catch {
     return { issues: {} };
-  }
-}
-
-function parseRecord(body: string | null): { tickets?: { key?: string }[] } | null {
-  if (!body) {
-    return null;
-  }
-  try {
-    return JSON.parse(body) as { tickets?: { key?: string }[] };
-  } catch {
-    return null;
   }
 }
 
