@@ -249,6 +249,7 @@ describe('the shell follows the server', () => {
       fixesMain: null,
       status: 'running',
       runKey,
+      runState: 'working',
       note: '',
       runNow: false,
       mergeOk: false,

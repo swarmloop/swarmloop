@@ -300,6 +300,7 @@ export class BacklogTaskActions {
       fixesMain: body.fixesMain ?? null,
       status: 'waiting',
       runKey: null,
+      runState: null,
       note: '',
       runNow: false,
       mergeOk: false,

@@ -1,7 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
-import { In, IsNull, Not } from 'typeorm';
+import { Brackets, In, IsNull, Not } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import type { BacklogEventKind, RunBacklog } from '../../contract/backlog/backlog';
@@ -15,7 +15,6 @@ import {
   RequirementEntity,
 } from './backlog.entities';
 import { LiveHub } from '../../live/live.hub';
-import { plannedRunCondition } from '../run-state';
 import { isPlannedRun } from './task-rows';
 import {
   freeKey,
@@ -198,14 +197,19 @@ export class BacklogRepository implements BacklogWriters {
     return row === null ? null : (row.kind as 'main-red' | 'main-green');
   }
 
-  /** Tasks on the whole server whose run has started and that are not merged or skipped. */
-  startedUnmergedCount(): Promise<number> {
-    const planned = plannedRunCondition('run');
+  /** Backlog tasks on the whole server that hold a place: their run, or a subtask of their run, is working. */
+  heldPlaces(): Promise<number> {
     return this.dataSource.manager
       .createQueryBuilder(RunEntity, 'run')
       .where('run.backlogId IS NOT NULL')
-      .andWhere('run.taskStatus IS NULL')
-      .andWhere(`NOT ${planned.sql}`, planned.parameters)
+      .andWhere(
+        new Brackets((working) =>
+          working
+            .where('run.state = :working')
+            .orWhere('EXISTS (SELECT 1 FROM runs sub WHERE sub.parent_run_id = run.id AND sub.state = :working)'),
+        ),
+        { working: 'working' },
+      )
       .getCount();
   }
 
