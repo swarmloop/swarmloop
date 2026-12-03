@@ -2,6 +2,7 @@ import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { AppConfig } from '../../config/env/env';
 import { registerSecretSource } from '../../core/files/secret-sources';
 import { isLoopback } from '../guard/bind-check';
+import type { SessionEntity } from '../../history/accounts/session.entity';
 import { PeopleService } from '../people/people.service';
 import { PersonalTokens } from '../tokens/personal-tokens.service';
 import type { LoginProvider } from '../../integrations/code-host/login/provider';
@@ -15,6 +16,12 @@ export type Via = 'session' | 'token';
 /** The token of an `Authorization: Bearer` header, or undefined. */
 export function bearerOf(authorization: string | undefined): string | undefined {
   return /^Bearer (.+)$/i.exec(authorization ?? '')?.[1];
+}
+
+interface Resolved {
+  actor: string | null;
+  via: Via | null;
+  session: SessionEntity | null;
 }
 
 export interface Credentials {
@@ -67,21 +74,22 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     return (await this.resolve(credentials)).actor;
   }
 
-  async check(credentials: Credentials): Promise<{ allowed: boolean; actor: string | null; via: Via | null }> {
-    const { actor, via } = await this.resolve(credentials);
-    return { allowed: actor !== null, actor, via };
+  /** The live `session` is set when the request came in by one, so a caller that can answer with a cookie may renew it. */
+  async check(credentials: Credentials): Promise<Resolved & { allowed: boolean }> {
+    const resolved = await this.resolve(credentials);
+    return { allowed: resolved.actor !== null, ...resolved };
   }
 
-  private async resolve(credentials: Credentials): Promise<{ actor: string | null; via: Via | null }> {
-    const session = (await this.sessions.find(sessionIdOf(credentials.cookie)))?.user;
+  private async resolve(credentials: Credentials): Promise<Resolved> {
+    const session = await this.sessions.find(sessionIdOf(credentials.cookie));
     if (session) {
       // A session that outlived an upgrade makes its person known, so the first one becomes the admin.
-      await this.people.seen(session);
-      return { actor: session, via: 'session' };
+      await this.people.seen(session.user);
+      return { actor: session.user, via: 'session', session };
     }
     const bearer = bearerOf(credentials.authorization);
     const person = bearer ? await this.tokens.personOf(bearer) : null;
-    return person ? { actor: person, via: 'token' } : { actor: null, via: null };
+    return person ? { actor: person, via: 'token', session: null } : { actor: null, via: null, session: null };
   }
 
   /** The first-run routes answer while no login exists, and only to this machine. Once a login exists nobody can replace the app. */

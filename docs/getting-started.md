@@ -259,7 +259,7 @@ Put swarmloop on one machine. Everyone who can open the panel sees the same runs
 
 ### Login
 
-The panel has a login with GitHub and with GitLab. Nothing acts without a session or a personal API token. People are members or admins, and the first person is an admin; an admin can make another person one, or take it back, as long as one admin stays. A session lasts 14 days, or until Logout. Every run records who started it, and the run page shows it.
+The panel has a login with GitHub and with GitLab. Nothing acts without a session or a personal API token. People are members or admins, and the first person is an admin; an admin can make another person one, or take it back, as long as one admin stays. A session lasts until 14 days pass without a visit, or until Logout. Every run records who started it, and the run page shows it.
 
 1. **GitLab, with a personal access token** (the first way, no application to make): on the login page, click **Create a token**, or open `<GITLAB_BASE_URL>/-/user_settings/personal_access_tokens`, make a token with the scopes `read_user`, `api` and `write_repository`, and paste it.
    **GitLab, with an application** (for a team that wants OAuth): open `<GITLAB_BASE_URL>/-/user_settings/applications`, add an application with the callback `SWARMLOOP_PUBLIC_URL` plus `/auth/gitlab/callback`, the scopes `read_user`, `api` and `write_repository`, and **Confidential** on, then paste its Application ID and Secret into the first-run form. Saving checks the application with GitLab and refuses a wrong one, naming the field to check. A stored application that GitLab rejects can be replaced with **Replace application**, on the login problem page and in Connections.

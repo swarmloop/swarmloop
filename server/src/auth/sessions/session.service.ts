@@ -23,7 +23,10 @@ export function cookieValue(cookieHeader: string | undefined, name: string): str
   return null;
 }
 
-/** Login sessions: a random id, the person, and 14 days. */
+/** A session's expiry moves at most once in this time. */
+const RENEW_AFTER_MS = 24 * 3600 * 1000;
+
+/** Login sessions: a random id, the person, and 14 days from the last request that renewed it. */
 @Injectable()
 export class SessionService {
   constructor(
@@ -33,8 +36,24 @@ export class SessionService {
 
   async create(user: string, provider: string): Promise<SessionEntity> {
     await this.sessions.delete({ expiresAt: LessThanOrEqual(this.clock.iso()) });
-    const expiresAt = new Date(this.clock.now() + SESSION_DAYS * 24 * 3600 * 1000).toISOString();
-    return this.sessions.save({ id: randomBytes(32).toString('hex'), user, provider, expiresAt });
+    return this.sessions.save({ id: randomBytes(32).toString('hex'), user, provider, expiresAt: this.expiryFromNow() });
+  }
+
+  /**
+   * Moves the expiry of a session in use to 14 days from now when it is more than a day short of that.
+   * Returns the new expiry, or null when this call wrote nothing.
+   */
+  async renew(session: SessionEntity): Promise<string | null> {
+    const next = this.expiryFromNow();
+    if (Date.parse(next) - Date.parse(session.expiresAt) <= RENEW_AFTER_MS) {
+      return null;
+    }
+    // Conditional on the expiry that was read, so two requests at once write once.
+    const { affected } = await this.sessions.update(
+      { id: session.id, expiresAt: session.expiresAt },
+      { expiresAt: next },
+    );
+    return affected ? next : null;
   }
 
   /** The live session, or null. An expired one is deleted here. */
@@ -49,5 +68,9 @@ export class SessionService {
 
   async delete(id: string): Promise<void> {
     await this.sessions.delete({ id });
+  }
+
+  private expiryFromNow(): string {
+    return new Date(this.clock.now() + SESSION_DAYS * 24 * 3600 * 1000).toISOString();
   }
 }
