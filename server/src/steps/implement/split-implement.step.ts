@@ -44,6 +44,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     ARTIFACTS.implementationResult,
     ARTIFACTS.rebaseConflict,
     ARTIFACTS.contract,
+    ARTIFACTS.keep,
     ARTIFACTS.subtaskQuestions,
     ARTIFACTS.questionParts,
     ARTIFACTS.starterTaken,

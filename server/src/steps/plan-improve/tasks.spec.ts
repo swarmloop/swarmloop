@@ -61,6 +61,15 @@ describe('addedTasksErrors', () => {
     expect(addedTasksErrors(stored, CONTRACT, answer([stored[0], stored[1]]))).toEqual([]);
   });
 
+  it('lets a task stored as waiting, as the split pass stores a part that has not begun, change or go', () => {
+    const waiting = [task('a', 'running'), task('b', 'waiting'), task('c', 'waiting')];
+    const changed = { ...waiting[1], title: 'New' };
+    expect(addedTasksErrors(waiting, CONTRACT, answer([waiting[0], changed]))).toEqual([]);
+    expect(addedTasksErrors(waiting, CONTRACT, answer([changed, waiting[2]]))).toEqual([
+      'task a already started and cannot be removed: keep it as it is',
+    ]);
+  });
+
   it('counts an old text decision as kept when the answer carries its text in an item with an owner', () => {
     const items = { ...answer(stored), contract: [{ id: 'tz', owner: 'a', text: CONTRACT }] };
     expect(addedTasksErrors(stored, CONTRACT, items)).toEqual([]);
@@ -101,5 +110,17 @@ describe('keepStored', () => {
       ['d', 'Task d', 'pending'],
     ]);
     expect(kept.contract).toBe(graph.contract);
+  });
+
+  it('takes the planned version of a waiting task and the stored version of a running one', () => {
+    const stored = [task('a', 'running', { note: 'busy' }), task('b', 'waiting')];
+    const graph = buildGraph(
+      answer([task('a', 'pending', { title: 'Other' }), task('b', 'pending', { title: 'New' })]),
+    );
+
+    const kept = keepStored(stored, graph);
+
+    expect(kept.tasks[0]).toEqual(stored[0]);
+    expect(kept.tasks[1]).toMatchObject({ id: 'b', title: 'New', status: 'pending' });
   });
 });

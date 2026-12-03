@@ -1,5 +1,6 @@
 import type { RunState } from '../states/run-state';
 import {
+  hasStarted,
   isEpic,
   parseSubtasks,
   readyTasks,
@@ -11,6 +12,18 @@ import {
   type Subtask,
   type TaskRunState,
 } from './subtask';
+
+describe('hasStarted', () => {
+  it('is false for a part that is pending, waiting or has no status', () => {
+    for (const status of ['pending', 'waiting', undefined]) {
+      expect(hasStarted({ status } as Pick<Subtask, 'status'>)).toBe(false);
+    }
+  });
+
+  it.each(['running', 'green', 'blocked', 'merged', 'skipped'] as const)('is true for a %s part', (status) => {
+    expect(hasStarted({ status })).toBe(true);
+  });
+});
 
 describe('isEpic', () => {
   it('is true for a top-level run whose plan split', () => {

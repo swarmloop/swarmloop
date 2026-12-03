@@ -144,6 +144,49 @@ describe('subtask questions', () => {
     ]);
   });
 
+  it('follows the keep lines when the answer drops tasks: a dropped task leaves its lines, and a line no task carries goes with its reason', async () => {
+    const covering = (id: string, covers: string[]) => ({ ...task(id, ['a']), covers });
+    const { documents, parent } = await questionWorld(
+      () => ({
+        text: '',
+        value: {
+          decision: 'b and e are not needed.',
+          dropTask: [
+            { id: 'b', reason: 'c does the same' },
+            { id: 'e', reason: 'nobody needs it' },
+          ],
+        },
+      }),
+      [task('a'), covering('b', ['R1']), covering('c', ['R1']), covering('e', ['R9'])],
+    );
+    const line = (capability: string, tasks: string[]) => ({ capability, proof: `${capability}.spec.ts`, tasks });
+    const lines = [line('login', ['b', 'a']), line('export', ['b']), line('legacy', ['e'])];
+    await documents.putDocument(parent, 'keep', `${JSON.stringify(lines)}\n`);
+    await ask('a', '- which tasks stay?\n');
+
+    await pass(app);
+
+    expect(JSON.parse((await documents.latestBody(KEY, 'keep')) ?? '[]')).toEqual([
+      line('login', ['a']),
+      line('export', ['c']),
+    ]);
+    const chat = JSON.parse((await documents.latestBody(KEY, 'plan_chat')) ?? '{}') as {
+      revisions: { reason: string; dropped: string[] }[];
+    };
+    expect(chat.revisions.map((revision) => revision.reason)).toContain(
+      'Kept capability "legacy" goes: its tasks were dropped and no task left covers their requirements',
+    );
+  });
+
+  it('writes no keep document when the answer drops nothing', async () => {
+    const { documents } = await questionWorld(() => ({ text: 'Use a column.' }));
+    await ask('a', '- which field?\n');
+
+    await pass(app);
+
+    expect(await documents.latestBody(KEY, 'keep')).toBeNull();
+  });
+
   it('does not apply the change of a task that has started, and asks whoever started the run when the planner keeps it', async () => {
     let calls = 0;
     const { documents } = await questionWorld(() => {

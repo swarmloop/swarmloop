@@ -57,6 +57,14 @@ export function withStatuses(tasks: Subtask[]): Subtask[] {
   }));
 }
 
+/** The statuses of a part that has not started: as planned (`pending`), or as the split pass stores it (`waiting`). */
+const NOT_STARTED_STATUSES: readonly SubtaskStatus[] = ['pending', 'waiting'];
+
+/** True when the part has started. Only a part that has not started may change or go; a started part is taken as stored. */
+export function hasStarted(task: Pick<Subtask, 'status'>): boolean {
+  return Boolean(task.status) && !NOT_STARTED_STATUSES.includes(task.status);
+}
+
 /** A run with a parent is a subtask. */
 export function isSubtask(run: { parentRunId?: number | null }): boolean {
   return typeof run.parentRunId === 'number';

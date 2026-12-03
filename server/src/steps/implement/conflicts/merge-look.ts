@@ -1,7 +1,7 @@
 import type { RunEntity } from '../../../history/entities';
 import type { AppConfig } from '../../../config/env/env';
 import type { Requirement } from '../../../contract/documents/requirement-list';
-import type { Subtask } from '../../../contract/steps/subtask';
+import { hasStarted, type Subtask } from '../../../contract/steps/subtask';
 import {
   starterAnswerWithoutEscalate,
   type StarterAnswerResult,
@@ -16,7 +16,7 @@ import type { StepContext } from '../../step-core';
 import type { InputReader } from '../../contract/input-reader';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { mergeLookPrompt } from './merge-look.prompts';
-import { applyStarterAnswer, NOT_STARTED, type StarterState } from '../asking/starter-actions';
+import { applyStarterAnswer, type StarterState } from '../asking/starter-actions';
 
 /** One look at a merged task, as `merge_look` stores it. */
 interface Look {
@@ -110,7 +110,7 @@ export class MergeLook {
     const commits = Object.entries((child && mergedOf(child)) ?? {})
       .filter(([, sha]) => sha)
       .map(([repo, sha]) => `${repo}=${sha}`);
-    const notStarted = state.tasks.filter((item) => NOT_STARTED.includes(item.status));
+    const notStarted = state.tasks.filter((item) => !hasStarted(item));
     const turn = { id: `merge-look-${task.id}`, at: startedAt, text: marks.join('\n') };
     const visit = await conversation.ordered(run.key, turn, () =>
       conversation.visit(
