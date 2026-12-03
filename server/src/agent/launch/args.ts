@@ -2,6 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs
 import { join } from 'path';
 import { runtimeForCommand } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { cleanFileName } from '../../core/files/clean-file-name';
+import { BRIEF_FOLDERS, BRIEF_MOUNT, briefFolderPath, type BriefFolder } from '../../core/files/brief-folders';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { AgentTools } from '../../integrations/agent-runtime/agent-runtime';
 import { sessionGroup } from '../../history/accounts/session-group';
@@ -11,7 +12,7 @@ export function reviewBriefMount(statePath: string, step: string): SandboxMount 
   if (!sessionGroup(step) && !step.startsWith('code-review-') && step !== 'backlog-plan') {
     return null;
   }
-  return { hostPath: briefDir(statePath), containerPath: '/work/brief', readonly: true };
+  return { hostPath: briefDir(statePath), containerPath: BRIEF_MOUNT, readonly: true };
 }
 
 /**
@@ -20,8 +21,9 @@ export function reviewBriefMount(statePath: string, step: string): SandboxMount 
  */
 function briefDir(statePath: string): string {
   const dir = join(statePath, 'briefs');
-  mkdirSync(join(dir, 'attachments'), { recursive: true });
-  mkdirSync(join(dir, 'images'), { recursive: true });
+  for (const folder of BRIEF_FOLDERS) {
+    mkdirSync(join(dir, folder), { recursive: true });
+  }
   chmodSync(dir, 0o755);
   return dir;
 }
@@ -34,16 +36,19 @@ export function briefMounts(statePath: string, step: string, spilled: SandboxMou
   return [...spilled, review];
 }
 
+function briefFolderMount(folder: BriefFolder, hostPath: string): SandboxMount | null {
+  const files = existsSync(hostPath) ? readdirSync(hostPath) : [];
+  return files.length > 0 ? { hostPath, containerPath: briefFolderPath(folder), readonly: true } : null;
+}
+
 /** The run's files, read only, nested in `/work/brief`. A run without files has no such mount. */
 export function attachmentsMount(hostPath: string): SandboxMount | null {
-  const files = existsSync(hostPath) ? readdirSync(hostPath) : [];
-  return files.length > 0 ? { hostPath, containerPath: '/work/brief/attachments', readonly: true } : null;
+  return briefFolderMount('attachments', hostPath);
 }
 
 /** The run's pictures, read only, nested in `/work/brief`. A run without pictures has no such mount. */
 export function imagesMount(hostPath: string): SandboxMount | null {
-  const files = existsSync(hostPath) ? readdirSync(hostPath) : [];
-  return files.length > 0 ? { hostPath, containerPath: '/work/brief/images', readonly: true } : null;
+  return briefFolderMount('images', hostPath);
 }
 
 /** Linux rejects one argv string longer than MAX_ARG_STRLEN (128KiB). */
@@ -60,10 +65,10 @@ export function spillPrompt(prompt: string, statePath: string, step: string): { 
   chmodSync(file, 0o644);
   return {
     text: [
-      `Read /work/brief/${name} and follow that assignment exactly.`,
+      `Read ${BRIEF_MOUNT}/${name} and follow that assignment exactly.`,
       'That file is the whole brief. Do not ask for it again.',
     ].join('\n'),
-    mounts: [{ hostPath: dir, containerPath: '/work/brief', readonly: true }],
+    mounts: [{ hostPath: dir, containerPath: BRIEF_MOUNT, readonly: true }],
   };
 }
 

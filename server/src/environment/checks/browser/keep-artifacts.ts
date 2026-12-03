@@ -1,3 +1,4 @@
+import { briefFolderPath } from '../../../core/files/brief-folders';
 import { resolve } from 'path';
 import type { AppConfig } from '../../../config/env/env';
 import type { RunCheckFileView } from '../../../contract/documents/run-files';
@@ -7,7 +8,7 @@ import { inside } from '../../screens/worktree-path';
 import type { CheckedRepo } from '../../project/types';
 
 /** Where the run's images folder is mounted for implement. */
-const IMAGES_MOUNT = '/work/brief/images';
+const IMAGES_MOUNT = briefFolderPath('images');
 
 interface ArtifactsAt {
   attempt: number;
