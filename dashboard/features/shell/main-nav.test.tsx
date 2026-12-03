@@ -1,14 +1,7 @@
 import { render, screen } from '@testing-library/react';
-import { usePathname } from 'next/navigation';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { mediaWidth } from '../../test/viewport';
 import { MainNav } from './main-nav';
-
-vi.mock('next/navigation', () => ({ usePathname: vi.fn() }));
-
-beforeEach(() => {
-  vi.mocked(usePathname).mockReturnValue('/');
-});
 
 describe('MainNav at 375 px', () => {
   mediaWidth(375);

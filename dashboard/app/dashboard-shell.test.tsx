@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints/endpoints';
@@ -13,7 +12,6 @@ import { fakeIntersectionObserver } from '../test/intersection-observer';
 import { mediaWidth } from '../test/viewport';
 import { DashboardShell } from './dashboard-shell';
 
-vi.mock('next/navigation', () => ({ usePathname: vi.fn(), useRouter: vi.fn(), useSearchParams: vi.fn() }));
 vi.mock('../lib/endpoints/endpoints', () => ({
   listRuns: vi.fn(),
   removeRun: vi.fn(),
@@ -28,8 +26,6 @@ vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }))
 vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
 
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });
-const push = vi.fn();
-const replace = vi.fn();
 
 function renderShell(): void {
   render(
@@ -46,9 +42,6 @@ function renderShell(): void {
 beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: null });
   vi.mocked(listBacklogs).mockResolvedValue([]);
-  vi.mocked(usePathname).mockReturnValue('/');
-  vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as unknown as ReturnType<typeof useSearchParams>);
-  vi.mocked(useRouter).mockReturnValue({ push, replace } as unknown as ReturnType<typeof useRouter>);
   vi.mocked(listRuns).mockImplementation(listRunsFrom([runSummary()]));
   vi.mocked(removeRun).mockResolvedValue({ key: 'run-1' });
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
@@ -97,7 +90,7 @@ describe('Shell', () => {
   });
 
   it('draws no shell on the login page', async () => {
-    vi.mocked(usePathname).mockReturnValue('/login');
+    window.history.pushState(null, '', '/login');
     renderShell();
 
     expect(screen.getByText('page content')).toBeInTheDocument();
@@ -123,7 +116,7 @@ describe('Shell', () => {
 
   it('removes a run with DELETE, and goes to / when the open run is the one removed', async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(usePathname).mockReturnValue('/runs/run-1');
+    window.history.pushState(null, '', '/runs/run-1');
     renderShell();
 
     fireEvent.mouseEnter(await screen.findByText('Run one'));
@@ -133,7 +126,7 @@ describe('Shell', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Remove run' }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
     expect(removeRun).toHaveBeenCalledWith('run-1');
   });
 
@@ -186,9 +179,7 @@ describe('Shell', () => {
 
     it('opens on Done when the address says ?show=done', async () => {
       vi.mocked(listRuns).mockImplementation(listRunsFrom(fixture()));
-      vi.mocked(useSearchParams).mockReturnValue(
-        new URLSearchParams('show=done') as unknown as ReturnType<typeof useSearchParams>,
-      );
+      window.history.pushState(null, '', '/?show=done');
       renderShell();
 
       expect(await screen.findByText('Merged 0')).toBeInTheDocument();
@@ -197,9 +188,7 @@ describe('Shell', () => {
 
     it('shows every run on ?show=all', async () => {
       vi.mocked(listRuns).mockImplementation(listRunsFrom(fixture()));
-      vi.mocked(useSearchParams).mockReturnValue(
-        new URLSearchParams('show=all') as unknown as ReturnType<typeof useSearchParams>,
-      );
+      window.history.pushState(null, '', '/?show=all');
       renderShell();
 
       expect(await screen.findByText('Merged 0')).toBeInTheDocument();
@@ -212,9 +201,9 @@ describe('Shell', () => {
       renderShell();
 
       await user.click(await screen.findByRole('button', { name: 'Done 134' }));
-      expect(replace).toHaveBeenLastCalledWith('/?show=done');
+      expect(window.location.search).toBe('?show=done');
       await user.click(screen.getByRole('button', { name: 'All 137' }));
-      expect(replace).toHaveBeenLastCalledWith('/?show=all');
+      expect(window.location.search).toBe('?show=all');
     });
 
     describe('keeps the chosen part when it leaves the list page', () => {
@@ -226,10 +215,7 @@ describe('Shell', () => {
         state: 'done' as const,
         outcome: 'merged' as const,
       };
-      const showing = (show: string) =>
-        vi
-          .mocked(useSearchParams)
-          .mockReturnValue(new URLSearchParams(show) as unknown as ReturnType<typeof useSearchParams>);
+      const showing = (show: string) => window.history.pushState(null, '', `/?${show}`);
 
       it('opens a run with ?show= in the address, so the run stays in the list', async () => {
         const user = userEvent.setup({ delay: null });
@@ -239,7 +225,7 @@ describe('Shell', () => {
 
         await user.click(await screen.findByText('Merged 0'));
 
-        expect(push).toHaveBeenCalledWith('/runs/m-0?show=done');
+        expect(window.location.pathname + window.location.search).toBe('/runs/m-0?show=done');
       });
 
       it('opens a run with nothing added while the address has no part', async () => {
@@ -248,22 +234,21 @@ describe('Shell', () => {
 
         await user.click(await screen.findByText('Run one'));
 
-        expect(push).toHaveBeenCalledWith('/runs/run-1');
+        expect(window.location.pathname + window.location.search).toBe('/runs/run-1');
       });
 
       it('goes back to the list with ?show= in the address after the open run is removed', async () => {
         const user = userEvent.setup({ delay: null });
         vi.mocked(listRuns).mockImplementation(listRunsFrom([merged]));
         vi.mocked(removeRun).mockResolvedValue({ key: 'm-0' });
-        vi.mocked(usePathname).mockReturnValue('/runs/m-0');
-        showing('show=done');
+        window.history.pushState(null, '', '/runs/m-0?show=done');
         renderShell();
 
         fireEvent.mouseEnter(await screen.findByText('Merged 0'));
         await user.click(await screen.findByRole('button', { name: 'Remove Merged 0' }));
         await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove run' }));
 
-        await waitFor(() => expect(push).toHaveBeenCalledWith('/?show=done'));
+        await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/?show=done'));
       });
 
       it('keeps only a known part of the address, never another query', async () => {
@@ -273,7 +258,7 @@ describe('Shell', () => {
 
         await user.click(await screen.findByText('Run one'));
 
-        expect(push).toHaveBeenCalledWith('/runs/run-1?show=active');
+        expect(window.location.pathname + window.location.search).toBe('/runs/run-1?show=active');
       });
     });
 
@@ -307,18 +292,19 @@ describe('Shell at 375 px', () => {
   mediaWidth(375);
 
   beforeEach(() => {
-    vi.mocked(usePathname).mockReturnValue('/runs/run-1');
+    window.history.pushState(null, '', '/runs/run-1');
   });
 
   it('keeps the run list in a closed drawer that the menu button opens and choosing a run closes', async () => {
     const user = userEvent.setup({ delay: null });
+    window.history.pushState(null, '', '/');
     renderShell();
 
     expect(screen.queryByText('Run one')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Open the list of runs' }));
     await user.click(await screen.findByText('Run one'));
 
-    expect(push).toHaveBeenCalledWith('/runs/run-1');
+    expect(window.location.pathname + window.location.search).toBe('/runs/run-1');
     await waitFor(() => expect(screen.queryByText('Run one')).not.toBeInTheDocument());
   });
 
@@ -357,7 +343,7 @@ describe('Shell at 1280 px', () => {
   mediaWidth(1280);
 
   it('keeps the list permanent, the New run button contained and the nav in the header', async () => {
-    vi.mocked(usePathname).mockReturnValue('/runs/run-1');
+    window.history.pushState(null, '', '/runs/run-1');
     renderShell();
 
     expect(await screen.findByText('Run one')).toBeInTheDocument();

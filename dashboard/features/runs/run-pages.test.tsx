@@ -1,7 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import { listRuns } from '../../lib/endpoints/endpoints';
 import { fakeIntersectionObserver } from '../../test/intersection-observer';
@@ -12,7 +11,6 @@ import { LoadMoreRow } from './rows/load-more-row';
 import { RunColumn } from './rows/run-column';
 import { useRuns } from './use-runs';
 
-vi.mock('next/navigation', () => ({ usePathname: vi.fn(), useRouter: vi.fn(), useSearchParams: vi.fn() }));
 vi.mock('../../lib/endpoints/endpoints', () => ({ listRuns: vi.fn(), removeRun: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
 
@@ -57,15 +55,8 @@ const run = (key: string, overrides: Partial<RunSummary> = {}): RunSummary => ({
 const merged = (n: number): RunSummary => run(`Merged ${n}`, { state: 'done', outcome: 'merged', status: 'done' });
 
 function show(part: string): void {
-  vi.mocked(useSearchParams).mockReturnValue(
-    new URLSearchParams(`show=${part}`) as unknown as ReturnType<typeof useSearchParams>,
-  );
+  window.history.pushState(null, '', `/?show=${part}`);
 }
-
-beforeEach(() => {
-  vi.mocked(usePathname).mockReturnValue('/');
-  vi.mocked(useRouter).mockReturnValue({ push: vi.fn(), replace: vi.fn() } as unknown as ReturnType<typeof useRouter>);
-});
 
 describe('the run list by part and page', () => {
   it('Done loads its first page when chosen and the next when the list is scrolled to its end', async () => {

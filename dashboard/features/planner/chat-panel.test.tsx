@@ -1,6 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { usePathname } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getBacklog,
@@ -16,7 +15,6 @@ import { mediaWidth } from '../../test/viewport';
 import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel, usePanelPage } from '../shell';
 import { PlannerPanel } from './chat-panel';
 
-vi.mock('next/navigation', () => ({ usePathname: vi.fn() }));
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
   getBacklog: vi.fn(),
@@ -58,7 +56,6 @@ const chats: Record<string, string> = { shop: 'Shop plan', swarmloop: 'Swarmloop
 beforeEach(() => {
   vi.resetAllMocks();
   window.localStorage.clear();
-  vi.mocked(usePathname).mockReturnValue('/');
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(listBacklogs).mockResolvedValue([shop, swarmloop]);
   vi.mocked(getBacklog).mockImplementation((name) => Promise.resolve(name === 'shop' ? shop : swarmloop));
@@ -77,7 +74,7 @@ describe('PlannerPanel', () => {
   mediaWidth(1280);
 
   it('opens on the backlog of the board route, with no task chip', async () => {
-    vi.mocked(usePathname).mockReturnValue('/backlogs/swarmloop');
+    window.history.pushState(null, '', '/backlogs/swarmloop');
     show(<Page />);
     await open();
 
