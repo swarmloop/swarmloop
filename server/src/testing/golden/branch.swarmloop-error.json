@@ -51,7 +51,7 @@
   "git": {},
   "loopEvents": [],
   "reads": {
-    "branch": ["requirements", "repos", "pipeline_ref"]
+    "branch": ["requirements", "repos", "pipeline_ref", "plan_result"]
   },
   "result": {
     "exitCode": 1,
