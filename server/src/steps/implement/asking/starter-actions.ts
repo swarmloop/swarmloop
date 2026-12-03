@@ -1,5 +1,5 @@
 import type { Requirement } from '../../../contract/documents/requirement-list';
-import type { Subtask } from '../../../contract/steps/subtask';
+import { hasStarted, type Subtask } from '../../../contract/steps/subtask';
 import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
 import { planItemsFromTasks, withAddedTasks, withDecisions } from '../../plan/tasks';
 import { withDecision } from '../../shared/visits/handoff';
@@ -35,9 +35,6 @@ interface AppliedAnswer {
   changes: PlanChange[];
 }
 
-/** The statuses of a task that has not started: only these may be changed or dropped. */
-export const NOT_STARTED = ['waiting', 'pending'];
-
 const lineOf = (task: Subtask): string => planItemsFromTasks([task])[0];
 
 /** What is wrong with the decision of an answer, and with actions where the answer may not act. */
@@ -58,7 +55,7 @@ function changeErrors(tasks: Subtask[], answer: StarterAnswerResult): string[] {
   return changes.flatMap(({ id, reason, verb }) => {
     const task = tasks.find((item) => item.id === id);
     if (!task) return [`${verb}: no task has the id ${id}`];
-    if (!NOT_STARTED.includes(task.status)) {
+    if (hasStarted(task)) {
       return [`${id} has started: changeTask and dropTask only for tasks that have not started`];
     }
     return reason.trim() ? [] : [`${verb} ${id}: say why`];
