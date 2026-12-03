@@ -235,7 +235,7 @@ test('forbidOutside lets only the checks step call the server checks, and a spec
   assert.match(violations[1], /^server\/src\/steps\/implement\/improve\.step\.ts:1:/);
 });
 
-test("forbidOutside reports a use of the agent launcher outside the door and the backlog planner's turn runner, and lets them and a spec keep it", () => {
+test('forbidOutside reports a use of the agent launcher outside its door, the turn runner included, and lets the door and a spec keep it', () => {
   const use = "import { AgentLauncher } from './agent-launcher';\n";
   const files = {
     'server/src/steps/research/research.step.ts': use,
@@ -247,8 +247,9 @@ test("forbidOutside reports a use of the agent launcher outside the door and the
 
   const violations = findViolations({ root, rules, files: Object.keys(files) });
 
-  assert.equal(violations.length, 1);
+  assert.equal(violations.length, 2);
   assert.match(violations[0], /^server\/src\/steps\/research\/research\.step\.ts:1:/);
+  assert.match(violations[1], /^server\/src\/pipeline\/backlog\/planner\/turns\/turn-runner\.ts:1:/);
 });
 
 test('forbidOutside reports a state derived outside the run state module and lets that module and its spec be', () => {

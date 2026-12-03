@@ -25,7 +25,7 @@ let nextChat = 0;
 const COMMON = { startedAt: AT, runtime: 'claude', model: 'claude-opus-5-5', requestText: 'ask' };
 
 /** Counts, ends and links an opened row as the launcher does, and returns its id. */
-async function settle(log: AgentCallRepository, id: number, call: SeededCall): Promise<number> {
+async function settle(log: AgentCallRepository, id: number, call: Omit<SeededCall, 'runKey'>): Promise<number> {
   await log.addRequest(id, {
     model: COMMON.model,
     input: call.input ?? 0,
@@ -52,6 +52,23 @@ export async function seedCall(log: AgentCallRepository, call: SeededCall): Prom
     step: call.step ?? 'implement',
     chatId: call.chatId ?? `chat-${(nextChat += 1)}`,
     ...(call.attemptId ? { attemptId: call.attemptId } : {}),
+  });
+  return settle(log, id, call);
+}
+
+/** Writes one finished row of a backlog planner turn's launch, which the log keys by the turn, and returns its id. */
+export async function seedTurnCall(
+  log: AgentCallRepository,
+  call: Omit<SeededCall, 'runKey'> & { turnKey: string },
+): Promise<number> {
+  const id = await log.open({
+    ...COMMON,
+    kind: 'call',
+    resumed: false,
+    runKey: undefined,
+    turnKey: call.turnKey,
+    step: call.step ?? 'backlog-plan',
+    chatId: call.chatId ?? `chat-${(nextChat += 1)}`,
   });
   return settle(log, id, call);
 }

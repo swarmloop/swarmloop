@@ -97,6 +97,10 @@ export class BacklogTurnEntity {
   @Column({ name: 'finished_at', type: 'text', nullable: true })
   finishedAt!: string | null;
 
+  /** The digest of the brief the turn's agent started on, written by the door; null on a turn that never launched. */
+  @Column({ name: 'input_digest', type: 'text', nullable: true })
+  inputDigest!: string | null;
+
   @Column({ name: 'created_at', type: 'text' })
   createdAt!: string;
 }

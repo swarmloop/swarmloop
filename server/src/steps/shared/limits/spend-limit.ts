@@ -51,6 +51,18 @@ export class SpendLimit {
       : null;
   }
 
+  /**
+   * The words a person reads when a backlog planner turn is over MAX_RUN_USD on its own logged spend, or null when it is
+   * under. A turn has no run: its spend is the log's sum for its key.
+   */
+  async turnOverLimit(turnKey: string): Promise<string | null> {
+    const { MAX_RUN_USD } = this.config.env;
+    const spent = await this.calls.spendOfTurn(turnKey);
+    return overSpend(spent, MAX_RUN_USD)
+      ? `spent $${spent.toFixed(2)} of MAX_RUN_USD $${MAX_RUN_USD.toFixed(2)}. Resume runs the turn past the limit; a higher MAX_RUN_USD lets the planner go on by itself`
+      : null;
+  }
+
   /** Releases the run at a step with the reason a person reads: waiting when the code has a row in WAITS, else failed with its code. */
   async block(run: RunEntity, step: StepName, code: string, message: string): Promise<void> {
     await this.runs.release(run, {

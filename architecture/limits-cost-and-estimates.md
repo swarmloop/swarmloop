@@ -3,7 +3,7 @@
 Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
 
 **Target.**
-- **Per run:** `MAX_RUN_USD`, the run's one budget, checked in the door. Money is tokens weighted by their price, so it also follows the subscription's weekly limit; a count of agent calls or of raw tokens does not measure cost and is no budget.
+- **Per run:** `MAX_RUN_USD`, the run's one budget, checked in the door; the door checks it on a backlog planner turn's own spend too. Money is tokens weighted by their price, so it also follows the subscription's weekly limit; a count of agent calls or of raw tokens does not measure cost and is no budget.
 - **Per step:** `STEP_USD_MAX`, `STEP_TOKEN_MAX` and a timeout for each step.
 - **Per agent:** `IDLE_TIMEOUT_MS`, `MAX_LAUNCHES` and `LOOP_REPEAT`. The loop guards (`MAX_RETURNS`, `MAX_PIPELINE_RETURNS`, `MAX_LAUNCHES`, `LOOP_REPEAT`, the same-input refusal) are not budgets.
 
