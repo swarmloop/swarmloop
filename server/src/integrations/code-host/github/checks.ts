@@ -67,7 +67,7 @@ export function checkStatus(row: GithubRun): PipelineCheck['status'] {
   return row.conclusion === 'action_required' ? 'manual' : 'failed';
 }
 
-/** The branch's own runs of one commit, the newest of each workflow: those of `sha`, or of the newest run's commit when there is no sha. */
+/** The branch's own runs of one commit, the newest of each workflow and event (a push run and a pull request run of one workflow are both the branch's): those of `sha`, or of the newest run's commit when there is no sha. */
 export function runsOf(body: unknown, sha: string): GithubRun[] {
   const rows = (body as { workflow_runs?: unknown } | null)?.workflow_runs;
   if (!Array.isArray(rows)) {
@@ -80,7 +80,7 @@ export function runsOf(body: unknown, sha: string): GithubRun[] {
   const ofHead = runs.filter((run) => !head || run.head_sha === head);
   return newestPerWorkflow(
     ofHead,
-    (run) => run.workflow_id ?? run.name ?? '',
+    (run) => `${run.workflow_id ?? run.name ?? ''}/${run.event}`,
     (run) => run.run_number ?? run.id ?? 0,
   );
 }
