@@ -59,7 +59,7 @@ A **planner** is the agent that owns a plan and answers questions about it. Ther
 - **An epic's planner** also answers for the child runs of its epic, and looks at every merged task.
 - **The backlog planner** plans milestones with you, in turns, and starts the backlog's tasks as runs. It answers the questions of its tasks. Its turns hand heavy reading to cheaper read-only helper agents (`AGENTS_READ`, `READ_ROLES`), and their cost counts in the run's.
 
-A **backlog** is a project's ordered work: repositories, milestones, requirements (`M1.R1`), tasks with their dependencies, decisions and a merge mode. Each task is a run from the start: a task that has not started is a **planned run** that waits for its turn and holds no place. `BACKLOG_PARALLEL` bounds how many started tasks are not yet merged on the whole server. See [Backlog](../architecture/backlog.md).
+A **backlog** is a project's ordered work: repositories, milestones, requirements (`M1.R1`), tasks with their dependencies, decisions and a merge mode. Each task is a run from the start: a task that has not started is a **planned run** that waits for its turn and holds no place. `BACKLOG_PARALLEL` bounds how many tasks hold a place on the whole server: a task holds one while its run or a subtask of it is working. See [Backlog](../architecture/backlog.md).
 
 ## Screens judged by looking
 

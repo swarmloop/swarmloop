@@ -16,14 +16,20 @@ export interface ChainedBacklog {
   decisions: string[];
 }
 
+/** A started task whose run failed or stopped: it cannot move by itself, so no task waits for it. */
+function cannotMove(record: BacklogTaskRecord): boolean {
+  return isStarted(record) && (record.runState === 'failed' || record.runState === 'stopped');
+}
+
 /**
- * Chains every task of the backlog that is not settled by the epic's `chainSharedFiles`: a started task counts as
- * earlier than every task that has not started, the others go in plan order: by the order their milestones start in
+ * Chains every task of the backlog that is not settled by the epic's `chainSharedFiles`: a started task whose run is
+ * working or waiting counts as earlier than every task that has not started, the others go in plan order: by the order their milestones start in
  * (the active one, the chain queued behind it, the rest by number; an item with no milestone last), then by position.
  * A task that may start now (the owner asked to run it, or its milestone is active) ranks first, also when no milestone is
  * active, ahead of every milestone that has not started.
  * So a task never waits for one that cannot start before it, and no edge is added to a started task.
- * Every file counts, docs too. A settled task holds nothing up: it gains no edge and gives none. Requirement refs among
+ * Every file counts, docs too. A settled task holds nothing up: it gains no edge and gives none; nor does a started task
+ * whose run failed or stopped, which moves onto main as after any merge when it goes on again. Requirement refs among
  * the depends are left out of the chaining, as the dependency check reads them on the chained result.
  */
 export function chainBacklog(records: BacklogTaskRecord[], milestones: MilestoneRecord[]): ChainedBacklog {
@@ -34,7 +40,7 @@ export function chainBacklog(records: BacklogTaskRecord[], milestones: Milestone
     return record.milestoneId === null ? Infinity : 1 + starts.indexOf(record.milestoneId);
   };
   const open = records
-    .filter((record) => !settled(record))
+    .filter((record) => !settled(record) && !cannotMove(record))
     .sort((a, b) => rank(a) - rank(b) || a.position - b.position);
   const slugs = new Set(open.map((record) => record.slug));
   const copies: Subtask[] = open.map((record) => ({

@@ -31,6 +31,7 @@ function record(slug: string, overrides: Partial<BacklogTaskRecord> = {}): Backl
     fixesMain: null,
     status: 'waiting',
     runKey: null,
+    runState: null,
     note: '',
     runNow: false,
     mergeOk: false,

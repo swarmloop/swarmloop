@@ -76,7 +76,7 @@ Times are in milliseconds unless the name says otherwise. An agent entry is `run
 | `SPLIT` | `auto` | `auto`: the planner may split a big task into tasks of an epic. `off`: it never does. It is set per server, not per run. |
 | `SPLIT_MAX_TASKS` | `48` | The most tasks a split plan may have. |
 | `SUBTASKS_PARALLEL` | `3` | How many tasks of one epic run at once. |
-| `BACKLOG_PARALLEL` | `3` | How many backlog tasks are started and not yet merged at once on the whole server. |
+| `BACKLOG_PARALLEL` | `3` | How many backlog tasks hold a place at once on the whole server: a task holds one while its run or a subtask of it is working. |
 | **Paths and server addresses** | | |
 | `SWARMLOOP_ROOT` | empty: found automatically | Where the server's own files are, when it cannot find them. |
 | `SWARMLOOP_REPOS` | empty: every repository in the checkouts volume | A comma-separated list of repository folder names. The server only works in these; a run that names another repository is refused. |

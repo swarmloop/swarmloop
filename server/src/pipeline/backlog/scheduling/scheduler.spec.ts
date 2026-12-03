@@ -126,17 +126,29 @@ describe('BacklogScheduler', () => {
       expect((await h.task(id, 'b')).note).toBe('waiting for a, which is blocked');
     }));
 
-  it('keeps a waiting or blocked run in its place', () =>
+  it('starts a new task when a started run failed', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       for (const slug of ['a', 'b', 'c']) await h.seedTask(id, slug, { milestoneId });
       await h.tick();
-      await h.moveRun(h.starts[0].key, { status: 'blocked', currentStep: 'implement' });
+      for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
       await h.seedTask(id, 'd', { milestoneId });
       await h.tick();
       expect(h.started()).toEqual(['a', 'b', 'c']);
       expect((await h.task(id, 'd')).note).toBe('waits for a free place: 3 of BACKLOG_PARALLEL');
-      await h.moveRun(h.starts[0].key, { status: 'done', currentStep: 'done', merge: { merged: {} } });
+      await h.moveRun(h.starts[0].key, { status: 'failed', currentStep: 'implement' });
+      await h.tick();
+      expect(h.started()).toEqual(['a', 'b', 'c', 'd']);
+    }));
+
+  it('a waiting run holds no place', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      for (const slug of ['a', 'b', 'c']) await h.seedTask(id, slug, { milestoneId });
+      await h.tick();
+      for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
+      await h.moveRun(h.starts[0].key, { status: 'waiting', currentStep: 'implement' });
+      await h.seedTask(id, 'd', { milestoneId });
       await h.tick();
       expect(h.started()).toEqual(['a', 'b', 'c', 'd']);
     }));
@@ -306,7 +318,8 @@ describe('BacklogScheduler', () => {
       await h.seedTask(id, 'c', { milestoneId });
       await h.tick();
       expect(h.started()).toEqual(['a', 'c']);
-      expect(await h.backlogs.startedUnmergedCount()).toBe(2);
+      for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
+      expect(await h.backlogs.heldPlaces()).toBe(2);
       expect(await h.task(id, 'b')).toMatchObject({ runKey: null, note: 'waiting for a' });
     }, 2));
 

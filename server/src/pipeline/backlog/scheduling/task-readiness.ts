@@ -140,6 +140,6 @@ export function dependencyWait(task: BacklogTask, tasks: BacklogTask[]): string 
 }
 
 /** The words for a task that is ready but has no free place. */
-export function placeWait(started: number): string {
-  return `waits for a free place: ${started} of BACKLOG_PARALLEL`;
+export function placeWait(held: number): string {
+  return `waits for a free place: ${held} of BACKLOG_PARALLEL`;
 }
