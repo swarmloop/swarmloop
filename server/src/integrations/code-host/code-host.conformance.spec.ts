@@ -485,6 +485,7 @@ describe('github host', () => {
         workflow_runs: [
           {
             id: 9,
+            event: 'push',
             head_sha: 'abc',
             status: 'completed',
             conclusion: 'failure',

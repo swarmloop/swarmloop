@@ -17,7 +17,7 @@ export interface GithubRun {
 }
 
 interface GithubCheckRun extends GithubRun {
-  app?: { name?: string };
+  app?: { name?: string; slug?: string };
   check_suite?: { id?: number };
   started_at?: string | null;
   completed_at?: string | null;
@@ -45,6 +45,12 @@ type Read = (url: string) => Promise<unknown>;
 
 const MAX_PAGES = 50;
 
+/** The events of a branch's own runs; a tag, a schedule or a dynamic run is no run of the branch. */
+const BRANCH_EVENTS = ['push', 'pull_request', 'pull_request_target'];
+
+/** Apps whose check runs are shown with the branch's checks but never make it red or pending when they are in no counted run. */
+const UNCOUNTED_APPS = ['github-actions', 'github-advanced-security'];
+
 export function checkStatus(row: GithubRun): PipelineCheck['status'] {
   if (row.status !== 'completed') {
     return 'running';
@@ -61,13 +67,15 @@ export function checkStatus(row: GithubRun): PipelineCheck['status'] {
   return row.conclusion === 'action_required' ? 'manual' : 'failed';
 }
 
-/** The runs of one commit, the newest of each workflow: those of `sha`, or of the newest run's commit when there is no sha. */
+/** The branch's own runs of one commit, the newest of each workflow: those of `sha`, or of the newest run's commit when there is no sha. */
 export function runsOf(body: unknown, sha: string): GithubRun[] {
   const rows = (body as { workflow_runs?: unknown } | null)?.workflow_runs;
   if (!Array.isArray(rows)) {
     throw new SwarmloopError('github pipeline failed');
   }
-  const runs = (rows as (GithubRun | null)[]).filter((run): run is GithubRun => Boolean(run?.id));
+  const runs = (rows as (GithubRun | null)[]).filter(
+    (run): run is GithubRun => Boolean(run?.id) && BRANCH_EVENTS.includes(run?.event ?? ''),
+  );
   const head = sha || runs[0]?.head_sha;
   const ofHead = runs.filter((run) => !head || run.head_sha === head);
   return newestPerWorkflow(
@@ -117,7 +125,7 @@ function checkRun(row: GithubCheckRun, runs: GithubRun[]): PipelineCheck {
     summary: '',
     annotations: [],
     workflow: workflow !== undefined,
-    counts: true,
+    counts: workflow !== undefined || !UNCOUNTED_APPS.includes(row.app?.slug ?? ''),
   };
 }
 
