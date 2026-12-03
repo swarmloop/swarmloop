@@ -1,8 +1,9 @@
+import { briefFolderPath } from '../../../core/files/brief-folders';
 import { withOutsideReads } from '../requirement-reads/outside-reads';
 import type { OutsideRead } from '../requirement-reads/outside-reads';
 
 /** Where an agent finds the files of its run. */
-const ATTACHMENTS_PATH = '/work/brief/attachments';
+const ATTACHMENTS_PATH = briefFolderPath('attachments');
 
 const ATTACHMENTS_READ: OutsideRead = { path: `${ATTACHMENTS_PATH}/`, what: 'the files attached to the task' };
 

@@ -1,3 +1,4 @@
+import { briefFolderPath } from '../../core/files/brief-folders';
 import { readdir } from 'fs/promises';
 import { join } from 'path';
 import type { AppConfig } from '../../config/env/env';
@@ -19,7 +20,7 @@ import type { openWorkplace } from './state/workplace';
 /** The renders an agent may ask for in one visit; a request over it is refused in words. */
 export const RENDER_REQUESTS_PER_VISIT = 3;
 
-const IMAGES_MOUNT = '/work/brief/images';
+const IMAGES_MOUNT = briefFolderPath('images');
 
 /** The screens of the project the plan touches: what the agent may ask to render, and the images it may open. */
 export interface RenderOffer {
