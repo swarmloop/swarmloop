@@ -146,6 +146,11 @@ describe('artifact catalog', () => {
     expect(ARTIFACTS.contract.readers).toContain('implement');
   });
 
+  it('keep lines are written by the steps that change the task list and read by the steps that use them', () => {
+    expect(ARTIFACTS.keep.writers).toEqual(['plan', 'plan-improve', 'implement']);
+    expect(ARTIFACTS.keep.readers).toEqual(['plan-improve', 'implement', 'code-review']);
+  });
+
   it('registers the research result for the steps that read it', () => {
     const entry = ARTIFACTS.researchResult;
     expect(entry.kind).toBe('research_result');

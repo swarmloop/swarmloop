@@ -407,6 +407,26 @@ describe('withAddedTasks', () => {
     expect(graph?.decisions).toEqual(['docs depends on api: both change c.ts']);
   });
 
+  it('is not refused for a stored keep line that names a dropped task, and carries the line on the tasks that stay', () => {
+    const line = { capability: 'login works', proof: 'l.spec.ts' };
+    const orphan = { capability: 'orphan', proof: 'o.spec.ts', tasks: ['lost'] };
+    const dropped = { ...stored(), keep: [{ ...line, tasks: ['api', 'gone'] }, orphan] };
+
+    const { graph, errors, gone } = withAddedTasks(dropped, added([test]), limits);
+
+    expect(errors).toEqual([]);
+    expect(graph?.keep).toEqual([{ ...line, tasks: ['api'] }]);
+    expect(gone).toEqual([orphan]);
+    expect(addTasksCheck(dropped, limits)({ reply: 'x', tasks: [test] })).toEqual([]);
+  });
+
+  it('refuses a keep line of the reply that names an unknown task', () => {
+    const line = { capability: 'docs work', proof: 'd.spec.ts', tasks: ['zed'] };
+    expect(addTasksCheck(stored(), limits)({ reply: 'x', tasks: [test], keep: [line] })).toEqual([
+      'keep line names unknown task zed: docs work',
+    ]);
+  });
+
   it('lets an added task depend on a stored task', () => {
     expect(withAddedTasks(stored(), added([{ ...test, depends: ['api'] }]), limits).errors).toEqual([]);
   });
@@ -434,5 +454,6 @@ describe('withAddedTasks', () => {
     const tasks = stored().tasks;
     expect(startedTasks(tasks)).toHaveLength(2);
     expect(startedTasks(buildGraph(answer([column])).tasks)).toEqual([]);
+    expect(startedTasks(tasks.map((task) => ({ ...task, status: 'waiting' as const })))).toEqual([]);
   });
 });

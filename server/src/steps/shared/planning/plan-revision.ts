@@ -1,4 +1,5 @@
 import type { PlanRevision } from '../../../contract/backlog/plan-chat';
+import { keepGoneReason, keepLineText, type KeepLine } from '../prompts/keep-lines';
 
 interface RevisionInput {
   /** The plan items before and after the change. */
@@ -9,6 +10,16 @@ interface RevisionInput {
   /** The revisions already stored. */
   known: readonly PlanRevision[];
   at: string;
+}
+
+/** One revision for each kept capability that goes, with its reason, numbered after the `known` revisions. */
+export function keepGoneRevisions(lines: KeepLine[], known: readonly PlanRevision[], at: string): PlanRevision[] {
+  const revisions: PlanRevision[] = [];
+  for (const line of lines) {
+    const input = { before: [keepLineText(line)], after: [], reason: keepGoneReason(line), at };
+    revisions.push(buildRevision({ ...input, known: [...known, ...revisions] }));
+  }
+  return revisions;
 }
 
 const countOf = (n: number): string => `${n} ${n === 1 ? 'item' : 'items'}`;
