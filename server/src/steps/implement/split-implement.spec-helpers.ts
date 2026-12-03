@@ -172,6 +172,7 @@ export class FakeHost {
             summary: '',
             annotations: [],
             workflow: true,
+            counts: true,
           },
         ]
       : [];
@@ -182,7 +183,6 @@ export class FakeHost {
       jobs: [],
       runs: [],
       checks,
-      awaiting: [],
     };
     return Promise.resolve({ snapshot, httpCalls: [] });
   }

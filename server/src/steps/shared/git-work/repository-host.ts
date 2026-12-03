@@ -23,7 +23,9 @@ interface FailedJob {
 type GateReading = MergeGate & { failing: string[]; pending: string[] };
 
 function namesOf(snapshot: PipelineSnapshot | null, statuses: string[]): string[] {
-  return (snapshot?.checks ?? []).filter((check) => statuses.includes(check.status)).map((check) => check.name);
+  return (snapshot?.checks ?? [])
+    .filter((check) => check.counts && statuses.includes(check.status))
+    .map((check) => check.name);
 }
 
 /** What the backlog layer reads from and does on a code host, by repository name or by merge request. */

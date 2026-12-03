@@ -11,7 +11,18 @@ import { FakeBacklogHost, pipelineOf } from '../../testing/fakes/fake-backlog-ho
 import { RepositoriesController } from './repositories.controller';
 
 function check(name: string, status: PipelineCheck['status'], durationMs: number): PipelineCheck {
-  return { id: 1, name, app: '', status, durationMs, url: '', summary: '', annotations: [], workflow: true };
+  return {
+    id: 1,
+    name,
+    app: '',
+    status,
+    durationMs,
+    url: '',
+    summary: '',
+    annotations: [],
+    workflow: true,
+    counts: true,
+  };
 }
 
 function setup(allowed: string[] = []) {

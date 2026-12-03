@@ -154,6 +154,12 @@ export interface DecisionView {
   item: string | null;
 }
 
+/** What one repository's main was at a run's start. */
+export interface MainAtStart {
+  repository: string;
+  state: 'green' | 'pending' | 'red' | 'none' | 'unreadable';
+}
+
 export interface FlowView {
   key: string;
   name: string;
@@ -177,6 +183,8 @@ export interface FlowView {
   mergeWait?: string;
   /** Who started the run. Missing for an old run with no starter. */
   startedBy?: string;
+  /** The state of each repository's main when the run started. Missing for a run made before it was recorded. */
+  mainAtStart?: MainAtStart[];
   /** When a person took the run over from machine; absent for a run nobody took over. */
   ownerSince?: string;
   /** The tasks of a split plan after plan-improve, in plan order. Missing when the run does not split. */

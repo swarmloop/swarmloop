@@ -120,15 +120,15 @@ export class FakeCi {
     }
     if (script.kind === 'queued') {
       const run = { id: 9, status: 'running', url: URL, jobs: [], total: 0, queued: true };
-      return { id: 9, status: 'running', url: URL, jobs: [], runs: [run], checks: [], awaiting: [] };
+      return { id: 9, status: 'running', url: URL, jobs: [], runs: [run], checks: [] };
     }
     const status = script.kind === 'pass' ? 'success' : script.kind === 'timed-out' ? 'timed_out' : 'failed';
     const jobs: PipelineJob[] = [{ id: 1, name: 'test', stage: 'test', status, allowFailure: false }];
     if (script.kind === 'timed-out') {
       const run = { id: 9, status: 'failed', url: URL, jobs };
-      return { id: 9, status: 'failed', url: URL, jobs, runs: [run], checks: [], awaiting: [] };
+      return { id: 9, status: 'failed', url: URL, jobs, runs: [run], checks: [] };
     }
-    return { id: 9, status, url: URL, jobs, runs: [{ id: 9, status, url: URL, jobs }], checks: [], awaiting: [] };
+    return { id: 9, status, url: URL, jobs, runs: [{ id: 9, status, url: URL, jobs }], checks: [] };
   }
 
   /** The log of the failed job of the commit read last, or an empty text. */

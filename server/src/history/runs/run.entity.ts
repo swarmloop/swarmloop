@@ -1,4 +1,4 @@
-import type { StoredAgents } from '../../contract/api';
+import type { MainAtStart, StoredAgents } from '../../contract/api';
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity('runs')
@@ -131,6 +131,10 @@ export class RunEntity {
   /** The base tip each repository of the run stands on, by repository. Null for a run made before it was recorded. */
   @Column({ name: 'base_tips', type: 'simple-json', nullable: true })
   baseTips!: Record<string, string> | null;
+
+  /** The state of each repository's main when the run started. Null for a run made before it was recorded. */
+  @Column({ name: 'main_at_start', type: 'simple-json', nullable: true })
+  mainAtStart!: MainAtStart[] | null;
 
   /** The backlog whose task this run is. Null for a run that is no backlog task. */
   @Column({ name: 'backlog_id', type: 'integer', nullable: true })
