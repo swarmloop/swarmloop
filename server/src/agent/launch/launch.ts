@@ -301,7 +301,7 @@ export class AgentLaunch {
         reported: meter.reported(),
         killReason: finalKillReason,
         exitCode: exit.code,
-        ...endedBySignal(exitCode, finishedByResult || killReason !== null, process),
+        ...endedBySignal(exitCode, finishedByResult || killReason !== null, this.runStop.halted(input.runKey), process),
         output,
         resumed,
         decided: meter.decided(input.answered),
