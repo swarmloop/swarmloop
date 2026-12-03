@@ -89,6 +89,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.rebaseMergeSkip,
     ARTIFACTS.subtasks,
     ARTIFACTS.contract,
+    ARTIFACTS.keep,
     ARTIFACTS.subtaskQuestions,
     ARTIFACTS.questionParts,
     ARTIFACTS.needs,
