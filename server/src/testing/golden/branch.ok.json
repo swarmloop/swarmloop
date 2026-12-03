@@ -101,7 +101,7 @@
   },
   "loopEvents": [],
   "reads": {
-    "branch": ["requirements", "repos", "pipeline_ref", "handoff"]
+    "branch": ["requirements", "repos", "pipeline_ref", "plan_result", "handoff"]
   },
   "result": {
     "exitCode": 0,
