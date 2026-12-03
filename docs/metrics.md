@@ -52,7 +52,7 @@ A run is in one of five states: working, waiting, stopped, done or failed. The w
 - **Ready to merge**: the checks, the reviewers and CI passed and the merge request waits for the merge.
 - **Retrying at** a time: something outside swarmloop did not answer (a code host, CI, a model provider, Docker). The run tries again by itself at that time.
 - **Paused until** a time: a model provider's usage limit stopped the runtime until its window resets.
-- **Stopped**: a person stopped the run. Only a person's Resume starts it again.
+- **Stopped**: a person or the backlog planner stopped the run, and the run says which. A person's Resume starts it again, and so does a planner's resume: the backlog planner's, or the run's own planner on a person's word. The server never starts it again by itself.
 - **Blocked**: a task of an epic or a backlog that cannot go on; its row says why.
 - **Done** ends as **Merged**, **Closed** or **Skipped**; **Failed** says which step failed and why.
 
