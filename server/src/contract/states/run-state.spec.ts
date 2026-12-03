@@ -1,7 +1,15 @@
 import { ERROR_CODES } from '../reasons/error-codes';
 import { NEEDS_ANSWERS, REASON, RUN_STATES } from './run-state';
 import { actionsFor, AUTO_RETRY_CODES, NEEDS_PERSON, TIMED_RETRY_CODES } from '../commands/run-actions';
-import { needsPerson, OUTCOME_WORDS, STATE_WORDS, stateWord, stoppedWords, taskStateWord } from './state-words';
+import {
+  BACKLOG_PLANNER_ACTOR,
+  needsPerson,
+  OUTCOME_WORDS,
+  STATE_WORDS,
+  stateWord,
+  stoppedWords,
+  taskStateWord,
+} from './state-words';
 import { WAITS } from './waits';
 
 describe('RUN_STATES', () => {
@@ -266,6 +274,7 @@ describe('stateWord', () => {
     expect(message).toContain("Only a person's Resume starts it again");
     expect(message).toContain('Commits, pushes and merge requests stay');
     expect(stoppedWords()).toContain('a person');
+    expect(stoppedWords(BACKLOG_PLANNER_ACTOR)).toMatch(/^Stopped by the backlog planner\. /);
     expect(word('stopped', { code: REASON.stopped, message })).toMatchObject({
       word: 'Stopped',
       tone: 'neutral',

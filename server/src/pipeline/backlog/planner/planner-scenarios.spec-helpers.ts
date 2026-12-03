@@ -9,7 +9,7 @@ import type { BacklogChatRepository } from '../../../history/backlog/chat.reposi
 import type { BacklogRepository, BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { writeRunState, type RunStateChange } from '../../../history/run-state';
-import type { CommandService } from '../../commands/command.service';
+import type { CommandService, SubmitOptions } from '../../commands/command.service';
 import { BacklogActionSupport } from '../actions/action-support';
 import { BacklogActions } from '../actions/actions';
 import { backlogQueriesOn } from '../queries.spec-helpers';
@@ -97,7 +97,13 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
 export async function plannerHarness() {
   const db = await plannerDatabase();
   const runs = db.app.get(RunRepository);
-  const commands = { submit: async () => ({ value: undefined, receipt: {} }) } as unknown as CommandService;
+  const stops: string[] = [];
+  const commands = {
+    submit: async (type: string, key: string, _payload: unknown, options?: SubmitOptions) => {
+      stops.push(`${type} ${key} by ${options?.actor ?? 'no one'}`);
+      return { value: undefined, receipt: {} };
+    },
+  } as unknown as CommandService;
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: db.root }));
   const sent: SentCommand[] = [];
   const failing = { next: null as Error | null };
@@ -128,6 +134,8 @@ export async function plannerHarness() {
     calls,
     turns,
     taskRun,
+    /** The commands the tick's end of a skipped task submitted, as `<type> <run key> by <actor>`. */
+    stops,
     sent,
     runs,
     /** The next command the port is asked to send fails with this error. */
