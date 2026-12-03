@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import type { BacklogTurnAction } from '../../../agent-result/definitions/backlog-turn';
 import { turnResult, withPlanner } from './planner-scenarios.spec-helpers';
 
 describe('PlannerTurnActions', () => {
@@ -243,6 +244,44 @@ describe('PlannerTurnActions', () => {
       const { messages } = await harness.chat.lastMessages(backlogId, 10);
       expect(messages.map((message) => [message.text, message.offers])).toEqual([
         ['Start idle from the button below.\noffer to run idle', [{ task: 'idle' }, { task: 'idle' }]],
+      ]);
+    }));
+
+  const addFix: BacklogTurnAction = {
+    action: 'addTasks',
+    tasks: [{ id: 'fix', title: 'Fix', description: 'D', repositories: ['web'], milestone: 1, files: ['shared.ts'] }],
+  };
+
+  it('moves a task with the position of a changeTask, and the file chain then makes the later task wait for it', () =>
+    withPlanner(async (harness) => {
+      const { backlogId, milestoneId } = await harness.seed(['web']);
+      await harness.task(backlogId, milestoneId, 'cap', { files: ['shared.ts'] });
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('Moved.', addFix, { action: 'changeTask', task: 'fix', revision: 0, position: 0, depends: [] }),
+      );
+      const tasks = (await harness.tasks(backlogId)).sort((a, b) => a.position - b.position);
+      expect(tasks.map((task) => task.slug)).toEqual(['fix', 'cap']);
+      expect(tasks.map((task) => task.depends)).toEqual([[], ['fix']]);
+      expect(await harness.lines(backlogId)).toEqual(['Moved.']);
+    }));
+
+  it('refuses a planner move above a task it waits for with the words a person gets', () =>
+    withPlanner(async (harness) => {
+      const { backlogId, milestoneId } = await harness.seed(['web']);
+      await harness.task(backlogId, milestoneId, 'cap', { files: ['shared.ts'] });
+      const result = turnResult('Moved.', addFix, { action: 'changeTask', task: 'fix', revision: 0, position: 0 });
+      expect(await harness.turns.check('alpha', result)).toEqual(['change fix: fix waits for cap: it stays below it']);
+      await harness.turns.apply('alpha', 'turn-1', result);
+      expect(await harness.lines(backlogId)).toEqual([
+        'Moved.',
+        'I did not change fix: fix waits for cap: it stays below it',
+      ]);
+      const tasks = (await harness.tasks(backlogId)).sort((a, b) => a.position - b.position);
+      expect(tasks.map((task) => [task.slug, task.depends])).toEqual([
+        ['cap', []],
+        ['fix', ['cap']],
       ]);
     }));
 

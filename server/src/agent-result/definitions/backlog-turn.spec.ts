@@ -52,6 +52,21 @@ describe('backlog turn result', () => {
     }
   });
 
+  it('reads a task change with a position, and refuses a position that is no place', () => {
+    expect(errorsOf({ say: '', actions: [{ action: 'changeTask', task: 'a', revision: 0, position: 0 }] })).toEqual([]);
+    for (const position of [-1, 1.5, 'top']) {
+      expect(errorsOf({ say: '', actions: [{ action: 'changeTask', task: 'a', revision: 0, position }] })).toEqual([
+        expect.stringContaining('actions.0.position'),
+      ]);
+    }
+  });
+
+  it('lists the position among the fields a task change may give', () => {
+    expect(resultPrompt(backlogTurn)).toContain(
+      '- actions[].position (number, optional): changeTask: the 0-based place',
+    );
+  });
+
   it('names the revision a task change or a task delete lacks', () => {
     expect(errorsOf({ say: '', actions: [{ action: 'changeTask', task: 'a', title: 'T' }] })).toEqual([
       'actions.0: changeTask needs revision',

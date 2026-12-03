@@ -98,6 +98,7 @@ const OPTIONAL: Partial<Record<BacklogTurnAction['action'], string[]>> = {
     'proof',
     'attachments',
     'milestone',
+    'position',
   ],
   passQuestion: ['question'],
   offerRun: ['milestone', 'task'],
@@ -164,7 +165,13 @@ const action = requiredBy(
       .integer()
       .min(0)
       .description(
-        'changeTask, deleteTask: the revision of the task as your brief shows it; a task that changed since is refused with the task as it is now',
+        'changeTask, deleteTask: the revision of the task as your brief shows it; a task that changed since is refused with the task as it is now. A task added earlier in the same answer is at revision 0',
+      ),
+    position: Joi.number()
+      .integer()
+      .min(0)
+      .description(
+        'changeTask: the 0-based place the task takes among the tasks of its group (its milestone, or the items with none) as your brief lists them; a task never goes above a task it depends on, nor below one that depends on it',
       ),
     id: text('addItem: the item id; closeRequirement: the requirement, like M1.R2'),
     text: text('recordDecision: the decision'),

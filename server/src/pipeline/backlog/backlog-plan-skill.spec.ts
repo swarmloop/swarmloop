@@ -69,6 +69,16 @@ describe('the backlog-plan skill', () => {
     expect(core).not.toContain('revision');
   });
 
+  it('says a task that unblocks others goes above them with a position, dropping a file link from depends in the same change, and placing a new task after its addTasks at revision 0', () => {
+    const paragraph = skill.split('\n\n').find((part) => part.startsWith('A task that unblocks others'));
+    expect(paragraph).toContain('goes above the tasks it unblocks');
+    expect(paragraph).toContain('`changeTask` with `position`');
+    expect(paragraph).toContain('nor below one that depends on it');
+    expect(paragraph).toContain('give `position` and `depends` without that task in the same `changeTask`');
+    expect(paragraph).toContain('by a `changeTask` after its `addTasks`, at revision 0');
+    expect(paragraph).toContain('A task that has started does not move.');
+  });
+
   it.each(GENERAL_RULES)('holds the general rule: %s', (rule) => {
     expect(skill).toContain(`- ${rule}`);
   });
