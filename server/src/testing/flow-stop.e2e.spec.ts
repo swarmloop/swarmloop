@@ -1,4 +1,4 @@
-import { stoppedWords } from '../contract/states/state-words';
+import { BACKLOG_PLANNER_ACTOR, stoppedWords } from '../contract/states/state-words';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { parseSubtasks, type Subtask } from '../contract/steps/subtask';
@@ -7,6 +7,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { CommandService } from '../pipeline/commands/command.service';
+import { PlannerRunPort } from '../pipeline/backlog/planner/run-port';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { SubtaskPort } from '../pipeline/subtasks/port';
 import { REASON, STOP_NOTE } from '../contract/states/run-state';
@@ -108,6 +109,26 @@ describe('a person’s Stop holds', () => {
     const stopped = storedState((await runs().findRun(KEY))!);
     expect(stopped.state).toBe('stopped');
     expect(stopped.reason).toMatchObject({ code: REASON.stopped, by: 'octocat', message: stoppedWords('octocat') });
+  });
+
+  it('stores the backlog planner as who stopped a run the planner stopped', async () => {
+    const run = await save(runs(), KEY, 'implement', 'waiting');
+    writeRunState(run, {
+      status: 'waiting',
+      reason: { code: ERROR_CODES.HOST_UNAVAILABLE, message: 'the host is down' },
+    });
+    await storeRun(runs(), run);
+
+    await flow.app.app.get(PlannerRunPort).send({ type: 'stop', run: KEY }, 'ada', 'turn-1-action-0');
+
+    const stopped = storedState((await runs().findRun(KEY))!);
+    expect(stopped.state).toBe('stopped');
+    expect(stopped.reason).toMatchObject({
+      code: REASON.stopped,
+      by: BACKLOG_PLANNER_ACTOR,
+      message: stoppedWords(BACKLOG_PLANNER_ACTOR),
+    });
+    expect(stopped.reason?.message).toContain('Stopped by the backlog planner');
   });
 
   it('holds a stopped subtask against the needs pass, a planner answer, the subtask port and the reconciler', async () => {

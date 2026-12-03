@@ -22,7 +22,7 @@ export interface StateReason {
   since?: string;
   /** The id of the task a wait on a task waits for. */
   task?: string;
-  /** The login of the person who stopped the run, on a stopped reason. */
+  /** Who stopped the run, on a stopped reason: the login of a person, or the planner that stopped it. */
   by?: string;
   /** Set with `RUNTIME_LIMIT`. */
   limit?: LimitState;

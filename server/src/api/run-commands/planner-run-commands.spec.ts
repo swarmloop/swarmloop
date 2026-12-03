@@ -5,6 +5,7 @@ import type { QuestionPassOn } from '../../pipeline/planner/question-pass-on';
 import type { PlanChatService } from '../backlogs/plan-chat.service';
 import type { RedMainWait } from '../../pipeline/backlog/main/red-main-wait';
 import type { RunRepository } from '../../history/runs/run.repository';
+import { BACKLOG_PLANNER_ACTOR } from '../../contract/states/state-words';
 import { PlannerRunCommands } from './planner-run-commands';
 
 type Sent = { service: string; type: string; key: string; payload: unknown; options?: SubmitOptions };
@@ -66,7 +67,7 @@ describe('PlannerRunCommands', () => {
       },
       { service: 'commands', type: 'rebase', key: 'r1', payload: {}, options: { ...key, actor: 'ada' } },
       { service: 'commands', type: 'skip', key: 'r1', payload: { taskId: 't1' }, options: key },
-      { service: 'commands', type: 'stop', key: 'r1', payload: {}, options: key },
+      { service: 'commands', type: 'stop', key: 'r1', payload: {}, options: { ...key, actor: BACKLOG_PLANNER_ACTOR } },
     ]);
   });
 
