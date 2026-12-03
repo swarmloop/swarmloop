@@ -223,7 +223,7 @@ A browser check that passes on one run and fails on another is named flaky in th
 
 ## Your first backlog and first task
 
-1. Open the dashboard and, in **Connections**, connect your code host (GitHub or GitLab) and a model for the runtime your `AGENTS_*` lists name (Claude by default). The start page shows what a run needs: Docker, images, disk, folders, ports and your keys. **New run** stays off while an item says `fail`, and the item says what to do ([Troubleshooting](troubleshooting.md) has one entry for each). `docker compose exec server node dist/main.js doctor` prints the same list.
+1. Open the dashboard and, in **Connections**, connect your code host (GitHub or GitLab) and a model for the runtime your `AGENTS_*` lists name (Claude by default). The start page shows what a run needs: Docker, images, disk, folders, ports and your keys. **New run** stays off while an item says `fail`, and the item says what to do ([Troubleshooting](troubleshooting.md) has one entry for each).
 2. Connect a repository. In **New backlog** (or **New run**) pick a repository from your code host; swarmloop clones it into its own `swarmloop-checkouts` volume, or creates it. `SWARMLOOP_REPOS` narrows the list to the clones you name. A run `path` must lie inside one of those clones or inside the worktrees, and a run that names another repository is refused. The agent edits its own worktree, never your working copy.
 3. Make a backlog. A backlog plans the work of your repositories with you: on **Backlogs**, **New backlog**, give it a name and a merge mode (**merge on green**, or **wait for my OK**), and add the repository. Then talk with its planner in the backlog's chat: it proposes milestones, requirements and tasks, and you answer or change them.
 4. Start a task. On the board, **Run now** starts one task and **Run milestone** starts a milestone's tasks in order. For a single task without a backlog, click **New run**, pick a repository, choose which phases run, and describe the change; leave ticket numbers out unless the task is a Jira ticket. With **ci** ticked the server pushes a feature branch, opens a merge request and watches your pipeline; unticked, the run stops at commit and shows the file list, and nothing is pushed.
@@ -233,7 +233,7 @@ Passing review and CI is a minimum bar, not proof that the change is right. The 
 
 ## What the main screens show
 
-The left menu lists the runs, with a filter by key, and the top bar holds the readiness list, the theme (light, dark or system) and your account. The **Planner** panel is on every screen: it opens the chat with the planner of the run or backlog you are looking at, and a dot says when it has something for you. The panel updates live as each step runs; a CLI run shows after a reload, not live.
+The left menu lists the runs, with a filter by key, and the top bar holds the readiness list, the theme (light, dark or system) and your account. The **Planner** panel is on every screen: it opens the chat with the planner of the run or backlog you are looking at, and a dot says when it has something for you. The panel updates live as each step runs.
 
 - **Overview** (`/`). One calm screen of where the work stands: what runs now, whether a person is needed (**Needs you**), what got done lately, what it costs per task and per epic, and what sends work back. [Metrics](metrics.md) explains each figure.
 - **Backlogs** (`/backlogs`). Every backlog with its progress, and **New backlog**.
@@ -244,14 +244,6 @@ The left menu lists the runs, with a filter by key, and the top bar holds the re
 - **Settings** (`/settings`). The agents per role and tier for your own runs, your API tokens, and the read-only server settings, grouped and described as in [Configuration](configuration.md).
 - **Connections** (`/connections`). The code host, the model runtimes and Jira you connected, each with its test.
 - **Login** (`/login`). Sign in with GitHub or GitLab, or with a GitLab personal access token.
-
-### The CLI
-
-The CLI starts the same runs as the panel, with the same steps, rules and history, in its own process.
-
-- `bin/swarmloop run KEY --prompt "…"`, `bin/swarmloop step NAME KEY` and `bin/swarmloop fetch PROJ-123`. `KEY` is a Jira key (`PROJ-123`) or a slug (`vendor-api`). Review any local folder with `bin/swarmloop step code-review KEY --path /absolute/dir`.
-- `run` and `step` need `SWARMLOOP_TOKEN`, a personal token from Settings → API tokens; it acts as the person who made it, with their keys and settings.
-- The CLI on the host needs a build: `npm ci --prefix server`, then `npm run build --prefix server`.
 
 ## For a team
 
@@ -267,7 +259,7 @@ The panel has a login with GitHub and with GitLab. Nothing acts without a sessio
 2. Put the id and secret in `.env`: `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, `GITLAB_OAUTH_CLIENT_ID` and `GITLAB_OAUTH_CLIENT_SECRET`. The login page shows a button for each provider that has both.
 3. Say who may log in with `SWARMLOOP_ALLOW`, comma-separated: `github:<user>`, `github-org:<org>`, `gitlab:<user>`, `gitlab-group:<group>`. Empty means a person whose own token can push to at least one repository this server works on, on the host they log in with; read access is not enough, and a refusal says `<host>:<login> can't push to any repository this server works on`. A plain GitHub OAuth App from `.env` keeps the owner of `GITHUB_TOKEN` as the default. A non-empty list works as written and only narrows or names people. Membership is checked once, at login, with the person's own token, which is not kept. A refused login names the account and the reason.
 
-The CLI and scripts send a personal token from Settings → API tokens as `Authorization: Bearer <token>`. Pausing the server is for admins, so a queue runner's token must be an admin's.
+Scripts send a personal token from Settings → API tokens as `Authorization: Bearer <token>`. Pausing the server is for admins, so a queue runner's token must be an admin's.
 
 Without a login provider the server answers only on loopback and the panel works for one person on this machine. A server that listens on another address without a provider refuses to start and says which variables to set. The compose file publishes the ports on `127.0.0.1`: to reach them from other machines, set a provider and `SWARMLOOP_PUBLIC_URL`, then publish the ports on an address your team can reach. Do not put this on the public internet.
 

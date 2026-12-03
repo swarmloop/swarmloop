@@ -175,7 +175,7 @@ export interface FlowView {
   backlog?: RunBacklog;
   /** Set on a done subtask the parent has not merged yet: what the merge waits for, when it waits for something. */
   mergeWait?: string;
-  /** Who started the run. Missing for a run the CLI started and for runs from before logins. */
+  /** Who started the run. Missing for an old run with no starter. */
   startedBy?: string;
   /** When a person took the run over from machine; absent for a run nobody took over. */
   ownerSince?: string;

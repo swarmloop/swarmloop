@@ -35,7 +35,7 @@ export class CodeHostRegistry implements OnModuleInit, OnModuleDestroy {
 
   /**
    * The hosts of one person: each host calls with the token of that person. A person without a connection on a host,
-   * the machine token, the CLI and nobody keep the token of the environment (`forRun(null)` is the server's own token).
+   * the machine token and nobody keep the token of the environment (`forRun(null)` is the server's own token).
    * A token that cannot be used any more is a `GitAuthError`: the run waits for the person to reconnect.
    */
   async forRun(startedBy: string | null | undefined, codeHost?: string): Promise<RunHosts> {

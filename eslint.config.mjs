@@ -36,7 +36,6 @@ const serverLayers = [
   'pipeline',
   'eta',
   'api',
-  'cli',
 ];
 const layerImports = {
   core: [],
@@ -84,7 +83,6 @@ const layerImports = {
     'pipeline',
     'eta',
   ],
-  cli: ['core', 'config', 'history', 'pipeline'],
 };
 
 // Test code is the files the package builds leave out: tsconfig.json and tsconfig.build.json exclude the same list.
@@ -205,7 +203,6 @@ export default tseslint.config(
       'boundaries/ignore': [
         '**/*.spec.ts',
         '**/*.spec-helpers.ts',
-        'server/src/main.ts',
         'server/src/api-main.ts',
         'server/src/**/*.module.ts',
       ],
@@ -269,7 +266,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['server/src/cli/**', 'server/src/main.ts', 'server/src/api-main.ts', 'scripts/**'],
+    files: ['server/src/api-main.ts', 'scripts/**'],
     rules: { 'no-console': 'off' },
   },
   {
@@ -383,14 +380,9 @@ export default tseslint.config(
     },
   })),
   {
-    // Person-facing CLI, bootstrap, and prompt output is written directly, as the no-console exceptions are.
+    // Bootstrap and prompt output is written directly, as the no-console exceptions are.
     // The stdout and stderr entries are off here, but the env and clock checks stay on.
-    files: [
-      'server/src/cli/**',
-      'server/src/main.ts',
-      'server/src/api-main.ts',
-      'server/src/integrations/linked-pages/paste-page.reader.ts',
-    ],
+    files: ['server/src/api-main.ts', 'server/src/integrations/linked-pages/paste-page.reader.ts'],
     rules: {
       'no-restricted-properties': [
         'error',
@@ -404,7 +396,6 @@ export default tseslint.config(
     files: [
       'server/src/config/**',
       'server/src/core/clock.ts',
-      'server/src/main.ts',
       'server/src/api-main.ts',
       '**/*.spec.ts',
       '**/*.spec-helpers.ts',
@@ -413,7 +404,7 @@ export default tseslint.config(
   },
   {
     // The git rule stays on where the clock and env rules are off.
-    files: ['server/src/config/**', 'server/src/core/clock.ts', 'server/src/main.ts', 'server/src/api-main.ts'],
+    files: ['server/src/config/**', 'server/src/core/clock.ts', 'server/src/api-main.ts'],
     ignores: ['**/*.spec.ts', '**/*.spec-helpers.ts'],
     rules: { 'no-restricted-syntax': ['error', GIT_PROCESS] },
   },

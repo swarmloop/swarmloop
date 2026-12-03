@@ -83,7 +83,6 @@
       "allowFiles": [
         "server/src/pipeline/commands/start-gate.ts",
         "server/src/api/",
-        "server/src/cli/",
         "server/src/pipeline/pipeline.service.ts",
         "server/src/pipeline/lifecycle/run-lifecycle.ts",
         "server/src/pipeline/planner/own-turn.ts"

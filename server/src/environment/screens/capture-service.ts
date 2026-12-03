@@ -121,18 +121,13 @@ export class CaptureService implements ScreenCapture {
     return { ...served.value, log: [...unknownLine, ...lease.refused, served.value.log].join('\n') };
   }
 
-  /** The mounts, the launch place and the check image of a capture: a run's own, or a checkout's with no run. */
+  /** The mounts, the launch place and the check image of a capture: a run's own. */
   private async seatOf(input: CapturePagesInput): Promise<{
     mounts: SandboxMount[];
     place: ShellInput & { runtime: RuntimeName };
     prepared: PreparedEnvironment | null;
   }> {
     const { key, tree } = input;
-    if (input.detached) {
-      const mounts = [{ hostPath: tree, containerPath: '/work' }];
-      const place = { key, step: input.step, mounts, runtime: agentFor(this.config.env, null, 'implement').runtime };
-      return { mounts, place, prepared: await this.environments.detachedImage(place) };
-    }
     const run = await this.runs.findRun(key);
     if (!run) {
       throw new SwarmloopError(`${key} is not a run: no screens to capture`);

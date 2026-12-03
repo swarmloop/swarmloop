@@ -109,7 +109,7 @@ A folder under `server/src` or `dashboard` holds at most 12 product files (specs
 
 | Layer | Folders | Job |
 |---|---|---|
-| Input and output | `api/` (in `run-queries/`, `run-commands/`, `stats/`, `done-lately/`, `files/`, `backlogs/`, `system/`, `request/` and `repositories/`), `api/run-view/` (in `flow/` and `visits/`), `cli/`, `live/` | HTTP routes, the run page's view model, the CLI, the websocket. They translate; they decide nothing. |
+| Input and output | `api/` (in `run-queries/`, `run-commands/`, `stats/`, `done-lately/`, `files/`, `backlogs/`, `system/`, `request/` and `repositories/`), `api/run-view/` (in `flow/` and `visits/`), `live/` | HTTP routes, the run page's view model, the websocket. They translate; they decide nothing. |
 | Orchestration | `pipeline/` (in `lifecycle/`, `commands/`, `planner/`, `subtasks/`, `merges/`, `reconciler/` and `housekeeping/`), `pipeline/backlog/` (in `actions/`, `scheduling/` and `main/`), `pipeline/backlog/planner/` (in `turns/` and `facts/`) | Driving runs from step to step, the reconciler, commands, waits, merges, the backlog scheduler and planner turns. |
 | Steps | `steps/<step>/` (in `implement/`, `pipeline/` and `code-review/`, grouped by `split/`, `asking/`, `conflicts/`, `returns/`, `state/`, `report/`, `ci/`, `delivery/`, `round/` and `input/`), `steps/shared/` (in `agent-start/`, `limits/`, `planning/`, `subtasks/`, `epics/`, `requirement-reads/`, `publishing/`, `git-work/`, `reports/`, `questions/`, `review-rounds/`, `starters/`, `prompts/`, `visits/` and `screens/`), `steps/contract/` | One folder per step. Shared services hold whatever more than one step needs, and the contract holds routes, returns and document kinds. |
 | Agents | `agent/` (in `launch/`, `run/`, `stream/`, `limits/` and `models/`), `agent-result/` (with `definitions/` in `plan/`, `implementation/` and `starter/`), `integrations/agent-runtime/` | Launching an agent process, streaming it, limits, sessions, prices, result blocks and their schemas. |
@@ -137,7 +137,7 @@ The ESLint boundaries enforce these layers: input and output â†’ orchestration â
 
 Each process has its own file under `architecture/` with its target and its rules; this index gives the rule of each in one line.
 
-- [3.1 Starting a run](architecture/starting-a-run.md): a run starts from one of four sources (the New run dialog, the CLI, a backlog task, an epic), all through the one start command, and its key follows one rule.
+- [3.1 Starting a run](architecture/starting-a-run.md): a run starts from one of three sources (the New run dialog, a backlog task, an epic), all through the one start command, and its key follows one rule.
 - [3.2 Steps one by one](architecture/steps-one-by-one.md): each step of the flow runs as an agent or as server code, does one job and ends by a route, and one clone path places every repository in its checkout folder.
 - [3.3 An agent visit](architecture/an-agent-visit.md): every agent start goes through the one door, then a launch, a logged stream, a limit failover, a result block checked against the step's schema and one row of the call log.
 - [3.4 Documents, gates and generations](architecture/documents-gates-and-generations.md): a step reads and writes only the document kinds it declares, and a gate counts only for the generation and files it judged.

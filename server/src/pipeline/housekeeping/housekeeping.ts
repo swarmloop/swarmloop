@@ -18,7 +18,7 @@ const DAY_MS = 86_400_000;
 const MEASURE_MS = 600_000;
 const CATCH_UP_MARKER = 'retention-catch-up';
 
-/** What the API process does on its own: at startup, and once a day. A CLI process never runs it. */
+/** What the API process does on its own: at startup, and once a day. */
 @Injectable()
 export class Housekeeping implements OnModuleDestroy {
   private readonly logger = new Logger(Housekeeping.name);

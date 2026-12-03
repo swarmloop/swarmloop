@@ -10,7 +10,6 @@ import { CommitPublish } from '../steps/commit/publish';
 import { GitRefusal } from '../steps/shared/git-work/git-refusal';
 import { BranchCheckout } from '../steps/shared/git-work/branch-checkout';
 import { CaptureService } from '../environment/screens/capture-service';
-import { RepositoryCapture } from './repository-capture';
 import { SCREEN_CAPTURE } from '../steps/shared/screens/screen-capture';
 import { RunNames } from '../steps/shared/reports/run-names';
 import { RunAuthor } from '../steps/shared/reports/run-author';
@@ -247,11 +246,9 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     EnvironmentService,
     { provide: HaltedRuns, useExisting: RunStop },
     { provide: SCREEN_CAPTURE, useClass: CaptureService },
-    RepositoryCapture,
   ],
   exports: [
     SCREEN_CAPTURE,
-    RepositoryCapture,
     PipelineService,
     RunFolders,
     CommandService,

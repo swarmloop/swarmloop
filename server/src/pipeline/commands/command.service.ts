@@ -1,11 +1,4 @@
-import {
-  ConflictException,
-  HttpException,
-  Injectable,
-  Logger,
-  Optional,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, Logger, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { AppConfig } from '../../config/env/env';
 import { missingCredential, runAgents } from '../../config/agents/agents';
@@ -24,8 +17,6 @@ import { actionsFor } from '../../contract/commands/run-actions';
 import type { CommandReceipt, CommandType, CommandView } from '../../contract/commands/command';
 import { barrier } from '../../core/runtime/barrier';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
-import { assertKey } from '../../core/errors/pipeline-result';
-import type { PipelineResult } from '../../core/errors/pipeline-result';
 import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RunStop } from '../../agent/run/stop';
 import { CommandOutcomes } from './command-outcomes';
@@ -51,8 +42,6 @@ export interface SubmitOptions {
   create?: { targetPath: string | null; startedBy?: string | null; agents?: StoredAgents | null };
   /** Who asks: a person's login, or the planner that gives the command. Resume, replay and rebase by a person take over a run recorded as machine. */
   actor?: string | null;
-  /** Runs this command in this process instead of the registered handler. The CLI uses it. */
-  run?: CommandHandler;
 }
 
 /** The commands that make their person the owner of a run that was recorded as machine. */
@@ -69,7 +58,6 @@ const BUSY_TYPES: readonly CommandType[] = ['start', 'resume', 'rebase', 'answer
 export class CommandService {
   private readonly logger = new Logger(CommandService.name);
   private readonly handlers = new Map<CommandType, CommandHandler>();
-  private readonly inline = new Map<string, CommandHandler>();
   private readonly queue = new KeyedQueue();
   private readonly scheduled = new Set<string>();
   private readonly stops = new Set<Promise<void>>();
@@ -103,7 +91,7 @@ export class CommandService {
     if (!current && options.create) {
       await this.assertCredentials(options.create);
     }
-    const parked = await this.parkedOf(type, current, !options.run);
+    const parked = await this.parkedOf(type, current);
     const accepted = await this.commands.accept({
       type,
       key,
@@ -113,12 +101,11 @@ export class CommandService {
       create: options.create,
       actor: options.actor,
       takeOver: await this.takeOverOf(type, options.actor),
-      admit: (run) => this.admit(type, key, run, !options.run, parked),
+      admit: (run) => this.admit(type, key, run, parked),
     });
     this.runs.notify(key);
     await barrier('after-accept');
     if (accepted.command.state === 'accepted') {
-      if (options.run) this.inline.set(accepted.command.id, options.run);
       this.schedule(accepted.command, key);
     }
     return accepted;
@@ -153,8 +140,8 @@ export class CommandService {
   }
 
   /** Whether a blocked run's Resume is checked against a conflict parked for implement, read before the transaction. */
-  private async parkedOf(type: CommandType, run: RunEntity | null, checked: boolean): Promise<boolean> {
-    if (type !== 'resume' || !checked || !run) return false;
+  private async parkedOf(type: CommandType, run: RunEntity | null): Promise<boolean> {
+    if (type !== 'resume' || !run) return false;
     const { state, reason } = storedState(run);
     return blockedOnPerson(state, reason) && (await readParkedConflict(this.documents, run));
   }
@@ -193,34 +180,6 @@ export class CommandService {
       value: outcome.value as T,
       receipt: { commandId: command.id, revision: after.revision, state: storedState(after).state },
     };
-  }
-
-  /** The command path for the CLI: the command runs in this process and answers like the pipeline did. */
-  async inProcess(
-    type: CommandType,
-    key: string,
-    payload: Record<string, unknown>,
-    run: () => Promise<PipelineResult>,
-    person?: { login: string; agents: StoredAgents | null },
-  ): Promise<PipelineResult> {
-    try {
-      assertKey(key);
-    } catch (error) {
-      return { exitCode: 1, message: error instanceof Error ? error.message : 'key is invalid' };
-    }
-    try {
-      const { value } = await this.submit<PipelineResult>(type, key, payload, {
-        create: { targetPath: null, ...(person ? { startedBy: person.login, agents: person.agents } : {}) },
-        actor: person?.login,
-        run,
-      });
-      return value;
-    } catch (error) {
-      if (error instanceof HttpException) {
-        return { exitCode: 1, message: error.message };
-      }
-      throw error;
-    }
   }
 
   /** Resolves when every command accepted so far has run. */
@@ -284,14 +243,7 @@ export class CommandService {
     else if (key) this.runs.notify(key);
   }
 
-  /** `checked` is true for an HTTP command: its Resume is checked against the block's stored code. The CLI's run never refused a block. */
-  private admit(
-    type: CommandType,
-    key: string,
-    run: RunEntity | null,
-    checked: boolean,
-    parkedConflict: boolean,
-  ): void {
+  private admit(type: CommandType, key: string, run: RunEntity | null, parkedConflict: boolean): void {
     if (!run) return;
     const held = this.runs.held(run);
     if (type !== 'remove' && storedState(run).outcome === 'skipped') {
@@ -307,7 +259,6 @@ export class CommandService {
         : storedState(run);
     if (
       type === 'resume' &&
-      checked &&
       blockedOnPerson(state.state, state.reason) &&
       !actionsFor(state.state, state.reason?.code ?? null, { parkedConflict }).includes('resume')
     ) {
@@ -348,7 +299,7 @@ export class CommandService {
         this.outcomes.settle(command.id, { ok: false, error: new ConflictException(`${key} command was superseded`) });
         return;
       }
-      const handler = this.inline.get(command.id) ?? this.handlers.get(command.type as CommandType);
+      const handler = this.handlers.get(command.type as CommandType);
       if (!handler) {
         throw new SwarmloopError(`${command.type} has no handler`);
       }
@@ -371,7 +322,6 @@ export class CommandService {
       this.ended(command, key, 'failed');
       this.outcomes.settle(command.id, { ok: false, error });
     } finally {
-      this.inline.delete(command.id);
       this.scheduled.delete(command.id);
     }
   }

@@ -1,12 +1,6 @@
 # Troubleshooting
 
-The start page of the dashboard lists what a run needs, one item each. An item reads **ready**, **warning** or **problem**, and says what to do. **New run** stays off while an item is a problem. The same list is printed by the CLI's `doctor` command, which exits with an error when an item is a problem:
-
-```sh
-docker compose exec server node dist/main.js doctor
-```
-
-Each line of `doctor` reads `[ok|warn|fail] <item>: <what was found> -> <what to do>`. The checks only read: they pull no image, write to no remote and call no model. The dashboard's list is refreshed in the background about once a minute; `doctor` measures afresh.
+The start page of the dashboard lists what a run needs, one item each; the setup warning in the top bar leads to the same list. An item reads **ready**, **warning** or **problem**, and says what was found and what to do. **New run** stays off while an item is a problem. The checks only read: they pull no image, write to no remote and call no model. The list is refreshed in the background about once a minute.
 
 Settings named here are in [Configuration](configuration.md). For how the server keeps itself healthy, see [The server process, health and readiness](../architecture/the-server-process-health-and-readiness.md).
 
