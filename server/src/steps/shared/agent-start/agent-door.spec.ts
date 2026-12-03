@@ -12,7 +12,7 @@ import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { REASON, STOP_NOTE } from '../../../contract/states/run-state';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
-import { seedCall } from '../../../history/agent-calls/agent-call.spec-helpers';
+import { seedCall, seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
 import { AgentExchangeEntity, DocumentEntity, StepStatEntity } from '../../../history/entities';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -382,6 +382,64 @@ describe('AgentDoor', () => {
 
       expect(events).toEqual(['admitted', 'launch']);
       expect(await rows()).toMatchObject([{ attemptId: startId, outside: true, step: 'plan' }]);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('AgentDoor.turn', () => {
+  const brief = { backlogId: 1, turnKey: 'turn-a', brief: 'plan the backlog' };
+  const turnRequest = (tools: AgentLaunchRequest['tools'] = 'plan'): AgentLaunchRequest =>
+    ({
+      key: 'turn-a',
+      step: 'backlog-plan',
+      tools,
+      run: { id: 7, spentUsd: 0, agentCalls: 0, activeAttempt: null },
+    }) as never;
+
+  it("refuses a machine's turn over the spend limit of its own spend, with the words, and launches nothing", async () => {
+    const { app, door, launched, refusals } = await setup({ MAX_RUN_USD: '25' });
+    try {
+      await seedTurnCall(app.get(AgentCallRepository), { turnKey: 'turn-a', usd: 30 });
+
+      const refused = await door.turn({ ...brief, by: 'machine' }, turnRequest()).catch((error: unknown) => error);
+
+      expect(refused).toBeInstanceOf(StartRefused);
+      expect((refused as StartRefused).kind).toBe('limit');
+      expect((refused as StartRefused).message).toContain('spent $30.00 of MAX_RUN_USD $25.00');
+      expect(refusals).toEqual([(refused as StartRefused).message]);
+      expect(launched).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("launches a person's turn over the limit, and a machine's turn whose own spend is under it", async () => {
+    const { app, door, launched } = await setup({ MAX_RUN_USD: '25' });
+    try {
+      await seedTurnCall(app.get(AgentCallRepository), { turnKey: 'turn-a', usd: 30 });
+      await seedTurnCall(app.get(AgentCallRepository), { turnKey: 'turn-b', usd: 1 });
+
+      await door.turn({ ...brief, by: 'person' }, turnRequest());
+      await door.turn({ ...brief, turnKey: 'turn-b', by: 'machine' }, { ...turnRequest(), key: 'turn-b' });
+
+      expect(launched.map((sent) => sent.key)).toEqual(['turn-a', 'turn-b']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses write tools to a turn, with their reason, and launches nothing', async () => {
+    const { app, door, launched, refusals } = await setup();
+    try {
+      const refused = await door
+        .turn({ ...brief, by: 'person' }, turnRequest('write'))
+        .catch((error: unknown) => error);
+
+      expect((refused as StartRefused).kind).toBe('write');
+      expect(refusals).toEqual([WRITE_REFUSAL]);
+      expect(launched).toEqual([]);
     } finally {
       await app.close();
     }

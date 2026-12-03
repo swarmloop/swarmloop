@@ -7,7 +7,7 @@ import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { withPlan } from '../../plan/record';
 import { sameInput } from './same-input';
-import { normalizedText, readVisitInput, visitInput, type VisitInputParts } from './visit-input';
+import { normalizedText, readVisitInput, textDigest, visitInput, type VisitInputParts } from './visit-input';
 
 const PARTS: VisitInputParts = {
   heads: [
@@ -21,6 +21,14 @@ const PARTS: VisitInputParts = {
   findings: ['checks\nLint\nunused import'],
   instruction: 'replay it',
 };
+
+describe('textDigest', () => {
+  it('ignores a time and an id in the text, and changes when the words change', () => {
+    const digest = textDigest('', ['plan at 2026-11-21T20:12:00Z in 123e4567-e89b-12d3-a456-426614174000']);
+    expect(textDigest('', ['plan at 2026-11-22T01:00:07Z in 223e4567-e89b-12d3-a456-426614174000'])).toBe(digest);
+    expect(textDigest('', ['plan something else'])).not.toBe(digest);
+  });
+});
 
 describe('visitInput', () => {
   it('gives the same digest for the same content with new times, ids, attempts and visits', () => {

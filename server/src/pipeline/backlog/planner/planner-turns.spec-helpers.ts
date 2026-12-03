@@ -23,9 +23,12 @@ import { VisitRepository } from '../../../history/visits/visit.repository';
 import type { Clock } from '../../../core/clock';
 import { LiveHub } from '../../../live/live.hub';
 import { AgentCallRecorder } from '../../../steps/shared/agent-start/agent-call-recorder';
+import { AgentDoor } from '../../../steps/shared/agent-start/agent-door';
 import { AgentLauncher } from '../../../steps/shared/agent-start/agent-launcher';
 import { CallContexts } from '../../../steps/shared/agent-start/call-context';
 import { LimitFailover } from '../../../steps/shared/limits/limit-failover';
+import { SpendLimit } from '../../../steps/shared/limits/spend-limit';
+import { TurnInput } from '../../../steps/shared/visits/turn-input';
 import { emptyResult, resultAnswer } from '../../../testing/result-answer';
 import { BacklogActionSupport } from '../actions/action-support';
 import { backlogHarness } from '../main/backlog.spec-helpers';
@@ -252,10 +255,26 @@ export async function plannerTurnsHarness(
     eventFactsOf(db.app, h.host),
     new RunReasons(db.app.get(StepEventLog)),
   );
-  // The brief is a stand-in; the follow-up is written by the real prompt over the real state.
+  const door = new AgentDoor(
+    launcher,
+    h.runs,
+    db.app.get(VisitRepository),
+    db.app.get(VisitStartRepository),
+    db.app.get(DocumentRepository),
+    new SpendLimit(h.runs, db.app.get(DocumentRepository), calls, config),
+    config,
+    runStop,
+    db.clock,
+    new TurnInput(chat),
+  );
+  const brief = { fixed: null as string | null };
+  // The brief is a stand-in that names the turn's own items, so turns over other items differ; the follow-up is
+  // written by the real prompt over the real state.
   const prompt = {
     build: async (name: string, key: string) => {
-      const fresh = `plan ${name} in ${key}`;
+      const items = await chat.itemsOfTurn(key);
+      const own = [...items.messages.map((m) => `message ${m.id}`), ...items.events.map((e) => `event ${e.id}`)];
+      const fresh = brief.fixed ?? `${own.map((item) => `${item}: `).join('')}plan ${name} in ${key}`;
       return { prompt: `changes for ${name} in ${key}`, fresh, seen: `seen by ${key}` };
     },
     followUp: (...input: Parameters<BacklogTurnPrompt['followUp']>) =>
@@ -270,7 +289,8 @@ export async function plannerTurnsHarness(
     { read: async () => null } as never,
     workspace as never,
     prompt as never,
-    launcher,
+    door,
+    recorder,
     turns,
     config,
     runStop,
@@ -292,6 +312,7 @@ export async function plannerTurnsHarness(
     calls,
     launcher,
     runner,
+    brief,
     takes,
     attachments,
     planner: started,

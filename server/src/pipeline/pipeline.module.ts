@@ -50,6 +50,7 @@ import { AgentCallRecorder } from '../steps/shared/agent-start/agent-call-record
 import { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { CallContexts } from '../steps/shared/agent-start/call-context';
 import { SpendLimit } from '../steps/shared/limits/spend-limit';
+import { TurnInput } from '../steps/shared/visits/turn-input';
 import { RunReport } from '../steps/shared/reports/run-report';
 import { OpenReviewRounds } from '../steps/shared/review-rounds/open-review-rounds';
 import { StaleReview } from '../steps/shared/review-rounds/stale-review';
@@ -176,6 +177,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     AgentLauncher,
     AgentDoor,
     SpendLimit,
+    TurnInput,
     LimitFailover,
     LimitRelease,
     RunReport,
