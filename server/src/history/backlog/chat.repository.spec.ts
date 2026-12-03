@@ -181,6 +181,15 @@ describe('BacklogChatRepository', () => {
       expect(await db.chat.findTurn('none')).toBeNull();
     }));
 
+  it('keeps the digest of the brief a turn started on', () =>
+    withPlanner(async (db) => {
+      const id = await db.addBacklog();
+      await db.chat.saveTurn({ ...turn(id, 'a', 'done'), inputDigest: 'abc' });
+      await db.chat.saveTurn(turn(id, 'b', 'done'));
+      expect((await db.chat.findTurn('a'))?.inputDigest).toBe('abc');
+      expect((await db.chat.findTurn('b'))?.inputDigest).toBeNull();
+    }));
+
   it('lists the turns of one backlog only', () =>
     withPlanner(async (db) => {
       const id = await db.addBacklog();

@@ -7,6 +7,7 @@ import { StepStopped } from '../../../../agent/run/step-stopped';
 import { backlogPlanAgents, type Agent } from '../../../../config/agents/agents';
 import { AppConfig } from '../../../../config/env/env';
 import { Clock } from '../../../../core/clock';
+import type { StartBy } from '../../../../core/errors/pipeline-result';
 import { LiveHub } from '../../../../live/live.hub';
 import { SwarmloopError } from '../../../../core/errors/swarmloop-error';
 import { AttachmentStore } from '../../../../history/files/attachment-store';
@@ -20,7 +21,8 @@ import { UserSettingRepository } from '../../../../history/accounts/user-setting
 import { outputFileFor } from '../../../../core/output/attempt-output';
 import { ResultInvalid } from '../../../../steps/shared/questions/answer-errors';
 import { isModelOutage } from '../../../../steps/shared/limits/model-host-unavailable';
-import { AgentLauncher } from '../../../../steps/shared/agent-start/agent-launcher';
+import { AgentCallRecorder } from '../../../../steps/shared/agent-start/agent-call-recorder';
+import { AgentDoor } from '../../../../steps/shared/agent-start/agent-door';
 import type { LaunchOwner } from '../../../../steps/shared/agent-start/agent-launch-request';
 import { agentFailure } from '../../../../steps/shared/agent-start/agent-result';
 import { PlannerTurnActions } from '../actions';
@@ -36,9 +38,12 @@ import { BacklogTurnWorkspace } from './turn-workspace';
 /** The step name of a planner turn's launch, for its chat, output file and agent role. */
 const TURN_STEP = 'backlog-plan';
 
-/** Adds the time a launch took to the turn's row. Its cost and tokens come from the log, not from the launch. */
-function withDuration(row: BacklogTurnRecord, used: Pick<AgentRunResult, 'durationMs'>): BacklogTurnRecord {
-  return { ...row, durationMs: (row.durationMs ?? 0) + used.durationMs };
+/** The turn's duration with the time a launch took added. Its cost and tokens come from the log, not from the launch. */
+function withDuration(
+  row: BacklogTurnRecord,
+  used: Pick<AgentRunResult, 'durationMs'>,
+): Pick<BacklogTurnRecord, 'durationMs'> {
+  return { durationMs: (row.durationMs ?? 0) + used.durationMs };
 }
 
 /**
@@ -103,7 +108,8 @@ export class BacklogTurnRunner {
     private readonly settings: UserSettingRepository,
     private readonly workspace: BacklogTurnWorkspace,
     private readonly prompt: BacklogTurnPrompt,
-    private readonly launcher: AgentLauncher,
+    private readonly door: AgentDoor,
+    private readonly recorder: AgentCallRecorder,
     private readonly actions: PlannerTurnActions,
     private readonly config: AppConfig,
     private readonly runStop: RunStop,
@@ -116,7 +122,7 @@ export class BacklogTurnRunner {
   ) {}
 
   /** A usage limit of every agent and a code host outage are not failures: the outcome says when to try again. */
-  async run(backlogName: string, turnKey: string): Promise<TurnOutcome> {
+  async run(backlogName: string, turnKey: string, by: StartBy): Promise<TurnOutcome> {
     const backlog = await this.backlogs.findBacklog(backlogName);
     if (backlog === null) throw new SwarmloopError(`no backlog ${backlogName}`);
     // A launch that halted this key (a missing credential) must not keep the turn from running again on Resume.
@@ -136,7 +142,10 @@ export class BacklogTurnRunner {
       );
       const built = await this.prompt.build(backlogName, turnKey, space.mounts, space.names, stored);
       if (planner.reason !== null) this.logger.log(`turn ${turnKey}: new planner chat: ${planner.reason}`);
-      const send = await this.sender(backlog, turnKey, space, agents, { chatKey: planner.chatKey, fresh: built.fresh });
+      const send = await this.sender(backlog, turnKey, by, space, agents, {
+        chatKey: planner.chatKey,
+        fresh: built.fresh,
+      });
       let answer = await send({ prompt: planner.resume ? built.prompt : built.fresh, resume: planner.resume });
       const added = await this.cameWhileWorking(backlog, turnKey, held);
       if (added) {
@@ -168,7 +177,7 @@ export class BacklogTurnRunner {
 
   /** Ends the log rows a dead process left open under the turn's key, keeping their cost, before the turn launches again. */
   closeLeftOpen(turnKey: string): Promise<void> {
-    return this.launcher.closeLeftOpen({ turnKey });
+    return this.recorder.closeLeftOpen({ turnKey });
   }
 
   /** What the turn took after its brief was written, once its take window is closed; null when nothing came. */
@@ -186,10 +195,15 @@ export class BacklogTurnRunner {
     if (names.size > 0) await this.attachments.copy(backlogMessageKey(backlogId), turnKey, [...names]);
   }
 
-  /** Saves the turn's row with its cost and tokens as the log sums them for the turn's key, and when its last launch ended. */
-  private async withLogCost(row: BacklogTurnRecord): Promise<BacklogTurnRecord> {
+  /**
+   * Saves the fields a launch gives the turn over its stored row, which the door and the planner write too, with its cost
+   * and tokens as the log sums them for the turn's key, and when its last launch ended.
+   */
+  private async withLogCost(row: BacklogTurnRecord, own: Partial<BacklogTurnRecord>): Promise<BacklogTurnRecord> {
+    const stored = (await this.chat.findTurn(row.turnKey)) ?? row;
     return this.chat.saveTurn({
-      ...row,
+      ...stored,
+      ...own,
       finishedAt: this.clock.iso(),
       usd: await this.calls.spendOfTurn(row.turnKey),
       ...(await this.calls.turnTokens(row.turnKey)),
@@ -200,6 +214,7 @@ export class BacklogTurnRunner {
   private async sender(
     backlog: BacklogRecord,
     turnKey: string,
+    by: StartBy,
     space: Awaited<ReturnType<BacklogTurnWorkspace['open']>>,
     agents: Agent[],
     planner: TurnChat,
@@ -214,18 +229,19 @@ export class BacklogTurnRunner {
       activeAttempt: null,
       roleAgents: agents,
       recordLimit: async (visit) => {
-        row = await this.withLogCost(withDuration(row, visit));
+        row = await this.withLogCost(row, withDuration(row, visit));
       },
       // What the turn's start waits for shows in the chat while the turn runs; none clears it.
       recordStartWait: async (wait) => {
         const reason = wait?.message ?? '';
         if (row.status !== 'running' || row.reason === reason) return;
-        row = await this.chat.saveTurn({ ...row, reason });
+        const stored = (await this.chat.findTurn(row.turnKey)) ?? row;
+        row = await this.chat.saveTurn({ ...stored, reason });
         this.live?.backlog({ backlog: backlog.name, turn: turnView(row) });
       },
     };
     const record = async (used: AgentRunResult, ran: Agent) => {
-      row = await this.withLogCost({
+      row = await this.withLogCost(row, {
         ...withDuration(row, used),
         runtime: ran.runtime,
         model: ran.model,
@@ -236,7 +252,8 @@ export class BacklogTurnRunner {
     return async ({ prompt, resume, brief = planner.fresh, agent = agents[0] }) => {
       const { runtime, model, ...effort } = agent;
       try {
-        const result = await this.launcher.launch({
+        const start = { backlogId: backlog.id as number, turnKey, by, brief: planner.fresh };
+        const result = await this.door.turn(start, {
           root: dir,
           run: owner,
           login: backlog.owner,

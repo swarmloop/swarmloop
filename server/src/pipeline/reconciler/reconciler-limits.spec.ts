@@ -19,7 +19,7 @@ async function setup() {
     return { replayed: false };
   };
   const none = undefined as never;
-  const door = new AgentDoor(none, fixture.runs, none, none, none, none, none, none, none);
+  const door = new AgentDoor(none, fixture.runs, none, none, none, none, none, none, none, none);
   /** Whether the spend of every run is under MAX_RUN_USD now, and the attempt its last visit had. */
   const spend = { under: false };
   const visits = { listStats: async () => [{ attemptId: 'attempt-7' }] };

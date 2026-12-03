@@ -173,6 +173,13 @@ export async function readVisitInput(
   });
 }
 
+/** The digest of a base and the normalized text of each text: the same words always give the same digest. */
+export function textDigest(base: string, texts: string[]): string {
+  return createHash('sha256')
+    .update(`${base}${PART_END}${listOf(texts)}`)
+    .digest('hex');
+}
+
 /** What an agent start that is not a step's visit runs on. */
 export interface StartInputParts {
   /** The step whose input the start shares, read as a hop reads it. Unset for a start with no step's input. */
@@ -198,7 +205,5 @@ export async function startInput(
     if (!run.targetPath && !existsSync(deps.worktrees)) return null;
     base = await readVisitInput(deps, run, input.visitOf, input.prompt ?? '');
   }
-  return createHash('sha256')
-    .update(`${base}${PART_END}${listOf(input.texts)}`)
-    .digest('hex');
+  return textDigest(base, input.texts);
 }
