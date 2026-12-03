@@ -98,4 +98,6 @@ One answer with only a body answers every open question of the run. A command a 
 
 Every `changeTask` and `deleteTask` names the task's revision as your brief shows it. Change a task once per answer, with all the fields you change. A task that changed since your brief is refused, and the refusal shows the task as it is now: decide again on that.
 
+A task that unblocks others (a fix of a failure, a shared change they need) goes above the tasks it unblocks: give a `changeTask` with `position`, the 0-based place in its group as the brief lists it, the same change a person makes by dragging. A task never goes above a task it depends on, nor below one that depends on it. When the server chained the task behind another by a shared file, that link is in its `depends`: give `position` and `depends` without that task in the same `changeTask`, and the server then chains the other task behind it. Place a task you add in the same answer by a `changeTask` after its `addTasks`, at revision 0. A task that has started does not move.
+
 The server checks every action against its rules. An action that is refused is named once in a follow-up turn; if it is refused again it is dropped and the chat tells the person which one and why. Adding a repository to the backlog and starting a milestone, the backlog or a task are for the owner alone and are not yours.
