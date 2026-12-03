@@ -123,6 +123,34 @@ test('prints the diff and exits 1 when a fixer fails after changing a file', () 
   assert.match(result.stdout, /^\+formatted$/m);
 });
 
+test('exits 0 when the fixers leave uncommitted changes alone', () => {
+  const { root, base } = makeRepo();
+  changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
+  writeFile(root, 'a.ts', 'export const a = 3;\n');
+  const stub = stubNpx();
+
+  const result = runAutofix(root, base, stub);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(readFileSync(stub.record, 'utf8'), /prettier@3/);
+  assert.doesNotMatch(result.stdout, /autofix: apply this diff/);
+  assert.doesNotMatch(result.stdout, /^\+export const a = 3;$/m);
+});
+
+test('exits 1 and prints only the fixer change on uncommitted changes', () => {
+  const { root, base } = makeRepo();
+  changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
+  writeFile(root, 'a.ts', 'export const a = 3;\n');
+  const stub = stubNpx();
+
+  const result = runAutofix(root, base, stub, { REWRITE_FILE: 'a.ts' });
+
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /autofix: apply this diff exactly as it is/);
+  assert.match(result.stdout, /^\+formatted$/m);
+  assert.doesNotMatch(result.stdout, /^\+export const a = 3;$/m);
+});
+
 test('exits with the fixer status when a failing fixer changes nothing', () => {
   const { root, base } = makeRepo();
   changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
