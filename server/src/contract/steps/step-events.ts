@@ -71,6 +71,8 @@ export interface AttemptCheck {
   durationMs: number;
   url: string;
   summary: string;
+  /** False when the check does not make the branch's state; a missing value (an older event) reads as counted. */
+  counts?: boolean;
   annotations: { path: string; line: number; level: string; title: string; message: string }[];
 }
 
