@@ -3,6 +3,7 @@ import type { TaskMadeBy } from '../../contract/backlog/backlog';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { REASON, type StateReason } from '../../contract/reasons/reason-words';
 import { isPlanned } from '../../contract/states/planned';
+import type { RunState } from '../../contract/states/run-state';
 import { runTaskStatus, settled, type SubtaskStatus } from '../../contract/steps/subtask';
 import type { RunEntity } from '../entities';
 import { storedState, taskRunStateOf, waitColumns, type TaskStateRow } from '../run-state';
@@ -27,6 +28,8 @@ export interface BacklogTaskRecord {
   status: SubtaskStatus;
   /** The key of the started run; null while the run is planned. */
   runKey: string | null;
+  /** The stored state of the started run; null while the task has not started. Read from the run row, never written. */
+  runState: RunState | null;
   /** The files a person or the planner put on the task; they move into the run when it starts. */
   attachments: AttachmentRef[];
   /** The owner key that holds the task's files until its run starts; null once the start moved them. */
@@ -46,7 +49,7 @@ export interface BacklogTaskRecord {
 }
 
 /** What a caller hands the store: a task whose key and file owner the store gives when the caller names none. */
-export type BacklogTaskInput = Omit<BacklogTaskRecord, 'key' | 'attachmentsOwner'> &
+export type BacklogTaskInput = Omit<BacklogTaskRecord, 'key' | 'attachmentsOwner' | 'runState'> &
   Partial<Pick<BacklogTaskRecord, 'key' | 'attachmentsOwner'>>;
 
 /** The wait of a planned run: it has not started and the backlog starts it, `message` says what it waits for. */
@@ -75,7 +78,7 @@ export function statusOf(run: TaskStateRow): SubtaskStatus {
 
 /** The task a run holds, with the slugs of the tasks it depends on. */
 export function toTask(run: RunEntity, depends: string[]): BacklogTaskRecord {
-  const { reason } = storedState(run);
+  const { state, reason } = storedState(run);
   const planned = isPlannedRun(run);
   // A task skipped before it started has an ended run that no start ever took: it reads as not started.
   const started = !planned && !(run.taskStatus === 'skipped' && run.ownerSince === null && run.agentCalls === 0);
@@ -96,6 +99,7 @@ export function toTask(run: RunEntity, depends: string[]): BacklogTaskRecord {
     fixesMain: run.fixesMain,
     status: statusOf(run),
     runKey: started ? run.key : null,
+    runState: started ? state : null,
     attachments: JSON.parse(run.attachments) as AttachmentRef[],
     attachmentsOwner: run.attachmentsOwner,
     note: planned ? (reason?.message ?? '') : run.taskNote,

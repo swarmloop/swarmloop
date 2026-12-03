@@ -43,7 +43,8 @@ interface BacklogPass {
 
 /**
  * On the server's tick, merges the done tasks of the backlogs, then starts the ready ones: the epic's rules for what is ready, a green main of every
- * repository a task touches, and at most `BACKLOG_PARALLEL` tasks started and not merged on the whole server.
+ * repository a task touches, and at most `BACKLOG_PARALLEL` tasks holding a place on the whole server: a task holds one
+ * while its run or a subtask of it is working.
  * One pass at a time; a call that comes while a pass works joins it.
  */
 @Injectable()
@@ -131,8 +132,8 @@ export class BacklogScheduler implements OnModuleDestroy {
       await readMains(this.host, repositoriesOf(pass.queue), pass.owner, mains);
       pass.queue = pass.queue.filter((task) => mainWait(task, pass.tasks, mains) === null);
     }
-    const started = await this.backlogs.startedUnmergedCount();
-    const free = Math.max(0, this.config.env.BACKLOG_PARALLEL - started);
+    const held = await this.backlogs.heldPlaces();
+    const free = Math.max(0, this.config.env.BACKLOG_PARALLEL - held);
     const queues = new Map(open.map((pass) => [pass.id, pass.queue]));
     const { chosen, last } = handPlaces(
       queues,
@@ -144,7 +145,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     const taken = [...chosen.values()].reduce((sum, tasks) => sum + tasks.length, 0);
     for (const pass of open) {
       const mine = chosen.get(pass.id) ?? [];
-      await this.say(pass, mains, mine, started + taken);
+      await this.say(pass, mains, mine, held + taken);
       for (const task of mine) await this.start(pass, task);
     }
   }
@@ -196,7 +197,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     pass: BacklogPass,
     mains: Map<string, MainReading>,
     chosen: BacklogTask[],
-    started: number,
+    held: number,
   ): Promise<void> {
     const taken = new Set(chosen.map((task) => task.id));
     for (const task of pass.tasks) {
@@ -206,7 +207,7 @@ export class BacklogScheduler implements OnModuleDestroy {
           ? (filesWait(task) ??
             dependencyWait(task, pass.tasks) ??
             mainWait(task, pass.tasks, mains) ??
-            (taken.has(task.id) ? '' : placeWait(started)))
+            (taken.has(task.id) ? '' : placeWait(held)))
           : '';
       await this.update(pass, task.id, { note });
     }
