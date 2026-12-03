@@ -336,7 +336,7 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
     expect(app.app.get(HostAppsService).find('github')?.madeBy).toBe('test-admin');
   });
 
-  it('runs of person A call the host with the token of A, those of B with B, and a CLI run with the env token', async () => {
+  it('runs of person A call the host with the token of A, those of B with B, and a run with no starter with the env token', async () => {
     await makeApp();
     await signIn('alice');
     await signIn('bob');

@@ -98,7 +98,7 @@ describe('a reviewer or the report starts only through the door', () => {
 
   it('a person’s Stop during code-review starts no further reviewer and no report', async () => {
     await boot();
-    /** The Stop as another server process or the CLI stores it: only the run's state, with no RunStop.halt here. */
+    /** The Stop as another server process stores it: only the run's state, with no RunStop.halt here. */
     orderReviewers(async () => {
       const runs = flow.app.app.get(RunRepository);
       await runs.release((await runs.findRun(KEY))!, {

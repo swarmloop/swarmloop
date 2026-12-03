@@ -19,7 +19,7 @@ describe('starterOf', () => {
     expect(await starterOf(runsOf([parent, subtask]), subtask)).toBe('ann');
   });
 
-  it('gives null for a run the CLI started', async () => {
+  it('gives null for a run with no starter', async () => {
     const run = { id: 1, startedBy: null, parentRunId: null };
     expect(await starterOf(runsOf([run]), run)).toBeNull();
   });

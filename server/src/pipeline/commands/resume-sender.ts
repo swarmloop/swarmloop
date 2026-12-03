@@ -1,7 +1,7 @@
 import type { CommandEntity } from '../../history/entities';
 import type { SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
 
-/** The mark a person's Resume carries in its payload: the HTTP route and the CLI add it, the server's own resumes do not. */
+/** The mark a person's Resume carries in its payload: the HTTP route adds it, the server's own resumes do not. */
 export const PERSON_RESUME = { by: 'person' } as const;
 
 /** Whether the command is a Resume that a person sent. Unreadable payloads are not. */

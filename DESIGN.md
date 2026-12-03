@@ -79,4 +79,4 @@ One link style, from the theme: the primary color, no underline until hover, a 2
 - Every layout is checked at 1440 px wide (1440 × 900) and at phone width (390 × 844) before it is handed over.
 - At 1440 px short content fills the viewport and nothing is clipped; at phone width the page grows and scrolls down, and nothing overlaps or is cut.
 - Both are checked in the light and the dark scheme.
-- `.swarmloop.json` names the Overview's capture at both sizes; CI renders it, and a change to a screen is judged by looking at the picture.
+- `.swarmloop.json` names the Overview's capture at both sizes; a run's checks render it when a change touches the page's paths, and a change to a screen is judged by looking at that picture.

@@ -216,8 +216,7 @@ export function ApiTokensSection(): ReactElement {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Typography color="text.secondary">
-        A token acts as you: your keys, your agents and your settings. Make it here, then give it to a script or the
-        CLI.
+        A token acts as you: your keys, your agents and your settings. Make it here, then give it to a script.
       </Typography>
       {error ? <Alert severity="error">{error}</Alert> : null}
       {tokens ? (

@@ -6,8 +6,7 @@ import { basename } from 'path';
 import { git } from '../git/git';
 import type { RunEntity } from '../history/entities';
 import type { SandboxMount } from '../core/files/sandbox-mount';
-import { checksDefinition } from './checks/definition';
-import { checkRun, originHosts, readEnvironmentConfig } from './project/config';
+import { checkRun, readEnvironmentConfig } from './project/config';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { CheckCommandRepository } from '../history/commands/check-command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -66,25 +65,6 @@ export class EnvironmentService extends ProjectEnvironments {
   /** The image the checks run in, for a screen capture that serves the project from it. Null when no repository defines one. */
   checkImage(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
     return this.prepareForChecks(input);
-  }
-
-  /**
-   * The image of a checkout with no run, for a capture asked from the CLI: the manifest of its first mount at HEAD, with
-   * the image the checked-out files define. No record is stored and no setup runs. Null when it describes no environment.
-   */
-  async detachedImage(input: Pick<EnvironmentInput, 'mounts' | 'runtime'>): Promise<PreparedEnvironment | null> {
-    const mount = input.mounts[0];
-    if (!mount) {
-      return null;
-    }
-    const ref = await git(['-C', mount.hostPath, 'rev-parse', '--verify', 'HEAD^{commit}']);
-    const config = await readEnvironmentConfig(mount.hostPath, ref);
-    if (!config) {
-      return null;
-    }
-    const record = { repo: basename(mount.hostPath), ref, config };
-    const { launch, image } = await this.launchFor(input.runtime, record, mount, await checksDefinition(mount, record));
-    return { launch, record: { ...record, image }, origins: config.hosts ? await originHosts(mount.hostPath) : [] };
   }
 
   /** The check commands the run's repositories list, from the environment the run stored. */
