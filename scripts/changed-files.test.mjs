@@ -67,6 +67,39 @@ test('applies the extension filter', () => {
   assert.equal(changedFiles(root, base, 'md'), 'notes.md\n');
 });
 
+test('lists a new file that is not committed', () => {
+  const { root, base } = makeRepo();
+  writeFile(root, 'c.ts', 'export const c = 1;\n');
+
+  assert.equal(changedFiles(root, base, 'ts'), 'c.ts\n');
+});
+
+test('applies the extension filter to a new file that is not committed', () => {
+  const { root, base } = makeRepo();
+  writeFile(root, 'todo.md', 'todo\n');
+
+  assert.equal(changedFiles(root, base, 'ts'), '');
+  assert.equal(changedFiles(root, base, 'md'), 'todo.md\n');
+});
+
+test('does not list a new file that git ignores', () => {
+  const { root, base } = makeRepo();
+  changeAndCommit(root, { '.gitignore': 'ignored.ts\n' });
+  writeFile(root, 'ignored.ts', 'export const ignored = 1;\n');
+
+  assert.equal(changedFiles(root, base, 'ts'), '');
+});
+
+test('fails when the base ref is unknown, even with a new file that is not committed', () => {
+  const { root } = makeRepo();
+  writeFile(root, 'c.ts', 'export const c = 1;\n');
+
+  assert.throws(
+    () => execFileSync('bash', [script, 'no-such-ref', 'ts'], { cwd: root, stdio: 'pipe' }),
+    (error) => error.status !== 0,
+  );
+});
+
 test('prints nothing when no file changed', () => {
   const { root, base } = makeRepo();
 
