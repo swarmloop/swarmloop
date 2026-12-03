@@ -23,6 +23,7 @@ import { isPlanned } from '../../contract/states/planned';
 import { actionsFor } from '../../contract/commands/run-actions';
 import type { CommandReceipt, CommandType, CommandView } from '../../contract/commands/command';
 import { barrier } from '../../core/runtime/barrier';
+import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { assertKey } from '../../core/errors/pipeline-result';
 import type { PipelineResult } from '../../core/errors/pipeline-result';
 import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -69,7 +70,7 @@ export class CommandService {
   private readonly logger = new Logger(CommandService.name);
   private readonly handlers = new Map<CommandType, CommandHandler>();
   private readonly inline = new Map<string, CommandHandler>();
-  private readonly queues = new Map<string, Promise<void>>();
+  private readonly queue = new KeyedQueue();
   private readonly scheduled = new Set<string>();
   private readonly stops = new Set<Promise<void>>();
   private readonly outcomes: CommandOutcomes;
@@ -224,7 +225,7 @@ export class CommandService {
 
   /** Resolves when every command accepted so far has run. */
   async idle(): Promise<void> {
-    await Promise.all([...this.queues.values(), ...this.stops]);
+    await Promise.all([this.queue.idle(), ...this.stops]);
   }
 
   /**
@@ -332,12 +333,11 @@ export class CommandService {
   private schedule(command: CommandEntity, key: string): void {
     if (this.scheduled.has(command.id)) return;
     this.scheduled.add(command.id);
-    const tail = command.type === 'stop' ? Promise.resolve() : (this.queues.get(key) ?? Promise.resolve());
-    const next = tail.then(() => this.execute(command, key));
     if (command.type !== 'stop') {
-      this.queues.set(key, next);
+      void this.queue.run(key, () => this.execute(command, key));
       return;
     }
+    const next = Promise.resolve().then(() => this.execute(command, key));
     this.stops.add(next);
     void next.finally(() => this.stops.delete(next));
   }
