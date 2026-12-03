@@ -328,7 +328,7 @@ export function checkTrace(check: PipelineCheck): string {
 /** The checks of every project as step facts, or nothing when no host listed any. */
 export function checkFacts(seen: Seen[]): { checks?: AttemptCheck[] } {
   const checks = seen.flatMap((item) =>
-    item.checks.map(({ name, app, status, durationMs, url, annotations, summary }) => ({
+    item.checks.map(({ name, app, status, durationMs, url, annotations, summary, counts }) => ({
       name,
       app,
       status,
@@ -336,6 +336,7 @@ export function checkFacts(seen: Seen[]): { checks?: AttemptCheck[] } {
       url,
       annotations,
       summary,
+      counts,
     })),
   );
   return checks.length > 0 ? { checks } : {};

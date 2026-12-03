@@ -173,6 +173,10 @@ describe('pipeline report', () => {
     it('keeps its checks out of the facts when none were listed', () => {
       expect(checkFacts([item()])).toEqual({});
       expect(checkFacts([item({ checks: [check] })]).checks?.[0]).toMatchObject({ name: 'Code scanning results' });
+      expect(checkFacts([item({ checks: [{ ...check, counts: false }] })]).checks?.[0]).toMatchObject({
+        counts: false,
+      });
+      expect(checkFacts([item({ checks: [{ ...check, counts: true }] })]).checks?.[0]).toMatchObject({ counts: true });
     });
   });
 });
