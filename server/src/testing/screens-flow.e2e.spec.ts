@@ -22,7 +22,10 @@ const PAGE = 'src/overview/page.ts';
 const SCREENS = {
   serve: 'npm start',
   url: 'http://localhost:3000',
-  pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+  pages: [
+    { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] },
+    { name: 'run', path: '/runs/a', sizes: [{ width: 20, height: 10 }], paths: ['src/run/'] },
+  ],
 };
 const manifest = (screens: object | undefined) => ({
   '.swarmloop.json': JSON.stringify({ version: 1, image: 'node:22-bookworm', checks: ['npm test'], screens }),
@@ -74,13 +77,14 @@ describe('a change to a named screen is captured for the implementer and in the 
     });
   }
 
-  /** The run waits at implement with a plan whose one item changes `changed`. */
-  async function start(): Promise<void> {
+  /** The run waits at implement with a plan whose one item changes `changed`, and the pages its brief asked to check. */
+  async function start(pages: string[] = ['overview']): Promise<void> {
     const documents = flow.app.app.get(DocumentRepository);
     const run = await remember(flow.app.app.get(RunRepository), documents, KEY, 'implement', 'waiting');
     const body = (await documents.latestBody(KEY, 'requirements')) ?? '';
     const plan = { ...planFields([`change the page - files: ${changed} - proof: x`]), decision: 'approve' as const };
     await documents.putDocument(run, 'requirements', withPlan(body, plan));
+    await documents.putDocument(run, 'check_pages', JSON.stringify(pages));
     await flow.person('resume');
   }
 
@@ -118,12 +122,29 @@ describe('a change to a named screen is captured for the implementer and in the 
     await assertInvariants(flow.app);
   });
 
-  it('captures nothing for a change outside every page', async () => {
+  it('captures only the page the brief names, renders it for the implementer and shows it to the requirements reviewer', async () => {
     changed = 'src/billing/invoice.ts';
+    await boot(manifest(SCREENS), {
+      implement: [{ block: { implementation: ['changed it'], summary: ['did it'], render: ['run', 'overview'] } }],
+    });
+    await start(['run']);
+
+    expect(capture.mock.calls.map(([input]) => [input.step, input.pages])).toEqual([
+      ['implement', ['run']],
+      ['checks', ['run']],
+    ]);
+    const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
+    expect(implement[1]?.prompt).toContain('There is no page named overview in this run.');
+    expect(reviewerPrompt(blocks, 'requirements')).toContain('/work/brief/images/checks/1/run-20x10.png');
+    expect(await stepOf()).toBe('done');
+  });
+
+  it("captures nothing when the brief names no page, although the change touches a page's files", async () => {
     await boot(manifest(SCREENS));
-    await start();
+    await start([]);
 
     expect(capture).not.toHaveBeenCalled();
+    expect(blocks.prompts.filter((launch) => launch.step === 'implement')[0]?.prompt).not.toContain('Design rules');
     expect(reviewerPrompt(blocks, 'requirements')).not.toContain('/work/brief/images');
     expect(reviewerPrompt(blocks, 'requirements')).not.toContain('Design rules');
     expect(await stepOf()).toBe('done');

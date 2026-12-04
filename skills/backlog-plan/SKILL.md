@@ -31,6 +31,8 @@ The description of every task is a brief, in the shape every brief has:
 8. `Pipeline`: the tests that prove it.
 9. `Check`: what is verified and how.
 
+A brief that changes what a person sees says which pages to check, by their names in `screens.pages` of the project's manifest, when the change needs a look; a brief whose change needs no look names none, and its run captures nothing.
+
 A brief states the goal (its first line), the rule it carries out, what is out of scope and how the result is checked (`Check`). It names files and mechanisms by name, never by line number, and copies nothing of main as it is today. In a brief you write, the facts you were given are named by their file and mechanism without a line, and this replaces the file and line that `A new task or a plan change` asks for, because each run's research step reads the code as it is when the run starts. Briefs already written stay as they are and are not rewritten for this rule.
 
 The general `Rules` text, written into every brief as it is here:

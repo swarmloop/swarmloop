@@ -64,6 +64,17 @@ describe('artifact catalog', () => {
     expect(ARTIFACTS.requirementCoverage.summarize([])).toBe('0 requirements');
   });
 
+  it('registers the pages a run checks, written by research, and round-trips their names', () => {
+    expect(ARTIFACTS.checkPages).toMatchObject({
+      kind: 'check_pages',
+      writers: ['research'],
+      readers: ['plan', 'plan-improve', 'implement', 'implement-improve', 'checks', 'code-review'],
+    });
+    const names = ['run', 'settings'];
+    expect(ARTIFACTS.checkPages.parse(ARTIFACTS.checkPages.format(names))).toEqual(names);
+    expect(ARTIFACTS.checkPages.parse(ARTIFACTS.checkPages.format([]))).toEqual([]);
+  });
+
   it.each(entries.map((entry) => [entry.kind, entry] as const))('%s has a writer or is external', (_kind, entry) => {
     expect(entry.writers.length > 0 || entry.external === true).toBe(true);
   });

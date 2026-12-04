@@ -260,13 +260,18 @@ describe('checks step', () => {
       screens: {
         serve: 'npm start',
         url: 'http://localhost:3000',
-        pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+        pages: [
+          { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] },
+          { name: 'run', path: '/runs/a', sizes: [{ width: 20, height: 10 }], paths: ['src/run/'] },
+        ],
       },
     };
 
-    /** A booted run whose branch names screens and changes `changed`, with the checks passing. */
-    async function screensRun(key: string, changed: string) {
+    /** A booted run whose branch names screens and changes `changed`, whose brief asked to check `pages`, with the checks passing. */
+    async function screensRun(key: string, changed: string, pages: string[] = ['overview']) {
       const booting = await booted(key);
+      const run = (await booting.runs.findRun(key))!;
+      await booting.app.get(DocumentRepository).putDocument(run, 'check_pages', JSON.stringify(pages));
       const tree = join(booting.root, 'worktrees', key, 'billing-api');
       writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify(manifest));
       mkdirSync(join(tree, changed, '..'), { recursive: true });
@@ -282,7 +287,7 @@ describe('checks step', () => {
       return { ...booting, check, capture, fake };
     }
 
-    it('captures the pages a change touches after the checks passed, as round of the attempt', async () => {
+    it('captures the pages the brief named after the checks passed, as round of the attempt', async () => {
       const { app, runs, check, capture } = await screensRun('PROJ-210', 'src/overview/page.ts');
       try {
         await app.get(PipelineService).step('checks', 'PROJ-210');
@@ -300,11 +305,22 @@ describe('checks step', () => {
       }
     });
 
-    it('captures nothing when the change is outside every page', async () => {
-      const { app, capture } = await screensRun('PROJ-211', 'src/billing/invoice.ts');
+    it('captures nothing when the brief names no page although the change touches dashboard files', async () => {
+      const { app, capture } = await screensRun('PROJ-211', 'src/overview/page.ts', []);
       try {
         await app.get(PipelineService).step('checks', 'PROJ-211');
         expect(capture).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('captures only the run page when the brief names it', async () => {
+      const { app, capture } = await screensRun('PROJ-215', 'src/billing/invoice.ts', ['run']);
+      try {
+        await app.get(PipelineService).step('checks', 'PROJ-215');
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(capture.mock.calls[0]?.[0]).toMatchObject({ pages: ['run'] });
       } finally {
         await app.close();
       }

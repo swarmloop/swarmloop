@@ -2,6 +2,7 @@ import './resolve-hook.ts';
 import { createServer, type Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import type { MeView } from '@contract/api';
+import type { RepositoryMainView } from '@contract/views/repository-main';
 import type { ReadinessView } from '@contract/views/readiness';
 
 const DEFAULT_PORT = 3922;
@@ -36,28 +37,115 @@ export interface Answer {
   body: unknown;
 }
 
-/** What the dashboard's Overview calls on load, answered from the dashboard test fixtures; any other path is a 404. */
-export async function answer(url: string): Promise<Answer> {
-  const { pathname } = new URL(url, 'http://fixture.test');
-  const { overview, runs, base, rows } = await fixtures();
+/** Loads the fixtures of every page, so that the answers after it do not wait for a module to load. */
+async function loadAllFixtures(): Promise<void> {
+  await Promise.all([
+    fixtures(),
+    import('./backlog-fixtures'),
+    import('./run-fixtures'),
+    import('./settings-fixtures'),
+  ]);
+}
+
+const NOT_FOUND = (pathname: string): Answer => ({
+  status: 404,
+  body: { message: `No fixture answer for ${pathname}` },
+});
+
+const ok = (body: unknown): Answer => ({ status: 200, body });
+
+type Fixtures = Awaited<ReturnType<typeof fixtures>>;
+
+function overviewAnswer(pathname: string, { overview, runs, base, rows }: Fixtures): Answer | undefined {
   switch (pathname) {
     case '/runs':
-      return { status: 200, body: runs.runsPage(rows, { part: 'active' }) };
+      return ok(runs.runsPage(rows, { part: 'active' }));
     case '/stats':
-      return { status: 200, body: base.statsView() };
-    case '/backlogs':
-      return { status: 200, body: [] };
+      return ok(base.statsView());
     case '/overview':
-      return { status: 200, body: overview.overviewView() };
+      return ok(overview.overviewView());
     case '/overview/done':
-      return { status: 200, body: overview.doneItemsOf(rows) };
+      return ok(overview.doneItemsOf(rows));
+    case `/runs/${rows[2].key}`:
+      return ok(overview.returnsFlow(rows[2].key, []));
     case '/readiness':
-      return { status: 200, body: READINESS };
+      return ok(READINESS);
     case '/auth/me':
-      return { status: 200, body: ME };
+      return ok(ME);
     default:
-      return { status: 404, body: { message: `No fixture answer for ${pathname}` } };
+      return undefined;
   }
+}
+
+async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
+  const backlog = await import('./backlog-fixtures');
+  switch (pathname) {
+    case '/backlogs':
+      return ok([backlog.boardBacklog()]);
+    case '/backlogs/swarmloop':
+      return ok(backlog.boardBacklog());
+    case '/backlogs/swarmloop/messages':
+      return ok(backlog.backlogChatView());
+    default:
+      return repositoryAnswer(pathname);
+  }
+}
+
+/** The default branch of a repository of the board, as the board header asks: green. */
+function repositoryAnswer(pathname: string): Answer | undefined {
+  const match = /^\/repositories\/([^/]+)\/main$/.exec(pathname);
+  if (match === null) return undefined;
+  const main: RepositoryMainView = {
+    repository: decodeURIComponent(match[1]),
+    branch: 'main',
+    state: 'green',
+    head: 'a1b2c3d',
+    failingJobs: [],
+    durationMs: 90_000,
+    url: null,
+  };
+  return ok(main);
+}
+
+async function runAnswer(pathname: string, search: URLSearchParams): Promise<Answer | undefined> {
+  const run = await import('./run-fixtures');
+  const prefix = `/runs/${run.RUN_KEY}`;
+  if (pathname === prefix) return ok(run.runFlow());
+  if (pathname === `${prefix}/events`) return ok(run.runEvents(search.get('step')));
+  if (pathname === `${prefix}/files`) return ok(run.runFiles());
+  if (pathname.startsWith(`/files/${run.RUN_KEY}/`) && pathname.endsWith('.png')) return ok(run.RUN_IMAGE);
+  if (pathname === `${prefix}/history`) return ok(run.runHistory());
+  const step = /^\/runs\/run-working\/steps\/([^/]+)(\/log)?$/.exec(pathname);
+  if (step === null) return undefined;
+  const name = decodeURIComponent(step[1]);
+  const view = run.runStep(name);
+  if (view === undefined) return undefined;
+  return ok(step[2] === undefined ? view : run.runLog(name));
+}
+
+async function settingsAnswer(pathname: string): Promise<Answer | undefined> {
+  if (pathname !== '/settings') return undefined;
+  return ok((await import('./settings-fixtures')).settingsView());
+}
+
+/**
+ * What the dashboard's Overview, Backlogs, run and Settings pages call on load, answered from the dashboard test
+ * fixtures; any other path is a 404.
+ */
+export async function answer(url: string): Promise<Answer> {
+  const { pathname, searchParams } = new URL(url, 'http://fixture.test');
+  return (
+    overviewAnswer(pathname, await fixtures()) ??
+    (await backlogAnswer(pathname)) ??
+    (await runAnswer(pathname, searchParams)) ??
+    (await settingsAnswer(pathname)) ??
+    NOT_FOUND(pathname)
+  );
+}
+
+function contentTypeOf(body: unknown): string {
+  if (Buffer.isBuffer(body)) return 'image/png';
+  return typeof body === 'string' ? 'text/plain' : 'application/json';
 }
 
 /** Serves the answers and the live socket; returns the server so that its caller can close it. */
@@ -65,8 +153,9 @@ export function start(port: number = DEFAULT_PORT, host: string = LOCALHOST): Se
   const server = createServer((request, response) => {
     answer(request.url ?? '/').then(
       ({ status, body }) => {
-        response.writeHead(status, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify(body));
+        const type = contentTypeOf(body);
+        response.writeHead(status, { 'Content-Type': type });
+        response.end(type === 'application/json' ? JSON.stringify(body) : (body as string | Buffer));
       },
       () => {
         response.writeHead(500, { 'Content-Type': 'application/json' });
@@ -75,7 +164,8 @@ export function start(port: number = DEFAULT_PORT, host: string = LOCALHOST): Se
     );
   });
   // The socket loads its fixtures by paths that only the resolve hook understands, so it loads after the hook is registered.
-  void import('./fixture-socket.ts').then(({ attachSocket }) => {
+  // The server listens only when every page's fixtures are loaded, so the first request of a page is not slower than the next.
+  void Promise.all([import('./fixture-socket.ts'), loadAllFixtures()]).then(([{ attachSocket }]) => {
     attachSocket(server);
     server.listen(port, host);
   });
