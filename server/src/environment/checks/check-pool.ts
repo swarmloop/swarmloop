@@ -122,19 +122,19 @@ export class CheckPool {
   }
 
   /**
-   * Runs the commands of every repository in the one line of places of the whole server: the checks that fit on the cores, at most CHECKS_PARALLEL. Waits for all
+   * Runs the commands of every repository in the one line of places of the whole server: the checks that fit on the cores, at most CHECKS_PARALLEL. A
+   * repository's browser checks start once its other checks have ended, because their serve command builds in the worktree those checks use. Waits for all
    * of them, then throws the first error, or ChecksStopped when a Stop took a command out of the line.
    */
   async runAll(input: EnvironmentInput, attemptId: string, repos: CheckedRepo[]): Promise<void> {
-    const jobs = repos.flatMap((repo) => repo.rows.map((row) => ({ repo, row })));
     const errors: unknown[] = [];
     this.deps.live?.changed(input.key);
     let stopped = false;
-    const run = async (job: (typeof jobs)[number]): Promise<void> => {
+    const run = async (repo: CheckedRepo, row: CheckCommandEntity): Promise<void> => {
       try {
-        const result = await this.runCommand(input, attemptId, job.repo, job.row);
+        const result = await this.runCommand(input, attemptId, repo, row);
         if (result) {
-          job.repo.results[job.repo.rows.indexOf(job.row)] = result;
+          repo.results[repo.rows.indexOf(row)] = result;
         } else {
           stopped = true;
         }
@@ -142,13 +142,24 @@ export class CheckPool {
         errors.push(error);
       }
     };
-    await Promise.all(jobs.map(run));
+    await Promise.all(
+      repos.map(async (repo) => {
+        const isBrowser = (row: CheckCommandEntity) => this.browserEntry(repo, row) !== undefined;
+        await Promise.all(repo.rows.filter((row) => !isBrowser(row)).map((row) => run(repo, row)));
+        await Promise.all(repo.rows.filter(isBrowser).map((row) => run(repo, row)));
+      }),
+    );
     if (stopped) {
       throw new ChecksStopped();
     }
     if (errors.length > 0) {
       throw errors[0];
     }
+  }
+
+  /** The browser entry of a row when browser checks run here, else undefined. */
+  private browserEntry(repo: CheckedRepo, row: CheckCommandEntity): BrowserEntry | undefined {
+    return this.deps.browser ? browserEntryOf(repo, row) : undefined;
   }
 
   private async runCommand(
@@ -164,7 +175,7 @@ export class CheckPool {
         (place, cpuSlice) => this.runInPlace(input, attemptId, repo, row, place, cpuSlice),
       );
     // The turn comes before the place: a check that waits for its folder holds no place, so other checks use it.
-    const entry = this.deps.browser ? browserEntryOf(repo, row) : undefined;
+    const entry = this.browserEntry(repo, row);
     return entry ? this.turns.inTurn(artifactsPath(repo.mount, entry.artifacts), inPlace) : inPlace();
   }
 

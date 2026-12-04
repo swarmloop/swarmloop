@@ -9,6 +9,6 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   - a slow or load-sensitive test is fixed by its design (a cheaper level, a split, fake time), never by its limit.
 - **Whole-flow specs** boot the real application with the shipped defaults and assert the flow invariants after every tick.
 - **Golden traces** record the exact behaviour of the main flows and change only when a task names that behaviour change.
-- **CI** is one workflow with the same commands as the checks, and it alone runs the server and dashboard tests ([checks and the project environment](checks-and-the-project-environment.md)).
-- **The dashboard's own browser test** (`*.browser.test.ts`, run by `npm run test:browser`) runs in the `dashboard-test` job, against the renderer, built from `docker/renderer` and started in that job, attached over CDP. Vitest excludes it. swarmloop's own `.swarmloop.json` gains no browser check.
+- **CI** is one workflow with the same commands as the checks, and it runs every server and dashboard test in full; the checks step runs only the dashboard's Playwright tests, through swarmloop's own browser check ([checks and the project environment](checks-and-the-project-environment.md)).
+- **The dashboard's own browser test** (`*.browser.test.ts`, run by `npm run test:browser`) runs in the `dashboard-test` job, against the renderer, built from `docker/renderer` and started in that job, attached over CDP. Vitest excludes it. A run's checks also run it, on the renderer of the run, as swarmloop's own browser check.
 - **A release** tags a version, builds the images, runs a smoke test and publishes. The smoke test runs each architecture (amd64, arm64) on its own native runner, with no emulation.

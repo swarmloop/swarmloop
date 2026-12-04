@@ -9,6 +9,7 @@ server/.jest-cache/
 server/node_modules/
 dashboard/node_modules/
 dashboard/.next/
+dashboard/test-results/
 *.tsbuildinfo
 *.sqlite
 *.sqlite-wal

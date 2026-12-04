@@ -63,6 +63,13 @@
       "run": "npm run build --prefix dashboard",
       "name": "dashboard build",
       "paths": ["dashboard/", "server/src/contract"]
+    },
+    {
+      "run": "npm run test:browser --prefix dashboard",
+      "name": "dashboard browser",
+      "paths": ["dashboard/", "server/src/contract"],
+      "browser": true,
+      "artifacts": "dashboard/test-results/"
     }
   ],
   "cache": ["/home/sandbox/.npm"],

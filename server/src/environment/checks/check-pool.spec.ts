@@ -445,21 +445,52 @@ describe('CheckPool', () => {
         return run({ network: 'swarmloop-check-r1-1', env: [] });
       };
       const { pool, input, repoOf } = setup({ exits: () => 0, browser, live, limit: { value: 2 } });
-      const repo = repoOf(
-        ['npx e2e run', 'npx e2e other', 'npm test'],
-        [e2e, { ...e2e, run: 'npx e2e other' }, 'npm test'],
-      );
+      const repo = repoOf(['npx e2e run', 'npx e2e other'], [e2e, { ...e2e, run: 'npx e2e other' }]);
+      const plain = repoOf(['npm test']);
       let secondWhilePlainPassed: string | undefined = 'unset';
       live.onChanged(() => {
-        if (repo.rows[2].status === 'passed' && secondWhilePlainPassed === 'unset') {
+        if (plain.rows[0].status === 'passed' && secondWhilePlainPassed === 'unset') {
           secondWhilePlainPassed = repo.rows[1].status;
           plainPassed();
         }
       });
-      await pool.runAll(input, 'a1', [repo]);
+      await pool.runAll(input, 'a1', [repo, plain]);
       expect(secondWhilePlainPassed).toBeUndefined();
       expect(started).toEqual([0, 1]);
-      expect(repo.rows.map((row) => row.status)).toEqual(['passed', 'passed', 'passed']);
+      expect([...repo.rows, ...plain.rows].map((row) => row.status)).toEqual(['passed', 'passed', 'passed']);
+    });
+
+    it('starts only after the other checks of its repository have ended', async () => {
+      let plainHeld = () => undefined as void;
+      let plainRunning = () => undefined as void;
+      const held = new Promise<void>((resolve) => {
+        plainHeld = resolve;
+      });
+      const running = new Promise<void>((resolve) => {
+        plainRunning = resolve;
+      });
+      const started: number[] = [];
+      const browser: BrowserRunner = async (_input, _repo, entry, run) => {
+        started.push(entry.row.commandIndex);
+        return run({ network: 'swarmloop-check-r1-1', env: [] });
+      };
+      const { pool, input, repoOf } = setup({
+        exits: () => 0,
+        browser,
+        holdClose: (launch) => {
+          if (launch.project?.shell !== 'npm test') return undefined;
+          plainRunning();
+          return held;
+        },
+      });
+      const repo = repoOf(['npx e2e run', 'npm test'], [e2e, 'npm test']);
+      const finished = pool.runAll(input, 'a1', [repo]);
+      await running;
+      expect(started).toEqual([]);
+      plainHeld();
+      await finished;
+      expect(started).toEqual([0]);
+      expect(repo.rows.map((row) => row.status)).toEqual(['passed', 'passed']);
     });
 
     it('runs as any check when the manifest does not mark it a browser check', async () => {
