@@ -9,8 +9,8 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
 import { usePhone } from '../../../lib/appearance/use-phone';
-import { useBackGesture } from './back-gesture';
-import { SidePanelContext, usePanelContainer, useSidePanel, useSidePanelState, type Panel } from './use-side-panel';
+import type { Panel } from './panel-url';
+import { SidePanelContext, usePanelContainer, useSidePanel, useSidePanelState } from './use-side-panel';
 
 /** The width of the panel's column beside the page. */
 export const SIDE_PANEL_WIDTH = 400;
@@ -19,7 +19,6 @@ const TITLES: Record<Panel['kind'], string> = { planner: 'Planner', brief: 'Brie
 
 export function SidePanelProvider({ children }: { children: ReactNode }): ReactElement {
   const state = useSidePanelState();
-  useBackGesture(state.panel !== null, usePhone(), state.close);
   return <SidePanelContext.Provider value={state}>{children}</SidePanelContext.Provider>;
 }
 

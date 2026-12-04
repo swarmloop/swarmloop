@@ -113,12 +113,19 @@ export function findViolations({ root, rules, files, isIgnored = gitIgnores(root
   return violations;
 }
 
-function main() {
-  const rules = JSON.parse(readFileSync(join(scriptsDir, 'structure-rules.json'), 'utf8'));
-  const files = execFileSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8' })
+/** The files of the repository: tracked ones and new ones git does not ignore, so a file not yet committed counts. */
+export function listFiles(root) {
+  return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
     .split('\0')
     .filter(Boolean);
-  const violations = findViolations({ root: repoRoot, rules, files });
+}
+
+function main() {
+  const rules = JSON.parse(readFileSync(join(scriptsDir, 'structure-rules.json'), 'utf8'));
+  const violations = findViolations({ root: repoRoot, rules, files: listFiles(repoRoot) });
   for (const violation of violations) {
     console.error(violation);
   }
