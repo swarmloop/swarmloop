@@ -115,6 +115,12 @@ describe('answerRenders', () => {
     expect(capture.pageCalls[0]?.pages).toEqual(['overview']);
   });
 
+  it('refuses in words a page of the project that the run was not asked to check', async () => {
+    const { launches } = await run([{}], { render: ['backlog'] });
+    expect(launches[0]?.prompt).toContain('There is no page named backlog in this run. The pages are: overview.');
+    expect(capture.pageCalls).toEqual([]);
+  });
+
   it('refuses the request after the last one in words and ends there', async () => {
     const again = { render: ['overview'] };
     const { value, launches } = await run([again, again, again, again, again], again);
@@ -153,9 +159,9 @@ describe('renderOffer', () => {
     pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
   };
 
-  it('names the touched pages of a project with screens', async () => {
+  it('offers only the recorded pages of a project with screens', async () => {
     const repo = project({ version: 1, image: 'node:22', screens });
-    const made = await renderOffer([{ hostPath: repo, containerPath: '/work/repo' }], ['src/overview/page.ts'], () =>
+    const made = await renderOffer([{ hostPath: repo, containerPath: '/work/repo' }], ['overview', 'unknown'], () =>
       Promise.resolve(['/work/brief/images/plan/1/reference-overview-20x10.png']),
     );
     expect(made).toMatchObject({
@@ -164,16 +170,14 @@ describe('renderOffer', () => {
     });
   });
 
-  it('gives none for a plan that touches no page or a project without screens', async () => {
+  it('gives none without recorded pages or for a project without screens', async () => {
     const withScreens = project({ version: 1, image: 'node:22', screens });
     const mounts = [{ hostPath: withScreens, containerPath: '/work/repo' }];
-    expect(await renderOffer(mounts, ['docs/a.md'], () => Promise.resolve([]))).toBeNull();
+    expect(await renderOffer(mounts, [], () => Promise.resolve([]))).toBeNull();
     rmSync(withScreens, { recursive: true, force: true });
     const plain = project({ version: 1, image: 'node:22' });
     expect(
-      await renderOffer([{ hostPath: plain, containerPath: '/work/repo' }], ['src/overview/a.ts'], () =>
-        Promise.resolve([]),
-      ),
+      await renderOffer([{ hostPath: plain, containerPath: '/work/repo' }], ['overview'], () => Promise.resolve([])),
     ).toBeNull();
   });
 });

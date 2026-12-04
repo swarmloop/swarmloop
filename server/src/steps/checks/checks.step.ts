@@ -11,6 +11,7 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { captureTree } from '../../git/worktree-tree';
 import { root } from '../../history/files/run-paths';
 import type { SampleDraft } from '../../history/visits/visit';
+import { lateInput } from '../agent-step';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
 import { ARTIFACTS } from '../contract/artifacts';
@@ -27,6 +28,7 @@ import { captureScreens } from './screens-check';
 
 const INPUTS = {
   repos: { artifact: ARTIFACTS.repos, need: 'start' },
+  checkPages: lateInput(ARTIFACTS.checkPages),
 } as const satisfies InputSpec;
 
 /** The content tree of each project's worktree, by origin project: what a pipeline commit is compared with later. */
@@ -95,7 +97,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       }
       if (this.screens) {
         const attempt = opened.run.attemptsChecks + 1;
-        await captureScreens(this.screens, { key, prompt: opened.run.prompt, attempt }, mounts);
+        await captureScreens(this.screens, { key, attempt }, mounts, (await ctx.reread(ARTIFACTS.checkPages)) ?? []);
       }
       return {
         route: { to: 'next' },

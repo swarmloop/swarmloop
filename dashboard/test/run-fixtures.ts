@@ -1,0 +1,118 @@
+import type { CheckCommandView, FlowView, HistoryView, StepView } from '@contract/api';
+import type { RunFilesView } from '@contract/documents/run-files';
+import type { StepEvent, StepEventPage } from '@contract/steps/step-events';
+import { PHASE_STEPS, PHASES, STEPS } from '@contract/steps/steps';
+import { flowView, historyView, runFilesView, stepView } from './fixtures';
+import { workingRun } from './overview-fixtures';
+import { reviewLog } from './review-log';
+import { commandEvents, stepEvent } from './step-events';
+
+/** The key of the run the fixture API answers. */
+export const RUN_KEY = 'run-working';
+
+/** The run of the Overview's working row, with every step of the flow: those before implement are done. */
+export function runFlow(): FlowView {
+  const { eta, ...summary } = workingRun(RUN_KEY);
+  const current = STEPS.indexOf('implement');
+  const statusOf = (name: string): string => {
+    const index = STEPS.findIndex((step) => step === name);
+    return index < current ? 'done' : index === current ? 'running' : 'waiting';
+  };
+  return flowView({
+    ...summary,
+    eta,
+    sentence: 'Title of run-working is running.',
+    phases: PHASES.map((phase) => ({
+      phase,
+      steps: PHASE_STEPS[phase].map((name) => ({
+        name,
+        status: statusOf(name),
+        current: name === 'implement',
+        attempts: statusOf(name) === 'waiting' ? 0 : 1,
+      })),
+    })),
+  });
+}
+
+const CHECK_COMMANDS: CheckCommandView[] = [
+  { name: 'typecheck', command: 'npm run typecheck', exitCode: 0, status: 'passed' as const },
+  { name: 'lint', command: 'npx eslint .', exitCode: 0, status: 'passed' as const },
+].map((check, index) => ({
+  attempt: 'attempt-1',
+  index,
+  repo: 'swarmloop',
+  startedAt: '2026-01-01T00:00:00.000Z',
+  endedAt: '2026-01-01T00:00:02.000Z',
+  ...check,
+}));
+
+/** The view of one step, or undefined for a name that is no step of the flow. */
+export function runStep(name: string): StepView | undefined {
+  if (!STEPS.some((step) => step === name)) return undefined;
+  const checks = name === 'checks' ? { commands: CHECK_COMMANDS, eventsCursor: 9 } : {};
+  return stepView({
+    step: name,
+    descriptor: { name, kind: name === 'implement' ? 'agent' : 'server' },
+    ...checks,
+  });
+}
+
+const EVENTS: Record<string, StepEvent[]> = {
+  implement: [
+    stepEvent(1, { kind: 'agent.message', text: 'Starting on the plan.', chars: 21 }),
+    ...commandEvents(2, 'span-1', {
+      executable: 'git',
+      args: ['status', '--short'],
+      output: ' M dashboard/app/page.tsx',
+    }),
+    ...commandEvents(4, 'span-2', { executable: 'npm', args: ['test', '--prefix', 'dashboard'], output: '12 passed' }),
+  ],
+  checks: [
+    ...commandEvents(
+      6,
+      'span-3',
+      { executable: 'npm', args: ['run', 'typecheck'], actor: 'server', output: 'no errors' },
+      { step: 'checks' },
+    ),
+    ...commandEvents(
+      8,
+      'span-4',
+      { executable: 'npx', args: ['eslint', '.'], actor: 'server', output: 'no problems' },
+      { step: 'checks' },
+    ),
+  ],
+};
+
+/** The events of one step, or of every step of the run when `name` is null; a step without events gives an empty page. */
+export function runEvents(name: string | null): StepEventPage {
+  const events = name === null ? Object.values(EVENTS).flat() : (EVENTS[name] ?? []);
+  return { events, next: null };
+}
+
+/** The log of one step as text: the reviewer's result for code-review, one line for every other step. */
+export function runLog(name: string): string {
+  return name === 'code-review' ? reviewLog('ok') : `${name} ran as planned\nprocess exited 0`;
+}
+
+/** The pictures and attachments of the run: their routes name the run, and the pictures are served as RUN_IMAGE. */
+export function runFiles(): RunFilesView {
+  const view = runFilesView();
+  const own = (path: string | undefined): string | undefined => path?.replace('/files/run-1/', `/files/${RUN_KEY}/`);
+  return {
+    ...view,
+    images: view.images.map((image) => ({ ...image, path: own(image.path) ?? image.path })),
+    attachments: view.attachments.map((file) => ({ ...file, path: own(file.path) })),
+  };
+}
+
+/** A picture of one pixel: what the route of every screenshot of the run answers. */
+export const RUN_IMAGE = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+export function runHistory(): HistoryView {
+  return historyView({
+    launches: [{ phases: [...PHASES], fromStep: null, createdAt: '2026-01-01T00:00:00.000Z' }],
+  });
+}

@@ -33,13 +33,9 @@ import { splitFacts } from './task-depth';
 import { answerMessages, type MessageDeps } from './messages';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
-import { imagesDir } from '../../history/files/run-paths';
-import { planItemParts } from '../../contract/documents/plan-item';
-import { mockupRender } from './mockups/draw';
 import { designRulesOf } from '../shared/git-work/project-rules';
 import { repositoryScreens } from '../shared/screens/repository-screens';
-import { askApproval } from './mockups/approval';
-import { renderReferences } from './mockups/references';
+import { mockupApproval, references } from './mockups/visit-mockups';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, type PlanLaunchDeps } from './visit-launch';
 
@@ -51,6 +47,7 @@ const INPUTS = {
   researchResult: lateInput(ARTIFACTS.researchResult),
   planResult: lateInput(ARTIFACTS.planResult),
   requirementList: lateInput(ARTIFACTS.requirementList),
+  checkPages: lateInput(ARTIFACTS.checkPages),
   repos: { ...lateInput(ARTIFACTS.repos), need: 'start' },
   addedRepos: lateInput(ARTIFACTS.addedRepos),
   instructions: instructionsInput('plan'),
@@ -110,7 +107,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     if (waiting) {
       return waiting;
     }
-    const approval = await this.mockupApproval(ctx, visit, launch, reads);
+    const approval = await mockupApproval({ subtasks: this.subtasks, config: this.config }, ctx, visit, launch, reads);
     if (approval) {
       return approval;
     }
@@ -171,6 +168,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const subtask = isSubtask(ctx.opened.run);
     const environment = mounts[0] ? (await repositoryScreens(mounts[0].hostPath))?.environment : undefined;
+    const checkPages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
     const design = await designRulesOf(names, mounts);
     const round = await this.roundOf(ctx.opened.run);
     const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
@@ -186,6 +184,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       subtask,
       asked,
       environment,
+      checkPages,
       design,
       round,
     };
@@ -214,23 +213,6 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     return outcome;
   }
 
-  /** Renders the committed mockups of the screens the plan touches, for the steps after it. */
-  private async references(
-    ctx: ModelStepContext,
-    visit: PlanVisit,
-    result: PlanResult,
-    items: string[],
-  ): Promise<string[]> {
-    const render = mockupRender(this.capture, ctx, visit);
-    if (!render) return [];
-    const files = items.flatMap((item) => planItemParts(item).files);
-    return renderReferences(
-      render,
-      files,
-      (result.mockups ?? []).map((mockup) => mockup.screen),
-    );
-  }
-
   private launchDeps(): PlanLaunchDeps {
     return {
       env: this.config.env,
@@ -253,40 +235,6 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
         { artifact: ARTIFACTS.questions, value: questionText },
         { artifact: ARTIFACTS.planResult, value: result },
       ],
-    };
-  }
-
-  /**
-   * The OK of the screens the plan drew, asked through the one question path. A question that waits for the person
-   * leaves the run waiting on it. The planner's own answer is recorded as the person's would be, and the visit repeats,
-   * so the agent keeps the mockup on an OK and redraws it on asked changes.
-   */
-  private async mockupApproval(
-    ctx: ModelStepContext,
-    visit: PlanVisit,
-    launch: PlanLaunch,
-    reads: PlanReads,
-  ): Promise<StepResult | null> {
-    const approval = visit.environment?.design?.approval;
-    const { run, startedAt } = ctx.opened;
-    const asks = launch.drawn().some(({ mockup }) => mockup.change !== 'small');
-    if (!this.subtasks || !asks || (approval !== 'person' && approval !== 'planner')) return null;
-    // Every question left from an earlier visit is answered by now, so a new ask is the only open one.
-    if (reads.questions.trim()) await ctx.write(ARTIFACTS.questions, '');
-    const ask = { run, approval, ops: this.subtasks, imagesRoot: imagesDir(this.config, run.key) };
-    const asked = await askApproval(ask, launch.drawn());
-    if (asked.kind === 'none') return null;
-    if (asked.kind === 'waiting') {
-      return {
-        route: { to: 'wait', reason: 'questions are open' },
-        summary: `${startedAt} the mockups wait for an OK`,
-        outputs: [],
-      };
-    }
-    return {
-      route: { to: 'jump', step: 'plan' },
-      summary: `${startedAt} the planner answered the mockups`,
-      outputs: [],
     };
   }
 
@@ -326,7 +274,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks))
       : planFields(result.plan, result.name, result.overview);
-    const missed = await this.references(ctx, visit, result, fields.items);
+    const missed = await references(this.capture, ctx, visit, result);
     const summary = renderSummary(result.summary, fields.items);
     const assumed = assumedQuestions?.length ? assumptions(renderQuestions(assumedQuestions)) : '';
     const notes = [...gaps, ...missed, ...(assumed ? [assumed] : [])];

@@ -187,6 +187,7 @@
       "*",
       "handoff",
       "rebase_conflict",
+      "check_pages",
       "added_repos",
       "instructions:implement"
     ]

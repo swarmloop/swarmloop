@@ -53,6 +53,8 @@ interface RoundInput {
   notes: string | null;
   mounts: SandboxMount[];
   handoff: string | null;
+  /** The names of the pages the brief asked to check; the design rules go to the reviewers only with one. */
+  pages: string[];
   returned: string | null;
   diff: { heading: string; body: string; files: string[] };
   /** What the requirements reviewer is shown of the screens, or null when the round has no screenshots. */
@@ -83,7 +85,7 @@ export async function runRound(deps: ReviewDeps, input: RoundInput): Promise<Fin
   const changes = planChangesOf(documents);
   const may = await mayAsk(input.opened.run, deps.chat, { root: deps.root, env: input.env });
   const names = input.mounts.map((mount) => basename(mount.hostPath));
-  const design = await designRulesOf(names, input.mounts, input.diff.files);
+  const design = await designRulesOf(names, input.mounts, input.pages);
   const jobs = input.pending.map((reviewer) => reviewJob(reviewer, input, changes, may, design));
   const fix = fixNotes(documents, input.handoff);
   const finished = await Promise.all(

@@ -35,6 +35,7 @@ const JSON_BODIES: Record<string, string> = {
   review_regressions_result: RETIRED_REVIEW,
   review_security_result: RETIRED_REVIEW,
   review_performance_result: RETIRED_REVIEW,
+  check_pages: '["run","settings"]\n',
   answer_errors: '["items: \\"items\\" is required"]\n',
   implementation_result: '{"implementation":["changed the parser"],"summary":["why"]}\n',
   implementation_improve_result: '{"implementation":["fixed the case"],"summary":["why"]}\n',

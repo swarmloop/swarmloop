@@ -1,4 +1,5 @@
 import { mkdirSync } from 'fs';
+import { writeFileSync } from 'fs';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
 import { Test } from '@nestjs/testing';
@@ -12,6 +13,8 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import { resultAnswer } from '../../testing/result-answer';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { git } from '../../testing/git-fixture';
+import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 
 export async function seed(app: Awaited<ReturnType<typeof boot>>, root: string, key: string): Promise<void> {
   mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
@@ -110,4 +113,22 @@ export async function writeEnv(root: string, overrides: Record<string, string> =
       .map(([key, value]) => `${key}=${value}`)
       .join('\n')}\n`,
   );
+}
+
+/** Commits a manifest that names these screen pages in the worktree, as the steps read only the committed one. */
+export function commitScreens(tree: string, ...pages: string[]): void {
+  const size = { width: 20, height: 10 };
+  const manifest = {
+    version: 1,
+    image: 'node:22',
+    screens: {
+      serve: 'npm start',
+      url: 'http://localhost:3000',
+      pages: pages.map((name) => ({ name, path: `/${name}`, sizes: [size], paths: [] })),
+    },
+  };
+  gitWorktree(tree);
+  writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify(manifest));
+  git(tree, ['add', '.swarmloop.json']);
+  git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-q', '-m', 'manifest']);
 }

@@ -33,6 +33,8 @@ export interface PlanVisit {
   asked: ReturnType<typeof planFor>;
   /** The project's environment, when it names screens. */
   environment: EnvironmentConfig | undefined;
+  /** The names of the pages the run's brief asks to check, from research; none when it asks for none. */
+  checkPages: string[];
   /** The design rules of each repository that has them, by mount. */
   design: (DesignRules | null)[];
   /** The number of this plan visit as text, the round of its images. */
