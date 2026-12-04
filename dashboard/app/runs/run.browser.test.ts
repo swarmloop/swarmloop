@@ -20,5 +20,7 @@ test('the run page shows its steps and the events of a step', async ({ page }) =
   }
   await page.getByText('implement', { exact: true }).first().click();
   await expect(page.getByText('npm').first()).toBeVisible();
+  await expect(page.getByText('The plan is ready and implement is working on it.')).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   expect(await failedAnswers(responses)).toEqual([]);
 });

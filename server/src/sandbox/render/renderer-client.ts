@@ -3,6 +3,7 @@ import { basename, dirname } from 'path';
 import { chromium } from 'playwright-core';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RENDER_PROXY_URL, type Egress } from '../containers/egress';
+import { loadingFailure, type BusyPage } from './busy-page';
 import { CdpRelay } from './cdp-relay';
 import { missingFonts, type FontFace } from './font-check';
 import { watchLoadAnswers, type LoadPage } from './load-answers';
@@ -12,7 +13,7 @@ import { makeSteady, steadyContextOptions } from './steady-page';
 import { checkTarget } from './target-check';
 
 /** The part of a browser page the client uses. A fake of it stands in for Chromium in specs. */
-interface RenderPage extends SignInPage, LoadPage {
+interface RenderPage extends SignInPage, LoadPage, BusyPage {
   setViewportSize(size: { width: number; height: number }): Promise<void>;
   goto(url: string, options: { waitUntil: 'load' | 'networkidle' }): Promise<unknown>;
   setContent(html: string, options: { waitUntil: 'load' }): Promise<void>;
@@ -295,6 +296,10 @@ export class RendererClient {
         const unanswered = (await watch?.failures()) ?? [];
         if (unanswered.length > 0) {
           return { ok: false, log: unanswered.join('\n') };
+        }
+        const loading = 'url' in request.source ? await loadingFailure(page, size) : null;
+        if (loading) {
+          return { ok: false, log: loading };
         }
         const missing = missingFonts(await page.evaluate(declaredFaces));
         if (missing.length > 0) {

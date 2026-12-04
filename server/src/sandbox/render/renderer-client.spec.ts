@@ -38,6 +38,8 @@ interface FakeOptions {
   missingSelector?: string;
   /** The answers the app page gets while it opens. */
   answers?: { path: string; status: number; body: string; type?: string }[];
+  /** The app page still shows a loading state when the wait for it runs out. */
+  stillLoading?: boolean;
 }
 
 function fakeBrowser(options: FakeOptions = {}) {
@@ -90,6 +92,12 @@ function fakeBrowser(options: FakeOptions = {}) {
       return Promise.resolve();
     },
     evaluate: () => Promise.resolve(options.faces ?? []),
+    waitForFunction: () => {
+      seen.events.push('waited for loading to end');
+      return options.stillLoading
+        ? Promise.reject(Object.assign(new Error('Timeout 15000ms exceeded'), { name: 'TimeoutError' }))
+        : Promise.resolve();
+    },
     screenshot: () => {
       seen.events.push('screenshot');
       return Promise.resolve(png(viewport.width, viewport.height));
@@ -268,6 +276,29 @@ describe('RendererClient', () => {
       expect(existsSync(join(full.dir, 'out', 'phone.png'))).toBe(true);
     });
 
+    it('fails a page that still shows a loading state and writes no picture', async () => {
+      const { client, fake, dir } = setup({ stillLoading: true });
+      const result = await client.render(app(dir));
+      expect(result.ok).toBe(false);
+      expect(result.log).toContain('the page still shows a loading state');
+      expect(result.log).toContain('at 1440x900');
+      expect(fake.seen.events).not.toContain('screenshot');
+      expect(existsSync(join(dir, 'out', 'desktop.png'))).toBe(false);
+    });
+
+    it('waits for the loading to end before the picture, for an app page only', async () => {
+      const page = setup();
+      await page.client.render({ ...app(page.dir), sizes: sizes(page.dir).slice(0, 1) });
+      expect(page.fake.seen.events.filter((event) => event !== 'page closed')).toEqual([
+        'waited for loading to end',
+        'screenshot',
+      ]);
+      const mockup = setup({ stillLoading: true });
+      const htmlFile = join(mockup.dir, 'page.html');
+      writeFileSync(htmlFile, '<h1>Overview</h1>');
+      expect((await mockup.client.render({ ...app(mockup.dir), source: { htmlFile } })).ok).toBe(true);
+    });
+
     it('opens an app page when the network is idle and sets a mockup when it loads', async () => {
       const page = setup();
       await page.client.render(app(page.dir));
@@ -299,7 +330,9 @@ describe('RendererClient', () => {
         'fill #user=test',
         'fill #pass=fixture',
         'click #go',
+        'waited for loading to end',
         'screenshot',
+        'waited for loading to end',
         'screenshot',
       ]);
       expect(fake.seen.opened[0]).toBe(form.url);
