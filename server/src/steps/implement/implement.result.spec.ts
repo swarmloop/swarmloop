@@ -4,6 +4,7 @@ import { join } from 'path';
 import type { AgentRunInput } from '../../agent/run/runner';
 import { recordReturnTree } from '../../environment/checks/return-tree';
 import { RunRepository } from '../../history/runs/run.repository';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
@@ -148,5 +149,34 @@ describe('implement step answer to a checks return', () => {
     const out = await answerChecksReturn('PROJ-471', [false, false, false]);
     expect(out.done.exitCode).toBe(1);
     expect(out.done.message).toContain('the files are unchanged since the checks return');
+  });
+
+  it('lets the visit that carries the planner answer to its question end without a file change', async () => {
+    const key = 'PROJ-472';
+    const tree = once.tree(key, 'billing-api');
+    once.use(async () =>
+      result(implAnswer(['left the files as they are'], ['the planner said to run the check again'])),
+    );
+    const app = once.app();
+    await seed(app, key, 'approve');
+    const run = (await app.get(RunRepository).findRun(key))!;
+    const documents = app.get(DocumentRepository);
+    await documents.putDocument(run, 'return', '## checks\nFAIL npm run lint\n');
+    await recordReturnTree(documents, run, [{ hostPath: tree, containerPath: '/work/billing-api' }]);
+    await app.get(PlanChatStore).appendEntry(key, {
+      key: 'answer-ask-implement-attempt-1',
+      role: 'planner',
+      kind: 'answer',
+      from: 'implement',
+      text: 'The check is flaky: run it again.',
+      at: '2026-01-01T00:00:00.000Z',
+      state: 'pending',
+    });
+
+    const done = await app.get(PipelineService).step('implement', key);
+
+    expect(done.exitCode).toBe(0);
+    expect(once.agent.mock.calls).toHaveLength(1);
+    expect((once.agent.mock.calls[0][0] as AgentRunInput).prompt).toContain('The check is flaky: run it again.');
   });
 });

@@ -4,7 +4,7 @@ import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 
 /** The tree a checks return was written for: the fingerprint of the uncommitted changes of every repository. */
-const CHECKS_TREE = 'checks_tree';
+export const CHECKS_TREE = 'checks_tree';
 
 type Documents = Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
 

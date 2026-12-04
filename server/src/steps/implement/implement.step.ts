@@ -66,6 +66,7 @@ const INPUTS = {
   implementationResult: lateInput(ARTIFACTS.implementationResult),
   implementationImproveResult: lateInput(ARTIFACTS.implementationImproveResult),
   returns: lateInput(ARTIFACTS.issues),
+  checksTree: lateInput(ARTIFACTS.checksTree),
   repos: lateInput(ARTIFACTS.repos),
   rebaseConflict: lateInput(ARTIFACTS.rebaseConflict),
   addedRepos: lateInput(ARTIFACTS.addedRepos),
