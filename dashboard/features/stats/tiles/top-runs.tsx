@@ -17,6 +17,7 @@ import type { StatsRun } from '@contract/api';
 import { duration, when } from '../../../lib/format/format';
 import { useViewUrl } from '../../../lib/view-url';
 import { CHART, ChartCard, OUTCOMES } from '../charts/chart-parts';
+import { runPath } from '../../../lib/view-paths';
 import { longDayLabel, usd } from '../format';
 
 const LABEL = Object.fromEntries(OUTCOMES.map(({ outcome, label }) => [outcome, label]));
@@ -86,7 +87,7 @@ export function TopRuns({
   const day = pick?.day ?? null;
   const shown = all ? rows : rows.slice(0, SHOWN);
   const max = Math.max(...rows.map((run) => run.usd), 1e-9);
-  const open = (key: string): void => router.push(`/runs/${encodeURIComponent(key)}`);
+  const open = (key: string): void => router.push(runPath(key));
 
   return (
     <ChartCard

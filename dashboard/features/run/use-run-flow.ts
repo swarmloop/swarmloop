@@ -5,10 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 import { getFlow, getRunLog } from '../../lib/endpoints/endpoints';
 import { openElapsed, visitStored } from '../../lib/format/elapsed';
 import { useLiveActions, useLiveBridge } from '../shell';
+import { runPath, runViewOf } from '../../lib/view-paths';
+import { useViewUrl } from '../../lib/view-url';
 import { useRunCommands } from './use-run-commands';
+import { followedStep } from './status/followed-step';
 import { withUsage } from './status/flow-usage';
 import { applyFlow, applyReviewLog, type FlowMemory } from './status/flow-state';
-import { pipelineStepOf, REVIEW_STEPS, type PhaseName } from '@contract/steps/steps';
+import type { PhaseName } from '@contract/steps/steps';
 import { reviewChipStatus } from '@contract/readable-log/review';
 import type { FlowView } from '@contract/api';
 import type { LiveLog, LiveRunUsage } from '@contract/views/live';
@@ -40,10 +43,9 @@ export function useRunFlow(runKey: string): {
   const [confirmStop, setConfirmStop] = useState(false);
   const [replay, setReplay] = useState<string | null>(null);
   const [pending, setPending] = useState<{ prompt: string; phases: PhaseName[]; attachments?: string[] } | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
   const [loads, setLoads] = useState(0);
   const memory = useRef<FlowMemory>({ pinnedAt: null, heldMs: 0, heldStart: null, openReviews: [] });
-  const followStep = useRef(true);
+  const { pathname, go } = useViewUrl();
   const [now, setNow] = useState(() => Date.now());
   const liveFlow = useLiveBridge((snapshot) => snapshot.flow);
   const logs = useLiveBridge((snapshot) => snapshot.logs);
@@ -151,20 +153,6 @@ export function useRunFlow(runKey: string): {
     return () => clearInterval(timer);
   }, [flow?.status, flow?.eta?.doneAt]);
 
-  useEffect(() => {
-    if (flow && followStep.current) {
-      setSelected((current) => {
-        if (flow.status === 'done') {
-          return null;
-        }
-        if (flow.currentStep === 'code-review') {
-          return current && pipelineStepOf(current) === 'code-review' ? current : REVIEW_STEPS[0];
-        }
-        return flow.currentStep;
-      });
-    }
-  }, [flow]);
-
   let openMs = 0;
   if (flow) {
     const gap = memory.current.heldMs > 0 && !visitStored(flow.metrics.closedStarts, memory.current.heldStart);
@@ -174,17 +162,20 @@ export function useRunFlow(runKey: string): {
     openMs = live + (gap ? memory.current.heldMs : 0);
   }
 
+  const selected = runViewOf(pathname).step ?? (flow ? followedStep(flow) : null);
+
   const selectStep = (name: string): void => {
     if (!flow) {
       return;
     }
-    followStep.current = pipelineStepOf(name) === flow.currentStep;
-    setSelected(name);
+    go({ path: runPath(runKey, name === followedStep(flow) ? {} : { step: name }) });
   };
+
+  const follow = (): void => go({ path: runPath(runKey) });
 
   const applyWaiting = (next: FlowView): void => {
     if (next.status === 'running') {
-      followStep.current = true;
+      follow();
       memory.current = { ...memory.current, pinnedAt: next.updatedAt };
     }
     setFlow(next);
@@ -200,11 +191,10 @@ export function useRunFlow(runKey: string): {
     setFlow,
     setError,
     setNow,
-    setSelected,
     setReplay,
     setPending,
     memory,
-    followStep,
+    follow,
   });
 
   return {
