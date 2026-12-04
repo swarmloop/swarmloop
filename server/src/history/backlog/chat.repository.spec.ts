@@ -149,7 +149,7 @@ describe('BacklogChatRepository', () => {
       const waiting = await db.chat.waitingItems(id, ['turn-1']);
       expect(waiting.messages.map((message) => message.text)).toEqual(['first', 'second']);
       expect(waiting.events.map((event) => event.eventKey)).toEqual(['task-merged:a']);
-      expect(await db.chat.backlogsWithWaitingWork(['turn-1'])).toEqual([id]);
+      expect(await db.chat.backlogsWithWaitingWork()).toEqual([id]);
 
       const taken = await db.chat.takeInto(id, 'turn-2', ['turn-1']);
       expect(taken.messages.map((message) => message.text)).toEqual(['first', 'second']);

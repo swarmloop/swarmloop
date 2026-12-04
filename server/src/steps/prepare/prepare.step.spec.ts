@@ -24,6 +24,7 @@ import { PrepareStep } from './prepare.step';
 
 import { boot, seedRequirements, repoWithMain, git, hostFetch, commitFile } from './prepare.step.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { RunHosts } from '../../integrations/code-host/run-hosts';
 
 describe('prepare step', () => {
   it('fails when no project was stored and does not scan other repositories', async () => {
@@ -314,7 +315,7 @@ describe('prepare step', () => {
     }
   });
 
-  it('fails prepare when the fetch fails and redacts the token', async () => {
+  it('waits with a next try when the fetch ends without the host answer, and redacts the token', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-prepare-redact-'));
     const clone = repoWithMain(root, 'clone');
     const stale = git(clone, ['rev-parse', 'origin/main']);
@@ -323,19 +324,21 @@ describe('prepare step', () => {
     const restore = hostFetch([
       [`url.https://127.0.0.1:1/${token}/demo.git.insteadOf`, `https://oauth2:${token}@gitlab.example/group/demo.git`],
     ]);
+    // The host API read answers, and the backoff sleeps are 0 ms (set after boot, which draws ids), so the fetch ends in the code host wait.
+    jest.spyOn(RunHosts.prototype, 'readerFor').mockReturnValue(() => Promise.resolve());
     try {
       const app = await boot(root, undefined, { gitlab: 'https://gitlab.example', gitlabToken: token });
       try {
         await seedRequirements(app, 'PROJ-21');
         const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
         await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+        jest.spyOn(Math, 'random').mockReturnValue(0);
         const result = await app.get(PipelineService).step('prepare', 'PROJ-21');
-        expect(result.exitCode).toBe(1);
-        expect(result.message).toContain('demo prepare failed');
+        expect(result.message).toContain('gitlab.example did not answer');
         expect(result.message).toContain('unable to access');
         expect(result.message).toContain('***');
+        expect(result.message).toContain('next try at');
         expect(result.message).not.toContain(token);
-        expect(result.message).not.toContain('rebase failed');
         expect(existsSync(join(root, 'worktrees', 'PROJ-21', 'demo'))).toBe(false);
         expect(git(clone, ['rev-parse', 'origin/main'])).toBe(stale);
         expect(git(clone, ['config', '--local', '--list'])).not.toContain(token);
@@ -343,6 +346,7 @@ describe('prepare step', () => {
         await app.close();
       }
     } finally {
+      jest.restoreAllMocks();
       restore();
     }
   });

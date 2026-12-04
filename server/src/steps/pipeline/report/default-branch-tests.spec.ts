@@ -49,6 +49,7 @@ function world(): World {
     hosts: () =>
       Promise.resolve({
         clock: new FakeClock(),
+        readerFor: () => null,
         GITLAB_BASE_URL: 'https://gitlab.example',
         GITLAB_TOKEN: 'token',
       } as unknown as Awaited<ReturnType<DefaultBranchDeps['hosts']>>),

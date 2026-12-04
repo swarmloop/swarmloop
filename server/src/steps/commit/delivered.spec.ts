@@ -59,6 +59,7 @@ function world() {
     GITHUB_BASE_URL: '',
     GITHUB_TOKEN: '',
     clock: new FakeClock(),
+    readerFor: () => null,
   } as RebaseHosts;
   const entry = { tree: { repo: 'demo', path: clone }, branch: BRANCH, base, hosts };
   return { clone, entry };

@@ -279,7 +279,7 @@ export class RunRebase {
     const names = repoNames((await this.documents.latestBody(run.key, ARTIFACTS.repos.kind)) ?? '');
     const hosts = {
       ...this.config.env,
-      ...(await this.registry.tokensFor(run.startedBy, run.codeHost)),
+      ...(await this.registry.gitAccessFor(run.startedBy, run.codeHost)),
       clock: this.clock,
     };
     return rebaseFeatureRepos({

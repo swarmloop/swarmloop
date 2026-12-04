@@ -5,10 +5,10 @@ export function waitsForTry(turn: BacklogTurnRecord): boolean {
   return turn.status === 'waiting' || (turn.status === 'applied' && turn.nextTryAt !== null);
 }
 
-/** The one rule the events pass reads: a backlog is held only while its last turn failed or waits. */
+/** The one rule the events pass reads: a backlog is held only while its last turn waits for its next try. A failed turn does not hold it: its failure stays in the chat and a new turn takes over its items. */
 export function holdsBacklog(turns: BacklogTurnRecord[]): boolean {
   const last = turns.at(-1);
-  return last !== undefined && (last.status === 'failed' || waitsForTry(last));
+  return last !== undefined && waitsForTry(last);
 }
 
 /** The one rule Resume reads: the last turn when it failed, else the latest applied turn whose sending failed. */

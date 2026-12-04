@@ -210,7 +210,7 @@ function movingRun(
     {} as never,
     { refreshAfterRebase: async () => undefined },
     { backToDraft: async () => undefined } as never,
-    { tokensFor: async () => ({}) } as never,
+    { gitAccessFor: async () => ({ readerFor: () => null }) } as never,
     { branchOf: async () => 'feature/x', commitMessageOf: async () => 'msg' } as never,
     { of: async () => ({}) } as never,
     publisher as never,
