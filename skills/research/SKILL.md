@@ -22,6 +22,8 @@ A subtask of a split run may need a sibling task before it can go on: something 
 
 `requirements` lists what the input asks for. One requirement is one thing the input asks for: a numbered item, a sentence with must, an acceptance criterion, or an answered question. Write one entry each, with ids R1, R2 ... in the order of the input, and the requirement's own words as its text. A later pass keeps every id and only adds the next id or corrects a text. A subtask sends no requirements: the server gives it its list.
 
+When the prompt lists the project's screens, `checkPages` records the pages the run checks: only the pages the brief explicitly asks to check, by their names as the prompt lists them. A brief that asks for no UI check gives `[]`, or leave the field out. Never add a page because the files it changes seem to belong to it. A page the brief names that the project's screens lack is a question in `questions`: do not guess which page is meant.
+
 `summary` also says what is still open when `questions` is not empty.
 
 `questions` lists a decision the requirement leaves open only when two choices would build different things, and neither the requirement nor the tree decides it. A detail a later step can settle from the requirement or from ordinary practice is not a question.

@@ -29,6 +29,8 @@ export interface ResearchResult {
   outOfScope?: OutOfScope[];
   /** A short title for the run. */
   title?: string;
+  /** The names of the pages of the project's screens that the brief explicitly asks to check. */
+  checkPages?: string[];
 }
 
 const keys = {
@@ -68,6 +70,12 @@ const requirementsKey = Joi.array().items(
   }),
 );
 
+const checkPagesKey = Joi.array()
+  .items(Joi.string())
+  .description(
+    "Names of the pages of the project's screens that the brief explicitly asks to check; leave out when it asks for none",
+  );
+
 /** Every field of the research result, the requirements optional: the definition its stored kind is read with. */
 export const research = defineResult(
   'research',
@@ -76,6 +84,7 @@ export const research = defineResult(
     questions: Joi.array().items(Joi.string()).default([]),
     ...starterKeys(),
     requirements: requirementsKey,
+    checkPages: checkPagesKey,
   }),
 );
 
@@ -83,16 +92,19 @@ export const research = defineResult(
  * The research result a run is asked for: a run that is not a subtask must list its requirements, a subtask is not told
  * about them (the server builds its list), so the prompt does not describe the field, and it asks `question` in place of
  * `questions` (an empty `questions` is read, a filled one is an error) and may report `decisions` and `outOfScope`; an answer that sends them anyway is
- * read without error, and every other unknown key is an error. Whatever it accepts the stored kind reads. The kind is the same.
+ * read without error, and every other unknown key is an error. `checkPages` is offered only to a project with screens, a
+ * subtask included. Whatever it accepts the stored kind reads. The kind is the same.
  */
-export function researchFor(subtask: boolean): ResultDefinition {
+export function researchFor(subtask: boolean, screens: boolean): ResultDefinition {
   const { questions: _questions, ...subtaskKeys } = keys;
+  const pages = screens ? { checkPages: checkPagesKey } : {};
   const schema = subtask
-    ? Joi.object({ ...subtaskKeys, ...starterKeys() })
+    ? Joi.object({ ...subtaskKeys, ...starterKeys(), ...pages })
         .pattern('requirements', requirementsKey)
         .pattern('questions', Joi.array().length(0))
     : Joi.object({
         ...keys,
+        ...pages,
         requirements: requirementsKey
           .min(1)
           .required()
