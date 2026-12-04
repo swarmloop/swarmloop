@@ -85,7 +85,7 @@ describe('starter fields', () => {
   });
 
   it.each([
-    ['research', researchFor(true)],
+    ['research', researchFor(true, false)],
     ['plan', planFor({ split: false, subtask: true })],
     ['implementation', implementationFor({ subtask: true, review: false })],
     ['implementation-improve', implementationImproveFor({ subtask: true, review: false })],
