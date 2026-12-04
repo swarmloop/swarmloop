@@ -117,6 +117,22 @@ describe('PlannerPanel', () => {
     expect(screen.queryByText('about b04')).not.toBeInTheDocument();
   });
 
+  it('opens on the backlog and task chip the URL names', async () => {
+    window.history.pushState(null, '', '/?planner=shop&about=b07');
+    show(<Page />);
+
+    expect(await screen.findByText('Shop plan')).toBeInTheDocument();
+    expect(screen.getByText('about b07')).toBeInTheDocument();
+  });
+
+  it('opens on the remembered backlog when the planner word is empty', async () => {
+    window.localStorage.setItem('swarmloop.planner.backlog', 'swarmloop');
+    window.history.pushState(null, '', '/?planner=');
+    show(<Page />);
+
+    expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
+  });
+
   it('opens on the last chosen backlog when one was kept', async () => {
     window.localStorage.setItem('swarmloop.planner.backlog', 'swarmloop');
     show(<Page />);
@@ -188,10 +204,8 @@ describe('PlannerPanel on a phone', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Planner' });
     expect(await within(sheet).findByText('Shop plan')).toBeInTheDocument();
 
-    await act(async () => {
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
+    act(() => window.history.back());
 
-    expect(screen.queryByRole('dialog', { name: 'Planner' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Planner' })).not.toBeInTheDocument());
   });
 });

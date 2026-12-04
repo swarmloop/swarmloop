@@ -22,7 +22,7 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
     if (loaded && decided.current !== name) {
       decided.current = name;
       if (empty) {
-        openPlanner({ backlog: name });
+        openPlanner({ backlog: name }, { replace: true });
       }
     }
   }, [loaded, empty, name, openPlanner]);

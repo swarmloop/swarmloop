@@ -113,9 +113,12 @@ describe('BacklogScreen', () => {
 
   it('opens the Planner panel on the backlog on the first visit when it has no tasks', async () => {
     vi.mocked(getBacklog).mockResolvedValue(backlogView({ tasks: [] }));
+    const entries = window.history.length;
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
     await vi.waitFor(() => expect(screen.getByLabelText('Panel')).toHaveTextContent('planner:swarmloop'));
+    expect(window.location.search).toContain('planner=swarmloop');
+    expect(window.history.length).toBe(entries);
   });
 
   it('does not open the panel again once the person closed it', async () => {
