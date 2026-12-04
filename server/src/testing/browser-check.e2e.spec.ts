@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { DataSource } from 'typeorm';
 import { AppConfig } from '../config/env/env';
@@ -124,10 +124,13 @@ describe('a browser check runs on the renderer with the app, keeps its files and
     });
     jest.spyOn(app.get(RendererClient), 'stillDown').mockResolvedValue(null);
     const delegate = blocks.run.bind(blocks);
+    // Every implement launch changes the file, as an agent that fixes a returned check does: an answer that left the files as the return found them is refused.
+    let edits = 0;
     jest.spyOn(blocks, 'run').mockImplementation((input) => {
-      if (input.step === 'implement' && !existsSync(join(flow.tree, CHANGED))) {
+      if (input.step === 'implement') {
+        edits += 1;
         mkdirSync(dirname(join(flow.tree, CHANGED)), { recursive: true });
-        writeFileSync(join(flow.tree, CHANGED), 'export const invoice = 1;\n');
+        writeFileSync(join(flow.tree, CHANGED), `export const invoice = ${edits};\n`);
       }
       return delegate(input);
     });
@@ -171,7 +174,7 @@ describe('a browser check runs on the renderer with the app, keeps its files and
     expect((await runOf())?.status).toBe('done');
   });
 
-  it('returns a failing check to implement with its files, and records a pass on the same tree as flaky', async () => {
+  it('returns a failing check to implement with its files, and runs it again on the fixed tree, where a pass is no flaky pass', async () => {
     await boot([1, 0]);
     await start();
 
@@ -180,7 +183,8 @@ describe('a browser check runs on the renderer with the app, keeps its files and
     expect(implement[1]?.prompt).toContain('Files of this check (1 kept, 1 other files not kept)');
     expect(launches).toHaveLength(2);
     const rows = await flow.app.app.get(DataSource).getRepository(FlakyTestEntity).find();
-    expect(rows.map((row) => [row.project, row.test])).toEqual([[REPO, 'e2e']]);
+    // The fix changed the files, so the pass is not on the tree that failed; a pass on the same tree is the flaky case of browser-flaky.spec.ts.
+    expect(rows).toEqual([]);
     expect((await runOf())?.attemptsChecks).toBe(1);
     expect((await runOf())?.status).toBe('done');
   });

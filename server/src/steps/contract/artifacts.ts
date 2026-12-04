@@ -5,6 +5,7 @@ import {
   type StepName,
   type StoredReviewer,
 } from '../../contract/steps/steps';
+import { CHECKS_TREE } from '../../environment/checks/return-tree';
 import { REBASE_CONFLICT, REBASE_JOURNAL } from '../../git/rebase';
 import type { Issue } from './step-contract';
 import { SPLIT_ARTIFACTS } from './artifacts-split';
@@ -117,6 +118,8 @@ export const ARTIFACTS = {
     readers: ['implement', 'implement-improve'],
     summarize: firstLine,
   }),
+  /** The tree a checks return judged, stored with it by the checks step; the implement visits that answer the return compare with it. */
+  checksTree: artifact(CHECKS_TREE, { writers: ['checks'], readers: ['implement'], summarize: firstLine }),
   issues: artifact('issues', {
     writers: ['checks', 'code-review', 'pipeline', 'commit'],
     readers: ['checks', 'implement', 'implement-improve'],
@@ -338,7 +341,6 @@ export const SERVICE_KINDS: Readonly<Record<string, string>> = {
   environment: 'environment/project/environments',
   checks_pass: 'environment/project/environments',
   checks_skipped: 'environment/project/environments',
-  checks_tree: 'environment/checks/return-tree',
   command_passes: 'environment/checks/check-passes',
   [REBASE_JOURNAL]: 'git/rebase/journal',
   loop_mark: 'pipeline/lifecycle/run-driver',

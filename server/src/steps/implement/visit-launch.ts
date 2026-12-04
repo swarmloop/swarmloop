@@ -47,7 +47,8 @@ export async function launchFirst(
     !answer && (await mayAsk(ctx.opened.run, deps.planChat, { root: root(deps.config), env: deps.config.env }));
   const exchange = new StarterExchange(deps.planChat, deps.clock);
   const { contract } = deps;
-  const unchanged = unchangedSinceChecks(deps.documents, key, start.notes, mounts);
+  // A visit that carries the planner's answer to its own question follows that answer, with or without a file change.
+  const unchanged = unchangedSinceChecks(deps.documents, key, answer ? null : start.notes, mounts);
   const asked = async (value: unknown): Promise<string[]> =>
     implementErrors(ctx.opened.run, value as ImplementationResult, mayQuestion, exchange, contract, await unchanged());
   const first = await ctx.launch({
