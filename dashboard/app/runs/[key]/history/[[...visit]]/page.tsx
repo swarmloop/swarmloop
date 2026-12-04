@@ -1,4 +1,4 @@
-import { HistoryScreen } from '../../../../features/run';
+import { HistoryScreen } from '../../../../../features/run';
 
 export default async function HistoryPage({
   params,

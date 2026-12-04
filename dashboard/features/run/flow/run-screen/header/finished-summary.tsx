@@ -27,7 +27,7 @@ function reportOf(view: StepView): string | null {
 
 /** What a finished run shows in place of a step: its review report and its cost, with `tasks` for a split run. */
 export function FinishedSummary({ flow, tasks }: { flow: FlowView; tasks?: ReactNode }): ReactElement {
-  const { view, error, loading, retry } = useStep(flow.key, 'code-review', false, flow.updatedAt, 0);
+  const { view, error, loading, retry } = useStep(flow.key, 'code-review', false, flow.updatedAt, 0, null);
   const cost = flow.epic
     ? epicFigures(
         {

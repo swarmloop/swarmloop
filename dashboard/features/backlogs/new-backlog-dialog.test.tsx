@@ -9,8 +9,6 @@ import { receive } from '../../test/fake-socket';
 import { LiveBridgeProvider } from '../shell';
 import { NewBacklogDialog } from './new-backlog-dialog';
 
-const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ createBacklog: vi.fn() }));
 vi.mock('../../lib/endpoints/endpoints', () => ({
   createRepository: vi.fn(),
@@ -27,7 +25,6 @@ let user: UserEvent;
 
 beforeEach(() => {
   user = userEvent.setup({ delay: null });
-  push.mockReset();
   vi.mocked(listProjects).mockResolvedValue({ projects: ['shop', 'api'] });
   vi.mocked(listRemote).mockResolvedValue({
     repositories: [],
@@ -56,7 +53,7 @@ describe('NewBacklogDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     expect(createBacklog).toHaveBeenCalledWith({ name: 'checkout', repositories: ['shop'], mergeMode: 'ok' });
-    expect(push).toHaveBeenCalledWith('/backlogs/checkout');
+    expect(window.location.pathname).toBe('/backlogs/checkout');
   });
 
   it('includes a repository created through ProjectPicker with the picked repositories', async () => {
@@ -102,7 +99,7 @@ describe('NewBacklogDialog', () => {
         mergeMode: 'ok',
       }),
     );
-    expect(push).toHaveBeenCalledWith('/backlogs/checkout');
+    expect(window.location.pathname).toBe('/backlogs/checkout');
   });
 
   it('shows a failed remote list with its error and a Retry that refreshes it', async () => {
@@ -161,6 +158,6 @@ describe('NewBacklogDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('A backlog named checkout exists');
-    expect(push).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/');
   });
 });

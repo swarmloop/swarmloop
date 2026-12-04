@@ -6,7 +6,6 @@ import { uploadFile } from '../../../lib/endpoints/endpoints';
 import { backlogView, boardBacklog, milestone, task } from '../../../test/backlog-fixtures';
 import { BoardTable } from './table';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   addBacklogTasks: vi.fn(),
   changeBacklogTask: vi.fn(),

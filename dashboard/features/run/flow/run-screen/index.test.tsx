@@ -359,6 +359,33 @@ describe('RunScreen', () => {
     expect(screen.queryByRole('region', { name: 'Summary' })).not.toBeInTheDocument();
   });
 
+  it('opens the step the path names, and a picked step is a history entry that Back undoes', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(getFlow).mockResolvedValue(
+      flowView({
+        status: 'running',
+        currentStep: 'implement',
+        phases: [
+          { phase: 'planning', steps: [{ name: 'plan', status: 'done', current: false, attempts: 1 }] },
+          { phase: 'implementation', steps: [{ name: 'implement', status: 'running', current: true, attempts: 0 }] },
+        ],
+      }),
+    );
+    window.history.pushState(null, '', '/runs/run-1/requirements');
+    render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
+    await waitFor(() => expect(getStep).toHaveBeenCalledWith('run-1', 'requirements'));
+    expect(getStep).not.toHaveBeenCalledWith('run-1', 'implement');
+
+    await user.click(await screen.findByRole('button', { name: /^plan/ }));
+    expect(window.location.pathname).toBe('/runs/run-1/plan');
+    await waitFor(() => expect(getStep).toHaveBeenCalledWith('run-1', 'plan'));
+
+    vi.mocked(getStep).mockClear();
+    window.history.back();
+    await waitFor(() => expect(getStep).toHaveBeenCalledWith('run-1', 'requirements'));
+    expect(window.location.pathname).toBe('/runs/run-1/requirements');
+  });
+
   it('says what failed when the run does not load, and loads it on Retry', async () => {
     const user = userEvent.setup({ delay: null });
     vi.mocked(getFlow).mockRejectedValueOnce(new Error('server is down'));

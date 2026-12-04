@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import Box from '@mui/material/Box';
@@ -10,6 +10,7 @@ import { DragHandle } from '../drag/row-handle';
 import type { DragTarget } from '../drag/use-row-drag';
 import { TaskMenu } from '../panel/task-menu';
 import type { Task } from './milestone-groups';
+import { useOpenTask } from '../use-open-task';
 import { DependsChips } from './depends-chips';
 import { TaskExpansion, TaskNotes } from './task-details';
 import {
@@ -82,7 +83,8 @@ export function TaskTitle({ task }: { task: Task }): ReactElement {
 /** One backlog task as a row of the board's table; a chevron opens its subtasks or its description and editor. */
 export function TaskRow(props: TaskItemProps): ReactElement {
   const { view, task, place, owner, onView, onDrop } = props;
-  const [open, setOpen] = useState(false);
+  const { open: openSlug, toggle } = useOpenTask(view.name);
+  const open = openSlug === task.slug;
   const running = isRunning(task);
   return (
     <Box
@@ -110,7 +112,7 @@ export function TaskRow(props: TaskItemProps): ReactElement {
           {task.slug}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-          <TaskChevron task={task} open={open} onToggle={() => setOpen(!open)} />
+          <TaskChevron task={task} open={open} onToggle={() => toggle(task.slug)} />
           <TaskTitle task={task} />
         </Box>
         <StateCell
@@ -130,7 +132,7 @@ export function TaskRow(props: TaskItemProps): ReactElement {
       </Box>
       <TaskNotes view={view} task={task} owner={owner} onView={onView} />
       {open ? (
-        <TaskExpansion view={view} task={task} owner={owner} onView={onView} onDone={() => setOpen(false)} />
+        <TaskExpansion view={view} task={task} owner={owner} onView={onView} onDone={() => toggle(task.slug)} />
       ) : null}
     </Box>
   );

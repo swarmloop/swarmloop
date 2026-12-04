@@ -18,8 +18,7 @@ function header(view: StepView, attempt: number) {
       step="implement"
       view={view}
       attempt={attempt}
-      setAttempt={vi.fn()}
-      follow={{ current: true }}
+      runKey="run-1"
       attempts={view.visits.length}
       visit={view.visits[attempt]}
       label="running"
@@ -87,8 +86,7 @@ describe('AttemptSelector in the step header', () => {
         step="checks"
         view={view}
         attempt={0}
-        setAttempt={vi.fn()}
-        follow={{ current: true }}
+        runKey="run-1"
         attempts={2}
         visit={view.visits[0]}
         label="returned"
@@ -107,15 +105,13 @@ describe('AttemptSelector in the step header', () => {
 
   it('reads `Attempt 3 of 3` with a gap before the buttons and no trailing space, and still selects one', async () => {
     const user = userEvent.setup({ delay: null });
-    const onSelect = vi.fn();
     const view = stepView({ visits: visits(3) });
     render(
       <StepHeader
         step="implement"
         view={view}
         attempt={2}
-        setAttempt={onSelect}
-        follow={{ current: true }}
+        runKey="run-1"
         attempts={3}
         visit={view.visits[2]}
         label="done"
@@ -133,7 +129,7 @@ describe('AttemptSelector in the step header', () => {
       expect(screen.getByRole('button', { name }).querySelector('svg')).toBeNull();
     }
     await user.click(screen.getByRole('button', { name: '2' }));
-    expect(onSelect).toHaveBeenCalledWith(1);
+    expect(window.location.pathname).toBe('/runs/run-1/implement/2');
   });
 
   it('shows no Attempt word when the labels already name their step', () => {

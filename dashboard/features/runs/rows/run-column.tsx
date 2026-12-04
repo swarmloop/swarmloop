@@ -1,12 +1,11 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import type { Route } from 'next';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { RunSummary } from '@contract/api';
 import { parsePart } from '@contract/views/run-list';
 import type { Part, PartCounts } from '@contract/views/run-list';
+import { useViewUrl } from '../../../lib/view-url';
 import { useLiveActions } from '../../shell';
 import { showQuery } from '../run-filter';
 import { RunList } from '../run-list';
@@ -44,25 +43,28 @@ export function RunColumn({
   onOpen: (key: string, search: string) => void;
   onRemove: (run: RunSummary, search: string) => void;
 }): ReactElement {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [query, setQuery] = useState('');
-  const part = parsePart(searchParams.get('show'));
-  const search = showQuery(searchParams);
+  const { words, go } = useViewUrl();
+  const filter = words.get('filter') ?? '';
+  const [query, setQuery] = useState(filter);
+  useEffect(() => setQuery(filter), [filter]);
+  const part = parsePart(words.get('show'));
+  const search = showQuery(words);
   const { showList } = useLiveActions();
   useEffect(() => showList(part, query), [showList, part, query]);
 
   function onPart(chosen: Part): void {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set('show', chosen);
-    router.replace(`${pathname}?${params.toString()}` as Route);
+    go({ words: { show: chosen } });
+  }
+
+  function commit(): void {
+    go({ words: { filter: query.trim() === '' ? null : query } });
   }
 
   return (
     <RunList
       query={query}
       onQuery={setQuery}
+      onCommit={commit}
       visible={runs}
       part={part}
       otherMatches={otherMatches}

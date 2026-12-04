@@ -2,12 +2,13 @@ import type { ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import Box from '@mui/material/Box';
+import { settingsPath } from '../../lib/view-paths';
 
 const LINKS: { label: string; href: Route }[] = [
   { label: 'Stats', href: '/stats' },
   { label: 'Runs', href: '/' },
   { label: 'Backlogs', href: '/backlogs' },
-  { label: 'Settings', href: '/settings' },
+  { label: 'Settings', href: settingsPath() },
   { label: 'Connections', href: '/connections' },
 ];
 

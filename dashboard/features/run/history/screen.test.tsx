@@ -133,4 +133,78 @@ describe('HistoryScreen', () => {
     expect(screen.getByText(new RegExp(`^${when('2026-11-22T02:13:57.000Z')} · `))).toBeInTheDocument();
     expect(screen.getByText('checks 1: required checks failed')).toBeInTheDocument();
   });
+
+  describe('the URL', () => {
+    const stat = (id: number, step: string, attempt: number) => ({
+      attemptId: null,
+      logBytes: 0,
+      logLines: 0,
+      id,
+      step,
+      attempt,
+      model: null,
+      durationMs: 1000,
+      usd: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      cpuPeak: 0,
+      memPeak: 0,
+    });
+    const sample = (stepStatId: number, cpu: number) => ({ stepStatId, at: 't', cpu, memory: 1000, source: 's' });
+    const visits = () =>
+      historyView({
+        stats: [stat(1, 'plan', 1), stat(2, 'plan', 2), stat(3, 'implement', 1)],
+        samples: [sample(1, 11), sample(2, 22), sample(3, 33)],
+        files: [
+          { name: 'a', path: 'one.txt', body: 'first body' },
+          { name: 'b', path: 'two.txt', body: 'second body' },
+        ],
+      });
+
+    it('opens the last visit at /runs/<key>/history', async () => {
+      vi.mocked(getHistory).mockResolvedValue(visits());
+      render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+      expect(await screen.findByText('CPU 33%')).toBeInTheDocument();
+    });
+
+    it('opens the visit the path names', async () => {
+      window.history.pushState(null, '', '/runs/run-1/history/plan/2');
+      vi.mocked(getHistory).mockResolvedValue(visits());
+      render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+      expect(await screen.findByText('CPU 22%')).toBeInTheDocument();
+    });
+
+    it('pushes the path of a picked attempt, and Back restores the first visit', async () => {
+      const user = userEvent.setup({ delay: null });
+      window.history.pushState(null, '', '/runs/run-1/history');
+      vi.mocked(getHistory).mockResolvedValue(visits());
+      render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+      await user.click(await screen.findByText('Metrics'));
+
+      await user.click(screen.getByRole('button', { name: 'plan 1' }));
+      expect(window.location.pathname).toBe('/runs/run-1/history/plan/1');
+      expect(screen.getByText('CPU 11%')).toBeInTheDocument();
+
+      act(() => window.history.back());
+      await waitFor(() => expect(window.location.pathname).toBe('/runs/run-1/history'));
+      expect(await screen.findByText('CPU 33%')).toBeInTheDocument();
+    });
+
+    it('opens the file the file word names, and a click on another file pushes its word', async () => {
+      const user = userEvent.setup({ delay: null });
+      window.history.pushState(null, '', '/runs/run-1/history?file=a:one.txt');
+      vi.mocked(getHistory).mockResolvedValue(visits());
+      render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+      await user.click(await screen.findByText('Files'));
+      expect(screen.getByText('first body')).toBeInTheDocument();
+      expect(screen.queryByText('second body')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'b' }));
+      expect(new URLSearchParams(window.location.search).get('file')).toBe('b:two.txt');
+      expect(screen.getByText('second body')).toBeInTheDocument();
+
+      act(() => window.history.back());
+      expect(await screen.findByText('first body')).toBeInTheDocument();
+    });
+  });
 });

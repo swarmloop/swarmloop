@@ -1,17 +1,20 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useRouter } from 'next/navigation';
 import { describe, expect, it } from 'vitest';
 import { mediaWidth } from '../../../test/viewport';
 import { SidePanelHost, SidePanelProvider, SidePanelSlot, usePanelPage, useSidePanel } from '..';
 
 function Controls(): React.ReactElement {
   const { panel, openPlanner, openBrief, close } = useSidePanel();
+  const router = useRouter();
   usePanelPage({ backlog: 'swarmloop', task: 'b04' });
   return (
     <>
       <button onClick={() => openPlanner()}>open planner</button>
       <button onClick={() => openBrief('f95-x')}>open brief</button>
       <button onClick={close}>close it</button>
+      <button onClick={() => router.push('/elsewhere')}>elsewhere</button>
       <p>open: {panel?.kind ?? 'none'}</p>
     </>
   );
@@ -38,18 +41,25 @@ function app(): void {
 describe('SidePanel on a desktop', () => {
   mediaWidth(1280);
 
-  it('shows a column that carries the content of its own kind, with the page defaults', async () => {
-    const user = userEvent.setup();
+  it('shows the brief that the URL names', async () => {
+    window.history.pushState(null, '', '/?brief=run-1');
     app();
-    expect(screen.queryByRole('heading', { name: 'Planner' })).not.toBeInTheDocument();
+
+    expect(await screen.findByText('brief of run-1')).toBeInTheDocument();
+  });
+
+  it('writes the planner with the page defaults and removes the brief', async () => {
+    const user = userEvent.setup();
+    window.history.pushState(null, '', '/?brief=f95-x');
+    app();
     await user.click(screen.getByText('open planner'));
 
     expect(screen.getByRole('heading', { name: 'Planner' })).toBeInTheDocument();
     expect(screen.getByText('planner of swarmloop about b04')).toBeInTheDocument();
-    expect(screen.queryByText(/^brief of/)).not.toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).toString()).toBe('planner=swarmloop&about=b04');
   });
 
-  it('shows one panel at a time', async () => {
+  it('shows one panel at a time: a brief removes the planner words', async () => {
     const user = userEvent.setup();
     app();
     await user.click(screen.getByText('open planner'));
@@ -57,10 +67,11 @@ describe('SidePanel on a desktop', () => {
 
     expect(screen.getByText('brief of f95-x')).toBeInTheDocument();
     expect(screen.queryByText(/^planner of/)).not.toBeInTheDocument();
+    expect(window.location.search).toBe('?brief=f95-x');
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
   });
 
-  it('closes by its button with a 40 px target', async () => {
+  it('closes by its button with a 40 px target and removes the words', async () => {
     const user = userEvent.setup();
     app();
     await user.click(screen.getByText('open brief'));
@@ -69,6 +80,59 @@ describe('SidePanel on a desktop', () => {
     await user.click(close);
 
     expect(screen.getByText('open: none')).toBeInTheDocument();
+    expect(window.location.search).toBe('');
+  });
+
+  it('closes when Back leaves the entry the open wrote', async () => {
+    const user = userEvent.setup();
+    app();
+    await user.click(screen.getByText('open brief'));
+    act(() => window.history.back());
+
+    await waitFor(() => expect(screen.getByText('open: none')).toBeInTheDocument());
+  });
+
+  it('keeps the open panel across a page change by a link, and Back shows the page as it was', async () => {
+    const user = userEvent.setup();
+    app();
+    await user.click(screen.getByText('open brief'));
+    await user.click(screen.getByText('elsewhere'));
+
+    await waitFor(() => expect(window.location.pathname).toBe('/elsewhere'));
+    expect(window.location.search).toBe('?brief=f95-x');
+    expect(screen.getByText('brief of f95-x')).toBeInTheDocument();
+
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(screen.getByText('brief of f95-x')).toBeInTheDocument();
+  });
+
+  it('carries no panel to a page after the panel was closed', async () => {
+    const user = userEvent.setup();
+    app();
+    await user.click(screen.getByText('open brief'));
+    await user.click(screen.getByText('close it'));
+    await user.click(screen.getByText('elsewhere'));
+    await waitFor(() => expect(window.location.pathname).toBe('/elsewhere'));
+
+    expect(window.location.search).toBe('');
+    expect(screen.getByText('open: none')).toBeInTheDocument();
+  });
+});
+
+describe('SidePanel on Back', () => {
+  mediaWidth(1280);
+
+  it('shows a page closed when Back returns to the page where the panel was closed', async () => {
+    app();
+    act(() => window.history.pushState(null, '', '/elsewhere?brief=f95-x'));
+    expect(await screen.findByText('brief of f95-x')).toBeInTheDocument();
+
+    act(() => window.history.back());
+
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(screen.getByText('open: none')).toBeInTheDocument();
+    expect(window.location.search).toBe('');
   });
 });
 
@@ -78,32 +142,11 @@ describe('SidePanel on a phone', () => {
   it('is a full-screen sheet that the back gesture closes', async () => {
     const user = userEvent.setup();
     app();
-    const before = window.history.length;
     await user.click(screen.getByText('open planner'));
     expect(screen.getByRole('dialog', { name: 'Planner' })).toBeInTheDocument();
-    expect(window.history.length).toBe(before + 1);
 
-    await act(async () => {
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
+    act(() => window.history.back());
 
-    expect(screen.getByText('open: none')).toBeInTheDocument();
-  });
-
-  it('does not close a panel opened since when the pop of its own close arrives', () => {
-    app();
-    act(() => screen.getByText('open brief').click());
-    expect(window.history.state).toEqual({ sidePanel: true });
-    act(() => screen.getByRole('button', { name: 'Close panel' }).click());
-    act(() => screen.getByText('open planner').click());
-    act(() => {
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
-
-    expect(screen.getByText('open: planner')).toBeInTheDocument();
-    act(() => {
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
-    expect(screen.getByText('open: none')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('open: none')).toBeInTheDocument());
   });
 });

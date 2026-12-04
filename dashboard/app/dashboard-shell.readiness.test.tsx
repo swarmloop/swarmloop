@@ -1,7 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { getReadiness, getSession, listProjects, listRuns } from '../lib/endpoints/endpoints';
@@ -10,7 +9,6 @@ import { mediaWidth } from '../test/viewport';
 import { QueryWrapper } from '../test/query-wrapper';
 import { DashboardShell } from './dashboard-shell';
 
-vi.mock('next/navigation', () => ({ usePathname: vi.fn(), useRouter: vi.fn(), useSearchParams: vi.fn() }));
 vi.mock('../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
   listRuns: vi.fn(),
@@ -40,9 +38,6 @@ function renderShell(): void {
 
 beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: null });
-  vi.mocked(usePathname).mockReturnValue('/');
-  vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as unknown as ReturnType<typeof useSearchParams>);
-  vi.mocked(useRouter).mockReturnValue({ push: vi.fn() } as unknown as ReturnType<typeof useRouter>);
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
 });
@@ -83,7 +78,7 @@ describe('DashboardShell readiness', () => {
   });
 
   it.each(['/', '/runs/x'])('shows the readiness status in the header on %s', async (path) => {
-    vi.mocked(usePathname).mockReturnValue(path);
+    window.history.pushState(null, '', path);
     vi.mocked(getReadiness).mockResolvedValue({
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
