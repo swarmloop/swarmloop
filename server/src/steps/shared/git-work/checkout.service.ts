@@ -54,7 +54,7 @@ export class CheckoutService {
     };
     this.assertCheckout(located);
     await this.assertGit(located);
-    const hosts = { ...env, ...(await this.registry.tokensFor(startedBy, codeHost)), clock: this.kernel.clock };
+    const hosts = { ...env, ...(await this.registry.gitAccessFor(startedBy, codeHost)), clock: this.kernel.clock };
     const ref = await storedBase(located.path, located.name, prompt, hosts, 'prepare');
     const worktree = join(root(this.kernel.config), 'worktrees', key, located.name);
     if (!existsSync(worktree)) {

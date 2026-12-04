@@ -1,5 +1,4 @@
 import { existsSync, readFileSync, writeFileSync } from 'fs';
-import type { Clock } from '../../core/clock';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -47,7 +46,23 @@ const checkoutFetches = new KeyedQueue();
 /** First attempt, then at most three retries when git reports `cannot lock ref`. */
 const FETCH_LOCK_ATTEMPTS = 4;
 
-/** Fetch one source branch. One fetch runs at a time per checkout. A missing ref tries the next candidate. A ref lock is retried. A transient host or network failure is retried, then the step waits. Any other fetch failure stops the step. */
+/** What one fetch of one branch needs. */
+interface FetchPlan {
+  cwd: string;
+  repo: string;
+  origin: string;
+  /** The push URL with the token; null fetches from the remote named `origin`. */
+  url: string | null;
+  refspec: string;
+  name: string;
+  secret: string;
+  step: 'prepare' | 'rebase';
+}
+
+/** What a fetch answered itself: git's two answers about the ref, and the one it fetched. */
+type FetchOutcome = { kind: 'fetched' } | { kind: 'missing' } | { kind: 'locked'; detail: string };
+
+/** Fetch one source branch. One fetch runs at a time per checkout. A missing ref tries the next candidate. A ref lock is retried. A failure without the host's answer is retried by the host policy, then the code host's API decides: its refusal or missing repository stops the step, anything else is a wait. Any other fetch failure stops the step. */
 async function fetchSource(
   cwd: string,
   repo: string,
@@ -65,47 +80,54 @@ async function fetchSource(
     throw new SwarmloopError(sshFailure(repo, origin, registry, step));
   }
   const checkout = await cloneSource(cwd);
-  return checkoutFetches.run(checkout, () => fetchLocked(cwd, repo, url, refspec, name, secret, step, hosts.clock));
+  return checkoutFetches.run(checkout, () =>
+    fetchLocked({ cwd, repo, origin, url, refspec, name, secret, step }, hosts),
+  );
 }
 
-async function fetchLocked(
-  cwd: string,
-  repo: string,
-  url: string | null,
-  refspec: string,
-  name: string,
-  secret: string,
-  step: 'prepare' | 'rebase',
-  clock: Clock,
-): Promise<boolean> {
-  for (let attempt = 0; attempt < FETCH_LOCK_ATTEMPTS; attempt += 1) {
-    try {
-      const args = ['-C', cwd, 'fetch', url ?? 'origin', refspec];
-      await withGitHostRetries(
-        url,
-        clock,
-        () => git(args, { GIT_TERMINAL_PROMPT: '0' }, { timeoutMs: GIT_LIMITS.fetch }),
-        secret,
-      );
-      if (url) {
-        await clearFetchedToken(cwd, name, secret);
-      }
-      return true;
-    } catch (error) {
-      if (error instanceof SwarmloopError) {
-        throw error;
-      }
-      const detail = redact(gitDetail(error), { secret: secret.trim() });
-      if (detail.includes("couldn't find remote ref")) {
-        return false;
-      }
-      if (detail.includes('cannot lock ref') && attempt < FETCH_LOCK_ATTEMPTS - 1) {
-        continue;
-      }
-      throw new SwarmloopError(`${repo} ${step} failed: ${detail}`);
+async function fetchLocked(plan: FetchPlan, hosts: RebaseHosts): Promise<boolean> {
+  const { cwd, repo, origin, url, refspec, name, secret, step } = plan;
+  const args = ['-C', cwd, 'fetch', url ?? 'origin', refspec];
+  const attempt = () =>
+    withGitHostRetries(url, hosts.clock, () => fetchOnce(args, secret), hosts.readerFor(origin), secret);
+  try {
+    let outcome = await attempt();
+    for (let tries = 1; outcome.kind === 'locked' && tries < FETCH_LOCK_ATTEMPTS; tries += 1) {
+      outcome = await attempt();
     }
+    if (outcome.kind === 'missing') {
+      return false;
+    }
+    if (outcome.kind === 'locked') {
+      throw new SwarmloopError(`${repo} ${step} failed: ${outcome.detail}`);
+    }
+    if (url) {
+      await clearFetchedToken(cwd, name, secret);
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof SwarmloopError) {
+      throw error;
+    }
+    throw new SwarmloopError(`${repo} ${step} failed: ${redact(gitDetail(error), { secret: secret.trim() })}`);
   }
-  throw new SwarmloopError(`${repo} ${step} failed`);
+}
+
+/** One git fetch. The ref git says is missing or locked is its own answer, returned; any other failure is thrown to the host policy. */
+async function fetchOnce(args: string[], secret: string): Promise<FetchOutcome> {
+  try {
+    await git(args, { GIT_TERMINAL_PROMPT: '0' }, { timeoutMs: GIT_LIMITS.fetch });
+    return { kind: 'fetched' };
+  } catch (error) {
+    const detail = redact(gitDetail(error), { secret: secret.trim() });
+    if (detail.includes("couldn't find remote ref")) {
+      return { kind: 'missing' };
+    }
+    if (detail.includes('cannot lock ref')) {
+      return { kind: 'locked', detail };
+    }
+    throw error;
+  }
 }
 
 function registryFor(hosts: RebaseHosts): CodeHostRegistry {

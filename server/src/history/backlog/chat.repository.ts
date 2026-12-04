@@ -156,11 +156,11 @@ export class BacklogChatRepository {
     return new Map(rows.map((row) => [row.milestoneId, Number(row.usd) || 0]));
   }
 
-  /** The backlogs that have a person's message or an event waiting for a turn, those of the given failed turns included, in id order. */
-  async backlogsWithWaitingWork(from: string[] = []): Promise<number[]> {
+  /** The backlogs that have a person's message or an event no turn has taken, in id order. */
+  async backlogsWithWaitingWork(): Promise<number[]> {
     const manager = this.dataSource.manager;
-    const messages = await manager.find(BacklogMessageEntity, { where: waiting({ author: 'person' }, from) });
-    const events = await manager.find(BacklogEventEntity, { where: waiting({ kind: Not(ACTION_RECORD) }, from) });
+    const messages = await manager.find(BacklogMessageEntity, { where: waiting({ author: 'person' }, []) });
+    const events = await manager.find(BacklogEventEntity, { where: waiting({ kind: Not(ACTION_RECORD) }, []) });
     const ids = new Set([...messages, ...events].map((item) => item.backlogId));
     return [...ids].sort((left, right) => left - right);
   }

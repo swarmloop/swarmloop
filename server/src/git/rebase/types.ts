@@ -6,6 +6,8 @@ import type { PerRepo } from '../per-repo';
 
 export interface RebaseHosts extends CodeHostEnv {
   clock: Clock;
+  /** One light read of the repository an origin names through its code host's API: what tells a refused token from an outage when git ends without an answer. */
+  readerFor: (origin: string) => (() => Promise<unknown>) | null;
 }
 
 /** Per repository, the commits the run is known to have stood on. */

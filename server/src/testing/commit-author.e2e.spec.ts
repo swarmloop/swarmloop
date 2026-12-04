@@ -106,7 +106,14 @@ describe('the commit of a rebase', () => {
       denied: [],
       message: 'feat(proj-64): Ship the field',
       author: { name: 'Ann Lee', email: 'ann@example.com' },
-      hosts: { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() },
+      hosts: {
+        GITLAB_BASE_URL: '',
+        GITLAB_TOKEN: '',
+        GITHUB_BASE_URL: '',
+        GITHUB_TOKEN: '',
+        clock: new FakeClock(),
+        readerFor: () => null,
+      },
       journal: memoryJournal(),
     });
     expect(stop.kind).toBe('clean');

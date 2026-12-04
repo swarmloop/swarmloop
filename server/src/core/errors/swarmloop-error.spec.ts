@@ -1,9 +1,11 @@
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import {
   FetchFailed,
+  GitCommandFailed,
   GitRulesError,
   HostUnavailable,
   RuntimeLimit,
+  SwarmloopError,
   isHostOutage,
   isUsageLimit,
 } from './swarmloop-error';
@@ -18,6 +20,16 @@ describe('GitRulesError', () => {
     expect(error.code).toBe(ERROR_CODES.GIT_RULES);
     expect(error.category).toBe('user');
     expect(error.hint).toBe('put the rule into .swarmloop.json');
+  });
+});
+
+describe('GitCommandFailed', () => {
+  it('is a SwarmloopError that keeps its message, exit code and time limit', () => {
+    const error = new GitCommandFailed('repo push failed: fatal: x', 128, false);
+    expect(error).toBeInstanceOf(SwarmloopError);
+    expect(error.message).toBe('repo push failed: fatal: x');
+    expect(error.exitCode).toBe(128);
+    expect(error.timedOut).toBe(false);
   });
 });
 

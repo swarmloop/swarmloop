@@ -12,6 +12,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   - a code host, CI start, docker, disk space or a person's connection, each until its next try;
   - a free place;
   - a backlog task's turn: a planned run, a backlog task that has not started. It holds no place, no step, worktree or container runs for it, and the backlog scheduler is its one wake rule: it starts the run when its turn comes. The wake pass, the relaunch settle, the stall watch and the merge watch leave it alone.
+- **A git command that reaches a code host** is tried again by the policy of the host's HTTP calls whenever git ends without the host's answer, whatever its text. When the tries are used up, the caller's light read of that repository through the code host decides: access refused (401, 403) or no repository (404) fails the step with the host's reason; anything else is the code host wait with its next try.
 - **Each wait** is stored as one record: what it waits on, since when, and its next try. One rule wakes it.
 - **The scheduler tick** runs the timed wakes. A wait that runs out asks the person once, saying what was tried.
 - **A place** is held only while there is work in flight (decision 4 of Part 4). A backlog place (`BACKLOG_PARALLEL`) is held only by a task whose run, or a subtask of its run, is `working`; `waiting`, `failed` and `stopped` hold none. A new task starts while fewer than `BACKLOG_PARALLEL` tasks hold a place, and a run that goes on from a wait is never held back by the count.

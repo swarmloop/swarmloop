@@ -6,7 +6,7 @@ import { assertRepoAllowed, isProjectName, repoAllowed } from '../../config/agen
 import { repositoryPick } from '../../config/agents/repository-pick';
 import type { CreateRepositoryBody, RemoteEntry, RemoteListView, RemoteRepository } from '../../contract/api';
 import { Clock } from '../../core/clock';
-import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { git, gitDetail } from '../../git/git';
 import { withGitHostRetries } from '../../git/host-retry';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
@@ -234,10 +234,11 @@ export class RemoteRepositories {
         url,
         this.clock,
         () => git(['clone', url, this.placement.folder(folder)], host.cloneEnv()),
+        () => host.readDefaultHead(project),
         host.selected().token,
       );
     } catch (error) {
-      if (isHostOutage(error)) {
+      if (error instanceof SwarmloopError) {
         throw error;
       }
       throw new SwarmloopError(`clone of ${project} failed: ${gitDetail(error)}`);
