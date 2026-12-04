@@ -112,7 +112,7 @@ describe('the commit of a rebase', () => {
         GITHUB_BASE_URL: '',
         GITHUB_TOKEN: '',
         clock: new FakeClock(),
-        readRepository: () => Promise.resolve(),
+        readerFor: () => null,
       },
       journal: memoryJournal(),
     });

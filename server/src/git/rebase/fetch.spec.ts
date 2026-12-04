@@ -18,14 +18,14 @@ const answers = (status: number) => [
   },
 ];
 
-function hostsReading(read: () => Promise<unknown>): RebaseHosts {
+function hostsReading(read: (() => Promise<unknown>) | null): RebaseHosts {
   return {
     GITLAB_BASE_URL: '',
     GITLAB_TOKEN: '',
     GITHUB_BASE_URL: '',
     GITHUB_TOKEN: '',
     clock: new FakeClock(),
-    readRepository: read,
+    readerFor: () => read,
   };
 }
 
@@ -80,6 +80,13 @@ describe('storedBase fetch through the git host policy', () => {
     const read = () => Promise.reject(new SwarmloopError('GITHUB_TOKEN is missing'));
     await expect(storedBase(clone, 'demo', null, hostsReading(read), 'prepare')).rejects.toThrow(
       'GITHUB_TOKEN is missing',
+    );
+  });
+
+  it('fails at once with the git reason when no code host serves the origin', async () => {
+    const { clone } = await checkoutWithoutOrigin();
+    await expect(storedBase(clone, 'demo', null, hostsReading(null), 'prepare')).rejects.toThrow(
+      /^demo prepare failed: .*not-a-repository/,
     );
   });
 

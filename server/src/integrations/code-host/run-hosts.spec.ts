@@ -16,25 +16,24 @@ async function hostsWithReads() {
   return { hosts, github: read('github'), gitlab: read('gitlab') };
 }
 
-describe('RunHosts readRepository', () => {
+describe('RunHosts readerFor', () => {
   it('reads the default head of the project of an https origin on its host', async () => {
     const { hosts, github, gitlab } = await hostsWithReads();
-    await hosts.readRepository('https://github.com/acme/demo.git');
+    await hosts.readerFor('https://github.com/acme/demo.git')?.();
     expect(github).toHaveBeenCalledWith('acme/demo');
     expect(gitlab).not.toHaveBeenCalled();
   });
 
   it('reads the default head of the project of an ssh origin on its host', async () => {
     const { hosts, github, gitlab } = await hostsWithReads();
-    await hosts.readRepository('git@gitlab.example:group/sub/demo.git');
+    await hosts.readerFor('git@gitlab.example:group/sub/demo.git')?.();
     expect(gitlab).toHaveBeenCalledWith('group/sub/demo');
     expect(github).not.toHaveBeenCalled();
   });
 
-  it('fails when no code host matches the origin', async () => {
+  it('gives no read when no code host matches the origin', async () => {
     const { hosts } = await hostsWithReads();
-    await expect(hosts.readRepository('https://elsewhere.example/acme/demo.git')).rejects.toThrow(
-      'code host is missing',
-    );
+    expect(hosts.readerFor('https://elsewhere.example/acme/demo.git')).toBeNull();
+    expect(hosts.readerFor('/srv/git/demo.git')).toBeNull();
   });
 });

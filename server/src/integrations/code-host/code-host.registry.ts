@@ -73,9 +73,9 @@ export class CodeHostRegistry implements OnModuleInit, OnModuleDestroy {
   async gitAccessFor(
     startedBy: string | null | undefined,
     codeHost?: string,
-  ): Promise<Partial<CodeHostEnv> & { readRepository: (origin: string) => Promise<void> }> {
+  ): Promise<Partial<CodeHostEnv> & { readerFor: (origin: string) => (() => Promise<void>) | null }> {
     const scoped = await this.forRun(startedBy, codeHost);
-    return { ...scoped.tokens(), readRepository: (origin) => scoped.readRepository(origin) };
+    return { ...scoped.tokens(), readerFor: (origin) => scoped.readerFor(origin) };
   }
 
   static create(env: CodeHostEnv, clock: Clock, connectionStore?: ConnectionsService): CodeHostRegistry {

@@ -86,7 +86,7 @@ describe('runs api', () => {
         GITHUB_BASE_URL: '',
         GITHUB_TOKEN: '',
         clock: new FakeClock(),
-        readRepository: () => Promise.resolve(),
+        readerFor: () => null,
       },
       journal: memoryJournal(),
     };
@@ -214,7 +214,7 @@ describe('runs api', () => {
         GITHUB_BASE_URL: '',
         GITHUB_TOKEN: '',
         clock: new FakeClock(),
-        readRepository: () => Promise.resolve(),
+        readerFor: () => null,
       },
       journal: memoryJournal(),
     };
@@ -278,7 +278,7 @@ describe('runs api', () => {
       GITHUB_BASE_URL: '',
       GITHUB_TOKEN: '',
       clock: new FakeClock(),
-      readRepository: () => Promise.resolve(),
+      readerFor: () => null,
     };
     try {
       const [left, right] = await Promise.all([
@@ -345,7 +345,7 @@ describe('runs api', () => {
       GITHUB_BASE_URL: '',
       GITHUB_TOKEN: '',
       clock: new FakeClock(),
-      readRepository: () => Promise.resolve(),
+      readerFor: () => null,
     };
     try {
       const refs = await Promise.all([
@@ -397,7 +397,7 @@ describe('runs api', () => {
       GITHUB_BASE_URL: '',
       GITHUB_TOKEN: '',
       clock: new FakeClock(),
-      readRepository: () => Promise.resolve(),
+      readerFor: () => null,
     };
     const input = (key: string) => ({
       root,
@@ -465,7 +465,7 @@ describe('runs api', () => {
           GITHUB_BASE_URL: '',
           GITHUB_TOKEN: '',
           clock: new FakeClock(),
-          readRepository: () => Promise.resolve(),
+          readerFor: () => null,
         },
         journal: memoryJournal(),
       });

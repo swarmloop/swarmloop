@@ -21,7 +21,7 @@ async function setup() {
   const origin = git(tree, ['remote', 'get-url', 'origin']);
   const registry = {
     has: () => false,
-    readRepository: () => Promise.resolve(),
+    readerFor: () => () => Promise.resolve(),
     forRun: () => Promise.resolve(registry),
   };
   const publisher = new RebasedPublisher({ clock: new FakeClock() } as never, registry as never);
@@ -175,7 +175,7 @@ describe('RebasedPublisher changed projects only', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-publisher-unchanged-'));
     const { tree } = featureWorktree(root, 'proj-80');
     const origin = git(tree, ['remote', 'get-url', 'origin']);
-    const registry = { has: () => false, forRun: () => Promise.resolve(registry) };
+    const registry = { has: () => false, readerFor: () => null, forRun: () => Promise.resolve(registry) };
     const written: string[] = [];
     const kernel = {
       config: { env: { SWARMLOOP_ROOT: root } },

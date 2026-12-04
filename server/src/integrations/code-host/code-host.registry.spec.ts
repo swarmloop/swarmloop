@@ -34,9 +34,8 @@ describe('code host registry', () => {
     const registry = registryFor(env);
     const access = await registry.gitAccessFor(null);
     expect(access).toMatchObject({ GITHUB_TOKEN: 'gh', GITLAB_TOKEN: 'gl' });
-    await expect(access.readRepository('https://elsewhere.example/acme/demo.git')).rejects.toThrow(
-      'code host is missing',
-    );
+    expect(access.readerFor('https://github.com/acme/demo.git')).toEqual(expect.any(Function));
+    expect(access.readerFor('https://elsewhere.example/acme/demo.git')).toBeNull();
   });
 
   it('matches an https and an ssh origin for each vendor', () => {

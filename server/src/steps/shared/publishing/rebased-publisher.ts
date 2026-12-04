@@ -7,7 +7,7 @@ import { root } from '../../../history/files/run-paths';
 import { baseBranch, originRef } from '../../../git/base-ref';
 import { barrier } from '../../../core/runtime/barrier';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
-import { GitRulesError, SwarmloopError } from '../../../core/errors/swarmloop-error';
+import { GitCommandFailed, GitRulesError, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { git, gitDetail, gitMissing, originUrl } from '../../../git/git';
 import { withGitHostRetries, type RepositoryRead } from '../../../git/host-retry';
 import { worktreePath } from '../../../git/repo-names';
@@ -27,6 +27,11 @@ type PublishedBy = Pick<RunEntity, 'codeHost' | 'startedBy'>;
 
 /** The fields of a run that say which base its branches start from. */
 type BasedOn = Pick<RunEntity, 'prompt'>;
+
+/** A push that stopped before git ran (a missing token or code host) or that ended at the host's wait never sent anything to check; a git failure or an unknown one may have landed. */
+function mayHaveLanded(error: unknown): boolean {
+  return !(error instanceof SwarmloopError) || error instanceof GitCommandFailed;
+}
 
 /** Pushes a branch to its origin and records the refs pushed. Commit and implement both publish through it. */
 @Injectable()
@@ -162,6 +167,9 @@ export class RebasedPublisher {
     try {
       return await this.push(tree, branch, published, codeHost, origin, registry);
     } catch (error) {
+      if (!mayHaveLanded(error)) {
+        throw error;
+      }
       let remote: string | null;
       try {
         remote = await this.remoteTip(tree, branch, codeHost, origin, registry);
@@ -210,18 +218,14 @@ export class RebasedPublisher {
     const known = registry.has(codeHost);
     const url = known ? registry.byName(codeHost).pushUrl(origin) : null;
     const secret = known ? registry.credentials(codeHost).token : undefined;
-    const listed = await this.reachingHost(
-      url ?? origin,
-      secret,
-      () => registry.readRepository(origin),
-      () =>
-        gitAt(
-          tree,
-          ['ls-remote', url ?? 'origin', `refs/heads/${branch}`],
-          'push failed',
-          { GIT_TERMINAL_PROMPT: '0' },
-          secret,
-        ),
+    const listed = await this.reachingHost(url ?? origin, secret, registry.readerFor(origin), () =>
+      gitAt(
+        tree,
+        ['ls-remote', url ?? 'origin', `refs/heads/${branch}`],
+        'push failed',
+        { GIT_TERMINAL_PROMPT: '0' },
+        secret,
+      ),
     );
     return listed.split(/\s/)[0] || null;
   }
@@ -235,7 +239,7 @@ export class RebasedPublisher {
     registry: RunHosts,
   ): Promise<boolean> {
     const lease = published ? [`--force-with-lease=refs/heads/${branch}:${published}`] : [];
-    const read = () => registry.readRepository(origin);
+    const read = registry.readerFor(origin);
     if (!registry.has(codeHost)) {
       if (origin.startsWith('git@') || origin.startsWith('ssh://')) {
         throw new SwarmloopError('code host is missing');
@@ -279,7 +283,7 @@ export class RebasedPublisher {
   private reachingHost<T>(
     remote: string,
     secret: string | undefined,
-    read: RepositoryRead,
+    read: RepositoryRead | null,
     run: () => Promise<T>,
   ): Promise<T> {
     return withGitHostRetries(remote, this.kernel.clock, run, read, secret);

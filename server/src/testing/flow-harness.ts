@@ -282,7 +282,7 @@ function wire(harness: FlowHarness, key: string, taskWorktrees = false): void {
   jest.spyOn(registry, 'gitAccessFor').mockResolvedValue({
     GITLAB_BASE_URL: 'https://gitlab.example',
     GITLAB_TOKEN: 'token',
-    readRepository: () => Promise.resolve(),
+    readerFor: () => null,
   });
   holdDetachedStarts(harness.app.pipeline, key, harness.launched);
 }

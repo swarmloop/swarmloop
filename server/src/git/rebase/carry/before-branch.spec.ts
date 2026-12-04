@@ -17,7 +17,7 @@ const hosts = {
   GITHUB_BASE_URL: '',
   GITHUB_TOKEN: '',
   clock: new FakeClock(),
-  readRepository: () => Promise.resolve(),
+  readerFor: () => null,
 };
 
 /** A worktree that is detached at the old base, as prepare leaves it before the branch step, and a base that moved. */
