@@ -7,14 +7,12 @@ import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { attachmentsDir, imagesDir } from '../history/files/run-paths';
 import { RunRepository } from '../history/runs/run.repository';
-import { planFields } from '../steps/plan/record';
-import { withPlan } from '../steps/plan/record';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../steps/shared/screens/screen-capture';
 import { checkDocker } from './check-docker.spec-helpers';
 import { FakeScreenCapture } from './fakes/fake-screen-capture';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
-import { BlockAgentRunner } from './result-answer';
+import { BlockAgentRunner, DEFAULT_RESEARCH } from './result-answer';
 import { remember } from './runs.spec-helpers';
 
 const KEY = 'PROJ-480';
@@ -22,7 +20,10 @@ const PAGE = 'src/overview/page.ts';
 const SCREENS = {
   serve: 'npm start',
   url: 'http://localhost:3000',
-  pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+  pages: [
+    { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
+    { name: 'run', path: '/runs/a', sizes: [{ width: 20, height: 10 }] },
+  ],
 };
 const manifest = (screens: object | undefined) => ({
   '.swarmloop.json': JSON.stringify({ version: 1, image: 'node:22-bookworm', checks: ['npm test'], screens }),
@@ -49,9 +50,16 @@ describe('a change to a named screen is captured for the implementer and in the 
 
   const config = () => flow.app.app.get(AppConfig);
 
-  /** The app is up on a repository with the files; the implement agent writes `changed` into the worktree. */
-  async function boot(files: Record<string, string>, scripts: ConstructorParameters<typeof BlockAgentRunner>[0] = {}) {
-    blocks = new BlockAgentRunner(scripts);
+  /**
+   * The app is up on a repository with the files; the implement agent writes `changed` into the worktree. The research
+   * agent answers `research` on top of its default: `checkPages` names the pages the brief asks to check.
+   */
+  async function boot(
+    files: Record<string, string>,
+    scripts: ConstructorParameters<typeof BlockAgentRunner>[0] = {},
+    research: { checkPages?: string[] } = { checkPages: ['overview'] },
+  ) {
+    blocks = new BlockAgentRunner(scripts, { research: { ...DEFAULT_RESEARCH, ...research } });
     flow = await createFlowHarness(KEY, {
       blocks,
       realImplement: 'all',
@@ -74,13 +82,10 @@ describe('a change to a named screen is captured for the implementer and in the 
     });
   }
 
-  /** The run waits at implement with a plan whose one item changes `changed`. */
+  /** The run waits at research: its brief is read, its pages are recorded, and the flow goes on to implement. */
   async function start(): Promise<void> {
     const documents = flow.app.app.get(DocumentRepository);
-    const run = await remember(flow.app.app.get(RunRepository), documents, KEY, 'implement', 'waiting');
-    const body = (await documents.latestBody(KEY, 'requirements')) ?? '';
-    const plan = { ...planFields([`change the page - files: ${changed} - proof: x`]), decision: 'approve' as const };
-    await documents.putDocument(run, 'requirements', withPlan(body, plan));
+    await remember(flow.app.app.get(RunRepository), documents, KEY, 'research', 'waiting');
     await flow.person('resume');
   }
 
@@ -118,19 +123,52 @@ describe('a change to a named screen is captured for the implementer and in the 
     await assertInvariants(flow.app);
   });
 
-  it('captures nothing for a change outside every page', async () => {
+  it('captures only the page the brief names, renders it for the implementer and shows it to the requirements reviewer', async () => {
     changed = 'src/billing/invoice.ts';
-    await boot(manifest(SCREENS));
+    await boot(
+      manifest(SCREENS),
+      {
+        implement: [{ block: { implementation: ['changed it'], summary: ['did it'], render: ['run', 'overview'] } }],
+      },
+      { checkPages: ['run'] },
+    );
     await start();
 
+    expect(JSON.parse((await flow.app.app.get(DocumentRepository).latestBody(KEY, 'check_pages')) ?? 'null')).toEqual([
+      'run',
+    ]);
+    expect(blocks.prompts.find((launch) => launch.step === 'plan')?.prompt).toContain(
+      'This run checks these pages: run.',
+    );
+    expect(capture.mock.calls.map(([input]) => [input.step, input.pages])).toEqual([
+      ['implement', ['run']],
+      ['checks', ['run']],
+    ]);
+    const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
+    expect(implement[1]?.prompt).toContain('There is no page named overview in this run.');
+    expect(reviewerPrompt(blocks, 'requirements')).toContain('/work/brief/images/checks/1/run-20x10.png');
+    expect(await stepOf()).toBe('done');
+  });
+
+  it("captures nothing when the brief names no page, although the change touches a page's files", async () => {
+    await boot(manifest(SCREENS), {}, { checkPages: [] });
+    await start();
+
+    expect(JSON.parse((await flow.app.app.get(DocumentRepository).latestBody(KEY, 'check_pages')) ?? 'null')).toEqual(
+      [],
+    );
+    expect(blocks.prompts.find((launch) => launch.step === 'plan')?.prompt).toContain(
+      'This run checks no page: nothing is captured.',
+    );
     expect(capture).not.toHaveBeenCalled();
+    expect(blocks.prompts.filter((launch) => launch.step === 'implement')[0]?.prompt).not.toContain('Design rules');
     expect(reviewerPrompt(blocks, 'requirements')).not.toContain('/work/brief/images');
     expect(reviewerPrompt(blocks, 'requirements')).not.toContain('Design rules');
     expect(await stepOf()).toBe('done');
   });
 
   it('makes no capture call for a project without screens', async () => {
-    await boot(manifest(undefined));
+    await boot(manifest(undefined), {}, {});
     await start();
 
     expect(capture).not.toHaveBeenCalled();

@@ -15,8 +15,8 @@ export const SCREENS_ENVIRONMENT: EnvironmentConfig = {
     serve: 'npm start',
     url: 'http://localhost:3000',
     pages: [
-      { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['dashboard/overview'] },
-      { name: 'settings', path: '/settings', sizes: [{ width: 20, height: 10 }], paths: ['dashboard/settings'] },
+      { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
+      { name: 'settings', path: '/settings', sizes: [{ width: 20, height: 10 }] },
     ],
   },
   design: { rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' },

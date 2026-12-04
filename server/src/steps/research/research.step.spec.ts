@@ -19,7 +19,7 @@ import { PipelineModule } from '../../pipeline/pipeline.module';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { resultAnswer } from '../../testing/result-answer';
-import { answer, boot, research, result, seed, writeEnv } from './research.step.spec-helpers';
+import { answer, boot, commitScreens, research, result, seed, writeEnv } from './research.step.spec-helpers';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
@@ -628,3 +628,45 @@ function fakeChild(chunks: string[], code: number): EventEmitter {
   }) as typeof child.on;
   return Object.assign(child, { stdout, stderr, containerName: 'box', kill: () => true });
 }
+
+describe('research step in a project with screens', () => {
+  async function researchWith(answers: Record<string, unknown>[]) {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-research-pages-'));
+    await writeEnv(root);
+    const agent = jest.fn();
+    for (const over of answers) agent.mockResolvedValueOnce(answer(over));
+    const app = await boot(root, agent);
+    await seed(app, root, 'PROJ-70');
+    commitScreens(join(root, 'worktrees', 'PROJ-70', 'billing-api'), 'overview', 'run');
+    try {
+      const done = await app.get(PipelineService).step('research', 'PROJ-70');
+      return {
+        done,
+        pages: await app.get(DocumentRepository).latestBody('PROJ-70', 'check_pages'),
+        run: await app.get(RunRepository).findRun('PROJ-70'),
+        prompts: agent.mock.calls.map((call) => (call[0] as AgentRunInput).prompt),
+      };
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('stores the page the brief names, and tells the agent which pages the project has', async () => {
+    const done = await researchWith([{ checkPages: ['run'] }]);
+    expect(done.pages).toBe('["run"]\n');
+    expect(done.prompts[0]).toContain("This project's screens are: overview, run.");
+  });
+
+  it('stores no page when the brief names none', async () => {
+    expect((await researchWith([{}])).pages).toBe('[]\n');
+  });
+
+  it('sends a page the config lacks back to the agent, which asks a person and waits', async () => {
+    const done = await researchWith([{ checkPages: ['billing'] }, { questions: ['which page is billing?'] }]);
+    expect(done.prompts).toHaveLength(2);
+    expect(done.prompts[1]).toContain('billing is not a page in screens.pages (pages: overview, run)');
+    expect(done.done.message).toContain('which page is billing?');
+    expect(done.run?.status).toBe('waiting');
+    expect(done.run?.currentStep).toBe('research');
+  });
+});

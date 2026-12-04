@@ -114,6 +114,8 @@ export const theme = createTheme({
     MuiTab: { styleOverrides: { root: touchRoot } },
     MuiListItemButton: { styleOverrides: { root: touchRoot } },
     MuiMenuItem: { styleOverrides: { root: touchRoot } },
+    // A skeleton stands for data that has not arrived: it says so, so a render can wait until none is left.
+    MuiSkeleton: { defaultProps: { 'aria-busy': true } },
     MuiPaper: { defaultProps: { elevation: 0 } },
     MuiAppBar: { defaultProps: { elevation: 0, color: 'inherit' } },
   },

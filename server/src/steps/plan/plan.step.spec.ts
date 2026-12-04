@@ -555,13 +555,19 @@ describe('plan step in a project with screens', () => {
     screens: {
       serve: 'npm start',
       url: 'http://localhost:3000',
-      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['dashboard/overview'] }],
+      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
     },
     // These cases are about drawing; the OK of a mockup is proved in approval.spec.ts.
     design: { approval: 'agent' },
   });
 
-  async function planWith(manifest: string | null, answer: string, committedMockup = false, failure?: string) {
+  async function planWith(
+    manifest: string | null,
+    answer: string,
+    committedMockup = false,
+    failure?: string,
+    checked?: string[],
+  ) {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-screens-'));
     await writeEnv(root);
     const tree = join(root, 'worktrees', 'PROJ-50', 'billing-api');
@@ -584,6 +590,8 @@ describe('plan step in a project with screens', () => {
     const app = await boot(root, agent, undefined, capture);
     try {
       await seed(app, 'PROJ-50', '');
+      const seeded = (await app.get(RunRepository).findRun('PROJ-50'))!;
+      if (checked) await app.get(DocumentRepository).putDocument(seeded, 'check_pages', JSON.stringify(checked));
       const done = await app.get(PipelineService).step('plan', 'PROJ-50');
       const run = await app.get(RunRepository).findRun('PROJ-50');
       return { done, run, capture, tree, calls: agent.mock.calls.map((call) => call[0] as AgentRunInput) };
@@ -613,10 +621,16 @@ describe('plan step in a project with screens', () => {
     expect(planned.run?.currentStep).toBe('plan-improve');
   });
 
-  it('renders the committed mockup of a screen the plan touches as a reference', async () => {
-    const planned = await planWith(MANIFEST, planBlock(['rework it - files: dashboard/overview/a.tsx']), true);
+  it('renders the committed mockup of a page the brief asked to check as a reference', async () => {
+    const answer = planBlock(['rework it - files: dashboard/overview/a.tsx']);
+    const planned = await planWith(MANIFEST, answer, true, undefined, ['overview']);
     expect(planned.capture.mockupCalls.map((call) => [call.kind, call.screen])).toEqual([['reference', 'overview']]);
     expect(planned.capture.mockupCalls[0]?.round).toBe('1');
+  });
+
+  it('renders no reference when the brief names no page, although the plan touches a page', async () => {
+    const planned = await planWith(MANIFEST, planBlock(['rework it - files: dashboard/overview/a.tsx']), true);
+    expect(planned.capture.mockupCalls).toEqual([]);
   });
 
   it('makes no render and tells nothing of screens in a project without them', async () => {

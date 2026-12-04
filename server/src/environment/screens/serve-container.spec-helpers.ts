@@ -16,7 +16,7 @@ export const NAME = 'swarmloop-r1-checks-screens';
 export const screens: ScreensConfig = {
   serve: 'npm run serve',
   url: 'http://localhost:3921',
-  pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src'] }],
+  pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }],
 };
 
 export interface ServingOptions {
