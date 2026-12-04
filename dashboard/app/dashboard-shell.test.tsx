@@ -228,6 +228,33 @@ describe('Shell', () => {
         expect(window.location.pathname + window.location.search).toBe('/runs/m-0?show=done');
       });
 
+      const authRun = { ...merged, key: 'm-1', name: 'Auth fix', title: 'Auth fix' };
+
+      it('opens a run with the filter kept next to the part', async () => {
+        const user = userEvent.setup({ delay: null });
+        vi.mocked(listRuns).mockImplementation(listRunsFrom([authRun]));
+        showing('show=done&filter=auth');
+        renderShell();
+
+        await user.click(await screen.findByText('Auth fix'));
+
+        expect(window.location.pathname + window.location.search).toBe('/runs/m-1?show=done&filter=auth');
+      });
+
+      it('goes back to the list with the part and filter after the open run is removed', async () => {
+        const user = userEvent.setup({ delay: null });
+        vi.mocked(listRuns).mockImplementation(listRunsFrom([authRun]));
+        vi.mocked(removeRun).mockResolvedValue({ key: 'm-1' });
+        window.history.pushState(null, '', '/runs/m-1?show=done&filter=auth');
+        renderShell();
+
+        fireEvent.mouseEnter(await screen.findByText('Auth fix'));
+        await user.click(await screen.findByRole('button', { name: 'Remove Auth fix' }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove run' }));
+
+        await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/?show=done&filter=auth'));
+      });
+
       it('opens a run with nothing added while the address has no part', async () => {
         const user = userEvent.setup({ delay: null });
         renderShell();

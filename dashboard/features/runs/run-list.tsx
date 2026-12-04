@@ -88,6 +88,7 @@ function EmptyText({
 export function RunList({
   query,
   onQuery,
+  onCommit,
   visible,
   part,
   otherMatches,
@@ -106,6 +107,8 @@ export function RunList({
 }: {
   query: string;
   onQuery: (query: string) => void;
+  /** Called on Enter and when the field loses focus: the text is final. */
+  onCommit?: () => void;
   visible: RunSummary[];
   part: Part;
   otherMatches: number;
@@ -132,6 +135,10 @@ export function RunList({
         <TextField
           value={query}
           onChange={(event) => onQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') onCommit?.();
+          }}
+          onBlur={onCommit}
           placeholder="Filter runs"
           size="small"
           fullWidth

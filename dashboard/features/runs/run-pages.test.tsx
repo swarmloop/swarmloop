@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
@@ -53,6 +54,14 @@ const run = (key: string, overrides: Partial<RunSummary> = {}): RunSummary => ({
   ...overrides,
 });
 const merged = (n: number): RunSummary => run(`Merged ${n}`, { state: 'done', outcome: 'merged', status: 'done' });
+
+/** Steps back one history entry and waits for the popstate that follows. */
+async function back(): Promise<void> {
+  await act(async () => {
+    window.history.back();
+    await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+  });
+}
 
 function show(part: string): void {
   window.history.pushState(null, '', `/?show=${part}`);
@@ -123,5 +132,66 @@ describe('the run list by part and page', () => {
 
     expect(await screen.findByText('Planned task')).toBeInTheDocument();
     expect(screen.queryByText('Active task')).not.toBeInTheDocument();
+  });
+
+  describe('the part and the filter in the address', () => {
+    const rows = [run('Auth fix'), run('Other task')];
+
+    it('choosing Done is a history entry, and Back returns to the previous part', async () => {
+      const user = userEvent.setup({ delay: null });
+      vi.mocked(listRuns).mockImplementation(listRunsFrom(rows));
+      show('active');
+      render(<Column />, { wrapper: LiveBridgeProvider });
+
+      await user.click(await screen.findByRole('button', { name: /^Done/ }));
+      expect(window.location.search).toBe('?show=done');
+
+      await back();
+      expect(window.location.search).toBe('?show=active');
+      expect(screen.getByRole('button', { name: /^Active/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('fills the field from ?filter= and filters the list', async () => {
+      vi.mocked(listRuns).mockImplementation(listRunsFrom(rows));
+      window.history.pushState(null, '', '/?filter=auth');
+      render(<Column />, { wrapper: LiveBridgeProvider });
+
+      expect(await screen.findByText('Auth fix')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Filter runs')).toHaveValue('auth');
+      expect(screen.queryByText('Other task')).not.toBeInTheDocument();
+    });
+
+    it('typing filters live and writes the address only on Enter or on leaving the field', async () => {
+      const user = userEvent.setup({ delay: null });
+      vi.mocked(listRuns).mockImplementation(listRunsFrom(rows));
+      show('active');
+      render(<Column />, { wrapper: LiveBridgeProvider });
+      const field = await screen.findByPlaceholderText('Filter runs');
+
+      await user.type(field, 'auth');
+      expect(window.location.search).toBe('?show=active');
+      expect(screen.queryByText('Other task')).not.toBeInTheDocument();
+
+      await user.type(field, '{Enter}');
+      expect(window.location.search).toBe('?show=active&filter=auth');
+
+      await user.clear(field);
+      await user.tab();
+      expect(window.location.search).toBe('?show=active');
+    });
+
+    it('Back puts the previous filter text in the field', async () => {
+      const user = userEvent.setup({ delay: null });
+      vi.mocked(listRuns).mockImplementation(listRunsFrom(rows));
+      show('active');
+      render(<Column />, { wrapper: LiveBridgeProvider });
+      const field = await screen.findByPlaceholderText('Filter runs');
+
+      await user.type(field, 'auth{Enter}');
+      expect(field).toHaveValue('auth');
+
+      await back();
+      expect(field).toHaveValue('');
+    });
   });
 });
