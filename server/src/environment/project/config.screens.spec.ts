@@ -23,12 +23,10 @@ describe('screens and design of the manifest', () => {
     expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' });
   });
 
-  it('takes a page with or without paths', () => {
+  it('takes a page with or without paths and drops paths on read', () => {
     const withPaths = { ...page, paths: ['src/'] };
     expect(fromSwarmloop(manifest({ screens: { ...screens, pages: [page] } })).screens?.pages).toEqual([page]);
-    expect(fromSwarmloop(manifest({ screens: { ...screens, pages: [withPaths] } })).screens?.pages).toEqual([
-      withPaths,
-    ]);
+    expect(fromSwarmloop(manifest({ screens: { ...screens, pages: [withPaths] } })).screens?.pages).toEqual([page]);
   });
 
   it('reads a sign-in command', () => {
@@ -93,6 +91,13 @@ describe('screens and design of the manifest', () => {
 
   it("accepts the repository's own .swarmloop.json with its main pages", () => {
     const own = readFileSync(join(__dirname, '../../../../.swarmloop.json'), 'utf8');
+    const rawPages = (JSON.parse(own) as { screens: { pages: { name: string; paths?: string[] }[] } }).screens.pages;
+    expect(rawPages.map((p) => [p.name, Array.isArray(p.paths)])).toEqual([
+      ['overview', true],
+      ['backlogs', true],
+      ['run', true],
+      ['settings', true],
+    ]);
     const config = fromSwarmloop(own);
     expect(config.screens?.url).toBe('http://localhost:3921');
     const sizes = [
