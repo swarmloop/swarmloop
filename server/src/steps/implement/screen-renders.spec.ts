@@ -36,7 +36,7 @@ const environment: EnvironmentConfig = {
   },
 };
 const offer: RenderOffer = { tree: '/tree', environment, pages: ['overview'], references: [] };
-const asked = (value: unknown): string[] => (value ? [] : ['no value']);
+const asked = (value: unknown): Promise<string[]> => Promise.resolve(value ? [] : ['no value']);
 
 let root = '';
 let config: AppConfig;

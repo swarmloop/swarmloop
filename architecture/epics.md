@@ -12,6 +12,8 @@ A task **has not started** while its status is `pending` (as planned) or `waitin
 
 **When a run may split, and what marks an epic.** A run may split when it is not a subtask and either the server's `SPLIT` is `auto` or the run is already an epic (`splitLimits`, `steps/plan/tasks.ts`); there is no per-run flag, and no start, create body or row decides it. An epic keeps its tasks and may add tasks whatever `SPLIT` is now. An epic is a run whose plan split: plan-improve marks it with `epicAt` when the plan becomes a split and clears the mark when the improved plan does not split. Every check of an epic (stop, remove, rebase, branch names, implement, code review, wakes, epic leftovers, task figures, open items) reads that mark through `isEpic` (`contract/steps/subtask.ts`); a run whose plan did not split is no epic, whoever made its row and whatever `SPLIT` was.
 
+**A part's failure.** A failure in a part of an epic is fixed or asked about, never left as a silent block. A part fixes its red check, also in the files of a sibling that is already merged into the epic, or asks through `needs`: an unfinished sibling it waits for, or a question that goes up to the epic's planner. It never does an unfinished sibling's work, and the code reviewers hold the same line: they return a change to another task's file only when that task is not merged. An answer to a checks return that changes nothing and asks nothing is refused ([returns and loops](returns-and-loops.md)).
+
 Its implement step is the **split pass**, which runs on every change and in this order:
 
 1. Commit the epic's own edits onto its branch. A conflict here goes to the epic's implement agent once every task is settled.

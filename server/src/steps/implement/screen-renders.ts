@@ -108,7 +108,7 @@ export async function answerRenders(
   prompt: { ask: { definition: ResultDefinition }; full: string; added: string | null },
   first: {
     workplace: Awaited<ReturnType<typeof openWorkplace>>;
-    asked: (value: unknown) => string[];
+    asked: (value: unknown) => Promise<string[]>;
     value: ImplementationResult;
   },
 ): Promise<ImplementationResult> {

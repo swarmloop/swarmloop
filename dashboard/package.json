@@ -6,7 +6,7 @@
     "test": "vitest run",
     "test:browser": "playwright test",
     "build": "next build",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "node -e \"require('node:fs').rmSync('.next/types', { recursive: true, force: true })\" && next typegen && tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "start": "next start -p 3921 -H 0.0.0.0"
   },
   "dependencies": {

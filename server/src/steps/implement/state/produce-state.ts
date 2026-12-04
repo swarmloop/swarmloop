@@ -44,7 +44,7 @@ export interface FirstLaunch {
   workplace: Awaited<ReturnType<typeof openWorkplace>>;
   exchange: StarterExchange;
   mayQuestion: boolean;
-  asked: (value: unknown) => string[];
+  asked: (value: unknown) => Promise<string[]>;
   value: ImplementationResult;
 }
 
