@@ -249,7 +249,14 @@ describe('implement step', () => {
         prompt: null,
         denied: [],
         message: 'feat(PROJ-169): Ship the field',
-        hosts: { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() },
+        hosts: {
+          GITLAB_BASE_URL: '',
+          GITLAB_TOKEN: '',
+          GITHUB_BASE_URL: '',
+          GITHUB_TOKEN: '',
+          clock: new FakeClock(),
+          readRepository: () => Promise.resolve(),
+        },
         journal: memoryJournal(),
       });
       expect(stop.kind).toBe('conflict');

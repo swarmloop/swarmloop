@@ -4,6 +4,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { featureWorktree, git } from '../../../testing/runs.spec-helpers';
 import * as commitGit from '../../commit/git';
+import { FakeClock } from '../../../core/fake-clock.spec-helpers';
+import { GitCommandFailed, HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
 import { RebasedPublisher } from './rebased-publisher';
 
@@ -17,8 +19,12 @@ async function setup() {
   git(tree, ['add', 'src/field.ts']);
   git(tree, ['commit', '-m', 'field']);
   const origin = git(tree, ['remote', 'get-url', 'origin']);
-  const registry = { has: () => false, forRun: () => Promise.resolve(registry) };
-  const publisher = new RebasedPublisher({} as never, registry as never);
+  const registry = {
+    has: () => false,
+    readRepository: () => Promise.resolve(),
+    forRun: () => Promise.resolve(registry),
+  };
+  const publisher = new RebasedPublisher({ clock: new FakeClock() } as never, registry as never);
   const remoteTip = () => git(tree, ['ls-remote', origin, `refs/heads/${branch}`]).split(/\s/)[0];
   return { tree: { repo: 'demo', path: tree }, origin, publisher, remoteTip };
 }
@@ -82,22 +88,45 @@ describe('RebasedPublisher unknown push result', () => {
   });
 });
 
-describe('RebasedPublisher host outage', () => {
-  it('pushes again when the first push fails once on a 502', async () => {
-    jest.spyOn(Math, 'random').mockReturnValue(0);
-    const { tree, origin, publisher, remoteTip } = await setup();
-    const marker = join(origin, 'failed-once');
-    const hook = join(origin, 'hooks', 'pre-receive');
-    writeFileSync(
-      hook,
-      `#!/bin/sh\nif [ ! -e "${marker}" ]; then touch "${marker}"; echo "The requested URL returned error: 502" >&2; exit 1; fi\n`,
+/** Makes the push of the publisher end the way git does when it never got the host's answer: exit 128 and a TLS text. */
+function dropPushes(times: number): void {
+  const real = commitGit.gitAt;
+  let dropped = 0;
+  jest.spyOn(commitGit, 'gitAt').mockImplementation(async (...args) => {
+    if (dropped >= times || !args[1].includes('push')) return real(...args);
+    dropped += 1;
+    throw new GitCommandFailed(
+      'demo push failed: fatal: gnutls_handshake() failed: The TLS connection was non-properly terminated',
+      128,
+      false,
     );
-    chmodSync(hook, 0o755);
+  });
+}
+
+describe('RebasedPublisher host outage', () => {
+  beforeEach(() => {
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("pushes again when the first push ends without the host's answer", async () => {
+    const { tree, origin, publisher, remoteTip } = await setup();
+    dropPushes(1);
     await expect(
       publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit'),
     ).resolves.toBe(true);
-    expect(existsSync(marker)).toBe(true);
     expect(remoteTip()).toBe(git(tree.path, ['rev-parse', 'HEAD']));
+  });
+
+  it("waits with a next try when every push ends without an answer and the host's API answers", async () => {
+    const { tree, origin, publisher } = await setup();
+    dropPushes(99);
+    const error = await publisher
+      .pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit')
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(HostUnavailable);
+    expect((error as HostUnavailable).retryAt).toEqual(expect.any(String));
   });
 });
 

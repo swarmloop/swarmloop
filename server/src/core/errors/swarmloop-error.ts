@@ -16,6 +16,20 @@ export class SwarmloopError extends Error {
   }
 }
 
+/** A git command ended with a failure. Its exit status stays, so a caller can tell git's own answer from a run that never reached its host. */
+export class GitCommandFailed extends SwarmloopError {
+  constructor(
+    message: string,
+    /** git's exit status; null when the process was killed or never started. */
+    readonly exitCode: number | null,
+    /** The time limit of the call killed the process. */
+    readonly timedOut: boolean,
+  ) {
+    super(message);
+    this.name = 'GitCommandFailed';
+  }
+}
+
 /** A provider's usage limit that left no agent of the role to take over: the run waits until `resumesAt`. */
 export class RuntimeLimit extends SwarmloopError {
   constructor(

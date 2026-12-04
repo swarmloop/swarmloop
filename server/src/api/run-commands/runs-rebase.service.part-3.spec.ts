@@ -34,7 +34,14 @@ async function rebaseDemo(root: string, key: string, branch: string, denied: str
       prompt: null,
       denied,
       message: `feat(${key}): Ship the field`,
-      hosts: { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() },
+      hosts: {
+        GITLAB_BASE_URL: '',
+        GITLAB_TOKEN: '',
+        GITHUB_BASE_URL: '',
+        GITHUB_TOKEN: '',
+        clock: new FakeClock(),
+        readRepository: () => Promise.resolve(),
+      },
       journal: memoryJournal(),
     });
   } finally {
@@ -68,7 +75,14 @@ describe('runs api', () => {
         prompt: null,
         denied: ['.env'],
         message: 'feat(proj-72): Ship the field',
-        hosts: { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() },
+        hosts: {
+          GITLAB_BASE_URL: '',
+          GITLAB_TOKEN: '',
+          GITHUB_BASE_URL: '',
+          GITHUB_TOKEN: '',
+          clock: new FakeClock(),
+          readRepository: () => Promise.resolve(),
+        },
         journal: memoryJournal(),
       });
       expect(stop).toEqual({ kind: 'clean', leases: [{ repo: 'demo', tip: null }] });
@@ -109,7 +123,14 @@ describe('runs api', () => {
         prompt: null,
         denied: [],
         message: 'feat(proj-73): Ship the field',
-        hosts: { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() },
+        hosts: {
+          GITLAB_BASE_URL: '',
+          GITLAB_TOKEN: '',
+          GITHUB_BASE_URL: '',
+          GITHUB_TOKEN: '',
+          clock: new FakeClock(),
+          readRepository: () => Promise.resolve(),
+        },
         journal: memoryJournal(),
       });
       expect(stop.kind).toBe('clean');

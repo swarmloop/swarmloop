@@ -279,9 +279,11 @@ function wire(harness: FlowHarness, key: string, taskWorktrees = false): void {
   // The fake host stands for the door, so a run needs no real token in the environment.
   jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue(harness.host.selected());
   // A fetch of the server names the url with the token, which `useGitlabOrigin` maps to the local bare repository.
-  jest
-    .spyOn(registry, 'tokensFor')
-    .mockResolvedValue({ GITLAB_BASE_URL: 'https://gitlab.example', GITLAB_TOKEN: 'token' });
+  jest.spyOn(registry, 'gitAccessFor').mockResolvedValue({
+    GITLAB_BASE_URL: 'https://gitlab.example',
+    GITLAB_TOKEN: 'token',
+    readRepository: () => Promise.resolve(),
+  });
   holdDetachedStarts(harness.app.pipeline, key, harness.launched);
 }
 

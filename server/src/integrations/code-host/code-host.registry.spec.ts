@@ -30,6 +30,15 @@ describe('code host registry', () => {
     expect('byName' in hosts).toBe(false);
   });
 
+  it('gives git the tokens of the hosts and a read of the repository an origin names', async () => {
+    const registry = registryFor(env);
+    const access = await registry.gitAccessFor(null);
+    expect(access).toMatchObject({ GITHUB_TOKEN: 'gh', GITLAB_TOKEN: 'gl' });
+    await expect(access.readRepository('https://elsewhere.example/acme/demo.git')).rejects.toThrow(
+      'code host is missing',
+    );
+  });
+
   it('matches an https and an ssh origin for each vendor', () => {
     const hosts = registryFor(env);
     expect(hosts.forOrigin('https://github.com/acme/demo.git')).toBe('github');
