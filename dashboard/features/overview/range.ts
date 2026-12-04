@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { OverviewRange } from '@contract/api';
+import { useViewUrl } from '../../lib/view-url';
 
 export const OVERVIEW_RANGES: { range: OverviewRange; label: string }[] = [
   { range: 'day', label: 'Day' },
@@ -28,9 +29,12 @@ function storedRange(): OverviewRange | null {
   return OVERVIEW_RANGES.find((option) => option.range === stored)?.range ?? OLD_DAYS.get(stored) ?? null;
 }
 
-/** The range of the Overview: Week first, then the choice kept in this browser once the page has mounted. */
+/** The range of the Overview: the `range` word of the URL, else the choice kept in this browser, else Week. */
 export function useOverviewRange(): [OverviewRange, (range: OverviewRange) => void] {
-  const [range, setRange] = useState<OverviewRange>(DEFAULT_RANGE);
+  const { words, go } = useViewUrl();
+  const [kept, setRange] = useState<OverviewRange>(DEFAULT_RANGE);
+  const word = words.get('range');
+  const range = OVERVIEW_RANGES.find((option) => option.range === word)?.range ?? kept;
   useEffect(() => {
     const stored = storedRange();
     if (stored !== null) {
@@ -41,6 +45,7 @@ export function useOverviewRange(): [OverviewRange, (range: OverviewRange) => vo
     range,
     (next) => {
       setRange(next);
+      go({ words: { range: next } });
       window.localStorage.setItem(STORAGE_KEY, next);
     },
   ];
