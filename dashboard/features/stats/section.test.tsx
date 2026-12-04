@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getStats } from '../../lib/endpoints/endpoints';
@@ -209,6 +209,92 @@ describe('StatsSection', () => {
 
     expect(within(table).getByText('Title of run-a')).toBeInTheDocument();
     expect(within(table).queryByText(/raw prompt/)).not.toBeInTheDocument();
+  });
+});
+
+describe('StatsSection in the URL', () => {
+  const names = (table: HTMLElement): string[] =>
+    within(table)
+      .getAllByRole<HTMLTableRowElement>('row')
+      .slice(1)
+      .map((row) => row.cells[0].textContent ?? '');
+
+  it('renders the range, the picked day, the spend grouping and the sort the URL names', async () => {
+    window.history.pushState(null, '', '/stats?range=7d&day=2026-11-08&unit=epics&spend=models&sort=started&order=asc');
+    renderSection();
+    const table = await screen.findByRole('region', { name: 'Runs started Sun, Nov 8' });
+    expect(vi.mocked(getStats)).toHaveBeenCalledWith(7, expect.any(Number));
+    expect(within(table).getByText('Add a stats page')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
+    const money = screen.getByRole('region', { name: 'Where the money goes' });
+    expect(within(money).getAllByText('model-a').length).toBeGreaterThan(0);
+  });
+
+  it('writes a range as a history entry, removes the picked day, and Back restores both', async () => {
+    window.history.pushState(null, '', '/stats?range=7d&day=2026-11-08&unit=epics');
+    renderSection();
+    const user = userEvent.setup({ delay: null });
+    await screen.findByRole('region', { name: 'Runs started Sun, Nov 8' });
+    await user.click(screen.getByRole('button', { name: 'All time' }));
+    expect(window.location.search).toBe('?range=all');
+    expect(vi.mocked(getStats)).toHaveBeenLastCalledWith(0, expect.any(Number));
+    expect(screen.getByRole('region', { name: 'Runs' })).toBeInTheDocument();
+    window.history.back();
+    expect(await screen.findByRole('region', { name: 'Runs started Sun, Nov 8' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('writes a picked day and clears it', async () => {
+    renderSection();
+    const user = userEvent.setup({ delay: null });
+    await screen.findByLabelText('Runs: 4');
+    await user.click(within(screen.getByRole('region', { name: 'Tasks per day' })).getByTestId('day-2026-11-10'));
+    expect(window.location.search).toBe('?day=2026-11-10&unit=tasks');
+    await user.click(screen.getByRole('button', { name: 'Show every day' }));
+    expect(window.location.search).toBe('');
+  });
+
+  it.each(['?range=year', '?day=2026-11-08', '?day=soon&unit=tasks', '?spend=pizza&sort=fame&order=up'])(
+    'falls back to the defaults for the unknown words %s',
+    async (search) => {
+      window.history.pushState(null, '', `/stats${search}`);
+      renderSection();
+      const table = await screen.findByRole('region', { name: 'Runs' });
+      expect(vi.mocked(getStats)).toHaveBeenCalledWith(30, expect.any(Number));
+      expect(names(table)).toEqual(['Add a stats page', 'Fix the bug', 'One pass']);
+    },
+  );
+
+  it('writes the spend grouping and Back restores the previous one', async () => {
+    window.history.pushState(null, '', '/stats?spend=models');
+    renderSection();
+    const money = await screen.findByRole('region', { name: 'Where the money goes' });
+    await userEvent.setup({ delay: null }).click(within(money).getByRole('button', { name: 'Effort' }));
+    expect(window.location.search).toBe('?spend=efforts');
+    window.history.back();
+    await waitFor(() => expect(within(money).getAllByText('model-a').length).toBeGreaterThan(0));
+  });
+
+  it('writes the sort of the runs, flips it on the same column, and Back restores it', async () => {
+    renderSection();
+    const user = userEvent.setup({ delay: null });
+    const table = await screen.findByRole('region', { name: 'Runs' });
+    await user.click(within(table).getByRole('button', { name: 'Started' }));
+    expect(window.location.search).toBe('?sort=started&order=desc');
+    await user.click(within(table).getByRole('button', { name: 'Started' }));
+    expect(window.location.search).toBe('?sort=started&order=asc');
+    expect(names(table)).toEqual(['Add a stats page', 'Fix the bug', 'One pass']);
+    window.history.back();
+    await waitFor(() => expect(names(table)).toEqual(['One pass', 'Fix the bug', 'Add a stats page']));
+  });
+
+  it('sorts by the column and order of the URL and opens a run from a row', async () => {
+    window.history.pushState(null, '', '/stats?sort=edits-through-the-shell&order=asc');
+    renderSection();
+    const table = await screen.findByRole('region', { name: 'Runs' });
+    expect(names(table)[names(table).length - 1]).toBe('Add a stats page');
+    await userEvent.setup({ delay: null }).click(within(table).getByText('Add a stats page'));
+    expect(window.location.pathname).toBe('/runs/run-a');
   });
 });
 

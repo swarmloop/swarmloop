@@ -1,7 +1,6 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -11,6 +10,7 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { getStats } from '../../lib/endpoints/endpoints';
+import { useViewUrl } from '../../lib/view-url';
 import { MergeShare, TimeToMerge } from './charts/merge-charts';
 import { MoneyBreakdown, Returns } from './tiles/money-and-returns';
 import { UnitsPerDay } from './charts/runs-per-day';
@@ -22,20 +22,29 @@ import { TopRuns } from './tiles/top-runs';
 import { UnitFigures } from './tiles/unit-figures';
 
 const RANGES = [
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-  { days: 90, label: '90 days' },
-  { days: 0, label: 'All time' },
+  { word: '7d', days: 7, label: '7 days' },
+  { word: '30d', days: 30, label: '30 days' },
+  { word: '90d', days: 90, label: '90 days' },
+  { word: 'all', days: 0, label: 'All time' },
 ];
+const DEFAULT_RANGE = RANGES[1];
 
 /**
  * Statistics of the runs started in the chosen range. `version` changes when a run starts, ends or changes status,
  * so the numbers follow the live list without polling.
  */
 export function StatsSection({ version }: { version: string }): ReactElement {
-  const [days, setDays] = useState(30);
-  const [pick, setPick] = useState<{ day: string; unit: 'epics' | 'tasks' } | null>(null);
-  const pickOn = (unit: 'epics' | 'tasks') => (day: string | null) => setPick(day === null ? null : { day, unit });
+  const { words, go } = useViewUrl();
+  const range = RANGES.find((entry) => entry.word === words.get('range')) ?? DEFAULT_RANGE;
+  const days = range.days;
+  const day = words.get('day');
+  const unit = words.get('unit');
+  const validDay = day !== null && /^\d{4}-\d{2}-\d{2}$/.test(day);
+  const pick: { day: string; unit: 'epics' | 'tasks' } | null =
+    validDay && (unit === 'epics' || unit === 'tasks') ? { day, unit } : null;
+  const pickOn = (on: 'epics' | 'tasks') => (next: string | null) =>
+    go({ words: next === null ? { day: null, unit: null } : { day: next, unit: on } });
+  const clearPick = (): void => go({ words: { day: null, unit: null } });
   const query = useQuery({
     queryKey: ['stats', days, version],
     queryFn: () => getStats(days, localOffset()),
@@ -54,18 +63,17 @@ export function StatsSection({ version }: { version: string }): ReactElement {
         <ToggleButtonGroup
           size="small"
           exclusive
-          value={days}
-          onChange={(_, next: number | null) => {
+          value={range.word}
+          onChange={(_, next: string | null) => {
             if (next !== null) {
-              setDays(next);
-              setPick(null);
+              go({ words: { range: next, day: null, unit: null } });
             }
           }}
           aria-label="Range"
         >
-          {RANGES.map((range) => (
-            <ToggleButton key={range.days} value={range.days} sx={{ px: 1.5 }}>
-              {range.label}
+          {RANGES.map((entry) => (
+            <ToggleButton key={entry.word} value={entry.word} sx={{ px: 1.5 }}>
+              {entry.label}
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
@@ -122,7 +130,7 @@ export function StatsSection({ version }: { version: string }): ReactElement {
           </Box>
           <MoneyBreakdown stats={stats} />
           <Returns stats={stats} />
-          <TopRuns runs={stats.runs} subtasks={stats.subtasks} pick={pick} onClearDay={() => setPick(null)} />
+          <TopRuns runs={stats.runs} subtasks={stats.subtasks} pick={pick} onClearDay={clearPick} />
         </Box>
       ) : null}
     </Box>
