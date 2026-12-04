@@ -14,7 +14,14 @@ import { memoryJournal } from './journal.spec-helpers';
 import * as squash from './squash';
 import * as workflow from './workflow';
 
-const hosts = { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() };
+const hosts = {
+  GITLAB_BASE_URL: '',
+  GITLAB_TOKEN: '',
+  GITHUB_BASE_URL: '',
+  GITHUB_TOKEN: '',
+  clock: new FakeClock(),
+  readerFor: () => null,
+};
 
 interface Setup {
   root: string;

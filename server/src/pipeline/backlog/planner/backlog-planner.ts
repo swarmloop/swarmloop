@@ -96,11 +96,10 @@ export class BacklogPlanner implements OnModuleDestroy {
     this.begin(id, () => this.execute(backlog, failed.turnKey, 'person'));
   }
 
-  /** On the end of each events pass: wakes a backlog whose last turn does not hold it, for messages and events no turn has taken and for those its failed turns hold. */
+  /** On the end of each events pass: wakes a backlog whose last turn does not hold it, only for messages and events no turn has taken, so a failed turn is never started again by itself. */
   private async wakeWaiting(): Promise<void> {
     try {
-      const failed = (await this.chat.turnsByStatus(['failed'])).map((turn) => turn.turnKey);
-      for (const id of await this.chat.backlogsWithWaitingWork(failed)) {
+      for (const id of await this.chat.backlogsWithWaitingWork()) {
         if (!holdsBacklog(await this.chat.turnsOf(id))) this.wake(id);
       }
     } catch (error) {

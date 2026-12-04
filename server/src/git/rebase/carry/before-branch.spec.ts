@@ -11,7 +11,14 @@ import { isBeforeBranch } from './before-branch';
 import { completeRebase } from '../journal';
 import { memoryJournal } from '../journal.spec-helpers';
 
-const hosts = { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() };
+const hosts = {
+  GITLAB_BASE_URL: '',
+  GITLAB_TOKEN: '',
+  GITHUB_BASE_URL: '',
+  GITHUB_TOKEN: '',
+  clock: new FakeClock(),
+  readerFor: () => null,
+};
 
 /** A worktree that is detached at the old base, as prepare leaves it before the branch step, and a base that moved. */
 async function detached(key: string) {

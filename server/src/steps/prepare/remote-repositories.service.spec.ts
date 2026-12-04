@@ -44,6 +44,7 @@ function fakeHost(name: 'github' | 'gitlab', remotes: string, repositories: Remo
       httpCalls: [],
     };
   });
+  const read = jest.fn(async (_project: string) => ({ branch: 'main', sha: 'a', httpCalls: [] }));
   const host = {
     name,
     selected: () => ({
@@ -55,11 +56,12 @@ function fakeHost(name: 'github' | 'gitlab', remotes: string, repositories: Remo
     listRepositories: list,
     listOwners: async () => ({ owners, httpCalls: [] }),
     createRepository: create,
+    readDefaultHead: read,
     cloneUrl: bare,
     cloneEnv: () => ({ GIT_TERMINAL_PROMPT: '0' }),
     matchesOrigin: (origin: string) => origin.includes(`${name}.example`) || origin.includes(`${name}-`),
   } as unknown as CodeHost;
-  return { host, seed, list, create };
+  return { host, seed, list, create, read };
 }
 
 function harness(options: {
@@ -105,6 +107,15 @@ function harness(options: {
   return { service, checkouts, remotes, clock, github, gitlab, saveCheckout };
 }
 
+const call = (statusCode: number) => ({
+  provider: 'github',
+  method: 'GET',
+  url: 'https://api.github.example/repos/acme/demo',
+  statusCode,
+  durationMs: 1,
+  error: null,
+});
+
 const repo = (host: 'github' | 'gitlab', owner: string, name: string): RemoteRepository => ({
   host,
   owner,
@@ -120,7 +131,7 @@ function failClone(stderr: string, times: number): jest.SpyInstance {
   return jest.spyOn(gitModule, 'git').mockImplementation(async (args, env, options) => {
     if (args[0] === 'clone' && failed < times) {
       failed += 1;
-      throw Object.assign(new Error('Command failed: git clone'), { stderr });
+      throw Object.assign(new Error('Command failed: git clone'), { stderr, code: 128 });
     }
     return real(args, env, options);
   });
@@ -353,12 +364,38 @@ describe('RemoteRepositories', () => {
       expect((error as HostUnavailable).retryAt).toEqual(expect.any(String));
     });
 
-    it('says the clone failed and does not retry a refusal', async () => {
+    it.each([
+      [
+        'refuses the token',
+        () => new FetchFailed('GITHUB_TOKEN was rejected', [call(401)]),
+        'GITHUB_TOKEN was rejected',
+      ],
+      ['has no such repository', () => new FetchFailed('read failed: HTTP 404', [call(404)]), 'has no such repository'],
+    ])('fails with the host reason when the clone keeps failing and the API %s', async (_name, refusal, reason) => {
+      jest.useFakeTimers();
       const { service, github, checkouts } = harness({ github: [repo('github', 'acme', 'demo')] });
       github.seed('acme/demo');
-      failClone('fatal: Authentication failed for https://github.example/acme/demo.git', 1);
-      await expect(service.clone('demo', null)).rejects.toThrow('clone of acme/demo failed: ');
+      github.read.mockRejectedValue(refusal());
+      failClone('fatal: Authentication failed for https://github.example/acme/demo.git', 99);
+      const cloned = service.clone('demo', null).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await jest.advanceTimersByTimeAsync(10 * 60_000);
+      const error = await cloned;
+      expect(error).not.toBeInstanceOf(HostUnavailable);
+      expect((error as Error).message).toContain(reason);
       expect(existsSync(join(checkouts, 'demo'))).toBe(false);
+    });
+
+    it('says the clone failed when git answers itself with a failure', async () => {
+      const { service, github } = harness({ github: [repo('github', 'acme', 'demo')] });
+      github.seed('acme/demo');
+      jest
+        .spyOn(gitModule, 'git')
+        .mockRejectedValue(Object.assign(new Error('x'), { stderr: 'fatal: disk full', code: 1 }));
+      await expect(service.clone('demo', null)).rejects.toThrow('clone of acme/demo failed: fatal: disk full');
+      expect(github.read).not.toHaveBeenCalled();
     });
   });
 

@@ -111,9 +111,9 @@ describe('BacklogPlanner', () => {
       expect(h.agent.launches).toHaveLength(2);
       expect(h.agent.launches[1].prompt).toContain('second');
       expect(h.agent.launches[1].prompt).toContain('main red');
-      const taken = await h.chat.itemsOfTurn(only.turnKey);
-      expect(taken.messages.map((message) => message.text)).toEqual(['first', 'second']);
-      expect(taken.events.map((event) => event.kind)).toEqual(['main-red']);
+      const takenByNew = await h.chat.itemsOfTurn(only.turnKey);
+      expect(takenByNew.messages.map((message) => message.text)).toEqual(['first', 'second']);
+      expect(takenByNew.events.map((event) => event.kind)).toEqual(['main-red']);
       expect(await h.lines(id)).toEqual(['person: first', 'person: second', 'planner: Second answer, with both.']);
     }));
 
@@ -285,11 +285,11 @@ describe('BacklogPlanner', () => {
       h.agent.script = [turnResult('Hello.')];
       await h.say(id, 'are you there?');
       await h.planner.whenIdle();
-      const turns = await h.turnsOf(id);
-      expect(turns.map((turn) => turn.status)).toEqual(['failed', 'done']);
-      const taken = await h.chat.itemsOfTurn(turns[1].turnKey);
-      expect(taken.events.map((event) => event.eventKey)).toEqual(['task-merged:a']);
-      expect(taken.messages.map((message) => message.text)).toEqual(['are you there?']);
+      const ofOne = await h.turnsOf(id);
+      expect(ofOne.map((turn) => turn.status)).toEqual(['failed', 'done']);
+      const takenByNew = await h.chat.itemsOfTurn(ofOne[1].turnKey);
+      expect(takenByNew.events.map((event) => event.eventKey)).toEqual(['task-merged:a']);
+      expect(takenByNew.messages.map((message) => message.text)).toEqual(['are you there?']);
       expect(await h.chat.itemsOfTurn(failed.turnKey)).toEqual({ messages: [], events: [] });
       await expect(h.planner.resume('one')).rejects.toBeInstanceOf(NoFailedTurn);
     }));
@@ -305,11 +305,11 @@ describe('BacklogPlanner', () => {
       h.agent.script = [turnResult('Hello.')];
       await h.say(id, 'second');
       await h.planner.whenIdle();
-      const turns = await h.turnsOf(id);
-      expect(turns.map((turn) => turn.status)).toEqual(['failed', 'done']);
-      const taken = await h.chat.itemsOfTurn(turns[1].turnKey);
-      expect(taken.events.map((event) => event.eventKey)).toEqual(['task-merged:a']);
-      expect(taken.messages.map((message) => message.text)).toEqual(['first', 'second']);
+      const ofOne = await h.turnsOf(id);
+      expect(ofOne.map((turn) => turn.status)).toEqual(['failed', 'done']);
+      const takenByNew = await h.chat.itemsOfTurn(ofOne[1].turnKey);
+      expect(takenByNew.events.map((event) => event.eventKey)).toEqual(['task-merged:a']);
+      expect(takenByNew.messages.map((message) => message.text)).toEqual(['first', 'second']);
 
       h.agent.script = [turnResult('Red main read.')];
       await h.backlogs.recordEvent(id, 'main-red:1', 'main-red', { repository: 'web' });
@@ -339,22 +339,29 @@ describe('BacklogPlanner', () => {
       expect(h.started()).toEqual(['b']);
     }));
 
-  it('holds a backlog whose last turn failed until Resume, and wakes stored rows where a later turn followed the failed one', () =>
+  it("starts a new turn after a failed one only when a new event comes, and gives it the failed turn's items, and wakes stored rows where a later turn followed the failed one", () =>
     withTurns(async (h) => {
       const id = await backlogOf(h);
       h.agent.script = ['crash'];
       await h.say(id, 'plan something');
       await h.planner.whenIdle();
       const [failed] = await h.turnsOf(id);
-      await h.backlogs.recordEvent(id, 'main-red:1', 'main-red', { repository: 'web' });
+      expect(failed.status).toBe('failed');
       await h.tick();
       await h.planner.whenIdle();
       expect(h.agent.launches).toHaveLength(1);
 
       h.agent.script = [turnResult('Here it is.')];
-      await h.planner.resume('one');
+      await h.backlogs.recordEvent(id, 'main-red:1', 'main-red', { repository: 'web' });
+      await h.tick();
       await h.planner.whenIdle();
-      expect((await h.turnsOf(id)).map((turn) => [turn.turnKey, turn.status])).toEqual([[failed.turnKey, 'done']]);
+      expect(h.agent.launches).toHaveLength(2);
+      const ofOne = await h.turnsOf(id);
+      expect(ofOne.map((turn) => turn.status)).toEqual(['failed', 'done']);
+      const takenByNew = await h.chat.itemsOfTurn(ofOne[1].turnKey);
+      expect(takenByNew.messages.map((message) => message.text)).toEqual(['plan something']);
+      expect(takenByNew.events.map((event) => event.eventKey)).toEqual(['main-red:1']);
+      expect(await h.chat.itemsOfTurn(failed.turnKey)).toEqual({ messages: [], events: [] });
 
       const other = (await h.seedBacklog('two')).id as number;
       const base = { backlogId: other, reason: '', nextTryAt: null, createdAt: h.db.clock.iso() };

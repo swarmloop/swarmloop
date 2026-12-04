@@ -69,9 +69,13 @@ export class CodeHostRegistry implements OnModuleInit, OnModuleDestroy {
     return scoped.byName(run.codeHost);
   }
 
-  /** The tokens a git process of the server reads, those of the person of a run. */
-  async tokensFor(startedBy: string | null | undefined, codeHost?: string): Promise<Partial<CodeHostEnv>> {
-    return (await this.forRun(startedBy, codeHost)).tokens();
+  /** What a git process of the server needs of the hosts of a run: the tokens of its person, and the light read of a repository that tells a refused token from an outage. */
+  async gitAccessFor(
+    startedBy: string | null | undefined,
+    codeHost?: string,
+  ): Promise<Partial<CodeHostEnv> & { readerFor: (origin: string) => (() => Promise<void>) | null }> {
+    const scoped = await this.forRun(startedBy, codeHost);
+    return { ...scoped.tokens(), readerFor: (origin) => scoped.readerFor(origin) };
   }
 
   static create(env: CodeHostEnv, clock: Clock, connectionStore?: ConnectionsService): CodeHostRegistry {
