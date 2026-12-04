@@ -21,11 +21,10 @@ interface CommandContext {
   setFlow: Dispatch<SetStateAction<FlowView | null>>;
   setError: Dispatch<SetStateAction<string | null>>;
   setNow: Dispatch<SetStateAction<number>>;
-  setSelected: Dispatch<SetStateAction<string | null>>;
   setReplay: Dispatch<SetStateAction<string | null>>;
   setPending: Dispatch<SetStateAction<{ prompt: string; phases: PhaseName[] } | null>>;
   memory: MutableRefObject<FlowMemory>;
-  followStep: MutableRefObject<boolean>;
+  follow: () => void;
 }
 
 /** The commands of a run (stop, rebase, replay, resume). Stop, rebase and replay return their promise, so the confirm that asked for them shows a failure. */
@@ -34,11 +33,10 @@ export function useRunCommands({
   setFlow,
   setError,
   setNow,
-  setSelected,
   setReplay,
   setPending,
   memory,
-  followStep,
+  follow,
 }: CommandContext): {
   stopRun: () => Promise<void>;
   rebaseRun: () => Promise<void>;
@@ -74,7 +72,7 @@ export function useRunCommands({
       return Promise.resolve();
     }
     return rebaseEndpoint(flow.key).then(() => {
-      followStep.current = true;
+      follow();
       setFlow((current) =>
         current
           ? {
@@ -99,8 +97,7 @@ export function useRunCommands({
       phases,
       ...(attachments ? { attachments } : {}),
     } satisfies ReplayBody).then(() => {
-      followStep.current = true;
-      setSelected(step);
+      follow();
       memory.current = { ...memory.current, pinnedAt: run.updatedAt };
       setFlow((current) =>
         current
@@ -125,7 +122,7 @@ export function useRunCommands({
     const run = flow;
     resumeEndpoint(run.key)
       .then(() => {
-        followStep.current = true;
+        follow();
         memory.current = { ...memory.current, pinnedAt: run.updatedAt };
         setFlow((current) =>
           current

@@ -8,6 +8,7 @@ import type { StepView } from '@contract/api';
 import { Description, ProblemLink, StepActions, VisitMetrics, VisitSelector } from './step-header-parts';
 
 export function StepHeader({
+  runKey,
   step,
   runStatus,
   onReplay,
@@ -16,8 +17,6 @@ export function StepHeader({
   resumeTip = 'Goes on from where the run stopped',
   view,
   attempt,
-  setAttempt,
-  follow,
   attempts,
   visit,
   label,
@@ -29,6 +28,7 @@ export function StepHeader({
   preparing = false,
   slowestPrepared = null,
 }: {
+  runKey: string;
   step: string;
   runStatus?: string;
   onReplay?: () => void;
@@ -37,8 +37,6 @@ export function StepHeader({
   resumeTip?: string;
   view: StepView;
   attempt: number;
-  setAttempt: (value: number) => void;
-  follow: { current: boolean };
   attempts: number;
   visit: StepView['visits'][number] | undefined;
   label: string;
@@ -73,14 +71,7 @@ export function StepHeader({
           resumeTip={resumeTip}
         />
         {view.visits.length > 1 || attempts > 0 ? (
-          <VisitSelector
-            view={view}
-            attempt={attempt}
-            setAttempt={setAttempt}
-            follow={follow}
-            runStatus={runStatus}
-            step={step}
-          />
+          <VisitSelector view={view} attempt={attempt} runKey={runKey} runStatus={runStatus} step={step} />
         ) : null}
       </Box>
       {server ? null : (

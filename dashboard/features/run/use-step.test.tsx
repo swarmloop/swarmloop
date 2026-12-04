@@ -29,7 +29,7 @@ function Wrapper({ children }: { children: ReactNode }) {
 }
 
 function Probe({ step }: { step: string }) {
-  const { view, error } = useStep('run-1', step, false, 'revision', 0);
+  const { view, error } = useStep('run-1', step, false, 'revision', 0, null);
   const log = view?.visits.at(-1)?.documents.find((item) => item.kind === 'log')?.body;
   return (
     <div>
@@ -40,8 +40,13 @@ function Probe({ step }: { step: string }) {
 }
 
 function Counting({ revision }: { revision: string }) {
-  const { view } = useStep('run-1', 'implement', false, revision, 0);
+  const { view } = useStep('run-1', 'implement', false, revision, 0, null);
   return <p>{view ? `attempts ${view.visits.map((item) => item.attempt).join(',')}` : 'loading'}</p>;
+}
+
+function Choosing({ chosen, revision = 'r1' }: { chosen: number | null; revision?: string }) {
+  const { view, attempt } = useStep('run-1', 'implement', false, revision, 0, chosen);
+  return <p>{view ? `index ${attempt} of ${view.visits.length}` : 'loading'}</p>;
 }
 
 function runningStep(body: string) {
@@ -56,6 +61,45 @@ function runningStep(body: string) {
 }
 
 describe('useStep', () => {
+  it('selects the visit of a given attempt number, and the latest for null or a number no visit has', async () => {
+    const visits = [1, 2, 3].map((attempt) => visitView({ id: attempt, attempt }));
+    vi.mocked(getStep).mockResolvedValue(stepView({ visits }));
+
+    const { rerender } = render(<Choosing chosen={2} />, { wrapper: Wrapper });
+    expect(await screen.findByText('index 1 of 3')).toBeInTheDocument();
+
+    rerender(<Choosing chosen={null} />);
+    expect(screen.getByText('index 2 of 3')).toBeInTheDocument();
+
+    rerender(<Choosing chosen={9} />);
+    expect(screen.getByText('index 2 of 3')).toBeInTheDocument();
+  });
+
+  it('opens the latest of several visits that share an attempt number', async () => {
+    const visits = [
+      visitView({ id: 1, attempt: 1 }),
+      visitView({ id: 2, attempt: 1 }),
+      visitView({ id: 3, attempt: 2 }),
+    ];
+    vi.mocked(getStep).mockResolvedValue(stepView({ visits }));
+
+    render(<Choosing chosen={1} />, { wrapper: Wrapper });
+
+    expect(await screen.findByText('index 1 of 3')).toBeInTheDocument();
+  });
+
+  it('follows the latest visit as visits arrive while no attempt is chosen', async () => {
+    vi.mocked(getStep).mockResolvedValueOnce(stepView({ visits: [visitView({ id: 1, attempt: 1 })] }));
+    const { rerender } = render(<Choosing chosen={null} />, { wrapper: Wrapper });
+    expect(await screen.findByText('index 0 of 1')).toBeInTheDocument();
+
+    vi.mocked(getStep).mockResolvedValueOnce(
+      stepView({ visits: [visitView({ id: 1, attempt: 1 }), visitView({ id: 2, attempt: 2 })] }),
+    );
+    rerender(<Choosing chosen={null} revision="r2" />);
+    expect(await screen.findByText('index 1 of 2')).toBeInTheDocument();
+  });
+
   it('shows the step from GET on mount', async () => {
     vi.mocked(getStep).mockResolvedValue(runningStep('first line'));
 
