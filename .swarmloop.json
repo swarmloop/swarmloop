@@ -78,6 +78,33 @@
           { "width": 390, "height": 844 }
         ],
         "paths": ["dashboard/"]
+      },
+      {
+        "name": "backlogs",
+        "path": "/backlogs/swarmloop",
+        "sizes": [
+          { "width": 1440, "height": 900 },
+          { "width": 390, "height": 844 }
+        ],
+        "paths": ["dashboard/"]
+      },
+      {
+        "name": "run",
+        "path": "/runs/run-working",
+        "sizes": [
+          { "width": 1440, "height": 900 },
+          { "width": 390, "height": 844 }
+        ],
+        "paths": ["dashboard/"]
+      },
+      {
+        "name": "settings",
+        "path": "/settings",
+        "sizes": [
+          { "width": 1440, "height": 900 },
+          { "width": 390, "height": 844 }
+        ],
+        "paths": ["dashboard/"]
       }
     ]
   }

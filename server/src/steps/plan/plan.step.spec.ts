@@ -555,7 +555,7 @@ describe('plan step in a project with screens', () => {
     screens: {
       serve: 'npm start',
       url: 'http://localhost:3000',
-      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['dashboard/overview'] }],
+      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
     },
     // These cases are about drawing; the OK of a mockup is proved in approval.spec.ts.
     design: { approval: 'agent' },

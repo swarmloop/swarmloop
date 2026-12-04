@@ -52,8 +52,8 @@ export function screensManifest(approval: 'person' | 'planner' | 'agent'): strin
       serve: 'npm start',
       url: 'http://localhost:3000',
       pages: [
-        { name: 'home', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['web/home'] },
-        { name: 'settings', path: '/settings', sizes: [{ width: 20, height: 10 }], paths: ['web/settings'] },
+        { name: 'home', path: '/', sizes: [{ width: 20, height: 10 }] },
+        { name: 'settings', path: '/settings', sizes: [{ width: 20, height: 10 }] },
       ],
     },
     design: { approval },

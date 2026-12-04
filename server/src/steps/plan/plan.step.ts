@@ -169,7 +169,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const subtask = isSubtask(ctx.opened.run);
     const environment = mounts[0] ? (await repositoryScreens(mounts[0].hostPath))?.environment : undefined;
     const checkPages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
-    const design = await designRulesOf(names, mounts);
+    const design = await designRulesOf(mounts);
     const round = await this.roundOf(ctx.opened.run);
     const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
     return {

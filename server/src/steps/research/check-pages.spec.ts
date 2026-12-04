@@ -14,7 +14,7 @@ function manifest(...names: string[]): string {
     screens: {
       serve: 'npm start',
       url: 'http://localhost:3000',
-      pages: names.map((name) => ({ name, path: `/${name}`, sizes: [size], paths: [] })),
+      pages: names.map((name) => ({ name, path: `/${name}`, sizes: [size] })),
     },
   });
 }

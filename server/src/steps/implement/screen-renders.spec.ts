@@ -30,8 +30,8 @@ const environment: EnvironmentConfig = {
     serve: 'x',
     url: 'http://localhost:1',
     pages: [
-      { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] },
-      { name: 'backlog', path: '/backlog', sizes: [{ width: 8, height: 16 }], paths: ['src/backlog/'] },
+      { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
+      { name: 'backlog', path: '/backlog', sizes: [{ width: 8, height: 16 }] },
     ],
   },
 };
@@ -156,7 +156,7 @@ describe('renderOffer', () => {
   const screens = {
     serve: 'x',
     url: 'http://localhost:1',
-    pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+    pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
   };
 
   it('offers only the recorded pages of a project with screens', async () => {

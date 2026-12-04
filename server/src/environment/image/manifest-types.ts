@@ -39,8 +39,8 @@ export interface ScreenPage {
   name: string;
   path: string;
   sizes: ScreenSize[];
-  /** Source paths whose change calls for this page. */
-  paths: string[];
+  /** Unread: the pages a run checks come from its brief. Kept optional until no running server requires it. */
+  paths?: string[];
 }
 
 export type ScreenSignIn = { page: string; fields: Record<string, string>; submit: string } | { command: string };

@@ -71,7 +71,7 @@ describe('projectRules', () => {
     const screens = {
       serve: 'x',
       url: 'http://localhost:1',
-      pages: [{ name: 'home', path: '/', sizes: [{ width: 1, height: 1 }], paths: ['web/'] }],
+      pages: [{ name: 'home', path: '/', sizes: [{ width: 1, height: 1 }] }],
     };
 
     /** A repository whose committed manifest is `manifest`, with a design file in its worktree. */
@@ -92,7 +92,7 @@ describe('projectRules', () => {
       runtime: string,
       received: boolean,
       pages?: string[],
-    ) => projectRules(names, mounts, runtime, received, await designRulesOf(names, mounts, pages));
+    ) => projectRules(names, mounts, runtime, received, await designRulesOf(mounts, pages));
 
     it('follows AGENTS.md when the project names screens and no pages are given', async () => {
       const entries = await rulesOf(['api'], [withScreens('api', { screens })], 'claude', false);

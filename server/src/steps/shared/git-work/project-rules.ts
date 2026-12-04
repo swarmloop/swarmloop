@@ -42,11 +42,7 @@ export interface DesignRules {
  * repository's committed manifest names screens, and either no `pages` are given or one of its pages is among them.
  * An unreadable or invalid manifest gives none.
  */
-export async function designRulesOf(
-  names: string[],
-  mounts: SandboxMount[],
-  pages?: string[],
-): Promise<(DesignRules | null)[]> {
+export async function designRulesOf(mounts: SandboxMount[], pages?: string[]): Promise<(DesignRules | null)[]> {
   return Promise.all(
     mounts.map(async (mount) => {
       try {

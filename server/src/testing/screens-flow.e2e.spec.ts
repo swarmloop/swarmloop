@@ -23,8 +23,8 @@ const SCREENS = {
   serve: 'npm start',
   url: 'http://localhost:3000',
   pages: [
-    { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] },
-    { name: 'run', path: '/runs/a', sizes: [{ width: 20, height: 10 }], paths: ['src/run/'] },
+    { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
+    { name: 'run', path: '/runs/a', sizes: [{ width: 20, height: 10 }] },
   ],
 };
 const manifest = (screens: object | undefined) => ({

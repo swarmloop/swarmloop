@@ -242,7 +242,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
     const renders = await renderOffer(start.mounts, pages, () => referenceImages(this.config, key));
     const ask = implementAsk(start.notes, subtask, renders);
-    const design = await designRulesOf(start.names, start.mounts, pages);
+    const design = await designRulesOf(start.mounts, pages);
     const fullFor = fullPromptBuilder(
       'implement',
       input.requirements,

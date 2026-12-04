@@ -24,7 +24,7 @@ function mountWith(name: string, design: object | null): SandboxMount[] {
   const screens = {
     serve: 'npm start',
     url: 'http://localhost:3000',
-    pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/'] }],
+    pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
   };
   writeFileSync(join(path, '.swarmloop.json'), JSON.stringify({ version: 1, image: 'node:22', screens, design }));
   git(path, ['add', '.']);
