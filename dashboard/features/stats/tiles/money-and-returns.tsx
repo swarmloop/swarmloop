@@ -8,6 +8,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { StatsCiReturns, StatsReason, StatsShare, StatsView } from '@contract/api';
+import { useViewUrl } from '../../../lib/view-url';
 import { BarList, type BarRow } from '../charts/bar-list';
 import { CHART, ChartCard, MONO } from '../charts/chart-parts';
 import { big, percent, returnsByKind, usd } from '../format';
@@ -32,7 +33,8 @@ function shareRows(shares: StatsShare[], total: number, unit: string): BarRow[] 
 
 /** Where the dollars went: by step, by model, by effort, or by agent. */
 export function MoneyBreakdown({ stats }: { stats: StatsView }): ReactElement {
-  const [by, setBy] = useState<By>('steps');
+  const { words, go } = useViewUrl();
+  const by = BY.find((entry) => entry.by === words.get('spend'))?.by ?? 'steps';
   const unit = BY.find((entry) => entry.by === by)?.unit ?? '';
   const rows = shareRows(stats[by], stats.totals.usd, unit);
   return (
@@ -47,7 +49,7 @@ export function MoneyBreakdown({ stats }: { stats: StatsView }): ReactElement {
           size="small"
           exclusive
           value={by}
-          onChange={(_, next: By | null) => next && setBy(next)}
+          onChange={(_, next: By | null) => next && go({ words: { spend: next } })}
           aria-label="Group spend by"
         >
           {BY.map((entry) => (
