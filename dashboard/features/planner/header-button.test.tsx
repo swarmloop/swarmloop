@@ -1,6 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { usePathname } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklog, getBacklogChat, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
@@ -13,7 +12,6 @@ import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
 import { PlannerButton } from './header-button';
 import { usePlannerTarget } from './use-planner-dot';
 
-vi.mock('next/navigation', () => ({ usePathname: vi.fn() }));
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
   getBacklog: vi.fn(),
@@ -58,7 +56,6 @@ function show(phone = false): void {
 
 beforeEach(() => {
   window.localStorage.clear();
-  vi.mocked(usePathname).mockReturnValue('/');
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(listBacklogs).mockResolvedValue([backlogView()]);
   vi.mocked(getBacklog).mockResolvedValue(backlogView());

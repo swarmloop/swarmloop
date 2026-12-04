@@ -1,5 +1,4 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
-import { useRouter } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Shell } from '../../features/shell';
 import { getStats } from '../../lib/endpoints/endpoints';
@@ -11,10 +10,8 @@ import StatsPage from './page';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn(), getStats: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
-vi.mock('next/navigation', () => ({ useRouter: vi.fn() }));
 
 beforeEach(() => {
-  vi.mocked(useRouter).mockReturnValue({ push: vi.fn() } as unknown as ReturnType<typeof useRouter>);
   vi.mocked(getStats).mockReset();
   vi.mocked(getStats).mockResolvedValue(statsView());
 });

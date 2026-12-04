@@ -15,20 +15,28 @@ import { ConnectionsPage } from '../connections';
 import { Placeholders } from '../overview';
 import { getSettings, saveSettings } from '../../lib/endpoints/endpoints';
 import { usePhone } from '../../lib/appearance/use-phone';
+import { settingsPath, settingsSectionOf } from '../../lib/view-paths';
+import { useViewUrl } from '../../lib/view-url';
 import { AgentsSection } from './agents-section';
 import { PaidUseSetting } from './paid-use-setting';
 import { ApiTokensSection } from './api-tokens-section';
 import { ServerSection } from './server-section';
 
-const SECTIONS = ['Agents', 'Connections', 'API tokens', 'Server'] as const;
-type Section = (typeof SECTIONS)[number];
+const SECTIONS = [
+  { label: 'Agents', slug: 'agents' },
+  { label: 'Connections', slug: 'connections' },
+  { label: 'API tokens', slug: 'api-tokens' },
+  { label: 'Server', slug: 'server' },
+] as const;
 
 const reason = (cause: unknown, fallback: string): string => (cause instanceof Error ? cause.message : fallback);
 
 /** Sections in a left list: the person's agents, Connections, API tokens and the env-only Server settings. */
 export function SettingsPage(): ReactElement {
   const phone = usePhone();
-  const [section, setSection] = useState<Section>('Agents');
+  const { pathname, go } = useViewUrl();
+  const slug = settingsSectionOf(pathname);
+  const section = SECTIONS.find((entry) => entry.slug === slug)?.label ?? 'Agents';
   const [view, setView] = useState<SettingsView | null>(null);
   const [draft, setDraft] = useState<SettingsBody>({});
   const [error, setError] = useState<string | null>(null);
@@ -77,9 +85,13 @@ export function SettingsPage(): ReactElement {
         }}
       >
         <List component="nav" aria-label="settings sections" sx={{ width: phone ? '100%' : 200, flexShrink: 0 }}>
-          {SECTIONS.map((name) => (
-            <ListItemButton key={name} selected={name === section} onClick={() => setSection(name)}>
-              <ListItemText primary={name} />
+          {SECTIONS.map((entry) => (
+            <ListItemButton
+              key={entry.slug}
+              selected={entry.label === section}
+              onClick={() => go({ path: settingsPath(entry.slug) })}
+            >
+              <ListItemText primary={entry.label} />
             </ListItemButton>
           ))}
         </List>

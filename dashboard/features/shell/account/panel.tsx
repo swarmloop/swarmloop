@@ -20,6 +20,7 @@ import PowerOutlined from '@mui/icons-material/PowerOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import { logout } from '../../../lib/endpoints/endpoints';
 import { usePhone } from '../../../lib/appearance/use-phone';
+import { settingsPath } from '../../../lib/view-paths';
 import { readmeUrl } from './links';
 import { AccountVersion } from './version';
 import { AccountTheme } from './theme';
@@ -104,7 +105,7 @@ function AccountMenu(props: AccountPanelProps): ReactElement {
       </Box>
       <Divider />
       <Box ref={list} role="menu" aria-label="Account" onKeyDown={onKeyDown} sx={{ py: 0.5 }}>
-        <MenuItem component={Link} href="/settings" tabIndex={-1} onClick={onClose} sx={item}>
+        <MenuItem component={Link} href={settingsPath()} tabIndex={-1} onClick={onClose} sx={item}>
           <Row icon={<SettingsOutlined />}>Settings</Row>
         </MenuItem>
         <MenuItem component={Link} href="/connections" tabIndex={-1} onClick={onClose} sx={item}>

@@ -13,8 +13,7 @@ function header(overrides: Partial<ComponentProps<typeof StepHeader>> = {}, them
     step: 'implement',
     view,
     attempt: 1,
-    setAttempt: vi.fn(),
-    follow: { current: true },
+    runKey: 'run-1',
     attempts: 2,
     visit: view.visits[1],
     label: 'done',
@@ -132,17 +131,15 @@ describe('StepHeader', () => {
     expect(screen.getByText('preparing')).toBeInTheDocument();
   });
 
-  it('selects an attempt and sets follow to whether it is the latest', async () => {
+  it('writes the picked attempt to the path, and none for the latest', async () => {
     const user = userEvent.setup({ delay: null });
-    const props = header();
+    header();
 
     await user.click(screen.getByRole('button', { name: '1' }));
-    expect(props.setAttempt).toHaveBeenLastCalledWith(0);
-    expect(props.follow.current).toBe(false);
+    expect(window.location.pathname).toBe('/runs/run-1/implement/1');
 
     await user.click(screen.getByRole('button', { name: '2' }));
-    expect(props.setAttempt).toHaveBeenLastCalledWith(1);
-    expect(props.follow.current).toBe(true);
+    expect(window.location.pathname).toBe('/runs/run-1/implement');
   });
 
   it('labels the resume button with the label it is given', () => {

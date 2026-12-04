@@ -1,6 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
@@ -38,7 +37,6 @@ vi.mock('../lib/endpoints/endpoints', () => ({
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
-vi.mock('next/navigation', () => ({ usePathname: vi.fn(), useRouter: vi.fn(), useSearchParams: vi.fn() }));
 
 const item = (status: 'ok' | 'warn' | 'fail') => ({
   id: 'docker' as const,
@@ -64,9 +62,6 @@ beforeEach(() => {
   window.localStorage.clear();
   window.innerWidth = 1440;
   window.innerHeight = 900;
-  vi.mocked(useRouter).mockReturnValue({ push: vi.fn() } as unknown as ReturnType<typeof useRouter>);
-  vi.mocked(usePathname).mockReturnValue('/');
-  vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as unknown as ReturnType<typeof useSearchParams>);
   vi.mocked(getSession).mockResolvedValue({ user: null });
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
   vi.mocked(getOverview).mockResolvedValue(overviewView());

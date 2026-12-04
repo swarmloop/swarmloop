@@ -1,6 +1,5 @@
 'use client';
 
-import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { getRunLog, getStep } from '../../lib/endpoints/endpoints';
 import { useLiveBridge } from '../shell';
@@ -15,22 +14,19 @@ export function useStep(
   live: boolean,
   revision: string,
   attempts: number,
+  chosen: number | null,
 ): {
   view: StepView | null;
   attempt: number;
-  setAttempt: Dispatch<SetStateAction<number>>;
   error: string | null;
   /** The step is being fetched: there is neither a view nor an error yet. */
   loading: boolean;
   /** Fetch the step again after an error. */
   retry: () => void;
-  follow: RefObject<boolean>;
 } {
   const [view, setView] = useState<StepView | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const follow = useRef(true);
   const logs = useLiveBridge((snapshot) => snapshot.logs);
   // The load effect reads the current logs without refetching each time one arrives.
   const currentLogs = useRef(logs);
@@ -46,9 +42,7 @@ export function useStep(
   });
 
   useEffect(() => {
-    follow.current = true;
     setView(null);
-    setAttempt(0);
     setError(null);
   }, [runKey, step]);
 
@@ -56,9 +50,6 @@ export function useStep(
     let stopped = false;
     latestLog.current = null;
     currentLogs.current.forEach((entry) => seenLogs.current.add(entry));
-    if (live) {
-      follow.current = true;
-    }
     getStep(runKey, step)
       .then((body) => {
         if (stopped) {
@@ -69,7 +60,6 @@ export function useStep(
         const liveLog = latestLog.current;
         const fetched = running ? withFileUsage(body) : body;
         setView(liveLog ? withLog(fetched, liveLog.body, liveLog.samples, liveLog.usage) : fetched);
-        setAttempt((current) => (follow.current ? Math.max(body.visits.length - 1, 0) : current));
         setError(null);
       })
       .catch(async (cause: unknown) => {
@@ -82,7 +72,6 @@ export function useStep(
             if (raw !== null) {
               const fetched = withFileUsage(fileView(step, raw));
               setView(fetched);
-              setAttempt(0);
               setError(null);
               return;
             }
@@ -115,30 +104,14 @@ export function useStep(
     setView((current) => (current ? withLog(current, entry.body, samples, entry.usage) : current));
   }, [logs, runKey, step]);
 
-  useEffect(() => {
-    if (!live) {
-      return;
-    }
-    follow.current = true;
-    if (!view) {
-      return;
-    }
-    const last = Math.max(view.visits.length - 1, 0);
-    setAttempt((current) => (current === last ? current : last));
-  }, [live]);
-
-  useEffect(() => {
-    if (!follow.current || !view) {
-      return;
-    }
-    const last = Math.max(view.visits.length - 1, 0);
-    setAttempt((current) => (current === last ? current : last));
-  }, [view]);
+  const visits = view?.visits ?? [];
+  const chosenIndex = chosen === null ? -1 : visits.findLastIndex((visit) => visit.attempt === chosen);
+  const attempt = chosenIndex >= 0 ? chosenIndex : Math.max(visits.length - 1, 0);
 
   const retry = (): void => {
     setError(null);
     setReload((count) => count + 1);
   };
 
-  return { view, attempt, setAttempt, error, loading: view === null && error === null, retry, follow };
+  return { view, attempt, error, loading: view === null && error === null, retry };
 }

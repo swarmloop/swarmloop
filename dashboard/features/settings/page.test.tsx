@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsView } from '@contract/views/settings';
@@ -77,6 +77,36 @@ async function openOwnPlan(settings = own(['claude', 'opus'])): Promise<ReturnTy
   await screen.findByRole('list', { name: 'main plan' });
   return user;
 }
+
+describe('SettingsPage section in the path', () => {
+  it('shows the section the path names and selects its list item', () => {
+    window.history.pushState(null, '', '/settings/api-tokens');
+    render(<SettingsPage />);
+
+    expect(screen.getByText('tokens section')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'API tokens' })).toHaveClass('Mui-selected');
+  });
+
+  it('pushes the picked section and Back shows the previous one', async () => {
+    const user = userEvent.setup({ delay: null });
+    window.history.pushState(null, '', '/settings/api-tokens');
+    render(<SettingsPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Server' }));
+    expect(window.location.pathname).toBe('/settings/server');
+    expect(screen.queryByText('tokens section')).not.toBeInTheDocument();
+
+    act(() => window.history.back());
+    expect(await screen.findByText('tokens section')).toBeInTheDocument();
+  });
+
+  it.each(['/settings', '/settings/unknown'])('shows Agents at %s', async (path) => {
+    window.history.pushState(null, '', path);
+    render(<SettingsPage />);
+
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+});
 
 describe('SettingsPage', () => {
   it('shows the env list read-only and saves nothing for a role on the server default', async () => {

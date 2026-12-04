@@ -110,6 +110,12 @@ describe('showQuery', () => {
     expect(showQuery(new URLSearchParams(''))).toBe('');
   });
 
+  it('keeps the filter next to the part, and drops an empty one', () => {
+    expect(showQuery(new URLSearchParams('filter=auth&show=done'))).toBe('?show=done&filter=auth');
+    expect(showQuery(new URLSearchParams('filter=auth'))).toBe('?filter=auth');
+    expect(showQuery(new URLSearchParams('show=done&filter='))).toBe('?show=done');
+  });
+
   it('falls back to Active for an unknown part and drops every other parameter', () => {
     expect(showQuery(new URLSearchParams('show=nope&q=secret'))).toBe('?show=active');
     expect(showQuery(new URLSearchParams('q=secret'))).toBe('');
