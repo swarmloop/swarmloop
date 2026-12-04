@@ -89,13 +89,7 @@ async function fetchLocked(plan: FetchPlan, hosts: RebaseHosts): Promise<boolean
   const { cwd, repo, origin, url, refspec, name, secret, step } = plan;
   const args = ['-C', cwd, 'fetch', url ?? 'origin', refspec];
   const attempt = () =>
-    withGitHostRetries(
-      url,
-      hosts.clock,
-      () => fetchOnce(args, secret),
-      () => hosts.readRepository(origin),
-      secret,
-    );
+    withGitHostRetries(url, hosts.clock, () => fetchOnce(args, secret), hosts.readerFor(origin), secret);
   try {
     let outcome = await attempt();
     for (let tries = 1; outcome.kind === 'locked' && tries < FETCH_LOCK_ATTEMPTS; tries += 1) {

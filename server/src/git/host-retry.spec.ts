@@ -84,6 +84,23 @@ describe('withGitHostRetries', () => {
     expect((error as Error).message).toBe('GITHUB_TOKEN is missing');
   });
 
+  it('ends at the first failure when no code host stands behind the remote', async () => {
+    let calls = 0;
+    const error = await withGitHostRetries(
+      remote,
+      clock,
+      () => {
+        calls += 1;
+        return Promise.reject(failing(128));
+      },
+      null,
+      undefined,
+      timing,
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(GitCommandFailed);
+    expect(calls).toBe(1);
+  });
+
   it('waits when the API read itself does not answer', async () => {
     const read = () => Promise.reject(new HostUnavailable('api.github.com', 'HTTP 503', '2026-11-12T10:05:00.000Z'));
     const error = await withGitHostRetries(

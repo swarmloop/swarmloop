@@ -103,7 +103,7 @@ export async function boot(
       { provide: AgentLauncher, useValue: {} },
       {
         provide: CodeHostRegistry,
-        useValue: { gitAccessFor: () => Promise.resolve({ readRepository: () => Promise.resolve() }) },
+        useValue: { gitAccessFor: () => Promise.resolve({ readerFor: () => null }) },
       },
       RunStop,
       RunRebaseService,

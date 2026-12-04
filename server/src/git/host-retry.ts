@@ -52,16 +52,20 @@ function hostOf(remote: string | null): string {
  * ended without the host's answer. When the tries are used up, the caller's light read of the repository decides: the
  * API refuses access (401, 403) or has no such repository (404), or the read fails before reaching the host (a missing
  * token or code host), and the step fails with that reason; anything else is the code host wait with its next try. An
- * answer of git itself is rethrown at once.
+ * answer of git itself is rethrown at once. With no read there is no code host behind the remote (a path on disk), so
+ * a failure is final.
  */
 export async function withGitHostRetries<T>(
   remote: string | null,
   clock: Clock,
   run: () => Promise<T>,
-  read: RepositoryRead,
+  read: RepositoryRead | null,
   secret?: string,
   timing?: HostRetryTiming,
 ): Promise<T> {
+  if (!read) {
+    return run();
+  }
   try {
     return await withHostRetries(run, withoutAnswer, timing);
   } catch (error) {

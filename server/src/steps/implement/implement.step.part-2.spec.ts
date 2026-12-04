@@ -255,7 +255,7 @@ describe('implement step', () => {
           GITHUB_BASE_URL: '',
           GITHUB_TOKEN: '',
           clock: new FakeClock(),
-          readRepository: () => Promise.resolve(),
+          readerFor: () => null,
         },
         journal: memoryJournal(),
       });

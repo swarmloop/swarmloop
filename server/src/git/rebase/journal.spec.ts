@@ -19,7 +19,7 @@ const hosts = {
   GITHUB_BASE_URL: '',
   GITHUB_TOKEN: '',
   clock: new FakeClock(),
-  readRepository: () => Promise.resolve(),
+  readerFor: () => null,
 };
 
 async function entryFor(tree: string, branch: string, patch: Partial<JournalEntry> = {}): Promise<JournalEntry> {

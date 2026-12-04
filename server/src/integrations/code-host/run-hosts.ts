@@ -66,13 +66,21 @@ export class RunHosts {
     return { url: null, token: last ? last.host.selected().token : '' };
   }
 
-  /** One light read of the repository an origin names, through the API of its code host: its statuses say whether the host refuses access or has no such repository. */
-  async readRepository(origin: string): Promise<void> {
+  /**
+   * The light read of the repository an origin names, through the API of its code host: its statuses say whether the
+   * host refuses access or has no such repository. Null when no code host serves the origin (a path on disk): git has
+   * no host to wait on there.
+   */
+  readerFor(origin: string): (() => Promise<void>) | null {
     const name = this.forOrigin(origin);
     if (!name) {
-      throw new SwarmloopError('code host is missing');
+      return null;
     }
-    await this.byName(name).readDefaultHead(remoteProject(origin).project);
+    const host = this.byName(name);
+    const { project } = remoteProject(origin);
+    return async () => {
+      await host.readDefaultHead(project);
+    };
   }
 
   /** The tokens a git process reads, one per host. */

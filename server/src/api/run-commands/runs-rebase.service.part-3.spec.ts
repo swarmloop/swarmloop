@@ -40,7 +40,7 @@ async function rebaseDemo(root: string, key: string, branch: string, denied: str
         GITHUB_BASE_URL: '',
         GITHUB_TOKEN: '',
         clock: new FakeClock(),
-        readRepository: () => Promise.resolve(),
+        readerFor: () => null,
       },
       journal: memoryJournal(),
     });
@@ -81,7 +81,7 @@ describe('runs api', () => {
           GITHUB_BASE_URL: '',
           GITHUB_TOKEN: '',
           clock: new FakeClock(),
-          readRepository: () => Promise.resolve(),
+          readerFor: () => null,
         },
         journal: memoryJournal(),
       });
@@ -129,7 +129,7 @@ describe('runs api', () => {
           GITHUB_BASE_URL: '',
           GITHUB_TOKEN: '',
           clock: new FakeClock(),
-          readRepository: () => Promise.resolve(),
+          readerFor: () => null,
         },
         journal: memoryJournal(),
       });
