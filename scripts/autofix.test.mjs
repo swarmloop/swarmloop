@@ -38,8 +38,17 @@ function makeRepo() {
   for (const script of scripts) {
     copyFileSync(join(scriptsDir, script), join(root, 'scripts', script));
   }
-  // The linter itself is covered by check-worktree.test.mjs; here it is a script that finds nothing.
-  writeFile(root, 'scripts/lint-added-lines.mjs', '');
+  // The linter itself is covered by check-worktree.test.mjs; here it is a script that finds nothing
+  // and, when LINT_RECORD names a file, appends its arguments to it, one call per line.
+  writeFile(
+    root,
+    'scripts/lint-added-lines.mjs',
+    [
+      "import { appendFileSync } from 'node:fs';",
+      "if (process.env.LINT_RECORD) appendFileSync(process.env.LINT_RECORD, process.argv.slice(2).join(' ') + '\\n');",
+      '',
+    ].join('\n'),
+  );
   writeFile(root, 'a.ts', 'export const a = 1;\n');
   commit(root, 'base');
   const base = git(root, 'rev-parse', 'HEAD').trim();
@@ -149,6 +158,35 @@ test('exits 1 and prints only the fixer change on uncommitted changes', () => {
   assert.match(result.stdout, /autofix: apply this diff exactly as it is/);
   assert.match(result.stdout, /^\+formatted$/m);
   assert.doesNotMatch(result.stdout, /^\+export const a = 3;$/m);
+});
+
+test('lints, formats and reports a fix to a new file that is not committed', () => {
+  const { root, base } = makeRepo();
+  writeFile(root, 'b.ts', 'export const b = 1;\n');
+  const stub = stubNpx();
+  const lintRecord = join(mkdtempSync(join(tmpdir(), 'lint-record-')), 'lint-calls.txt');
+
+  const result = runAutofix(root, base, stub, { REWRITE_FILE: 'b.ts', LINT_RECORD: lintRecord });
+
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /autofix: apply this diff exactly as it is/);
+  assert.match(result.stdout, /^\+formatted$/m);
+  const npxCalls = readFileSync(stub.record, 'utf8');
+  assert.match(npxCalls, /eslint --fix b\.ts/);
+  assert.match(npxCalls, /prettier@3 --write --ignore-unknown b\.ts/);
+  assert.match(readFileSync(lintRecord, 'utf8'), /--fix \S+ b\.ts/);
+});
+
+test('exits 0 when the fixers leave a new file that is not committed alone', () => {
+  const { root, base } = makeRepo();
+  writeFile(root, 'b.ts', 'export const b = 1;\n');
+  const stub = stubNpx();
+
+  const result = runAutofix(root, base, stub);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(readFileSync(stub.record, 'utf8'), /prettier@3 --write --ignore-unknown b\.ts/);
+  assert.doesNotMatch(result.stdout, /autofix: apply this diff/);
 });
 
 test('exits with the fixer status when a failing fixer changes nothing', () => {
