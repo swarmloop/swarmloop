@@ -274,7 +274,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks))
       : planFields(result.plan, result.name, result.overview);
-    const missed = await references(this.capture, ctx, visit, result, fields.items);
+    const missed = await references(this.capture, ctx, visit, result);
     const summary = renderSummary(result.summary, fields.items);
     const assumed = assumedQuestions?.length ? assumptions(renderQuestions(assumedQuestions)) : '';
     const notes = [...gaps, ...missed, ...(assumed ? [assumed] : [])];

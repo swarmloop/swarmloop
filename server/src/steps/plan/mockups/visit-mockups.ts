@@ -6,26 +6,23 @@ import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { AppConfig } from '../../../config/env/env';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { imagesDir } from '../../../history/files/run-paths';
-import { planItemParts } from '../../../contract/documents/plan-item';
 import type { PlanLaunch, PlanReads, PlanVisit } from '../visit-state';
 import { mockupRender } from './draw';
 import { askApproval } from './approval';
 import { renderReferences } from './references';
 
-/** Renders the committed mockups of the screens the plan touches, for the steps after it. */
+/** Renders the committed mockups of the pages the brief asked to check, for the steps after it. */
 export async function references(
   capture: ScreenCapture,
   ctx: ModelStepContext,
   visit: PlanVisit,
   result: PlanResult,
-  items: string[],
 ): Promise<string[]> {
   const render = mockupRender(capture, ctx, visit);
   if (!render) return [];
-  const files = items.flatMap((item) => planItemParts(item).files);
   return renderReferences(
     render,
-    files,
+    visit.checkPages,
     (result.mockups ?? []).map((mockup) => mockup.screen),
   );
 }

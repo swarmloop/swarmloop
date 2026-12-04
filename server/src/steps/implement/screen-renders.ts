@@ -13,7 +13,7 @@ import { withEnvironment } from '../../environment/project/note';
 import type { ModelStepContext } from '../agent-step';
 import { withAddedRepos } from '../follow-up';
 import { repositoryScreens } from '../shared/screens/repository-screens';
-import { touchedPages } from '../shared/screens/touched-pages';
+import { checkedPages } from '../shared/screens/checked-pages';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import type { openWorkplace } from './state/workplace';
 
@@ -22,12 +22,12 @@ export const RENDER_REQUESTS_PER_VISIT = 3;
 
 const IMAGES_MOUNT = briefFolderPath('images');
 
-/** The screens of the project the plan touches: what the agent may ask to render, and the images it may open. */
+/** The pages of the project the brief asked to check: what the agent may ask to render, and the images it may open. */
 export interface RenderOffer {
   /** Host path of the worktree the pages are served from. */
   tree: string;
   environment: EnvironmentConfig;
-  /** The names of the pages the plan touches. */
+  /** The names of the pages the brief asked to check. */
   pages: string[];
   /** The reference images of the run, as paths in the agent's sandbox. */
   references: string[];
@@ -43,15 +43,15 @@ export async function referenceImages(config: AppConfig, key: string): Promise<s
     .map((name) => join(IMAGES_MOUNT, name));
 }
 
-/** The offer of a visit: set when the project names screens and a file of the plan is in one of their pages. */
+/** The offer of a visit: set when the project names screens and the brief asked to check one of their pages. */
 export async function renderOffer(
   mounts: SandboxMount[],
-  files: string[],
+  names: string[],
   references: () => Promise<string[]>,
 ): Promise<RenderOffer | null> {
   for (const mount of mounts) {
     const environment = (await repositoryScreens(mount.hostPath))?.environment;
-    const pages = touchedPages(environment?.screens, files).map((page) => page.name);
+    const pages = checkedPages(environment?.screens, names).map((page) => page.name);
     if (environment && pages.length > 0) {
       return { tree: mount.hostPath, environment, pages, references: await references() };
     }
@@ -75,11 +75,10 @@ async function messageFor(
   if (request > RENDER_REQUESTS_PER_VISIT) {
     return `No more renders are made in this visit: ${RENDER_REQUESTS_PER_VISIT} were made. Correct what you saw and send the final result without \`render\`.`;
   }
-  const known = new Set(offer.environment.screens?.pages.map((page) => page.name));
-  const pages = asked.filter((name) => known.has(name));
-  const unknown = asked.filter((name) => !known.has(name));
+  const pages = asked.filter((name) => offer.pages.includes(name));
+  const unknown = asked.filter((name) => !offer.pages.includes(name));
   const lines = unknown.length
-    ? [`There is no page named ${unknown.join(', ')}. The pages are: ${[...known].join(', ')}.`]
+    ? [`There is no page named ${unknown.join(', ')} in this run. The pages are: ${offer.pages.join(', ')}.`]
     : [];
   if (pages.length === 0) {
     return lines.join('\n');

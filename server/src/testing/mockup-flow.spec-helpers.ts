@@ -93,7 +93,7 @@ interface MockupWorld {
   begin(count: number): Promise<void>;
   runs(): Promise<Record<string, string>>;
   start(ids: string[]): Promise<Record<string, string>>;
-  plan(runKey: string, committed?: Record<string, string>): Promise<void>;
+  plan(runKey: string, committed?: Record<string, string>, checkPages?: string[]): Promise<void>;
   /** The run takes the real commit step, on the real git worktree of a flow booted with `git`. */
   commit(runKey: string): Promise<void>;
   /** The run takes the named real step, and the passes after it settle. */
@@ -198,8 +198,8 @@ export async function bootMockupFlow(
       );
       return world.runs();
     },
-    /** The run takes the plan step in the worktree of the project, and the passes after it settle. */
-    async plan(runKey: string, committed?: Record<string, string>): Promise<void> {
+    /** The run takes the plan step in the worktree of the project, for a brief that asked to check `checkPages`, and the passes after it settle. */
+    async plan(runKey: string, committed?: Record<string, string>, checkPages?: string[]): Promise<void> {
       const run = await remember(get(RunRepository), get(DocumentRepository), runKey, 'plan', 'waiting');
       const tree = join(flow.app.root, 'worktrees', runKey, 'demo');
       mkdirSync(tree, { recursive: true });
@@ -209,6 +209,7 @@ export async function bootMockupFlow(
         writeFileSync(join(tree, file), content);
       }
       await get(DocumentRepository).putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the page"}]\n');
+      if (checkPages) await get(DocumentRepository).putDocument(run, 'check_pages', JSON.stringify(checkPages));
       await world.again(runKey);
     },
     async step(name: StepName, runKey: string): Promise<void> {
