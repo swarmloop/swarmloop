@@ -88,14 +88,14 @@ export async function writeReport(
   auto?: boolean,
   answerErrors?: string[],
   exchanges?: ReadonlyMap<string, Exchange>,
-  files?: string[],
+  pages?: string[],
 ): Promise<
   | { documents: DocumentDraft[]; call: ReportCall; usage: Usage; startId?: string }
   | { error: string; call: ReportCall | null; usage: Usage; documents: DocumentDraft[]; startId?: string }
 > {
   const names = mounts.map((mount) => basename(mount.hostPath));
   const brief = reviewBrief(opinions, exchanges);
-  const design = await designRulesOf(names, mounts, files);
+  const design = await designRulesOf(names, mounts, pages);
   const sections = withImpact(
     [
       ...(implementation?.trim() ? [{ heading: 'Implementation', body: implementation }] : []),

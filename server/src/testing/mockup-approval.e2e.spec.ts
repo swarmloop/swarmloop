@@ -200,7 +200,7 @@ describe('a new page waits for the OK of its mockup through the one question pat
     world = await bootMockupFlow(KEY, 'person', { plan: [planOf()], planner: [] });
     const runs = await world.start(['a']);
 
-    await world.plan(runs.a, { 'design/mockups/home.html': HOME.html });
+    await world.plan(runs.a, { 'design/mockups/home.html': HOME.html }, ['home']);
 
     expect((await world.run(runs.a)).currentStep).toBe('plan-improve');
     expect(world.renders.mockupCalls.map((call) => [call.screen, call.kind, call.html])).toEqual([
