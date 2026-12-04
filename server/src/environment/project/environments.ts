@@ -22,6 +22,7 @@ import { checkRun, originHosts } from './config';
 import { flakyPasses, type FlakyPass } from '../checks/browser-flaky';
 import { failuresOf, withCommand, type FailureDeps } from '../checks/check-failures';
 import { checksFingerprint } from '../checks/fingerprint';
+import { recordReturnTree } from '../checks/return-tree';
 import { CHECKS_PASS, ENVIRONMENT, readRecord, skipIfPassed } from '../checks/repo-pass';
 import { ImageBuildFailed, imagePath, resolveProjectImage } from '../image/project-image';
 import { ProjectLaunches } from './launches';
@@ -252,6 +253,7 @@ export class ProjectEnvironments {
     if (failures.length > 0) {
       const body = failures.map((failure) => failure.body).join('\n\n');
       await this.documents.putDocument(input.run, 'return', `## checks\n${body}\n`);
+      await recordReturnTree(this.documents, input.run, input.mounts);
       const repeated = failures.find((failure) => failure.repeated);
       const failed = failures.flatMap((failure) => (failure.failed ? [failure.failed] : []));
       throw repeated ? new RequiredCheckRepeated(repeated.repeated) : new RequiredCheckFailed(body, failed);

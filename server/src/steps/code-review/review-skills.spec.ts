@@ -6,7 +6,7 @@ const skill = (name: string) =>
   readFileSync(join(__dirname, `../../../../skills/code-review/${name}/SKILL.md`), 'utf8');
 
 const FAILED_JOB =
-  "A change that makes a failed job pass is part of the task only within the task's own files (its listed files, or else the files its plan names; a red outside them is not the run's to fix), except one that loosens or removes an assertion, skips or deletes a test, or widens a tolerance. That is a return unless";
+  "A change that makes a failed job pass is part of the task only within the task's own files (its listed files and the files of a sibling already merged into the epic, or else the files its plan names; a red outside them is not the run's to fix), except one that loosens or removes an assertion, skips or deletes a test, or widens a tolerance. That is a return unless";
 
 describe('code-review skills', () => {
   it('has the requirements reviewer return each test outside the plan unless it was approved', () => {
@@ -20,6 +20,15 @@ describe('code-review skills', () => {
   it('words the failed-job rule the same in the requirements and behavior skills', () => {
     expect(skill('requirements')).toContain(FAILED_JOB);
     expect(skill('behavior')).toContain(FAILED_JOB);
+  });
+
+  it('returns a change to the file of another task only when that task is not merged yet', () => {
+    expect(skill('behavior')).toContain(
+      'a change to a file that another task lists, when that task is not merged yet (the task map shows its state) and there is no dependency path',
+    );
+    expect(skill('requirements')).toContain(
+      'another task lists is a return when that task is not merged yet (the task map shows its state), unless one of the two tasks depends on the other',
+    );
   });
 
   it('gives the code skill its Quality and Security sections and the behavior skill its Regressions and Performance', () => {

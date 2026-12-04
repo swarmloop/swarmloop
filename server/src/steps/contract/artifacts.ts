@@ -5,6 +5,7 @@ import {
   type StepName,
   type StoredReviewer,
 } from '../../contract/steps/steps';
+import { CHECKS_TREE } from '../../environment/checks/return-tree';
 import { REBASE_CONFLICT, REBASE_JOURNAL } from '../../git/rebase';
 import type { Issue } from './step-contract';
 import { SPLIT_ARTIFACTS } from './artifacts-split';
@@ -117,6 +118,8 @@ export const ARTIFACTS = {
     readers: ['implement', 'implement-improve'],
     summarize: firstLine,
   }),
+  // The tree a checks return judged, stored with the return by the environment's check (not a step's output); the implement visits that answer the return compare with it.
+  checksTree: artifact(CHECKS_TREE, { writers: [], external: true, readers: ['implement'], summarize: firstLine }),
   issues: artifact('issues', {
     writers: ['checks', 'code-review', 'pipeline', 'commit'],
     readers: ['checks', 'implement', 'implement-improve'],

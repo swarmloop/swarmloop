@@ -8,7 +8,9 @@ import { withAssumed } from './question';
 
 /**
  * What the server checks on an implement answer after its schema: it changed something, or a subtask waits for a
- * sibling, or the step asks or hands something back, and what a subtask decided is about its own items.
+ * sibling, or the step asks or hands something back, and what a subtask decided is about its own items. An answer to
+ * a checks return that leaves the files as the return found them and does not ask is refused whatever it says: it
+ * would only run the same failing check again.
  */
 export function implementErrors(
   run: RunEntity,
@@ -16,11 +18,18 @@ export function implementErrors(
   mayQuestion: boolean,
   exchange: StarterExchange,
   contract: string | null,
+  unchangedSinceChecks: boolean,
 ): string[] {
   const errors = exchange.check(run, value, contract);
   const asking = mayQuestion && Boolean(value.question?.trim() || value.outOfScope?.length || value.needs?.length);
-  if (value.implementation.length === 0 && !asking && !(isSubtask(run) && value.needs?.length)) {
+  const waits = asking || (isSubtask(run) && Boolean(value.needs?.length));
+  if (waits) return errors;
+  if (value.implementation.length === 0) {
     errors.push('implementation: must list what you changed');
+  } else if (unchangedSinceChecks) {
+    errors.push(
+      'implementation: the files are unchanged since the checks return; fix the failing check, or ask through `question` or `needs`',
+    );
   }
   return errors;
 }
