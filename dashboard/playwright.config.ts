@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
+import { OWN_APP_URL, servesOwnApp } from './test/browser-servers';
 
-const appHost = 'http://host.docker.internal';
+const appHost = `http://${new URL(OWN_APP_URL).hostname}`;
 const env = {
   SWARMLOOP_API_URL: `${appHost}:3922`,
   SWARMLOOP_SOCKET_URL: `${appHost}:3922`,
@@ -11,20 +12,24 @@ const env = {
 // runs on this host, where that name does not resolve, so it reaches the fixture API on the loopback.
 const serverEnv = { ...env, SWARMLOOP_API_URL: 'http://127.0.0.1:3922' };
 
+// Inside a swarmloop browser check the app and the fixture API come from `screens` and the browser from SWARMLOOP_CDP_URL
+// (the tests' own fixtures attach to it), so the config starts nothing. In CI and locally it starts the fixture API and the app.
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.browser.test.ts',
-  use: { baseURL: process.env.SWARMLOOP_APP_URL },
-  webServer: [
-    {
-      command: 'node --experimental-strip-types test/fixture-api.ts 3922 0.0.0.0',
-      port: 3922,
-      env,
-    },
-    {
-      command: 'npx next start -p 3921',
-      url: 'http://127.0.0.1:3921',
-      env: serverEnv,
-    },
-  ],
+  use: { baseURL: process.env.SWARMLOOP_APP_URL, screenshot: 'only-on-failure' },
+  webServer: servesOwnApp(process.env.SWARMLOOP_APP_URL)
+    ? [
+        {
+          command: 'node --experimental-strip-types test/fixture-api.ts 3922 0.0.0.0',
+          port: 3922,
+          env,
+        },
+        {
+          command: 'npx next start -p 3921',
+          url: 'http://127.0.0.1:3921',
+          env: serverEnv,
+        },
+      ]
+    : [],
 });
