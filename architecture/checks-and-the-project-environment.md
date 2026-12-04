@@ -10,7 +10,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - the checks, each with an optional name and the paths it covers, and `browser` and `artifacts` when it is a browser check;
 - the cache folders;
 - the network mode (`setup` keeps the agent off the registries);
-- `screens`, when the project has pages a picture can be taken of: the command that serves the app in the check image on its own fixture data, its URL, the pages (each with its sizes and the source paths whose change calls for it), how to sign in (none, a form, or a command that writes the browser's session state), `fonts` (font files of the repository) and `hosts` (outside hosts the pages may reach, never more than `PROJECT_HOSTS_ALLOW`, none by default);
+- `screens`, when the project has pages a picture can be taken of: the command that serves the app in the check image on its own fixture data, its URL, the pages (each with its name, path and sizes), how to sign in (none, a form, or a command that writes the browser's session state), `fonts` (font files of the repository) and `hosts` (outside hosts the pages may reach, never more than `PROJECT_HOSTS_ALLOW`, none by default);
 - `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`) and `mockups` (the folder of approved mockups, `design/mockups/` by default).
 
 A check runs:
@@ -18,12 +18,12 @@ A check runs:
 - only once per tree: a command that already passed on the same tree and image is not run again.
 
 A capture of the pages in `screens`:
-- runs after the other checks are green, and only when the change touches the paths of a page;
+- runs after the other checks are green, and only for the pages the run's brief explicitly asks to check, by their names in `screens.pages`, as research recorded them; none means no capture, no renders and no design rules for that reason;
 - serves the app with `screens.serve` in the check image, with the worktree mounted, on an internal docker network of its own for that call (`sandbox-and-network.md`). The serve command listens on an address that is reachable on that network, not on loopback alone, and the capture waits for `screens.url` to answer, within a bound;
 - signs in as the config says, with values from the project's own config and fixtures only, never a real credential;
 - renders each page at each of its sizes through the one renderer (`RendererClient`, called by `ScreenCapture` and by the browser check below, and by no other code), and keeps the PNGs as files of the run. The lease of a render holds the serve container's address and the `screens.hosts` that pass `PROJECT_HOSTS_ALLOW`; a host that does not is left out and named in the capture log;
 - ends when the call ends: the serve container is killed and the network removed, also on failure;
-- fails as a check when a page renders and fails (the serve command exits, the app does not answer, the sign-in fails, a font does not load, a page is refused): a failed capture is a failed check with its log, which holds the serve output, the sign-in, the renderer's request lines and the font failures;
+- fails as a check when a page renders and fails (the serve command exits, the app does not answer, the sign-in fails, a font does not load, a page is refused, or a fetch or xhr request of the page to the app gets a 404 or an empty answer, which the log names by its request path): a failed capture is a failed check with its log, which holds the serve output, the sign-in, the renderer's request lines and the font failures;
 - is never a failure when the renderer cannot be reached: that is the docker wait with its next try, as for any container outage; the wait says the renderer did not answer, its next try asks the renderer, and a person is asked only when it has lasted an hour (`sandbox-and-network.md`).
 - keeps the log of every call, with the renderer's request lines, as a file of the run beside its images, also when the capture went through.
 
@@ -37,5 +37,7 @@ A browser check is a check marked `"browser": true` (it needs `screens`). It run
 - a failing browser check returns to implement like any check, with its log followed by the list of its kept files, at the paths where implement finds them; a failed serve or sign-in is a failed check with the serve log;
 - the implement step does not run it again after a fix: the checks step, which alone gives it the renderer and the app, judges it;
 - is never a failure when the renderer cannot be reached, or goes away while the command runs: that is the renderer wait above, ended after every check has ended, and the checks step goes on waiting with its next try. A browser check that fails and then passes on the same tree is recorded as flaky by the one flaky recorder, and is never run again to pass.
+
+A change to the shape of `.swarmloop.json` is made in two steps, because the server that checks the change reads the file with the schema it already runs: first the schema accepts both shapes (a field that goes becomes optional and nothing reads it, and the file keeps it), and the old part is removed only after the server runs the new build. The `paths` of a page in `screens.pages` is in the first step: optional, unread, and kept in swarmloop's own file.
 
 Each check gets its own cores. Only as many checks run at once as fit with at least four cores each (`CHECKS_PARALLEL`), and agents and setup use cores only after the checks. CI runs the same commands from the one workflow, and the tests besides: a run's checks run the static checks and the build, and only CI runs the server and dashboard tests, the server suite also under the seeds. Before handing over, the implement agent runs the specs of the files it changed and the golden specs. The tests therefore run once in full, on the code host's runners, not on the machine that runs the agents.

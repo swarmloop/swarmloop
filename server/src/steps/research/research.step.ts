@@ -144,7 +144,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const pages = await pageNamesOf(mounts);
     const asked = researchFor(subtask, pages.length > 0);
     const storedList = await ctx.reread(ARTIFACTS.requirementList);
-    const design = await designRulesOf(names, mounts);
+    const design = await designRulesOf(mounts);
     // Research shares a chat with plan; its session records which definition was actually sent last.
     const promptFor = (runtime: string, received: string | null, resumed = false): string =>
       [

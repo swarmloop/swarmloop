@@ -113,7 +113,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const continued = await resumableChat(root(this.config), key, 'implement-improve', runtime);
     const subtask = isSubtask(ctx.opened.run);
     const ask = implementImproveAsk(returned, subtask);
-    const design = await designRulesOf(names, mounts);
+    const design = await designRulesOf(mounts);
     const fullFor = fullPromptBuilder('implement-improve', input.requirements, names, sections, mounts, ask, design);
     const full = fullFor(runtime);
     const received = receivedOf(continued);

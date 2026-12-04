@@ -51,7 +51,7 @@ const manifest = {
     screens: {
       serve: 'npm start',
       url: 'http://localhost:3000',
-      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
     },
   }),
 };
