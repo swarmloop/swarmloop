@@ -5,15 +5,16 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RENDER_PROXY_URL, type Egress } from '../containers/egress';
 import { CdpRelay } from './cdp-relay';
 import { missingFonts, type FontFace } from './font-check';
+import { watchLoadAnswers, type LoadPage } from './load-answers';
 import { submitSignIn, type SignInForm, type SignInPage, type StorageState } from './sign-in-form';
 import { RendererUnavailable } from './renderer-unavailable';
 import { makeSteady, steadyContextOptions } from './steady-page';
 import { checkTarget } from './target-check';
 
 /** The part of a browser page the client uses. A fake of it stands in for Chromium in specs. */
-interface RenderPage extends SignInPage {
+interface RenderPage extends SignInPage, LoadPage {
   setViewportSize(size: { width: number; height: number }): Promise<void>;
-  goto(url: string, options: { waitUntil: 'load' }): Promise<unknown>;
+  goto(url: string, options: { waitUntil: 'load' | 'networkidle' }): Promise<unknown>;
   setContent(html: string, options: { waitUntil: 'load' }): Promise<void>;
   evaluate(script: () => Promise<FontFace[]>): Promise<FontFace[]>;
   screenshot(options: { fullPage: boolean; type: 'png' }): Promise<Buffer>;
@@ -289,7 +290,12 @@ export class RendererClient {
       }
       for (const size of request.sizes) {
         await page.setViewportSize({ width: size.width, height: size.height });
+        const watch = 'url' in request.source ? watchLoadAnswers(page, new URL(request.source.url).origin) : null;
         await open(page, request.source);
+        const unanswered = (await watch?.failures()) ?? [];
+        if (unanswered.length > 0) {
+          return { ok: false, log: unanswered.join('\n') };
+        }
         const missing = missingFonts(await page.evaluate(declaredFaces));
         if (missing.length > 0) {
           return { ok: false, log: `font did not load: ${missing.join(', ')} (at ${size.width}x${size.height})` };
@@ -344,7 +350,7 @@ async function contextIdOf(context: RenderContext): Promise<string> {
 
 async function open(page: RenderPage, source: RenderRequest['source']): Promise<void> {
   if ('url' in source) {
-    await page.goto(source.url, { waitUntil: 'load' });
+    await page.goto(source.url, { waitUntil: 'networkidle' });
     return;
   }
   await page.setContent(await readFile(source.htmlFile, 'utf8'), { waitUntil: 'load' });
