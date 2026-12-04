@@ -80,7 +80,14 @@ describe('runs api', () => {
       prompt: null,
       denied: [],
       message: 'feat(proj-64): Ship the field',
-      hosts: { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() },
+      hosts: {
+        GITLAB_BASE_URL: '',
+        GITLAB_TOKEN: '',
+        GITHUB_BASE_URL: '',
+        GITHUB_TOKEN: '',
+        clock: new FakeClock(),
+        readRepository: () => Promise.resolve(),
+      },
       journal: memoryJournal(),
     };
     try {
@@ -201,7 +208,14 @@ describe('runs api', () => {
       prompt: null,
       denied: [],
       message: 'feat(proj-67): Ship the field',
-      hosts: { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() },
+      hosts: {
+        GITLAB_BASE_URL: '',
+        GITLAB_TOKEN: '',
+        GITHUB_BASE_URL: '',
+        GITHUB_TOKEN: '',
+        clock: new FakeClock(),
+        readRepository: () => Promise.resolve(),
+      },
       journal: memoryJournal(),
     };
     try {
@@ -264,6 +278,7 @@ describe('runs api', () => {
       GITHUB_BASE_URL: '',
       GITHUB_TOKEN: '',
       clock: new FakeClock(),
+      readRepository: () => Promise.resolve(),
     };
     try {
       const [left, right] = await Promise.all([
@@ -330,6 +345,7 @@ describe('runs api', () => {
       GITHUB_BASE_URL: '',
       GITHUB_TOKEN: '',
       clock: new FakeClock(),
+      readRepository: () => Promise.resolve(),
     };
     try {
       const refs = await Promise.all([
@@ -381,6 +397,7 @@ describe('runs api', () => {
       GITHUB_BASE_URL: '',
       GITHUB_TOKEN: '',
       clock: new FakeClock(),
+      readRepository: () => Promise.resolve(),
     };
     const input = (key: string) => ({
       root,
@@ -442,7 +459,14 @@ describe('runs api', () => {
         prompt: null,
         denied: [],
         message: 'feat(proj-71): Ship the field',
-        hosts: { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() },
+        hosts: {
+          GITLAB_BASE_URL: '',
+          GITLAB_TOKEN: '',
+          GITHUB_BASE_URL: '',
+          GITHUB_TOKEN: '',
+          clock: new FakeClock(),
+          readRepository: () => Promise.resolve(),
+        },
         journal: memoryJournal(),
       });
       expect(stop.kind).toBe('clean');

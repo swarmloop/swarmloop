@@ -101,7 +101,10 @@ export async function boot(
       { provide: SubtaskOps, useExisting: SubtaskPort },
       EpicTasksMove,
       { provide: AgentLauncher, useValue: {} },
-      { provide: CodeHostRegistry, useValue: { tokensFor: () => Promise.resolve({}) } },
+      {
+        provide: CodeHostRegistry,
+        useValue: { gitAccessFor: () => Promise.resolve({ readRepository: () => Promise.resolve() }) },
+      },
       RunStop,
       RunRebaseService,
       RunRebase,

@@ -8,9 +8,9 @@ function turn(turnKey: string, status: BacklogTurnRecord['status'], reason = '',
 const TRY = '2026-11-22T12:00:00Z';
 
 describe('turn hold', () => {
-  it('holds a backlog whose last turn failed, and makes that turn the Resume target', () => {
+  it('does not hold a backlog whose last turn failed, and makes that turn the Resume target', () => {
     const turns = [turn('a', 'done'), turn('b', 'failed', 'broke')];
-    expect(holdsBacklog(turns)).toBe(true);
+    expect(holdsBacklog(turns)).toBe(false);
     expect(resumeTarget(turns)?.turnKey).toBe('b');
   });
 

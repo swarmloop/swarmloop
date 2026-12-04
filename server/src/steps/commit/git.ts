@@ -1,4 +1,4 @@
-import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { GitCommandFailed, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { redact } from '../../config/env/redact';
 import { git, gitDetail, gitRaw } from '../../git/git';
 
@@ -27,6 +27,11 @@ export async function gitAt(
   } catch (error) {
     const detail = gitDetail(error);
     const redacted = redact(detail, { secret });
-    throw new SwarmloopError(`${tree.repo} ${failure}: ${redacted}`);
+    const { code, killed } = error as { code?: unknown; killed?: unknown };
+    throw new GitCommandFailed(
+      `${tree.repo} ${failure}: ${redacted}`,
+      typeof code === 'number' ? code : null,
+      killed === true,
+    );
   }
 }

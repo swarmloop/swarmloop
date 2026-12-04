@@ -13,7 +13,14 @@ import { completeRebase, fingerprintOf, parseJournal, protectRef, unfinished } f
 import type { JournalEntry } from './journal';
 import { memoryJournal } from './journal.spec-helpers';
 
-const hosts = { GITLAB_BASE_URL: '', GITLAB_TOKEN: '', GITHUB_BASE_URL: '', GITHUB_TOKEN: '', clock: new FakeClock() };
+const hosts = {
+  GITLAB_BASE_URL: '',
+  GITLAB_TOKEN: '',
+  GITHUB_BASE_URL: '',
+  GITHUB_TOKEN: '',
+  clock: new FakeClock(),
+  readRepository: () => Promise.resolve(),
+};
 
 async function entryFor(tree: string, branch: string, patch: Partial<JournalEntry> = {}): Promise<JournalEntry> {
   return {

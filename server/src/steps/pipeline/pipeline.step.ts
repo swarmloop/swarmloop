@@ -98,7 +98,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
         halted: (key) => this.runStop.halted(key),
         hosts: async (run) => ({
           ...this.config.env,
-          ...(await this.registry.tokensFor(run.startedBy, run.codeHost)),
+          ...(await this.registry.gitAccessFor(run.startedBy, run.codeHost)),
           clock: this.clock,
         }),
         root: root(this.config),

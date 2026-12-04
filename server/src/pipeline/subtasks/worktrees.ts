@@ -29,7 +29,14 @@ export class SubtaskWorktrees {
   ) {}
 
   private async hostsFor(run: RunEntity) {
-    return (await this.publisher?.hostsFor(run)) ?? { ...this.config.env, clock: this.clock };
+    // Without a publisher there is no code host to ask: git's failure waits.
+    return (
+      (await this.publisher?.hostsFor(run)) ?? {
+        ...this.config.env,
+        clock: this.clock,
+        readRepository: () => Promise.resolve(),
+      }
+    );
   }
 
   /**
