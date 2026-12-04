@@ -22,6 +22,29 @@ export function runFlow(): FlowView {
     ...summary,
     eta,
     sentence: 'Title of run-working is running.',
+    conversation: {
+      composer: 'plan',
+      replying: false,
+      entries: [
+        {
+          key: 'message-1',
+          role: 'person',
+          author: 'fixture',
+          text: 'Please check the run page after the change.',
+          at: '2026-01-01T11:00:00.000Z',
+          state: 'taken',
+        },
+        {
+          key: 'reply-1',
+          role: 'planner',
+          text: 'The plan is ready and implement is working on it.',
+          at: '2026-01-01T11:01:00.000Z',
+          state: 'taken',
+        },
+      ],
+      revisions: [],
+      questions: [],
+    },
     phases: PHASES.map((phase) => ({
       phase,
       steps: PHASE_STEPS[phase].map((name) => ({

@@ -74,6 +74,7 @@ describe('the fixture API', () => {
   it('answers the run with every step of the flow and one view for each', async () => {
     const flow = (await answer('/runs/run-working')).body as FlowView;
     expect(flow.phases.flatMap((phase) => phase.steps.map((step) => step.name))).toEqual([...STEPS]);
+    expect(flow.conversation?.entries.map((entry) => entry.role)).toEqual(['person', 'planner']);
     for (const name of STEPS) {
       const { status, body } = await answer(`/runs/run-working/steps/${name}`);
       expect(status).toBe(200);
