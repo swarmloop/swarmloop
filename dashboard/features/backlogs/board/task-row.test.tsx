@@ -1,13 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { taskStateWord } from '@contract/states/state-words';
 import { localTime } from '../../../lib/format/format';
-import { mergeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
+import { changeBacklogTask, mergeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogView, boardBacklog, task } from '../../../test/backlog-fixtures';
 import { TaskRow } from './task-row';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   mergeBacklogTask: vi.fn(),
   changeBacklogTask: vi.fn(),
@@ -32,7 +31,7 @@ function row(slug: string, owner = true, view = boardBacklog()): HTMLElement {
       />
     </ul>,
   );
-  return screen.getByRole('listitem');
+  return screen.getAllByRole('listitem')[0];
 }
 
 function rowOfTask(overrides: Parameters<typeof task>[0]): HTMLElement {
@@ -215,5 +214,75 @@ describe('TaskRow merge', () => {
     );
 
     expect(within(row('f122', true, view)).getByText('Next try on the next tick')).toBeInTheDocument();
+  });
+
+  describe('the open task of the path', () => {
+    const open = /Hide details of/;
+
+    it('opens the row the path names and keeps the others closed', () => {
+      window.history.pushState(null, '', '/backlogs/swarmloop/tasks/f122');
+
+      expect(within(row('f122')).getByRole('button', { name: open })).toBeInTheDocument();
+    });
+
+    it('keeps a row closed when the path names another task', () => {
+      window.history.pushState(null, '', '/backlogs/swarmloop/tasks/f123');
+
+      expect(within(row('f122')).queryByRole('button', { name: open })).not.toBeInTheDocument();
+    });
+
+    it('closes the open row when another row opens', async () => {
+      const view = boardBacklog();
+      render(
+        <ul>
+          {['f121', 'f124'].map((slug, index) => (
+            <TaskRow
+              key={slug}
+              view={view}
+              task={view.tasks.find((item) => item.slug === slug)!}
+              place={{ group: 'tasks:M1', index, count: 2 }}
+              owner
+              onView={onView}
+              onDrop={vi.fn()}
+            />
+          ))}
+        </ul>,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Show details of Task f121' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Show details of Task f124' }));
+
+      expect(window.location.pathname).toBe('/backlogs/swarmloop/tasks/f124');
+      expect(screen.getByRole('button', { name: 'Hide details of Task f124' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Show details of Task f121' })).toBeInTheDocument();
+    });
+
+    it('goes back to the backlog when the editor of the open task is done', async () => {
+      vi.mocked(changeBacklogTask).mockResolvedValueOnce(boardBacklog());
+      window.history.pushState(null, '', '/backlogs/swarmloop/tasks/f124');
+      const shown = within(row('f124'));
+
+      await userEvent.click(shown.getByLabelText('Title'));
+      await userEvent.paste(' now');
+      await userEvent.click(shown.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(window.location.pathname).toBe('/backlogs/swarmloop'));
+      expect(shown.queryByRole('button', { name: /Hide details of/ })).not.toBeInTheDocument();
+    });
+
+    it('pushes the task path on a click, closes it on a second click and reopens it on Back', async () => {
+      const shown = within(row('f122'));
+
+      await userEvent.click(shown.getByRole('button', { name: /Show details of/ }));
+      expect(window.location.pathname).toBe('/backlogs/swarmloop/tasks/f122');
+      expect(shown.getByRole('button', { name: open })).toBeInTheDocument();
+
+      await userEvent.click(shown.getByRole('button', { name: open }));
+      expect(window.location.pathname).toBe('/backlogs/swarmloop');
+      expect(shown.queryByRole('button', { name: open })).not.toBeInTheDocument();
+
+      act(() => window.history.back());
+      await waitFor(() => expect(shown.getByRole('button', { name: open })).toBeInTheDocument());
+    });
   });
 });

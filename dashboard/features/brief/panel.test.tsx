@@ -298,9 +298,7 @@ describe('BriefPanel at 375 px', () => {
     expect(await screen.findByRole('dialog', { name: 'Brief' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit' })).toHaveStyle({ minHeight: '40px' });
 
-    act(() => {
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
+    act(() => window.history.back());
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Brief' })).not.toBeInTheDocument());
     expect(screen.getByTestId('panel')).toHaveTextContent('none');

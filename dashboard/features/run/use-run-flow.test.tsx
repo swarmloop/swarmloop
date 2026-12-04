@@ -141,6 +141,65 @@ describe('useRunFlow', () => {
     expect(await screen.findByText('selected: requirements')).toBeInTheDocument();
   });
 
+  describe('the open step in the path', () => {
+    function PathProbe() {
+      const { flow, selected, selectStep, startReplay } = useRunFlow('run-1');
+      return (
+        <div>
+          <p>{flow ? `selected: ${selected ?? 'none'}` : 'Loading'}</p>
+          <button onClick={() => selectStep('requirements')}>pick requirements</button>
+          <button onClick={() => selectStep('checks')}>pick checks</button>
+          <button onClick={() => void startReplay('plan', 'p', ['planning'])}>replay</button>
+        </div>
+      );
+    }
+
+    it('shows the step the path names, and a person picking another pushes it as a history entry', async () => {
+      vi.mocked(getFlow).mockResolvedValue(flowView({ currentStep: 'implement' }));
+      window.history.pushState(null, '', '/runs/run-1/plan');
+      render(<PathProbe />, { wrapper: LiveBridgeProvider });
+      expect(await screen.findByText('selected: plan')).toBeInTheDocument();
+
+      act(() => screen.getByRole('button', { name: 'pick requirements' }).click());
+      expect(window.location.pathname).toBe('/runs/run-1/requirements');
+      expect(await screen.findByText('selected: requirements')).toBeInTheDocument();
+
+      act(() => window.history.back());
+      expect(await screen.findByText('selected: plan')).toBeInTheDocument();
+    });
+
+    it('follows the current step with no history entry, and picking it goes back to the run path', async () => {
+      vi.mocked(getFlow).mockResolvedValue(flowView({ currentStep: 'implement' }));
+      window.history.pushState(null, '', '/runs/run-1');
+      const entries = window.history.length;
+      render(<PathProbe />, { wrapper: LiveBridgeProvider });
+      expect(await screen.findByText('selected: implement')).toBeInTheDocument();
+      expect(window.history.length).toBe(entries);
+
+      act(() => receive('flow', flowView({ currentStep: 'checks' })));
+      expect(await screen.findByText('selected: checks')).toBeInTheDocument();
+      expect(window.history.length).toBe(entries);
+      expect(window.location.pathname).toBe('/runs/run-1');
+
+      act(() => screen.getByRole('button', { name: 'pick requirements' }).click());
+      expect(window.location.pathname).toBe('/runs/run-1/requirements');
+      act(() => screen.getByRole('button', { name: 'pick checks' }).click());
+      expect(window.location.pathname).toBe('/runs/run-1');
+    });
+
+    it('goes back to the run path when a replay starts', async () => {
+      vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'done' }));
+      vi.mocked(replayStep).mockResolvedValue({});
+      window.history.pushState(null, '', '/runs/run-1/requirements');
+      render(<PathProbe />, { wrapper: LiveBridgeProvider });
+      await screen.findByText('selected: requirements');
+
+      await act(async () => screen.getByRole('button', { name: 'replay' }).click());
+
+      expect(window.location.pathname).toBe('/runs/run-1');
+    });
+  });
+
   it('loads the flow again on reload after a failed load', async () => {
     vi.mocked(getFlow).mockRejectedValueOnce(new Error('run is gone')).mockResolvedValue(flowView());
     function ReloadProbe() {

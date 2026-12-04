@@ -11,6 +11,8 @@ import Link from '@mui/material/Link';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { duration } from '../../../../lib/format/format';
+import { runPath } from '../../../../lib/view-paths';
+import { useViewUrl } from '../../../../lib/view-url';
 import { statusColor } from '../../../../lib/appearance/theme';
 import { AttemptSelector } from '../../history/attempt-selector';
 import { stepState } from '@contract/states/step-state';
@@ -120,22 +122,21 @@ export function StepActions({
   );
 }
 
-/** The selector of the visits of a step; picking one says whether the feed follows the last visit. */
+/** The selector of the visits of a step; picking one writes its attempt to the path, and the latest visit writes none, so the feed follows it. */
 export function VisitSelector({
+  runKey,
   view,
   attempt,
-  setAttempt,
-  follow,
   runStatus,
   step,
 }: {
+  runKey: string;
   view: StepView;
   attempt: number;
-  setAttempt: (value: number) => void;
-  follow: { current: boolean };
   runStatus?: string;
   step: string;
 }): ReactElement {
+  const { go } = useViewUrl();
   return (
     <Box sx={{ flex: '1 1 auto', minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}>
       <AttemptSelector
@@ -159,8 +160,8 @@ export function VisitSelector({
         selected={view.visits[attempt]?.key}
         onSelect={(key) => {
           const index = view.visits.findIndex((item) => item.key === key);
-          follow.current = index === view.visits.length - 1;
-          setAttempt(index);
+          const latest = index === view.visits.length - 1;
+          go({ path: runPath(runKey, latest ? { step } : { step, attempt: view.visits[index].attempt }) });
         }}
       />
     </Box>

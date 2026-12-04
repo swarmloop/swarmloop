@@ -15,7 +15,9 @@ import TableSortLabel from '@mui/material/TableSortLabel';
 import Typography from '@mui/material/Typography';
 import type { StatsRun } from '@contract/api';
 import { duration, when } from '../../../lib/format/format';
+import { useViewUrl } from '../../../lib/view-url';
 import { CHART, ChartCard, OUTCOMES } from '../charts/chart-parts';
+import { runPath } from '../../../lib/view-paths';
 import { longDayLabel, usd } from '../format';
 
 const LABEL = Object.fromEntries(OUTCOMES.map(({ outcome, label }) => [outcome, label]));
@@ -30,6 +32,11 @@ const COLUMNS: { column: Column; label: string }[] = [
   { column: 'durationMs', label: 'Time' },
   { column: 'createdAt', label: 'Started' },
 ];
+
+/** The `sort` word of a column: its label in lowercase, hyphenated. */
+function sortWord(label: string): string {
+  return label.toLowerCase().replaceAll(' ', '-');
+}
 
 /** The local day a run started on, `YYYY-MM-DD`, as the server counts the days for this browser. */
 function startedOn(iso: string): string {
@@ -60,7 +67,11 @@ export function TopRuns({
   onClearDay: () => void;
 }): ReactElement {
   const router = useRouter();
-  const [sort, setSort] = useState<{ column: Column; desc: boolean }>({ column: 'usd', desc: true });
+  const { words, go } = useViewUrl();
+  const sort = {
+    column: COLUMNS.find((entry) => sortWord(entry.label) === words.get('sort'))?.column ?? 'usd',
+    desc: words.get('order') !== 'asc',
+  };
   const [all, setAll] = useState(false);
   const rows = useMemo(() => {
     const picked =
@@ -72,11 +83,11 @@ export function TopRuns({
           ).filter((run) => startedOn(run.createdAt) === pick.day);
     const sorted = [...picked].sort(compare(sort.column));
     return sort.desc ? sorted.reverse() : sorted;
-  }, [runs, subtasks, pick, sort]);
+  }, [runs, subtasks, pick, sort.column, sort.desc]);
   const day = pick?.day ?? null;
   const shown = all ? rows : rows.slice(0, SHOWN);
   const max = Math.max(...rows.map((run) => run.usd), 1e-9);
-  const open = (key: string): void => router.push(`/runs/${encodeURIComponent(key)}`);
+  const open = (key: string): void => router.push(runPath(key));
 
   return (
     <ChartCard
@@ -112,7 +123,12 @@ export function TopRuns({
                       active={sort.column === column}
                       direction={sort.column === column && !sort.desc ? 'asc' : 'desc'}
                       onClick={() =>
-                        setSort((current) => ({ column, desc: current.column === column ? !current.desc : true }))
+                        go({
+                          words: {
+                            sort: sortWord(label),
+                            order: sort.column === column && sort.desc ? 'asc' : 'desc',
+                          },
+                        })
                       }
                     >
                       {label}

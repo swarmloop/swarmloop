@@ -1,6 +1,7 @@
-import { useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import { useOpenTask } from '../use-open-task';
 import { DependsChips } from './depends-chips';
 import { CostCell, isRunning, MergeCell, runProgress, StateCell, taskWord, TaskLinks, TimeCell } from './task-cells';
 import { TaskExpansion, TaskNotes } from './task-details';
@@ -10,7 +11,8 @@ import { TaskMenu } from '../panel/task-menu';
 /** One backlog task as a two-line card for a phone: id, title and state; then depends, cost and time. */
 export function TaskCard(props: TaskItemProps): ReactElement {
   const { view, task, place, owner, onView, onDrop } = props;
-  const [open, setOpen] = useState(false);
+  const { open: openSlug, toggle } = useOpenTask(view.name);
+  const open = openSlug === task.slug;
   const running = isRunning(task);
   return (
     <Box
@@ -40,13 +42,13 @@ export function TaskCard(props: TaskItemProps): ReactElement {
         <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
           <TaskLinks task={task} />
           {owner && task.waitsForOk ? <MergeCell view={view} task={task} onView={onView} /> : null}
-          <TaskChevron task={task} open={open} onToggle={() => setOpen(!open)} />
+          <TaskChevron task={task} open={open} onToggle={() => toggle(task.slug)} />
           <TaskMenu view={view} task={task} owner={owner} onView={onView} />
         </Box>
       </Box>
       <TaskNotes view={view} task={task} owner={owner} onView={onView} />
       {open ? (
-        <TaskExpansion view={view} task={task} owner={owner} onView={onView} onDone={() => setOpen(false)} />
+        <TaskExpansion view={view} task={task} owner={owner} onView={onView} onDone={() => toggle(task.slug)} />
       ) : null}
     </Box>
   );

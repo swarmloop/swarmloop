@@ -51,6 +51,17 @@ describe('RunList', () => {
     expect(props.onQuery).toHaveBeenCalledWith('r');
   });
 
+  it('commits the filter on Enter and when the field loses focus', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onCommit = vi.fn();
+    list({ onCommit });
+
+    await user.type(screen.getByRole('textbox'), '{Enter}');
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    await user.tab();
+    expect(onCommit).toHaveBeenCalledTimes(2);
+  });
+
   it('labels a done run Ready to merge, Merged with who, when and the commit, or Closed', () => {
     const done = {
       ...runSummary(),

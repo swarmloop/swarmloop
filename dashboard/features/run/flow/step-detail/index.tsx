@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import Paper from '@mui/material/Paper';
 import type { PlanRevision } from '@contract/backlog/plan-chat';
+import { runPath, runViewOf } from '../../../../lib/view-paths';
+import { useViewUrl } from '../../../../lib/view-url';
 import { useStep } from '../../use-step';
 import type { CheckCommandView } from '@contract/api';
 import { commandSummary, liveCommands as withLive, visitCommands } from '../../check-commands';
@@ -54,14 +55,20 @@ export function StepDetail({
   /** The status of this step's chip on the board: `idle` over old visits means a relaunch will run it again. */
   boardStatus?: string;
 }): React.ReactElement | null {
-  const { view, attempt, setAttempt, error, loading, retry, follow } = useStep(runKey, step, live, revision, attempts);
-  const [check, setCheck] = useState<string | null>(null);
+  const { pathname, go } = useViewUrl();
+  const pathView = runViewOf(pathname);
+  const pinned = pathView.step === step;
+  const check = pinned ? pathView.check : null;
+  const { view, attempt, error, loading, retry } = useStep(
+    runKey,
+    step,
+    live,
+    revision,
+    attempts,
+    pinned ? pathView.attempt : null,
+  );
   const stored = useVisitLog(runKey, step, view?.visits[attempt]);
   const { events, eventsError, run, waited, problems, issues } = useStepEvidence(runKey, step, view, attempt);
-
-  useEffect(() => {
-    setCheck(null);
-  }, [runKey, step]);
 
   if (error) {
     return <StepLoadError error={error} retry={retry} />;
@@ -102,8 +109,7 @@ export function StepDetail({
         resumeTip={resumeTip}
         view={view}
         attempt={attempt}
-        setAttempt={setAttempt}
-        follow={follow}
+        runKey={runKey}
         attempts={attempts}
         visit={visit}
         label={label}
@@ -130,7 +136,9 @@ export function StepDetail({
           issues={issues}
           shownChecks={shownChecks}
           check={check}
-          setCheck={setCheck}
+          setCheck={(name) =>
+            go({ path: runPath(runKey, { step, attempt: visit?.attempt ?? shownAttempt, check: name }) })
+          }
           visit={visit}
           visits={view.visits}
           logs={logs}
