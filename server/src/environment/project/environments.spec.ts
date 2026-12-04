@@ -146,6 +146,8 @@ describe('ProjectEnvironments', () => {
     expect(shells[0]).toBe('npm ci');
     expect(shells.slice(1).sort()).toEqual(['php test.php', 'python3 test.py']);
     expect(stored.find((document) => document.kind === 'return')?.body).toContain('php test.php');
+    // The tree the return judged is stored with it, for the visit that answers it.
+    expect(stored.map((document) => document.kind)).toContain('checks_tree');
   });
 
   it('uses each repository image and checks instead of reusing the first environment', async () => {

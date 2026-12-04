@@ -6,6 +6,7 @@ import type { StepName } from '../../contract/steps/steps';
 import type { EnvironmentService } from '../../environment/environment.service';
 import { withEnvironment } from '../../environment/project/note';
 import { assertUncommitted } from '../../git/worktree-git';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { ModelStepContext } from '../agent-step';
 import { withAddedRepos } from '../follow-up';
@@ -15,6 +16,7 @@ import { mayAsk, takeAnswer } from './asking/question';
 import type { FirstLaunch, VisitPrompt, VisitStart } from './state/produce-state';
 import { answerRenders } from './screen-renders';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
+import { unchangedSinceChecks } from './returns/unchanged-tree';
 import { openWorkplace } from './state/workplace';
 
 /** What the first launch of a visit needs from its step. */
@@ -22,6 +24,7 @@ interface VisitLaunchDeps {
   config: AppConfig;
   clock: Clock;
   environments: EnvironmentService;
+  documents: DocumentRepository;
   planChat: PlanChatStore | undefined;
   step: StepName;
   /** The contract of the parent run, for a subtask. */
@@ -44,8 +47,10 @@ export async function launchFirst(
     !answer && (await mayAsk(ctx.opened.run, deps.planChat, { root: root(deps.config), env: deps.config.env }));
   const exchange = new StarterExchange(deps.planChat, deps.clock);
   const { contract } = deps;
-  const asked = (value: unknown): string[] =>
-    implementErrors(ctx.opened.run, value as ImplementationResult, mayQuestion, exchange, contract);
+  // A visit that carries the planner's answer to its own question follows that answer, with or without a file change.
+  const unchanged = unchangedSinceChecks(deps.documents, key, answer ? null : start.notes, mounts);
+  const asked = async (value: unknown): Promise<string[]> =>
+    implementErrors(ctx.opened.run, value as ImplementationResult, mayQuestion, exchange, contract, await unchanged());
   const first = await ctx.launch({
     prompt: workplace.prompt,
     mounts,

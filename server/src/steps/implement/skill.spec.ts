@@ -35,4 +35,18 @@ describe('the implement skill', () => {
     expect(screens).toContain('Open the images');
     expect(screens).toContain('never start a browser of your own');
   });
+
+  it('lets a part change the files of a merged sibling and keeps an unfinished sibling waiting through needs', () => {
+    expect(raw).toContain('which is not merged yet (the task map says who owns what and shows each sibling');
+    expect(raw).toContain('A sibling that is already merged into the epic no longer holds its files back');
+    expect(raw).toContain('make it as part of the task and name the file and why in `implementation`');
+    expect(raw).toContain('its failed job is in the code of a sibling that is not merged yet, fill `needs`');
+    expect(raw).not.toContain('such as a sibling that is already merged');
+  });
+
+  it('says that an answer to a checks return that changes nothing and asks nothing is refused', () => {
+    expect(raw).toContain(
+      'An answer to a checks return that leaves the files as the return found them, with no `question` and no `needs`, is refused',
+    );
+  });
 });
