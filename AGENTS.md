@@ -30,6 +30,7 @@ swarmloop runs coding agents through a fixed flow: requirements, research, plan,
 - The state of a run is written only through `server/src/history/run-state.ts`.
 - Time through `Clock`, config through `AppConfig`, logs through a Nest `Logger`. Named exports in the server.
 - Dashboard: the API only through `dashboard/lib/api.ts`; socket events only in `dashboard/features/shell/use-live-bridge.ts`; list keys by the visit `key`, never by an id.
+- Dashboard URL: (1) everything a person navigates by and could open from a link is in the URL: the open step, task, brief, planner panel, tabs, filters, sort, a run's history attempt, a page's section; menus, confirm dialogs, busy states, typed text and hovers stay in memory. (2) Paths are readable, in the style /runs/<key>/implement and /backlogs/<name>/tasks/<slug>; what sits over any page is a readable query word. (3) Both ways: a change writes the URL, and opening or refreshing the URL shows that state with current data. (4) Every change is a new history entry. (5) No link or button leads to a state that only memory holds.
 - Prefer interfaces and small classes with one job (SOLID, KISS, DRY). Add an abstraction when it makes the code clearer and matches the tree, not before.
 - Every dangerous action (stops work, throws work away, rewrites a branch or cannot be undone) asks through ConfirmDialog; never a confirm of its own.
 

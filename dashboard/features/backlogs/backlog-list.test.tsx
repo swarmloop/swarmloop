@@ -17,7 +17,6 @@ vi.mock('../../lib/endpoints/endpoints', () => ({
   getCommand: vi.fn(),
   createRepository: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
 vi.mock('../shell', async () => {
   const bridge = await import('../shell/use-live-bridge');

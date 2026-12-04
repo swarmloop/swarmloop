@@ -9,7 +9,6 @@ import { BoardPlaceholder } from './first-paint';
 import { ROW_WIDTH } from './task-cells';
 import { BoardTable } from './table';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   changeBacklogTask: vi.fn(),
   addBacklogTasks: vi.fn(),
@@ -94,6 +93,17 @@ describe('the board at 375 px', () => {
     render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
 
     expect(getComputedStyle(screen.getByRole('button', { name: 'Move Task f124' })).height).toBe('40px');
+  });
+
+  it('opens the card of the task the path names and closes it with its chevron', async () => {
+    window.history.pushState(null, '', '/backlogs/swarmloop/tasks/f122');
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+
+    expect(screen.getByRole('link', { name: 'Write the header' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Hide details of Task f122' }));
+
+    expect(window.location.pathname).toBe('/backlogs/swarmloop');
+    expect(screen.queryByRole('link', { name: 'Write the header' })).not.toBeInTheDocument();
   });
 
   it('does not overflow sideways with ten tasks per milestone', () => {

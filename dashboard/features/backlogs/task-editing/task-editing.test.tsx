@@ -14,7 +14,6 @@ import { BoardTable } from '../board/table';
 import { TaskEditorDialog } from './task-editor';
 import { TaskEditorForm } from './task-editor-form';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   addBacklogTasks: vi.fn(),
   changeBacklogTask: vi.fn(),

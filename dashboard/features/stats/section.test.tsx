@@ -1,6 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRouter } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getStats } from '../../lib/endpoints/endpoints';
 import { statsView } from '../../test/fixtures';
@@ -11,12 +10,8 @@ import { TILE_COLUMNS } from './tiles/stat-tiles';
 import { big, hours, ticks, usd } from './format';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getStats: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: vi.fn() }));
-
-const push = vi.fn();
 
 beforeEach(() => {
-  vi.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<typeof useRouter>);
   vi.mocked(getStats).mockResolvedValue(statsView());
 });
 
@@ -136,7 +131,7 @@ describe('StatsSection', () => {
     await user.click(within(table).getByRole('button', { name: 'Started' }));
     expect(names()).toEqual(['One pass', 'Fix the bug', 'Add a stats page']);
     await user.click(within(table).getByText('Add a stats page'));
-    expect(push).toHaveBeenCalledWith('/runs/run-a');
+    expect(window.location.pathname).toBe('/runs/run-a');
   });
 
   it('shows the edits each run made through the shell, sortable', async () => {

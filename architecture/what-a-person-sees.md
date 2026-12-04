@@ -19,3 +19,5 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 **Files.** One route serves every picture and attachment: `GET /files/<owner>/<folder>/<name>`, behind the same login as every route, from the owner's `attachments` or `images` folder under the run's agent state, and nothing outside that folder. Raster images are shown in the page; every other file is a download. `GET /runs/<key>/files` lists a run's pictures and attachments. The files of a message in the plan and backlog chats open through the same route, and the merge request links the run's pictures in a short Screens section. They are removed with the run's agent state, so `RETAIN_DONE_DAYS` removes them with the run's other files.
 
 The text is plain words for a person: no raw JSON and no internal ids. A cut text says how much is left out and where the whole is.
+
+Every view state a person navigates by lives in the URL, as a readable path or query word, both ways: a change writes the URL as a new history entry, opening or refreshing it shows that state with current data, and no link or button leads to a state that only memory holds.

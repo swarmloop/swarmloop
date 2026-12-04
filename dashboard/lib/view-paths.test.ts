@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import {
+  backlogTaskPath,
+  historyPath,
+  historyVisitOf,
+  openTaskOf,
+  runPath,
+  runViewOf,
+  settingsPath,
+  settingsSectionOf,
+} from './view-paths';
+
+const none = { step: null, attempt: null, check: null };
+
+describe('run paths', () => {
+  it('writes each part in order', () => {
+    expect(runPath('k')).toBe('/runs/k');
+    expect(runPath('k', { step: 'implement' })).toBe('/runs/k/implement');
+    expect(runPath('k', { step: 'implement', attempt: 2 })).toBe('/runs/k/implement/2');
+    expect(runPath('k', { step: 'code-review-a', attempt: 1, check: 'Tests' })).toBe('/runs/k/code-review-a/1/Tests');
+  });
+
+  it('drops a part given without the part before it', () => {
+    expect(runPath('k', { attempt: 2 })).toBe('/runs/k');
+    expect(runPath('k', { check: 'x' })).toBe('/runs/k');
+    expect(runPath('k', { step: 'plan', check: 'x' })).toBe('/runs/k/plan');
+  });
+
+  it('round-trips with names that need encoding', () => {
+    const view = { step: 'code-review-a b', attempt: 3, check: 'a b/c' };
+    const path = runPath('k/1 x', view);
+    expect(path).toBe('/runs/k%2F1%20x/code-review-a%20b/3/a%20b%2Fc');
+    expect(runViewOf(path)).toEqual(view);
+  });
+
+  it('gives null for the parts a path does not name', () => {
+    expect(runViewOf('/runs/k')).toEqual(none);
+    expect(runViewOf('/runs/k/plan')).toEqual({ step: 'plan', attempt: null, check: null });
+    expect(runViewOf('/runs/k/plan/x/check')).toEqual({ step: 'plan', attempt: null, check: null });
+    expect(runViewOf('/backlogs/k/plan')).toEqual(none);
+  });
+
+  it('does not read history as a step', () => {
+    expect(runViewOf('/runs/k/history')).toEqual(none);
+    expect(runViewOf('/runs/k/history/implement/2')).toEqual(none);
+  });
+});
+
+describe('malformed paths', () => {
+  it('keeps a segment with a bare % as written', () => {
+    expect(runViewOf('/runs/k/100%')).toEqual({ step: '100%', attempt: null, check: null });
+  });
+});
+
+describe('history paths', () => {
+  it('round-trips a visit', () => {
+    const path = historyPath('k', { step: 'code-review-a b', attempt: 2 });
+    expect(path).toBe('/runs/k/history/code-review-a%20b/2');
+    expect(historyVisitOf(path)).toEqual({ step: 'code-review-a b', attempt: 2 });
+  });
+
+  it('writes the bare history and reads no visit from it', () => {
+    expect(historyPath('k')).toBe('/runs/k/history');
+    expect(historyVisitOf('/runs/k/history')).toBeNull();
+  });
+
+  it('needs a step and a numeric attempt', () => {
+    expect(historyVisitOf('/runs/k/history/implement')).toBeNull();
+    expect(historyVisitOf('/runs/k/history/implement/x')).toBeNull();
+    expect(historyVisitOf('/runs/k/implement/2')).toBeNull();
+  });
+});
+
+describe('backlog task paths', () => {
+  it('round-trips a name and slug with spaces and slashes', () => {
+    const path = backlogTaskPath('a b/c', 'd e/f');
+    expect(path).toBe('/backlogs/a%20b%2Fc/tasks/d%20e%2Ff');
+    expect(openTaskOf(path)).toBe('d e/f');
+  });
+
+  it('gives null when no task is named', () => {
+    expect(openTaskOf('/backlogs/x')).toBeNull();
+    expect(openTaskOf('/backlogs/x/tasks')).toBeNull();
+    expect(openTaskOf('/runs/x/tasks/y')).toBeNull();
+  });
+});
+
+describe('settings paths', () => {
+  it('writes the section when given', () => {
+    expect(settingsPath()).toBe('/settings');
+    expect(settingsPath('api-tokens')).toBe('/settings/api-tokens');
+    expect(settingsSectionOf('/settings/api-tokens')).toBe('api-tokens');
+  });
+
+  it('gives null without a section', () => {
+    expect(settingsSectionOf('/settings')).toBeNull();
+    expect(settingsSectionOf('/runs/k')).toBeNull();
+  });
+});

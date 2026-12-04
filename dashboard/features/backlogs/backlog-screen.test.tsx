@@ -12,8 +12,6 @@ import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
 import { BacklogScreen } from './backlog-screen';
 import { BacklogsHome } from './home';
 
-const replace = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
@@ -78,7 +76,6 @@ function Wrapper({ children }: { children: ReactNode }) {
 }
 
 beforeEach(() => {
-  replace.mockReset();
   vi.mocked(getBacklog).mockResolvedValue(backlogView());
   vi.mocked(getRepositoryMain).mockRejectedValue(new Error('offline'));
   vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
@@ -142,7 +139,7 @@ describe('BacklogsHome', () => {
     vi.mocked(listBacklogs).mockResolvedValue([backlogView(), backlogView({ name: 'shop' })]);
     render(<BacklogsHome />, { wrapper: Wrapper });
 
-    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/backlogs/swarmloop'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/swarmloop'));
   });
 
   it('shows an empty state with + New backlog when there is none', async () => {
@@ -150,7 +147,7 @@ describe('BacklogsHome', () => {
     render(<BacklogsHome />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('button', { name: '+ New backlog' })).toBeInTheDocument();
-    expect(replace).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/');
   });
 });
 

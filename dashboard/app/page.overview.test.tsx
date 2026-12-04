@@ -1,6 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRouter } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
@@ -22,7 +21,6 @@ vi.mock('../lib/endpoints/endpoints', () => ({
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
-vi.mock('next/navigation', () => ({ useRouter: vi.fn() }));
 
 const ready = {
   items: [{ id: 'docker' as const, status: 'ok' as const, line: 'docker is running', short: 'running', action: '' }],
@@ -38,7 +36,6 @@ beforeEach(() => {
   window.localStorage.clear();
   window.innerWidth = 1440;
   window.innerHeight = 900;
-  vi.mocked(useRouter).mockReturnValue({ push: vi.fn() } as unknown as ReturnType<typeof useRouter>);
   vi.mocked(getReadiness).mockResolvedValue(ready);
   vi.mocked(getOverview).mockImplementation((range) => Promise.resolve({ ...overviewView(), range }));
   vi.mocked(getFlow).mockImplementation((key) => Promise.resolve(returnsFlow(key, [])));

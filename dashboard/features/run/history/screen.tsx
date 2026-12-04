@@ -22,6 +22,8 @@ import { documentsByKind, tokensByModel } from './history';
 import { latestPhaseLabels } from '../status/phases';
 import { relaunchLine } from '../status/relaunch-words';
 import { useLiveBridge } from '../../shell';
+import { useViewUrl } from '../../../lib/view-url';
+import { historyPath, historyVisitOf } from '../../../lib/view-paths';
 import { LOG_CHUNK } from './use-visit-log';
 import { LogTranscript } from './log-transcript';
 import { DocumentBody } from '../transcript/details/document-detail';
@@ -31,8 +33,7 @@ import { visitKey } from '@contract/steps/visit-key';
 export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
   const [view, setView] = useState<HistoryView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [visit, setVisit] = useState<number | null>(null);
-  const [file, setFile] = useState<string | null>(null);
+  const { pathname, words, go } = useViewUrl();
 
   const heldTitle = useLiveBridge((snapshot) => snapshot.runs.find((run) => run.key === runKey)?.title);
   const held = heldTitle !== undefined;
@@ -51,10 +52,7 @@ export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
   const reload = useCallback((): void => {
     setError(null);
     getHistory(runKey)
-      .then((body) => {
-        setView(body);
-        setVisit(body.stats.at(-1)?.id ?? null);
-      })
+      .then(setView)
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'history failed'));
   }, [runKey]);
 
@@ -80,7 +78,12 @@ export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
       </Box>
     );
   }
-  const samples = view.samples.filter((sample) => sample.stepStatId === visit);
+  const named = historyVisitOf(pathname);
+  const open =
+    (named && view.stats.findLast((stat) => stat.step === named.step && stat.attempt === named.attempt)) ||
+    view.stats.at(-1);
+  const samples = view.samples.filter((sample) => sample.stepStatId === open?.id);
+  const file = words.get('file');
   const opened = view.files.find((item) => `${item.name}:${item.path}` === file);
   return (
     <Box>
@@ -146,7 +149,7 @@ export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
           <Box key={`${item.name}:${item.path}`} sx={{ py: 1, borderTop: 1, borderColor: 'divider' }}>
             <Button
               color="inherit"
-              onClick={() => setFile(`${item.name}:${item.path}`)}
+              onClick={() => go({ words: { file: `${item.name}:${item.path}` } })}
               sx={{ fontFamily: 'var(--font-mono)', fontSize: 13 }}
             >
               {item.name || item.path}
@@ -215,8 +218,11 @@ export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
               color: 'primary.main',
               menuText: `${stat.step} #${stat.attempt} · ${duration(stat.durationMs)}`,
             }))}
-            selected={visit === null ? undefined : visitKey(visit)}
-            onSelect={(key) => setVisit(view.stats.find((stat) => visitKey(stat.id) === key)?.id ?? null)}
+            selected={open ? visitKey(open.id) : undefined}
+            onSelect={(key) => {
+              const stat = view.stats.find((item) => visitKey(item.id) === key);
+              if (stat) go({ path: historyPath(runKey, { step: stat.step, attempt: stat.attempt }) });
+            }}
           />
         </Box>
         <SeriesChart samples={samples} />
