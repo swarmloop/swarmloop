@@ -54,7 +54,6 @@ import { fullPromptBuilder, receivedOf } from './visit-prompt';
 import { rerunChecks } from './returns/check-reruns';
 import { launchFirst } from './visit-launch';
 import { referenceImages, renderOffer } from './screen-renders';
-import { itemFiles } from '../shared/planning/item-files';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 
 const INPUTS = {
@@ -67,6 +66,7 @@ const INPUTS = {
   implementationImproveResult: lateInput(ARTIFACTS.implementationImproveResult),
   returns: lateInput(ARTIFACTS.issues),
   checksTree: lateInput(ARTIFACTS.checksTree),
+  checkPages: lateInput(ARTIFACTS.checkPages),
   repos: lateInput(ARTIFACTS.repos),
   rebaseConflict: lateInput(ARTIFACTS.rebaseConflict),
   addedRepos: lateInput(ARTIFACTS.addedRepos),
@@ -239,10 +239,10 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       ...(answer ? [answerSection(answer)] : []),
     ];
     const subtask = isSubtask(ctx.opened.run);
-    const files = (start.current?.items ?? []).flatMap(itemFiles);
-    const renders = await renderOffer(start.mounts, files, () => referenceImages(this.config, key));
+    const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
+    const renders = await renderOffer(start.mounts, pages, () => referenceImages(this.config, key));
     const ask = implementAsk(start.notes, subtask, renders);
-    const design = await designRulesOf(start.names, start.mounts, files);
+    const design = await designRulesOf(start.mounts, pages);
     const fullFor = fullPromptBuilder(
       'implement',
       input.requirements,

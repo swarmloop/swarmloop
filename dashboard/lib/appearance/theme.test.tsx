@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import CssBaseline from '@mui/material/CssBaseline';
 import Link from '@mui/material/Link';
+import Skeleton from '@mui/material/Skeleton';
 import { ThemeProvider } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
 import type { TaskEntry } from '@contract/api';
@@ -26,6 +27,13 @@ function renderThemed(children: React.ReactNode) {
     </ThemeProvider>,
   );
 }
+
+describe('dashboard loading placeholders', () => {
+  it('marks a skeleton as busy, so a render can tell a page that still loads', () => {
+    renderThemed(<Skeleton aria-label="Loading the step" />);
+    expect(screen.getByLabelText('Loading the step')).toHaveAttribute('aria-busy', 'true');
+  });
+});
 
 describe('dashboard link style', () => {
   it('gives a plain anchor the primary color and no underline', () => {

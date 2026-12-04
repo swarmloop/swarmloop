@@ -170,7 +170,7 @@ describe('implement step', () => {
     expect((agent.mock.calls[0]?.[0] as AgentRunInput).prompt).not.toContain('`render`');
   });
 
-  it('renders the touched screen the agent asks for and continues its chat with the PNG paths', async () => {
+  it('renders the recorded page the agent asks for and continues its chat with the PNG paths', async () => {
     const tree = once.tree('PROJ-902', 'billing-api');
     const manifest = {
       version: 1,
@@ -178,7 +178,7 @@ describe('implement step', () => {
       screens: {
         serve: 'npm start',
         url: 'http://localhost:3000',
-        pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['src/overview/'] }],
+        pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
       },
     };
     writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify(manifest));
@@ -201,6 +201,8 @@ describe('implement step', () => {
     await seed(app, 'PROJ-902', 'approve', 'billing-api\n', [
       'change the page - files: src/overview/page.ts - proof: x',
     ]);
+    const seeded = (await app.get(RunRepository).findRun('PROJ-902'))!;
+    await app.get(DocumentRepository).putDocument(seeded, 'check_pages', JSON.stringify(['overview']));
     await app.get(PipelineService).step('implement', 'PROJ-902');
     expect(capture).toHaveBeenCalledTimes(1);
     expect(capture.mock.calls[0]?.[0]).toMatchObject({ step: 'implement', round: '1', pages: ['overview'] });

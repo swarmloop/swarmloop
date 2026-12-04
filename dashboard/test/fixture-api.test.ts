@@ -3,7 +3,12 @@ import type { OverviewView } from '@contract/api';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { RunsPage } from '@contract/views/run-list';
 import type { ReadinessView } from '@contract/views/readiness';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { FlowView, HistoryView, StepView } from '@contract/api';
+import type { StepEventPage } from '@contract/steps/step-events';
+import { STEPS } from '@contract/steps/steps';
 import { answer } from './fixture-api';
+import { reviewLog } from './review-log';
 
 describe('the fixture API', () => {
   it('answers the active runs: the working run and the one that waits for a person', async () => {
@@ -29,13 +34,85 @@ describe('the fixture API', () => {
     expect(Object.keys(view.money)).toEqual(['reviewers', 'code', 'planning', 'backlogPlanner']);
   });
 
-  it('answers no backlogs, the finished run, a ready server and a signed-in user', async () => {
-    expect(await answer('/backlogs')).toEqual({ status: 200, body: [] });
+  it('answers the backlog list, the finished run, a ready server and a signed-in user', async () => {
+    const backlogs = (await answer('/backlogs')).body as BacklogView[];
+    expect(backlogs[0].name).toBe('swarmloop');
     const done = (await answer('/overview/done')).body as DoneLatelyItem[];
     expect(done.map((item) => item.key)).toEqual(['run-merged']);
     const readiness = (await answer('/readiness')).body as ReadinessView;
     expect(readiness.items.every((item) => item.status === 'ok')).toBe(true);
     expect((await answer('/auth/me')).body).toMatchObject({ user: 'fixture' });
+  });
+
+  it('answers the board with tasks in several states and its chat', async () => {
+    const board = (await answer('/backlogs/swarmloop')).body as BacklogView;
+    expect(board.tasks.map((task) => task.status)).toEqual(expect.arrayContaining(['running', 'waiting', 'merged']));
+    expect(board.tasks.some((task) => task.run?.state === 'waiting')).toBe(true);
+    expect(board.tasks.some((task) => task.milestone === null)).toBe(true);
+    const chat = (await answer('/backlogs/swarmloop/messages')).body as { messages: unknown[] };
+    expect(chat.messages.length).toBeGreaterThan(0);
+  });
+
+  it('answers the flow of the finished run that Done lately opens, and the pictures of the run page', async () => {
+    const flow = await answer('/runs/run-merged');
+    expect(flow.status).toBe(200);
+    expect(flow.body).toMatchObject({ key: 'run-merged' });
+    const files = (await answer('/runs/run-working/files')).body as { images: { path: string }[] };
+    for (const image of files.images) {
+      const picture = await answer(image.path);
+      expect(picture.status).toBe(200);
+      expect(Buffer.isBuffer(picture.body) && picture.body.length > 0).toBe(true);
+    }
+  });
+
+  it('answers the main branch of the repository the board header shows', async () => {
+    const { status, body } = await answer('/repositories/shop/main');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ repository: 'shop', branch: 'main', state: 'green' });
+  });
+
+  it('answers the run with every step of the flow and one view for each', async () => {
+    const flow = (await answer('/runs/run-working')).body as FlowView;
+    expect(flow.phases.flatMap((phase) => phase.steps.map((step) => step.name))).toEqual([...STEPS]);
+    expect(flow.conversation?.entries.map((entry) => entry.role)).toEqual(['person', 'planner']);
+    for (const name of STEPS) {
+      const { status, body } = await answer(`/runs/run-working/steps/${name}`);
+      expect(status).toBe(200);
+      expect((body as StepView).step).toBe(name);
+    }
+  });
+
+  it('answers the events of one step, or of every step without a step query', async () => {
+    const kinds = async (url: string): Promise<string[]> =>
+      ((await answer(url)).body as StepEventPage).events.map((event) => `${event.step}:${event.kind}`);
+    expect(await kinds('/runs/run-working/events?step=implement&after=0&limit=500')).toContain(
+      'implement:command.started',
+    );
+    const checks = await kinds('/runs/run-working/events?step=checks&after=0&limit=500');
+    expect(checks.length).toBeGreaterThan(0);
+    expect(checks.every((kind) => kind.startsWith('checks:'))).toBe(true);
+    const all = await kinds('/runs/run-working/events?after=0&limit=500');
+    expect(all).toEqual(expect.arrayContaining(['implement:command.started', 'checks:command.started']));
+  });
+
+  it('answers the log of a step as text: the reviewer result for code-review', async () => {
+    expect((await answer('/runs/run-working/steps/code-review/log')).body).toBe(reviewLog('ok'));
+    for (const name of STEPS.filter((step) => step !== 'code-review')) {
+      const { body } = await answer(`/runs/run-working/steps/${name}/log`);
+      expect(typeof body === 'string' && body.length > 0).toBe(true);
+    }
+  });
+
+  it('answers the files, the history and the settings of the pages', async () => {
+    const history = (await answer('/runs/run-working/history')).body as HistoryView;
+    expect(history.launches.length).toBeGreaterThan(0);
+    expect((await answer('/runs/run-working/files')).body).toMatchObject({ images: expect.any(Array) });
+    expect((await answer('/settings')).body).toMatchObject({ runtimes: expect.any(Array) });
+  });
+
+  it('answers 404 to another run and to a step that is none', async () => {
+    expect((await answer('/runs/other-run')).status).toBe(404);
+    expect((await answer('/runs/run-working/steps/nope')).status).toBe(404);
   });
 
   it('answers 404 to any other path, so that a call the fixtures miss shows', async () => {

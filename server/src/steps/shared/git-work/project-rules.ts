@@ -3,7 +3,7 @@ import { join, sep } from 'path';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import { repositoryScreens } from '../screens/repository-screens';
-import { touchedPages } from '../screens/touched-pages';
+import { checkedPages } from '../screens/checked-pages';
 import { mountLabel } from '../prompts/skill-prompt';
 
 const RULE_FILE = 'AGENTS.md';
@@ -31,14 +31,6 @@ function readRules(mount: SandboxMount, name: string): string | null {
     : text;
 }
 
-/** The files of one repository. With several repositories a diff names each file as `<repository>/<path>`. */
-function ownFiles(files: string[] | undefined, label: string, prefixed: boolean): string[] | undefined {
-  if (!files || !prefixed) {
-    return files;
-  }
-  return files.filter((file) => file.startsWith(`${label}/`)).map((file) => file.slice(label.length + 1));
-}
-
 /** The design rules file of a repository that names screens: where it is and what it says. */
 export interface DesignRules {
   path: string;
@@ -47,23 +39,18 @@ export interface DesignRules {
 
 /**
  * The design rules of each mounted repository, in the order of the mounts, or null where there are none: the
- * repository's committed manifest names screens, and either no `files` are given or a file touches one of its pages.
+ * repository's committed manifest names screens, and either no `pages` are given or one of its pages is among them.
  * An unreadable or invalid manifest gives none.
  */
-export async function designRulesOf(
-  names: string[],
-  mounts: SandboxMount[],
-  files?: string[],
-): Promise<(DesignRules | null)[]> {
+export async function designRulesOf(mounts: SandboxMount[], pages?: string[]): Promise<(DesignRules | null)[]> {
   return Promise.all(
-    mounts.map(async (mount, index) => {
+    mounts.map(async (mount) => {
       try {
         const environment = (await repositoryScreens(mount.hostPath))?.environment;
-        const own = ownFiles(files, mountLabel(names, mount, index), mounts.length > 1);
         if (
           !environment?.screens ||
           !environment.design ||
-          (own && touchedPages(environment.screens, own).length === 0)
+          (pages && checkedPages(environment.screens, pages).length === 0)
         ) {
           return null;
         }

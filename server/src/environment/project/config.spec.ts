@@ -103,7 +103,7 @@ describe('browser checks of the manifest', () => {
   const screens = {
     serve: 'npm start',
     url: 'http://localhost:3000',
-    pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src/'] }],
+    pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }],
   };
   const manifest = (checks: unknown[], extra: object = {}) =>
     JSON.stringify({ version: 1, image: 'a', checks, ...extra });

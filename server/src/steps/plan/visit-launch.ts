@@ -17,7 +17,7 @@ import { planErrors } from '../shared/planning/plan-errors';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { drawMockups, mockupRender } from './mockups/draw';
-import { mockupPromptLines } from './mockups/prompt-lines';
+import { checkedPageLines, mockupPromptLines } from './mockups/prompt-lines';
 import { planContinue, planFollowUp } from './plan.prompts';
 import { finished } from './messages';
 import type { DrawnMockup, PlanLaunch, PlanReads, PlanVisit } from './visit-state';
@@ -40,7 +40,21 @@ function promptsOf(
   reads: PlanReads,
   visit: PlanVisit,
 ): { first: string; briefFor: (target: string) => string } {
-  const { names, mounts, impact, sections, session, limits, added, list, subtask, asked, environment, design } = visit;
+  const {
+    names,
+    mounts,
+    impact,
+    sections,
+    session,
+    limits,
+    added,
+    list,
+    subtask,
+    asked,
+    environment,
+    checkPages,
+    design,
+  } = visit;
   const agents = plannerAgentsSection(deps.env, ctx.opened.run, limits.maySplit);
   const fullFor = (target: string, chatReceived: string | null, resumed = false): string =>
     [
@@ -50,6 +64,7 @@ function promptsOf(
         screens: Boolean(environment),
       }),
       ...mockupPromptLines(environment),
+      ...checkedPageLines(environment, checkPages),
       resultPromptFor(asked, chatReceived),
     ].join('\n\n');
   const chosen = session.goesOn

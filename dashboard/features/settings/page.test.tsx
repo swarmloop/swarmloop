@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsView } from '@contract/views/settings';
 import { ApiError } from '../../lib/api';
 import { getSettings, saveSettings } from '../../lib/endpoints/endpoints';
+import { settingsView } from '../../test/settings-fixtures';
 import { mediaWidth } from '../../test/viewport';
 import { SettingsPage } from './page';
 
@@ -11,28 +12,6 @@ vi.mock('../../lib/endpoints/endpoints', () => ({ getSettings: vi.fn(), saveSett
 vi.mock('../connections', () => ({ ConnectionsPage: () => <p>connections page</p> }));
 vi.mock('./api-tokens-section', () => ({ ApiTokensSection: () => <p>tokens section</p> }));
 
-const roles = { plan: ['claude:opus'], implement: ['claude:sonnet'], review: ['claude:sonnet'] };
-const view = (settings: SettingsView['settings'] = {}): SettingsView => ({
-  settings,
-  defaults: {
-    agents: { main: roles, subtask: roles, backlog: { plan: ['claude:opus:high'] } },
-    levels: {
-      main: { plan: 'high', implement: 'high', review: 'high' },
-      subtask: { plan: 'medium', implement: 'medium', review: 'medium' },
-      backlog: { plan: 'xhigh' },
-    },
-  },
-  runtimes: [
-    { runtime: 'claude', models: ['opus', 'sonnet'], efforts: { opus: ['low', 'high'], sonnet: [] } },
-    { runtime: 'codex', models: ['gpt', 'gpt-priced'], efforts: {} },
-  ],
-  paidUse: [{ runtime: 'claude', label: 'Claude', readsPaidUse: true }],
-  modelsLimited: false,
-  server: [
-    { name: 'MAX_RUN_USD', group: 'Limits.', secret: false, source: 'default', value: '5' },
-    { name: 'SWARMLOOP_SECRET', group: 'Authentication.', secret: true, source: 'default', value: 'set' },
-  ],
-});
 const own = (...entries: [string, string][]): SettingsView['settings'] => ({
   agents: { main: { plan: entries.map(([runtime, model]) => ({ runtime, model })) } },
 });
@@ -41,10 +20,10 @@ const ownHigh: SettingsView['settings'] = {
 };
 
 beforeEach(() => {
-  vi.mocked(getSettings).mockReset().mockResolvedValue(view());
+  vi.mocked(getSettings).mockReset().mockResolvedValue(settingsView());
   vi.mocked(saveSettings)
     .mockReset()
-    .mockImplementation((body) => Promise.resolve(view(body)));
+    .mockImplementation((body) => Promise.resolve(settingsView(body)));
 });
 
 describe('SettingsPage placeholders', () => {
@@ -59,7 +38,7 @@ describe('SettingsPage placeholders', () => {
     await user.click(screen.getByRole('button', { name: 'Server' }));
     expect(screen.getAllByTestId('server-placeholder').length).toBeGreaterThan(0);
 
-    arrive(view());
+    arrive(settingsView());
     expect(await screen.findByText('MAX_RUN_USD')).toBeInTheDocument();
     expect(screen.queryByTestId('server-placeholder')).toBeNull();
   });
@@ -71,7 +50,7 @@ const planItems = (): string[] =>
     .map((item) => (item.getAttribute('aria-label') ?? '').split(',')[0]);
 
 async function openOwnPlan(settings = own(['claude', 'opus'])): Promise<ReturnType<typeof userEvent.setup>> {
-  vi.mocked(getSettings).mockResolvedValue(view(settings));
+  vi.mocked(getSettings).mockResolvedValue(settingsView(settings));
   const user = userEvent.setup({ delay: null });
   render(<SettingsPage />);
   await screen.findByRole('list', { name: 'main plan' });
@@ -144,7 +123,7 @@ describe('SettingsPage', () => {
     await user.click(screen.getByRole('combobox', { name: 'Add to main plan' }));
     expect(await screen.findByRole('option', { name: 'codex:gpt-priced' })).toBeInTheDocument();
 
-    vi.mocked(getSettings).mockResolvedValue({ ...view(), modelsLimited: true });
+    vi.mocked(getSettings).mockResolvedValue({ ...settingsView(), modelsLimited: true });
     render(<SettingsPage />);
     expect(await screen.findByText("The model list is limited to the server's models for now.")).toBeInTheDocument();
   });
@@ -186,7 +165,7 @@ describe('SettingsPage', () => {
 
   it('shows the level of the entry above, and the plain level for an own effort', async () => {
     vi.mocked(getSettings).mockResolvedValue({
-      ...view(),
+      ...settingsView(),
       runtimes: [
         {
           runtime: 'claude',
@@ -216,7 +195,7 @@ describe('SettingsPage', () => {
 
   it('shows the level before the cap on the next entry as xhigh when the entry above is max', async () => {
     vi.mocked(getSettings).mockResolvedValue({
-      ...view({
+      ...settingsView({
         agents: {
           main: {
             plan: [
@@ -361,7 +340,7 @@ describe('SettingsPage', () => {
 
   it('shows what a server setting means under its value', async () => {
     const user = userEvent.setup({ delay: null });
-    const described = view();
+    const described = settingsView();
     described.server = [
       {
         name: 'CHECKS_PARALLEL',
@@ -395,7 +374,7 @@ describe('SettingsPage', () => {
 
   it('shows where each server setting comes from, secrets included', async () => {
     const user = userEvent.setup({ delay: null });
-    const sourced = view();
+    const sourced = settingsView();
     sourced.server = [
       { name: 'MAX_RUN_USD', group: 'Limits.', secret: false, source: 'default', value: '5' },
       { name: 'MAX_RETURNS', group: 'Limits.', secret: false, source: '.env', value: '7' },

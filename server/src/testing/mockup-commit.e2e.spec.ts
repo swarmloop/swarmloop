@@ -57,7 +57,7 @@ describe('an approved mockup is committed by the run that made it, as its HTML s
 
     // A later task on the screen starts from the repository the commit made.
     await world.startFrom(runs.home, runs.a);
-    await world.plan(runs.home);
+    await world.plan(runs.home, undefined, ['home']);
 
     expect(
       world.renders.mockupCalls

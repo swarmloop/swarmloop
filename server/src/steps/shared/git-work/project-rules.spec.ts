@@ -71,7 +71,7 @@ describe('projectRules', () => {
     const screens = {
       serve: 'x',
       url: 'http://localhost:1',
-      pages: [{ name: 'home', path: '/', sizes: [{ width: 1, height: 1 }], paths: ['web/'] }],
+      pages: [{ name: 'home', path: '/', sizes: [{ width: 1, height: 1 }] }],
     };
 
     /** A repository whose committed manifest is `manifest`, with a design file in its worktree. */
@@ -91,10 +91,10 @@ describe('projectRules', () => {
       mounts: SandboxMount[],
       runtime: string,
       received: boolean,
-      files?: string[],
-    ) => projectRules(names, mounts, runtime, received, await designRulesOf(names, mounts, files));
+      pages?: string[],
+    ) => projectRules(names, mounts, runtime, received, await designRulesOf(mounts, pages));
 
-    it('follows AGENTS.md when the project names screens and no files are given', async () => {
+    it('follows AGENTS.md when the project names screens and no pages are given', async () => {
       const entries = await rulesOf(['api'], [withScreens('api', { screens })], 'claude', false);
       expect(entries).toEqual([
         { heading: 'Project rules (api)', body: 'rules' },
@@ -102,19 +102,23 @@ describe('projectRules', () => {
       ]);
     });
 
-    it('is given when a touched file is in a page path, and not when none is', async () => {
+    it('is given when a recorded page is a page of the repository, and not with none or another name', async () => {
       const mounts = [withScreens('api', { screens })];
-      expect(await rulesOf(['api'], mounts, 'claude', false, ['web/a.ts'])).toHaveLength(2);
-      expect(await rulesOf(['api'], mounts, 'claude', false, ['server/a.ts'])).toHaveLength(1);
+      expect(await rulesOf(['api'], mounts, 'claude', false, ['home'])).toHaveLength(2);
+      expect(await rulesOf(['api'], mounts, 'claude', false, [])).toHaveLength(1);
+      expect(await rulesOf(['api'], mounts, 'claude', false, ['billing'])).toHaveLength(1);
     });
 
-    it('matches the files of a diff over several repositories, named <repository>/<path>, each to its own repository', async () => {
-      const mounts = [withScreens('api', { screens }), withScreens('site', { screens })];
-      const names = ['api', 'site'];
-      const designs = async (files: string[]) =>
-        (await rulesOf(names, mounts, 'claude', false, files)).filter((entry) => entry.heading.startsWith('Design'));
-      expect(await designs(['site/web/a.ts'])).toHaveLength(1);
-      expect(await designs(['other/web/a.ts'])).toHaveLength(0);
+    it('goes to the repository whose pages are recorded, over several repositories', async () => {
+      const other = { ...screens, pages: [{ ...screens.pages[0], name: 'site' }] };
+      const mounts = [withScreens('api', { screens }), withScreens('site', { screens: other })];
+      const designs = async (pages: string[]) =>
+        (await rulesOf(['api', 'site'], mounts, 'claude', false, pages)).filter((entry) =>
+          entry.heading.startsWith('Design'),
+        );
+      expect(await designs(['site'])).toHaveLength(1);
+      expect(await designs(['home', 'site'])).toHaveLength(2);
+      expect(await designs(['other'])).toHaveLength(0);
     });
 
     it('reads the file the manifest names', async () => {

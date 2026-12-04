@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fromSwarmloop } from './config';
 
 describe('screens and design of the manifest', () => {
-  const page = { name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src/'] };
+  const page = { name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] };
   const screens = { serve: 'npm start', url: 'http://localhost:3000', pages: [page] };
   const manifest = (extra: object) => JSON.stringify({ version: 1, image: 'a', ...extra });
 
@@ -21,6 +21,12 @@ describe('screens and design of the manifest', () => {
     expect(config.screens?.pages).toEqual([page]);
     expect(config.screens?.signIn).toEqual({ page: '/login', fields: { '#user': 'test' }, submit: '#go' });
     expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' });
+  });
+
+  it('takes a page with or without paths and drops paths on read', () => {
+    const withPaths = { ...page, paths: ['src/'] };
+    expect(fromSwarmloop(manifest({ screens: { ...screens, pages: [page] } })).screens?.pages).toEqual([page]);
+    expect(fromSwarmloop(manifest({ screens: { ...screens, pages: [withPaths] } })).screens?.pages).toEqual([page]);
   });
 
   it('reads a sign-in command', () => {
@@ -83,19 +89,26 @@ describe('screens and design of the manifest', () => {
     expect(() => fromSwarmloop(manifest({ design }))).toThrow(message);
   });
 
-  it("accepts the repository's own .swarmloop.json with its overview page", () => {
+  it("accepts the repository's own .swarmloop.json with its main pages", () => {
     const own = readFileSync(join(__dirname, '../../../../.swarmloop.json'), 'utf8');
+    const rawPages = (JSON.parse(own) as { screens: { pages: { name: string; paths?: string[] }[] } }).screens.pages;
+    expect(rawPages.map((p) => [p.name, Array.isArray(p.paths)])).toEqual([
+      ['overview', true],
+      ['backlogs', true],
+      ['run', true],
+      ['settings', true],
+    ]);
     const config = fromSwarmloop(own);
     expect(config.screens?.url).toBe('http://localhost:3921');
+    const sizes = [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ];
     expect(config.screens?.pages.map((p) => ({ name: p.name, path: p.path, sizes: p.sizes }))).toEqual([
-      {
-        name: 'overview',
-        path: '/',
-        sizes: [
-          { width: 1440, height: 900 },
-          { width: 390, height: 844 },
-        ],
-      },
+      { name: 'overview', path: '/', sizes },
+      { name: 'backlogs', path: '/backlogs/swarmloop', sizes },
+      { name: 'run', path: '/runs/run-working', sizes },
+      { name: 'settings', path: '/settings', sizes },
     ]);
     expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' });
   });

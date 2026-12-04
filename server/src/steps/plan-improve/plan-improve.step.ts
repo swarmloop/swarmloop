@@ -176,7 +176,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const { names, mounts, prior, impact, limits, list, continued, runtime } = start;
     const { maySplit } = limits;
     const splitSections = splitSectionsOf(start);
-    const design = await designRulesOf(names, mounts);
+    const design = await designRulesOf(mounts);
     const fullFor = (target: string, received: string | null, resumed = false): string =>
       [
         skillPrompt(
