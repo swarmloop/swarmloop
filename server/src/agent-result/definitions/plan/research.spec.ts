@@ -25,9 +25,13 @@ describe('research result', () => {
       ok: true,
       value: { ...VALID, title: 'Fix the list' },
     });
-    expect(readResult(researchFor(true), block({ ...VALID, questions: [], title: 'Fix the list' })).ok).toBe(true);
-    expect(readResult(researchFor(false), block({ ...VALID, requirements: [{ id: 'R1', text: 'a' }] })).ok).toBe(true);
-    expect(resultPrompt(researchFor(false))).toContain('A short title for the run');
+    expect(readResult(researchFor(true, false), block({ ...VALID, questions: [], title: 'Fix the list' })).ok).toBe(
+      true,
+    );
+    expect(readResult(researchFor(false, false), block({ ...VALID, requirements: [{ id: 'R1', text: 'a' }] })).ok).toBe(
+      true,
+    );
+    expect(resultPrompt(researchFor(false, false))).toContain('A short title for the run');
   });
 
   it('reads a stored result that has no requirements', () => {
@@ -35,22 +39,44 @@ describe('research result', () => {
   });
 
   it('requires at least one requirement of a run that is not a subtask', () => {
-    expect(readResult(researchFor(false), block(VALID)).ok).toBe(false);
-    expect(readResult(researchFor(false), block({ ...VALID, requirements: [] })).ok).toBe(false);
-    expect(readResult(researchFor(false), block({ ...VALID, requirements: [{ id: 'R1', text: 'a' }] })).ok).toBe(true);
+    expect(readResult(researchFor(false, false), block(VALID)).ok).toBe(false);
+    expect(readResult(researchFor(false, false), block({ ...VALID, requirements: [] })).ok).toBe(false);
+    expect(readResult(researchFor(false, false), block({ ...VALID, requirements: [{ id: 'R1', text: 'a' }] })).ok).toBe(
+      true,
+    );
   });
 
   it('does not ask a subtask for requirements and reads an answer that sends them', () => {
     const asked = { ...VALID, questions: [] };
-    expect(readResult(researchFor(true), block(asked)).ok).toBe(true);
-    expect(readResult(researchFor(true), block({ ...asked, requirements: [{ id: 'R1', text: 'a' }] })).ok).toBe(true);
-    expect(resultPrompt(researchFor(true))).not.toContain('- requirements (');
-    expect(resultPrompt(researchFor(false))).toContain('requirements');
+    expect(readResult(researchFor(true, false), block(asked)).ok).toBe(true);
+    expect(readResult(researchFor(true, false), block({ ...asked, requirements: [{ id: 'R1', text: 'a' }] })).ok).toBe(
+      true,
+    );
+    expect(resultPrompt(researchFor(true, false))).not.toContain('- requirements (');
+    expect(resultPrompt(researchFor(false, false))).toContain('requirements');
+  });
+
+  it('offers checkPages only to a project with screens, to a subtask too, and does not require it', () => {
+    const run = { ...VALID, requirements: [{ id: 'R1', text: 'a' }], checkPages: ['run'] };
+    const task = { ...VALID, questions: [], checkPages: ['run'] };
+    expect(readResult(researchFor(false, true), block(run)).ok).toBe(true);
+    expect(readResult(researchFor(false, true), block({ ...run, checkPages: [] })).ok).toBe(true);
+    expect(readResult(researchFor(false, true), block({ ...run, checkPages: 'run' })).ok).toBe(false);
+    expect(readResult(researchFor(false, true), block({ ...VALID, requirements: [{ id: 'R1', text: 'a' }] })).ok).toBe(
+      true,
+    );
+    expect(readResult(researchFor(true, true), block(task)).ok).toBe(true);
+    expect(resultPrompt(researchFor(true, true))).toContain('checkPages');
+    expect(resultPrompt(researchFor(false, true))).toContain('explicitly asks to check');
+    expect(readResult(researchFor(false, false), block(run)).ok).toBe(false);
+    expect(readResult(researchFor(true, false), block(task)).ok).toBe(false);
+    expect(resultPrompt(researchFor(false, false))).not.toContain('checkPages');
+    expect(readResult(research, block({ ...VALID, checkPages: ['run'] })).ok).toBe(true);
   });
 
   it('rejects any other unknown key of a subtask answer, so no stored result fails the stored kind', () => {
-    expect(readResult(researchFor(true), block({ ...VALID, questions: [], stray: 1 })).ok).toBe(false);
-    expect(readResult(researchFor(true), block({ ...VALID, questions: [], requirements: 'x' })).ok).toBe(false);
+    expect(readResult(researchFor(true, false), block({ ...VALID, questions: [], stray: 1 })).ok).toBe(false);
+    expect(readResult(researchFor(true, false), block({ ...VALID, questions: [], requirements: 'x' })).ok).toBe(false);
   });
 
   it('names a status that is not one of the four', () => {
@@ -84,29 +110,30 @@ describe('what a subtask hands back in its research result', () => {
   };
 
   it('asks question, decisions and outOfScope of a subtask, in place of questions', () => {
-    const prompt = resultPrompt(researchFor(true));
+    const prompt = resultPrompt(researchFor(true, false));
     expect(prompt).toContain('question');
     expect(prompt).toContain('decisions');
     expect(prompt).toContain('outOfScope');
     expect(prompt).not.toContain('questions');
-    expect(readResult(researchFor(true), block({ ...asked, ...handBack }))).toEqual({
+    expect(readResult(researchFor(true, false), block({ ...asked, ...handBack }))).toEqual({
       ok: true,
       value: { ...asked, ...handBack },
     });
   });
 
   it('does not tell a run that is not a subtask about them', () => {
-    const prompt = resultPrompt(researchFor(false));
+    const prompt = resultPrompt(researchFor(false, false));
     expect(prompt).toContain('questions');
     expect(prompt).not.toContain('outOfScope');
     expect(
-      readResult(researchFor(false), block({ ...VALID, requirements: [{ id: 'R1', text: 'a' }], ...handBack })).ok,
+      readResult(researchFor(false, false), block({ ...VALID, requirements: [{ id: 'R1', text: 'a' }], ...handBack }))
+        .ok,
     ).toBe(false);
   });
 
   it('refuses questions that a subtask fills in, and reads an empty list', () => {
-    expect(readResult(researchFor(true), block(VALID)).ok).toBe(false);
-    expect(readResult(researchFor(true), block({ ...asked, questions: [] })).ok).toBe(true);
+    expect(readResult(researchFor(true, false), block(VALID)).ok).toBe(false);
+    expect(readResult(researchFor(true, false), block({ ...asked, questions: [] })).ok).toBe(true);
   });
 
   it('reads the stored result of a subtask that has no questions, and of an old run that has them', () => {

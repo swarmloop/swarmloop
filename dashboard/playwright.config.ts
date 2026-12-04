@@ -7,6 +7,10 @@ const env = {
   SWARMLOOP_PUBLIC_URL: `${appHost}:3921`,
 };
 
+// The browser runs in the renderer container and reaches the app and the socket as host.docker.internal; the app's server
+// runs on this host, where that name does not resolve, so it reaches the fixture API on the loopback.
+const serverEnv = { ...env, SWARMLOOP_API_URL: 'http://127.0.0.1:3922' };
+
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.browser.test.ts',
@@ -20,7 +24,7 @@ export default defineConfig({
     {
       command: 'npx next start -p 3921',
       url: 'http://127.0.0.1:3921',
-      env,
+      env: serverEnv,
     },
   ],
 });

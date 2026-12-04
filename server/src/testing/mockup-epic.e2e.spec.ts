@@ -17,7 +17,7 @@ const SCREENS = JSON.stringify({
   screens: {
     serve: 'npm start',
     url: 'http://localhost:3000',
-    pages: [{ name: 'home', path: '/', sizes: [{ width: 20, height: 10 }], paths: ['web/home'] }],
+    pages: [{ name: 'home', path: '/', sizes: [{ width: 20, height: 10 }] }],
   },
 });
 

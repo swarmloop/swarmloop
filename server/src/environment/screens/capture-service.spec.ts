@@ -121,9 +121,8 @@ describe('CaptureService', () => {
             { width: 1440, height: 900 },
             { width: 390, height: 844 },
           ],
-          paths: ['src'],
         },
-        { name: 'detail', path: '/runs/1', sizes: [{ width: 1440, height: 900 }], paths: ['src'] },
+        { name: 'detail', path: '/runs/1', sizes: [{ width: 1440, height: 900 }] },
       ];
       const { call, render, root } = setup({ screens: { pages } });
       const result = await call(['home', 'detail']);

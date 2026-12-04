@@ -1,10 +1,11 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { Egress } from '../containers/egress';
 import type { FontFace } from './font-check';
+import type { LoadResponse } from './load-answers';
 import { RendererClient, type RenderBrowser } from './renderer-client';
 import { RendererUnavailable } from './renderer-unavailable';
 import { STEADY_NOW } from './steady-page';
@@ -35,6 +36,10 @@ interface FakeOptions {
   dropped?: boolean;
   /** A selector the page does not have. */
   missingSelector?: string;
+  /** The answers the app page gets while it opens. */
+  answers?: { path: string; status: number; body: string; type?: string }[];
+  /** The app page still shows a loading state when the wait for it runs out. */
+  stillLoading?: boolean;
 }
 
 function fakeBrowser(options: FakeOptions = {}) {
@@ -42,6 +47,8 @@ function fakeBrowser(options: FakeOptions = {}) {
     contexts: [] as unknown[],
     opened: [] as string[],
     html: [] as string[],
+    /** The waitUntil of each navigation and content set, in order. */
+    waits: [] as string[],
     closed: 0,
     routes: [] as Route[],
     /** What the page was asked to do, in order. */
@@ -53,24 +60,44 @@ function fakeBrowser(options: FakeOptions = {}) {
   };
   let viewport = { width: 0, height: 0 };
   let connected = true;
+  let onResponse: (response: LoadResponse) => void = () => undefined;
   const page = {
     setViewportSize: (size: { width: number; height: number }) => {
       viewport = size;
       return Promise.resolve();
     },
-    goto: (url: string) => {
+    on: (_event: 'response', handler: (response: LoadResponse) => void) => {
+      onResponse = handler;
+    },
+    goto: (url: string, gotoOptions: { waitUntil: string }) => {
       if (options.gotoError) {
         connected = !options.dropped;
         return Promise.reject(options.gotoError);
       }
       seen.opened.push(url);
+      seen.waits.push(gotoOptions.waitUntil);
+      for (const answer of options.answers ?? []) {
+        onResponse({
+          url: () => new URL(answer.path, url).href,
+          status: () => answer.status,
+          body: () => Promise.resolve(Buffer.from(answer.body)),
+          request: () => ({ resourceType: () => answer.type ?? 'fetch' }),
+        });
+      }
       return Promise.resolve(null);
     },
-    setContent: (html: string) => {
+    setContent: (html: string, contentOptions: { waitUntil: string }) => {
       seen.html.push(html);
+      seen.waits.push(contentOptions.waitUntil);
       return Promise.resolve();
     },
     evaluate: () => Promise.resolve(options.faces ?? []),
+    waitForFunction: () => {
+      seen.events.push('waited for loading to end');
+      return options.stillLoading
+        ? Promise.reject(Object.assign(new Error('Timeout 15000ms exceeded'), { name: 'TimeoutError' }))
+        : Promise.resolve();
+    },
     screenshot: () => {
       seen.events.push('screenshot');
       return Promise.resolve(png(viewport.width, viewport.height));
@@ -223,6 +250,67 @@ describe('RendererClient', () => {
     expect(lease.leased).toEqual([{ hosts: ['localhost:3921'], run: 'run-1' }]);
   });
 
+  describe('what the page loads', () => {
+    const app = (dir: string) => ({
+      run: 'run-1',
+      source: { url: 'http://localhost:3921/' },
+      sizes: sizes(dir),
+      hosts: ['localhost:3921'],
+      fonts: [],
+    });
+
+    it('fails with the path of a fetch that answered 404 and writes no picture', async () => {
+      const { client, fake, dir } = setup({ answers: [{ path: '/api/x', status: 404, body: 'Not found' }] });
+      const result = await client.render(app(dir));
+      expect(result.ok).toBe(false);
+      expect(result.log).toContain("the page's request /api/x answered 404");
+      expect(fake.seen.events).not.toContain('screenshot');
+      expect(existsSync(join(dir, 'out', 'desktop.png'))).toBe(false);
+    });
+
+    it('fails on an empty answer and keeps a page whose answers have data', async () => {
+      const empty = setup({ answers: [{ path: '/api/runs', status: 200, body: '[]' }] });
+      expect((await empty.client.render(app(empty.dir))).log).toContain('/api/runs answered empty');
+      const full = setup({ answers: [{ path: '/api/runs', status: 200, body: '[{"id":1}]' }] });
+      expect((await full.client.render(app(full.dir))).ok).toBe(true);
+      expect(existsSync(join(full.dir, 'out', 'phone.png'))).toBe(true);
+    });
+
+    it('fails a page that still shows a loading state and writes no picture', async () => {
+      const { client, fake, dir } = setup({ stillLoading: true });
+      const result = await client.render(app(dir));
+      expect(result.ok).toBe(false);
+      expect(result.log).toContain('the page still shows a loading state');
+      expect(result.log).toContain('at 1440x900');
+      expect(fake.seen.events).not.toContain('screenshot');
+      expect(existsSync(join(dir, 'out', 'desktop.png'))).toBe(false);
+    });
+
+    it('waits for the loading to end before the picture, for an app page only', async () => {
+      const page = setup();
+      await page.client.render({ ...app(page.dir), sizes: sizes(page.dir).slice(0, 1) });
+      expect(page.fake.seen.events.filter((event) => event !== 'page closed')).toEqual([
+        'waited for loading to end',
+        'screenshot',
+      ]);
+      const mockup = setup({ stillLoading: true });
+      const htmlFile = join(mockup.dir, 'page.html');
+      writeFileSync(htmlFile, '<h1>Overview</h1>');
+      expect((await mockup.client.render({ ...app(mockup.dir), source: { htmlFile } })).ok).toBe(true);
+    });
+
+    it('opens an app page when the network is idle and sets a mockup when it loads', async () => {
+      const page = setup();
+      await page.client.render(app(page.dir));
+      expect(page.fake.seen.waits).toEqual(['networkidle', 'networkidle']);
+      const mockup = setup();
+      const htmlFile = join(mockup.dir, 'page.html');
+      writeFileSync(htmlFile, '<h1>Overview</h1>');
+      await mockup.client.render({ ...app(mockup.dir), source: { htmlFile } });
+      expect(mockup.fake.seen.waits).toEqual(['load', 'load']);
+    });
+  });
+
   describe('signing in', () => {
     const form = { url: 'http://10.9.0.7:3921/login', fields: { '#user': 'test', '#pass': 'fixture' }, submit: '#go' };
     const request = (dir: string, patch: object = {}) => ({
@@ -242,7 +330,9 @@ describe('RendererClient', () => {
         'fill #user=test',
         'fill #pass=fixture',
         'click #go',
+        'waited for loading to end',
         'screenshot',
+        'waited for loading to end',
         'screenshot',
       ]);
       expect(fake.seen.opened[0]).toBe(form.url);

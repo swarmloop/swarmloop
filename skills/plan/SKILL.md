@@ -42,6 +42,8 @@ The checklist goes in the result block, and only there. A later pass replaces th
 
 When the task creates or reworks a screen and no mockup of it exists in the repository or among the run's reference images, draw one: a single HTML file that follows the project's design rules and uses the project's fonts, sent as an entry of `mockups` with the screen's name and its `html`. Set `change` honestly: `new` for a screen that does not exist yet, `redesign` for a screen whose look changes, `small` for a small change to a screen that already has a mockup or reference. List the mockup file in the `files` of the plan items that build the screen. A task that does not touch a screen sends no `mockups`.
 
+The prompt says which pages this run checks. The plan carries those pages and adds none: do not add a page the brief did not ask for. A task of a split names the pages it checks in its description, from the run's pages. Mockups stay as above and do not depend on the pages the run checks.
+
 A `new` or `redesign` mockup waits for an OK before the plan goes on, as the project's `design.approval` says (the person by default). Each screen is asked as one question: `Do you approve the mockup of <screen>? Answer OK, or say what to change.`, with the pictures of the mockup. The answer comes back to you in the Answers section on your next visit, in any words. On an OK keep the mockup: send no `mockups` entry for that screen again. When the answer asks for changes, redraw the screen with them and send it again as a `mockups` entry; it is then asked again.
 
 ## Split

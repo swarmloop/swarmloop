@@ -32,6 +32,7 @@ import { StarterExchange } from '../shared/starters/starter-exchange';
 import { researchContinue } from './research.prompts';
 import { researchFor, type ResearchResult } from '../../agent-result/definitions/plan/research';
 import { requirementErrors, requirementsToWrite } from './requirements';
+import { checkPageErrors, pageNamesOf } from './check-pages';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { runTitle } from '../../contract/documents/requirements-view';
 import { ARTIFACTS } from '../contract/artifacts';
@@ -58,6 +59,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.needs,
     ARTIFACTS.researchResult,
     ARTIFACTS.requirementList,
+    ARTIFACTS.checkPages,
   ];
 
   constructor(kernel: StepKernel, sandbox: SandboxService, door: AgentDoor) {
@@ -87,7 +89,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const answers = (await ctx.reread(ARTIFACTS.answers)) ?? '';
     const subtask = isSubtask(ctx.opened.run);
     const launched = await this.launchResearch(input, ctx, names, answers, subtask);
-    const { result, exchange, storedList } = launched;
+    const { result, exchange, storedList, pages } = launched;
     if (result.title?.trim() && !ctx.opened.run.title?.trim()) {
       await this.runs.recordTitle(ctx.opened.run, runTitle(result.title));
     }
@@ -100,6 +102,8 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
       ...(list && JSON.stringify(list) !== JSON.stringify(storedList)
         ? [{ artifact: ARTIFACTS.requirementList, value: list }]
         : []),
+      // Research records the pages the brief asks to check whenever the project names screens.
+      ...(pages.length > 0 ? [{ artifact: ARTIFACTS.checkPages, value: result.checkPages ?? [] }] : []),
     ];
     // A subtask hands back what it asks, decides and leaves out through the one exchange; a run that is not a subtask asks a person.
     const outcome = subtask
@@ -128,19 +132,26 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     names: string[],
     answers: string,
     subtask: boolean,
-  ): Promise<{ result: ResearchResult; exchange: StarterExchange; storedList: Requirement[] | null }> {
+  ): Promise<{
+    result: ResearchResult;
+    exchange: StarterExchange;
+    storedList: Requirement[] | null;
+    pages: string[];
+  }> {
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const sections = withHandoff(answers.trim() ? [{ heading: 'Answers', body: answers }] : [], prior);
     const mounts = mountsForStep(root(this.config), ctx.opened.run.key, names, null);
-    const asked = researchFor(subtask);
+    const pages = await pageNamesOf(mounts);
+    const asked = researchFor(subtask, pages.length > 0);
     const storedList = await ctx.reread(ARTIFACTS.requirementList);
-    const design = await designRulesOf(names, mounts);
+    const design = await designRulesOf(mounts);
     // Research shares a chat with plan; its session records which definition was actually sent last.
     const promptFor = (runtime: string, received: string | null, resumed = false): string =>
       [
         skillPrompt('research', input.requirements, names, sections, mounts, {
           rules: projectRules(names, mounts, runtime, resumed, design),
         }),
+        ...pageLines(pages),
         resultPromptFor(asked, received),
       ].join('\n\n');
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
@@ -149,6 +160,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const exchange = new StarterExchange(undefined, this.clock);
     const record = await this.answeredQuestions(ctx.opened.run, answers);
     const contract = subtask ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
+    const parentPages = subtask ? await this.parentPages(ctx.opened.run) : null;
     const agentResult = await ctx.launch({
       prompt: promptFor(runtime, received, Boolean(chat?.chatId)),
       briefFor: (other) => promptFor(other, null),
@@ -156,18 +168,26 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
       continuePrompt: researchContinue(asked),
       briefing: { continued: chat !== null },
       result: asked,
-      check: (raw) =>
-        subtask
+      check: (raw) => [
+        ...checkPageErrors((raw as ResearchResult).checkPages, pages, parentPages),
+        ...(subtask
           ? exchange.check(ctx.opened.run, raw as ResearchResult, contract)
           : [
               ...requirementErrors(storedList, (raw as ResearchResult).requirements),
               // A question the person answered before is not asked again: the agent is told the answer.
               ...askedAgain((raw as ResearchResult).questions, record, this.name),
-            ],
+            ]),
+      ],
     });
     // A subtask asks `question`: its result has no `questions`.
     const given = agentResult.resultValue as ResearchResult;
-    return { result: subtask ? { ...given, questions: [] } : given, exchange, storedList };
+    return { result: subtask ? { ...given, questions: [] } : given, exchange, storedList, pages };
+  }
+
+  /** The pages the run that started a subtask checks; none when it stored none. */
+  private async parentPages(run: RunEntity): Promise<string[]> {
+    const stored = await this.parentDocument(run, ARTIFACTS.checkPages.kind);
+    return stored === null ? [] : ARTIFACTS.checkPages.parse(stored);
   }
 
   /** The requirements list the visit writes: the answer of the agent merged with the stored one and the parent's. */
@@ -220,6 +240,15 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
       handoff: summary,
     };
   }
+}
+
+/** The line that tells the agent which pages the project's screens have; none for a project without screens. */
+function pageLines(pages: string[]): string[] {
+  return pages.length === 0
+    ? []
+    : [
+        `This project's screens are: ${pages.join(', ')}. In checkPages, name only those the brief explicitly asks to check; none when it asks for no UI check.`,
+      ];
 }
 
 function listWorktrees(directory: string): string[] {

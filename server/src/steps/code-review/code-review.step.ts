@@ -58,6 +58,7 @@ const INPUTS = {
   requirementList: lateInput(ARTIFACTS.requirementList),
   requirementCoverage: lateInput(ARTIFACTS.requirementCoverage),
   repos: lateInput(ARTIFACTS.repos),
+  checkPages: lateInput(ARTIFACTS.checkPages),
   impact: lateInput(ARTIFACTS.impact),
   researchResult: lateInput(ARTIFACTS.researchResult),
   rebaseConflict: lateInput(ARTIFACTS.rebaseConflict),
@@ -182,6 +183,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     const split = isEpic(run);
     return {
       handoff,
+      pages: (await ctx.reread(ARTIFACTS.checkPages)) ?? [],
       list: requirementList?.length ? requirementList : null,
       plan,
       coveredPlan: coverage ? await approvedPlan(this.documents, run.key, coverage) : plan,
@@ -240,7 +242,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     }
     const admitted: ReviewDeps = { ...deps, start: { ...deps.start, round: true } };
     writeReviewDiff(root(this.config), key, diff.patch);
-    const { handoff, list, plan, coveredPlan, impact, contract, starter, keep, subtasks, round } =
+    const { handoff, pages, list, plan, coveredPlan, impact, contract, starter, keep, subtasks, round } =
       await this.roundReads(ctx);
     const finished = await runRound(admitted, {
       opened,
@@ -251,6 +253,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       notes,
       mounts,
       handoff,
+      pages,
       returned,
       diff,
       images: await reviewImages(this.config, key, mounts),
@@ -282,7 +285,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       recovered,
       fingerprint,
       mounts,
-      files: diff.files,
+      pages,
       requirements,
       notes,
       impact,

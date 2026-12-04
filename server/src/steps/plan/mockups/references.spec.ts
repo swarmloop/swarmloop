@@ -14,8 +14,8 @@ describe('rendering the references of a plan', () => {
   });
   afterAll(made.remove);
 
-  it('renders the committed mockup of a touched screen as a reference under the visit', async () => {
-    await renderReferences(made.render, ['dashboard/overview/card.tsx'], []);
+  it('renders the committed mockup of a recorded page as a reference under the visit', async () => {
+    await renderReferences(made.render, ['overview'], []);
     expect(made.capture.mockupCalls).toEqual([
       expect.objectContaining({
         step: 'plan',
@@ -29,15 +29,20 @@ describe('rendering the references of a plan', () => {
 
   it('says which committed mockup did not render, so that nobody expects its reference', async () => {
     made.capture.failWith = 'font did not load: Plex Sans';
-    const missed = await renderReferences(made.render, ['dashboard/overview/card.tsx'], []);
+    const missed = await renderReferences(made.render, ['overview'], []);
     expect(missed).toEqual([expect.stringContaining('mockup of overview did not render')]);
     expect(missed[0]).toContain('font did not load: Plex Sans');
   });
 
-  it('renders nothing for a touched screen without a mockup, an untouched screen or a screen drawn in this plan', async () => {
-    await renderReferences(made.render, ['dashboard/settings/page.tsx'], []);
-    await renderReferences(made.render, ['server/src/api.ts'], []);
-    await renderReferences(made.render, ['dashboard/overview/card.tsx'], ['overview']);
+  it('renders nothing for a recorded page without a mockup, no recorded page or a screen drawn in this plan', async () => {
+    await renderReferences(made.render, ['settings'], []);
+    await renderReferences(made.render, [], []);
+    await renderReferences(made.render, ['overview'], ['overview']);
+    expect(made.capture.mockupCalls).toEqual([]);
+  });
+
+  it('renders nothing for a page the brief did not name, although its mockup is committed', async () => {
+    await renderReferences(made.render, ['settings'], []);
     expect(made.capture.mockupCalls).toEqual([]);
   });
 
@@ -46,13 +51,13 @@ describe('rendering the references of a plan', () => {
     writeFileSync(real, '<html></html>');
     rmSync(join(made.render.tree, 'design/mockups/overview.html'));
     symlinkSync(real, join(made.render.tree, 'design/mockups/overview.html'));
-    await renderReferences(made.render, ['dashboard/overview/card.tsx'], []);
+    await renderReferences(made.render, ['overview'], []);
     expect(made.capture.mockupCalls).toEqual([]);
   });
 
   it('renders nothing for a project without screens', async () => {
     const environment = { ...SCREENS_ENVIRONMENT, screens: undefined };
-    await renderReferences({ ...made.render, environment }, ['dashboard/overview/card.tsx'], []);
+    await renderReferences({ ...made.render, environment }, ['overview'], []);
     expect(made.capture.mockupCalls).toEqual([]);
   });
 });

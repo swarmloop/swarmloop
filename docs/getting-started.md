@@ -188,7 +188,7 @@ A project also puts its own rules in an `AGENTS.md` at the repository root; ever
 
 ### Screens and design
 
-A project that has a user interface names its screens in `.swarmloop.json` under `screens`, with how to serve the app and how to sign in. swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there: a plan can carry a mockup, and the reviewers look at the screens a change touches instead of judging them from code alone.
+A project that has a user interface names its screens in `.swarmloop.json` under `screens`, with how to serve the app and how to sign in. swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there: a plan can carry a mockup, and the reviewers look at the pages the brief asks to check instead of judging them from code alone. A run captures nothing unless its brief names pages by their names in `screens.pages`; a page in the config has a name, a path and sizes; a `paths` entry on a page is not read.
 
 - `design` names the project's design rules (`DESIGN.md` by default), the folder of its mockups (`design/mockups/` by default) and who approves a mockup: `person` (the default), `planner` or `agent`.
 - A mockup must be approved before the work that builds on it goes on. With `person`, the question reaches a person; with `planner`, the planner above the run decides (in a backlog's run, the backlog planner), and with `agent` the implementing agent does.

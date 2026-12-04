@@ -26,7 +26,9 @@ const page = Joi.object({
     .messages({ 'string.pattern.base': '"name" must be a file-name-safe slug (lowercase letters, digits and "-")' }),
   path: Joi.string().pattern(/^\//).required().messages({ 'string.pattern.base': '"path" must start with "/"' }),
   sizes: Joi.array().items(size).min(1).required(),
-  paths: Joi.array().items(Joi.string().min(1)).required(),
+  // Accepted and dropped on read, so both the running server (which requires it) and this build accept the config.
+  // Removing it is the backlog item drop-screens-paths.
+  paths: Joi.array().items(Joi.string().min(1)).strip(),
 });
 
 const signIn = Joi.alternatives().try(

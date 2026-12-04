@@ -39,8 +39,6 @@ export interface ScreenPage {
   name: string;
   path: string;
   sizes: ScreenSize[];
-  /** Source paths whose change calls for this page. */
-  paths: string[];
 }
 
 export type ScreenSignIn = { page: string; fields: Record<string, string>; submit: string } | { command: string };
