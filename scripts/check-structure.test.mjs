@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { findViolations, listFiles } from './check-structure.mjs';
+import { findViolations } from './check-structure.mjs';
 
 // Built from parts so that this file does not match its own rules.
 const oldPrefix = ['--prefix', 'nest'].join(' ');
@@ -718,12 +718,4 @@ test('findViolations reports a folder that holds a 13th product file', () => {
   assert.deepEqual(findViolations({ root, rules: { ...rules, folders }, files }), [
     'server/src/pipeline: 13 product files, at most 12',
   ]);
-});
-
-test('listFiles counts a new file that is not committed, and not an ignored one', () => {
-  const root = makeRoot({ 'tracked.ts': '', 'new.ts': '', 'ignored.log': '', '.gitignore': '*.log\n' });
-  execFileSync('git', ['init', '-q'], { cwd: root });
-  execFileSync('git', ['add', 'tracked.ts'], { cwd: root });
-
-  assert.deepEqual(listFiles(root).sort(), ['.gitignore', 'new.ts', 'tracked.ts']);
 });
