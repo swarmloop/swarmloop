@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/run/runner';
+import { recordReturnTree } from '../../environment/checks/return-tree';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -114,5 +115,38 @@ describe('implement step result block', () => {
     expect(out.prompts[0]).toContain('The object has these fields, and no others:');
     expect(out.prompts[0]).toContain('- implementation (array of string, required)');
     expect(out.prompts[0]).not.toContain(RESULT_AS_BEFORE);
+  });
+});
+
+describe('implement step answer to a checks return', () => {
+  /** Answers a stored checks return, with the tree it judged, by one scripted agent that writes a file on the calls marked true. */
+  async function answerChecksReturn(key: string, writes: boolean[]) {
+    const tree = once.tree(key, 'billing-api');
+    let call = 0;
+    once.use(async () => {
+      if (writes[call++]) writeFileSync(join(tree, 'fixed.ts'), 'export const fixed = true;\n');
+      return result(implAnswer(['fixed the lint'], ['the check passes now']));
+    });
+    const app = once.app();
+    await seed(app, key, 'approve');
+    const run = (await app.get(RunRepository).findRun(key))!;
+    const documents = app.get(DocumentRepository);
+    await documents.putDocument(run, 'return', '## checks\nFAIL npm run lint\n');
+    await recordReturnTree(documents, run, [{ hostPath: tree, containerPath: '/work/billing-api' }]);
+    const done = await app.get(PipelineService).step('implement', key);
+    return { done, prompts: once.agent.mock.calls.map((call) => (call[0] as AgentRunInput).prompt) };
+  }
+
+  it('sends back an answer that claims a fix and left the files as the return found them, and takes the one after a file was written', async () => {
+    const out = await answerChecksReturn('PROJ-470', [false, true]);
+    expect(out.done.exitCode).toBe(0);
+    expect(out.prompts).toHaveLength(2);
+    expect(out.prompts[1]).toContain('the files are unchanged since the checks return');
+  });
+
+  it('fails the step with the reason when the files never change', async () => {
+    const out = await answerChecksReturn('PROJ-471', [false, false, false]);
+    expect(out.done.exitCode).toBe(1);
+    expect(out.done.message).toContain('the files are unchanged since the checks return');
   });
 });

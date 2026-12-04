@@ -338,6 +338,7 @@ export const SERVICE_KINDS: Readonly<Record<string, string>> = {
   environment: 'environment/project/environments',
   checks_pass: 'environment/project/environments',
   checks_skipped: 'environment/project/environments',
+  checks_tree: 'environment/checks/return-tree',
   command_passes: 'environment/checks/check-passes',
   [REBASE_JOURNAL]: 'git/rebase/journal',
   loop_mark: 'pipeline/lifecycle/run-driver',

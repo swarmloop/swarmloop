@@ -160,6 +160,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       config: this.config,
       clock: this.clock,
       environments: this.environments,
+      documents: this.documents,
       planChat: this.planChat,
       step: this.name,
       contract,
