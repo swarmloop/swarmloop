@@ -95,7 +95,7 @@ export async function writeReport(
 > {
   const names = mounts.map((mount) => basename(mount.hostPath));
   const brief = reviewBrief(opinions, exchanges);
-  const design = await designRulesOf(names, mounts, pages);
+  const design = await designRulesOf(mounts, pages);
   const sections = withImpact(
     [
       ...(implementation?.trim() ? [{ heading: 'Implementation', body: implementation }] : []),

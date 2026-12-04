@@ -124,7 +124,7 @@ export function commitScreens(tree: string, ...pages: string[]): void {
     screens: {
       serve: 'npm start',
       url: 'http://localhost:3000',
-      pages: pages.map((name) => ({ name, path: `/${name}`, sizes: [size], paths: [] })),
+      pages: pages.map((name) => ({ name, path: `/${name}`, sizes: [size] })),
     },
   };
   gitWorktree(tree);

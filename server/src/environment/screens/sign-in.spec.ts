@@ -4,7 +4,7 @@ import { join } from 'path';
 import type { ScreensConfig } from '../image/manifest-types';
 import { signInOf, type ExecResult } from './sign-in';
 
-const pages = [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src'] }];
+const pages = [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }];
 const screens = (signIn?: ScreensConfig['signIn']): ScreensConfig => ({
   serve: 'npm run serve',
   url: 'http://localhost:3000',

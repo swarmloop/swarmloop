@@ -6,9 +6,9 @@ const screens: ScreensConfig = {
   serve: 'x',
   url: 'http://localhost:1',
   pages: [
-    { name: 'home', path: '/', sizes: size, paths: [] },
-    { name: 'about', path: '/about', sizes: size, paths: [] },
-    { name: 'run', path: '/runs/a', sizes: size, paths: [] },
+    { name: 'home', path: '/', sizes: size },
+    { name: 'about', path: '/about', sizes: size },
+    { name: 'run', path: '/runs/a', sizes: size },
   ],
 };
 

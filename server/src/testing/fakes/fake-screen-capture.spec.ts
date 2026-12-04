@@ -21,7 +21,6 @@ const environment: EnvironmentConfig = {
           { width: 20, height: 10 },
           { width: 8, height: 16 },
         ],
-        paths: ['src/'],
       },
     ],
   },

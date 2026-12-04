@@ -84,8 +84,7 @@ export async function runRound(deps: ReviewDeps, input: RoundInput): Promise<Fin
   const documents = await deps.documents.listDocuments(input.opened.run.id);
   const changes = planChangesOf(documents);
   const may = await mayAsk(input.opened.run, deps.chat, { root: deps.root, env: input.env });
-  const names = input.mounts.map((mount) => basename(mount.hostPath));
-  const design = await designRulesOf(names, input.mounts, input.pages);
+  const design = await designRulesOf(input.mounts, input.pages);
   const jobs = input.pending.map((reviewer) => reviewJob(reviewer, input, changes, may, design));
   const fix = fixNotes(documents, input.handoff);
   const finished = await Promise.all(

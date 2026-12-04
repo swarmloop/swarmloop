@@ -320,7 +320,7 @@ describe('ProjectEnvironments', () => {
         screens: {
           serve: 'npm start',
           url: 'http://localhost:3000',
-          pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src/'] }],
+          pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }],
         },
         checks: [{ run: 'npm run e2e', name: 'end to end', browser: true }],
       };
@@ -459,7 +459,7 @@ describe('ProjectEnvironments checks', () => {
       const screens = {
         serve: 'npm start',
         url: 'http://localhost:3000',
-        pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }], paths: ['src/'] }],
+        pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }],
       };
       const { service, input, spawned } = setup({ config: { ...manifest, screens, checks: entries }, checkCode: 1 });
       const repo = basename(input.mounts[0].hostPath);
