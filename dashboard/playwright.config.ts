@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { OWN_APP_URL, servesOwnApp } from './test/browser-servers';
+import { OWN_APP_URL, servesOwnApp } from './browser-servers';
 
 const appHost = `http://${new URL(OWN_APP_URL).hostname}`;
 const env = {
