@@ -34,13 +34,16 @@ COPY skills /app/skills
 COPY scripts/agent-env-probe.sh /app/scripts/agent-env-probe.sh
 
 ARG SOURCE_URL=unknown
-ARG REVISION=unknown
-ARG VERSION=dev
+ARG REVISION=
+ARG VERSION=
 LABEL org.opencontainers.image.source=$SOURCE_URL \
       org.opencontainers.image.revision=$REVISION \
       org.opencontainers.image.version=$VERSION
-ENV SWARMLOOP_BUILD_VERSION=$VERSION SWARMLOOP_BUILD_REVISION=$REVISION SWARMLOOP_SOURCE_URL=$SOURCE_URL
+# A VERSION build arg is kept as given; without one, the version comes from the clone's .git.
+RUN --mount=type=bind,target=/repo sh /repo/docker/server/build-version.sh /repo /app/build
+COPY docker/server/start.sh /app/start.sh
+ENV SWARMLOOP_SOURCE_URL=$SOURCE_URL
 
 ENV SWARMLOOP_ROOT=/app
 EXPOSE 3920
-CMD ["node", "dist/api-main.js"]
+CMD ["sh", "/app/start.sh"]

@@ -75,7 +75,7 @@ export function Account({ hostOf, needsAttention }: AccountProps): ReactElement 
         login={login}
         avatarUrl={me?.avatarUrl}
         host={host}
-        version={me?.version ?? 'dev'}
+        version={me?.version}
         revision={me?.revision}
         sourceUrl={me?.sourceUrl ?? null}
         needsAttention={needsAttention}

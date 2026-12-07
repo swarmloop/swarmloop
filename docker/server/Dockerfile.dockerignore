@@ -1,0 +1,12 @@
+# The server build reads its version from the clone's .git, so .git stays in its context.
+**/node_modules
+**/dist
+**/.next
+data
+worktrees
+runs
+.idea
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
