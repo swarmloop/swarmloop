@@ -6,7 +6,7 @@ export interface BusyPage {
   waitForFunction(script: () => boolean, arg: undefined, options: { timeout: number }): Promise<unknown>;
 }
 
-/** True while the page shows an element that says it is loading (aria-busy="true"). Runs in the page. */
+/** True when the page shows no element marked aria-busy="true", that is, nothing it loads is still pending. Runs in the page. */
 function nothingBusy(): boolean {
   return document.querySelector('[aria-busy="true"]') === null;
 }
