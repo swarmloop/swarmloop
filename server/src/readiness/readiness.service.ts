@@ -81,12 +81,6 @@ export class ReadinessService {
     }
   }
 
-  /** Measures the sizes once and builds a full report now; the cached report stays as it is. */
-  async fresh(): Promise<ReadinessView> {
-    await Promise.all([this.meter.measure(), this.sandbox.machine()]);
-    return this.build();
-  }
-
   /** One build at a time, shared by every caller; it fills the cache when it ends. */
   private refresh(): Promise<ReadinessView> {
     this.building ??= this.build()
