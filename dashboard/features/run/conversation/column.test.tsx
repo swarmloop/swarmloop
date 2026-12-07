@@ -14,9 +14,9 @@ import {
   uploadFile,
 } from '../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider } from '../../shell';
-import { flowView } from '../../../test/fixtures';
-import { QueryWrapper } from '../../../test/query-wrapper';
-import { mediaWidth } from '../../../test/viewport';
+import { flowView } from '../../../test/fixtures/fixtures';
+import { QueryWrapper } from '../../../test/render/query-wrapper';
+import { mediaWidth } from '../../../test/environment/viewport';
 import { ConversationColumn } from './column';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({
@@ -29,7 +29,7 @@ vi.mock('../../../lib/endpoints/endpoints', () => ({
   uploadFile: vi.fn(),
   createRun: vi.fn(),
 }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 function Wrapper({ children }: { children: ReactNode }) {
   return (

@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRouter } from 'next/navigation';
 import { describe, expect, it } from 'vitest';
-import { mediaWidth } from '../../../test/viewport';
+import { mediaWidth } from '../../../test/environment/viewport';
 import { SidePanelHost, SidePanelProvider, SidePanelSlot, usePanelPage, useSidePanel } from '..';
 
 function Controls(): React.ReactElement {

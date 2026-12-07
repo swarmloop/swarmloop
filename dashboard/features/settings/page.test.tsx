@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsView } from '@contract/views/settings';
 import { ApiError } from '../../lib/api';
 import { getSettings, saveSettings } from '../../lib/endpoints/endpoints';
-import { settingsView } from '../../test/settings-fixtures';
-import { mediaWidth } from '../../test/viewport';
+import { settingsView } from '../../test/fixtures/settings-fixtures';
+import { mediaWidth } from '../../test/environment/viewport';
 import { SettingsPage } from './page';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getSettings: vi.fn(), saveSettings: vi.fn() }));

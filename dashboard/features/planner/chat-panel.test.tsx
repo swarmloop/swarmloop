@@ -9,9 +9,9 @@ import {
   sendBacklogMessage,
 } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, chatMessage, milestone } from '../../test/backlog-fixtures';
-import { QueryWrapper } from '../../test/query-wrapper';
-import { mediaWidth } from '../../test/viewport';
+import { backlogChatView, backlogView, chatMessage, milestone } from '../../test/fixtures/backlog-fixtures';
+import { QueryWrapper } from '../../test/render/query-wrapper';
+import { mediaWidth } from '../../test/environment/viewport';
 import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel, usePanelPage } from '../shell';
 import { PlannerPanel } from './chat-panel';
 
@@ -26,7 +26,7 @@ vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   resumeBacklogTurn: vi.fn(),
 }));
 vi.mock('../../lib/endpoints/endpoints', () => ({ getSession: vi.fn(), uploadFile: vi.fn() }));
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 /** A page of the dashboard: it says which backlog and task it belongs to, and can open the planner. */
 function Page({ backlog = null, task = null }: { backlog?: string | null; task?: string | null }): React.ReactElement {

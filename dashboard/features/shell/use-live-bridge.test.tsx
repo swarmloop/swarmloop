@@ -1,10 +1,10 @@
 import { act, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { emitted, fakeSocket, receive } from '../../test/fake-socket';
-import { flowView, runSummary } from '../../test/fixtures';
-import { doneItem, overviewView } from '../../test/overview-fixtures';
-import { runsPage } from '../../test/runs-page';
+import { emitted, fakeSocket, receive } from '../../test/environment/fake-socket';
+import { flowView, runSummary } from '../../test/fixtures/fixtures';
+import { doneItem, overviewView } from '../../test/fixtures/overview-fixtures';
+import { runsPage } from '../../test/fixtures/runs-page';
 import {
   LiveBridgeProvider,
   useBacklogLastMessage,
@@ -14,7 +14,7 @@ import {
 } from './use-live-bridge';
 import type { RunSummary } from '@contract/api';
 
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 let watch: (key: string | null) => void = () => undefined;
 let setList: (runs: RunSummary[]) => void = () => undefined;

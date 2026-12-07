@@ -4,8 +4,8 @@ import { createTheme } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReadinessItem } from '@contract/views/readiness';
 import { getReadiness } from '../../lib/endpoints/endpoints';
-import { QueryWrapper } from '../../test/query-wrapper';
-import { mediaWidth } from '../../test/viewport';
+import { QueryWrapper } from '../../test/render/query-wrapper';
+import { mediaWidth } from '../../test/environment/viewport';
 import { ReadinessStatus } from './status';
 import { ReadinessProvider } from './use-readiness';
 

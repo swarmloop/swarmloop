@@ -3,14 +3,14 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { LiveBridgeProvider } from '../../shell';
-import { flowView } from '../../../test/fixtures';
-import { QueryWrapper } from '../../../test/query-wrapper';
-import { expectNoRawJson } from '../../../test/raw-json';
+import { flowView } from '../../../test/fixtures/fixtures';
+import { QueryWrapper } from '../../../test/render/query-wrapper';
+import { expectNoRawJson } from '../../../test/render/raw-json';
 import { feedEntries } from './entries/talk-entries';
 import { ConversationFeed } from './feed';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ getStepEvents: vi.fn(), resumeRun: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 function Wrapper({ children }: { children: ReactNode }) {
   return (

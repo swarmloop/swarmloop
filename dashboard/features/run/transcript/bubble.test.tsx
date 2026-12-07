@@ -2,10 +2,10 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme } from '@mui/material/styles';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { backlogChatView, backlogView, chatMessage } from '../../../test/backlog-fixtures';
-import { flowView } from '../../../test/fixtures';
-import { QueryWrapper } from '../../../test/query-wrapper';
-import { commandEvents, stepEvent } from '../../../test/step-events';
+import { backlogChatView, backlogView, chatMessage } from '../../../test/fixtures/backlog-fixtures';
+import { flowView } from '../../../test/fixtures/fixtures';
+import { QueryWrapper } from '../../../test/render/query-wrapper';
+import { commandEvents, stepEvent } from '../../../test/fixtures/step-events';
 import { BacklogChat } from '../../backlogs';
 import { LiveBridgeProvider } from '../../shell';
 import { ConversationFeed } from '../conversation/feed';
@@ -24,7 +24,7 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   runMilestone: vi.fn(),
   runBacklog: vi.fn(),
 }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 const original: typeof window.matchMedia = window.matchMedia.bind(window);
 

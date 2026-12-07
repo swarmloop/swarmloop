@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { flowView } from '../../../../test/fixtures';
+import { flowView } from '../../../../test/fixtures/fixtures';
 import { RunDialogs } from './run-dialogs';
 
 function baseProps(overrides: Partial<ComponentProps<typeof RunDialogs>> = {}): ComponentProps<typeof RunDialogs> {

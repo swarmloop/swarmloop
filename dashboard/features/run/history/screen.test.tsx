@@ -3,15 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getFlow, getHistory } from '../../../lib/endpoints/endpoints';
 import { when } from '../../../lib/format/format';
 import userEvent from '@testing-library/user-event';
-import { receive } from '../../../test/fake-socket';
-import { flowView, historyView, runSummary } from '../../../test/fixtures';
-import { runsPage } from '../../../test/runs-page';
-import { expectNoRawJson } from '../../../test/raw-json';
+import { receive } from '../../../test/environment/fake-socket';
+import { flowView, historyView, runSummary } from '../../../test/fixtures/fixtures';
+import { runsPage } from '../../../test/fixtures/runs-page';
+import { expectNoRawJson } from '../../../test/render/raw-json';
 import { LiveBridgeProvider } from '../../shell';
 import { HistoryScreen } from './screen';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ getFlow: vi.fn(), getHistory: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 describe('HistoryScreen', () => {
   beforeEach(() => {

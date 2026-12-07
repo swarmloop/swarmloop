@@ -5,13 +5,13 @@ import { createTheme } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckCommandView } from '@contract/api';
 import { getRunLog } from '../../../../lib/endpoints/endpoints';
-import { receive } from '../../../../test/fake-socket';
-import { QueryWrapper } from '../../../../test/query-wrapper';
+import { receive } from '../../../../test/environment/fake-socket';
+import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { CommandOutput } from './command-output';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLog: vi.fn() }));
-vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake-socket')).fakeLive());
+vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
 const command = (overrides: Partial<CheckCommandView> = {}): CheckCommandView => ({
   attempt: 'att-1',

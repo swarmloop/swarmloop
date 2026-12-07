@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getRunFiles } from '../../../../../lib/endpoints/endpoints';
-import { runFilesView } from '../../../../../test/fixtures';
+import { runFilesView } from '../../../../../test/fixtures/fixtures';
 import { StepImages } from './step-images';
 
 vi.mock('../../../../../lib/endpoints/endpoints', () => ({ getRunFiles: vi.fn() }));

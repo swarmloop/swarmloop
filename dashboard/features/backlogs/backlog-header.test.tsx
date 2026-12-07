@@ -10,7 +10,7 @@ import {
   unpauseBacklog,
 } from '../../lib/endpoints/backlog-endpoints';
 import { listProjects, listRemote } from '../../lib/endpoints/endpoints';
-import { backlogView } from '../../test/backlog-fixtures';
+import { backlogView } from '../../test/fixtures/backlog-fixtures';
 import { LiveBridgeProvider } from '../shell';
 import { BacklogHeader } from './backlog-header';
 
@@ -28,7 +28,7 @@ vi.mock('../../lib/endpoints/endpoints', () => ({
   listRemote: vi.fn(),
   refreshRemote: vi.fn(),
 }));
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 const render = (ui: ReactElement) => renderInto(ui, { wrapper: LiveBridgeProvider });
 

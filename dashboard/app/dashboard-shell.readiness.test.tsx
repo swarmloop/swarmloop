@@ -4,9 +4,9 @@ import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { getReadiness, getSession, listProjects, listRuns } from '../lib/endpoints/endpoints';
-import { listRunsFrom } from '../test/runs-page';
-import { mediaWidth } from '../test/viewport';
-import { QueryWrapper } from '../test/query-wrapper';
+import { listRunsFrom } from '../test/fixtures/runs-page';
+import { mediaWidth } from '../test/environment/viewport';
+import { QueryWrapper } from '../test/render/query-wrapper';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
@@ -19,7 +19,7 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getSession: vi.fn(),
   logout: vi.fn(),
 }));
-vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
+vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });
 

@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { type ReactNode, useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
-import { QueryWrapper } from '../../../../test/query-wrapper';
+import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { getRunFiles, getStep, getStepEvents, getRunLog } from '../../../../lib/endpoints/endpoints';
-import { stepView, visitView } from '../../../../test/fixtures';
+import { stepView, visitView } from '../../../../test/fixtures/fixtures';
 import { StepDetail } from './index';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
@@ -14,7 +14,7 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getStepEvents: vi.fn(),
   getRunLog: vi.fn(),
 }));
-vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake-socket')).fakeLive());
+vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
 function Watch() {
   const { watchRun } = useLiveActions();

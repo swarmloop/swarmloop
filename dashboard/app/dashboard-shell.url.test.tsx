@@ -17,12 +17,12 @@ import {
 } from '../lib/endpoints/endpoints';
 import { BacklogScreen } from '../features/backlogs';
 import { RunScreen } from '../features/run';
-import { backlogChatView, backlogView, task } from '../test/backlog-fixtures';
-import { flowView, runSummary, stepView, visitView } from '../test/fixtures';
-import { fakeIntersectionObserver } from '../test/intersection-observer';
-import { QueryWrapper } from '../test/query-wrapper';
-import { listRunsFrom } from '../test/runs-page';
-import { mediaWidth } from '../test/viewport';
+import { backlogChatView, backlogView, task } from '../test/fixtures/backlog-fixtures';
+import { flowView, runSummary, stepView, visitView } from '../test/fixtures/fixtures';
+import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
+import { QueryWrapper } from '../test/render/query-wrapper';
+import { listRunsFrom } from '../test/fixtures/runs-page';
+import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
@@ -47,7 +47,7 @@ vi.mock('../lib/endpoints/backlog-endpoints', () => ({
   getRepositoryMain: vi.fn(),
   createBacklog: vi.fn(),
 }));
-vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
+vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });
 

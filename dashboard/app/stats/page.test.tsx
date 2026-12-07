@@ -2,14 +2,14 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Shell } from '../../features/shell';
 import { getStats } from '../../lib/endpoints/endpoints';
-import { receive } from '../../test/fake-socket';
-import { runSummary, statsView } from '../../test/fixtures';
-import { QueryWrapper } from '../../test/query-wrapper';
-import { runsPage } from '../../test/runs-page';
+import { receive } from '../../test/environment/fake-socket';
+import { runSummary, statsView } from '../../test/fixtures/fixtures';
+import { QueryWrapper } from '../../test/render/query-wrapper';
+import { runsPage } from '../../test/fixtures/runs-page';
 import StatsPage from './page';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn(), getStats: vi.fn() }));
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 beforeEach(() => {
   vi.mocked(getStats).mockReset();

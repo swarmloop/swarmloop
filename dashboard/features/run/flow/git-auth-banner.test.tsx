@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { flowView } from '../../../test/fixtures';
+import { flowView } from '../../../test/fixtures/fixtures';
 import { GitAuthBanner } from './git-auth-banner';
 
 describe('GitAuthBanner', () => {

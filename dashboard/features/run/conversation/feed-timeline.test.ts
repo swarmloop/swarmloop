@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FlowView } from '@contract/api';
 import type { PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
-import { flowView } from '../../../test/fixtures';
+import { flowView } from '../../../test/fixtures/fixtures';
 import { feedTimeline } from './feed-timeline';
 
 const at = (time: string) => `2026-11-15T${time}:00.000Z`;

@@ -8,7 +8,7 @@ import type { FlowView, HistoryView, StepView } from '@contract/api';
 import type { StepEventPage } from '@contract/steps/step-events';
 import { STEPS } from '@contract/steps/steps';
 import { answer } from './fixture-api';
-import { reviewLog } from './review-log';
+import { reviewLog } from './fixtures/review-log';
 
 describe('the fixture API', () => {
   it('answers the active runs: the working run and the one that waits for a person', async () => {

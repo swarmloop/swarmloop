@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backlogView, boardBacklog, milestone, requirement, task } from '../../../test/backlog-fixtures';
+import { backlogView, boardBacklog, milestone, requirement, task } from '../../../test/fixtures/backlog-fixtures';
 import { boardGroups, groupMilestone, requirementsMet, taskGroupKey } from './milestone-groups';
 
 function numbers(milestones: ReturnType<typeof milestone>[]): (number | null)[] {

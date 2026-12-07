@@ -2,12 +2,12 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandView } from '@contract/commands/command';
 import { getCommand } from '../../../lib/endpoints/endpoints';
-import { receive, resetFakeSocket } from '../../../test/fake-socket';
+import { receive, resetFakeSocket } from '../../../test/environment/fake-socket';
 import { useCommandOutcome } from './use-command-outcome';
 import { LiveBridgeProvider } from '../use-live-bridge';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ getCommand: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 const view = (state: CommandView['state']): CommandView => ({
   commandId: 'c1',

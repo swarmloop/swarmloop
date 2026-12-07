@@ -4,12 +4,12 @@ import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints/endpoints';
-import { receive } from '../test/fake-socket';
-import { runSummary } from '../test/fixtures';
-import { QueryWrapper } from '../test/query-wrapper';
-import { listRunsFrom } from '../test/runs-page';
-import { fakeIntersectionObserver } from '../test/intersection-observer';
-import { mediaWidth } from '../test/viewport';
+import { receive } from '../test/environment/fake-socket';
+import { runSummary } from '../test/fixtures/fixtures';
+import { QueryWrapper } from '../test/render/query-wrapper';
+import { listRunsFrom } from '../test/fixtures/runs-page';
+import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
+import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
@@ -23,7 +23,7 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   logout: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
-vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
+vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });
 

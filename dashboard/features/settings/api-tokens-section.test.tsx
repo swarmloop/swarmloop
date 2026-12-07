@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TokenView } from '@contract/people/people';
 import { createToken, listTokens, revokeToken, useExistingToken } from '../../lib/endpoints/endpoints';
-import { mediaWidth } from '../../test/viewport';
+import { mediaWidth } from '../../test/environment/viewport';
 import { ApiTokensSection } from './api-tokens-section';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({

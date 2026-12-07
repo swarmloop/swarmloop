@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@contract/api';
-import { runSummary } from '../../test/fixtures';
+import { runSummary } from '../../test/fixtures/fixtures';
 import { filterRuns, parsePart } from '@contract/views/run-list';
 import { showQuery } from './run-filter';
 

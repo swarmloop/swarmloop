@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { duration } from '../../../../lib/format/format';
-import { visitView } from '../../../../test/fixtures';
-import { QueryWrapper } from '../../../../test/query-wrapper';
-import { expectNoRawJson } from '../../../../test/raw-json';
-import { stepEvent } from '../../../../test/step-events';
+import { visitView } from '../../../../test/fixtures/fixtures';
+import { QueryWrapper } from '../../../../test/render/query-wrapper';
+import { expectNoRawJson } from '../../../../test/render/raw-json';
+import { stepEvent } from '../../../../test/fixtures/step-events';
 import { StepDocuments } from './step-documents';
 
 const checks = [

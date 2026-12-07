@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CheckCommandView, FlowView } from '@contract/api';
 import { restartWaitSentence } from '@contract/states/restart-wait';
 import { localTime } from '../../../lib/format/format';
-import { mediaWidth } from '../../../test/viewport';
+import { mediaWidth } from '../../../test/environment/viewport';
 import { statusColor } from '../../../lib/appearance/theme';
 import { FlowBoard } from './board';
 

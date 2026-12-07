@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { mediaWidth } from '../../../../test/viewport';
+import { mediaWidth } from '../../../../test/environment/viewport';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getFlow,
@@ -13,8 +13,8 @@ import {
   getSession,
 } from '../../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../../../shell';
-import { QueryWrapper } from '../../../../test/query-wrapper';
-import { flowView, stepView, visitView } from '../../../../test/fixtures';
+import { QueryWrapper } from '../../../../test/render/query-wrapper';
+import { flowView, stepView, visitView } from '../../../../test/fixtures/fixtures';
 import { RunScreen } from './index';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
@@ -34,7 +34,7 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
   skipTask: vi.fn(),
   replayStep: vi.fn(),
 }));
-vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake-socket')).fakeLive());
+vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
 function Wrapper({ children }: { children: ReactNode }) {
   return (
