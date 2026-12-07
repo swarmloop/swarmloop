@@ -41,7 +41,12 @@ export interface AgentRunResult {
   finishedAt: string;
 }
 
-/** The signal an unexplained end was caused by, read from its shell-style exit code (128 plus the signal's number); none for an answer, a kill of ours or a Stop, the memory cap's kill or any other code. */
+/**
+ * The signal an end was caused by, read from its shell-style exit code (128 plus the signal's number). It is recorded
+ * when no answer and no kill of ours explains the end. No signal is recorded for any other code, nor for the memory
+ * cap's kill (exit 137 of a capped container that was not Stopped). A Stop explains nothing here: a Stopped launch
+ * keeps its signal, so a Stopped capped launch that exits 137 records SIGKILL.
+ */
 export function endedBySignal(
   exitCode: number,
   explained: boolean,
@@ -49,13 +54,14 @@ export function endedBySignal(
   container: { memoryCapBytes?: number },
 ): { signal?: string } {
   const name = Object.entries(constants.signals).find(([, value]) => exitCode > 128 && value === exitCode - 128)?.[0];
+  if (!name || explained) return {};
   const byCap = killedByMemoryCap({
     exitCode,
     memoryCapBytes: container.memoryCapBytes,
-    killedBySwarmloop: explained,
+    killedBySwarmloop: false,
     stopped,
   });
-  return name && !explained && !byCap ? { signal: name } : {};
+  return byCap ? {} : { signal: name };
 }
 
 /** The signals a container gets when docker or the host stops it. Any other signal is a crash of the agent. */
