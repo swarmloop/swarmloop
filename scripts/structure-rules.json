@@ -252,7 +252,8 @@
     {
       "include": "docker/",
       "exclude": "\\.spec(-helpers)?\\.ts$|/fixtures?/|package-lock\\.json$|tsconfig[^/]*\\.json$|vitest\\.config\\.ts$|/golden/",
-      "pattern": "node_modules|\\.venv|['\"`/](vendor|target)['\"`/]"
+      "pattern": "node_modules|\\.venv|['\"`/](vendor|target)['\"`/]",
+      "allowFiles": ["docker/server/Dockerfile.dockerignore"]
     },
     {
       "include": ["server/src/steps/", "server/src/pipeline/", "server/src/api/"],
