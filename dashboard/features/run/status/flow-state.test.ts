@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { flowView } from '../../../test/fixtures';
-import { reviewLog } from '../../../test/review-log';
+import { flowView } from '../../../test/fixtures/fixtures';
+import { reviewLog } from '../../../test/fixtures/review-log';
 import { applyFlow, applyReviewLog, type FlowMemory } from './flow-state';
 
 function memory(overrides: Partial<FlowMemory> = {}): FlowMemory {

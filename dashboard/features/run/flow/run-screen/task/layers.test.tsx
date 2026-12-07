@@ -6,7 +6,7 @@ import type { RunState } from '@contract/states/run-state';
 import type { SubtaskStatus } from '@contract/steps/subtask';
 import { localTime, when } from '../../../../../lib/format/format';
 import { RunList } from '../../../../runs';
-import { runSummary } from '../../../../../test/fixtures';
+import { runSummary } from '../../../../../test/fixtures/fixtures';
 import { TaskLayers } from './layers';
 
 const manyFiles = Array.from({ length: 16 }, (_, index) => `server/src/file-${index}.ts`);

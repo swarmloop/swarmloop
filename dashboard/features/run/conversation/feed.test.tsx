@@ -6,16 +6,16 @@ import type { FlowView } from '@contract/api';
 import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { getStepEvents } from '../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider } from '../../shell';
-import { expectNoRawJson } from '../../../test/raw-json';
-import { flowView } from '../../../test/fixtures';
-import { QueryWrapper } from '../../../test/query-wrapper';
-import { stepEvent } from '../../../test/step-events';
+import { expectNoRawJson } from '../../../test/render/raw-json';
+import { flowView } from '../../../test/fixtures/fixtures';
+import { QueryWrapper } from '../../../test/render/query-wrapper';
+import { stepEvent } from '../../../test/fixtures/step-events';
 import { type AgentTalk, type FeedEntry } from './words';
 import { ConversationFeed } from './feed';
 import { feedEntries } from './entries/talk-entries';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ getStepEvents: vi.fn(), resumeRun: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 function Wrapper({ children }: { children: ReactNode }) {
   return (

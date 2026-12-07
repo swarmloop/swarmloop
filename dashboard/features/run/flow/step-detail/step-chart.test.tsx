@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { visitView } from '../../../../test/fixtures';
+import { visitView } from '../../../../test/fixtures/fixtures';
 import type { CheckCommandView } from '@contract/api';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { CommandChart, StepChart, startedNoContainer } from './step-chart';

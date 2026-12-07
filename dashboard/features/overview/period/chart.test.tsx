@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { OverviewBucket } from '@contract/api';
-import { overviewView } from '../../../test/overview-fixtures';
+import { overviewView } from '../../../test/fixtures/overview-fixtures';
 import { PeriodChart } from './chart';
 
 function dayBuckets(): OverviewBucket[] {

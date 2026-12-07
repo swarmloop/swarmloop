@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import type { RunChange } from '@contract/views/run-list';
-import { runSummary } from '../../../test/fixtures';
+import { runSummary } from '../../../test/fixtures/fixtures';
 import { applyRunChange } from './apply-run-change';
 
 const COUNTS = { active: 0, done: 0, planned: 0, all: 0 };

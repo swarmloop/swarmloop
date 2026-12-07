@@ -7,7 +7,7 @@ import { LiveBridgeProvider } from '../../shell';
 import { ProjectPicker } from './project-picker';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ createRepository: vi.fn(), getCommand: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 function Wrapper({ children }: { children: ReactNode }) {
   return <LiveBridgeProvider>{children}</LiveBridgeProvider>;

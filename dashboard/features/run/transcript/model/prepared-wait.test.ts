@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StepEvent } from '@contract/steps/step-events';
-import { commandEvents, stepEvent } from '../../../../test/step-events';
+import { commandEvents, stepEvent } from '../../../../test/fixtures/step-events';
 import { slowestBeforeAttempt } from './prepared-wait';
 
 const agent = {

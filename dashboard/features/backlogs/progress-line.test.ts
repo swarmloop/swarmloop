@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backlogView, milestone, task } from '../../test/backlog-fixtures';
+import { backlogView, milestone, task } from '../../test/fixtures/backlog-fixtures';
 import { progressLine } from './progress-line';
 
 describe('progressLine', () => {

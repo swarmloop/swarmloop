@@ -115,7 +115,10 @@ export function findViolations({ root, rules, files, isIgnored = gitIgnores(root
 
 function main() {
   const rules = JSON.parse(readFileSync(join(scriptsDir, 'structure-rules.json'), 'utf8'));
-  const files = execFileSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8' })
+  const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  })
     .split('\0')
     .filter(Boolean);
   const violations = findViolations({ root: repoRoot, rules, files });

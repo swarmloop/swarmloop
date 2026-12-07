@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { mediaWidth } from '../../test/viewport';
+import { mediaWidth } from '../../test/environment/viewport';
 import { ConfirmDialog } from './confirm-dialog';
 
 function confirm(onConfirm: () => Promise<unknown> = () => Promise.resolve(), tone: 'danger' | 'primary' = 'danger') {
