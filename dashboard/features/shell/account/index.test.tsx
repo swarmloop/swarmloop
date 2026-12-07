@@ -90,7 +90,7 @@ describe('Account', () => {
     expect(trigger.querySelector('.MuiSkeleton-circular')).toHaveStyle({ width: '32px', height: '32px' });
   });
 
-  it('shows the placeholder in the panel too, with the version line', async () => {
+  it('shows the placeholder in the panel too, with no version line', async () => {
     vi.mocked(getSession).mockRejectedValue(new Error('offline'));
 
     renderAccount();
@@ -100,7 +100,7 @@ describe('Account', () => {
     const menu = screen.getByRole('menu', { name: 'Account' });
     expect(screen.getByRole('presentation').querySelector('.MuiSkeleton-circular')).toHaveStyle({ width: '40px' });
     expect(within(menu).getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument();
-    expect(screen.getByText('swarmloop dev')).toBeInTheDocument();
+    expect(screen.queryByText(/^swarmloop/)).toBeNull();
   });
 
   it('shows the person after the live connect when the first read failed', async () => {
@@ -283,12 +283,22 @@ describe('Account', () => {
   });
 
   it('a version that is not a release links to the releases page', async () => {
-    vi.mocked(getSession).mockResolvedValue({ ...signedIn, version: 'dev' });
+    vi.mocked(getSession).mockResolvedValue({ ...signedIn, version: 'ae0a069' });
 
     renderAccount();
     await openMenu();
 
-    expect(screen.getByRole('link', { name: 'swarmloop dev' })).toHaveAttribute('href', `${SOURCE}/releases`);
+    expect(screen.getByRole('link', { name: 'swarmloop ae0a069' })).toHaveAttribute('href', `${SOURCE}/releases`);
+  });
+
+  it('shows no version line when the server sent no version', async () => {
+    vi.mocked(getSession).mockResolvedValue({ user: 'octocat', provider: 'github', sourceUrl: SOURCE });
+
+    renderAccount();
+    await openMenu();
+
+    expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument();
+    expect(screen.queryByText(/^swarmloop/)).toBeNull();
   });
 
   it('without a source URL the version is plain text and Documentation is absent', async () => {

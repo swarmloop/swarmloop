@@ -32,7 +32,7 @@ To change a setting, copy its line from [`defaults.env`](../defaults.env) into a
 git clone https://github.com/swarmloop/swarmloop && cd swarmloop && docker compose up -d --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
 ```
 
-Compose reads `compose.override.yml` next to `compose.yml` and builds the images from the checkout. `docker/sandbox/build.sh` builds the three agent images and the `swarmloop-egress` proxy image by hand, and `compose.override.yml` builds them too. Run it again after you update swarmloop. Docker reuses its cache, so to get newer agent CLIs and certificates run `docker/sandbox/build.sh --fresh`; every few months is enough. Each image keeps its whole CLI under `/opt/swarmloop`, so swarmloop can mount the CLI into a project's image.
+Compose reads `compose.override.yml` next to `compose.yml` and builds the images from the checkout. The server reports the tag at HEAD as its version, or else the short commit hash. `docker/sandbox/build.sh` builds the three agent images and the `swarmloop-egress` proxy image by hand, and `compose.override.yml` builds them too. Run it again after you update swarmloop. Docker reuses its cache, so to get newer agent CLIs and certificates run `docker/sandbox/build.sh --fresh`; every few months is enough. Each image keeps its whole CLI under `/opt/swarmloop`, so swarmloop can mount the CLI into a project's image.
 
 ### Update
 
@@ -45,7 +45,7 @@ docker compose pull && docker compose up -d --wait && echo "swarmloop is ready: 
 From a clone:
 
 ```sh
-git pull && SWARMLOOP_BUILD_VERSION=$(git describe --tags --abbrev=0) SWARMLOOP_BUILD_REVISION=$(git rev-parse --short HEAD) docker compose up -d --build --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
+git pull && docker compose up -d --build --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
 ```
 
 - To stay on one release, set `SWARMLOOP_VERSION` in `.env`, for example `0.2.0`.

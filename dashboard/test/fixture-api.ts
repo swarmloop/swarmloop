@@ -16,7 +16,7 @@ const READINESS: ReadinessView = {
   ).map((id) => ({ id, status: 'ok', line: `${id} is ready`, short: 'ok', action: 'Nothing to do.' })),
 };
 
-const ME: MeView = { user: 'fixture', provider: 'fixture', avatarUrl: null, version: 'dev', sourceUrl: null };
+const ME: MeView = { user: 'fixture', provider: 'fixture', avatarUrl: null, version: 'ae0a069', sourceUrl: null };
 
 async function fixtures() {
   const [overview, runs, base] = await Promise.all([
