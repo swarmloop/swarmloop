@@ -30,6 +30,8 @@ const CORE_SENTENCES = [
   'starts with a task that only gives it one',
   'and no checks yet',
   'every later task for the repository depends on the setup',
+  'is shared, and so are the changes that several tasks need',
+  'Aim for a depth of at most 3',
 ];
 
 const GENERAL_RULES = [
@@ -67,6 +69,13 @@ describe('the backlog-plan skill', () => {
   it('says how a change names the revision its brief showed, in its own part and not in the core', () => {
     expect(skill).toContain(REVISION_SENTENCE);
     expect(core).not.toContain('revision');
+  });
+
+  it('says a server link between tasks that share a file is a sign of a change several tasks need, not an order to keep', () => {
+    expect(skill).not.toContain('The server orders tasks that share a file');
+    expect(skill).toContain(
+      'The server links two tasks that share a file, so that one waits for the other. Such a link is a sign of a change several tasks need, which the plan moves into a first task (as `Shared changes first` says) so the tasks after it run side by side; it is not an order to keep.',
+    );
   });
 
   it('says a task that unblocks others goes above them with a position, dropping a file link from depends in the same change, and placing a new task after its addTasks at revision 0', () => {

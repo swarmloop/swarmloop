@@ -34,6 +34,16 @@ The next task is the repository's setup, the project base (read /work/brief/skil
 
 Its brief carries the goal, the requirements and the facts you were given, each with the file and line it rests on, to be checked against main. The code research is the task's own research step, and you do no code research to write a brief.
 
+## Shared changes first
+
+This section applies when you plan the tasks of an epic or of a milestone.
+
+The time an epic or a milestone takes grows with the depth of its graph (the number of tasks on its longest chain of `depends`), because a chain runs one task after another. The server makes the later of two tasks that change one file depend on the earlier one, so a file that every task lists turns the work into one chain.
+
+A file where tasks each add an entry (a registry or list such as module imports, the migrations index, route or step lists, `.env.example`, a README table) is shared, and so are the changes that several tasks need (shared types and contracts, shared test helpers and fixtures): they go into one first task that holds only those shared changes and the tests that prove them, never feature work of its own, and the other tasks do not touch those files, so they run side by side. The other tasks depend on that first task, and on each other only when one changes a file another lists, or calls, imports or tests code another task creates or changes. That first task is never merged with feature work.
+
+Aim for a depth of at most 3: the first task, the tasks side by side, and one task that joins them when the work needs it. A deeper graph is allowed when the work needs it, and your answer names each level beyond 3 and why: an epic's planner in its `summary`, the backlog planner in its message to the person.
+
 ## Proving the work
 
 Work is done when the behavior people rely on is proven by tests on real inputs and outputs, not when each piece passes its own narrow test. Four rules follow.
