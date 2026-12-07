@@ -22,14 +22,20 @@ function targetOf(pathname: string, words: URLSearchParams, change: ViewUrlChang
   return `${change.path ?? pathname}${query ? `?${query}` : ''}`;
 }
 
-/** Reads the view state from the URL and writes it as history entries. */
+/**
+ * Reads the view state from the URL and writes it as history entries. A write
+ * starts from the URL as it is when it writes, so a `go` kept from an older
+ * render (after a pending request) does not drop a word changed since.
+ */
 export function useViewUrl(): ViewUrl {
   const pathname = usePathname();
   const words = useSearchParams();
 
   function write(method: 'pushState' | 'replaceState', change: ViewUrlChange): void {
-    const target = targetOf(pathname, words, change);
-    if (target === `${pathname}${words.toString() ? `?${words.toString()}` : ''}`) return;
+    const livePath = window.location.pathname;
+    const liveWords = new URLSearchParams(window.location.search);
+    const target = targetOf(livePath, liveWords, change);
+    if (target === `${livePath}${liveWords.toString() ? `?${liveWords.toString()}` : ''}`) return;
     window.history[method](null, '', target);
   }
 
