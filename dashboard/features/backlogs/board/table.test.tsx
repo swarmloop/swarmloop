@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addBacklogTasks, changeBacklogTask, moveBacklogMilestone } from '../../../lib/endpoints/backlog-endpoints';
 import { uploadFile } from '../../../lib/endpoints/endpoints';
-import { backlogView, boardBacklog, milestone, task } from '../../../test/backlog-fixtures';
+import { backlogView, boardBacklog, milestone, task } from '../../../test/fixtures/backlog-fixtures';
 import { BoardTable } from './table';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({

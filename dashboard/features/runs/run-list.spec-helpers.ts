@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
 import type { SubtaskStatus } from '@contract/steps/subtask';
-import { READY_TO_MERGE, runSummary } from '../../test/fixtures';
+import { READY_TO_MERGE, runSummary } from '../../test/fixtures/fixtures';
 import { RunList } from './run-list';
 
 /** Local noon on 12 Nov 2026, so the day headers do not depend on the time zone. */

@@ -4,11 +4,11 @@ import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
-import { receive } from '../test/fake-socket';
-import { runSummary } from '../test/fixtures';
-import { listRunsFrom, runsPage } from '../test/runs-page';
-import { doneItemsOf, overviewView } from '../test/overview-fixtures';
-import { QueryWrapper } from '../test/query-wrapper';
+import { receive } from '../test/environment/fake-socket';
+import { runSummary } from '../test/fixtures/fixtures';
+import { listRunsFrom, runsPage } from '../test/fixtures/runs-page';
+import { doneItemsOf, overviewView } from '../test/fixtures/overview-fixtures';
+import { QueryWrapper } from '../test/render/query-wrapper';
 import HomePage from './page';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
@@ -19,7 +19,7 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getOverview: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
-vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
+vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 beforeEach(() => {
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));

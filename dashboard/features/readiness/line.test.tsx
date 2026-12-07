@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReadinessItem } from '@contract/views/readiness';
 import { getReadiness } from '../../lib/endpoints/endpoints';
-import { QueryWrapper } from '../../test/query-wrapper';
+import { QueryWrapper } from '../../test/render/query-wrapper';
 import { ReadinessLine } from './line';
 import { ReadinessProvider } from './use-readiness';
 

@@ -9,7 +9,7 @@ import {
   runBacklogTaskNow,
   skipBacklogTask,
 } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogView, milestone, task } from '../../../test/backlog-fixtures';
+import { backlogView, milestone, task } from '../../../test/fixtures/backlog-fixtures';
 import { BoardTable } from '../board/table';
 import { TaskEditorDialog } from './task-editor';
 import { TaskEditorForm } from './task-editor-form';

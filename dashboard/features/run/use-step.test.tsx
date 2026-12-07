@@ -4,13 +4,13 @@ import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
 import { getRunLog, getStep } from '../../lib/endpoints/endpoints';
-import { receive } from '../../test/fake-socket';
-import { stepView, visitView } from '../../test/fixtures';
+import { receive } from '../../test/environment/fake-socket';
+import { stepView, visitView } from '../../test/fixtures/fixtures';
 import { LiveBridgeProvider, useLiveActions } from '../shell';
 import { useStep } from './use-step';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getStep: vi.fn(), getRunLog: vi.fn() }));
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 function Watching({ children }: { children: ReactNode }) {
   const { watchRun } = useLiveActions();

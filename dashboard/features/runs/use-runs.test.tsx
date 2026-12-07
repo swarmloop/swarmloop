@@ -4,15 +4,15 @@ import { useEffect } from 'react';
 import type { RunsPage } from '@contract/views/run-list';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listRuns, removeRun } from '../../lib/endpoints/endpoints';
-import { receive } from '../../test/fake-socket';
-import { runSummary } from '../../test/fixtures';
-import { runsPage } from '../../test/runs-page';
+import { receive } from '../../test/environment/fake-socket';
+import { runSummary } from '../../test/fixtures/fixtures';
+import { runsPage } from '../../test/fixtures/runs-page';
 import { LiveBridgeProvider, useLiveActions } from '../shell';
 import { etaText } from '../../lib/format/eta-words';
 import { useRuns } from './use-runs';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ listRuns: vi.fn(), removeRun: vi.fn() }));
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 function Probe() {
   const { runs, error, connected, removeRun } = useRuns();

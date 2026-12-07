@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { overviewView } from '../../../test/overview-fixtures';
-import { mediaWidth } from '../../../test/viewport';
+import { overviewView } from '../../../test/fixtures/overview-fixtures';
+import { mediaWidth } from '../../../test/environment/viewport';
 import { RunningNow } from './running-now';
 
 mediaWidth(390);

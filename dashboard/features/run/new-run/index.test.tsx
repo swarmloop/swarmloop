@@ -12,7 +12,7 @@ import {
   uploadFile,
 } from '../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider } from '../../shell';
-import { mediaWidth } from '../../../test/viewport';
+import { mediaWidth } from '../../../test/environment/viewport';
 import { NewRunDialog, PREVIEW_DELAY_MS } from './index';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({
@@ -27,7 +27,7 @@ vi.mock('../../../lib/endpoints/endpoints', () => ({
   uploadFile: vi.fn(),
 }));
 
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 const render = (ui: ReactElement) => renderInto(ui, { wrapper: LiveBridgeProvider });
 

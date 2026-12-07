@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { createTheme } from '@mui/material/styles';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stepView, visitView } from '../../../test/fixtures';
+import { stepView, visitView } from '../../../test/fixtures/fixtures';
 import { AttemptSelector } from './attempt-selector';
 import { StepHeader } from '../flow/step-detail/step-header';
 import { withLog } from '../status/step-view';

@@ -13,11 +13,18 @@ import {
   listProjects,
   listRuns,
 } from '../lib/endpoints/endpoints';
-import { activeMilestoneBacklog, proposedMilestoneBacklog } from '../test/backlog-fixtures';
-import { doneItemsOf, mergedRun, overviewView, questionRun, returnsFlow, workingRun } from '../test/overview-fixtures';
-import { QueryWrapper } from '../test/query-wrapper';
-import { mediaWidth, overflowing } from '../test/viewport';
-import { listRunsFrom } from '../test/runs-page';
+import { activeMilestoneBacklog, proposedMilestoneBacklog } from '../test/fixtures/backlog-fixtures';
+import {
+  doneItemsOf,
+  mergedRun,
+  overviewView,
+  questionRun,
+  returnsFlow,
+  workingRun,
+} from '../test/fixtures/overview-fixtures';
+import { QueryWrapper } from '../test/render/query-wrapper';
+import { mediaWidth, overflowing } from '../test/environment/viewport';
+import { listRunsFrom } from '../test/fixtures/runs-page';
 import { DashboardShell } from './dashboard-shell';
 import HomePage from './page';
 
@@ -36,7 +43,7 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   logout: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
-vi.mock('../lib/live', async () => (await import('../test/fake-socket')).fakeLive());
+vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 const item = (status: 'ok' | 'warn' | 'fail') => ({
   id: 'docker' as const,

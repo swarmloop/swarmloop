@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { acceptMilestone, runMilestone } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogView, boardBacklog, task } from '../../../test/backlog-fixtures';
+import { backlogView, boardBacklog, task } from '../../../test/fixtures/backlog-fixtures';
 import { ItemsHeader, MilestoneHeader, type MilestonePlace } from './milestone-header';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({ runMilestone: vi.fn(), acceptMilestone: vi.fn() }));

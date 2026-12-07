@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBacklogs } from '../../lib/endpoints/backlog-endpoints';
-import { backlogView } from '../../test/backlog-fixtures';
-import { receive } from '../../test/fake-socket';
-import { QueryWrapper } from '../../test/query-wrapper';
+import { backlogView } from '../../test/fixtures/backlog-fixtures';
+import { receive } from '../../test/environment/fake-socket';
+import { QueryWrapper } from '../../test/render/query-wrapper';
 import { LiveBridgeProvider } from '../shell';
 import { BacklogList } from './backlog-list';
 
@@ -17,7 +17,7 @@ vi.mock('../../lib/endpoints/endpoints', () => ({
   getCommand: vi.fn(),
   createRepository: vi.fn(),
 }));
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 vi.mock('../shell', async () => {
   const bridge = await import('../shell/use-live-bridge');
   const { useOnReconnect } = await import('../shell/live/use-on-reconnect');

@@ -2,9 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getStats } from '../../lib/endpoints/endpoints';
-import { statsView } from '../../test/fixtures';
-import { QueryWrapper } from '../../test/query-wrapper';
-import { mediaWidth } from '../../test/viewport';
+import { statsView } from '../../test/fixtures/fixtures';
+import { QueryWrapper } from '../../test/render/query-wrapper';
+import { mediaWidth } from '../../test/environment/viewport';
 import { StatsSection } from './section';
 import { TILE_COLUMNS } from './tiles/stat-tiles';
 import { big, hours, ticks, usd } from './format';

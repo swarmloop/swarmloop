@@ -4,10 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklog, getBacklogChat, getRepositoryMain, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, boardBacklog } from '../../test/backlog-fixtures';
-import { receive } from '../../test/fake-socket';
-import { QueryWrapper } from '../../test/query-wrapper';
-import { mediaWidth } from '../../test/viewport';
+import { backlogChatView, backlogView, boardBacklog } from '../../test/fixtures/backlog-fixtures';
+import { receive } from '../../test/environment/fake-socket';
+import { QueryWrapper } from '../../test/render/query-wrapper';
+import { mediaWidth } from '../../test/environment/viewport';
 import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
 import { BacklogScreen } from './backlog-screen';
 import { BacklogsHome } from './home';
@@ -27,7 +27,7 @@ vi.mock('../../lib/endpoints/endpoints', () => ({
   getCommand: vi.fn(),
   createRepository: vi.fn(),
 }));
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 vi.mock('../shell', async () => {
   const bridge = await import('../shell/use-live-bridge');
   const { useOnReconnect } = await import('../shell/live/use-on-reconnect');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FlowView, TaskEntry } from '@contract/api';
 import type { LiveRunUsage } from '@contract/views/live';
-import { flowView } from '../../../test/fixtures';
+import { flowView } from '../../../test/fixtures/fixtures';
 import { withUsage } from './flow-usage';
 
 const entry = (key: string, overrides: Partial<LiveRunUsage> = {}): LiveRunUsage => ({

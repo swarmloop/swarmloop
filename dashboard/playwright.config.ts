@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { OWN_APP_URL, servesOwnApp } from './browser-servers';
+import { OWN_APP_URL, servesOwnApp } from './test/browser-servers';
 
 const appHost = `http://${new URL(OWN_APP_URL).hostname}`;
 const env = {
@@ -13,7 +13,8 @@ const env = {
 const serverEnv = { ...env, SWARMLOOP_API_URL: 'http://127.0.0.1:3922' };
 
 // Inside a swarmloop browser check the app and the fixture API come from `screens` and the browser from SWARMLOOP_CDP_URL
-// (the tests' own fixtures attach to it), so the config starts nothing. In CI and locally it starts the fixture API and the app.
+// (the shared fixture in test/renderer.spec-helpers.ts attaches to it), so the config starts nothing.
+// In CI and locally it starts the fixture API and the app.
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.browser.test.ts',

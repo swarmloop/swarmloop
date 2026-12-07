@@ -3,7 +3,7 @@ import type { StepEvent, StepEventBody } from '@contract/steps/step-events';
 import { localTime } from '../../../../lib/format/format';
 import { interruptionSentence } from '@contract/states/interruption';
 import { foldActions } from './action-rows';
-import { commandEvents, stepEvent } from '../../../../test/step-events';
+import { commandEvents, stepEvent } from '../../../../test/fixtures/step-events';
 import { actorOf, problemSummary, groupByActor, groupByAttempt, issueLinks, sideOf } from './model';
 
 const agent = {

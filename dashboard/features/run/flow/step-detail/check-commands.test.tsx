@@ -5,16 +5,16 @@ import { createTheme } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckCommandView } from '@contract/api';
 import { getRunFiles, getRunLog } from '../../../../lib/endpoints/endpoints';
-import { receive } from '../../../../test/fake-socket';
-import { runFilesView, visitView } from '../../../../test/fixtures';
-import { QueryWrapper } from '../../../../test/query-wrapper';
+import { receive } from '../../../../test/environment/fake-socket';
+import { runFilesView, visitView } from '../../../../test/fixtures/fixtures';
+import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { statusColor } from '../../../../lib/appearance/theme';
 import { CheckCommands } from './check-commands';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLog: vi.fn(), getRunFiles: vi.fn() }));
-vi.mock('../../../../lib/live', async () => (await import('../../../../test/fake-socket')).fakeLive());
+vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
 const row = (overrides: Partial<CheckCommandView>): CheckCommandView => ({
   attempt: 'att-1',

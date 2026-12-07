@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backlogChatView, backlogView, chatMessage, milestone, task } from '../../../test/backlog-fixtures';
+import { backlogChatView, backlogView, chatMessage, milestone, task } from '../../../test/fixtures/backlog-fixtures';
 import { chatRows, liveOffers } from './rows';
 
 describe('chatRows', () => {

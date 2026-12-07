@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { QueryWrapper } from '../../../../test/query-wrapper';
-import { commandEvents, stepEvent } from '../../../../test/step-events';
+import { QueryWrapper } from '../../../../test/render/query-wrapper';
+import { commandEvents, stepEvent } from '../../../../test/fixtures/step-events';
 import { TaskRow } from '../../flow/run-screen/task/row';
 import { Bubble } from '../bubble';
 import { TranscriptFeed } from '../feed';

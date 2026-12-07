@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { mediaWidth } from '../../test/viewport';
+import { mediaWidth } from '../../test/environment/viewport';
 import { PHONE_BELOW_PX, useFullScreenDialog, usePhone } from './use-phone';
 
 describe('usePhone', () => {

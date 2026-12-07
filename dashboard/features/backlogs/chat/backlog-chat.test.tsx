@@ -19,7 +19,7 @@ import {
   milestone,
   requirement,
   task,
-} from '../../../test/backlog-fixtures';
+} from '../../../test/fixtures/backlog-fixtures';
 import { BacklogChat } from './backlog-chat';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({

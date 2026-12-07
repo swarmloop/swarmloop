@@ -4,8 +4,8 @@ import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBacklog } from '../../lib/endpoints/backlog-endpoints';
 import { createRepository, getCommand, listProjects, listRemote, refreshRemote } from '../../lib/endpoints/endpoints';
-import { backlogView } from '../../test/backlog-fixtures';
-import { receive } from '../../test/fake-socket';
+import { backlogView } from '../../test/fixtures/backlog-fixtures';
+import { receive } from '../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../shell';
 import { NewBacklogDialog } from './new-backlog-dialog';
 
@@ -17,7 +17,7 @@ vi.mock('../../lib/endpoints/endpoints', () => ({
   listRemote: vi.fn(),
   refreshRemote: vi.fn(),
 }));
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 const render = (ui: ReactElement) => renderInto(ui, { wrapper: LiveBridgeProvider });
 
