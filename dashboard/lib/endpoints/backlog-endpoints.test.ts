@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { backlogChatView, backlogView } from '../../test/backlog-fixtures';
+import { backlogChatView, backlogView } from '../../test/fixtures/backlog-fixtures';
 import { api } from '../api';
 import { backlogPath } from './backlog-path';
 import {

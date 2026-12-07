@@ -14,7 +14,7 @@ import {
   withLog,
 } from './step-view.ts';
 import type { StepView } from '@contract/api';
-import { reviewLog } from '../../../test/review-log.ts';
+import { reviewLog } from '../../../test/fixtures/review-log.ts';
 
 const doneLog = `${reviewLog('ok')}\n`;
 const waitingLog = `${reviewLog('return')}\n`;

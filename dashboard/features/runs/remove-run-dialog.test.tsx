@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { runSummary } from '../../test/fixtures';
+import { runSummary } from '../../test/fixtures/fixtures';
 import { RemoveRunDialog } from './remove-run-dialog';
 
 function dialog(overrides: Partial<ComponentProps<typeof RemoveRunDialog>> = {}) {

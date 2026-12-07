@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RemoteListView } from '@contract/api';
 import { listRemote, refreshRemote } from '../../../lib/endpoints/endpoints';
-import { receive, resetFakeSocket } from '../../../test/fake-socket';
+import { receive, resetFakeSocket } from '../../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../../shell';
 import { useRemoteList } from './use-remote-list';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ listRemote: vi.fn(), refreshRemote: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 const view = (extra: Partial<RemoteListView> = {}): RemoteListView => ({
   repositories: [],

@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklog, getBacklogChat, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
-import { receive } from '../../test/fake-socket';
-import { backlogChatView, backlogView, chatMessage } from '../../test/backlog-fixtures';
-import { QueryWrapper } from '../../test/query-wrapper';
-import { mediaWidth } from '../../test/viewport';
+import { receive } from '../../test/environment/fake-socket';
+import { backlogChatView, backlogView, chatMessage } from '../../test/fixtures/backlog-fixtures';
+import { QueryWrapper } from '../../test/render/query-wrapper';
+import { mediaWidth } from '../../test/environment/viewport';
 import { useBacklog } from '../backlogs';
 import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
 import { PlannerButton } from './header-button';
@@ -18,7 +18,7 @@ vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklogChat: vi.fn(),
 }));
 vi.mock('../../lib/endpoints/endpoints', () => ({ getSession: vi.fn() }));
-vi.mock('../../lib/live', async () => (await import('../../test/fake-socket')).fakeLive());
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 const OLD = '2026-11-30T10:00:00.000Z';
 const NEW = '2026-11-30T11:00:00.000Z';

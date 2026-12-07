@@ -2,16 +2,16 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBacklogs } from '../../../lib/endpoints/backlog-endpoints';
 import { listRuns } from '../../../lib/endpoints/endpoints';
-import { proposedMilestoneBacklog } from '../../../test/backlog-fixtures';
-import { failedRun, questionRun, subtaskRun } from '../../../test/overview-fixtures';
+import { proposedMilestoneBacklog } from '../../../test/fixtures/backlog-fixtures';
+import { failedRun, questionRun, subtaskRun } from '../../../test/fixtures/overview-fixtures';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
-import { listRunsFrom } from '../../../test/runs-page';
+import { listRunsFrom } from '../../../test/fixtures/runs-page';
 import { NeedsYou } from '../index';
 import { PartsWrapper } from '../test-wrapper.spec-helpers';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ listRuns: vi.fn(), getFlow: vi.fn() }));
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 function load(runs: Parameters<typeof listRunsFrom>[0], backlogs: Awaited<ReturnType<typeof listBacklogs>> = []): void {
   vi.mocked(listRuns).mockImplementation(listRunsFrom(runs));

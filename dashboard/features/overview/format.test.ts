@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { epicSize, longDuration, oneIn, periodSentence, sharePercent, tasksMergedWords } from './format';
-import { overviewView } from '../../test/overview-fixtures';
+import { overviewView } from '../../test/fixtures/overview-fixtures';
 
 describe('overview formats', () => {
   it('pads the minutes after hours', () => {

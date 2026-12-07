@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { PhaseName } from '@contract/steps/steps';
-import { mediaWidth } from '../../../test/viewport';
+import { mediaWidth } from '../../../test/environment/viewport';
 import { PhasePicker } from './phase-picker';
 
 function picker(picked: PhaseName[]) {

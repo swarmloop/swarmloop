@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { overviewView } from '../../../test/overview-fixtures';
+import { overviewView } from '../../../test/fixtures/overview-fixtures';
 import { Money } from './money';
 
 describe('Money', () => {

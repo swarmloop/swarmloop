@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mediaWidth } from '../../../test/viewport';
+import { mediaWidth } from '../../../test/environment/viewport';
 import { DragHandle } from './row-handle';
 
 function handle(onDrop = vi.fn(), index = 1): void {

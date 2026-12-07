@@ -20,9 +20,9 @@ const ME: MeView = { user: 'fixture', provider: 'fixture', avatarUrl: null, vers
 
 async function fixtures() {
   const [overview, runs, base] = await Promise.all([
-    import('./overview-fixtures'),
-    import('./runs-page'),
-    import('./fixtures'),
+    import('./fixtures/overview-fixtures'),
+    import('./fixtures/runs-page'),
+    import('./fixtures/fixtures'),
   ]);
   const rows = [
     overview.workingRun('run-working'),
@@ -41,9 +41,9 @@ export interface Answer {
 async function loadAllFixtures(): Promise<void> {
   await Promise.all([
     fixtures(),
-    import('./backlog-fixtures'),
-    import('./run-fixtures'),
-    import('./settings-fixtures'),
+    import('./fixtures/backlog-fixtures'),
+    import('./fixtures/run-fixtures'),
+    import('./fixtures/settings-fixtures'),
   ]);
 }
 
@@ -78,7 +78,7 @@ function overviewAnswer(pathname: string, { overview, runs, base, rows }: Fixtur
 }
 
 async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
-  const backlog = await import('./backlog-fixtures');
+  const backlog = await import('./fixtures/backlog-fixtures');
   switch (pathname) {
     case '/backlogs':
       return ok([backlog.boardBacklog()]);
@@ -108,7 +108,7 @@ function repositoryAnswer(pathname: string): Answer | undefined {
 }
 
 async function runAnswer(pathname: string, search: URLSearchParams): Promise<Answer | undefined> {
-  const run = await import('./run-fixtures');
+  const run = await import('./fixtures/run-fixtures');
   const prefix = `/runs/${run.RUN_KEY}`;
   if (pathname === prefix) return ok(run.runFlow());
   if (pathname === `${prefix}/events`) return ok(run.runEvents(search.get('step')));
@@ -125,7 +125,7 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
 
 async function settingsAnswer(pathname: string): Promise<Answer | undefined> {
   if (pathname !== '/settings') return undefined;
-  return ok((await import('./settings-fixtures')).settingsView());
+  return ok((await import('./fixtures/settings-fixtures')).settingsView());
 }
 
 /**

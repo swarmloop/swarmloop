@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunCheckFileView } from '@contract/documents/run-files';
 import { getRunFiles } from '../../../../../lib/endpoints/endpoints';
-import { runFilesView } from '../../../../../test/fixtures';
+import { runFilesView } from '../../../../../test/fixtures/fixtures';
 import { CheckFiles } from './check-files';
 
 vi.mock('../../../../../lib/endpoints/endpoints', () => ({ getRunFiles: vi.fn() }));

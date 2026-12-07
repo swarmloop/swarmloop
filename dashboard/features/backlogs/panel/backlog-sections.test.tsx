@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { backlogView, milestone, requirement } from '../../../test/backlog-fixtures';
+import { backlogView, milestone, requirement } from '../../../test/fixtures/backlog-fixtures';
 import { BacklogSections } from './backlog-sections';
 
 const view = backlogView({
