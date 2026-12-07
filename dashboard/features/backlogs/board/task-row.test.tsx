@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { taskStateWord } from '@contract/states/state-words';
 import { localTime } from '../../../lib/format/format';
 import { changeBacklogTask, mergeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogView, boardBacklog, task } from '../../../test/backlog-fixtures';
+import { backlogView, boardBacklog, task } from '../../../test/fixtures/backlog-fixtures';
 import { TaskRow } from './task-row';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { runSummary } from '../../../test/fixtures';
+import { runSummary } from '../../../test/fixtures/fixtures';
 import { RunRow } from './run-row';
 
 function row(backlog?: { name: string; milestone: number | null }) {

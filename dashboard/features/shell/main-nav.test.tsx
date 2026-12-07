@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { mediaWidth } from '../../test/viewport';
+import { mediaWidth } from '../../test/environment/viewport';
 import { MainNav } from './main-nav';
 
 describe('MainNav at 375 px', () => {

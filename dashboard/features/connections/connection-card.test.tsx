@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { connectionCard } from '../../test/fixtures';
+import { connectionCard } from '../../test/fixtures/fixtures';
 import { ConnectionCard } from './connection-card';
 
 describe('ConnectionCard', () => {

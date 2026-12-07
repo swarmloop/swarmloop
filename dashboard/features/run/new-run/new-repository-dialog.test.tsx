@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RepositoryOwner } from '@contract/api';
 import type { CommandView } from '@contract/commands/command';
 import { createRepository, getCommand } from '../../../lib/endpoints/endpoints';
-import { receive } from '../../../test/fake-socket';
+import { receive } from '../../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../../shell';
 import { NewRepositoryDialog } from './new-repository-dialog';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ createRepository: vi.fn(), getCommand: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 function Wrapper({ children }: { children: ReactNode }) {
   return <LiveBridgeProvider>{children}</LiveBridgeProvider>;

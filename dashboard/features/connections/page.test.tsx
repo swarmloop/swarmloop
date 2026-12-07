@@ -14,8 +14,8 @@ import {
   saveApplication,
   testIntegration,
 } from '../../lib/endpoints/endpoints';
-import { connectionCard } from '../../test/fixtures';
-import { mediaWidth } from '../../test/viewport';
+import { connectionCard } from '../../test/fixtures/fixtures';
+import { mediaWidth } from '../../test/environment/viewport';
 import { ConnectionsPage } from './page';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({

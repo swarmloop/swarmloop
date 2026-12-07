@@ -1,13 +1,13 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDoneLately, getFlow, listRuns } from '../../../lib/endpoints/endpoints';
-import { fakeSocket, receive, resetFakeSocket } from '../../../test/fake-socket';
-import { doneItem, mergedRun, returnsFlow } from '../../../test/overview-fixtures';
+import { fakeSocket, receive, resetFakeSocket } from '../../../test/environment/fake-socket';
+import { doneItem, mergedRun, returnsFlow } from '../../../test/fixtures/overview-fixtures';
 import { DoneLately } from '../index';
 import { PartsWrapper } from '../test-wrapper.spec-helpers';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ getDoneLately: vi.fn(), getFlow: vi.fn(), listRuns: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 beforeEach(() => {
   vi.resetAllMocks();

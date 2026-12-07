@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { localTime } from '../../../lib/format/format';
-import { flowView } from '../../../test/fixtures';
+import { flowView } from '../../../test/fixtures/fixtures';
 import { LimitBanner } from './limit-banner';
 
 const limit = { runtime: 'claude', resetsAt: '2026-11-08T21:50:00.000Z', resumesAt: '2026-11-08T21:51:00.000Z' };

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { flowView } from '../../../test/fixtures';
+import { flowView } from '../../../test/fixtures/fixtures';
 import { RunHeader } from './run-screen/header/run-header';
 import { ConversationFeed } from '../conversation/feed';
 import { SidePanelProvider } from '../../shell';

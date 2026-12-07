@@ -3,13 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSession, logout } from '../../../lib/endpoints/endpoints';
-import { receive, resetFakeSocket } from '../../../test/fake-socket';
-import { mediaWidth } from '../../../test/viewport';
+import { receive, resetFakeSocket } from '../../../test/environment/fake-socket';
+import { mediaWidth } from '../../../test/environment/viewport';
 import { Account } from './index';
 import { LiveBridgeProvider } from '../use-live-bridge';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ getSession: vi.fn(), logout: vi.fn() }));
-vi.mock('../../../lib/live', async () => (await import('../../../test/fake-socket')).fakeLive());
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 const assign = vi.fn();
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });
