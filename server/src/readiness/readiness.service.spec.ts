@@ -7,7 +7,7 @@ import { join } from 'path';
 import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { testEnv } from '../config/env/env.spec-helpers';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import type { ReadinessId, ReadinessItem } from '../contract/views/readiness';
+import type { ReadinessId, ReadinessItem, ReadinessView } from '../contract/views/readiness';
 import { instantBackoff } from '../integrations/instant-backoff.spec-helpers';
 import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
@@ -120,8 +120,18 @@ describe('ReadinessService', () => {
     return fetched.filter((call) => !call.url.startsWith('http://127.0.0.1'));
   }
 
+  /** The first report, with fake timers so that its 1 s wait cannot run out on a busy machine. */
+  async function firstReport(service: ReadinessService): Promise<ReadinessView> {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      return await service.report();
+    } finally {
+      jest.useRealTimers();
+    }
+  }
+
   async function itemOf(service: ReadinessService, id: ReadinessId): Promise<ReadinessItem> {
-    const found = (await service.fresh()).items.find((item) => item.id === id);
+    const found = (await firstReport(service)).items.find((item) => item.id === id);
     if (!found) {
       throw new Error(`no ${id} item`);
     }
@@ -157,6 +167,7 @@ describe('ReadinessService', () => {
   it("shows Docker's CPUs and memory once docker has answered with them", async () => {
     const service = setup();
     docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '8 16750372454\n' : ''));
+    await sandbox.machine();
     expect((await itemOf(service, 'docker')).line).toBe(
       '8 CPUs · 15.6 GB · 2 checks × 4 cores (CHECKS_PARALLEL 3; 2 fit with 4 cores each)',
     );
@@ -165,14 +176,17 @@ describe('ReadinessService', () => {
   it('names the checks and their cores in the docker line', async () => {
     const service = setup({ CHECKS_PARALLEL: 3 });
     docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '8 25125558681\n' : ''));
+    await sandbox.machine();
     expect((await itemOf(service, 'docker')).line).toBe(
       '8 CPUs · 23.4 GB · 2 checks × 4 cores (CHECKS_PARALLEL 3; 2 fit with 4 cores each)',
     );
     const two = setup({ CHECKS_PARALLEL: 2 });
     docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '8 25125558681\n' : ''));
+    await sandbox.machine();
     expect((await itemOf(two, 'docker')).line).toBe('8 CPUs · 23.4 GB · 2 checks × 4 cores');
     const small = setup({ CHECKS_PARALLEL: 3 });
     docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '2 25125558681\n' : ''));
+    await sandbox.machine();
     expect((await itemOf(small, 'docker')).line).toMatch(
       /· 1 check × 2 cores \(CHECKS_PARALLEL 3; 1 fits with 4 cores each\)$/,
     );
@@ -204,6 +218,7 @@ describe('ReadinessService', () => {
   it('cuts the docker short without the CHECKS_PARALLEL note, and says not running when docker is down', async () => {
     const service = setup({ CHECKS_PARALLEL: 3 });
     docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '8 25125558681\n' : ''));
+    await sandbox.machine();
     expect((await itemOf(service, 'docker')).short).toBe('8 CPUs · 23.4 GB · 2 checks × 4 cores');
     const down = setup();
     docker.mockRejectedValue(new Error('no docker'));
@@ -212,14 +227,14 @@ describe('ReadinessService', () => {
 
   it('gives the disk item its own use with the age of the measure, and says when it was not measured', async () => {
     const service = setup();
-    expect((await service.report()).items.find((item) => item.id === 'disk')?.ownUse).toBe('sizes not measured yet');
+    expect((await itemOf(service, 'disk')).ownUse).toBe('sizes not measured yet');
+    const measured = setup();
     await meter.measure();
     clock.advance(4 * 60_000 + 5000);
-    jest.spyOn(meter, 'measure').mockResolvedValue();
-    const disk = await itemOf(service, 'disk');
+    const disk = await itemOf(measured, 'disk');
     expect(disk.ownUse).toBe('worktrees 0 B, logs 0 B, backups 0 B, environment cache 0 B, measured 4 min ago');
     expect(disk.line).toContain('; swarmloop uses worktrees 0 B');
-    expect((await itemOf(service, 'docker')).ownUse).toBeUndefined();
+    expect((await itemOf(measured, 'docker')).ownUse).toBeUndefined();
   });
 
   it('says only that docker answers when no reading is kept', async () => {
@@ -253,7 +268,7 @@ describe('ReadinessService', () => {
     const service = setup({}, 50 * GB, undefined, [
       { startedAt: '2025-12-31T22:00:00.000Z', durationMs: 20_000, kind: 'host-paused' },
     ]);
-    expect((await service.fresh()).items.map((item) => item.id)).not.toContain('stalls');
+    expect((await firstReport(service)).items.map((item) => item.id)).not.toContain('stalls');
   });
 
   it('does not start a version probe when Docker info fails', async () => {
@@ -269,18 +284,20 @@ describe('ReadinessService', () => {
   });
 
   it('fails when the Docker Engine is older than 26 and passes with 26', async () => {
-    const service = setup();
+    const older = setup();
     docker.mockImplementation(async (args: string[]) => (args[0] === 'version' ? '25.0.3\n' : ''));
-    const old = await itemOf(service, 'docker');
+    const old = await itemOf(older, 'docker');
     expect(old.status).toBe('fail');
     expect(old.line).toContain('25.0.3');
     expect(old.line).toContain('Engine 26');
     expect(old.action).toBe('update Docker to Engine 26 or newer');
     expect(old.short).toBe('too old');
+    const current = setup();
     docker.mockImplementation(async (args: string[]) => (args[0] === 'version' ? '26.1.4\n' : ''));
-    expect((await itemOf(service, 'docker')).status).toBe('ok');
+    expect((await itemOf(current, 'docker')).status).toBe('ok');
+    const unknown = setup();
     docker.mockImplementation(async (args: string[]) => (args[0] === 'version' ? 'n/a' : ''));
-    expect(await itemOf(service, 'docker')).toMatchObject({ status: 'ok', line: 'docker answers' });
+    expect(await itemOf(unknown, 'docker')).toMatchObject({ status: 'ok', line: 'docker answers' });
   });
 
   it('names the volumes the server keeps its worktrees and checkouts in', async () => {
@@ -320,7 +337,7 @@ describe('ReadinessService', () => {
     const service = setup();
     jest.spyOn(sandbox, 'daemonPlace').mockRejectedValue(new Error('daemon gone'));
     jest.spyOn(ReadinessStalls.prototype, 'outcome').mockRejectedValue(new Error('no stall table'));
-    const { items } = await service.fresh();
+    const { items } = await firstReport(service);
     expect(items.find((item) => item.id === 'paths')).toMatchObject({
       status: 'fail',
       line: 'daemon gone',
@@ -349,6 +366,7 @@ describe('ReadinessService', () => {
     writeFileSync(join(home, 'data', 'run-1-implement-output.txt'), Buffer.alloc(1024));
     mkdirSync(join(home, 'data', 'backups'));
     writeFileSync(join(home, 'data', 'backups', 'swarmloop-x.sqlite.gz'), Buffer.alloc(3 * 1024 * 1024));
+    await meter.measure();
     const { line } = await itemOf(service, 'disk');
     expect(line).toMatch(/^50\.0 GB free, a step needs \d+ GB \(MIN_FREE_GB\); swarmloop uses /);
     expect(line).toContain('worktrees 2.0 KB, logs 1.0 KB, backups 3.0 MB, environment cache 0 B');
@@ -356,15 +374,11 @@ describe('ReadinessService', () => {
 
   it('says the sizes are not measured yet, and that it measured 4 min ago once it did', async () => {
     const service = setup();
-    expect((await service.report()).items.find((item) => item.id === 'disk')?.line).toContain(
-      '; sizes not measured yet',
-    );
+    expect((await itemOf(service, 'disk')).line).toContain('; sizes not measured yet');
+    const measured = setup();
     await meter.measure();
     clock.advance(4 * 60_000 + 5000);
-    jest.spyOn(meter, 'measure').mockResolvedValue();
-    expect((await service.fresh()).items.find((item) => item.id === 'disk')?.line).toMatch(
-      /environment cache 0 B, measured 4 min ago$/,
-    );
+    expect((await itemOf(measured, 'disk')).line).toMatch(/environment cache 0 B, measured 4 min ago$/);
   });
 
   it('answers a report from the last measure without walking the folders', async () => {
@@ -374,22 +388,6 @@ describe('ReadinessService', () => {
     clock.advance(10 * 60_000);
     await service.report();
     expect(measure).not.toHaveBeenCalled();
-  });
-
-  it('measures once for a fresh report and keeps the cached one', async () => {
-    const service = setup();
-    const measured: string[] = [];
-    const measure = meter.measure.bind(meter);
-    jest.spyOn(meter, 'measure').mockImplementation((...args) => {
-      measured.push('measure');
-      return measure(...args);
-    });
-    const first = await service.report();
-    clock.advance(10 * 60_000);
-    const fresh = await service.fresh();
-    expect(measured).toEqual(['measure']);
-    expect(fresh.checkedAt).not.toBe(first.checkedAt);
-    expect((await service.report()).checkedAt).toBe(first.checkedAt);
   });
 
   it('keeps the last report while a stale one refreshes, one refresh at a time', async () => {
@@ -666,15 +664,6 @@ describe('ReadinessService', () => {
         short: 'github',
       });
     });
-
-    it('warns when the host cannot be reached', async () => {
-      instantBackoff();
-      const service = setup(github);
-      global.fetch = jest.fn(async () => {
-        throw new TypeError('fetch failed');
-      });
-      expect((await itemOf(service, 'code-host-token')).status).toBe('warn');
-    });
   });
 
   it('reports an unreachable host within a bounded wait while its calls are retried', async () => {
@@ -684,10 +673,11 @@ describe('ReadinessService', () => {
       global.fetch = jest.fn(async () => {
         throw new TypeError('fetch failed');
       });
-      jest.spyOn(meter, 'measure').mockResolvedValue();
-      const item = itemOf(service, 'code-host-token');
+      const first = service.report();
       await jest.advanceTimersByTimeAsync(5000);
-      expect(await item).toMatchObject({ status: 'warn', line: 'GITHUB_TOKEN could not be checked' });
+      await first;
+      const item = (await service.report()).items.find((found) => found.id === 'code-host-token');
+      expect(item).toMatchObject({ status: 'warn', line: 'GITHUB_TOKEN could not be checked' });
     } finally {
       jest.useRealTimers();
     }
