@@ -23,12 +23,6 @@ describe('screens and design of the manifest', () => {
     expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' });
   });
 
-  it('takes a page with or without paths and drops paths on read', () => {
-    const withPaths = { ...page, paths: ['src/'] };
-    expect(fromSwarmloop(manifest({ screens: { ...screens, pages: [page] } })).screens?.pages).toEqual([page]);
-    expect(fromSwarmloop(manifest({ screens: { ...screens, pages: [withPaths] } })).screens?.pages).toEqual([page]);
-  });
-
   it('reads a sign-in command', () => {
     const config = fromSwarmloop(manifest({ screens: { ...screens, signIn: { command: 'node login.js' } } }));
     expect(config.screens?.signIn).toEqual({ command: 'node login.js' });
@@ -64,9 +58,9 @@ describe('screens and design of the manifest', () => {
       '"screens.pages[0].sizes[0].width" must be greater than or equal to 1',
     ],
     [
-      'paths that are not an array',
-      { pages: [{ ...page, paths: 'src/' }] },
-      '"screens.pages[0].paths" must be an array',
+      'a page that still has paths',
+      { pages: [{ ...page, paths: ['src/'] }] },
+      '"screens.pages[0].paths" is not allowed',
     ],
     ['a name that is not a slug', { pages: [{ ...page, name: 'Home Page' }] }, 'file-name-safe slug'],
     ['a path without a slash', { pages: [{ ...page, path: 'home' }] }, '"path" must start with "/"'],
@@ -91,12 +85,12 @@ describe('screens and design of the manifest', () => {
 
   it("accepts the repository's own .swarmloop.json with its main pages", () => {
     const own = readFileSync(join(__dirname, '../../../../.swarmloop.json'), 'utf8');
-    const rawPages = (JSON.parse(own) as { screens: { pages: { name: string; paths?: string[] }[] } }).screens.pages;
-    expect(rawPages.map((p) => [p.name, Array.isArray(p.paths)])).toEqual([
-      ['overview', true],
-      ['backlogs', true],
-      ['run', true],
-      ['settings', true],
+    const rawPages = (JSON.parse(own) as { screens: { pages: { name: string }[] } }).screens.pages;
+    expect(rawPages.map((p) => [p.name, 'paths' in p])).toEqual([
+      ['overview', false],
+      ['backlogs', false],
+      ['run', false],
+      ['settings', false],
     ]);
     const config = fromSwarmloop(own);
     expect(config.screens?.url).toBe('http://localhost:3921');
