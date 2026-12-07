@@ -69,6 +69,32 @@ describe('the plan skill and the planner core', () => {
   });
 });
 
+describe('the shared changes rule', () => {
+  const mark = '[planner core: Shared changes first]';
+  const shared = plannerCoreSection('Shared changes first');
+
+  it('states the rule once in the core, for the epic and the milestone planner', () => {
+    expect(shared).toContain('one first task that holds only those shared changes');
+    expect(shared).toContain('Aim for a depth of at most 3');
+    expect(shared).toContain('in its `summary`');
+    expect(shared).toContain('the backlog planner in its message');
+    expect(raw).not.toContain('Aim for a depth of at most 3');
+    expect(raw).not.toContain('is shared, and so are the changes that several tasks need');
+  });
+
+  it('is taken into the Split section by its mark, and into the split prompt only', () => {
+    expect(raw.split(mark)).toHaveLength(2);
+    expect(raw.indexOf(mark)).toBeGreaterThan(raw.indexOf('## Split'));
+    expect(raw.indexOf(mark)).toBeLessThan(raw.indexOf('## Answer a person'));
+    expect(skillPrompt('plan', '{}', ['api'], [], [], { split: true })).toContain(shared);
+    expect(skillPrompt('plan', '{}', ['api'], [], [], { split: false })).not.toContain(shared);
+  });
+
+  it('reaches the backlog planner in its whole core, the same copy', () => {
+    expect(skillPrompt('backlog-plan', '{}', ['api'])).toContain(shared);
+  });
+});
+
 describe('the proving rule', () => {
   const mark = '[planner core: Proving the work]';
   const proving = plannerCoreSection('Proving the work');
