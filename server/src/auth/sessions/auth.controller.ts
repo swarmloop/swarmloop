@@ -226,9 +226,9 @@ export class AuthController {
     const { SWARMLOOP_BUILD_VERSION: version, SWARMLOOP_SOURCE_URL: source } = this.config.env;
     const revision = this.config.env.SWARMLOOP_BUILD_REVISION;
     return {
-      version: version || 'dev',
+      ...(version ? { version } : {}),
       sourceUrl: /^https?:\/\//.test(source) ? source : null,
-      ...(revision && revision !== 'unknown' ? { revision: revision.slice(0, 7) } : {}),
+      ...(revision && revision !== version ? { revision: revision.slice(0, 7) } : {}),
     };
   }
 
