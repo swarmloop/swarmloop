@@ -46,6 +46,21 @@ describe('useViewUrl', () => {
     expect(window.location.search).toBe('?a=1&b=x&c=3');
   });
 
+  it('a go kept from an older render keeps a word pushed since', async () => {
+    const kept: { go?: ReturnType<typeof useViewUrl>['go'] } = {};
+    function Keeper() {
+      const url = useViewUrl();
+      kept.go ??= url.go;
+      return <button onClick={() => kept.go?.({ words: { c: '3' } })}>kept</button>;
+    }
+    render(<Keeper />);
+    act(() => window.history.pushState(null, '', '/runs/r?a=1&b=x&d=4'));
+    const before = window.history.length;
+    await userEvent.click(screen.getByText('kept'));
+    expect(window.history.length).toBe(before + 1);
+    expect(window.location.search).toBe('?a=1&b=x&d=4&c=3');
+  });
+
   it('Back restores the previous words', async () => {
     render(<Probe />);
     await userEvent.click(screen.getByText('go'));

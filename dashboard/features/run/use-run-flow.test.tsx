@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { getFlow, getRunLog, replayStep, stopRun } from '../../lib/endpoints/endpoints';
+import { getFlow, getRunLog, replayStep, resumeRun, stopRun } from '../../lib/endpoints/endpoints';
 import { emitted, receive } from '../../test/environment/fake-socket';
 import { flowView } from '../../test/fixtures/fixtures';
 import { reviewLog } from '../../test/fixtures/review-log';
@@ -13,6 +13,7 @@ vi.mock('../../lib/endpoints/endpoints', () => ({
   getRunLog: vi.fn(),
   stopRun: vi.fn(),
   replayStep: vi.fn(),
+  resumeRun: vi.fn(),
 }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
@@ -143,13 +144,14 @@ describe('useRunFlow', () => {
 
   describe('the open step in the path', () => {
     function PathProbe() {
-      const { flow, selected, selectStep, startReplay } = useRunFlow('run-1');
+      const { flow, selected, selectStep, startReplay, resumeRun: resume } = useRunFlow('run-1');
       return (
         <div>
           <p>{flow ? `selected: ${selected ?? 'none'}` : 'Loading'}</p>
           <button onClick={() => selectStep('requirements')}>pick requirements</button>
           <button onClick={() => selectStep('checks')}>pick checks</button>
           <button onClick={() => void startReplay('plan', 'p', ['planning'])}>replay</button>
+          <button onClick={resume}>resume</button>
         </div>
       );
     }
@@ -197,6 +199,26 @@ describe('useRunFlow', () => {
       await act(async () => screen.getByRole('button', { name: 'replay' }).click());
 
       expect(window.location.pathname).toBe('/runs/run-1');
+    });
+
+    it('keeps a word changed while a resume is pending when the follow writes the run path', async () => {
+      vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'failed' }));
+      let finish: (() => void) | undefined;
+      vi.mocked(resumeRun).mockReturnValue(
+        new Promise((resolve) => {
+          finish = () => resolve({});
+        }),
+      );
+      window.history.pushState(null, '', '/runs/run-1/requirements');
+      render(<PathProbe />, { wrapper: LiveBridgeProvider });
+      await screen.findByText('selected: requirements');
+
+      act(() => screen.getByRole('button', { name: 'resume' }).click());
+      act(() => window.history.pushState(null, '', '/runs/run-1/requirements?brief=run-1'));
+      await act(async () => finish?.());
+
+      expect(window.location.pathname).toBe('/runs/run-1');
+      expect(window.location.search).toBe('?brief=run-1');
     });
   });
 
