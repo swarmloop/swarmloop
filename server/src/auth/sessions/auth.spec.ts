@@ -109,7 +109,6 @@ describe('login and the auth guard', () => {
       user: 'ann',
       provider: 'github',
       avatarUrl: 'https://avatars.test/ann.png',
-      version: 'dev',
       sourceUrl: null,
       role: 'member',
     });
@@ -131,9 +130,18 @@ describe('login and the auth guard', () => {
     expect(await (await fetch(`${app.url}/auth/me`)).json()).toMatchObject({ revision: 'ae0a069' });
   });
 
-  it.each(['', 'unknown'])('adds no revision when the build revision is %j', async (revision) => {
-    await start('github:ann', { SWARMLOOP_BUILD_REVISION: revision });
+  it('adds no revision when the build revision is empty', async () => {
+    await start('github:ann', { SWARMLOOP_BUILD_REVISION: '' });
     expect(await (await fetch(`${app.url}/auth/me`)).json()).not.toHaveProperty('revision');
+  });
+
+  it('adds no revision when it equals the version, as a build with no tag at HEAD', async () => {
+    await start('github:ann', { SWARMLOOP_BUILD_VERSION: 'ae0a069', SWARMLOOP_BUILD_REVISION: 'ae0a069' });
+    expect(await (await fetch(`${app.url}/auth/me`)).json()).toEqual({
+      user: null,
+      version: 'ae0a069',
+      sourceUrl: null,
+    });
   });
 
   it('keeps the photo of a person after a restart', async () => {

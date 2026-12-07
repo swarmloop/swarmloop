@@ -41,7 +41,7 @@ interface AccountPanelProps {
   login: string;
   avatarUrl: string | null | undefined;
   host: AccountHost | null;
-  version: string;
+  version: string | undefined;
   revision: string | undefined;
   sourceUrl: string | null;
   needsAttention: boolean;
@@ -151,10 +151,14 @@ function AccountMenu(props: AccountPanelProps): ReactElement {
           <Row icon={<LogoutOutlined />}>Log out</Row>
         </MenuItem>
       </Box>
-      <Divider />
-      <Box sx={{ px: 2, py: 1 }}>
-        <AccountVersion version={version} revision={revision} sourceUrl={sourceUrl} />
-      </Box>
+      {version ? (
+        <>
+          <Divider />
+          <Box sx={{ px: 2, py: 1 }}>
+            <AccountVersion version={version} revision={revision} sourceUrl={sourceUrl} />
+          </Box>
+        </>
+      ) : null}
     </>
   );
 }
