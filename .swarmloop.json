@@ -83,8 +83,7 @@
         "sizes": [
           { "width": 1440, "height": 900 },
           { "width": 390, "height": 844 }
-        ],
-        "paths": ["dashboard/"]
+        ]
       },
       {
         "name": "backlogs",
@@ -92,8 +91,7 @@
         "sizes": [
           { "width": 1440, "height": 900 },
           { "width": 390, "height": 844 }
-        ],
-        "paths": ["dashboard/"]
+        ]
       },
       {
         "name": "run",
@@ -101,8 +99,7 @@
         "sizes": [
           { "width": 1440, "height": 900 },
           { "width": 390, "height": 844 }
-        ],
-        "paths": ["dashboard/"]
+        ]
       },
       {
         "name": "settings",
@@ -110,8 +107,7 @@
         "sizes": [
           { "width": 1440, "height": 900 },
           { "width": 390, "height": 844 }
-        ],
-        "paths": ["dashboard/"]
+        ]
       }
     ]
   }
