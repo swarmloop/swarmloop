@@ -48,6 +48,14 @@ describe('foreignPaths', () => {
     expect(await foreignPaths(await tree(), ['design/mockups/about.html'], own)).toEqual(['design/mockups/about.html']);
   });
 
+  it('counts the last of several drawings of a screen as own and an earlier one as foreign', async () => {
+    const path = ['design/mockups/home.html'];
+    const redrawn = ownWrites(environment(), [{ ...home, html: '<h1>Draft</h1>' }, home]);
+    expect(await foreignPaths(await tree(), path, redrawn)).toEqual([]);
+    const outdated = ownWrites(environment(), [home, { ...home, html: '<h1>Wider</h1>' }]);
+    expect(await foreignPaths(await tree(), path, outdated)).toEqual(path);
+  });
+
   it('counts a path the plan did not write', async () => {
     const own = ownWrites(environment(), [home]);
     expect(await foreignPaths(await tree(), ['design/mockups/home.html', 'src/stray.ts'], own)).toEqual([

@@ -237,7 +237,7 @@ describe('branch step', () => {
         writeFileSync(join(tree, 'src', 'stray.ts'), 'export {};\n');
         const result = await app.get(PipelineService).step('branch', 'PROJ-41');
         expect(result.exitCode).toBe(1);
-        expect(result.message).toContain('demo worktree is dirty');
+        expect(result.message).toContain('demo worktree is dirty: src/stray.ts');
         expect(git(tree, ['branch', '--show-current'])).toBe('');
       } finally {
         await app.close();
@@ -249,7 +249,7 @@ describe('branch step', () => {
       try {
         const result = await app.get(PipelineService).step('branch', 'PROJ-42');
         expect(result.exitCode).toBe(1);
-        expect(result.message).toContain('demo worktree is dirty');
+        expect(result.message).toContain('demo worktree is dirty: design/mockups/home.html');
         expect(git(tree, ['branch', '--show-current'])).toBe('');
       } finally {
         await app.close();
