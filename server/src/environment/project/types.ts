@@ -23,6 +23,8 @@ export interface EnvironmentInput {
   samples?: SampleDraft[];
   /** The number of the visit of the step that asked, as the run page shows it: where a check's kept files are listed. */
   attempt?: number;
+  /** The files the run's plan names: a run that changes the environment's files works without an image that does not build. */
+  files?: string[];
 }
 
 /** What a run keeps about its environment: the config it started with and how the setup went. */
@@ -39,6 +41,11 @@ export interface PreparedEnvironment {
   record: EnvironmentRecord;
   /** The hosts of the checkout's remotes, for the ceiling of the manifest hosts. Absent when the manifest names none. */
   origins?: string[];
+}
+
+/** What the agent works in: the prepared environment, or only its record when the run is to fix an image that does not build. */
+export interface AgentEnvironment extends Omit<PreparedEnvironment, 'launch'> {
+  launch?: ProjectLaunch;
 }
 
 /** What one check command answered. */

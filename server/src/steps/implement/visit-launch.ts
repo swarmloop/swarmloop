@@ -41,7 +41,13 @@ export async function launchFirst(
 ): Promise<FirstLaunch> {
   const { key, mounts, runtime, branch } = start;
   const { answer, ask, fullFor, full, added, continued, basePrompt } = prompt;
-  const workplace = await openWorkplace(deps.environments, ctx, deps.step, { mounts, runtime, branch, basePrompt });
+  const workplace = await openWorkplace(deps.environments, ctx, deps.step, {
+    mounts,
+    runtime,
+    branch,
+    basePrompt,
+    documents: deps.documents,
+  });
   const { executionRules } = workplace;
   const mayQuestion =
     !answer && (await mayAsk(ctx.opened.run, deps.planChat, { root: root(deps.config), env: deps.config.env }));

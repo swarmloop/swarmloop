@@ -22,6 +22,20 @@ export const SWARMLOOP_FILE = '.swarmloop.json';
 const SWARMLOOP_DIR = '.swarmloop';
 export const DEVCONTAINER_FILES = ['.devcontainer/devcontainer.json', '.devcontainer.json'];
 
+/**
+ * True when `path`, with a leading `<repo>/` dropped, is a file that defines the repository's environment: its manifest,
+ * a file under `.swarmloop/`, a devcontainer file, or the `dockerfile` the environment builds (a devcontainer may name any path).
+ */
+export function isEnvironmentFile(repo: string, path: string, dockerfile?: string): boolean {
+  const own = path.startsWith(`${repo}/`) ? path.slice(repo.length + 1) : path;
+  return (
+    own === SWARMLOOP_FILE ||
+    own.startsWith(`${SWARMLOOP_DIR}/`) ||
+    DEVCONTAINER_FILES.includes(own) ||
+    own === dockerfile
+  );
+}
+
 /** The shell command of a check entry. */
 export function checkRun(entry: CheckEntry): string {
   return typeof entry === 'string' ? entry : entry.run;

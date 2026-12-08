@@ -17,7 +17,7 @@ import { withAddedRepos } from '../follow-up';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { returnedNotes, textDocument, withHandoff } from '../shared/visits/handoff';
-import { currentPlan } from '../shared/planning/current-plan';
+import { currentPlan, plannedFiles } from '../shared/planning/current-plan';
 import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/record';
 import { type ImplementationImproveResult } from '../../agent-result/definitions/implementation/improve';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
@@ -121,7 +121,8 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       ? answerFollowUp(answer, resultTextFor(ask, received))
       : implementImproveFollowUp(returned, received, subtask);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
-    const place = { run: ctx.opened.run, key, step: this.name, mounts, runtime, samples: ctx.samples };
+    const files = await plannedFiles(this.documents, key);
+    const place = { run: ctx.opened.run, key, step: this.name, mounts, runtime, samples: ctx.samples, files };
     const { prompt, project, allowHosts, manifestHosts, executionRules } = await agentWorkplace(
       this.environments,
       place,

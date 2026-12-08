@@ -9,6 +9,7 @@ import { MergeMarks } from '../../../../steps/shared/publishing/merge-marks';
 import type { QuestionParts } from '../../../../contract/api';
 import { readStoredQuestions } from '../../../../steps/shared/questions/question-parts';
 import { RepositoryHost } from '../../../../steps/shared/git-work/repository-host';
+import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../../contract/states/environment-build';
 import { RunFacts, type LabelledText } from './run-facts';
 
 /** The lines of a failing job's log that the planner reads, the last ones. */
@@ -73,6 +74,9 @@ export class EventFacts {
       if (event.kind === 'task-merged') return { ...event.facts, ...(await this.merged(event)) };
       if (event.kind === 'main-red')
         return { ...event.facts, ...(await this.failedJob(owner, event.facts.repository)) };
+      if (event.kind === 'environment-broken') {
+        return { ...event.facts, ...(await this.buildOutput(turnKey, event.facts.runKey)) };
+      }
       return event.facts;
     } catch (error) {
       return { ...event.facts, note: `its facts could not be read: ${reasonOf(error)}` };
@@ -153,6 +157,14 @@ export class EventFacts {
     const commit = (await this.documents.latestBody(runKey, ARTIFACTS.commit.kind))?.trim();
     if (commit) facts.diff = tail(commit, NOTE_LINES, `in the commit note of run ${runKey}`);
     return Object.keys(facts).length > 0 ? facts : { note: 'the run stored no report' };
+  }
+
+  /** The output of the build that failed, cut by `tail` with its whole text in the turn's folder. */
+  private async buildOutput(turnKey: string, runKey: string | undefined): Promise<Facts> {
+    const body = runKey ? await this.documents.latestBody(runKey, ENVIRONMENT_BUILD) : null;
+    if (!runKey || !body) return {};
+    const { output } = JSON.parse(body) as EnvironmentBuildFailure;
+    return { output: await this.cut(turnKey, `${runKey}-environment-build.txt`, output) };
   }
 
   private async failedJob(owner: string, repository: string | undefined): Promise<Facts> {

@@ -1,4 +1,4 @@
-import type { PreparedEnvironment } from '../../../environment/project/types';
+import type { AgentEnvironment, PreparedEnvironment } from '../../../environment/project/types';
 import type { ProjectEnvironments } from '../../../environment/project/environments';
 import type { RunEntity } from '../../../history/entities';
 import { packageRegistries } from '../../../sandbox/launch/hosts';
@@ -8,7 +8,7 @@ import { agentWorkplace } from './agent-environment';
 
 const input = { run: {} as RunEntity, key: 'k', step: 'implement', mounts: [], runtime: 'claude' as const };
 
-function environments(prepared: PreparedEnvironment | null): Pick<ProjectEnvironments, 'prepare'> {
+function environments(prepared: AgentEnvironment | null): Pick<ProjectEnvironments, 'prepare'> {
   return { prepare: () => Promise.resolve(prepared) };
 }
 
@@ -52,6 +52,21 @@ describe('agentWorkplace hosts', () => {
     const place = await agentWorkplace(environments(prepared()), input, 'p');
     expect(place.allowHosts).toEqual(packageRegistries());
     expect(place).not.toHaveProperty('manifestHosts');
+  });
+});
+
+describe('agentWorkplace without a project image', () => {
+  it('works in the agent image under the local rule and keeps the hosts and network of the record', async () => {
+    const { launch: _launch, ...record } = prepared('registries');
+    record.record.config.hosts = { agent: ['pub.dev'] };
+    record.origins = ['git.corp.example'];
+    const place = await agentWorkplace(environments(record), input, 'p');
+    expect(place.executionRules).toBe(LOCAL_RUN_RULE);
+    expect(place.project).toBeUndefined();
+    expect(place.allowHosts).toEqual([...packageRegistries(), 'pub.dev']);
+    expect(place.manifestHosts).toEqual({ hosts: ['pub.dev'], origins: ['git.corp.example'] });
+    const setupOnly = await agentWorkplace(environments({ record: prepared('setup').record }), input, 'p');
+    expect(setupOnly.allowHosts).toEqual([]);
   });
 });
 
