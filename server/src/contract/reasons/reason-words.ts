@@ -26,7 +26,11 @@ export interface StateReason {
   by?: string;
   /** Set with `RUNTIME_LIMIT`. */
   limit?: LimitState;
-  /** The next automatic try, UTC, ISO 8601: set with `HOST_UNAVAILABLE`, `CI_NOT_STARTED` and `DOCKER_UNAVAILABLE`, and with the environment wait of `WAITS_FOR_MAIN`. */
+  /**
+   * The next automatic try, UTC, ISO 8601: set with `HOST_UNAVAILABLE`, `CI_NOT_STARTED` and `DOCKER_UNAVAILABLE`.
+   * The environment wait of `WAITS_FOR_MAIN` has none while a try of main's environment runs, and its words say the file
+   * is being tried again on main; after a failed try it carries the next try.
+   */
   retryAt?: string;
   /** Set with `HOST_UNAVAILABLE` when the chain's ask after a same-input refusal met a model host outage. */
   refusedStart?: true;
