@@ -2,8 +2,10 @@ import { storedState } from '../../history/run-state';
 import 'reflect-metadata';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { Clock } from '../../core/clock';
+import { CommandRepository } from '../../history/commands/command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
-import { RunEntity } from '../../history/entities';
+import { CommandEntity, RunEntity } from '../../history/entities';
 import { MergeRequestLookup } from '../../steps/merge-request/lookup';
 import { renderMergeRequest } from '../../steps/merge-request/record';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
@@ -454,5 +456,37 @@ describe('RunRetention', () => {
       expect(existsSync(gone)).toBe(false);
       expect(existsSync(live)).toBe(true);
     }
+  });
+
+  it('removes an ended command of no run once it is older than the days, and keeps it when the days are 0', async () => {
+    world = await makeWorld('PROJ-1');
+    const now = world.app.get(Clock).now();
+    const row = (id: string, days: number): Partial<CommandEntity> => ({
+      id,
+      runId: null,
+      scope: 'repositories:ann',
+      type: 'remote-refresh',
+      payload: '{}',
+      idempotencyKey: id,
+      expectedRevision: null,
+      actor: 'ann',
+      state: 'succeeded',
+      result: null,
+      createdAt: new Date(now - days * DAY_MS).toISOString(),
+      updatedAt: new Date(now - days * DAY_MS).toISOString(),
+    });
+    const old = '00000000-0000-4000-8000-000000000010';
+    const recent = '00000000-0000-4000-8000-000000000001';
+    const store = world.app.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity));
+    await store.insert(row(old, 10));
+    await store.insert(row(recent, 1));
+    const commands = world.app.get(CommandRepository);
+
+    await world.app.get(RunRetention).apply(0);
+    expect(await commands.find(old)).not.toBeNull();
+
+    await world.app.get(RunRetention).apply(3);
+    expect(await commands.find(old)).toBeNull();
+    expect(await commands.find(recent)).not.toBeNull();
   });
 });
