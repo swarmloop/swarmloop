@@ -1,9 +1,12 @@
 import { nextTryAt } from '../../../contract/states/waits';
 import { REASON } from '../../../contract/reasons/reason-words';
+import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../contract/states/environment-build';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { HOST_RETRY_MS } from '../../../integrations/http';
 import { storedState } from '../../../history/run-state';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { backlogHarness } from './backlog.spec-helpers';
+import { MAIN_BUILD_RETRY_MS } from './environment-try';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
 
@@ -200,17 +203,35 @@ describe('MainWaitWake', () => {
       message: 'waits for the environment of web to build: .swarmloop/Dockerfile does not build on its base',
     };
 
-    /** A started task `a` that waits for the environment of web, and an unstarted task `fix-env` that fixes web's main. */
-    async function brokenEnvironment(h: Harness) {
+    const FAILURE: EnvironmentBuildFailure = {
+      repository: 'web',
+      file: '.swarmloop/Dockerfile',
+      content: 'abc123',
+      output: 'step 2 failed',
+    };
+
+    /** The run `a-run` of the task `a` waits again, with the build that broke stored as its document. */
+    async function waitsForEnvironment(h: Harness, key: string): Promise<void> {
+      await h.moveRun(key, { status: 'waiting', currentStep: 'implement', reason: WORDS });
+      const run = (await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<Harness['runs']['findRun']>>>;
+      await h.db.app.get(DocumentRepository).putDocument(run, ENVIRONMENT_BUILD, JSON.stringify(FAILURE));
+    }
+
+    /** A started task `a` that waits for the environment of web, and, when `fix` is set, an unstarted task `fix-env` that fixes web's main. */
+    async function brokenEnvironment(h: Harness, fix = true) {
       h.setMain('web', 'no-ci');
       const backlog = await h.seedBacklog('one', { owner: 'ada', repositories: ['web'] });
       const key = 'a-run';
       await storeRun(h.runs, h.runs.newWaitingRun(key, null, 'ada'));
       await h.seedTask(backlog.id as number, 'a', { runKey: key });
-      await h.moveRun(key, { status: 'waiting', currentStep: 'implement', reason: WORDS });
-      await h.seedTask(backlog.id as number, 'fix-env', { fixesMain: 'web', runNow: true });
+      await waitsForEnvironment(h, key);
+      if (fix) await h.seedTask(backlog.id as number, 'fix-env', { fixesMain: 'web', runNow: true });
       return { key, backlogId: backlog.id as number };
     }
+
+    const retryAtOf = async (h: Harness, key: string) =>
+      storedState((await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<Harness['runs']['findRun']>>>).reason
+        ?.retryAt;
 
     it('keeps waiting for the fix task, which starts itself, and is woken once it merged', () =>
       withHarness(async (h) => {
@@ -223,6 +244,90 @@ describe('MainWaitWake', () => {
         await h.backlogs.saveTask({ ...(await h.task(backlogId, 'fix-env')), status: 'merged' });
         await h.tick();
         expect(wakes(h).map((sent) => sent.key)).toEqual([key]);
+      }));
+
+    it('tries main again on its own after an outage, names the next try, and wakes the run once a try builds, with no fix task and no resume', () =>
+      withHarness(async (h) => {
+        const { key } = await brokenEnvironment(h, false);
+        h.environment.builds = false;
+        await h.tick();
+        const retryAt = nextTryAt(h.db.clock.now(), MAIN_BUILD_RETRY_MS);
+        expect(wakes(h)).toEqual([]);
+        expect(await retryAtOf(h, key)).toBe(retryAt);
+        expect(await messageOf(h, key)).toBe(
+          `waits for the environment of web to build: .swarmloop/Dockerfile does not build on main; next try at ${retryAt}`,
+        );
+
+        h.db.clock.advance(MAIN_BUILD_RETRY_MS / 2);
+        h.environment.builds = true;
+        await h.tick();
+        expect(h.environment.reads).toEqual(['web']);
+        expect(wakes(h)).toEqual([]);
+
+        h.db.clock.advance(MAIN_BUILD_RETRY_MS / 2);
+        await h.tick();
+        expect(h.environment.reads).toEqual(['web', 'web']);
+        expect(wakes(h).map((sent) => sent.key)).toEqual([key]);
+        expect(h.accepts.filter((sent) => sent.type !== 'rebase')).toEqual([]);
+      }));
+
+    it('keeps waiting when a try does not build, with a later next try each time', () =>
+      withHarness(async (h) => {
+        const { key } = await brokenEnvironment(h, false);
+        h.environment.builds = false;
+        await h.tick();
+        const first = await retryAtOf(h, key);
+        h.db.clock.advance(MAIN_BUILD_RETRY_MS);
+        await h.tick();
+        const second = await retryAtOf(h, key);
+        expect(Date.parse(second as string)).toBeGreaterThan(Date.parse(first as string));
+        expect(await messageOf(h, key)).toContain(`next try at ${second}`);
+        expect(h.environment.reads).toEqual(['web', 'web']);
+        expect(wakes(h)).toEqual([]);
+      }));
+
+    it('goes on while a try still runs: the run is left as it is and nothing is sent', () =>
+      withHarness(async (h) => {
+        const { key } = await brokenEnvironment(h, false);
+        h.environment.running = true;
+        await h.tick();
+        expect(wakes(h)).toEqual([]);
+        expect(await retryAtOf(h, key)).toBeUndefined();
+        expect(await messageOf(h, key)).toBe(WORDS.message);
+        h.environment.running = false;
+        await h.tick();
+        expect(wakes(h).map((sent) => sent.key)).toEqual([key]);
+      }));
+
+    it('tries the build once for the runs of a repository in a pass', () =>
+      withHarness(async (h) => {
+        const { backlogId } = await brokenEnvironment(h, false);
+        await storeRun(h.runs, h.runs.newWaitingRun('b-run', null, 'ada'));
+        await h.seedTask(backlogId, 'b', { runKey: 'b-run' });
+        await waitsForEnvironment(h, 'b-run');
+        h.environment.builds = false;
+        await h.tick();
+        expect(h.environment.reads).toEqual(['web']);
+      }));
+
+    it('wakes a run again when a build it was woken by fails again on the same heads', () =>
+      withHarness(async (h) => {
+        const { key } = await brokenEnvironment(h, false);
+        await h.tick();
+        expect(wakes(h)).toHaveLength(1);
+
+        // The woken run runs, and its own build fails again: a new wait begins on the same heads.
+        await h.moveRun(key, { status: 'running', currentStep: 'implement' });
+        h.db.clock.advance(60_000);
+        await waitsForEnvironment(h, key);
+        h.environment.builds = false;
+        await h.tick();
+        expect(wakes(h)).toHaveLength(1);
+        h.db.clock.advance(MAIN_BUILD_RETRY_MS);
+        h.environment.builds = true;
+        await h.tick();
+        expect(wakes(h).map((sent) => sent.key)).toEqual([key, key]);
+        expect(new Set(wakes(h).map((sent) => sent.idempotencyKey)).size).toBe(2);
       }));
   });
 });
