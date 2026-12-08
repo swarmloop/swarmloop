@@ -9,16 +9,15 @@ export function answerErrorsDocument(errors: string[]): DocumentDraft {
   return { ...textDocument(ARTIFACTS.answerErrors.kind, ARTIFACTS.answerErrors.format(errors)), perVisit: true };
 }
 
-/** The errors stored with each visit of the run as its answer-errors document, by the visit's stat id. */
-export async function answerErrorsByVisit(
+/** The errors stored as the answer-errors document of each of the given visits of the run, by the visit's stat id. */
+export async function answerErrorsOf(
   deps: { documents: DocumentRepository },
   runId: number,
+  statIds: number[],
 ): Promise<Map<number, string[]>> {
   const byVisit = new Map<number, string[]>();
-  for (const document of await deps.documents.listDocuments(runId)) {
-    if (document.kind === ARTIFACTS.answerErrors.kind) {
-      byVisit.set(document.stepStatId, ARTIFACTS.answerErrors.parse(document.body));
-    }
+  for (const { stepStatId, body } of await deps.documents.bodiesOfVisits(runId, ARTIFACTS.answerErrors.kind, statIds)) {
+    byVisit.set(stepStatId, ARTIFACTS.answerErrors.parse(body));
   }
   return byVisit;
 }
@@ -33,5 +32,5 @@ export async function storedAnswerErrors(
   if (last?.status !== 'failed') {
     return undefined;
   }
-  return (await answerErrorsByVisit(deps, runId)).get(last.id);
+  return (await answerErrorsOf(deps, runId, [last.id])).get(last.id);
 }
