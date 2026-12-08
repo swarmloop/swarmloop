@@ -1,11 +1,13 @@
 import { checkoutSnapshot, featureHeads, worktreeSnapshot } from '../../../git/worktree-git';
 import type { PerRepo } from '../../../git/per-repo';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { EnvironmentService } from '../../../environment/environment.service';
 import type { StepName } from '../../../contract/steps/steps';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import type { ModelStepContext } from '../../agent-step';
 import { agentWorkplace, projectFor } from '../../shared/agent-start/agent-environment';
+import { plannedFiles } from '../../shared/planning/current-plan';
 
 type Workplace = Awaited<ReturnType<typeof agentWorkplace>>;
 type Place = Parameters<typeof projectFor>[1];
@@ -31,12 +33,19 @@ export async function openWorkplace(
   environments: EnvironmentService,
   ctx: ModelStepContext,
   step: StepName,
-  setup: { mounts: SandboxMount[]; runtime: RuntimeName; branch: PerRepo<string>; basePrompt: string },
+  setup: {
+    mounts: SandboxMount[];
+    runtime: RuntimeName;
+    branch: PerRepo<string>;
+    basePrompt: string;
+    documents: DocumentRepository;
+  },
 ): Promise<OpenWorkplace> {
-  const { mounts, runtime, branch, basePrompt } = setup;
+  const { mounts, runtime, branch, basePrompt, documents } = setup;
   const { key } = ctx.opened.run;
   const heads = await featureHeads(mounts, branch);
-  const place = { run: ctx.opened.run, key, step, mounts, runtime, samples: ctx.samples };
+  const files = await plannedFiles(documents, key);
+  const place = { run: ctx.opened.run, key, step, mounts, runtime, samples: ctx.samples, files };
   const reproject = projectFor(environments, place);
   const { prompt, project, allowHosts, manifestHosts, executionRules } = await agentWorkplace(
     environments,

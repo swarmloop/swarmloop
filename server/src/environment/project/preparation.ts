@@ -1,0 +1,215 @@
+import { basename } from 'path';
+import type { SwarmloopEnv } from '../../config/env/env';
+import { resolveRepoRoot } from '../../config/env/repo-root';
+import type { Clock } from '../../core/clock';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunEntity } from '../../history/entities';
+import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
+import type { LiveHub } from '../../live/live.hub';
+import type { ProjectLaunch } from '../../sandbox/launch/launch';
+import { agentImage } from '../../sandbox/launch/launch';
+import type { SandboxService } from '../../sandbox/sandbox.service';
+import type { BrowserRunner } from '../checks/browser/check-run';
+import { checksDefinition, type ImageSource } from '../checks/definition';
+import { ENVIRONMENT, readRecord } from '../checks/repo-pass';
+import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
+import { ImageBuildFailed, imagePath, resolveProjectImage } from '../image/project-image';
+import { isEnvironmentFile, originHosts } from './config';
+import { ProjectLaunches } from './launches';
+import { runShell, type ShellDeps } from './run-shell';
+import type { AgentEnvironment, EnvironmentInput, EnvironmentRecord, PreparedEnvironment } from './types';
+
+export interface EnvironmentDeps {
+  env: () => Pick<SwarmloopEnv, 'SWARMLOOP_ROOT' | 'CHECKS_PARALLEL'>;
+  clock: Clock;
+  sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'stateDaemonPath' | 'stats' | 'machine'>;
+  documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
+  commands: Pick<CheckCommandRepository, 'add' | 'save'>;
+  live?: Pick<LiveHub, 'log' | 'changed'>;
+  halted?: (key: string) => boolean;
+  /** Runs a browser check with its browser and app. */
+  browser?: BrowserRunner;
+}
+
+/** The setup of a project's environment ended with an exit code that is not 0. */
+export class SetupFailed extends SwarmloopError {
+  constructor(repo: string, exitCode: number, tail: string) {
+    super(`${repo} environment setup failed (exit ${exitCode}):\n${tail}`);
+    this.name = 'SetupFailed';
+  }
+}
+
+/** The run's repository has an environment that does not build on its base, and the run's plan does not change it: the run waits for main's environment. */
+export class EnvironmentDoesNotBuild extends SwarmloopError {
+  constructor(repo: string, file: string) {
+    super(`waits for the environment of ${repo} to build: ${file} does not build on its base`);
+    this.name = 'EnvironmentDoesNotBuild';
+  }
+}
+
+/** The project image of a run's environment, the CLI mounted into it and the setup that runs once for the run. */
+export class ProjectPreparation {
+  private readonly launches: ProjectLaunches;
+  protected readonly clock: Clock;
+  protected readonly sandbox: EnvironmentDeps['sandbox'];
+  protected readonly documents: EnvironmentDeps['documents'];
+  protected readonly live?: EnvironmentDeps['live'];
+
+  constructor(protected readonly deps: EnvironmentDeps) {
+    this.clock = deps.clock;
+    this.sandbox = deps.sandbox;
+    this.documents = deps.documents;
+    this.live = deps.live;
+    this.launches = new ProjectLaunches(deps);
+  }
+
+  /**
+   * Null when no repository of the run describes an environment: the agent then works as before. When the base's image
+   * does not build, a run whose plan names an environment file works without the image, as with no environment, and
+   * keeps the record's setup, hosts and network for its checks; any other run waits for main's environment.
+   */
+  async prepare(input: EnvironmentInput): Promise<AgentEnvironment | null> {
+    const found = await this.locate(input);
+    if (!found) {
+      return null;
+    }
+    const { record, mount } = found;
+    try {
+      return await this.prepareIn(input, record, mount, { config: record.config, ref: record.ref });
+    } catch (error) {
+      if (!(error instanceof ImageBuildFailed)) {
+        throw error;
+      }
+      await this.assertDockerAnswers();
+      return this.withoutImage(input, found, error);
+    }
+  }
+
+  /** The environment the checks run in: the run's own commands and setup, in the image the changed files define. */
+  protected async prepareForChecks(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
+    const found = await this.locate(input);
+    if (found) {
+      return this.prepareIn(input, found.record, found.mount, await checksDefinition(found.mount, found.record));
+    }
+    const mount = input.mounts[0];
+    const source = mount ? await checksDefinition(mount, null) : null;
+    if (!mount || !source) {
+      return null;
+    }
+    // A base with no environment has no record to store: the head's setup runs once for these checks and leaves nothing behind.
+    const transient: EnvironmentRecord = { repo: basename(mount.hostPath), config: source.config };
+    return this.prepareIn(input, transient, mount, source, false);
+  }
+
+  /** A build that failed while docker does not answer says nothing of the Dockerfile: it is the docker wait, with its next try. */
+  private async assertDockerAnswers(): Promise<void> {
+    try {
+      await this.sandbox.run(['info']);
+    } catch {
+      throw new SwarmloopError('docker is not running', {
+        code: ERROR_CODES.DOCKER_UNAVAILABLE,
+        category: 'environment',
+      });
+    }
+  }
+
+  /** The agent of a run that changes the environment's files works with no image; any other run records why it waits and stops. */
+  private async withoutImage(
+    input: EnvironmentInput,
+    { record, mount }: { record: EnvironmentRecord; mount: SandboxMount },
+    failure: ImageBuildFailed,
+  ): Promise<AgentEnvironment> {
+    if ((input.files ?? []).some((file) => isEnvironmentFile(record.repo, file, failure.file))) {
+      return { record, origins: record.config.hosts ? await originHosts(mount.hostPath) : [] };
+    }
+    const broken: EnvironmentBuildFailure = {
+      repository: record.repo,
+      file: failure.file,
+      content: failure.content,
+      output: failure.message,
+    };
+    await this.documents.putDocument(input.run, ENVIRONMENT_BUILD, JSON.stringify(broken));
+    throw new EnvironmentDoesNotBuild(record.repo, failure.file);
+  }
+
+  private async locate(input: EnvironmentInput): Promise<{ record: EnvironmentRecord; mount: SandboxMount } | null> {
+    const record = await this.record(input);
+    if (!record) {
+      return null;
+    }
+    const mount = input.mounts.find((item) => basename(item.hostPath) === record.repo) ?? input.mounts[0];
+    return mount ? { record, mount } : null;
+  }
+
+  /** The launch of the image `source` defines, with the agent's CLI mounted in it and the record's caches. */
+  protected async launchFor(
+    runtime: RuntimeName,
+    record: EnvironmentRecord,
+    mount: SandboxMount,
+    source: ImageSource,
+  ): Promise<{ launch: ProjectLaunch; image: string }> {
+    if (source.config.dockerfile && !source.ref) {
+      throw new SwarmloopError(
+        `${record.repo}: environment has no saved base revision. Rebase this run before building its project image.`,
+      );
+    }
+    const docker = (args: string[], timeoutMs?: number) => this.sandbox.run(args, timeoutMs);
+    const image = await resolveProjectImage(docker, mount.hostPath, record.repo, source.config, source.ref);
+    const cliVolume = await this.launches.cliBundle(runtime, agentImage(runtime));
+    const hasCerts = await this.launches.probe(image, cliVolume, runtime);
+    const launch: ProjectLaunch = {
+      image,
+      cliVolume,
+      path: await imagePath(docker, image),
+      certFile: !hasCerts,
+      caches: await this.launches.caches(record.repo, record.config.cache),
+    };
+    return { launch, image };
+  }
+
+  /** The image comes from `source`, everything else (setup, hosts, caches) from the record. `store` false leaves the setup's result unstored. */
+  private async prepareIn(
+    input: EnvironmentInput,
+    record: EnvironmentRecord,
+    mount: SandboxMount,
+    source: ImageSource,
+    store = true,
+  ): Promise<PreparedEnvironment> {
+    const { launch, image } = await this.launchFor(input.runtime, record, mount, source);
+    const origins = record.config.hosts ? await originHosts(mount.hostPath) : [];
+    const command = record.config.setup;
+    const done = record.setup?.exitCode === 0 && record.setup.command === command && record.setup.image === image;
+    if (command && !done) {
+      const manifest = { hosts: record.config.hosts?.setup ?? [], origins };
+      const result = await runShell(this.shellDeps(), input, launch, command, mount, 'setup', undefined, manifest);
+      record.setup = { command, image, exitCode: result.exitCode, tail: result.tail };
+      if (store) {
+        await this.documents.putDocument(input.run, ENVIRONMENT, JSON.stringify(record));
+        await this.documents.putDocument(input.run, `${ENVIRONMENT}:${record.repo}`, JSON.stringify(record));
+      }
+    }
+    if (record.setup && record.setup.exitCode !== 0) {
+      throw new SetupFailed(record.repo, record.setup.exitCode, record.setup.tail);
+    }
+    return { launch, record: { ...record, image }, origins };
+  }
+
+  protected shellDeps(): ShellDeps {
+    return {
+      root: resolveRepoRoot(this.deps.env().SWARMLOOP_ROOT, __dirname),
+      clock: this.clock,
+      sandbox: this.sandbox,
+      live: this.live,
+      halted: this.deps.halted,
+    };
+  }
+
+  /** The run's stored environment of the first repository that has one. */
+  protected record(input: { run: RunEntity; key: string; mounts: SandboxMount[] }): Promise<EnvironmentRecord | null> {
+    return readRecord({ documents: this.documents }, input);
+  }
+}

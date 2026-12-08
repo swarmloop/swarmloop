@@ -18,6 +18,7 @@ export type BacklogEventKind =
   | 'rebase-refused'
   | 'main-red'
   | 'main-green'
+  | 'environment-broken'
   | 'run-chat'
   | 'requirement-ready'
   | 'milestone-ready'

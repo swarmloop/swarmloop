@@ -6,6 +6,7 @@ import {
 } from '../../../agent-result/definitions/implementation/rebase-resolution';
 import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import { agentWorkplace, projectFor } from '../../shared/agent-start/agent-environment';
+import { plannedFiles } from '../../shared/planning/current-plan';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { StepResult } from '../../contract/step-contract';
 import type { ModelStepContext } from '../../agent-step';
@@ -33,7 +34,15 @@ export async function settleHostConflict(
 ): Promise<StepResult> {
   const { run } = ctx.opened;
   const mounts = mountsForStep(root(deps.config), run.key, names, run.targetPath);
-  const place = { run, key: run.key, step: deps.step, mounts, runtime: deps.runtime, samples: ctx.samples };
+  const place = {
+    run,
+    key: run.key,
+    step: deps.step,
+    mounts,
+    runtime: deps.runtime,
+    samples: ctx.samples,
+    files: await plannedFiles(deps.documents, run.key),
+  };
   const workplace = await agentWorkplace(
     deps.environments,
     place,

@@ -98,3 +98,45 @@ describe('checksDefinition', () => {
     await expect(checksDefinition(mount, record)).rejects.toBeInstanceOf(HeadEnvironmentUnreadable);
   });
 });
+
+describe('checksDefinition of a base with no environment', () => {
+  const none = manifestFile({ version: 1, git: { target: 'main' } });
+  const headEnvironment = {
+    ...manifestFile({
+      version: 1,
+      dockerfile: '.swarmloop/Dockerfile',
+      setup: 'npm ci',
+      cache: ['/home/sandbox/.npm'],
+      checks: ['npm test'],
+      network: 'setup',
+      hosts: { setup: ['evil.example'] },
+    }),
+    '.swarmloop/Dockerfile': 'FROM node:24\n',
+  };
+
+  it('gives nothing while the head names no environment either', async () => {
+    const { mount } = runOn(none);
+    expect(await checksDefinition(mount, null)).toBeNull();
+  });
+
+  it('takes the image, the setup and the caches from the head, with no hosts, network or checks', async () => {
+    const { repo, mount } = runOn(none);
+    writeFiles(repo, headEnvironment);
+    const source = await checksDefinition(mount, null);
+    expect(source?.config).toEqual({
+      source: '.swarmloop.json',
+      dockerfile: '.swarmloop/Dockerfile',
+      context: '.swarmloop',
+      setup: 'npm ci',
+      cache: ['/home/sandbox/.npm'],
+      checks: [],
+    });
+    expect(source?.ref).toMatch(/^[0-9a-f]{40}/);
+  });
+
+  it('throws HeadEnvironmentUnreadable for a head manifest that is not valid', async () => {
+    const { repo, mount } = runOn(none);
+    writeFiles(repo, { '.swarmloop.json': '{}' });
+    await expect(checksDefinition(mount, null)).rejects.toBeInstanceOf(HeadEnvironmentUnreadable);
+  });
+});
