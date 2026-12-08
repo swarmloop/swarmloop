@@ -146,4 +146,18 @@ describe('runShell', () => {
     expect(readdirSync(setupTmp)).toEqual([]);
     expect(readdirSync(checkTmp)).toEqual([]);
   });
+
+  it('names the /tmp folder of a check after its unit when another owner gives one, else after the repository and index', async () => {
+    const w = world(1);
+    const file = checkOutputPath(w.root, 'r1', 'implement', 'attempt-1', 0);
+
+    await runShell(w.deps, w.input, w.launch, COMMAND, w.mount, 'checks', { index: 0, file, unit: 'screens-repo' });
+    await runShell(w.deps, w.input, w.launch, COMMAND, w.mount, 'checks', { index: 0, file });
+
+    const launches = (w.deps.sandbox.spawn as jest.Mock).mock.calls.map(([given]) => given);
+    expect(launches.map((given) => given.tmp.hostPath.split('/').at(-1))).toEqual([
+      'checks-screens-repo',
+      'checks-repo-0',
+    ]);
+  });
 });
