@@ -496,6 +496,14 @@ describe('the shipped defaults', () => {
       expect(agentFor(env, null, use)).not.toHaveProperty('helpers');
     }
   });
+
+  it('gives implement the shipped reader, picked for claude, once READ_ROLES names it', () => {
+    const { value } = validateSettings({ READ_ROLES: 'plan,implement' }, { convert: true });
+    const env = value as ReturnType<typeof testEnv>;
+    const helpers = agentFor(env, null, 'implement')?.helpers;
+    expect(helpers).toEqual([{ runtime: 'claude', model: 'claude-haiku-5-5', effort: 'medium' }]);
+    expect(helperFor(helpers, 'claude')).toMatchObject({ model: 'claude-haiku-5-5' });
+  });
 });
 
 describe('the backlog tier', () => {
@@ -606,7 +614,24 @@ describe('the readers', () => {
     expect(agentFor(reviewers, null, 'code-review-report')).not.toHaveProperty('helpers');
     expect(agentFor(reviewers, null, 'plan')).not.toHaveProperty('helpers');
     expect(backlogPlanAgents(reviewers)[0]).not.toHaveProperty('helpers');
-    expect(backlogPlanAgents(testEnv({ ...base, READ_ROLES: 'backlog' }))[0].helpers).toHaveLength(1);
+    const backlog = testEnv({ ...base, READ_ROLES: 'backlog' });
+    expect(backlogPlanAgents(backlog)[0].helpers).toHaveLength(1);
+    expect(agentFor(backlog, null, 'backlog-plan')).not.toHaveProperty('helpers');
+  });
+
+  it('give the reviewers and the report their reader by their own role', () => {
+    const base = { AGENTS_READ: 'claude:h' } as const;
+    const reviewerUses = CODE_REVIEWERS.map((name) => `code-review-${name}`);
+    const reviewers = testEnv({ ...base, READ_ROLES: 'code-review' });
+    for (const use of ['code-review', ...reviewerUses]) {
+      expect(readers(reviewers, use)).toHaveLength(1);
+    }
+    expect(agentFor(reviewers, null, 'code-review-report')).not.toHaveProperty('helpers');
+    const report = testEnv({ ...base, READ_ROLES: 'code-review-report' });
+    expect(readers(report, 'code-review-report')).toHaveLength(1);
+    for (const use of ['code-review', ...reviewerUses]) {
+      expect(agentFor(report, null, use)).not.toHaveProperty('helpers');
+    }
   });
 
   it('go to no use when AGENTS_READ or READ_ROLES is empty, and the start-up check passes', () => {
