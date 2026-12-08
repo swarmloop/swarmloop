@@ -1,11 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { usePathname } from 'next/navigation';
+import { useEffect } from 'react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RunSummary } from '@contract/api';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints/endpoints';
+import { pageScroll, scrollPageDown } from '../test/environment/fake-navigation';
 import { receive } from '../test/environment/fake-socket';
-import { runSummary } from '../test/fixtures/fixtures';
+import { flowView, runSummary } from '../test/fixtures/fixtures';
+import { useLiveActions } from '../features/shell';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import { listRunsFrom } from '../test/fixtures/runs-page';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
@@ -27,13 +32,11 @@ vi.mock('../lib/live', async () => (await import('../test/environment/fake-socke
 
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });
 
-function renderShell(): void {
+function renderShell(page: React.ReactNode = <p>page content</p>): void {
   render(
     <ThemeProvider theme={theme}>
       <QueryWrapper>
-        <DashboardShell>
-          <p>page content</p>
-        </DashboardShell>
+        <DashboardShell>{page}</DashboardShell>
       </QueryWrapper>
     </ThemeProvider>,
   );
@@ -56,6 +59,14 @@ beforeEach(() => {
 });
 
 fakeIntersectionObserver();
+
+/** What the run page does: it watches the run that the address names. */
+function OpenRunPage(): null {
+  const { watchRun } = useLiveActions();
+  const key = /^\/runs\/([^/]+)/.exec(usePathname())?.[1] ?? null;
+  useEffect(() => watchRun(key), [watchRun, key]);
+  return null;
+}
 
 describe('Shell', () => {
   it('shows the pause notice once at the top while the server is paused', async () => {
@@ -228,6 +239,20 @@ describe('Shell', () => {
         expect(window.location.pathname + window.location.search).toBe('/runs/m-0?show=done');
       });
 
+      it('picks a run without scrolling the page', async () => {
+        const user = userEvent.setup({ delay: null });
+        vi.mocked(listRuns).mockImplementation(listRunsFrom([merged]));
+        showing('show=done');
+        renderShell();
+        await screen.findByText('Merged 0');
+        scrollPageDown();
+
+        await user.click(screen.getByText('Merged 0'));
+
+        expect(window.location.pathname + window.location.search).toBe('/runs/m-0?show=done');
+        expect(pageScroll()).toBeGreaterThan(0);
+      });
+
       const authRun = { ...merged, key: 'm-1', name: 'Auth fix', title: 'Auth fix' };
 
       it('opens a run with the filter kept next to the part', async () => {
@@ -335,6 +360,20 @@ describe('Shell at 375 px', () => {
     await waitFor(() => expect(screen.queryByText('Run one')).not.toBeInTheDocument());
   });
 
+  it('hands over to the next active run while the list is in a closed drawer', async () => {
+    const other = { ...runSummary(), key: 'run-2', name: 'Run two', title: 'Run two' };
+    vi.mocked(listRuns).mockImplementation(
+      listRunsFrom([{ ...runSummary(), state: 'done' as const, outcome: 'merged' as const }, other]),
+    );
+    renderShell(<OpenRunPage />);
+    expect(screen.queryByText('Run two')).not.toBeInTheDocument();
+
+    act(() => receive('flow', flowView({ key: 'run-1', state: 'working' })));
+    act(() => receive('flow', flowView({ key: 'run-1', state: 'done' })));
+
+    await waitFor(() => expect(window.location.pathname).toBe('/runs/run-2'));
+  });
+
   it('has the logo, the live dot and a New run icon button in the header, and the nav in the drawer', async () => {
     const user = userEvent.setup({ delay: null });
     renderShell();
@@ -385,5 +424,86 @@ describe('Shell at 1280 px', () => {
     await userEvent.setup({ delay: null }).click(await screen.findByRole('button', { name: 'Planner' }));
 
     expect(await screen.findByText('There is no backlog to talk to yet.')).toBeInTheDocument();
+  });
+});
+
+describe('hands over to the next active run', () => {
+  const stamp = (key: string, name: string, updatedAt: string, state: RunSummary['state'] = 'working') => ({
+    ...runSummary(),
+    key,
+    name,
+    title: name,
+    updatedAt,
+    state,
+    ...(state === 'done' ? { outcome: 'merged' as const } : {}),
+  });
+  const person = { code: 'NEEDS_ANSWERS', message: 'Needs answers', on: 'person' as const };
+
+  async function openA(rows: RunSummary[], show = 'show=done&filter=fix'): Promise<void> {
+    vi.mocked(listRuns).mockImplementation(listRunsFrom(rows));
+    window.history.pushState(null, '', `/runs/a?${show}`);
+    renderShell(<OpenRunPage />);
+    await screen.findByText('Fix a');
+    scrollPageDown();
+  }
+
+  const address = () => window.location.pathname + window.location.search;
+  const flowOfA = (state: 'working' | 'done' | 'failed' | 'waiting', stateReason = null as typeof person | null) =>
+    act(() => receive('flow', flowView({ key: 'a', state, stateReason })));
+  const others = [
+    stamp('old', 'Fix old', '2026-01-01T10:00:00.000Z'),
+    stamp('new', 'Fix new', '2026-02-01T10:00:00.000Z'),
+    stamp('other', 'Other', '2026-03-01T10:00:00.000Z'),
+  ];
+
+  it('opens the top active run that matches the filter when the open run is done, and keeps the page where it is', async () => {
+    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'done'), ...others]);
+
+    flowOfA('working');
+    flowOfA('done');
+
+    await waitFor(() => expect(address()).toBe('/runs/new?show=done&filter=fix'));
+    expect(pageScroll()).toBeGreaterThan(0);
+  });
+
+  it('opens the next run when the open run failed and is still at the top of Active', async () => {
+    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'failed'), ...others], 'show=all&filter=fix');
+
+    flowOfA('working');
+    flowOfA('failed');
+
+    await waitFor(() => expect(address()).toBe('/runs/new?show=all&filter=fix'));
+  });
+
+  it('stays on the run when no other run is active', async () => {
+    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'done')]);
+
+    flowOfA('working');
+    flowOfA('done');
+
+    await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'active', q: 'fix' }));
+    expect(address()).toBe('/runs/a?show=done&filter=fix');
+  });
+
+  it('never hands over a run that was first seen finished', async () => {
+    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'done'), ...others]);
+
+    flowOfA('done');
+    flowOfA('done');
+
+    await act(async () => {});
+    expect(listRuns).not.toHaveBeenCalledWith({ part: 'active', q: 'fix' });
+    expect(address()).toBe('/runs/a?show=done&filter=fix');
+  });
+
+  it('stays on a run that waits for a person', async () => {
+    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z'), ...others], 'show=all&filter=fix');
+
+    flowOfA('working');
+    flowOfA('waiting', person);
+
+    await act(async () => {});
+    expect(listRuns).not.toHaveBeenCalledWith({ part: 'active', q: 'fix' });
+    expect(address()).toBe('/runs/a?show=all&filter=fix');
   });
 });
