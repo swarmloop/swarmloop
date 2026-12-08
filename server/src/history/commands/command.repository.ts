@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Not, Repository } from 'typeorm';
+import { DataSource, In, IsNull, LessThanOrEqual, Not, Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
 import type { CommandState, CommandType } from '../../contract/commands/command';
 import type { RunState } from '../../contract/states/run-state';
@@ -36,6 +36,8 @@ interface AcceptScopedInput {
   idempotencyKey?: string;
   actor?: string | null;
 }
+
+const ENDED_COMMAND_STATES = ['succeeded', 'failed', 'superseded'] as const satisfies readonly CommandState[];
 
 interface Accepted {
   command: CommandEntity;
@@ -185,6 +187,16 @@ export class CommandRepository {
       .andWhere('command.type = :type', { type })
       .orderBy('command.createdAt', 'DESC')
       .getOne();
+  }
+
+  /** Removes the ended commands of no run that ended at or before `endedBefore`. Run commands go only with their run (`RunRepository.remove`). */
+  async removeEndedOfNoRun(endedBefore: string): Promise<number> {
+    const removed = await this.commands.delete({
+      runId: IsNull(),
+      state: In([...ENDED_COMMAND_STATES]),
+      updatedAt: LessThanOrEqual(endedBefore),
+    });
+    return removed.affected ?? 0;
   }
 
   /** The commands a process took and has not finished. */
