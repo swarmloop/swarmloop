@@ -47,13 +47,13 @@ export class PlannerRules {
       : this.backlogAction(reads, backlog, tasks, given);
   }
 
-  /** A command to a run: the run is a task's run or lies below one, and a resume, replay or rebase is not a third end the same way. */
+  /** A command to a run: the run is a task's run or lies below one, and a resume or replay is not a third end the same way; a rebase is always allowed. */
   private async runAction(backlog: BacklogRecord, tasks: BacklogTaskRecord[], action: RunAction): Promise<Judgement> {
     const own = this.ownRun(tasks, action.run);
     if (own !== null && !(await this.belowTaskRun(tasks, action.run))) return refuse(own);
     const unapproved = await this.approvalRefusal(action);
     if (unapproved !== null) return refuse(unapproved);
-    if (action.action !== 'resume' && action.action !== 'replay' && action.action !== 'rebase') return { action };
+    if (action.action !== 'resume' && action.action !== 'replay') return { action };
     return this.verdict(action, await this.repeatRefusal(backlog, action.run));
   }
 
@@ -198,7 +198,7 @@ export class PlannerRules {
     return false;
   }
 
-  /** A run that ended the same way a third time on the same tree is not resumed, replayed or rebased again. */
+  /** A run that ended the same way a third time on the same tree is not resumed or replayed again. */
   private async repeatRefusal(backlog: BacklogRecord, run: string): Promise<string | null> {
     const events = await this.backlogs.events(backlog.id as number, EVENT_WINDOW);
     const ends = events.filter(

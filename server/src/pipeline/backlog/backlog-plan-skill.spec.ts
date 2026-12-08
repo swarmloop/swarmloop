@@ -252,10 +252,11 @@ describe('the backlog-plan skill', () => {
       expect(section).toContain('A turn that ends with neither passes the question on and says so in the chat');
     });
 
-    it('holds the one guard for a run that fails the same way a third time and none of the three old rules', () => {
+    it('holds the one guard for a run that fails the same way a third time, allows a rebase, and none of the three old rules', () => {
       expect(section).toContain(
-        'A run that fails the same way a third time on the same tree is stopped, its error left as it is, and reported in the chat; you do not resume, replay or rebase it again.',
+        'A run that fails the same way a third time on the same tree is not resumed or replayed again: stop it, leave its error as it is, and report it in the chat. A rebase is always allowed: onto an unchanged main it changes nothing, and onto a moved main it gives the run a new tree, so the count starts afresh.',
       );
+      expect(section).not.toContain('replay or rebase it again');
       expect(section).not.toContain('blocked again for the same reason');
       expect(section).not.toContain('two of its covering tasks merged');
       expect(section).not.toContain('When two fixes merged');
