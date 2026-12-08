@@ -1,6 +1,6 @@
-import { ConflictException } from '@nestjs/common';
 import type { RunEntity } from '../../history/entities';
-import { conflict, refusedAsBusy } from '../../history/commands/command.repository';
+import { conflict } from '../../history/commands/command.repository';
+import { runBusy } from '../../history/commands/run-busy';
 import type { PartStart } from '../../steps/contract/artifacts-split';
 import { PartDelivery } from './part-delivery';
 
@@ -16,16 +16,7 @@ function delivery() {
   return { deliveries: new PartDelivery(documents as never), bodies };
 }
 
-const busy = () => conflict('RUN_BUSY', 'epic-a is already running', child, 'working');
-
-describe('refusedAsBusy', () => {
-  it('is true for the refusal of a held run only', () => {
-    expect(refusedAsBusy(busy())).toBe(true);
-    expect(refusedAsBusy(conflict('REVISION_CONFLICT', 'moved', child, 'working'))).toBe(false);
-    expect(refusedAsBusy(new ConflictException('skipped'))).toBe(false);
-    expect(refusedAsBusy(new Error('RUN_BUSY'))).toBe(false);
-  });
-});
+const busy = () => runBusy('epic-a', child);
 
 describe('PartDelivery', () => {
   it('stores the start of a held part and answers held', async () => {
@@ -60,6 +51,16 @@ describe('PartDelivery', () => {
     await expect(deliveries.held(child)).resolves.toEqual(record);
   });
 
+  it('keeps the stored start when the send answers stopped, as it reached nothing', async () => {
+    const { deliveries } = delivery();
+    await deliveries.start(child, record, () => Promise.reject(busy()));
+
+    const result = await deliveries.start(child, { ...record, key: 'subtasks-resume-4' }, async () => 'stopped');
+
+    expect(result).toBe('sent');
+    await expect(deliveries.held(child)).resolves.toEqual(record);
+  });
+
   it('sends nothing stored for a part with no held start', async () => {
     const { deliveries, bodies } = delivery();
 
@@ -70,7 +71,7 @@ describe('PartDelivery', () => {
   });
 
   it.each([
-    ['another refusal', () => conflict('REVISION_CONFLICT', 'moved', child, 'working')],
+    ['another refusal', () => conflict('REVISION_CONFLICT', 'moved', child)],
     ['any other error', () => new Error('disk full')],
   ])('rethrows %s and stores nothing', async (_name, error) => {
     const { deliveries, bodies } = delivery();

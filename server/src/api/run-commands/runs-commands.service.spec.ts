@@ -755,7 +755,27 @@ describe('runs api', () => {
       const commands = app.get(RunCommandsService);
 
       await expect(commands.resume('proj-pass')).resolves.toEqual({ key: 'proj-pass', status: 'started' });
-      await expect(commands.resume('proj-plain')).rejects.toThrow('proj-plain is already running');
+      await expect(commands.resume('proj-plain')).rejects.toMatchObject({
+        response: { code: ERROR_CODES.RUN_BUSY, message: 'proj-plain is already running' },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a start as already running by the code of the result, never by its text', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-demand-'));
+    const app = await seededBoot(root);
+    try {
+      const commands = app.get(RunCommandsService);
+
+      expect(() => commands.demandStart('proj-1', { exitCode: 0, message: 'proj-1 started' })).not.toThrow();
+      expect(() => commands.demandStart('proj-1', { exitCode: 1, message: 'x', code: ERROR_CODES.RUN_BUSY })).toThrow(
+        expect.objectContaining({ response: expect.objectContaining({ code: ERROR_CODES.RUN_BUSY }) }),
+      );
+      expect(() => commands.demandStart('proj-1', { exitCode: 1, message: 'proj-1 is already running' })).toThrow(
+        BadRequestException,
+      );
     } finally {
       await app.close();
     }

@@ -4,9 +4,9 @@ import { starterAnswer, type StarterAnswerResult } from '../../agent-result/defi
 import { resultArtifactCodec } from '../../agent-result/result-codec';
 import { artifact, firstLine, jsonArrayCodec, listSummary, type Artifact } from './artifact';
 
-/** The start of a part that the door refused because the part was held; `key` names the event it is for. */
+/** The start of a part that was refused as already running; `key` names the event it is for. */
 export interface PartStart {
-  type: 'resume' | 'answer';
+  type: 'start' | 'resume' | 'answer';
   key: string;
   by: 'machine' | 'planner' | 'person';
   level: number | null;
