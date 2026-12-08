@@ -73,6 +73,18 @@ describe('agent profiles', () => {
     }
   });
 
+  it('gives implement the readers of its agent only when READ_ROLES names it', () => {
+    const implement = (settings: SwarmloopEnv) =>
+      app
+        .get(StepRegistry)
+        .describe(settings)
+        .find((item) => item.name === 'implement')?.agent;
+    expect(implement(env)).not.toHaveProperty('helpers');
+    expect(implement({ ...env, READ_ROLES: 'implement' })?.helpers).toEqual([
+      { runtime: 'claude', model: 'claude-haiku-5-5', effort: 'medium' },
+    ]);
+  });
+
   it('gives only research, plan and plan-improve the plan tools', () => {
     const described = app.get(StepRegistry).describe(env);
     const names = described.filter((item) => item.agent?.tools === 'plan').map((item) => item.name);
