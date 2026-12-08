@@ -30,7 +30,8 @@ export async function references(
 /**
  * The OK of the screens the plan drew, asked through the one question path. A question that waits for the person
  * leaves the run waiting on it. The planner's own answer is recorded as the person's would be, and the visit repeats,
- * so the agent keeps the mockup on an OK and redraws it on asked changes.
+ * so the agent keeps the mockup on an OK and redraws it on asked changes. The drawn result is stored with the ask, so
+ * the run's record holds the HTML on disk and the branch step carries it.
  */
 export async function mockupApproval(
   deps: { subtasks: SubtaskOps | undefined; config: AppConfig },
@@ -48,16 +49,17 @@ export async function mockupApproval(
   const ask = { run, approval, ops: deps.subtasks, imagesRoot: imagesDir(deps.config, run.key) };
   const asked = await askApproval(ask, launch.drawn());
   if (asked.kind === 'none') return null;
+  const outputs: StepResult['outputs'] = [{ artifact: ARTIFACTS.planResult, value: launch.result }];
   if (asked.kind === 'waiting') {
     return {
       route: { to: 'wait', reason: 'questions are open' },
       summary: `${startedAt} the mockups wait for an OK`,
-      outputs: [],
+      outputs,
     };
   }
   return {
     route: { to: 'jump', step: 'plan' },
     summary: `${startedAt} the planner answered the mockups`,
-    outputs: [],
+    outputs,
   };
 }
