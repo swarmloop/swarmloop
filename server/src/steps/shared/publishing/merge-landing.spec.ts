@@ -45,7 +45,7 @@ function setup(gates: Record<string, Gate>, mergeError?: Error) {
     landed: async (repo, sha) => void log.push(`landed ${repo} ${sha}`),
   };
   const item = (repos: string[], overrides: Partial<LandingItem> = {}): LandingItem => ({
-    hostRun: { key: 'T1', codeHost: 'fake', startedBy: 'ada', parentRunId: null, taskId: null },
+    hostRun: { key: 'T1', codeHost: 'fake', startedBy: 'ada', parentRunId: null, taskId: null, title: null },
     run: { key: 'T1' } as RunEntity,
     title: 'Task one',
     requests: repos.map((repo) => ({ repo, project: repo, iid: 1, branch: `swarmloop/${repo}` })),

@@ -60,6 +60,11 @@ function branchValues(values: NameValues): NameValues {
   return safe;
 }
 
+/** Whether a branch can be named by the summary: it keeps at least one character of the slug. */
+export function canNameBranch(summary: string): boolean {
+  return kebab(summary) !== '';
+}
+
 /** The built-in name is today's, whatever its length; a template of the repository is cut under 100 characters. */
 export function branchName(key: string, summary: string, rendering: Rendering = {}): string {
   const values = valuesOf(key, summary, rendering);
@@ -81,7 +86,11 @@ export function mergeRequestTitle(key: string, summary: string, rendering: Rende
   return renderTemplate(rendering.template ?? TITLE_DEFAULT, valuesOf(key, summary, rendering));
 }
 
-export function summaryForBranch(body: string, key: string): string {
+/**
+ * What a run is named by: the ticket's summary, else the run's title, else the prompt's first line. Without a title it
+ * is the name a run had before titles named it, which a branch made then still carries.
+ */
+export function summaryForBranch(body: string, key: string, title: string | null = null): string {
   let record: { prompt?: string | null; tickets?: { key?: string; summary?: string }[] };
   try {
     record = JSON.parse(body) as typeof record;
@@ -89,5 +98,5 @@ export function summaryForBranch(body: string, key: string): string {
     throw new SwarmloopError('requirements is not readable');
   }
   const ticket = record.tickets?.find((item) => item.key === key) ?? record.tickets?.[0];
-  return ticket?.summary?.trim() || record.prompt?.trim().split('\n')[0]?.trim() || '';
+  return ticket?.summary?.trim() || title?.trim() || record.prompt?.trim().split('\n')[0]?.trim() || '';
 }

@@ -23,7 +23,7 @@ export class BranchCheckout {
   ) {}
 
   /** The branch of a repository of the run, as stored when the branch step ran. */
-  branchFor(run: Pick<RunEntity, 'key' | 'parentRunId' | 'taskId'>, repo: string): Promise<string> {
+  branchFor(run: Pick<RunEntity, 'key' | 'parentRunId' | 'taskId' | 'title'>, repo: string): Promise<string> {
     return this.names.branch(run, repo);
   }
 
