@@ -198,7 +198,7 @@ describe('CommandChart', () => {
     ];
     render(<CommandChart command={row({ index: 1 })} visit={visitView({ status: 'done', samples })} />);
 
-    expect(screen.getByText('CPU 55%')).toBeInTheDocument();
+    expect(screen.getByText('CPU 0.6 cores')).toBeInTheDocument();
   });
 
   it('says no samples were taken for an interrupted command', () => {
