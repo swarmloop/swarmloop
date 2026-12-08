@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
+import { DocumentEntity } from '../entities';
 import { seedBacklogTask } from '../../steps/shared/questions/question-holds.spec-helpers';
 import { storedState } from '../run-state';
 import { DocumentRepository } from './document.repository';
@@ -81,6 +82,36 @@ describe('DocumentRepository', () => {
       await db.close();
     }
   });
+  it('reads only the documents of one kind on the asked visits, oldest first', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const runs = db.app.get(RunRepository);
+      const run = await runs.openWaiting('run-1', '/target');
+      const other = await runs.openWaiting('run-2', '/target');
+      const put = (runId: number, stepStatId: number, kind: string, body: string) =>
+        db.app
+          .get(DataSource)
+          .getRepository(DocumentEntity)
+          .insert({ runId, stepStatId, kind, attempt: 1, body, path: '', createdAt: new Date().toISOString() });
+      await put(run.id, 1, 'answer_errors', 'visit 1, old');
+      await put(run.id, 2, 'answer_errors', 'visit 2, not asked');
+      await put(run.id, 1, 'handoff', 'visit 1, other kind');
+      await put(other.id, 1, 'answer_errors', 'other run');
+      await put(run.id, 1, 'answer_errors', 'visit 1, new');
+      await put(run.id, 3, 'answer_errors', 'visit 3');
+
+      expect(await documents.bodiesOfVisits(run.id, 'answer_errors', [1, 3])).toEqual([
+        { stepStatId: 1, body: 'visit 1, old' },
+        { stepStatId: 1, body: 'visit 1, new' },
+        { stepStatId: 3, body: 'visit 3' },
+      ]);
+      expect(await documents.bodiesOfVisits(run.id, 'answer_errors', [])).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('plans the latest documents of runs on the run, kind and id index without scanning documents', async () => {
     const db = await repositoryDatabase();
     try {

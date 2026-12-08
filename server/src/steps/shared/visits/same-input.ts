@@ -31,8 +31,8 @@ interface SameInputFacts {
 
 type SameInputDecision =
   | { kind: 'new'; rerunUnfinished: boolean }
-  /** The step already had this input: `visit` is the number the run page gives that visit, `statId` its stored row. */
-  | { kind: 'same'; visit: number; statId: number };
+  /** The step already had this input: `visit` is the number the run page gives that visit, `statId` its stored row, `answerErrors` the errors stored with it. */
+  | { kind: 'same'; visit: number; statId: number; answerErrors?: readonly string[] };
 
 const FINISHED = ['done', 'waiting', 'blocked'];
 
@@ -83,7 +83,7 @@ export function sameInput(facts: SameInputFacts): SameInputDecision {
   if (!last) return { kind: 'new', rerunUnfinished: false };
   const digest = facts.starts.find((start) => start.attemptId === last.attemptId)?.inputDigest;
   return digest && digest === facts.digest
-    ? { kind: 'same', visit: last.attempt, statId: last.id }
+    ? { kind: 'same', visit: last.attempt, statId: last.id, answerErrors: last.answerErrors }
     : { kind: 'new', rerunUnfinished: false };
 }
 
