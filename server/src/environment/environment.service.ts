@@ -32,6 +32,7 @@ export class EnvironmentService extends ProjectEnvironments {
     @Optional() renderer?: RendererClient,
     @Optional() networks?: CheckNetworks,
   ) {
+    const halted = (key: string) => haltedRuns?.halted(key) ?? false;
     super({
       env: () => config.env,
       clock,
@@ -39,7 +40,7 @@ export class EnvironmentService extends ProjectEnvironments {
       documents: repository,
       commands,
       live,
-      halted: (key) => haltedRuns?.halted(key) ?? false,
+      halted,
       browser:
         renderer && networks
           ? (input, repo, entry, run) =>
@@ -51,6 +52,7 @@ export class EnvironmentService extends ProjectEnvironments {
                   sandbox,
                   networks,
                   renderer,
+                  halted,
                 },
                 input,
                 repo,

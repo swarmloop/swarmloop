@@ -64,6 +64,7 @@ function setup(options: { down?: string | null; renderer?: 'down' } = {}) {
     root,
     clock: new FakeClock(),
     sandbox: {} as BrowserCheckDeps['sandbox'],
+    halted: (key) => key === 'r1',
     networks: {
       withNetwork: async (_key, _runtime, use) => {
         const name = `swarmloop-check-r1-${networks.length + 1}`;
@@ -164,6 +165,13 @@ describe('runBrowserCheck', () => {
     expect(new Set(contexts.map((context) => context.target)).size).toBe(2);
     expect(new Set(served.map((deps) => deps.input.step))).toEqual(new Set(['checks-0', 'checks-1']));
     expect(doors.every((door) => door.released)).toBe(true);
+  });
+
+  it('hands the app it serves the stop signal of the run, so a build a person stops is not taken for a memory-cap kill', async () => {
+    const { deps, repo, input, entryOf } = setup();
+    await runBrowserCheck(deps, input, repo(), entryOf(), async () => passed);
+    expect(served[0]?.halted('r1')).toBe(true);
+    expect(served[0]?.halted('r2')).toBe(false);
   });
 
   it('fails with the serve log when the app does not come up, and starts no command', async () => {
