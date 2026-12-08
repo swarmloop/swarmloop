@@ -1,0 +1,93 @@
+import { readFileSync } from 'fs';
+import { basename } from 'path';
+import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
+import { writeFiles } from '../../git/repo.spec-helpers';
+import { manifest, setup } from './environments.spec-helpers';
+import { EnvironmentDoesNotBuild } from './preparation';
+
+const DOCKERFILE = '.swarmloop/Dockerfile';
+const dockerfile = (text: string) => ({ [DOCKERFILE]: `FROM node:22\n${text}\n` });
+
+/** A repository whose committed Dockerfile does not build: the fake docker refuses a build of a file that says `RUN false`. */
+function brokenBase() {
+  const made = setup({
+    writes: true,
+    fresh: true,
+    config: { ...manifest, image: undefined, dockerfile: DOCKERFILE, hosts: { agent: ['pub.dev'] } },
+    files: dockerfile('RUN false'),
+  });
+  const docker = made.run.getMockImplementation() as (args: string[]) => Promise<string>;
+  made.run.mockImplementation((args) =>
+    args[0] === 'build' && readFileSync(args[4] ?? '', 'utf8').includes('RUN false')
+      ? Promise.reject(new Error('step 2 failed'))
+      : docker(args),
+  );
+  const documentOf = (kind: string) => made.stored.filter((item) => item.kind === kind).at(-1)?.body;
+  return { ...made, documentOf };
+}
+
+describe('the agent of a run on an environment that does not build', () => {
+  it('works with no image when its plan names an environment file, with the base record kept for its checks', async () => {
+    const { service, input, spawned, documentOf } = brokenBase();
+    const prepared = await service.prepare({ ...input, files: ['src/a.ts', DOCKERFILE] });
+    expect(prepared?.launch).toBeUndefined();
+    expect(prepared?.record.config).toMatchObject({
+      setup: 'npm ci',
+      hosts: { agent: ['pub.dev'] },
+      checks: ['npm test'],
+    });
+    expect(spawned).toEqual([]);
+    expect(documentOf(ENVIRONMENT_BUILD)).toBeUndefined();
+  });
+
+  it('waits for the repository environment, and says which file broke it, when its plan changes no environment file', async () => {
+    const { service, input, spawned, documentOf } = brokenBase();
+    const failure = await service.prepare({ ...input, files: ['src/a.ts'] }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(EnvironmentDoesNotBuild);
+    expect((failure as Error).message).toBe(
+      `waits for the environment of ${basename(input.mounts[0].hostPath)} to build: ${DOCKERFILE} does not build on its base`,
+    );
+    const stored = JSON.parse(documentOf(ENVIRONMENT_BUILD) ?? 'null') as EnvironmentBuildFailure;
+    expect(stored).toMatchObject({ repository: basename(input.mounts[0].hostPath), file: DOCKERFILE });
+    expect(stored.content).toMatch(/^[0-9a-f]{12}$/);
+    expect(stored.output).toContain('step 2 failed');
+    expect(spawned).toEqual([]);
+  });
+
+  it.each([[['src/a.ts']], [[DOCKERFILE]]])(
+    'waits for docker, not for the environment, when a build fails while docker does not answer (plan %j)',
+    async (files) => {
+      const { service, input, run, documentOf } = brokenBase();
+      const answering = run.getMockImplementation() as (args: string[]) => Promise<string>;
+      run.mockImplementation((args) =>
+        args[0] === 'info' ? Promise.reject(new Error('Cannot connect to the Docker daemon')) : answering(args),
+      );
+      const failure = await service.prepare({ ...input, files }).catch((error: unknown) => error);
+      expect(failure).not.toBeInstanceOf(EnvironmentDoesNotBuild);
+      expect(failure).toMatchObject({ code: 'DOCKER_UNAVAILABLE', message: 'docker is not running' });
+      expect(documentOf(ENVIRONMENT_BUILD)).toBeUndefined();
+    },
+  );
+
+  it('waits when its plan names no file at all', async () => {
+    const { service, input } = brokenBase();
+    await expect(service.prepare(input)).rejects.toBeInstanceOf(EnvironmentDoesNotBuild);
+  });
+
+  it('lets the checks build the head image of the fix and run the setup of the base in it', async () => {
+    const { service, input, spawned, run } = brokenBase();
+    const fixing = { ...input, files: [DOCKERFILE] };
+    expect((await service.prepare(fixing))?.launch).toBeUndefined();
+    writeFiles(input.mounts[0].hostPath, dockerfile('RUN true'));
+    await service.check(fixing);
+    const built = run.mock.calls.filter(([args]) => args[0] === 'build').at(-1)?.[0][2];
+    expect(spawned.map((launch) => launch.project?.shell)).toEqual(['npm ci', 'npm test']);
+    expect(spawned.map((launch) => launch.project?.image)).toEqual([built, built]);
+  });
+
+  it('gives the agent the image of a base that builds, whatever its plan names', async () => {
+    const { service, input } = setup({ writes: true });
+    const prepared = await service.prepare({ ...input, files: [DOCKERFILE] });
+    expect(prepared?.launch?.image).toBe(manifest.image);
+  });
+});

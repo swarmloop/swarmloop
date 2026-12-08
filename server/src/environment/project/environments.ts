@@ -1,44 +1,25 @@
 import { basename } from 'path';
-import type { SwarmloopEnv } from '../../config/env/env';
-import { resolveRepoRoot } from '../../config/env/repo-root';
-import type { Clock } from '../../core/clock';
-import type { BrowserRunner } from '../checks/browser/check-run';
 import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore, waitingText } from '../checks/check-pool';
-import { runShell, type ShellDeps } from './run-shell';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
-import type { DocumentRepository } from '../../history/documents/document.repository';
-import type { LiveHub } from '../../live/live.hub';
-import type { RunEntity } from '../../history/entities';
-import type { SandboxMount } from '../../core/files/sandbox-mount';
-import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
-import type { ProjectLaunch } from '../../sandbox/launch/launch';
-import { agentImage } from '../../sandbox/launch/launch';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
-import type { SandboxService } from '../../sandbox/sandbox.service';
 import { addCheckRows } from '../checks/check-rows';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
-import { checkRun, originHosts } from './config';
+import { checkRun } from './config';
 import { flakyPasses, type FlakyPass } from '../checks/browser-flaky';
 import { failuresOf, withCommand, type FailureDeps } from '../checks/check-failures';
 import { checksFingerprint } from '../checks/fingerprint';
 import { recordReturnTree } from '../checks/return-tree';
-import { CHECKS_PASS, ENVIRONMENT, readRecord, skipIfPassed } from '../checks/repo-pass';
-import { ImageBuildFailed, imagePath, resolveProjectImage } from '../image/project-image';
-import { ProjectLaunches } from './launches';
-import { checksDefinition, HeadEnvironmentUnreadable, type ImageSource } from '../checks/definition';
-import type {
-  CheckedRepo,
-  CheckFailure,
-  EnvironmentInput,
-  EnvironmentRecord,
-  FailedCommand,
-  PreparedEnvironment,
-} from './types';
+import { CHECKS_PASS, ENVIRONMENT, skipIfPassed } from '../checks/repo-pass';
+import { ImageBuildFailed } from '../image/project-image';
+import { HeadEnvironmentUnreadable } from '../checks/definition';
+import { ProjectPreparation, SetupFailed, type EnvironmentDeps } from './preparation';
+import type { CheckedRepo, CheckFailure, EnvironmentInput, FailedCommand, PreparedEnvironment } from './types';
 
 /** The reason a changed definition cannot be checked on, or null for any other error. */
 function headFailure(error: unknown): string | null {
-  return error instanceof HeadEnvironmentUnreadable || error instanceof ImageBuildFailed ? error.message : null;
+  return error instanceof HeadEnvironmentUnreadable || error instanceof ImageBuildFailed || error instanceof SetupFailed
+    ? error.message
+    : null;
 }
 
 /** A browser check that failed while the renderer was gone is no failure of the change: the checks wait for the renderer. */
@@ -63,37 +44,17 @@ export class RequiredCheckFailed extends SwarmloopError {
 /** The same check failed again on files no pass has changed: another launch would repeat it. */
 export class RequiredCheckRepeated extends RequiredCheckFailed {}
 
-interface EnvironmentDeps {
-  env: () => Pick<SwarmloopEnv, 'SWARMLOOP_ROOT' | 'CHECKS_PARALLEL'>;
-  clock: Clock;
-  sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'stateDaemonPath' | 'stats' | 'machine'>;
-  documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
-  commands: Pick<CheckCommandRepository, 'add' | 'save'>;
-  live?: Pick<LiveHub, 'log' | 'changed'>;
-  halted?: (key: string) => boolean;
-  /** Runs a browser check with its browser and app. */
-  browser?: BrowserRunner;
-}
-
 /**
- * The agent's toolchain: the project image of the run's base revision, the CLI mounted into it, and the setup that ran
- * once for the run. The checks use the run's own commands in the image the changed files define; the agent never does.
+ * The agent's toolchain and the gate that checks the run's work. The checks use the run's own commands in the image the
+ * changed files define; the agent never does.
  */
-export class ProjectEnvironments {
-  private readonly launches: ProjectLaunches;
-  private readonly clock: Clock;
-  private readonly sandbox: EnvironmentDeps['sandbox'];
-  private readonly documents: EnvironmentDeps['documents'];
+export class ProjectEnvironments extends ProjectPreparation {
   private readonly commands: EnvironmentDeps['commands'];
-  private readonly live?: EnvironmentDeps['live'];
   private readonly pool: CheckPool;
 
-  constructor(private readonly deps: EnvironmentDeps) {
-    this.clock = deps.clock;
-    this.sandbox = deps.sandbox;
-    this.documents = deps.documents;
+  constructor(deps: EnvironmentDeps) {
+    super(deps);
     this.commands = deps.commands;
-    this.live = deps.live;
     this.pool = new CheckPool({
       checksParallel: () => deps.env().CHECKS_PARALLEL,
       readCores: () => deps.sandbox.machine(),
@@ -105,93 +66,11 @@ export class ProjectEnvironments {
       shell: () => this.shellDeps(),
       browser: deps.browser,
     });
-    this.launches = new ProjectLaunches(deps);
   }
 
   /** Takes the waiting check commands of a run out of the line. */
   protected stopWaiting(key: string): void {
     this.pool.stopWaiting(key);
-  }
-
-  /** Null when no repository of the run describes an environment: the agent then works as before. */
-  async prepare(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
-    const found = await this.locate(input);
-    if (!found) {
-      return null;
-    }
-    const { record, mount } = found;
-    return this.prepareIn(input, record, mount, { config: record.config, ref: record.ref });
-  }
-
-  /** The environment the checks run in: the run's own commands and setup, in the image the changed files define. */
-  protected async prepareForChecks(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
-    const found = await this.locate(input);
-    if (!found) {
-      return null;
-    }
-    const { record, mount } = found;
-    return this.prepareIn(input, record, mount, await checksDefinition(mount, record));
-  }
-
-  private async locate(input: EnvironmentInput): Promise<{ record: EnvironmentRecord; mount: SandboxMount } | null> {
-    const record = await this.record(input);
-    if (!record) {
-      return null;
-    }
-    const mount = input.mounts.find((item) => basename(item.hostPath) === record.repo) ?? input.mounts[0];
-    return mount ? { record, mount } : null;
-  }
-
-  /** The launch of the image `source` defines, with the agent's CLI mounted in it and the record's caches. */
-  protected async launchFor(
-    runtime: RuntimeName,
-    record: EnvironmentRecord,
-    mount: SandboxMount,
-    source: ImageSource,
-  ): Promise<{ launch: ProjectLaunch; image: string }> {
-    if (source.config.dockerfile && !source.ref) {
-      throw new SwarmloopError(
-        `${record.repo}: environment has no saved base revision. Rebase this run before building its project image.`,
-      );
-    }
-    const docker = (args: string[], timeoutMs?: number) => this.sandbox.run(args, timeoutMs);
-    const image = await resolveProjectImage(docker, mount.hostPath, record.repo, source.config, source.ref);
-    const cliVolume = await this.launches.cliBundle(runtime, agentImage(runtime));
-    const hasCerts = await this.launches.probe(image, cliVolume, runtime);
-    const launch: ProjectLaunch = {
-      image,
-      cliVolume,
-      path: await imagePath(docker, image),
-      certFile: !hasCerts,
-      caches: await this.launches.caches(record.repo, record.config.cache),
-    };
-    return { launch, image };
-  }
-
-  /** The image comes from `source`, everything else (setup, hosts, caches) from the record. */
-  private async prepareIn(
-    input: EnvironmentInput,
-    record: EnvironmentRecord,
-    mount: SandboxMount,
-    source: ImageSource,
-  ): Promise<PreparedEnvironment> {
-    const { launch, image } = await this.launchFor(input.runtime, record, mount, source);
-    const origins = record.config.hosts ? await originHosts(mount.hostPath) : [];
-    const command = record.config.setup;
-    const done = record.setup?.exitCode === 0 && record.setup.command === command && record.setup.image === image;
-    if (command && !done) {
-      const manifest = { hosts: record.config.hosts?.setup ?? [], origins };
-      const result = await runShell(this.shellDeps(), input, launch, command, mount, 'setup', undefined, manifest);
-      record.setup = { command, image, exitCode: result.exitCode, tail: result.tail };
-      await this.documents.putDocument(input.run, ENVIRONMENT, JSON.stringify(record));
-      await this.documents.putDocument(input.run, `${ENVIRONMENT}:${record.repo}`, JSON.stringify(record));
-    }
-    if (record.setup && record.setup.exitCode !== 0) {
-      throw new SwarmloopError(
-        `${record.repo} environment setup failed (exit ${record.setup.exitCode}):\n${record.setup.tail}`,
-      );
-    }
-    return { launch, record: { ...record, image }, origins };
   }
 
   /**
@@ -334,16 +213,6 @@ export class ProjectEnvironments {
     return red;
   }
 
-  private shellDeps(): ShellDeps {
-    return {
-      root: resolveRepoRoot(this.deps.env().SWARMLOOP_ROOT, __dirname),
-      clock: this.clock,
-      sandbox: this.sandbox,
-      live: this.live,
-      halted: this.deps.halted,
-    };
-  }
-
   private failureDeps(): FailureDeps {
     return {
       clock: this.clock,
@@ -354,10 +223,5 @@ export class ProjectEnvironments {
 
   private fingerprint(input: EnvironmentInput, prepared: PreparedEnvironment): Promise<string> {
     return checksFingerprint(input, prepared, (args, timeoutMs) => this.sandbox.run(args, timeoutMs));
-  }
-
-  /** The run's stored environment of the first repository that has one. */
-  protected record(input: { run: RunEntity; key: string; mounts: SandboxMount[] }): Promise<EnvironmentRecord | null> {
-    return readRecord({ documents: this.documents }, input);
   }
 }

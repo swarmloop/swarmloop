@@ -26,7 +26,13 @@ function imageRepository(project: string): string {
 
 /** The Dockerfile of a project image did not build. */
 export class ImageBuildFailed extends SwarmloopError {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** The Dockerfile that did not build. */
+    readonly file: string,
+    /** The content id that names the image tag: the same Dockerfile and context fail the same way. */
+    readonly content: string,
+  ) {
     super(message);
     this.name = 'ImageBuildFailed';
   }
@@ -53,7 +59,8 @@ export async function resolveProjectImage(
   const dockerfile = config.dockerfile ?? '';
   const context = config.context ?? '.';
   const repository = imageRepository(project);
-  const tag = `${repository}:${(await contentId(repoPath, dockerfile, context, ref)).slice(0, 12)}`;
+  const content = (await contentId(repoPath, dockerfile, context, ref)).slice(0, 12);
+  const tag = `${repository}:${content}`;
   if (await isLocal(docker, tag)) {
     return tag;
   }
@@ -71,7 +78,7 @@ export async function resolveProjectImage(
     try {
       await docker(['build', '-t', tag, '-f', join(dir, dockerfile), join(dir, context)], IMAGE_TIMEOUT_MS);
     } catch (error) {
-      throw new ImageBuildFailed(`image build from ${dockerfile} failed: ${errorText(error)}`);
+      throw new ImageBuildFailed(`image build from ${dockerfile} failed: ${errorText(error)}`, dockerfile, content);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
