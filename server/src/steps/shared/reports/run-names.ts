@@ -4,7 +4,13 @@ import type { GitChange } from '../../../agent-result/definitions/implementation
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { git } from '../../../git/git';
 import { readGitFormat, type GitFormat } from '../../../git/naming/git-format';
-import { branchName, commitMessage, mergeRequestTitle, summaryForBranch } from '../../../git/naming/git-names';
+import {
+  branchName,
+  canNameBranch,
+  commitMessage,
+  mergeRequestTitle,
+  summaryForBranch,
+} from '../../../git/naming/git-names';
 import { formatBranchNames, parseBranchNames, storedBranch } from '../../../git/naming/stored-branch';
 import { worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
@@ -15,7 +21,7 @@ import type { Artifact } from '../../contract/artifact';
 import { StepKernel } from '../../step-kernel';
 import { parseRefusal } from '../git-work/git-refusal-answer';
 
-type Run = Pick<RunEntity, 'key' | 'parentRunId' | 'taskId'>;
+type Run = Pick<RunEntity, 'key' | 'parentRunId' | 'taskId' | 'title'>;
 type StoredResult = Pick<Artifact<unknown>, 'kind' | 'parse'>;
 
 /** What a stored implement or plan result may say of the change: its own, and a split plan's per task. */
@@ -36,6 +42,7 @@ export class RunNames {
     if (!requirements && parseBranchNames(stored).size === 0) {
       throw new SwarmloopError('requirements is missing');
     }
+    // No title here: this is the name a run made before names were stored, which its branch still carries.
     return storedBranch(stored, repo, run.key, requirements ? summaryForBranch(requirements, run.key) : '');
   }
 
@@ -50,11 +57,13 @@ export class RunNames {
     if (missing.length === 0) {
       return lines;
     }
-    const summary = await this.summary(run);
+    const requirements = await this.requirements(run);
+    const summary = summaryForBranch(requirements, run.key, run.title);
+    const before = summaryForBranch(requirements, run.key);
     const change = (await this.change(run)).change;
     let shared = split ? ([...lines.values()][0] ?? null) : null;
     for (const repo of missing) {
-      const name = shared ?? (await this.fresh(run, repo, summary, change));
+      const name = shared ?? (await this.fresh(run, repo, summary, before, change));
       shared = split ? name : null;
       lines.set(repo, name);
     }
@@ -152,19 +161,32 @@ export class RunNames {
     return readGitFormat(worktreePath(root(this.kernel.config), run.key, repo));
   }
 
-  private async summary(run: Run): Promise<string> {
+  private async requirements(run: Run): Promise<string> {
     const requirements = await this.kernel.documents.latestBody(run.key, ARTIFACTS.requirements.kind);
     if (!requirements) {
       throw new SwarmloopError('requirements is missing');
     }
-    return summaryForBranch(requirements, run.key);
+    return requirements;
   }
 
-  private async fresh(run: Run, repo: string, summary: string, change: GitChange | undefined): Promise<string> {
-    const today = branchName(run.key, summary);
+  private async summary(run: Run): Promise<string> {
+    return summaryForBranch(await this.requirements(run), run.key, run.title);
+  }
+
+  /** `before` is the summary a run had before titles named it: a worktree already on its name keeps it. */
+  private async fresh(
+    run: Run,
+    repo: string,
+    summary: string,
+    before: string,
+    change: GitChange | undefined,
+  ): Promise<string> {
     const tree = worktreePath(root(this.kernel.config), run.key, repo);
-    if (existsSync(tree) && (await withWorktree(tree, () => git(['-C', tree, 'branch', '--show-current']))) === today) {
-      return today;
+    if (canNameBranch(before) && existsSync(tree)) {
+      const earlier = branchName(run.key, before);
+      if ((await withWorktree(tree, () => git(['-C', tree, 'branch', '--show-current']))) === earlier) {
+        return earlier;
+      }
     }
     return branchName(run.key, summary, { template: readGitFormat(tree).branch, change });
   }

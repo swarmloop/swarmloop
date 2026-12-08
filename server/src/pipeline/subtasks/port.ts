@@ -296,7 +296,7 @@ export class SubtaskPort extends SubtaskOps {
   /** The built-in message, for a port built without the naming service. */
   private async builtInMessage(parent: RunEntity): Promise<() => string> {
     const requirements = (await this.documents.latestBody(parent.key, ARTIFACTS.requirements.kind)) ?? '';
-    const message = commitMessage(parent.key, summaryForBranch(requirements, parent.key));
+    const message = commitMessage(parent.key, summaryForBranch(requirements, parent.key, parent.title));
     return () => message;
   }
 
