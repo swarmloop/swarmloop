@@ -21,6 +21,8 @@ export interface BrowserCheckDeps {
   sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady' | 'stats'>;
   networks: Pick<CheckNetworks, 'withNetwork'>;
   renderer: Pick<RendererClient, 'openCheckBrowser' | 'stillDown'>;
+  /** True for a run a person stopped. */
+  halted: (key: string) => boolean;
 }
 
 /** A browser check of a repository: its row, and its entry of the manifest. */
@@ -67,6 +69,7 @@ async function inContext(
         screens,
         round: row.attemptId,
         index: row.commandIndex,
+        halted: deps.halted,
       },
       (app) => inBrowser(deps, input, repo, screens, { app, hosts: lease.allowed, network }, run),
     ),

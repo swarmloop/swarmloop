@@ -5,6 +5,7 @@ import { AppConfig } from '../../config/env/env';
 import { agentFor } from '../../config/agents/agents';
 import { fileRoute, type RunImageView } from '../../contract/documents/run-files';
 import { Clock } from '../../core/clock';
+import { HaltedRuns } from '../../core/errors/halted-runs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { mountsForStep } from '../../git/repo-names';
 import { imagesDir, root } from '../../history/files/run-paths';
@@ -53,6 +54,7 @@ export class CaptureService implements ScreenCapture {
     private readonly renderer: RendererClient,
     private readonly environments: EnvironmentService,
     private readonly runs: RunRepository,
+    private readonly haltedRuns: HaltedRuns,
   ) {}
 
   async capturePages(input: CapturePagesInput): Promise<CaptureResult> {
@@ -111,6 +113,7 @@ export class CaptureService implements ScreenCapture {
           mount,
           screens,
           round: input.round,
+          halted: (runKey) => this.haltedRuns.halted(runKey),
         },
         (app) => this.renderPages(target, pages, app),
       ),

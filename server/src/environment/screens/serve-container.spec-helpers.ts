@@ -22,16 +22,20 @@ export const screens: ScreensConfig = {
 export const BUILD = 'npm run build';
 
 /** A build container that prints its output, lets the clock pass and exits. */
-function buildChild(build: NonNullable<ServingOptions['build']>, clock: FakeClock) {
+function buildChild(build: NonNullable<ServingOptions['build']>, clock: FakeClock, stop: () => void) {
   const child = Object.assign(new EventEmitter(), {
     stdout: new PassThrough(),
     stderr: new PassThrough(),
     containerName: 'swarmloop-r1-checks-0',
+    memoryCapBytes: build.memoryCapBytes,
   });
   setImmediate(() => {
     child.stdout.write(`${build.output}\n`);
     setImmediate(() => {
       clock.advance(build.takesMs ?? 0);
+      if (build.stopped) {
+        stop();
+      }
       child.emit('close', build.code);
     });
   });
@@ -43,8 +47,11 @@ export interface ServingOptions {
   failures?: number;
   /** The serve command prints this and exits with the code. */
   exits?: { output: string; code: number };
-  /** The project names this build: it prints its output, takes this long on the clock and exits with the code. */
-  build?: { output: string; code: number; takesMs?: number };
+  /**
+   * The project names this build: it prints its output, takes this long on the clock and exits with the code. It runs
+   * under a memory cap when `memoryCapBytes` is set, and a person stops the run while it runs when `stopped` is set.
+   */
+  build?: { output: string; code: number; takesMs?: number; memoryCapBytes?: number; stopped?: boolean };
   /** The spawn rejects with this, or the child emits it as an 'error' event. */
   spawnFails?: Error;
   childError?: Error;
@@ -61,6 +68,8 @@ export function setupServing(options: ServingOptions = {}) {
   const calls: string[][] = [];
   const events: string[] = [];
   let asks = 0;
+  let stoppedRun = false;
+  const halted = (key: string) => key === 'r1' && stoppedRun;
   let exitSeen = () => undefined as void;
   const exit = new Promise<void>((resolve) => {
     exitSeen = resolve;
@@ -75,7 +84,11 @@ export function setupServing(options: ServingOptions = {}) {
     spawn: jest.fn((launch: SandboxLaunch) => {
       launches.push(launch);
       if (options.build && launch.project?.shell === BUILD) {
-        return Promise.resolve(buildChild(options.build, clock));
+        return Promise.resolve(
+          buildChild(options.build, clock, () => {
+            stoppedRun = true;
+          }),
+        );
       }
       if (options.spawnFails) {
         return Promise.reject(options.spawnFails);
@@ -153,10 +166,11 @@ export function setupServing(options: ServingOptions = {}) {
     mount,
     screens: options.build ? { ...screens, build: BUILD } : screens,
     round: '1',
+    halted,
     pause: (ms) => {
       clock.advance(ms);
       return new Promise((resolve) => setImmediate(resolve));
     },
   };
-  return { deps, network, sandbox, launches, calls, events, root, clock, mount };
+  return { deps, network, sandbox, launches, calls, events, root, clock, mount, halted };
 }
