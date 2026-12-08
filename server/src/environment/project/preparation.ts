@@ -18,7 +18,7 @@ import { checksDefinition, type ImageSource } from '../checks/definition';
 import { ENVIRONMENT, readRecord } from '../checks/repo-pass';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
 import { ImageBuildFailed, imagePath, resolveProjectImage } from '../image/project-image';
-import { isEnvironmentFile, originHosts } from './config';
+import { isEnvironmentFile, originHosts, readEnvironmentConfig } from './config';
 import { ProjectLaunches } from './launches';
 import { runShell, type ShellDeps } from './run-shell';
 import type { AgentEnvironment, EnvironmentInput, EnvironmentRecord, PreparedEnvironment } from './types';
@@ -54,6 +54,8 @@ export class EnvironmentDoesNotBuild extends SwarmloopError {
 /** The project image of a run's environment, the CLI mounted into it and the setup that runs once for the run. */
 export class ProjectPreparation {
   private readonly launches: ProjectLaunches;
+  /** The docker commands of the image builds, through the sandbox. */
+  private readonly docker = (args: string[], timeoutMs?: number) => this.sandbox.run(args, timeoutMs);
   protected readonly clock: Clock;
   protected readonly sandbox: EnvironmentDeps['sandbox'];
   protected readonly documents: EnvironmentDeps['documents'];
@@ -86,6 +88,18 @@ export class ProjectPreparation {
       }
       await this.assertDockerAnswers();
       return this.withoutImage(input, found, error);
+    }
+  }
+
+  /**
+   * Builds the image the environment of `repo` defines at `ref` of the checkout at `repoPath`, or does nothing when it
+   * has none. A build that fails rejects (an `ImageBuildFailed` for a Dockerfile that does not build); a built image
+   * stays for the next use.
+   */
+  async buildAt(repo: string, repoPath: string, ref: string): Promise<void> {
+    const config = await readEnvironmentConfig(repoPath, ref);
+    if (config) {
+      await resolveProjectImage(this.docker, repoPath, repo, config, ref);
     }
   }
 
@@ -157,7 +171,7 @@ export class ProjectPreparation {
         `${record.repo}: environment has no saved base revision. Rebase this run before building its project image.`,
       );
     }
-    const docker = (args: string[], timeoutMs?: number) => this.sandbox.run(args, timeoutMs);
+    const docker = this.docker;
     const image = await resolveProjectImage(docker, mount.hostPath, record.repo, source.config, source.ref);
     const cliVolume = await this.launches.cliBundle(runtime, agentImage(runtime));
     const hasCerts = await this.launches.probe(image, cliVolume, runtime);

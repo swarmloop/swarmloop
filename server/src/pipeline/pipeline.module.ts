@@ -88,6 +88,7 @@ import { BacklogEvents } from './backlog/events';
 import { BacklogMerge } from './backlog/main/merge';
 import { EpicMainMoves } from './backlog/main/epic-main-moves';
 import { MainRebaseSend } from './backlog/main/rebase-send';
+import { MainEnvironmentTry, MainImageBuild } from './backlog/main/environment-try';
 import { MainWaitWake } from './backlog/main/wait-wake';
 import { RedMainWait } from './backlog/main/red-main-wait';
 import { MainHeld } from './backlog/main/held';
@@ -216,6 +217,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     EpicMainMoves,
     MainRebaseSend,
     MainWaitWake,
+    MainEnvironmentTry,
     RedMainWait,
     MainHeld,
     OneActiveMilestone,
@@ -243,6 +245,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     MergeRequestDrafts,
     RunReopen,
     { provide: RunRebaseEnvironment, useExisting: EnvironmentService },
+    { provide: MainImageBuild, useExisting: EnvironmentService },
     EnvironmentService,
     { provide: HaltedRuns, useExisting: RunStop },
     { provide: SCREEN_CAPTURE, useClass: CaptureService },
