@@ -33,7 +33,8 @@ interface Pass {
  *
  * A run that waits for the environment of its repository (it has an environment build document) is sent that Rebase
  * once main's environment builds: a fix task that merged and an outage that ended wake it the same way. While it does
- * not build the run is tried again on a timer, and its words and `retryAt` name the next try. A try runs outside the
+ * not build the run is tried again on a timer. While a try runs, the run's words say that main's environment is being
+ * tried again and name no next try; after a failed try, its words and `retryAt` name the next try. A try runs outside the
  * pass (`MainEnvironmentTry`): the pass starts it when it is due and reads its result in a later pass, never waiting for it.
  */
 @Injectable()
@@ -91,7 +92,6 @@ export class MainWaitWake {
     }
     if (!this.dueTry(run)) return;
     const built = this.tried(failure.repository, backlog.owner, builds);
-    if (built === null) return;
     if (built) {
       // The key names the wait, which begins anew each time the run runs and fails again: a run woken by a build that
       // fails again on the same heads is woken again.
@@ -99,15 +99,27 @@ export class MainWaitWake {
       await this.rebases.send({ ...move, key });
       return;
     }
-    const retryAt = nextTryAt(this.clock.now(), MAIN_BUILD_RETRY_MS);
-    const { repository, file } = failure;
+    await this.holdForEnvironment(
+      run,
+      failure,
+      built === null ? null : nextTryAt(this.clock.now(), MAIN_BUILD_RETRY_MS),
+    );
+  }
+
+  /** Holds the run on main's environment, naming the next try, or saying a try runs when none is set. */
+  private async holdForEnvironment(
+    run: RunEntity,
+    { repository, file }: EnvironmentBuildFailure,
+    retryAt: string | null,
+  ): Promise<void> {
+    const message =
+      retryAt === null
+        ? `waits for the environment of ${repository} to build: ${file} is being tried again on main`
+        : `waits for the environment of ${repository} to build: ${file} does not build on main; next try at ${retryAt}`;
+    if (message === storedState(run).reason?.message) return;
     await this.runs.release(run, {
       status: 'waiting',
-      reason: {
-        code: REASON.waitsForMain,
-        message: `waits for the environment of ${repository} to build: ${file} does not build on main; next try at ${retryAt}`,
-        retryAt,
-      },
+      reason: { code: REASON.waitsForMain, message, ...(retryAt === null ? {} : { retryAt }) },
     });
   }
 
