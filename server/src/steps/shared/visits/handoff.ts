@@ -159,13 +159,24 @@ export function handoffSection(text: string | null, step: string): string {
   );
 }
 
+/** The document kinds a run's return notes are made of. */
+export function returnKinds(): string[] {
+  const kinds = new Set([ARTIFACTS.return.kind, ARTIFACTS.issues.kind, ARTIFACTS.pipelineLog.kind]);
+  for (const source of STORED_REVIEWERS) {
+    for (const kind of reviewKinds(source)) kinds.add(kind);
+  }
+  return [...kinds];
+}
+
 /** The return notes: the stored ones, else the latest issues, else the ones the latest reviews and pipeline result call for. */
-export function composedReturn(documents: { id?: number; kind: string; body: string }[]): string | null {
+export function composedReturn(stored: { id?: number; kind: string; body: string }[]): string | null {
+  const kinds = new Set(returnKinds());
+  const documents = stored.filter((item) => kinds.has(item.kind));
   const latest = (kind: string): string | null =>
     [...documents].reverse().find((item) => item.kind === kind)?.body ?? null;
-  const stored = latest(ARTIFACTS.return.kind);
-  if (stored?.trim()) {
-    return stored;
+  const returned = latest(ARTIFACTS.return.kind);
+  if (returned?.trim()) {
+    return returned;
   }
   const issues = ARTIFACTS.issues
     .parse(latest(ARTIFACTS.issues.kind) ?? '[]')
@@ -193,16 +204,11 @@ export async function returnedNotes(documents: DocumentRepository, runId: number
 }
 
 /**
- * The same notes as `returnedNotes`, read from the newest document of each kind they are made of, so a caller that
- * asks often does not load every stored version of the run.
+ * The same notes as `returnedNotes`, read from the newest document of each of `returnKinds()`, so a caller that asks
+ * often does not load every stored version of the run.
  */
 export async function latestReturnedNotes(documents: DocumentRepository, runId: number): Promise<string | null> {
-  const kinds = new Set([ARTIFACTS.return.kind, ARTIFACTS.issues.kind, ARTIFACTS.pipelineLog.kind]);
-  for (const source of STORED_REVIEWERS) {
-    kinds.add(REVIEWS.of(source));
-    for (const kind of reviewKinds(source)) kinds.add(kind);
-  }
-  return composedReturn(await documents.latestDocuments([runId], [...kinds]));
+  return composedReturn(await documents.latestDocuments([runId], returnKinds()));
 }
 
 /** The id of the newest return the run holds: the code review's return notes, or the issues of a failed check or pipeline. */
