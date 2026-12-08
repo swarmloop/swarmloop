@@ -44,6 +44,8 @@ export interface ScreenPage {
 export type ScreenSignIn = { page: string; fields: Record<string, string>; submit: string } | { command: string };
 
 export interface ScreensConfig {
+  /** The command that builds the app before `serve` starts it; it runs to its end as its own phase under the checks' command limits. */
+  build?: string;
   serve: string;
   url: string;
   pages: ScreenPage[];
