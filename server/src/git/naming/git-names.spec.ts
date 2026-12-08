@@ -1,5 +1,5 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { branchName, commitMessage, mergeRequestTitle } from './git-names';
+import { branchName, canNameBranch, commitMessage, mergeRequestTitle, summaryForBranch } from './git-names';
 
 describe('branchName', () => {
   it('uses the Jira key and a kebab summary', () => {
@@ -86,3 +86,44 @@ describe('mergeRequestTitle', () => {
 function change(): { type: 'fix'; scope: string; subject: string } {
   return { type: 'fix', scope: 'api', subject: 'Stop the loop' };
 }
+
+describe('canNameBranch', () => {
+  it('is true when the summary keeps a character of the slug, false when it keeps none', () => {
+    expect(canNameBranch('Ship the field')).toBe(true);
+    expect(canNameBranch('додати поле')).toBe(true);
+    expect(canNameBranch('```')).toBe(false);
+    expect(canNameBranch('')).toBe(false);
+  });
+});
+
+describe('summaryForBranch', () => {
+  const body = (record: object): string => JSON.stringify(record);
+  const prompt = 'Add the export. It writes CSV.\nMore';
+
+  it("is the ticket's summary before the title", () => {
+    const requirements = body({ prompt, tickets: [{ key: 'PROJ-7', summary: 'Ship the field' }] });
+    expect(summaryForBranch(requirements, 'PROJ-7', 'Export runs as CSV')).toBe('Ship the field');
+  });
+
+  it("is the run's title, not the prompt's first line, when there is no ticket", () => {
+    expect(summaryForBranch(body({ prompt, tickets: [] }), 'vendor-api', 'Export runs as CSV')).toBe(
+      'Export runs as CSV',
+    );
+  });
+
+  it("is the prompt's first line when the run has neither a ticket nor a title", () => {
+    expect(summaryForBranch(body({ prompt, tickets: [] }), 'vendor-api', null)).toBe('Add the export. It writes CSV.');
+  });
+
+  it('skips a blank title', () => {
+    expect(summaryForBranch(body({ prompt, tickets: [] }), 'vendor-api', '  ')).toBe('Add the export. It writes CSV.');
+  });
+
+  it('is the name a run had before titles when no title is given', () => {
+    expect(summaryForBranch(body({ prompt, tickets: [] }), 'vendor-api')).toBe('Add the export. It writes CSV.');
+  });
+
+  it('throws when the requirements are not readable', () => {
+    expect(() => summaryForBranch('{', 'vendor-api', 'Title')).toThrow(SwarmloopError);
+  });
+});

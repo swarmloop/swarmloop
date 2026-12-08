@@ -22,7 +22,7 @@ function check(name: string, status: PipelineCheck['status'], durationMs = 1000)
   };
 }
 
-const run = { codeHost: 'backlog-fake', startedBy: 'ada', key: 'PROJ-1', parentRunId: null, taskId: null };
+const run = { codeHost: 'backlog-fake', startedBy: 'ada', key: 'PROJ-1', parentRunId: null, taskId: null, title: null };
 const request = { project: 'acme/web', iid: 7 };
 
 function setup(title: string | null = null) {
