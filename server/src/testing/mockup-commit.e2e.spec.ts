@@ -23,17 +23,22 @@ describe('an approved mockup is committed by the run that made it, as its HTML s
 
   /** The person approves what the run holds, in free words in the backlog chat, and the run takes the plan step again. */
   async function approve(runKey: string, words: string, pass: Turn, relay: Turn): Promise<void> {
+    await relayAnswer(runKey, words, pass, relay);
+    await world.again(runKey);
+  }
+
+  /** The person's words reach the run through the planner and the backlog chat; the run is not taken again yet. */
+  async function relayAnswer(runKey: string, words: string, pass: Turn, relay: Turn): Promise<void> {
     pass.block.actions.push({ action: 'passQuestion', run: runKey, reason: 'Please look at the mockup.' });
     await world.plannerPass();
     relay.block.actions.push({
       action: 'answerRun',
       run: runKey,
       answers: [{ body: words }],
-      reason: 'The owner approved it in the chat.',
+      reason: 'The owner answered in the chat.',
     });
     await world.get(BacklogChatService).post(OWNER, BACKLOG, words, 'ok');
     await world.plannerPass();
-    await world.again(runKey);
   }
 
   it('commits the mockup of a new page as design/mockups/home.html and no picture, then gives a later task it as the reference', async () => {
@@ -135,6 +140,43 @@ describe('an approved mockup is committed by the run that made it, as its HTML s
     expect(git(world.tree(run), ['branch', '--show-current'])).toBe(branch);
     expect(git(world.tree(run), ['show', `${branch}:design/mockups/home.html`])).toBe(HOME.html);
     expect(world.committedPaths(run)).toContain('design/mockups/home.html');
+  });
+
+  it("a run whose plan redrew its mockup at the person's request goes through branch and commit with the final drawing", async () => {
+    const WIDER = '<html><body>Wider</body></html>';
+    const FINAL = '<html><body>Darker header</body></html>';
+    const turns = [0, 1, 2].map(() => [turnOf('Passing it on.'), turnOf('Passing on the answer.')] as const);
+    world = await bootMockupFlow(
+      KEY,
+      'person',
+      {
+        plan: [planOf(HOME), planOf({ ...HOME, html: WIDER }), planOf({ ...HOME, html: FINAL }), planOf()],
+        planner: turns.flat(),
+      },
+      { git: true, branch: true },
+    );
+    const runs = await world.start(['a']);
+    await world.plan(runs.a);
+
+    for (const [index, words] of ['Make the card wider.', 'Use a darker header.'].entries()) {
+      await relayAnswer(runs.a, words, ...turns[index]);
+      // The redrawn mockup is asked later, so it is another ask by the time it was put.
+      world.flow.app.clock.advance(60_000);
+      await world.again(runs.a);
+    }
+    await approve(runs.a, 'Looks great, go ahead.', ...turns[2]);
+    expect((await world.run(runs.a)).currentStep).toBe('plan-improve');
+
+    await world.step('plan-improve', runs.a);
+    expect((await world.run(runs.a)).currentStep).toBe('branch');
+    await world.step('branch', runs.a);
+    expect((await world.run(runs.a)).currentStep).toBe('implement');
+    await world.commit(runs.a);
+
+    const branch = await branchOf(runs.a);
+    expect(git(world.tree(runs.a), ['branch', '--show-current'])).toBe(branch);
+    expect(git(world.tree(runs.a), ['show', `${branch}:design/mockups/home.html`])).toBe(FINAL);
+    expect(world.committedPaths(runs.a)).toContain('design/mockups/home.html');
   });
 
   it('a run stopped at its branch step with its mockup in the worktree goes on after Resume', async () => {
