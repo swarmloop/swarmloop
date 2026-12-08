@@ -263,3 +263,28 @@ export async function seedMergeParent(app: TestApp, tasks: Subtask[]) {
   await pass(app);
   return parent;
 }
+
+/** What the loser of two concurrent claims of a new run key is given. */
+export async function lostClaim(app: TestApp): Promise<Error> {
+  const runs = app.app.get(RunRepository);
+  const results = await Promise.allSettled([
+    runs.claim('claim-race', 'research'),
+    runs.claim('claim-race', 'research'),
+  ]);
+  return (results.find((result) => result.status === 'rejected') as PromiseRejectedResult).reason as Error;
+}
+
+/** Every start of the run `key` is refused with `refusal`, whether it answers it or rejects with it, until the returned function is called. */
+export function refuseStarts(
+  app: TestApp,
+  key: string,
+  refusal: () => ReturnType<TestApp['pipeline']['startDetached']>,
+): () => void {
+  const startDetached = jest.spyOn(app.pipeline, 'startDetached');
+  const before = startDetached.getMockImplementation()!;
+  let refusing = true;
+  startDetached.mockImplementation((started, ...rest) =>
+    refusing && started === key ? refusal() : before(started, ...rest),
+  );
+  return () => void (refusing = false);
+}

@@ -7,6 +7,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { Repository } from 'typeorm';
 import { CommandRepository } from '../../history/commands/command.repository';
+import { refusedAsBusy, runBusy } from '../../history/commands/run-busy';
 import { CommandEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -99,6 +100,62 @@ describe('CommandService', () => {
         .latestByKeyPrefix((await testApp.get(RunRepository).findRun('proj-1'))?.id as number, 'failing');
       const expected = error instanceof HostUnavailable ? { code: error.code, retryAt: error.retryAt } : {};
       expect(JSON.parse(stored?.result ?? 'null')).toEqual({ error: { message: error.message, ...expected } });
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('frees the idempotency key of a command refused as busy, so the same event sent again runs', async () => {
+    const testApp = await app('busy-released');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const handler = jest.fn().mockRejectedValueOnce(runBusy('proj-1')).mockResolvedValue(started);
+      commands.register('resume', handler);
+      const options = { idempotencyKey: 'once' };
+
+      const refused = commands.submit('resume', 'proj-1', {}, options);
+      await expect(refused).rejects.toMatchObject({ response: { code: 'RUN_BUSY' } });
+      const again = await commands.submit('resume', 'proj-1', {}, options);
+
+      expect(handler).toHaveBeenCalledTimes(2);
+      expect(again.value).toEqual(started);
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('keeps the code of a refusal as busy when the stored outcome is read after the fact', async () => {
+    const testApp = await app('busy-stored');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      commands.register('resume', jest.fn().mockRejectedValue(runBusy('proj-1')));
+      const { command } = await commands.accept('resume', 'proj-1', {});
+      await commands.idle();
+
+      const read = await commands.outcome(command).catch((error: unknown) => error);
+
+      expect(refusedAsBusy(read)).toBe(true);
+      expect(read).toMatchObject({ response: { message: 'proj-1 is already running' } });
+    } finally {
+      await testApp.close();
+    }
+  });
+
+  it('replays the failure of any other error for its idempotency key without running the handler again', async () => {
+    const testApp = await app('failed-replayed');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const handler = jest.fn().mockRejectedValue(new Error('boom'));
+      commands.register('resume', handler);
+      const options = { idempotencyKey: 'once' };
+
+      await expect(commands.submit('resume', 'proj-1', {}, options)).rejects.toThrow('boom');
+      await expect(commands.submit('resume', 'proj-1', {}, options)).rejects.toThrow('boom');
+
+      expect(handler).toHaveBeenCalledTimes(1);
     } finally {
       await testApp.close();
     }

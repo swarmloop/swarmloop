@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { subtaskKey } from '../../core/errors/pipeline-result';
 import { phaseNames } from './run-input';
 import { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
+import { runBusy } from '../../history/commands/run-busy';
 import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { dependencyLinks } from '../../history/runs/dependencies/dependency-links';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -88,9 +89,7 @@ export class RunSubtaskCommandsService {
       phases: phaseNames(),
       startBy: 'machine',
     });
-    if (!result.message.includes('already running')) {
-      this.commands.demandStart(result);
-    }
+    this.commands.demandStart(run.key, result);
   }
 
   /** Stops the run of a skipped task, closes its questions and ends it for good. `done` keeps a restart from relaunching it. */
@@ -107,7 +106,7 @@ export class RunSubtaskCommandsService {
   async skipTask(key: string, taskId: string): Promise<RunRef> {
     const parent = await requireRun(this.runs, key);
     if (this.runs.held(parent)) {
-      throw new ConflictException(`${key} is already running`);
+      throw runBusy(key, parent);
     }
     const tasks = parseSubtasks(await this.documents.latestBody(key, SUBTASKS_KIND));
     const task = tasks.find((item) => item.id === taskId);

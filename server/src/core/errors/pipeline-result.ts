@@ -1,11 +1,19 @@
+import { ERROR_CODES, type ErrorCode } from '../../contract/reasons/error-codes';
 import type { PhaseName, StepName } from '../../contract/steps/steps';
 import { PHASES, PHASE_STEPS, STEPS } from '../../contract/steps/steps';
 
 export interface PipelineResult {
   exitCode: number;
   message: string;
+  /** Set when the start was refused for a reason a caller acts on, such as RUN_BUSY: no caller reads the message for it. */
+  code?: ErrorCode;
   /** The shared rebase action requested Resume at the same pipeline step. */
   resume?: boolean;
+}
+
+/** The refusal of a start of a run that is already running. Its code is what callers read, never its text. */
+export function busyResult(key: string): PipelineResult {
+  return { exitCode: 1, message: `${key} is already running`, code: ERROR_CODES.RUN_BUSY };
 }
 
 export function isStep(value: string): value is StepName {

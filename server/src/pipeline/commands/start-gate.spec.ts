@@ -8,6 +8,7 @@ import { REASON } from '../../contract/states/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { CommandRepository } from '../../history/commands/command.repository';
+import { runBusy } from '../../history/commands/run-busy';
 import { DataSource } from 'typeorm';
 import { AgentExchangeEntity, StepStatEntity } from '../../history/entities';
 import type { RunEntity } from '../../history/entities';
@@ -96,6 +97,65 @@ describe('StartGate', () => {
     } finally {
       await app.close();
     }
+  });
+
+  describe('a resume whose handler refuses the run as already running', () => {
+    it('reaches the caller that waits, and answers accepted for a handler that succeeds', async () => {
+      const { app, gate, run } = await setup();
+      try {
+        const commands = app.get(CommandService);
+        commands.register('resume', async () => {
+          throw runBusy(run.key);
+        });
+        await expect(gate.resume(run, { by: 'machine', event: 'a', wait: true })).rejects.toMatchObject({
+          response: { code: 'RUN_BUSY' },
+        });
+
+        commands.register('resume', async () => ({ key: run.key, status: 'started' }));
+        expect(await gate.resume(run, { by: 'machine', event: 'a', wait: true })).toBe('accepted');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('is accepted as before for a caller that does not wait', async () => {
+      const { app, gate, run } = await setup();
+      try {
+        app.get(CommandService).register('resume', async () => {
+          throw runBusy(run.key);
+        });
+
+        expect(await gate.resume(run, { by: 'machine', event: 'a' })).toBe('accepted');
+        await app.get(CommandService).idle();
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('leaves any other error of the command to the command, even for a caller that waits', async () => {
+      const { app, gate, run } = await setup();
+      try {
+        app.get(CommandService).register('resume', async () => {
+          throw new Error('disk full');
+        });
+
+        expect(await gate.resume(run, { by: 'machine', event: 'a', wait: true })).toBe('accepted');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('answers stopped for a stopped run whether or not it waits', async () => {
+      const { app, gate, run, stop } = await setup();
+      try {
+        await stop();
+
+        expect(await gate.resume(run, { by: 'machine', event: 'a', wait: true })).toBe('stopped');
+        expect(await gate.resume(run, { by: 'machine', event: 'b' })).toBe('stopped');
+      } finally {
+        await app.close();
+      }
+    });
   });
 });
 

@@ -1,6 +1,8 @@
 import { ConflictException } from '@nestjs/common';
 import type { CommandEntity } from '../../history/entities';
 import type { CommandRepository } from '../../history/commands/command.repository';
+import { runBusy } from '../../history/commands/run-busy';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 
 type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown };
 
@@ -20,9 +22,12 @@ export class CommandOutcomes {
   outcome(command: CommandEntity): Promise<Outcome> {
     return new Promise((resolve) => {
       this.waiters.set(command.id, [...(this.waiters.get(command.id) ?? []), resolve]);
-      void this.commands.find(command.id).then((stored) => {
+      void this.commands.find(command.id).then(async (stored) => {
         if (stored?.state === 'succeeded' || stored?.state === 'failed' || stored?.state === 'superseded') {
-          this.settle(command.id, stored.state === 'succeeded' ? this.storedValue(stored) : this.storedError(stored));
+          this.settle(
+            command.id,
+            stored.state === 'succeeded' ? this.storedValue(stored) : await this.storedError(stored),
+          );
         }
       });
     });
@@ -33,8 +38,11 @@ export class CommandOutcomes {
     return { ok: true, value: result?.value };
   }
 
-  private storedError(stored: CommandEntity): Outcome {
-    const result = JSON.parse(stored.result ?? 'null') as { error?: { message: string } } | null;
+  /** The error a command ended with. A refusal as busy keeps its code, so a reader of the stored outcome still sees it. */
+  private async storedError(stored: CommandEntity): Promise<Outcome> {
+    const result = JSON.parse(stored.result ?? 'null') as { error?: { message: string; code?: string } } | null;
+    const key = result?.error?.code === ERROR_CODES.RUN_BUSY ? await this.commands.keyOf(stored) : null;
+    if (key) return { ok: false, error: runBusy(key) };
     return { ok: false, error: new ConflictException(result?.error?.message ?? `the command is ${stored.state}`) };
   }
 }

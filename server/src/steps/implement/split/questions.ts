@@ -71,7 +71,7 @@ export class SplitQuestions {
   ): Promise<{ contract: string; body: string }> {
     for (const task of tasks.filter((item) => item.status !== 'skipped')) {
       const held = await this.subtasks.find(parent, task.id);
-      if (held && (await this.subtasks.held(held))) await this.subtasks.sendHeld(held);
+      if (held && (await this.subtasks.held(held))) await this.subtasks.sendHeld(parent, task, held);
     }
     const stored = answered(answersBody);
     const open: string[] = [];

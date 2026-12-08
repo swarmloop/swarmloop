@@ -22,7 +22,7 @@ export interface ChainQuestion {
   approval?: 'person' | 'planner';
 }
 
-/** `sent` when a start reached a part; `held` when the door refused it because the part is held, and it waits to be sent again. */
+/** `sent` when a start reached a part; `held` when it was refused as already running, and it waits to be sent again. */
 export type Delivery = 'sent' | 'held';
 
 /** Who a question reached, the level of the planner that did, and its answer. No answer means it waits for the person. */
@@ -73,10 +73,13 @@ export interface OwnEdits {
 export abstract class SubtaskOps {
   /** The waiting run of a task. It has no worktree until it starts. */
   abstract open(parent: RunEntity, task: Subtask): Promise<RunEntity>;
-  /** Starts the run of a task that `open` made. A run that has started stays as it is. */
-  abstract launch(parent: RunEntity, task: Subtask): Promise<void>;
-  /** Resumes a subtask that a Stop left behind. */
-  abstract resume(run: RunEntity): Promise<void>;
+  /**
+   * Starts the run of a task that `open` made. A run that has started stays as it is. `held` when the start was refused
+   * as already running: it is stored on the run, and `sendHeld` sends it.
+   */
+  abstract launch(parent: RunEntity, task: Subtask): Promise<Delivery>;
+  /** Resumes a subtask that a Stop left behind. `held` when the resume was refused as already running. */
+  abstract resume(run: RunEntity): Promise<Delivery>;
   /** The run of a task, when it has one. */
   abstract find(parent: RunEntity, taskId: string): Promise<RunEntity | null>;
   /** Says in the waiting run of a task what it waits for. */
@@ -147,13 +150,13 @@ export abstract class SubtaskOps {
   ): Promise<StarterAnswerResult | Escalated | null>;
   /** Writes the changes of an answer as plan revisions with their reasons, in the parent's chat and in the chat of each changed task. */
   abstract recordRevisions(parent: RunEntity, changes: PlanChange[], at: string): Promise<void>;
-  /** True when the door refused a start of a subtask run because it is held, and the start waits to be sent again. */
+  /** True when a start of a subtask run was refused as already running, and the start waits to be sent again. */
   abstract held(child: RunEntity): Promise<boolean>;
   /**
-   * Sends the start of a subtask run again that the door refused as held, once, with the key it had. `held` when the
-   * run is still held, and the start stays stored; `sent` when it went, or when none waited.
+   * Sends the start of a subtask run again that was refused as already running, once, with the key it had. `held` when
+   * the run is still busy, and the start stays stored; `sent` when it went, or when none waited.
    */
-  abstract sendHeld(child: RunEntity): Promise<Delivery>;
+  abstract sendHeld(parent: RunEntity, task: Subtask, child: RunEntity): Promise<Delivery>;
   /**
    * Sends a subtask run the answer of the person to its open questions through the Answer command. `held` when the
    * run is held: the answer is stored on it and `sendHeld` sends it.
