@@ -5,6 +5,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
+import { refusedAsBusy } from '../../history/commands/run-busy';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { save } from '../../testing/runs.spec-helpers';
@@ -128,6 +130,36 @@ describe('a part of a slug run', () => {
       await commands.skipTask(parent.key, task.id);
 
       expect(resumed.mock.calls.map((call) => call[0].key)).toEqual([parent.key]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    ['a start refused as already running', { code: ERROR_CODES.RUN_BUSY }, true],
+    ['a start refused for another reason, even with the same words', {}, false],
+  ])('launches a task: %s', async (_name, refusal, busy) => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-part-busy-'));
+    const pipeline = {
+      startDetached: jest.fn().mockResolvedValue({ exitCode: 1, message: 'part is already running', ...refusal }),
+    };
+    const app = await seededBoot(root, pipeline);
+    try {
+      const runs = app.get(RunRepository);
+      const parent = await save(runs, 'epic-launch-busy', 'implement', 'waiting');
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
+      parent.projects = 'demo\n';
+      await storeRun(runs, parent);
+      await app
+        .get(DocumentRepository)
+        .putDocument(parent, 'requirements', `${JSON.stringify({ prompt: 'Move it\n', tickets: [] })}\n`);
+      const commands = app.get(RunSubtaskCommandsService);
+      await commands.openSubtask(parent, task);
+
+      const refused = await commands.launchSubtask(parent, task).catch((error: unknown) => error);
+
+      expect(refusedAsBusy(refused)).toBe(busy);
+      expect(refused).toBeInstanceOf(Error);
     } finally {
       await app.close();
     }

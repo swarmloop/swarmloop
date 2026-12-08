@@ -14,6 +14,8 @@ A task **has not started** while its status is `pending` (as planned) or `waitin
 
 **A part's failure.** A failure in a part of an epic is fixed or asked about, never left as a silent block. A part fixes its red check, also in the files of a sibling that is already merged into the epic, or asks through `needs`: an unfinished sibling it waits for, or a question that goes up to the epic's planner. It never does an unfinished sibling's work, and the code reviewers hold the same line: they return a change to another task's file only when that task is not merged. An answer to a checks return that changes nothing and asks nothing is refused ([returns and loops](returns-and-loops.md)).
 
+**A busy part.** Every start, resume and answer an epic sends to a part (launch of a task, a stopped part's resume, a planner's answer, a needs rerun) goes through the one part delivery, and the epic waits for the door's answer and for the command's outcome. A refusal as already running (code `RUN_BUSY`, one typed refusal wherever a start meets it: the door, the start itself, a lost claim) is stored on the part and sent again at the epic's next pass; the epic's step goes on and waits. A part that is busy is a wait of its epic, never a failure. Any other error fails the epic's step.
+
 Its implement step is the **split pass**, which runs on every change and in this order:
 
 1. Commit the epic's own edits onto its branch. A conflict here goes to the epic's implement agent once every task is settled.

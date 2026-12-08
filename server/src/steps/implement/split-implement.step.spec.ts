@@ -6,7 +6,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { RunCommandsService } from '../../api/run-commands/run-commands.service';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { conflict } from '../../history/commands/command.repository';
+import { runBusy } from '../../history/commands/run-busy';
 import { ARTIFACTS } from '../contract/artifacts';
 import { DocumentEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -369,7 +369,7 @@ describe('split implement', () => {
       .get(DocumentRepository)
       .putDocument(part, ARTIFACTS.partStart.kind, ARTIFACTS.partStart.format(start));
     const accept = jest.spyOn(app.app.get(CommandService), 'accept');
-    accept.mockRejectedValueOnce(conflict('RUN_BUSY', `${part.key} is already running`, part, 'working'));
+    accept.mockRejectedValueOnce(runBusy(part.key, part));
 
     await pass(app);
 
