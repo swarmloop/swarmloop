@@ -43,6 +43,7 @@ import { TaskRunSkip } from '../actions/task-run-skip';
 import { BacklogMerge } from './merge';
 import { EpicMainMoves } from './epic-main-moves';
 import { MainRebaseSend } from './rebase-send';
+import type { MainEnvironmentTry } from './environment-try';
 import { MainWaitWake } from './wait-wake';
 import { RedMainWait } from './red-main-wait';
 import type { MainHeld } from './held';
@@ -233,7 +234,24 @@ export async function backlogHarness(parallel = 3) {
     host,
     rebases,
   );
-  const mainWake = new MainWaitWake(backlogs, runs, host, new RedMainWait(backlogs, runs, host), rebases);
+  // No docker and no git: whether the environment of main builds is what a spec says; `running` is a try with no result yet.
+  const environment = { builds: true, running: false, reads: [] as string[] };
+  const mainEnvironment = {
+    attempt: (repository: string) => {
+      environment.reads.push(repository);
+      return environment.running ? null : environment.builds;
+    },
+  } as unknown as MainEnvironmentTry;
+  const mainWake = new MainWaitWake(
+    backlogs,
+    runs,
+    host,
+    new RedMainWait(backlogs, runs, host),
+    rebases,
+    db.clock,
+    documents,
+    mainEnvironment,
+  );
   const starts: BacklogStart[] = [];
   const mode = { current: 'ok' as StartMode };
   const port = new BacklogStartPort();
@@ -309,6 +327,8 @@ export async function backlogHarness(parallel = 3) {
     },
     /** What the epics' worktrees hold: whether their subtasks are idle, and the `<repo>@<head>` they already contain. */
     epics,
+    /** Whether the environment of every main builds, whether its try still runs, and the repositories the passes asked for. */
+    environment,
     /** What the commands sent from now on are stored as: `succeeded`, or `failed` with the result a failure leaves. */
     endCommandsAs(state: 'succeeded' | 'failed', result: string | null = null) {
       ending.state = state;
