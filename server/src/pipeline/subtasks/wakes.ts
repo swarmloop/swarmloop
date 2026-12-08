@@ -10,6 +10,8 @@ import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { CommandService } from '../commands/command.service';
 import type { StartGate } from '../commands/start-gate';
 import { betweenPasses } from '../../steps/shared/epics/epic-between-passes';
+import type { PartDelivery } from '../merges/part-delivery';
+import type { Delivery } from '../../steps/shared/subtasks/subtask-ops';
 
 /** The document of an epic that lists, one task key a line, the tasks its Stop stopped. Empty once a Resume used it. */
 const EPIC_STOPPED_TASKS = 'epic_stopped_tasks';
@@ -35,11 +37,17 @@ export class SubtaskWakes {
     private readonly visits: VisitRepository,
     private readonly documents: DocumentRepository,
     private readonly logger: Logger,
+    private readonly deliveries: PartDelivery,
   ) {}
 
-  /** The machine's resume of a task. A task a person stopped stays stopped: the gate answers `stopped`. */
-  async resume(run: RunEntity): Promise<void> {
-    await this.gate.resume(run, { by: 'machine', event: `subtasks-resume-${run.revision}` });
+  /**
+   * The machine's resume of a task, sent through the part delivery: a resume refused as already running is stored on the
+   * task and sent again by the epic's next pass. A task a person stopped stays stopped: the gate answers `stopped`.
+   */
+  async resume(run: RunEntity): Promise<Delivery> {
+    const event = `subtasks-resume-${run.revision}`;
+    const record = { type: 'resume', key: event, by: 'machine', level: null } as const;
+    return this.deliveries.start(run, record, () => this.gate.resume(run, { by: 'machine', event, wait: true }));
   }
 
   /**
@@ -52,7 +60,9 @@ export class SubtaskWakes {
     if (!record || recorded.size === 0) return;
     for (const child of await this.runs.children(parent)) {
       if (!recorded.has(child.key) || storedState(child).state !== 'stopped') continue;
-      await this.gate.resume(child, { by: 'person', event: `epic-resume-${child.key}-${record.id}` });
+      const event = `epic-resume-${child.key}-${record.id}`;
+      const start = { type: 'resume', key: event, by: 'person', level: null } as const;
+      await this.deliveries.start(child, start, () => this.gate.resume(child, { by: 'person', event, wait: true }));
     }
     await this.documents.putDocument(parent, EPIC_STOPPED_TASKS, '');
   }

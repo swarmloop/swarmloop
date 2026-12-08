@@ -101,7 +101,9 @@ export class SubtaskPort extends SubtaskOps {
     this.worktrees = new SubtaskWorktrees(config, clock, new BaseTips(runs, documents), publisher, documents);
     const planning =
       conversation ?? new PlanConversation(door, visits, documents, config, clock, new PlanChatStore(runs, documents));
-    this.asks = new SubtaskAsks(documents, commands, gate, planning, runs);
+    this.asks = new SubtaskAsks(documents, commands, gate, planning, runs, (parent, task) =>
+      this.started().launch(parent, task),
+    );
     this.chain = new PlannerChain(
       {
         askAbout: (opened, task, question, contract) => this.askAbout(opened, task, question, contract),
@@ -113,7 +115,7 @@ export class SubtaskPort extends SubtaskOps {
       holds,
     );
     this.mergeRecord = new SubtaskMergeRecord(runs, documents, clock, reportRefresh, this.logger);
-    this.wakes = new SubtaskWakes(runs, commands, gate, visits, documents, this.logger);
+    this.wakes = new SubtaskWakes(runs, commands, gate, visits, documents, this.logger, this.asks.deliveries);
     this.rebases = new SubtaskRebases(
       runs,
       documents,
@@ -141,8 +143,8 @@ export class SubtaskPort extends SubtaskOps {
     return this.started().open(parent, task);
   }
 
-  launch(parent: RunEntity, task: Subtask): Promise<void> {
-    return this.started().launch(parent, task);
+  launch(parent: RunEntity, task: Subtask): Promise<Delivery> {
+    return this.asks.launch(parent, task);
   }
 
   override find(parent: RunEntity, taskId: string): Promise<RunEntity | null> {
@@ -180,8 +182,8 @@ export class SubtaskPort extends SubtaskOps {
     return this.asks.held(child);
   }
 
-  override sendHeld(child: RunEntity): Promise<Delivery> {
-    return this.asks.sendHeld(child);
+  override sendHeld(parent: RunEntity, task: Subtask, child: RunEntity): Promise<Delivery> {
+    return this.asks.sendHeld(parent, task, child);
   }
 
   override deliverAnswer(child: RunEntity, text: string): Promise<Delivery> {
@@ -252,7 +254,7 @@ export class SubtaskPort extends SubtaskOps {
     return this.asks.rerun(run, lines, start);
   }
 
-  override resume(run: RunEntity): Promise<void> {
+  override resume(run: RunEntity): Promise<Delivery> {
     return this.wakes.resume(run);
   }
 

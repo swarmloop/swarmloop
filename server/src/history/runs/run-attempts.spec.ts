@@ -4,6 +4,7 @@ import type { DataSource } from 'typeorm';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { HttpCallEntity, ResourceSampleEntity, StepStatEntity, AgentExchangeEntity, DocumentEntity } from '../entities';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
+import { refusedAsBusy } from '../commands/run-busy';
 import { RunRepository } from './run.repository';
 import { VisitRepository } from '../visits/visit.repository';
 
@@ -27,7 +28,9 @@ describe('run attempts', () => {
       const results = await Promise.allSettled([runs.claim('A-1', 'research'), runs.claim('A-1', 'research')]);
       expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
       const lost = results.find((result) => result.status === 'rejected');
-      expect(String((lost as PromiseRejectedResult).reason)).toContain('A-1 is already running');
+      const reason = (lost as PromiseRejectedResult).reason as Error;
+      expect(refusedAsBusy(reason)).toBe(true);
+      expect(reason.message).toBe('A-1 is already running');
     } finally {
       await database.close();
     }
@@ -40,7 +43,9 @@ describe('run attempts', () => {
       const results = await Promise.allSettled([runs.claim('A-2', 'research'), runs.claim('A-2', 'research')]);
       expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
       const lost = results.find((result) => result.status === 'rejected');
-      expect(String((lost as PromiseRejectedResult).reason)).toContain('A-2 is already running');
+      const reason = (lost as PromiseRejectedResult).reason as Error;
+      expect(refusedAsBusy(reason)).toBe(true);
+      expect(reason.message).toBe('A-2 is already running');
       const claimed = await runs.findRun('A-2');
       expect(claimed).toMatchObject({ status: 'running', revision: run.revision + 1, ownerInstance: SERVER_INSTANCE });
       expect(claimed?.activeAttempt).toEqual(expect.any(String));

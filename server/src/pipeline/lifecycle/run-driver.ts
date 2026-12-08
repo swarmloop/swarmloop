@@ -11,6 +11,7 @@ import type { StepRegistry } from '../../steps/step.registry';
 import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import {
   autoContinues,
+  busyResult,
   countedVisits,
   continues,
   lastVisitStatus,
@@ -78,7 +79,7 @@ export class RunDriver {
   ): Promise<{ step: StepName } | PipelineResult> {
     const invalid = keyError(key);
     if (invalid) return invalid;
-    if (await busy(key)) return { exitCode: 1, message: `${key} is already running` };
+    if (await busy(key)) return busyResult(key);
     const existing = await this.runs.findRun(key);
     if (existing?.status === 'done') return { exitCode: 0, message: `${key} is done` };
     const step = existing?.currentStep ?? STEPS[0];
@@ -327,7 +328,7 @@ export class RunDriver {
     if (pathError) return { exitCode: 1, message: pathError };
     const missing = await this.missingInput(name, key, options);
     if (missing) return { exitCode: 1, message: `${missing} is missing` };
-    if (await busy(key)) return { exitCode: 1, message: `${key} is already running` };
+    if (await busy(key)) return busyResult(key);
     const unfit = await this.guards.workspaceStop(key, name);
     if (unfit) return { exitCode: 1, message: unfit };
     return this.execute(name, key, options);

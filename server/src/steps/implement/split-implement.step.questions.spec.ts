@@ -6,7 +6,7 @@ import { join } from 'path';
 import { AGENT_RUNNER, type AgentRunInput, type AgentRunResult } from '../../agent/run/runner';
 import { agentFor } from '../../config/agents/agents';
 import { AppConfig } from '../../config/env/env';
-import { conflict } from '../../history/commands/command.repository';
+import { runBusy } from '../../history/commands/run-busy';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { agentStateDir } from '../../sandbox/launch/launch';
 import { RunQueriesService } from '../../api/run-queries/run-queries.service';
@@ -17,7 +17,20 @@ import { CommandService } from '../../pipeline/commands/command.service';
 import { SubtaskPort } from '../../pipeline/subtasks/port';
 import { type TestApp } from '../../testing/test-app';
 
-import { KEY, child, finish, pass, seedParent, task, tasksOf, work, world } from './split-implement.spec-helpers';
+import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
+import {
+  KEY,
+  child,
+  finish,
+  parentState,
+  pass,
+  seedParent,
+  settle,
+  task,
+  tasksOf,
+  work,
+  world,
+} from './split-implement.spec-helpers';
 
 describe('subtask questions', () => {
   let app: TestApp;
@@ -290,11 +303,7 @@ describe('subtask questions', () => {
     await ask('a', '- which field?\n');
     const commands = app.app.get(CommandService);
     const submit = commands.submit.bind(commands);
-    const busy = conflict(
-      'RUN_BUSY',
-      `${KEY}-a is already running`,
-      (await app.app.get(RunRepository).findRun(`${KEY}-a`))!,
-    );
+    const busy = runBusy(`${KEY}-a`, (await app.app.get(RunRepository).findRun(`${KEY}-a`))!);
     jest.spyOn(commands, 'submit').mockRejectedValueOnce(busy).mockImplementation(submit);
 
     await pass(app);
@@ -311,6 +320,48 @@ describe('subtask questions', () => {
     const visits = await app.app.get(VisitRepository).listStats(parent.id);
     expect(visits.filter((visit) => visit.step === 'plan')).toHaveLength(1);
   });
+
+  it.each([
+    ['the next pass', async () => void (await pass(app))],
+    [
+      "a person's resume of the epic",
+      async () => {
+        await app.app.get(CommandService).submit('resume', KEY, { ...PERSON_RESUME });
+        await settle(app);
+      },
+    ],
+  ])(
+    'holds the answer to a part that is in flight, without failing the epic, and sends it again with its key at %s',
+    async (_name, next) => {
+      const { documents } = await questionWorld(() => ({ text: 'Use a column.' }));
+      await ask('a', '- which field?\n');
+      const part = (await child(app, 'a')).key;
+      let inFlight = true;
+      const claimed = app.pipeline.claimed.bind(app.pipeline);
+      jest.spyOn(app.pipeline, 'claimed').mockImplementation((key) => (inFlight && key === part) || claimed(key));
+
+      await pass(app);
+
+      expect((await app.app.get(RunRepository).findRun(KEY))?.status).toBe('waiting');
+      expect((await parentState(app)).state).toBe('waiting');
+      expect(await documents.latestBody(part, 'answers')).toBeNull();
+      const held = JSON.parse((await documents.latestBody(part, 'part_start')) ?? 'null') as { key: string };
+      expect(held).toMatchObject({ type: 'answer' });
+
+      inFlight = false;
+      await next();
+
+      expect(await documents.latestBody(part, 'part_start')).toBe('');
+      expect(await documents.latestBody(part, 'answers')).toBe('question: which field?\nanswer: Use a column.\n');
+      const answers = (await app.app.get(CommandService).listForRun((await child(app, 'a')).id)).filter(
+        (command) => command.type === 'answer',
+      );
+      expect(answers.map((command) => [command.state, command.idempotencyKey])).toEqual([
+        ['failed', null],
+        ['succeeded', held.key],
+      ]);
+    },
+  );
 
   it('does not touch a subtask that is already past plan', async () => {
     const { documents } = await questionWorld(() => ({ text: 'late' }));

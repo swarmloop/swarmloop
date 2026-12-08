@@ -4,13 +4,15 @@ import { AppConfig } from '../../config/env/env';
 import { missingCredential, runAgents } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import type { CommandEntity, RunEntity } from '../../history/entities';
-import { CommandRepository, conflict } from '../../history/commands/command.repository';
+import { CommandRepository } from '../../history/commands/command.repository';
+import { refusedAsBusy, runBusy } from '../../history/commands/run-busy';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { readParkedConflict } from './parked-conflict';
 import { stateOfStatus, storedState } from '../../history/run-state';
 import { SKIPPED_NOTE } from '../../contract/states/run-state';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { blockedOnPerson } from '../../contract/states/waits';
 import { isPlanned } from '../../contract/states/planned';
 import { actionsFor } from '../../contract/commands/run-actions';
@@ -171,15 +173,21 @@ export class CommandService {
     options: SubmitOptions = {},
   ): Promise<{ value: T; receipt: CommandReceipt }> {
     const { command, run } = await this.accept(type, key, payload, options);
+    const value = await this.outcome(command);
+    const after = (await this.runs.findRun(key)) ?? run;
+    return {
+      value: value as T,
+      receipt: { commandId: command.id, revision: after.revision, state: storedState(after).state },
+    };
+  }
+
+  /** Waits for the end of an accepted command: what its handler returned, or the error it ended with. */
+  async outcome(command: CommandEntity): Promise<unknown> {
     const outcome = await this.outcomes.outcome(command);
     if (!outcome.ok) {
       throw outcome.error;
     }
-    const after = (await this.runs.findRun(key)) ?? run;
-    return {
-      value: outcome.value as T,
-      receipt: { commandId: command.id, revision: after.revision, state: storedState(after).state },
-    };
+    return outcome.value;
   }
 
   /** Resolves when every command accepted so far has run. */
@@ -250,7 +258,7 @@ export class CommandService {
       throw new ConflictException(SKIPPED_NOTE);
     }
     if (BUSY_TYPES.includes(type) && held) {
-      throw conflict('RUN_BUSY', `${key} is already running`, run, 'working');
+      throw runBusy(key, run);
     }
     // A running row nobody holds is read as the failed run it will settle as; any other row is as it was stored.
     const state =
@@ -311,13 +319,20 @@ export class CommandService {
     } catch (error) {
       this.logger.warn(`${command.type} of ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
       await this.commands
-        .finish(command.id, 'failed', {
-          error: {
-            message: error instanceof Error ? error.message : String(error),
-            // The time of the next automatic try, so a caller that waits for an outage knows when to ask again.
-            ...(isHostOutage(error) ? { code: error.code, retryAt: error.retryAt } : {}),
+        .finish(
+          command.id,
+          'failed',
+          {
+            error: {
+              message: error instanceof Error ? error.message : String(error),
+              // The time of the next automatic try, so a caller that waits for an outage knows when to ask again.
+              ...(isHostOutage(error) ? { code: error.code, retryAt: error.retryAt } : {}),
+              ...(refusedAsBusy(error) ? { code: ERROR_CODES.RUN_BUSY } : {}),
+            },
           },
-        })
+          // A refusal as busy is a wait: its key goes free, so the same event sent again runs.
+          { releaseKey: refusedAsBusy(error) },
+        )
         .catch(() => undefined);
       this.ended(command, key, 'failed');
       this.outcomes.settle(command.id, { ok: false, error });

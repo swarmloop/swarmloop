@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
+import { runBusy } from '../../history/commands/run-busy';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -29,10 +30,7 @@ export class RunAnswersService {
   ) {}
 
   async answers(key: string, body: AnswersBody, waitsForMain?: string): Promise<FlowView> {
-    const run = await requireRun(this.runs, key);
-    if (this.runs.held(run)) {
-      throw new ConflictException(`${key} is already running`);
-    }
+    const run = await this.idleRun(key);
     const incoming = body.answers ?? [];
     const view = await this.queries.flow(key);
     for (const item of view.items) {
@@ -53,12 +51,16 @@ export class RunAnswersService {
     return this.start(key, waitsForMain);
   }
 
+  /** The run, when nothing holds it: a held run or one in flight refuses before anything is written, so a resend starts clean. */
+  private async idleRun(key: string): Promise<RunEntity> {
+    const run = await requireRun(this.runs, key);
+    if (this.runs.held(run) || this.pipeline.claimed(key)) throw runBusy(key, run);
+    return run;
+  }
+
   /** One message answers the run: the oldest open paste item, else every open question with the one text. */
   async fromMessage(key: string, message: string, waitsForMain?: string): Promise<FlowView> {
-    const run = await requireRun(this.runs, key);
-    if (this.runs.held(run)) {
-      throw new ConflictException(`${key} is already running`);
-    }
+    const run = await this.idleRun(key);
     const text = message.trim();
     const { items } = await this.queries.flow(key);
     const paste = items.find((item) => item.kind === 'paste');
@@ -132,7 +134,7 @@ export class RunAnswersService {
       await this.redMain.hold(await requireRun(this.runs, key), waitsForMain);
       return this.queries.flow(key);
     }
-    this.commands.demandStart(await this.pipeline.startDetached(key));
+    this.commands.demandStart(key, await this.pipeline.startDetached(key));
     return this.queries.flow(key);
   }
 }

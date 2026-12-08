@@ -20,6 +20,7 @@ import { durationByRun, type DurationRows } from './run-durations';
 import type { RunStateChange, StartWaitColumns } from '../run-state';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { runBusy } from '../commands/run-busy';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { DocumentRepository } from '../documents/document.repository';
 import { VisitRepository } from '../visits/visit.repository';
@@ -264,7 +265,7 @@ export class RunRepository {
         return claimedRun;
       }
     }
-    throw new SwarmloopError(`${key} is already running`);
+    throw runBusy(key);
   }
 
   /**
@@ -300,7 +301,7 @@ export class RunRepository {
       return await this.insertRun(created);
     } catch (error) {
       if (String(error).includes('UNIQUE constraint failed: runs.key')) {
-        throw new SwarmloopError(`${key} is already running`);
+        throw runBusy(key);
       }
       throw error;
     }

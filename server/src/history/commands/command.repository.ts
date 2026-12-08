@@ -3,7 +3,6 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, IsNull, LessThanOrEqual, Not, Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
 import type { CommandState, CommandType } from '../../contract/commands/command';
-import type { RunState } from '../../contract/states/run-state';
 import { insertAcceptedCommand } from './accepted-command';
 import { CommandEntity, RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
@@ -163,8 +162,22 @@ export class CommandRepository {
     return (taken.affected ?? 0) > 0;
   }
 
-  async finish(id: string, state: 'succeeded' | 'failed', result: unknown): Promise<void> {
-    await this.commands.update({ id }, { state, result: JSON.stringify(result ?? null), updatedAt: this.clock.iso() });
+  /** Ends a command. `releaseKey` frees its idempotency key in the same write, so the same event sent again is a new command. */
+  async finish(
+    id: string,
+    state: 'succeeded' | 'failed',
+    result: unknown,
+    options: { releaseKey?: boolean } = {},
+  ): Promise<void> {
+    await this.commands.update(
+      { id },
+      {
+        state,
+        result: JSON.stringify(result ?? null),
+        updatedAt: this.clock.iso(),
+        ...(options.releaseKey ? { idempotencyKey: null } : {}),
+      },
+    );
   }
 
   /** The newest command of a run whose idempotency key starts with `prefix`; null when none. */
@@ -243,27 +256,15 @@ export class CommandRepository {
 }
 
 /** A 409 that names its cause and the current state. */
-export function conflict(
-  code: 'RUN_BUSY' | 'REVISION_CONFLICT',
-  message: string,
-  run: RunEntity,
-  state?: RunState,
-): ConflictException {
+export function conflict(code: 'REVISION_CONFLICT', message: string, run: RunEntity): ConflictException {
   return new ConflictException({
     statusCode: 409,
     message,
     error: 'Conflict',
     code,
-    state: state ?? storedState(run).state,
+    state: storedState(run).state,
     revision: run.revision,
   });
-}
-
-/** True for the 409 of `conflict('RUN_BUSY', ...)`: the door refused a command because the run is held. */
-export function refusedAsBusy(error: unknown): boolean {
-  if (!(error instanceof ConflictException)) return false;
-  const response = error.getResponse();
-  return typeof response === 'object' && (response as { code?: unknown }).code === 'RUN_BUSY';
 }
 
 function waitingRun(runs: RunRepository, key: string, create: AcceptInput['create']): RunEntity {

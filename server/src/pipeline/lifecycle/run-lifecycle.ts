@@ -12,7 +12,7 @@ import type { RequirementsStep } from '../../steps/requirements/requirements.ste
 import type { StepRegistry } from '../../steps/step.registry';
 import type { RunStop } from '../../agent/run/stop';
 import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
-import { assertKey, isStep } from '../../core/errors/pipeline-result';
+import { assertKey, busyResult, isStep } from '../../core/errors/pipeline-result';
 import { storedState, writeRunState } from '../../history/run-state';
 import { TIMED_RETRY_CODES } from '../../contract/commands/run-actions';
 import { reportFailure } from '../../steps/shared/visits/step-failure';
@@ -51,7 +51,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
   }
 
   async startDetached(key: string, options: StepOptions = {}, only?: StepName): Promise<PipelineResult> {
-    if (this.inflight.has(key)) return { exitCode: 1, message: `${key} is already running` };
+    if (this.inflight.has(key)) return busyResult(key);
     this.inflight.add(key);
     let started = false;
     try {
@@ -104,7 +104,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
   ): Promise<{ step: StepName } | PipelineResult> {
     const invalid = this.keyError(key);
     if (invalid) return invalid;
-    if (await this.busy(key, true)) return { exitCode: 1, message: `${key} is already running` };
+    if (await this.busy(key, true)) return busyResult(key);
     const existing = await this.runs.findRun(key);
     if (!only && existing?.status === 'done') return { exitCode: 0, message: `${key} is done` };
     const step = only ?? existing?.currentStep ?? STEPS[0];
