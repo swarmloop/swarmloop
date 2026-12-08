@@ -14,7 +14,7 @@ import { ReadinessStatus, useReadiness } from '../features/readiness';
 import { PlannerPanel } from '../features/planner';
 import { BriefPanel } from '../features/brief';
 import { NewRunDialog } from '../features/run';
-import { RemoveRunDialog, RunColumn, useRuns } from '../features/runs';
+import { RemoveRunDialog, RunColumn, RunHandover, useRuns } from '../features/runs';
 import {
   Account,
   MainNav,
@@ -94,8 +94,16 @@ function DashboardFrame({
     }
   }
 
+  function openRun(key: string, search: string): void {
+    setListOpen(false);
+    router.push(`/runs/${key}${search}` as Route, { scroll: false });
+  }
+
   return (
     <>
+      <Suspense fallback={null}>
+        <RunHandover selected={selected} onOpen={openRun} />
+      </Suspense>
       <DashboardHeader
         connected={connected}
         blocker={blocker}
@@ -146,10 +154,7 @@ function DashboardFrame({
                 loaded={loaded}
                 error={error}
                 onRetry={retry}
-                onOpen={(key, search) => {
-                  setListOpen(false);
-                  router.push(`/runs/${key}${search}` as Route);
-                }}
+                onOpen={openRun}
                 onRemove={(run, search) => setPendingRemove({ run, search })}
               />
             </Suspense>
