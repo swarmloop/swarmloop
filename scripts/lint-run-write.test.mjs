@@ -41,6 +41,28 @@ test('fails every write call whose first argument is RunEntity', async () => {
   }
 });
 
+test('fails the token of the RunEntity repository and a write in a product file of testing/, which is no spec', async () => {
+  const token = 'export const token = getRepositoryToken(RunEntity);\n';
+
+  assert.equal((await messages('server/src/pipeline/x.ts', token)).length, 1);
+  assert.equal((await messages('server/src/testing/x.ts', UPDATE)).length, 1);
+  assert.equal((await messages('server/src/testing/x.ts', SAVE_RUN)).length, 1);
+  assert.deepEqual(await messages('server/src/testing/x.spec-helpers.ts', UPDATE), []);
+});
+
+test('fails RunEntity under an import alias or held in a const', async () => {
+  const aliased =
+    "import { RunEntity as Row } from './run.entity';\nexport async function move(db: any): Promise<void> {\n  await db.getRepository(Row).update({}, {});\n}\n";
+  const held =
+    'const table = RunEntity;\nexport async function move(db: any): Promise<void> {\n  await db.update(table, {}, {});\n}\n';
+  const injected =
+    "import { InjectRepository as Inject } from '@nestjs/typeorm';\nclass X {\n  constructor(@Inject(RunEntity) private readonly runs: unknown) {}\n}\n";
+
+  for (const code of [aliased, held, injected]) {
+    assert.equal((await messages('server/src/pipeline/x.ts', code)).length, 1);
+  }
+});
+
 test('allows the same code in history and in a spec', async () => {
   for (const path of ['server/src/history/x.ts', 'server/src/pipeline/x.spec.ts']) {
     assert.deepEqual(await messages(path, INJECT), [], path);
