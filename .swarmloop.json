@@ -31,7 +31,7 @@
       "paths": ["server/src/", "dashboard/", "server/tsconfig.json", "package.json"]
     },
     {
-      "run": "node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/slowest-files.test.mjs scripts/move-to-volumes.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs",
+      "run": "node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-door-rules.test.mjs scripts/lint-host-door.test.mjs scripts/lint-state-door.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/slowest-files.test.mjs scripts/move-to-volumes.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs",
       "name": "script tests",
       "paths": [
         "scripts/",
@@ -40,6 +40,14 @@
         "eslint.spec-rules.mjs",
         "eslint.main-thread-rules.mjs",
         "eslint.run-write-rules.mjs",
+        "eslint.step-rules.mjs",
+        "eslint.dashboard-rules.mjs",
+        "eslint.door-kit.mjs",
+        "eslint.door-resolve.mjs",
+        "eslint.door-rules.mjs",
+        "eslint.host-door-rules.mjs",
+        "eslint.state-door-rules.mjs",
+        "eslint.door-blocks.mjs",
         "eslint.strict.config.mjs",
         "eslint.complexity-baseline.mjs",
         "package.json",
