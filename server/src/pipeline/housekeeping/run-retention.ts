@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { listRunEntries, runFileOwner } from '../../core/files/run-files';
+import { CommandRepository } from '../../history/commands/command.repository';
 import type { RunEntity } from '../../history/entities';
 import { removeTreeAsync, root } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -23,7 +24,8 @@ interface Pass {
  * Takes the worktrees, agent state and /tmp folders of a finished run, and its output files, check outputs and logs
  * once it finished long ago. A run is finished by the one rule of `runFinish`; a merged, closed or skipped run is freed
  * at once, the rest after its age. A run that is not finished keeps everything. The rows, documents, events, branches,
- * refs, sessions and the stored chat ids stay, so a run can always be picked up again.
+ * refs, sessions and the stored chat ids stay, so a run can always be picked up again. The one row that goes is a
+ * command of no run (creating a repository, refreshing the remote list) that ended long ago.
  */
 @Injectable()
 export class RunRetention {
@@ -34,12 +36,14 @@ export class RunRetention {
     private readonly folders: RunFolders,
     private readonly config: AppConfig,
     private readonly clock: Clock,
+    private readonly commands: CommandRepository,
   ) {}
 
   /**
    * Frees every merged, closed or skipped run at once, frees every other finished run that finished more than `days`
    * ago, and removes the files of finished runs that finished more than `days` ago. 0 keeps the done runs and all files.
-   * Then removes the /tmp folder of a run that no longer exists. Lists the runs where something was removed.
+   * Removes the ended commands of no run that ended more than `days` ago, then the /tmp folder of a run that no longer
+   * exists. Lists the runs where something was removed.
    */
   async apply(days: number, except?: string): Promise<string[]> {
     const cleaned: string[] = [];
@@ -48,8 +52,22 @@ export class RunRetention {
         cleaned.push(pass.run.key);
       }
     }
+    if (days > 0) {
+      await this.removeEndedCommands(days);
+    }
     await this.folders.removeLeftTmp();
     return cleaned;
+  }
+
+  /** A failure is logged, so the sweep of the /tmp folders still runs. */
+  private async removeEndedCommands(days: number): Promise<void> {
+    try {
+      await this.commands.removeEndedOfNoRun(new Date(this.clock.now() - days * DAY_MS).toISOString());
+    } catch (error) {
+      this.logger.warn(
+        `ended commands of no run were not removed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /** Cleans the oldest finished run that is at least a day old. Null when there is none. A run with only files left frees no disk. */

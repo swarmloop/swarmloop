@@ -39,7 +39,7 @@ Times are in milliseconds unless the name says otherwise. An agent entry is `run
 | `RECONCILE_MS` | `60000` | How often the server looks for runs whose owner died. |
 | `MERGE_WATCH_MIN` | `5` | Minutes between looks at finished runs for a merged or closed merge request. |
 | `RECOVER_WAIT_MS` | `600000` | How long a run waits after a restart for a container left by the dead server to exit before it is killed. |
-| `RETAIN_DONE_DAYS` | `3` | Days a finished run keeps its worktrees, agent state and outputs. `0` keeps everything. |
+| `RETAIN_DONE_DAYS` | `3` | Days a finished run keeps its worktrees, agent state and outputs, and an ended command of no run its record. `0` keeps everything. |
 | `MIN_FREE_GB` | `10` | Free disk space in GB below which old runs are cleaned up and then steps are held back. |
 | `DOCKER_PRUNE` | `true` | Once a day, remove dangling Docker images and build cache older than 24 hours. |
 | `MAX_RUN_USD` | `100` | Dollars one run may spend, its one budget. When it is reached the next automatic start waits; a person's Resume runs past it. |
