@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { visitView } from '../../../../test/fixtures/fixtures';
 import type { CheckCommandView } from '@contract/api';
+import { memory } from '../../../../lib/format/format';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { CommandChart, StepChart, startedNoContainer } from './step-chart';
 
@@ -55,7 +56,7 @@ describe('StepChart', () => {
     expect(screen.getByText('This step started no container.')).toBeInTheDocument();
   });
 
-  it('shows a visit with samples with both charts open, and a click on Resources folds them', async () => {
+  it('shows a visit with samples with the chart open, and a click on Resources folds it', async () => {
     const user = userEvent.setup({ delay: null });
     render(
       <StepChart
@@ -72,18 +73,18 @@ describe('StepChart', () => {
 
     const line = screen.getByRole('button', { name: 'Resources: 2.6 cores avg · 6.8 peak · 4 GB peak' });
     expect(line).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('img', { name: 'CPU' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Memory' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'CPU and memory' })).toBeInTheDocument();
     await user.click(line);
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('img')).toBeNull();
   });
 
-  it('gives each chart its own axis', () => {
+  it('puts CPU in cores on the left and memory on the right of one chart', () => {
     render(<StepChart visit={visitView({ status: 'done', durationMs: 180_000, samples: minute(3) })} />);
 
-    expect(within(screen.getByRole('img', { name: 'CPU' })).getByText('1.0')).toBeInTheDocument();
-    expect(within(screen.getByRole('img', { name: 'Memory' })).getByText('300 KB')).toBeInTheDocument();
+    const chart = within(screen.getByRole('img', { name: 'CPU and memory' }));
+    expect(chart.getByText('1.0')).toBeInTheDocument();
+    expect(chart.getByText('300 KB')).toBeInTheDocument();
   });
 
   it('draws one line for each source and the step total', () => {
@@ -104,14 +105,38 @@ describe('StepChart', () => {
     );
 
     for (const label of ['setup', 'command 0', 'command 1', 'total']) {
-      // One legend entry in the CPU chart and one in the memory chart.
-      expect(screen.getAllByText(new RegExp(`^${label}`))).toHaveLength(2);
+      expect(screen.getAllByText(new RegExp(`^${label}`))).toHaveLength(1);
     }
-    // The total at the last sample is the latest value of every source: 10 + 40 + 30.
-    expect(screen.getByText('total 0.8 cores')).toBeInTheDocument();
+    // The total at the last sample is the latest value of every source: 10 + 40 + 30 cpu, 100 + 400 + 300 bytes.
+    expect(screen.getByText(`total 0.8 cores · ${memory(800)}`)).toBeInTheDocument();
   });
 
-  it('shows both charts open while the visit runs, over 20 seconds of samples', () => {
+  it('draws every source and the total in one chart whose CPU axis reaches a peak above one core', () => {
+    const at = (index: number) => new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString();
+    render(
+      <StepChart
+        visit={visitView({
+          status: 'done',
+          durationMs: 180_000,
+          samples: [
+            { at: at(0), cpu: 0, memory: 100 * 1024, source: 'setup' },
+            { at: at(1), cpu: 300, memory: 200 * 1024, source: '0' },
+            { at: at(2), cpu: 380, memory: 300 * 1024, source: '1' },
+          ],
+        })}
+      />,
+    );
+
+    const chart = within(screen.getByRole('img', { name: 'CPU and memory' }));
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+    expect(chart.getByText('6.8')).toBeInTheDocument();
+    expect(chart.getByText('600 KB')).toBeInTheDocument();
+    for (const label of ['setup', 'command 0', 'command 1', 'total']) {
+      expect(screen.getAllByText(new RegExp(`^${label}`))).toHaveLength(1);
+    }
+  });
+
+  it('shows the chart open while the visit runs, over 20 seconds of samples', () => {
     const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
     const samples = [
       { at: at(0), cpu: 10, memory: 100, source: 'agent' },
@@ -120,8 +145,7 @@ describe('StepChart', () => {
     render(<StepChart visit={visitView({ status: 'running', samples })} />);
 
     expect(screen.getByRole('button', { name: /^Resources:/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('img', { name: 'CPU' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Memory' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'CPU and memory' })).toBeInTheDocument();
   });
 
   it('shows the chart when the visit has samples', () => {
@@ -146,7 +170,7 @@ describe('StepChart', () => {
     ];
     render(<StepChart total visit={visitView({ status: 'done', durationMs: 120_000, samples })} />);
 
-    expect(screen.getAllByText('total 0.3 cores')).toHaveLength(1);
+    expect(screen.getAllByText(`total 0.3 cores · ${memory(300)}`)).toHaveLength(1);
     expect(screen.queryByText(/command 0/)).toBeNull();
   });
 

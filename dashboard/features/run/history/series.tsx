@@ -15,29 +15,17 @@ export interface SeriesLine {
   samples: Point[];
 }
 
-/** The axis label of a CPU value: percent, or cores when the chart shows CPU alone. */
-function cpuLabel(percent: number, metric: 'cpu' | 'memory' | undefined): string {
-  return metric === 'cpu' ? cores(percent) : `${Math.round(percent)}%`;
+/** The legend value of a line's last sample: CPU in cores, then memory. */
+function legendValue(sample: Point): string {
+  return `${cores(sample.cpu)} cores · ${memory(sample.memory)}`;
 }
 
-/** The legend value of a line's last sample for the metric shown. */
-function legendValue(sample: Point | undefined, metric: 'cpu' | 'memory' | undefined): string {
-  const cpu = sample?.cpu ?? 0;
-  const mem = sample?.memory ?? 0;
-  if (metric === 'cpu') {
-    return `${cores(cpu)} cores`;
-  }
-  return metric === 'memory' ? memory(mem) : `${cpu.toFixed(0)}% · ${memory(mem)}`;
-}
-
-/** The grid lines and the value labels of the axes: one axis for a single metric, else CPU left and memory right. */
+/** The grid lines and the value labels of the axes: CPU in cores on the left, memory on the right. */
 function GridRows({
-  metric,
   maxCpu,
   maxMemory,
   frame,
 }: {
-  metric: 'cpu' | 'memory' | undefined;
   maxCpu: number;
   maxMemory: number;
   /** The plot area: its left and right edge, top and height. */
@@ -54,28 +42,19 @@ function GridRows({
         return (
           <g key={row}>
             <line x1={frame.left} x2={frame.right} y1={y} y2={y} stroke={grid} />
+            <text x={frame.left - 8} y={y} textAnchor="end" dominantBaseline="middle" fill={cpuAxis} fontSize="11">
+              {cores((1 - row) * maxCpu)}
+            </text>
             <text
-              x={frame.left - 8}
+              x={frame.right + 8}
               y={y}
-              textAnchor="end"
+              textAnchor="start"
               dominantBaseline="middle"
-              fill={metric === 'memory' ? memoryAxis : cpuAxis}
+              fill={memoryAxis}
               fontSize="11"
             >
-              {metric === 'memory' ? memory(maxMemory * (1 - row)) : cpuLabel((1 - row) * maxCpu, metric)}
+              {memory(maxMemory * (1 - row))}
             </text>
-            {metric ? null : (
-              <text
-                x={frame.right + 8}
-                y={y}
-                textAnchor="start"
-                dominantBaseline="middle"
-                fill={memoryAxis}
-                fontSize="11"
-              >
-                {memory(maxMemory * (1 - row))}
-              </text>
-            )}
           </g>
         );
       })}
@@ -85,21 +64,13 @@ function GridRows({
 
 const COLORS = ['#2f5d73', '#8a5a2a', '#5a7a3a', '#7a3a6a', '#3a6a7a', '#7a5a3a'];
 
-/** CPU and memory over time. With `lines` each line has its own colour and the x axis is time; else one line by sample. With `metric` (and `lines`) only that metric is drawn, in cores or memory units, on its own axis. */
-export function SeriesChart({
-  samples,
-  lines,
-  metric,
-}: {
-  samples: Point[];
-  lines?: SeriesLine[];
-  metric?: 'cpu' | 'memory';
-}): React.ReactElement {
+/** CPU and memory over time: CPU in cores on the left axis, scaled to the peak, memory on the right (dashed). With `lines` each line has its own colour and the x axis is time; else one line by sample. */
+export function SeriesChart({ samples, lines }: { samples: Point[]; lines?: SeriesLine[] }): React.ReactElement {
   const theme = useTheme();
   const width = 640;
   const height = 160;
   const left = 44;
-  const right = metric ? 12 : 78;
+  const right = 78;
   const top = 12;
   const bottom = 12;
   const plotWidth = width - left - right;
@@ -115,7 +86,7 @@ export function SeriesChart({
     (lines && span > 0
       ? ((Date.parse(sample.at ?? '') - first) * plotWidth) / span
       : (index * plotWidth) / Math.max(count - 1, 1));
-  const maxCpu = metric === 'cpu' ? Math.max(...everyPoint.map((sample) => sample.cpu), 100) : 100;
+  const maxCpu = Math.max(...everyPoint.map((sample) => sample.cpu), 100);
   const yCpu = (value: number): number => top + (1 - Math.min(value, maxCpu) / maxCpu) * plotHeight;
   const yMem = (value: number): number => top + (1 - value / maxMemory) * plotHeight;
   const points = (line: SeriesLine, y: (value: number) => number, pick: (sample: Point) => number): string =>
@@ -141,7 +112,7 @@ export function SeriesChart({
             <span key={line.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <i style={{ width: 18, height: 3, background: color(index), display: 'inline-block' }} />
               {line.label}
-              {line.samples.length > 0 ? ` ${legendValue(line.samples.at(-1), metric)}` : ''}
+              {line.samples.length > 0 ? ` ${legendValue(line.samples[line.samples.length - 1])}` : ''}
             </span>
           ))
         ) : (
@@ -160,11 +131,10 @@ export function SeriesChart({
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={metric ? { cpu: 'CPU', memory: 'Memory' }[metric] : 'CPU and memory'}
+        aria-label="CPU and memory"
         style={{ width: '100%', height: 180 }}
       >
         <GridRows
-          metric={metric}
           maxCpu={maxCpu}
           maxMemory={maxMemory}
           frame={{ left, right: width - right, top, height: plotHeight }}
@@ -173,33 +143,26 @@ export function SeriesChart({
           ? drawn.map((line, index) =>
               line.samples.length > 1 ? (
                 <g key={line.label}>
-                  {metric === 'memory' ? null : (
-                    <polyline
-                      fill="none"
-                      stroke={color(index)}
-                      strokeWidth="2"
-                      points={points(line, yCpu, (item) => item.cpu)}
-                    />
-                  )}
-                  {metric === 'cpu' ? null : (
-                    <polyline
-                      fill="none"
-                      stroke={color(index)}
-                      strokeWidth={metric ? 2 : 1.5}
-                      strokeDasharray={metric ? undefined : '7 4'}
-                      points={points(line, yMem, (item) => item.memory)}
-                    />
-                  )}
+                  <polyline
+                    fill="none"
+                    stroke={color(index)}
+                    strokeWidth="2"
+                    points={points(line, yCpu, (item) => item.cpu)}
+                  />
+                  <polyline
+                    fill="none"
+                    stroke={color(index)}
+                    strokeWidth="1.5"
+                    strokeDasharray="7 4"
+                    points={points(line, yMem, (item) => item.memory)}
+                  />
                 </g>
               ) : (
                 line.samples.map((sample, point) => (
-                  <circle
-                    key={`${line.label}-${point}`}
-                    cx={x(0, 1, sample)}
-                    cy={metric === 'memory' ? yMem(sample.memory) : yCpu(sample.cpu)}
-                    r="4"
-                    fill={color(index)}
-                  />
+                  <g key={`${line.label}-${point}`}>
+                    <circle cx={x(0, 1, sample)} cy={yCpu(sample.cpu)} r="4" fill={color(index)} />
+                    <circle cx={x(0, 1, sample)} cy={yMem(sample.memory)} r="4" fill={color(index)} />
+                  </g>
                 ))
               ),
             )

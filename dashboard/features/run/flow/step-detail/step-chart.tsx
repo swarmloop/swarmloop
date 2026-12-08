@@ -58,7 +58,7 @@ function NoSamplesLine(): ReactElement {
 /** The sentence of a step that started no container. */
 export const NO_CONTAINER = 'This step started no container.';
 
-/** The `Resources` line of a visit with the CPU and memory charts under it; a click folds them. */
+/** The `Resources` line of a visit with the CPU and memory chart under it; a click folds them. */
 function Resources({ visit, lines }: { visit: StepView['visits'][number]; lines: SeriesLine[] }): ReactElement {
   const [open, setOpen] = useState(true);
   return (
@@ -71,12 +71,7 @@ function Resources({ visit, lines }: { visit: StepView['visits'][number]; lines:
         <DisclosureIcon open={open} />
         {`Resources: ${cores(visit.cpuAvg)} cores avg · ${cores(visit.cpuPeak)} peak · ${memory(visit.memPeak)} peak`}
       </ButtonBase>
-      {open ? (
-        <>
-          <SeriesChart samples={[]} lines={lines} metric="cpu" />
-          <SeriesChart samples={[]} lines={lines} metric="memory" />
-        </>
-      ) : null}
+      {open ? <SeriesChart samples={[]} lines={lines} /> : null}
     </Box>
   );
 }
