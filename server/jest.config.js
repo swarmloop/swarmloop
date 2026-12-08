@@ -12,8 +12,10 @@ module.exports = {
   globalTeardown: '<rootDir>/jest.global-teardown.js',
   setupFiles: ['<rootDir>/jest.setup.js'],
   testTimeout: 20000,
-  // A worker's heap grows with every flow spec file, and a grown worker runs the same spec two to three times slower.
-  // Replace a worker between spec files once its heap passes this.
+  // Replace a worker between spec files once its heap passes this size.
+  // One 71-file run pointed to a worker's heap growing with each flow spec file as the reason a grown worker ran the
+  // same spec two to three times slower. A second pair of runs showed no stable gain from this limit, so that cause is
+  // not confirmed.
   workerIdleMemoryLimit: '1500MB',
   reporters: ['default', '<rootDir>/../scripts/jest-slowest-files.mjs'],
 };
