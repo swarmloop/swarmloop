@@ -164,14 +164,14 @@ describe('HistoryScreen', () => {
     it('opens the last visit at /runs/<key>/history', async () => {
       vi.mocked(getHistory).mockResolvedValue(visits());
       render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
-      expect(await screen.findByText('CPU 33%')).toBeInTheDocument();
+      expect(await screen.findByText('CPU 0.3 cores')).toBeInTheDocument();
     });
 
     it('opens the visit the path names', async () => {
       window.history.pushState(null, '', '/runs/run-1/history/plan/2');
       vi.mocked(getHistory).mockResolvedValue(visits());
       render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
-      expect(await screen.findByText('CPU 22%')).toBeInTheDocument();
+      expect(await screen.findByText('CPU 0.2 cores')).toBeInTheDocument();
     });
 
     it('pushes the path of a picked attempt, and Back restores the first visit', async () => {
@@ -183,11 +183,11 @@ describe('HistoryScreen', () => {
 
       await user.click(screen.getByRole('button', { name: 'plan 1' }));
       expect(window.location.pathname).toBe('/runs/run-1/history/plan/1');
-      expect(screen.getByText('CPU 11%')).toBeInTheDocument();
+      expect(screen.getByText('CPU 0.1 cores')).toBeInTheDocument();
 
       act(() => window.history.back());
       await waitFor(() => expect(window.location.pathname).toBe('/runs/run-1/history'));
-      expect(await screen.findByText('CPU 33%')).toBeInTheDocument();
+      expect(await screen.findByText('CPU 0.3 cores')).toBeInTheDocument();
     });
 
     it('opens the file the file word names, and a click on another file pushes its word', async () => {

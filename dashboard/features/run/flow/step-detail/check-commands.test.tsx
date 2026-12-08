@@ -215,7 +215,7 @@ describe('CheckCommands', () => {
     expect(screen.getByText('npm run lint')).toBeInTheDocument();
     const output = await screen.findByLabelText('Output of npm run lint');
     await waitFor(() => expect(output).toHaveTextContent('all green'));
-    expect(screen.getByText('CPU 77%')).toBeInTheDocument();
+    expect(screen.getByText('CPU 0.8 cores')).toBeInTheDocument();
   });
 
   it('opens a failed line by itself and shows its exit code', async () => {
