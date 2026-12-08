@@ -4,8 +4,10 @@ const { mkdtempSync } = require('fs');
 const { tmpdir } = require('os');
 const { join } = require('path');
 
-// Git starts `maintenance run --auto` as a child after each commit, merge, rebase, fetch and push. A spec never reads
-// its result, and a flow spec starts hundreds of them. Every worker inherits this env, so every git a spec starts skips it.
+// Sets gc.auto=0 and maintenance.auto=false through the GIT_CONFIG_COUNT/KEY/VALUE env, so the `maintenance run --auto`
+// child that git starts after a commit, merge, rebase, fetch or push is skipped. A spec never reads its result. Every
+// worker inherits this env, so every git a spec starts skips it. Two of the four flow specs measured showed 16 and 23
+// upkeep processes out of about 500 git processes.
 function turnOffGitUpkeep() {
   const first = Number(process.env.GIT_CONFIG_COUNT) || 0;
   const entries = [
