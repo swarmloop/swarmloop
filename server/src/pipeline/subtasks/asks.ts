@@ -13,6 +13,7 @@ import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import { storedNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { storedAsks } from '../lifecycle/stored-research';
 import { SubtaskPlannerAnswer } from './planner-answer';
+import type { PartDelivery } from '../merges/part-delivery';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { PlanChange, StarterPlan } from '../../steps/implement/asking/starter-actions';
@@ -32,6 +33,8 @@ export class SubtaskAsks {
     private readonly gate: StartGate,
     conversation: PlanConversation,
     private readonly runs: RunRepository,
+    /** Starts the run of a task that was opened, as the api layer does it. */
+    private readonly launchPart: (parent: RunEntity, task: Subtask) => Promise<void>,
   ) {
     this.planner = new SubtaskPlannerAnswer(documents, commands, gate, conversation);
     this.chat = conversation.chat;
@@ -69,26 +72,38 @@ export class SubtaskAsks {
     }
   }
 
+  /** The one way a start reaches a part: a start refused as already running is stored on the part. */
+  get deliveries(): PartDelivery {
+    return this.planner.deliveries;
+  }
+
+  /** Starts the run of a task. A start refused as already running is stored on the part and sent again by `sendHeld`. */
+  async launch(parent: RunEntity, task: Subtask): Promise<Delivery> {
+    const child = await this.runs.findSubtask(parent, task.id);
+    if (!child) {
+      await this.launchPart(parent, task);
+      return 'sent';
+    }
+    const record = { type: 'start', key: `subtask-start-${child.key}`, by: 'machine', level: null } as const;
+    return this.deliveries.start(child, record, () => this.launchPart(parent, task));
+  }
+
   async held(child: RunEntity): Promise<boolean> {
     return (await this.planner.deliveries.held(child)) !== null;
   }
 
-  /** Sends the start of a part again that the door refused as held: the one dispatch of a stored record. */
-  async sendHeld(child: RunEntity): Promise<Delivery> {
-    const record = await this.planner.deliveries.held(child);
+  /** Sends the start of a part again that was refused as already running: the one dispatch of a stored record. */
+  async sendHeld(parent: RunEntity, task: Subtask, child: RunEntity): Promise<Delivery> {
+    const record = await this.deliveries.held(child);
     if (!record) return 'sent';
     const level = record.level ?? undefined;
-    const send =
-      record.type === 'resume'
-        ? () => this.gate.resume(child, { by: record.by, level, event: record.key })
-        : () =>
-            this.commands.submit(
-              'answer',
-              child.key,
-              { answers: record.answers ?? [] },
-              { idempotencyKey: record.key },
-            );
-    return this.planner.deliveries.start(child, record, send);
+    const senders = {
+      start: () => this.launchPart(parent, task),
+      resume: () => this.gate.resume(child, { by: record.by, level, event: record.key, wait: true }),
+      answer: () =>
+        this.commands.submit('answer', child.key, { answers: record.answers ?? [] }, { idempotencyKey: record.key }),
+    };
+    return this.deliveries.start(child, record, senders[record.type]);
   }
 
   deliverAnswer(child: RunEntity, text: string): Promise<Delivery> {
@@ -153,7 +168,8 @@ export class SubtaskAsks {
     const record = { type: 'resume', key: event, by: start.by, level: start.level } as const;
     try {
       const delivery = await this.planner.deliveries.start(run, record, async () => {
-        resumed = await this.gate.resume(run, { by: start.by, level: start.level ?? undefined, event });
+        resumed = await this.gate.resume(run, { by: start.by, level: start.level ?? undefined, event, wait: true });
+        return resumed;
       });
       if (resumed === 'stopped') await this.restore(run, needs, handoff);
       return delivery;

@@ -9,7 +9,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { StartGate } from '../../pipeline/commands/start-gate';
-import { assertKey, isStep, nextSessionKey, ticketKey } from '../../core/errors/pipeline-result';
+import { assertKey, isStep, nextSessionKey, ticketKey, type PipelineResult } from '../../core/errors/pipeline-result';
 import { SubtaskPort } from '../../pipeline/subtasks/port';
 import type { SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
 import { SubtaskClose } from './subtask-close';
@@ -23,6 +23,7 @@ import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../contract/reasons/error-co
 import { RunFolders } from '../../pipeline/lifecycle/run-folders';
 import { ProjectAppendService } from '../../steps/prepare/project-append.service';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { runBusy } from '../../history/commands/run-busy';
 import { type IssueTracker, runKeys } from '../../integrations/issue-tracker/issue-tracker';
 import { ISSUE_TRACKER } from '../../integrations/issue-tracker/tokens';
 import {
@@ -252,7 +253,7 @@ export class RunCommandsService {
       if (pass) {
         return { key, status: 'started' };
       }
-      throw new ConflictException(`${key} is already running`);
+      throw runBusy(key);
     }
     if (view.resume === 'done') {
       return { key, status: 'done' };
@@ -262,7 +263,7 @@ export class RunCommandsService {
       await this.subtasks.resumeStopped(run);
     }
     const result = await this.startResumed(key, run, prompt, start);
-    if (pass && result.message.includes('already running')) {
+    if (pass && result.code === ERROR_CODES.RUN_BUSY) {
       return { key, status: 'started' };
     }
     return this.accepted(key, result);
@@ -311,18 +312,19 @@ export class RunCommandsService {
     });
   }
 
-  demandStart(result: { exitCode: number; message: string }): void {
+  /** Throws when a start was refused: the one typed refusal when the run is already running, a 400 for any other. */
+  demandStart(key: string, result: PipelineResult): void {
     if (result.exitCode === 0) {
       return;
     }
-    if (result.message.includes('already running')) {
-      throw new ConflictException(result.message);
+    if (result.code === ERROR_CODES.RUN_BUSY) {
+      throw runBusy(key);
     }
     throw new BadRequestException(result.message);
   }
 
-  accepted(key: string, result: { exitCode: number; message: string }): RunRef {
-    this.demandStart(result);
+  accepted(key: string, result: PipelineResult): RunRef {
+    this.demandStart(key, result);
     if (result.message.endsWith('is done')) {
       return { key, status: 'done' };
     }

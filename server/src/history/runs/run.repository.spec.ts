@@ -4,6 +4,7 @@ import { join } from 'path';
 import { DocumentRepository } from '../documents/document.repository';
 import { root, runDir } from '../files/run-paths';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
+import { refusedAsBusy } from '../commands/run-busy';
 import { RunRepository } from './run.repository';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity } from './run.entity';
@@ -31,7 +32,9 @@ describe('RunRepository', () => {
       expect(started.status).toBe('running');
       expect(started.runtime).toBe('codex');
       expect(runs.held(started)).toBe(true);
-      await expect(runs.begin(run.key, 'research')).rejects.toThrow('run-1 is already running');
+      const refused = await runs.begin(run.key, 'research').catch((error: unknown) => error);
+      expect(refusedAsBusy(refused)).toBe(true);
+      expect(refused).toMatchObject({ message: 'run-1 is already running' });
       expect(root(db.config)).toBe(db.root);
       expect(runDir(db.config, run.key)).toBe(join(db.root, 'runs', run.key));
       expect(await runs.durationByRun()).toEqual(new Map());

@@ -7,8 +7,9 @@ import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
-import { conflict } from '../../history/commands/command.repository';
+import { runBusy } from '../../history/commands/run-busy';
 import type { RunEntity } from '../../history/entities';
+import type { Subtask } from '../../contract/steps/subtask';
 import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
 import type { VisitDraft } from '../../history/visits/visit';
 import { agentStateDir } from '../../sandbox/launch/launch';
@@ -589,6 +590,16 @@ describe('an answer of the planner that names tasks to wait for', () => {
   });
 });
 
+const task: Subtask = {
+  id: 'a',
+  title: 'A',
+  description: 'Do a.',
+  depends: [],
+  files: [],
+  proof: 'a test',
+  status: 'pending',
+};
+
 describe('SubtaskPort rerun', () => {
   const needs = '- state-source: Decide how the code is read';
   const lines = ['state-source merged: done'];
@@ -617,11 +628,15 @@ describe('SubtaskPort rerun', () => {
     const none = undefined as never;
     const door = new AgentDoor(none, runs as never, none, none, none, none, none, none, none, none);
     let busy = false;
+    let busyAtExecution = false;
     const commands = {
       accept: async (...call: unknown[]) => {
-        if (busy) throw conflict('RUN_BUSY', 'child is already running', run);
+        if (busy) throw runBusy('child', run);
         accepted.push(call);
-        return { replayed: false };
+        return { command: { id: 'command' }, replayed: false };
+      },
+      outcome: async () => {
+        if (busyAtExecution) throw runBusy('child', run);
       },
       submit: async (...call: unknown[]) => void submitted.push(call),
     };
@@ -648,6 +663,7 @@ describe('SubtaskPort rerun', () => {
       submitted,
       stopBeforeResume: () => void (stopAfter = 1),
       holdRun: (held: boolean) => void (busy = held),
+      refuseAtExecution: (refused: boolean) => void (busyAtExecution = refused),
     };
   }
 
@@ -682,7 +698,7 @@ describe('SubtaskPort rerun', () => {
     expect(stored).toMatchObject({ type: 'resume', by: 'machine', level: null });
     holdRun(false);
     await expect(port.held(run)).resolves.toBe(true);
-    await expect(port.sendHeld(run)).resolves.toBe('sent');
+    await expect(port.sendHeld(run, task, run)).resolves.toBe('sent');
     expect(accepted[0][3]).toEqual({ idempotencyKey: stored.key });
     expect(bodies.part_start).toBe('');
     await expect(port.held(run)).resolves.toBe(false);
@@ -698,6 +714,36 @@ describe('SubtaskPort rerun', () => {
 
     await port.resumeStopped(run);
     expect(accepted.map((call) => call[2])).toEqual([{ by: 'person', level: null }]);
+  });
+
+  it.each([
+    ['the door refuses it', (held: ReturnType<typeof rerunning>) => held.holdRun(true)],
+    ['its handler refuses it at execution', (held: ReturnType<typeof rerunning>) => held.refuseAtExecution(true)],
+  ])('stores the machine resume of a task and answers held when %s', async (_name, refuse) => {
+    const held = rerunning(false);
+    refuse(held);
+
+    await expect(held.port.resume(held.run)).resolves.toBe('held');
+
+    expect(JSON.parse(held.bodies.part_start)).toMatchObject({ type: 'resume', by: 'machine', level: null });
+  });
+
+  it.each([
+    ['the door refuses it', (held: ReturnType<typeof rerunning>) => held.holdRun(true)],
+    ['its handler refuses it at execution', (held: ReturnType<typeof rerunning>) => held.refuseAtExecution(true)],
+  ])('stores the person’s resume of a recorded task on it and goes on when %s', async (_name, refuse) => {
+    const held = rerunning(true);
+    held.bodies.epic_stopped_tasks = 'child';
+    refuse(held);
+
+    await held.port.resumeStopped(held.run);
+
+    expect(JSON.parse(held.bodies.part_start)).toMatchObject({
+      type: 'resume',
+      key: 'epic-resume-child-7',
+      by: 'person',
+    });
+    expect(held.bodies.epic_stopped_tasks).toBe('');
   });
 
   it('names the resume of a recorded task by the task and the record, and clears the record', async () => {

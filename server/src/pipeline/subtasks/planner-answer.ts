@@ -224,7 +224,9 @@ export class SubtaskPlannerAnswer {
     const answer = await this.chat.answerFor(child.key, child.currentStep);
     const key = `subtask-${answer?.key ?? child.key}`;
     const record = { type: 'resume', key, by: 'planner', level } as const;
-    return this.deliveries.start(child, record, () => this.gate.resume(child, { by: 'planner', level, event: key }));
+    return this.deliveries.start(child, record, () =>
+      this.gate.resume(child, { by: 'planner', level, event: key, wait: true }),
+    );
   }
 
   /** Records the answer in the subtask's own chat and closes what the step asked, without starting the step. */

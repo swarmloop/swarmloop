@@ -3,6 +3,7 @@ import { ModuleRef } from '@nestjs/core';
 import type { StepName } from '../../contract/steps/steps';
 import type { StartBy, StepOptions } from '../../core/errors/pipeline-result';
 import type { RunEntity } from '../../history/entities';
+import { refusedAsBusy } from '../../history/commands/run-busy';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import type { Admission } from '../../steps/shared/agent-start/agent-door';
 import { StepRegistry } from '../../steps/step.registry';
@@ -18,6 +19,11 @@ interface StartRequest {
   level?: number;
   actor?: string | null;
   payload?: Record<string, unknown>;
+  /**
+   * Waits for the command to end, so a refusal as already running at execution reaches the caller. Any other error of
+   * the command stays the command's own, as without it.
+   */
+  wait?: boolean;
 }
 
 /** The one door a resume of a run passes when the person's routes are not the caller. */
@@ -64,10 +70,16 @@ export class StartGate {
     const payload = personal
       ? { ...request.payload, ...PERSON_RESUME, level }
       : { ...request.payload, by: request.by, level };
-    const { replayed } = await this.commands.accept('resume', run.key, payload, {
+    const { command, replayed } = await this.commands.accept('resume', run.key, payload, {
       idempotencyKey: request.event,
       actor: request.actor,
     });
-    return replayed ? 'replayed' : 'accepted';
+    if (replayed) return 'replayed';
+    if (request.wait) {
+      await this.commands.outcome(command).catch((error: unknown) => {
+        if (refusedAsBusy(error)) throw error;
+      });
+    }
+    return 'accepted';
   }
 }
