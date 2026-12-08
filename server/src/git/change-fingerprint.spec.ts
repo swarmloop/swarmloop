@@ -19,13 +19,14 @@ import { runInStepScope } from '../core/output/step-event-scope';
 import type { StepEventDraft } from '../contract/steps/step-events';
 import { git, makeFifo } from '../testing/git-fixture';
 import type * as FsPromises from 'node:fs/promises';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { changeFingerprint } from './change-fingerprint';
 
-// A wrapper that records whole-file reads and still performs them, so a revert to readFile is seen by the spec.
+// Wrappers that perform the real calls. readFile records whole-file reads, so a revert to it is seen by the spec; lstat
+// can be made to report another kind for one path, so a swap after the lstat can be staged.
 jest.mock('node:fs/promises', () => {
   const actual = jest.requireActual<typeof FsPromises>('node:fs/promises');
-  return { ...actual, readFile: jest.fn(actual.readFile) };
+  return { ...actual, readFile: jest.fn(actual.readFile), lstat: jest.fn(actual.lstat) };
 });
 
 describe('changeFingerprint', () => {
@@ -145,6 +146,25 @@ describe('changeFingerprint', () => {
       expect(await changeFingerprint(repo)).toBe(fifo);
     } finally {
       rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('marks a FIFO swapped into a changed file after its lstat, and returns at once', async () => {
+    const actual = jest.requireActual<typeof FsPromises>('node:fs/promises');
+    const kept = join(repo, 'kept.txt');
+    rmSync(kept);
+    makeFifo(kept);
+    const marked = await changeFingerprint(repo);
+    const regular = await actual.lstat(join(repo, 'run.sh'));
+    jest
+      .mocked(lstat)
+      .mockImplementation((path: Parameters<typeof lstat>[0]) =>
+        path === kept ? Promise.resolve(regular) : actual.lstat(path),
+      );
+    try {
+      expect(await changeFingerprint(repo)).toBe(marked);
+    } finally {
+      jest.mocked(lstat).mockImplementation(actual.lstat);
     }
   });
 

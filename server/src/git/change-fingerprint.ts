@@ -63,7 +63,8 @@ async function staysInside(root: string, file: string): Promise<boolean> {
 /**
  * The file on disk as git would store it: a link by its target text (never followed), a folder or submodule by its mode
  * only. A path whose real folder is outside the worktree, or that is neither a regular file, a link nor a folder (a FIFO,
- * a device), is marked by its kind and never opened.
+ * a device), is marked by its kind and never read: the kind is taken from lstat and again from the opened handle, and
+ * the open never waits.
  */
 async function diskEntry(path: string, name: string): Promise<DiskEntry | null> {
   const file = join(path, name);
@@ -77,12 +78,16 @@ async function diskEntry(path: string, name: string): Promise<DiskEntry | null> 
   if (info.isDirectory()) return empty('160000');
   if (!info.isFile()) return empty('special');
   // O_NOFOLLOW: a file swapped for a link after the lstat is not followed.
-  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null);
+  // O_NONBLOCK: a file swapped for a FIFO after the lstat does not make the open wait for a writer.
+  // The kind is checked again on the opened handle, whose bytes are the ones read.
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => null);
   if (!handle) return empty('special');
   try {
+    const opened = await handle.stat();
+    if (!opened.isFile()) return empty('special');
     return await hashed(
-      info.mode & 0o111 ? '100755' : '100644',
-      info.size,
+      opened.mode & 0o111 ? '100755' : '100644',
+      opened.size,
       handle.createReadStream({ autoClose: false }),
     );
   } finally {
