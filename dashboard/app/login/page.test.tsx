@@ -277,6 +277,18 @@ describe('LoginPage', () => {
     );
   });
 
+  it('encodes the host in the link to replace the application', async () => {
+    vi.mocked(getProviders).mockResolvedValue({ providers: ['gitlab'], tokens: [], applications: [gitlabSetup] });
+    window.history.pushState({}, '', '/login?error=app&host=a%26b%20c');
+
+    render(<LoginPage />);
+
+    expect(await screen.findByRole('link', { name: 'Replace the application' })).toHaveAttribute(
+      'href',
+      '/login?replace=a%26b%20c',
+    );
+  });
+
   it('shows the application form in replace mode in place of the choice', async () => {
     vi.mocked(getProviders).mockResolvedValue({ providers: ['gitlab'], tokens: [], applications: [gitlabSetup] });
     window.history.pushState({}, '', '/login?replace=gitlab');
