@@ -12,7 +12,11 @@ import { RunNames } from './run-names';
 const KEY = 'PROJ-7';
 const REQUIREMENTS = JSON.stringify({ prompt: 'Ship the field\n', tickets: [{ key: KEY, summary: 'Ship the field' }] });
 const TODAY = 'feature/PROJ-7-ship-the-field';
-const run = { id: 1, key: KEY, parentRunId: null, taskId: null } as unknown as RunEntity;
+const run = { id: 1, key: KEY, parentRunId: null, taskId: null, title: null } as unknown as RunEntity;
+const TITLED_KEY = 'vendor-api';
+const TITLED_REQUIREMENTS = JSON.stringify({ prompt: 'Add the export. It writes CSV.\n', tickets: [] });
+const titled = { ...run, key: TITLED_KEY, title: 'Export runs as CSV' } as RunEntity;
+const TITLED_BEFORE = 'feature/vendor-api-add-the-export-it-writes-csv';
 
 let dir: string;
 
@@ -22,8 +26,8 @@ beforeEach(() => {
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function tree(repo: string, files: Record<string, string> = {}, branch = 'main'): void {
-  const path = join(dir, 'worktrees', KEY, repo);
+function tree(repo: string, files: Record<string, string> = {}, branch = 'main', key = KEY): void {
+  const path = join(dir, 'worktrees', key, repo);
   mkdirSync(path, { recursive: true });
   git(path, ['init', '-b', branch]);
   for (const [name, body] of Object.entries(files)) {
@@ -31,8 +35,8 @@ function tree(repo: string, files: Record<string, string> = {}, branch = 'main')
   }
 }
 
-function names(stored: Record<string, string> = {}) {
-  const bodies: Record<string, string> = { requirements: REQUIREMENTS, ...stored };
+function names(stored: Record<string, string> = {}, requirements = REQUIREMENTS) {
+  const bodies: Record<string, string> = { requirements, ...stored };
   const kernel = {
     config: new AppConfig(testEnv({ SWARMLOOP_ROOT: dir })),
     documents: {
@@ -167,5 +171,55 @@ describe('RunNames after a host refusal', () => {
     });
     expect(await service.commitMessage(run, 'api')).toBe('chore: Allowed subject');
     expect(await service.renderedBranch(run, 'api')).toBe('chore/ship-the-field');
+  });
+});
+
+describe('RunNames of a run with a title and no ticket', () => {
+  const ofTitled = (stored: Record<string, string> = {}) => names(stored, TITLED_REQUIREMENTS);
+
+  it('names its commit and pull request by the title', async () => {
+    tree('api', {}, 'main', TITLED_KEY);
+    tree('web', manifest({ title: '[{ticket} ]{subject}' }), 'main', TITLED_KEY);
+    expect(await ofTitled().service.commitMessage(titled, 'api')).toBe('feat(vendor-api): Export runs as CSV');
+    expect(await ofTitled().service.title(titled, 'api')).toBe('Export runs as CSV');
+    expect(await ofTitled().service.title(titled, 'web')).toBe('Export runs as CSV');
+  });
+
+  it('stores a branch named by the title', async () => {
+    tree('api', {}, 'main', TITLED_KEY);
+    const { service, bodies } = ofTitled();
+    await service.store(titled, ['api']);
+    expect(bodies[ARTIFACTS.branchNames.kind]).toBe('api feature/vendor-api-export-runs-as-csv\n');
+  });
+
+  it('keeps a worktree already on the name it had before titles', async () => {
+    tree('api', manifest({ branch: 'work/{slug}' }), TITLED_BEFORE, TITLED_KEY);
+    const { service, bodies } = ofTitled();
+    await service.store(titled, ['api']);
+    expect(bodies[ARTIFACTS.branchNames.kind]).toBe(`api ${TITLED_BEFORE}\n`);
+  });
+
+  it('stores the title’s branch when the prompt’s first line holds nothing a branch name keeps', async () => {
+    tree('api', {}, 'main', TITLED_KEY);
+    const { service, bodies } = names({}, JSON.stringify({ prompt: '```\ncode\n```', tickets: [] }));
+    await service.store(titled, ['api']);
+    expect(bodies[ARTIFACTS.branchNames.kind]).toBe('api feature/vendor-api-export-runs-as-csv\n');
+  });
+
+  it('reads its stored branch, and the name it had before titles when none is stored', async () => {
+    expect(await ofTitled({ branch_names: 'api feature/stored\n' }).service.branch(titled, 'api')).toBe(
+      'feature/stored',
+    );
+    expect(await ofTitled().service.branch(titled, 'api')).toBe(TITLED_BEFORE);
+  });
+
+  it('names a run with a ticket by the ticket, and a run with neither by its prompt', async () => {
+    tree('api');
+    const ticketed = { ...run, title: 'Some other title' } as RunEntity;
+    expect(await names().service.commitMessage(ticketed, 'api')).toBe('feat(PROJ-7): Ship the field');
+    expect(await names().service.title(ticketed, 'api')).toBe('Ship the field');
+    const untitled = { ...titled, title: null } as RunEntity;
+    tree('api', {}, 'main', TITLED_KEY);
+    expect(await ofTitled().service.title(untitled, 'api')).toBe('Add the export. It writes CSV.');
   });
 });
