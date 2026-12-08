@@ -43,18 +43,7 @@ export class CheckoutService {
     startedBy?: string | null,
     codeHost?: string,
   ): Promise<{ name: string; path: string }> {
-    if (!CHECKOUT_NAME.test(checkout.name)) {
-      throw new SwarmloopError('checkout name is invalid');
-    }
-    const env = this.kernel.config.env;
-    assertRepoAllowed(env.SWARMLOOP_REPOS, checkout.name);
-    const located = {
-      name: checkout.name,
-      path: resolveCheckoutPath(root(this.kernel.config), env.CHECKOUTS_ROOT, checkout.name, checkout.path),
-    };
-    this.assertCheckout(located);
-    await this.assertGit(located);
-    const hosts = { ...env, ...(await this.registry.gitAccessFor(startedBy, codeHost)), clock: this.kernel.clock };
+    const { located, hosts } = await this.locate(checkout, startedBy, codeHost);
     const ref = await storedBase(located.path, located.name, prompt, hosts, 'prepare');
     const worktree = join(root(this.kernel.config), 'worktrees', key, located.name);
     if (!existsSync(worktree)) {
@@ -77,6 +66,32 @@ export class CheckoutService {
       await this.recordTip(key, located.name, worktree);
     }
     return located;
+  }
+
+  /**
+   * The checkout of a repository as it is on main: its path and the fetched ref of its default branch, with no worktree
+   * and no run. A fetch that fails (the code host or the network) throws.
+   */
+  async mainOf(name: string, owner: string | null): Promise<{ path: string; ref: string }> {
+    const { located, hosts } = await this.locate({ name, path: '' }, owner);
+    return { path: located.path, ref: await storedBase(located.path, located.name, null, hosts, 'prepare') };
+  }
+
+  /** The checked checkout of `checkout.name` and the hosts its fetch uses: the one start of every use of a checkout. */
+  private async locate(checkout: { name: string; path: string }, startedBy?: string | null, codeHost?: string) {
+    if (!CHECKOUT_NAME.test(checkout.name)) {
+      throw new SwarmloopError('checkout name is invalid');
+    }
+    const env = this.kernel.config.env;
+    assertRepoAllowed(env.SWARMLOOP_REPOS, checkout.name);
+    const located = {
+      name: checkout.name,
+      path: resolveCheckoutPath(root(this.kernel.config), env.CHECKOUTS_ROOT, checkout.name, checkout.path),
+    };
+    this.assertCheckout(located);
+    await this.assertGit(located);
+    const hosts = { ...env, ...(await this.registry.gitAccessFor(startedBy, codeHost)), clock: this.kernel.clock };
+    return { located, hosts };
   }
 
   /** The base tip the run stands on: what its own change is measured from until its first move. */

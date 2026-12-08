@@ -1,7 +1,8 @@
 import { readFileSync } from 'fs';
 import { basename } from 'path';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
-import { writeFiles } from '../../git/repo.spec-helpers';
+import { commitFiles, writeFiles } from '../../git/repo.spec-helpers';
+import { ImageBuildFailed } from '../image/project-image';
 import { manifest, setup } from './environments.spec-helpers';
 import { EnvironmentDoesNotBuild } from './preparation';
 
@@ -83,6 +84,14 @@ describe('the agent of a run on an environment that does not build', () => {
     const built = run.mock.calls.filter(([args]) => args[0] === 'build').at(-1)?.[0][2];
     expect(spawned.map((launch) => launch.project?.shell)).toEqual(['npm ci', 'npm test']);
     expect(spawned.map((launch) => launch.project?.image)).toEqual([built, built]);
+  });
+
+  it('builds the environment of a checkout at a ref on its own: it rejects for a Dockerfile that does not build and resolves once a commit fixes it', async () => {
+    const { service, input } = brokenBase();
+    const { hostPath } = input.mounts[0];
+    await expect(service.buildAt(basename(hostPath), hostPath, 'HEAD')).rejects.toBeInstanceOf(ImageBuildFailed);
+    commitFiles(hostPath, dockerfile('RUN true'));
+    await expect(service.buildAt(basename(hostPath), hostPath, 'HEAD')).resolves.toBeUndefined();
   });
 
   it('gives the agent the image of a base that builds, whatever its plan names', async () => {
