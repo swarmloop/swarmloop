@@ -29,7 +29,7 @@ export function LoginProblemAlert(): ReactElement | null {
       ))}
       {problem.code === 'app' ? (
         <Typography variant="body2">
-          <Link href={`/login?replace=${problem.host}`}>Replace the application</Link>
+          <Link href={`/login?replace=${encodeURIComponent(problem.host)}`}>Replace the application</Link>
         </Typography>
       ) : null}
       {problem.code === 'refused' ? (
