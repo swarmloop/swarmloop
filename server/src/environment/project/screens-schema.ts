@@ -38,6 +38,7 @@ const signIn = Joi.alternatives().try(
 );
 
 export const screensSchema = Joi.object({
+  build: Joi.string().min(1),
   serve: Joi.string().min(1).required(),
   url: Joi.string().min(1).required(),
   pages: Joi.array().items(page).min(1).required(),

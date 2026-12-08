@@ -48,7 +48,8 @@ export async function runShell(
   command: string,
   mount: SandboxMount,
   phase: 'setup' | 'checks',
-  check?: { index: number; file: string; name?: string },
+  /** `unit` names the command's state and /tmp folders when another owner runs it; else the repository and index do. */
+  check?: { index: number; file: string; name?: string; unit?: string },
   /** The manifest hosts of the setup. Checks get none. */
   manifest?: ManifestHosts,
   /** The number of the check place the command runs in. */
@@ -58,7 +59,7 @@ export async function runShell(
 ): Promise<{ exitCode: number; tail: string; outOfMemoryBytes?: number }> {
   const { root, clock, sandbox, live } = deps;
   const userId = sandboxUserId();
-  const unit = check ? `${basename(mount.hostPath)}-${check.index}` : basename(mount.hostPath);
+  const unit = check ? (check.unit ?? `${basename(mount.hostPath)}-${check.index}`) : basename(mount.hostPath);
   const statePath = agentStateDir(root, input.key, `${phase}-${unit}`);
   // Setup and checks never see what an earlier command left in /tmp, so a verdict does not depend on it.
   const tmp = await prepareRunTmp(runTmpDir(root, input.key, `${phase}-${unit}`), userId, true);
