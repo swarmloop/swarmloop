@@ -13,7 +13,22 @@ describe('SeriesChart', () => {
       />,
     );
 
-    expect(screen.getByText('CPU 42%')).toBeInTheDocument();
+    expect(screen.getByText('CPU 0.4 cores')).toBeInTheDocument();
+  });
+
+  it('shows the last CPU in cores in the single-series legend', () => {
+    render(
+      <SeriesChart
+        samples={[
+          { cpu: 100, memory: 1024 * 1024 },
+          { cpu: 630, memory: 2 * 1024 * 1024 },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('CPU 6.3 cores')).toBeInTheDocument();
+    expect(screen.getByText('memory 2 MB')).toBeInTheDocument();
+    expect(screen.queryByText(/%/)).toBeNull();
   });
 
   it('draws the chart with its accessible name', () => {
