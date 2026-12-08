@@ -1,0 +1,94 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createTheme } from '@mui/material/styles';
+import { describe, expect, it } from 'vitest';
+import type { FlowView } from '@contract/api';
+import { ReturnLines } from './return-lines';
+import type { ReturnRoute } from './return-route';
+
+const returns: FlowView['returns'] = [
+  { counter: 'checks', count: 1, from: 'checks', to: 'implement', words: 'Checks sent it back: dashboard tests' },
+  {
+    counter: 'review',
+    count: 2,
+    from: 'code-review',
+    to: 'implement',
+    words: 'Code review sent it back: requirements, quality',
+  },
+];
+const CHECKS_LINE = 'checks → implement · once · Checks sent it back: dashboard tests';
+const REVIEW_LINE = 'code review → implement · 2 times · Code review sent it back: requirements, quality';
+
+const route = (counter: string, x: number, lane: number): ReturnRoute => ({
+  counter,
+  path: `M${x} 78V${lane}H300V77`,
+  start: { x, y: 78 },
+  end: { x: 300, y: 77 },
+  tag: { right: x - 10, y: lane },
+});
+const routes = [route('checks', 500, 68), route('review', 700, 52)];
+
+describe('ReturnLines', () => {
+  it('draws one line per return in the theme secondary text color', () => {
+    const { container } = render(<ReturnLines returns={returns} routes={routes} phone={false} />);
+
+    const lines = container.querySelectorAll('[data-testid="return-lines"] path[data-return]');
+    expect([...lines].map((line) => line.getAttribute('data-return'))).toEqual(['checks', 'review']);
+    for (const line of lines) {
+      expect(line).toHaveAttribute('stroke', createTheme().palette.text.secondary);
+    }
+  });
+
+  it('notes each return with its step and times, never the target, and names it in full words', () => {
+    render(<ReturnLines returns={returns} routes={routes} phone={false} />);
+
+    const checks = screen.getByLabelText(CHECKS_LINE);
+    expect(checks).toHaveTextContent(/^checks×1$/);
+    expect(screen.getByLabelText(REVIEW_LINE)).toHaveTextContent(/^code review×2$/);
+    expect(checks).not.toHaveTextContent('implement');
+  });
+
+  it('places a note on the lane of its line, right edge at the tag position', () => {
+    render(<ReturnLines returns={returns} routes={routes} phone={false} />);
+
+    expect(screen.getByLabelText(REVIEW_LINE)).toHaveStyle({ position: 'absolute', left: '690px', top: '52px' });
+  });
+
+  it('opens the full words and marks the line active when its note is hovered', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { container } = render(<ReturnLines returns={returns} routes={routes} phone={false} />);
+
+    await user.hover(screen.getByLabelText(REVIEW_LINE));
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(REVIEW_LINE);
+    const active = container.querySelector('path[data-return="review"]');
+    expect(active).toHaveAttribute('stroke-width', '1.75');
+    expect(active).toHaveAttribute('opacity', '1');
+    expect(container.querySelector('path[data-return="checks"]')).toHaveAttribute('opacity', '0.25');
+  });
+
+  it('opens the same words when the line itself is hovered', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { container } = render(<ReturnLines returns={returns} routes={routes} phone={false} />);
+
+    await user.hover(container.querySelector('path[data-return-hit="checks"]')!);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(CHECKS_LINE);
+  });
+
+  it('keeps the notes in a row on a phone and draws no note over a line', () => {
+    render(<ReturnLines returns={returns} routes={routes} phone />);
+
+    const note = screen.getByLabelText(CHECKS_LINE);
+    expect(note).not.toHaveStyle({ position: 'absolute' });
+    expect(note).toHaveStyle({ minHeight: '40px' });
+  });
+
+  it('keeps a note in the row when its return has no line, and draws no lines at all without routes', () => {
+    const { container } = render(<ReturnLines returns={returns} routes={[]} phone={false} />);
+
+    expect(screen.getByLabelText(CHECKS_LINE)).not.toHaveStyle({ position: 'absolute' });
+    expect(screen.getByLabelText(REVIEW_LINE)).toBeInTheDocument();
+    expect(container.querySelector('[data-testid="return-lines"]')).toBeNull();
+  });
+});
