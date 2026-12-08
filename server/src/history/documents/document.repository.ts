@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, LessThan, Repository } from 'typeorm';
+import { DataSource, In, LessThan, Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, DocumentEntity } from '../entities';
@@ -130,6 +130,23 @@ export class DocumentRepository {
   async bodiesOfKind(runId: number, kind: string): Promise<string[]> {
     const found = await this.documents.find({ select: { body: true }, where: { runId, kind }, order: { id: 'ASC' } });
     return found.map((item) => item.body);
+  }
+
+  /** The body of each document of `kind` on the given visits of the run, oldest first, with the visit it belongs to. */
+  async bodiesOfVisits(
+    runId: number,
+    kind: string,
+    statIds: number[],
+  ): Promise<{ stepStatId: number; body: string }[]> {
+    if (statIds.length === 0) {
+      return [];
+    }
+    const found = await this.documents.find({
+      select: { stepStatId: true, body: true },
+      where: { runId, kind, stepStatId: In(statIds) },
+      order: { id: 'ASC' },
+    });
+    return found.map(({ stepStatId, body }) => ({ stepStatId, body }));
   }
 
   /** The time the latest document of `kind` was written. Null when the run has none. */
