@@ -3,7 +3,7 @@ import { join } from 'path';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { serveOn } from './serve-container';
-import { NAME, setupServing as setup, type ServingOptions } from './serve-container.spec-helpers';
+import { BUILD, NAME, setupServing as setup, type ServingOptions } from './serve-container.spec-helpers';
 
 describe('serveOn', () => {
   it('starts the check image on the check network with the serve command and the worktree, and only there', async () => {
@@ -73,6 +73,45 @@ describe('serveOn', () => {
     expect(log).toContain('did not answer within 90 s');
     expect(log).toMatch(/asked \d+ times/);
     expect(log).toContain('Failed to connect');
+  });
+
+  describe('with a screens build', () => {
+    const shellOf = (launches: { project?: { shell?: string } }[]) => launches.map((launch) => launch.project?.shell);
+
+    it('runs the build to its end before it starts the app, and a build longer than the start wait still lets the app start and be probed', async () => {
+      const { deps, network, launches, calls } = setup({
+        failures: 2,
+        build: { output: 'built', code: 0, takesMs: 120_000 },
+      });
+      const outcome = await serveOn(network, deps, (served) => Promise.resolve(served.address));
+      expect(outcome).toEqual({ ok: true, value: '10.9.0.7' });
+      expect(shellOf(launches)).toEqual([BUILD, 'npm run serve']);
+      expect(calls.filter((call) => call.at(-2) === 'sh')).toHaveLength(3);
+    });
+
+    it('fails with the output of a failed build, and never starts the app', async () => {
+      const { deps, network, launches, sandbox } = setup({ build: { output: 'Module not found', code: 1 } });
+      const use = jest.fn();
+      const outcome = await serveOn(network, deps, use);
+      expect(outcome.ok).toBe(false);
+      expect(outcome.ok ? '' : outcome.log).toContain('exit 1');
+      expect(outcome.ok ? '' : outcome.log).toContain('Module not found');
+      expect(shellOf(launches)).toEqual([BUILD]);
+      expect(use).not.toHaveBeenCalled();
+      expect(sandbox.kill).not.toHaveBeenCalled();
+    });
+
+    it('after a long build, a start that never answers fails after the start wait, as today', async () => {
+      const { deps, network } = setup({
+        failures: Infinity,
+        build: { output: 'built', code: 0, takesMs: 120_000 },
+      });
+      const outcome = await serveOn(network, deps, () => Promise.resolve());
+      expect(outcome.ok).toBe(false);
+      const log = outcome.ok ? '' : outcome.log;
+      expect(log).toContain('did not answer within 90 s');
+      expect(log).toContain('asked 31 times');
+    });
   });
 
   it('kills the container and waits for it to end after a call that works', async () => {
