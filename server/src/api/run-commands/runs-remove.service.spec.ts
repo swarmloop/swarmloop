@@ -282,7 +282,7 @@ describe('runs api', () => {
   it("deletes a run with its worktrees, agent state, /tmp folders and setup output, and keeps another run's", async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-delete-folders-'));
     const pipeline = { startDetached: jest.fn(), stop: jest.fn().mockResolvedValue({ exitCode: 0, message: '' }) };
-    const app = await seededBoot(root, pipeline, undefined, { CHECKOUTS_ROOT: '.' });
+    const app = await seededBoot(root, pipeline);
     try {
       const runs = app.get(RunRepository);
       await save(runs, 'PROJ-30', 'implement', 'idle');
