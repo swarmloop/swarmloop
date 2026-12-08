@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SeriesChart } from './series';
 
@@ -20,5 +20,53 @@ describe('SeriesChart', () => {
     render(<SeriesChart samples={[{ cpu: 12, memory: 1000 }]} />);
 
     expect(screen.getByRole('img', { name: 'CPU and memory' })).toBeInTheDocument();
+  });
+
+  it('scales the CPU axis in cores to a peak above one core', () => {
+    render(
+      <SeriesChart
+        samples={[
+          { cpu: 100, memory: 1024 * 1024 },
+          { cpu: 630, memory: 2 * 1024 * 1024 },
+        ]}
+      />,
+    );
+
+    const chart = within(screen.getByRole('img', { name: 'CPU and memory' }));
+    expect(chart.getByText('6.3')).toBeInTheDocument();
+    expect(chart.getByText('2 MB')).toBeInTheDocument();
+  });
+
+  it('shows the last CPU in cores and the last memory of each line in the legend', () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
+    render(
+      <SeriesChart
+        samples={[]}
+        lines={[
+          {
+            label: 'agent',
+            samples: [
+              { at: at(0), cpu: 10, memory: 100 * 1024 },
+              { at: at(1), cpu: 150, memory: 200 * 1024 },
+            ],
+          },
+          { label: 'setup', samples: [{ at: at(0), cpu: 30, memory: 300 * 1024 }] },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('agent 1.5 cores · 200 KB')).toBeInTheDocument();
+    expect(screen.getByText('setup 0.3 cores · 300 KB')).toBeInTheDocument();
+  });
+
+  it('draws a CPU and a memory dot for a line of one sample', () => {
+    const { container } = render(
+      <SeriesChart
+        samples={[]}
+        lines={[{ label: 'setup', samples: [{ at: '2026-01-01T00:00:00.000Z', cpu: 30, memory: 300 * 1024 }] }]}
+      />,
+    );
+
+    expect(container.querySelectorAll('svg[role="img"] circle')).toHaveLength(2);
   });
 });
