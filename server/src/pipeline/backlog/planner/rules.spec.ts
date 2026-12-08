@@ -84,7 +84,7 @@ describe('PlannerRules', () => {
       );
     }));
 
-  it('refuses a resume, a replay and a rebase of a run that ended the same way a third time on the same tree, and not on a new head', () =>
+  it('refuses a resume and a replay of a run that ended the same way a third time on the same tree, never a rebase, and not on a new head', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
       await harness.task(backlogId, null, 'going', { runKey: 'going-1', status: 'running' });
@@ -103,7 +103,6 @@ describe('PlannerRules', () => {
       const actions: JudgedAction[] = [
         { action: 'resume', run: 'going-1' },
         { action: 'replay', run: 'going-1', step: 'implement', instruction: 'Go.' },
-        { action: 'rebase', run: 'going-1' },
       ];
       await ended('going-1', 'going-1', 'web=a1');
       await ended('going-1', 'going-1', 'web=a1');
@@ -114,6 +113,7 @@ describe('PlannerRules', () => {
           'going-1 ended the same way a third time on the same tree (implement, no reason code): stop it, leave its error as it is and report it in the chat',
         );
       }
+      expect(await refusal(harness, { action: 'rebase', run: 'going-1' })).toBeNull();
       expect(await refusal(harness, { action: 'stop', run: 'going-1' })).toBeNull();
       await ended('going-1', 'going-1', 'web=b2');
       for (const action of actions) expect(await refusal(harness, action)).toBeNull();
