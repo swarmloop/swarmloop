@@ -1,7 +1,7 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { makeRepo, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import { fromDevcontainer, lifecycleCommand, stripJsonComments } from '../image/devcontainer-config';
-import { DEVCONTAINER_FILES, SWARMLOOP_FILE, fromSwarmloop, readEnvironmentConfig } from './config';
+import { DEVCONTAINER_FILES, SWARMLOOP_FILE, fromSwarmloop, isEnvironmentFile, readEnvironmentConfig } from './config';
 
 describe('fromSwarmloop', () => {
   it('reads the new keys', () => {
@@ -337,5 +337,26 @@ describe('readEnvironmentConfig', () => {
     await expect(readEnvironmentConfig(makeRepo(), 'missing-revision')).rejects.toThrow(
       'Cannot read project environment',
     );
+  });
+});
+
+describe('isEnvironmentFile', () => {
+  it.each([
+    ['.swarmloop.json', true],
+    ['.swarmloop/Dockerfile', true],
+    ['demo/.swarmloop/Dockerfile', true],
+    ['demo/.swarmloop.json', true],
+    ['.devcontainer/devcontainer.json', true],
+    ['.devcontainer.json', true],
+    ['src/app.ts', false],
+    ['other/.swarmloop.json', false],
+    ['.swarmloop-notes.md', false],
+  ])('%s: %s', (path, expected) => {
+    expect(isEnvironmentFile('demo', path)).toBe(expected);
+  });
+
+  it('counts the Dockerfile the environment builds, wherever it is', () => {
+    expect(isEnvironmentFile('demo', 'demo/.devcontainer/Dockerfile', '.devcontainer/Dockerfile')).toBe(true);
+    expect(isEnvironmentFile('demo', '.devcontainer/Dockerfile')).toBe(false);
   });
 });

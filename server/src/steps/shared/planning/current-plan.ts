@@ -4,6 +4,7 @@ import type { SplitFields } from '../../../agent-result/definitions/plan/split-f
 import { ARTIFACTS } from '../../contract/artifacts';
 import { planItemsFromTasks } from '../../plan/tasks';
 import { planFields, readPlan } from '../../plan/record';
+import { itemFiles } from './item-files';
 
 /** The checklist a result holds: its plan, or the items of its tasks. Empty when the result keeps the plan before it. */
 function itemsOf(result: Pick<SplitFields, 'tasks'> & { plan: string[] }): string[] {
@@ -28,6 +29,11 @@ export async function currentPlan(documents: DocumentRepository, key: string): P
     .sort((a, b) => b.id - a.id);
   const items = results.find((result) => result.items.length > 0)?.items;
   return items ? { ...(stored ?? planFields([])), items } : stored;
+}
+
+/** The files the items of the run's plan name; none without a plan. */
+export async function plannedFiles(documents: DocumentRepository, key: string): Promise<string[]> {
+  return ((await currentPlan(documents, key))?.items ?? []).flatMap(itemFiles);
 }
 
 /** The corrected checklists the implement steps sent, newest first with the others; a result without one is skipped. */

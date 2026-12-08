@@ -1,7 +1,7 @@
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { planFields, withPlan } from '../../plan/record';
-import { currentPlan } from './current-plan';
+import { currentPlan, plannedFiles } from './current-plan';
 
 const SPLIT = {
   summary: [],
@@ -109,5 +109,18 @@ describe('currentPlan', () => {
   it('gives null for a run with no plan', async () => {
     expect(await currentPlan(documentsOf(['requirements', '{"prompt":"p"}\n']), 'K')).toBeNull();
     expect(planFields([]).items).toEqual([]);
+  });
+});
+
+describe('plannedFiles', () => {
+  it('lists the files the items of the current plan name', async () => {
+    const documents = documentsOf(
+      planned(['Add it - files: a.ts, b.ts - proof: a.spec.ts', 'Docs - files: docs/x.md']),
+    );
+    expect(await plannedFiles(documents, 'K')).toEqual(['a.ts', 'b.ts', 'docs/x.md']);
+  });
+
+  it('gives none for a run with no plan', async () => {
+    expect(await plannedFiles(documentsOf(['requirements', '{"prompt":"p"}\n']), 'K')).toEqual([]);
   });
 });
