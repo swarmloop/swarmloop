@@ -53,8 +53,9 @@ export class BranchCheckout {
     if (current === branch) {
       return;
     }
-    if ((await this.foreignChanges(worktree, mockups)).length > 0) {
-      throw new SwarmloopError(`${repo} worktree is dirty`);
+    const foreign = await this.foreignChanges(worktree, mockups);
+    if (foreign.length > 0) {
+      throw new SwarmloopError(`${repo} worktree is dirty: ${foreign.join(', ')}`);
     }
     try {
       if (await hasBranch(worktree, branch)) {
