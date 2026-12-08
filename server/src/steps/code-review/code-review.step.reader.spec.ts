@@ -11,7 +11,10 @@ import { boot, reply, reportReply, result, seed, writeEnv } from './code-review.
 
 const REVIEWERS = ['requirements', 'code', 'behavior'].map((name) => `code-review-${name}`);
 
-/** The steps of one review round on Claude that were launched with a reader, with `overrides` on the shipped defaults. */
+/**
+ * The steps of one review round on Claude that were launched with a reader, with `overrides` on the shipped defaults.
+ * Which role gets a reader is proven in `agents.spec.ts`; this proves which agent each launch of the round takes.
+ */
 async function readingSteps(key: string, overrides: Record<string, string>): Promise<string[]> {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-code-review-reader-'));
   await writeEnv(root, undefined, 3, 900000, {
@@ -37,10 +40,6 @@ async function readingSteps(key: string, overrides: Record<string, string>): Pro
 }
 
 describe('code-review step and the reader', () => {
-  it('reads by itself under the shipped READ_ROLES, which name the planners only', async () => {
-    expect(await readingSteps('PROJ-911', {})).toEqual([]);
-  });
-
   it('gives the three reviewers the reader when code-review is named, and the report not', async () => {
     expect((await readingSteps('PROJ-912', { READ_ROLES: 'plan,code-review' })).sort()).toEqual([...REVIEWERS].sort());
   });
