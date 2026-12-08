@@ -1,11 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { REASON } from '../../../contract/reasons/reason-words';
+import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../contract/states/environment-build';
 import { settled, isEpic } from '../../../contract/steps/subtask';
+import { nextTryAt } from '../../../contract/states/waits';
+import { Clock } from '../../../core/clock';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState } from '../../../history/run-state';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
+import { MAIN_BUILD_RETRY_MS, MainEnvironmentTry } from './environment-try';
 import { MainRebaseSend } from './rebase-send';
 import { readMains } from './readings';
 import { RedMainWait } from './red-main-wait';
@@ -13,12 +18,23 @@ import { backlogTasks, mainPasses, mainWait, type BacklogTask, type MainReading 
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 
+/** What one pass has read: the repository mains, and the result of the last try of each repository's main environment (null while it runs). */
+interface Pass {
+  mains: Map<string, MainReading>;
+  builds: Map<string, boolean | null>;
+}
+
 /**
  * Ends the wait of a run that waits for a green main and is neither split nor a part (an epic and its parts end theirs
  * through the epic's main move). The run keeps waiting while `mainWait` gives words for its task (a fix task not settled,
  * or a main that does not pass; the task's own `fixesMain` repository is not asked), and the words follow it. Once it gives
  * none the run is sent the plain `rebase` a person's Rebase sends, once per heads key, even when it already holds those
  * heads: the Rebase moves it onto main or finds it there, and resumes it.
+ *
+ * A run that waits for the environment of its repository (it has an environment build document) is sent that Rebase
+ * once main's environment builds: a fix task that merged and an outage that ended wake it the same way. While it does
+ * not build the run is tried again on a timer, and its words and `retryAt` name the next try. A try runs outside the
+ * pass (`MainEnvironmentTry`): the pass starts it when it is due and reads its result in a later pass, never waiting for it.
  */
 @Injectable()
 export class MainWaitWake {
@@ -28,10 +44,14 @@ export class MainWaitWake {
     private readonly host: RepositoryHost,
     private readonly hold: RedMainWait,
     private readonly rebases: MainRebaseSend,
+    private readonly clock: Clock,
+    private readonly documents: DocumentRepository,
+    private readonly environment: MainEnvironmentTry,
   ) {}
 
   /** One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains. */
   async run(backlogs: Backlog[], mains: Map<string, MainReading>): Promise<void> {
+    const pass: Pass = { mains, builds: new Map() };
     for (const backlog of backlogs.filter((found) => !found.paused)) {
       const records = await this.backlogs.tasks(backlog.id as number);
       const tasks = backlogTasks(records, new Set(), new Map());
@@ -40,7 +60,7 @@ export class MainWaitWake {
         if (!run || isEpic(run) || run.parentRunId !== null || !waitsForMain(run)) continue;
         await readMains(this.host, record.repositories, backlog.owner, mains);
         const task = tasks.find((found) => found.id === record.slug) as BacklogTask;
-        await this.wake(backlog, record, task, tasks, run, mains);
+        await this.wake(backlog, record, task, tasks, run, pass);
       }
     }
   }
@@ -51,7 +71,7 @@ export class MainWaitWake {
     task: BacklogTask,
     tasks: BacklogTask[],
     run: RunEntity,
-    mains: Map<string, MainReading>,
+    { mains, builds }: Pass,
   ): Promise<void> {
     const words = mainWait(task, tasks, mains);
     if (words !== null) {
@@ -63,14 +83,50 @@ export class MainWaitWake {
     }
     const named = record.repositories.map((repository) => `${repository}@${headOf(mains.get(repository))}`);
     if (named.length === 0) return;
-    await this.rebases.send({
-      backlogId: backlog.id as number,
-      task: record.slug,
-      run,
-      key: `main-wait-${run.key}-${named.join('-')}`,
-      payload: {},
-      head: named.join(','),
+    const move = { backlogId: backlog.id as number, task: record.slug, run, payload: {}, head: named.join(',') };
+    const failure = await this.brokenBuild(run);
+    if (!failure) {
+      await this.rebases.send({ ...move, key: `main-wait-${run.key}-${named.join('-')}` });
+      return;
+    }
+    if (!this.dueTry(run)) return;
+    const built = this.tried(failure.repository, backlog.owner, builds);
+    if (built === null) return;
+    if (built) {
+      // The key names the wait, which begins anew each time the run runs and fails again: a run woken by a build that
+      // fails again on the same heads is woken again.
+      const key = `main-wait-${run.key}-environment-${storedState(run).reason?.since ?? ''}-${named.join('-')}`;
+      await this.rebases.send({ ...move, key });
+      return;
+    }
+    const retryAt = nextTryAt(this.clock.now(), MAIN_BUILD_RETRY_MS);
+    const { repository, file } = failure;
+    await this.runs.release(run, {
+      status: 'waiting',
+      reason: {
+        code: REASON.waitsForMain,
+        message: `waits for the environment of ${repository} to build: ${file} does not build on main; next try at ${retryAt}`,
+        retryAt,
+      },
     });
+  }
+
+  /** The environment build the run waits on, or null for a run that waits for a green main. */
+  private async brokenBuild(run: RunEntity): Promise<EnvironmentBuildFailure | null> {
+    const body = await this.documents.latestBody(run.key, ENVIRONMENT_BUILD);
+    return body ? (JSON.parse(body) as EnvironmentBuildFailure) : null;
+  }
+
+  /** False while the next try the run's wait names has not come. */
+  private dueTry(run: RunEntity): boolean {
+    const retryAt = storedState(run).reason?.retryAt;
+    return !retryAt || Date.parse(retryAt) <= this.clock.now();
+  }
+
+  /** The runs of a repository in a pass share one read of its try. */
+  private tried(repository: string, owner: string, builds: Map<string, boolean | null>): boolean | null {
+    if (!builds.has(repository)) builds.set(repository, this.environment.attempt(repository, owner));
+    return builds.get(repository) ?? null;
   }
 }
 
