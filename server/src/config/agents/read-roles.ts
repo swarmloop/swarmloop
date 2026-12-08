@@ -36,8 +36,5 @@ export function readRoleOf(use: string): ReadRole | null {
   if (CODE_REVIEWERS.some((reviewer) => `code-review-${reviewer}` === use)) {
     return 'code-review';
   }
-  if (use === 'backlog-plan') {
-    return 'backlog';
-  }
   return READ_ROLE_NAMES.find((role) => role === use) ?? null;
 }

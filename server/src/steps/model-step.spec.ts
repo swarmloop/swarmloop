@@ -20,11 +20,13 @@ import { modelVisit } from './shared/prompts/model-visit';
 import {
   AGENT_FOREGROUND_RULE,
   AGENT_LANGUAGE_RULE,
+  readerPrompt,
   skillPrompt,
   workingDirectoryBlock,
 } from './shared/prompts/skill-prompt';
 import { HOST_VISIT, ModelHostUnavailable } from './shared/limits/model-host-unavailable';
 import { storeRun } from '../testing/store-run.spec-helpers';
+import { FAKE_MODEL_KEY } from '../testing/env.spec-helpers';
 
 describe('working directory block', () => {
   it('names the single scratch directory mounted at /work', () => {
@@ -428,6 +430,44 @@ describe('agent step failure', () => {
       expect(logged.mock.calls.map((call) => String(call[0])).filter((line) => line.includes(id!))).toEqual([
         expect.stringMatching(new RegExp(`^${id} `)),
       ]);
+    } finally {
+      logged.mockRestore();
+      await golden.close();
+    }
+  });
+});
+
+describe('agent step and its readers', () => {
+  it('launches with the readers of its profile and the reader skill', async () => {
+    const agent = jest.fn().mockRejectedValue(new Error('agent crashed'));
+    const golden = await goldenApp('agent-readers', {
+      agent,
+      worktrees: ['PROJ-34/billing-api'],
+      env: { ...FAKE_MODEL_KEY, AGENTS_PLAN: 'claude:claude-opus-5-5' },
+    });
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const run = await golden.runs.begin('PROJ-34', 'prepare');
+      run.status = 'waiting';
+      run.currentStep = 'research';
+      await storeRun(golden.runs, run);
+      await golden.seedDocuments.putDocument(run, 'requirements', '{"prompt":"ship the field"}\n');
+      const step = new ResearchStep(
+        new StepKernel(
+          golden.runs,
+          golden.documents,
+          golden.visits,
+          golden.flows,
+          golden.clock,
+          golden.config,
+          golden.stepEvents,
+        ),
+        golden.sandbox,
+        golden.door,
+      );
+      await step.execute('PROJ-34');
+      const input = agent.mock.calls[0][0] as AgentRunInput;
+      expect(input.helper).toEqual({ model: 'claude-haiku-5-5', effort: 'medium', prompt: readerPrompt() });
     } finally {
       logged.mockRestore();
       await golden.close();
