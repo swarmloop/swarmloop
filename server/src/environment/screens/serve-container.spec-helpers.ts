@@ -19,11 +19,32 @@ export const screens: ScreensConfig = {
   pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }],
 };
 
+export const BUILD = 'npm run build';
+
+/** A build container that prints its output, lets the clock pass and exits. */
+function buildChild(build: NonNullable<ServingOptions['build']>, clock: FakeClock) {
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    containerName: 'swarmloop-r1-checks-0',
+  });
+  setImmediate(() => {
+    child.stdout.write(`${build.output}\n`);
+    setImmediate(() => {
+      clock.advance(build.takesMs ?? 0);
+      child.emit('close', build.code);
+    });
+  });
+  return child;
+}
+
 export interface ServingOptions {
   /** How many asks of the app fail before it answers. Never answers when Infinity. */
   failures?: number;
   /** The serve command prints this and exits with the code. */
   exits?: { output: string; code: number };
+  /** The project names this build: it prints its output, takes this long on the clock and exits with the code. */
+  build?: { output: string; code: number; takesMs?: number };
   /** The spawn rejects with this, or the child emits it as an 'error' event. */
   spawnFails?: Error;
   childError?: Error;
@@ -50,8 +71,12 @@ export function setupServing(options: ServingOptions = {}) {
     containerName: NAME,
   });
   const sandbox = {
+    stats: jest.fn().mockResolvedValue({ cpuPercent: 1, rssBytes: 1024 }),
     spawn: jest.fn((launch: SandboxLaunch) => {
       launches.push(launch);
+      if (options.build && launch.project?.shell === BUILD) {
+        return Promise.resolve(buildChild(options.build, clock));
+      }
       if (options.spawnFails) {
         return Promise.reject(options.spawnFails);
       }
@@ -126,7 +151,7 @@ export function setupServing(options: ServingOptions = {}) {
       caches: [],
     },
     mount,
-    screens,
+    screens: options.build ? { ...screens, build: BUILD } : screens,
     round: '1',
     pause: (ms) => {
       clock.advance(ms);

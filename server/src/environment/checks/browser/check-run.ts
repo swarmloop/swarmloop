@@ -18,7 +18,7 @@ export interface BrowserCheckDeps {
   config: AppConfig;
   root: string;
   clock: Clock;
-  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady'>;
+  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady' | 'stats'>;
   networks: Pick<CheckNetworks, 'withNetwork'>;
   renderer: Pick<RendererClient, 'openCheckBrowser' | 'stillDown'>;
 }

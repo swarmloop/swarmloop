@@ -1,15 +1,13 @@
 import { basename, join } from 'path';
-import type { Clock } from '../../core/clock';
-import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { runLogPath } from '../../core/output/run-logs';
 import { delay } from '../../core/runtime/delay';
 import { dockerFailure, type CheckNetwork } from '../../sandbox/containers/check-network';
-import { agentStateDir, sandboxUserId, type ProjectLaunch } from '../../sandbox/launch/launch';
+import { agentStateDir, sandboxUserId } from '../../sandbox/launch/launch';
 import { steadyServeEnv } from '../../sandbox/render/steady-page';
 import { prepareRunTmp, runTmpDir } from '../../sandbox/mounts/run-tmp';
 import type { SandboxService } from '../../sandbox/sandbox.service';
-import type { ScreensConfig } from '../image/manifest-types';
-import { startShell, type ShellInput } from '../project/shell-launch';
+import { startShell } from '../project/shell-launch';
+import { buildBeforeServe, type ServeBuildDeps } from './serve-build';
 import { ServeLog } from './serve-log';
 import type { ExecResult, ServeExec } from './sign-in';
 
@@ -31,21 +29,8 @@ elif command -v node >/dev/null 2>&1; then node -e 'fetch(process.argv[1]).then(
 else echo 'the image has no curl, wget or node to ask the app' >&2; exit 127
 fi`;
 
-export interface ServeDeps {
-  root: string;
-  clock: Clock;
-  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady'>;
-  /** The run and its mounts. The container is named after the step with `-screens` added. */
-  input: ShellInput;
-  /** The check image, as the checks launch it. */
-  launch: ProjectLaunch;
-  /** The worktree of the project. */
-  mount: SandboxMount;
-  screens: ScreensConfig;
-  /** The capture's round, for the name of the log. */
-  round: string;
-  /** Set by a check that serves its own app beside others of the repository: its index names its folders. */
-  index?: number;
+export interface ServeDeps extends ServeBuildDeps {
+  sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady' | 'stats'>;
   /** Waits between two asks; the clock's own time decides when to stop. */
   pause?: (ms: number) => Promise<void>;
 }
@@ -84,9 +69,11 @@ function failureOf(error: unknown): ExecResult & { lines: string[] } {
 }
 
 /**
- * Starts the project's check image on the check network with `screens.serve`, waits until `screens.url` answers on the
- * container's address, runs `use`, and in every case kills the container and waits for it to end before it returns.
- * A serve command that exits first, or an app that does not answer in time, is a failure with the output.
+ * Runs the project's `screens.build` first, when it names one, to its end. Then starts the project's check image on the
+ * check network with `screens.serve`, waits until `screens.url` answers on the container's address, runs `use`, and in
+ * every case kills the container and waits for it to end before it returns. The start wait begins only after the build.
+ * A build that fails, a serve command that exits first, or an app that does not answer in time, is a failure with the
+ * output.
  */
 export async function serveOn<T>(
   network: CheckNetwork,
@@ -96,8 +83,15 @@ export async function serveOn<T>(
   const { root, sandbox, input, screens } = deps;
   const userId = sandboxUserId();
   const unit = `screens-${basename(deps.mount.hostPath)}${deps.index === undefined ? '' : `-${deps.index}`}`;
+  const built = await buildBeforeServe(deps, unit);
+  if (!built.ok) {
+    return built;
+  }
   const tmp = await prepareRunTmp(runTmpDir(root, input.key, unit), userId, true);
   const log = new ServeLog(runLogPath(root, input.key, `${input.step}-screens-${deps.round}`));
+  if (built.note) {
+    log.add(built.note);
+  }
   log.add(`$ ${screens.serve}`);
   const dockerAnswers = () => sandbox.assertReady(input.runtime);
   const child = await startShell(

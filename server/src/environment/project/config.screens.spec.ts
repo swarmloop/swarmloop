@@ -23,6 +23,13 @@ describe('screens and design of the manifest', () => {
     expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' });
   });
 
+  it('reads a screens build, and gives none when the manifest names none', () => {
+    const built = fromSwarmloop(manifest({ screens: { ...screens, build: 'npm run build' } }));
+    expect(built.screens?.build).toBe('npm run build');
+    const plain = fromSwarmloop(manifest({ screens }));
+    expect(plain.screens).not.toHaveProperty('build');
+  });
+
   it('reads a sign-in command', () => {
     const config = fromSwarmloop(manifest({ screens: { ...screens, signIn: { command: 'node login.js' } } }));
     expect(config.screens?.signIn).toEqual({ command: 'node login.js' });
@@ -65,6 +72,7 @@ describe('screens and design of the manifest', () => {
     ['a name that is not a slug', { pages: [{ ...page, name: 'Home Page' }] }, 'file-name-safe slug'],
     ['a path without a slash', { pages: [{ ...page, path: 'home' }] }, '"path" must start with "/"'],
     ['no pages', { pages: [] }, '"screens.pages" must contain at least 1 items'],
+    ['an empty build', { build: '' }, '"screens.build" is not allowed to be empty'],
     ['no serve command', { serve: undefined }, '"screens.serve" is required'],
     ['a font outside the repository', { fonts: ['../x.woff2'] }, '"fonts" must be a path inside the repository'],
   ])('refuses screens with %s', (_label, change, message) => {

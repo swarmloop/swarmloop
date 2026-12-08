@@ -14,7 +14,7 @@ import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { EnvironmentService } from '../environment.service';
 import type { ScreensConfig } from '../image/manifest-types';
 import { CaptureService } from './capture-service';
-import { screens as baseScreens, setupServing, type ServingOptions } from './serve-container.spec-helpers';
+import { BUILD, screens as baseScreens, setupServing, type ServingOptions } from './serve-container.spec-helpers';
 
 const ADDRESS = '10.9.0.7';
 
@@ -65,7 +65,7 @@ function setup(options: Options = {}) {
       findRun: () => Promise.resolve(options.noRun ? null : ({ key: 'r1', targetPath: null } as RunEntity)),
     } as unknown as RunRepository,
   );
-  const screens: ScreensConfig = { ...baseScreens, ...options.screens };
+  const screens: ScreensConfig = { ...baseScreens, ...options.screens, ...(options.build ? { build: BUILD } : {}) };
   const environment = { source: 'manifest', cache: [], checks: [], screens };
   const call = (pages = ['home']) =>
     service.capturePages({ key: 'r1', step: 'checks', round: '1', environment, tree, pages });
@@ -80,6 +80,7 @@ function setup(options: Options = {}) {
     environment,
     sandbox: serving.sandbox,
     events: serving.events,
+    serveLaunches: serving.launches,
   };
 }
 
@@ -105,6 +106,25 @@ describe('CaptureService', () => {
       expect(result.ok).toBe(true);
       const kept = readFileSync(join(root, 'data', 'agent-state', 'r1', 'images', 'checks', '1', 'pages.log'), 'utf8');
       expect(kept).toContain('GET cdn.example.com refused r1');
+    });
+
+    it('a capture of a project with a screens build builds first, then serves and renders its pages', async () => {
+      const { call, render, serveLaunches } = setup({ build: { output: 'built', code: 0, takesMs: 120_000 } });
+      const result = await call();
+      expect(result.ok).toBe(true);
+      expect(result.images.map((image) => image.screen)).toEqual(['home']);
+      expect(sent(render).source).toEqual({ url: `http://${ADDRESS}:3921/` });
+      expect(serveLaunches.map((launch) => launch.project?.shell)).toEqual([BUILD, 'npm run serve']);
+    });
+
+    it('a failed screens build is a failed capture with its output, and nothing is rendered', async () => {
+      const { call, serveLaunches } = setup({ build: { output: 'Type error', code: 2 } });
+      const result = await call();
+      expect(result.ok).toBe(false);
+      expect(result.images).toEqual([]);
+      expect(result.log).toContain('exit 2');
+      expect(result.log).toContain('Type error');
+      expect(serveLaunches.map((launch) => launch.project?.shell)).toEqual([BUILD]);
     });
 
     it('refuses a key that is not a run', async () => {
