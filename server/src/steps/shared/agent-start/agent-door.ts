@@ -20,7 +20,7 @@ import type { OpenedStep } from '../../step-run';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { AgentLauncher } from './agent-launcher';
 import type { LaunchResult } from '../visits/result-exchange';
-import { answerErrorsByVisit } from '../questions/stored-answer-errors';
+import { answerErrorsOf } from '../questions/stored-answer-errors';
 import { refusalLine, refusalQuestion, sameInput, sameInputCode } from '../visits/same-input';
 import { SpendLimit } from '../limits/spend-limit';
 import { StartRefused } from './start-refused';
@@ -64,8 +64,8 @@ export interface OutsideStart {
   round?: boolean;
 }
 
-/** The visit a same-input check found: its number and its stored stat. */
-type SameDecision = { visit: number; statId: number };
+/** The visit a same-input check found: its number, its stored stat and the errors its answer was refused for. */
+type SameDecision = { visit: number; statId: number; answerErrors?: readonly string[] };
 
 /** A step's visit that launches an agent. */
 interface StepVisit {
@@ -123,7 +123,7 @@ export class AgentDoor {
       const rerunUnfinished = decision.kind === 'new' && decision.rerunUnfinished;
       return { kind: 'admitted', start: { agent: true, digest, rerunUnfinished, reason } };
     }
-    const refusal = await this.sameInputRefusal(run.id, step, by, options.level, undefined, decision);
+    const refusal = await this.sameInputRefusal(step, by, options.level, undefined, decision);
     await this.runs.release(run, {
       status: 'waiting',
       currentStep: step,
@@ -154,7 +154,7 @@ export class AgentDoor {
         const digest = await this.inputOf(run, step, options);
         const decision = await this.hopDecision(run, step, digest, reason);
         if (decision.kind === 'same' && by !== 'person') {
-          await this.refuse(request, run.id, step, by, options.level, undefined, decision);
+          await this.refuse(request, step, by, options.level, undefined, decision);
         }
         await this.noteVisit(run, step, opened.attemptId, options, {
           digest,
@@ -291,16 +291,25 @@ export class AgentDoor {
     return sameInput({
       step,
       digest,
-      stats: await this.statsWithErrors(run.id),
+      stats: await this.statsWithErrors(run.id, step, await this.visits.listStats(run.id)),
       starts: (await this.starts.forRun(run.id)).filter((start) => !start.outside),
       reasonCode: reason,
     });
   }
 
-  /** The run's visits, each with the errors its answer was refused for. */
-  private async statsWithErrors(runId: number) {
-    const errors = await answerErrorsByVisit({ documents: this.documents }, runId);
-    return (await this.visits.listStats(runId)).map((stat) => ({ ...stat, answerErrors: errors.get(stat.id) }));
+  /**
+   * The visits, the last visit of the step with the errors its answer was refused for: the one visit the same-input
+   * check and its refusal read the errors of, so no other visit's document is read.
+   */
+  private async statsWithErrors<Stat extends { id: number; step: string }>(
+    runId: number,
+    step: string,
+    stats: Stat[],
+  ): Promise<(Stat & { answerErrors?: string[] })[]> {
+    const last = stats.filter((stat) => stat.step === step).at(-1);
+    if (!last) return stats;
+    const errors = await answerErrorsOf({ documents: this.documents }, runId, [last.id]);
+    return stats.map((stat) => (stat.id === last.id ? { ...stat, answerErrors: errors.get(last.id) } : stat));
   }
 
   /** Refuses an outside start of the machine or a planner that has the input of the last visit of its step. */
@@ -311,27 +320,27 @@ export class AgentDoor {
     digest: string | null,
   ): Promise<void> {
     const own = (await this.starts.forRun(run.id)).filter((row) => row.outside && row.step === start.step);
-    const stats = (await this.statsWithErrors(run.id)).flatMap((stat) => {
+    const linkedStats = (await this.visits.listStats(run.id)).flatMap((stat) => {
       const linked = own.find((row) => row.statId === stat.id);
       return linked ? [{ ...stat, step: start.step, attemptId: linked.attemptId }] : [];
     });
+    const stats = await this.statsWithErrors(run.id, start.step, linkedStats);
     const decision = sameInput({ step: start.step, digest, stats, starts: own, reasonCode: null });
     if (decision.kind === 'same') {
-      await this.refuse(request, run.id, start.step, start.by, start.level, start.plannerLevel, decision);
+      await this.refuse(request, start.step, start.by, start.level, start.plannerLevel, decision);
     }
   }
 
   /** Keeps the refusal for the driver and throws it. A refused planner is never asked its own question again. */
   private async refuse(
     request: AgentLaunchRequest,
-    runId: number,
     step: string,
     by: StartBy,
     level: number | null | undefined,
     plannerLevel: number | undefined,
     decision: SameDecision,
   ): Promise<never> {
-    const refusal = await this.sameInputRefusal(runId, step, by, level, plannerLevel, decision);
+    const refusal = await this.sameInputRefusal(step, by, level, plannerLevel, decision);
     this.refusals.set(request.key, refusal);
     throw await this.refused(request, StartRefused.sameInput(refusal));
   }
@@ -344,7 +353,6 @@ export class AgentDoor {
 
   /** The words of a same-input refusal: the line, the step's last words as a question, and the level that is asked. */
   private async sameInputRefusal(
-    runId: number,
     step: string,
     by: StartBy,
     level: number | null | undefined,
@@ -358,12 +366,7 @@ export class AgentDoor {
       .slice(-1);
     return {
       message: refusalLine(decision.visit, who),
-      question: refusalQuestion(
-        step,
-        decision.visit,
-        last?.responseText ?? '',
-        (await answerErrorsByVisit({ documents: this.documents }, runId)).get(decision.statId),
-      ),
+      question: refusalQuestion(step, decision.visit, last?.responseText ?? '', decision.answerErrors),
       startLevel,
     };
   }

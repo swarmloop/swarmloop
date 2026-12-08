@@ -14,6 +14,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { seedCall, seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
 import { AgentExchangeEntity, DocumentEntity, StepStatEntity } from '../../../history/entities';
+import type { RunEntity } from '../../../history/entities';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../../history/run-state';
@@ -27,6 +28,57 @@ import type { AgentLaunchRequest } from './agent-launch-request';
 import type { LaunchResult } from '../visits/result-exchange';
 import { refusedRoute, StartRefused, WRITE_REFUSAL } from './start-refused';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
+
+type App = Awaited<ReturnType<typeof seededBoot>>;
+
+/** Stores a visit of the run, with the errors its answer was refused for as its answer-errors document. */
+async function saveVisit(
+  app: App,
+  run: { id: number },
+  visit: { step: string; attemptId: string; status: string; errors?: string[] },
+): Promise<StepStatEntity> {
+  const now = new Date().toISOString();
+  const stat = Object.assign(new StepStatEntity(), {
+    runId: run.id,
+    step: visit.step,
+    attempt: 1,
+    attemptId: visit.attemptId,
+    startedAt: now,
+    finishedAt: now,
+    durationMs: 0,
+    status: visit.status,
+  });
+  await app.get(VisitRepository).saveStat(stat);
+  if (visit.errors?.length) {
+    await app
+      .get(DataSource)
+      .getRepository(DocumentEntity)
+      .insert({
+        runId: run.id,
+        stepStatId: stat.id,
+        kind: ARTIFACTS.answerErrors.kind,
+        attempt: 1,
+        body: ARTIFACTS.answerErrors.format(visit.errors),
+        path: 'answer-errors.md',
+        createdAt: now,
+      });
+  }
+  return stat;
+}
+
+/** Fills the run with what the door does not compare: a plan and a handoff, and answer errors of two other visits. */
+async function holdOtherDocuments(app: App, run: RunEntity): Promise<void> {
+  const documents = app.get(DocumentRepository);
+  await documents.putDocument(run, 'plan', 'a plan body');
+  await documents.putDocument(run, 'handoff', 'a handoff body');
+  await saveVisit(app, run, {
+    step: 'implement',
+    attemptId: 'attempt-9',
+    status: 'failed',
+    errors: ['implement error'],
+  });
+  await saveVisit(app, run, { step: 'plan', attemptId: 'attempt-0', status: 'failed', errors: ['earlier plan error'] });
+}
 
 async function setup(env: Record<string, string> = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'swarmloop-agent-door-'));
@@ -60,31 +112,7 @@ async function setup(env: Record<string, string> = {}) {
   /** The visit an earlier start stored: its exchange holds the last words, and the start row links it. */
   const store = async (startId: string, words: string, status = 'done', errors: string[] = []) => {
     const now = new Date().toISOString();
-    const stat = Object.assign(new StepStatEntity(), {
-      runId: run.id,
-      step: 'plan',
-      attempt: 1,
-      attemptId: 'attempt-1',
-      startedAt: now,
-      finishedAt: now,
-      durationMs: 0,
-      status,
-    });
-    await app.get(VisitRepository).saveStat(stat);
-    if (errors.length > 0) {
-      await app
-        .get(DataSource)
-        .getRepository(DocumentEntity)
-        .insert({
-          runId: run.id,
-          stepStatId: stat.id,
-          kind: ARTIFACTS.answerErrors.kind,
-          attempt: 1,
-          body: ARTIFACTS.answerErrors.format(errors),
-          path: 'answer-errors.md',
-          createdAt: now,
-        });
-    }
+    const stat = await saveVisit(app, run, { step: 'plan', attemptId: 'attempt-1', status, errors });
     await app.get(DataSource).getRepository(AgentExchangeEntity).insert({
       stepStatId: stat.id,
       model: 'm',
@@ -176,6 +204,26 @@ describe('AgentDoor', () => {
     }
   });
 
+  it('puts only the errors of the last linked visit in the question, on a run that holds other documents', async () => {
+    const { app, run, door, launched, request, start, store } = await setup();
+    try {
+      await holdOtherDocuments(app, run);
+      let startId = '';
+      await door.outside({ ...start('machine'), admitted: (id) => void (startId = id) }, request());
+      await store(startId, 'last words', 'failed', ['last visit error']);
+
+      const refused = await door.outside(start('machine'), request()).catch((error: unknown) => error);
+
+      expect((refused as StartRefused).kind).toBe('same-input');
+      const text = (refused as StartRefused).question?.text ?? '';
+      expect(text).toContain('The answer was refused for:\n- last visit error');
+      expect(text).not.toMatch(/implement error|earlier plan error/);
+      expect(launched).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("goes on with a person's outside start on the same input", async () => {
     const { app, door, launched, request, start, store } = await setup();
     try {
@@ -192,26 +240,28 @@ describe('AgentDoor', () => {
   });
 
   describe('a hop on the input of its last finished visit, while the run waits for the host', () => {
-    /** A run whose last plan visit finished on the input the next hop starts on; the run then waits as given. */
-    async function hopAfterVisit(refusedStart: boolean) {
+    /**
+     * A run whose last plan visit (done unless `visit` says otherwise) was on the input the next hop starts on; the
+     * run then waits as given, with no stored reason for `null`. `others` first fills the run with other documents.
+     */
+    async function hopAfterVisit(
+      refusedStart: boolean | null,
+      visit: { status?: string; errors?: string[]; others?: boolean } = {},
+    ) {
       const ctx = await setup();
       const { app, run, runs } = ctx;
       await mkdir(join(root(app.get(AppConfig)), 'worktrees', run.key), { recursive: true });
+      if (visit.others) await holdOtherDocuments(app, run);
       const options = { startBy: 'machine' } as const;
       const first = await ctx.door.admitStep(run.key, 'plan', options, true);
       if (first.kind !== 'admitted') throw new Error('the first hop was not admitted');
       const now = new Date().toISOString();
-      const stat = Object.assign(new StepStatEntity(), {
-        runId: run.id,
+      const stat = await saveVisit(app, run, {
         step: 'plan',
-        attempt: 1,
         attemptId: 'attempt-1',
-        startedAt: now,
-        finishedAt: now,
-        durationMs: 0,
-        status: 'done',
+        status: visit.status ?? 'done',
+        errors: visit.errors,
       });
-      await app.get(VisitRepository).saveStat(stat);
       await app.get(VisitStartRepository).note({
         runId: run.id,
         step: 'plan',
@@ -224,17 +274,19 @@ describe('AgentDoor', () => {
         statId: stat.id,
         createdAt: now,
       });
-      writeRunState(run, {
-        status: 'waiting',
-        currentStep: 'plan',
-        reason: {
-          code: ERROR_CODES.HOST_UNAVAILABLE,
-          message: 'down',
-          retryAt: '2026-11-26T12:00:00.000Z',
-          ...(refusedStart ? { refusedStart: true as const } : {}),
-        },
-      });
-      await storeRun(runs, run);
+      if (refusedStart !== null) {
+        writeRunState(run, {
+          status: 'waiting',
+          currentStep: 'plan',
+          reason: {
+            code: ERROR_CODES.HOST_UNAVAILABLE,
+            message: 'down',
+            retryAt: '2026-11-26T12:00:00.000Z',
+            ...(refusedStart ? { refusedStart: true as const } : {}),
+          },
+        });
+        await storeRun(runs, run);
+      }
       return { ...ctx, again: () => ctx.door.admitStep(run.key, 'plan', options, true) };
     }
 
@@ -251,6 +303,33 @@ describe('AgentDoor', () => {
       const { app, again } = await hopAfterVisit(false);
       try {
         expect(await again()).toMatchObject({ kind: 'admitted', start: { rerunUnfinished: true } });
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('runs a failed visit with no errors of its own again, though other visits of the run have answer errors', async () => {
+      const { app, again } = await hopAfterVisit(null, { status: 'failed', others: true });
+      try {
+        expect(await again()).toMatchObject({ kind: 'admitted', start: { rerunUnfinished: true } });
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('refuses a visit whose answer stayed invalid, with its errors only in the question', async () => {
+      const { app, again } = await hopAfterVisit(null, {
+        status: 'failed',
+        errors: ['last visit error'],
+        others: true,
+      });
+      try {
+        const refused = await again();
+
+        expect(refused).toMatchObject({ kind: 'refused', question: { from: 'plan' } });
+        const text = refused.kind === 'refused' ? (refused.question?.text ?? '') : '';
+        expect(text).toContain('The answer was refused for:\n- last visit error');
+        expect(text).not.toMatch(/implement error|earlier plan error/);
       } finally {
         await app.close();
       }
