@@ -203,6 +203,9 @@ describe('MainWaitWake', () => {
       message: 'waits for the environment of web to build: .swarmloop/Dockerfile does not build on its base',
     };
 
+    const RUNNING_WORDS =
+      'waits for the environment of web to build: .swarmloop/Dockerfile is being tried again on main';
+
     const FAILURE: EnvironmentBuildFailure = {
       repository: 'web',
       file: '.swarmloop/Dockerfile',
@@ -293,10 +296,39 @@ describe('MainWaitWake', () => {
         await h.tick();
         expect(wakes(h)).toEqual([]);
         expect(await retryAtOf(h, key)).toBeUndefined();
-        expect(await messageOf(h, key)).toBe(WORDS.message);
+        expect(await messageOf(h, key)).toBe(RUNNING_WORDS);
         h.environment.running = false;
         await h.tick();
         expect(wakes(h).map((sent) => sent.key)).toEqual([key]);
+      }));
+
+    it('says that main is being tried while a try runs, with no past next try, and names the new next try after it fails', () =>
+      withHarness(async (h) => {
+        const { key } = await brokenEnvironment(h, false);
+        h.environment.builds = false;
+        await h.tick();
+        const first = await retryAtOf(h, key);
+
+        h.db.clock.advance(MAIN_BUILD_RETRY_MS);
+        h.environment.running = true;
+        await h.tick();
+        expect(await retryAtOf(h, key)).toBeUndefined();
+        expect(await messageOf(h, key)).toBe(RUNNING_WORDS);
+        expect(await messageOf(h, key)).not.toContain('next try at');
+        expect(wakes(h)).toEqual([]);
+        const { revision } = (await h.runs.findRun(key))!;
+        await h.tick();
+        expect((await h.runs.findRun(key))!.revision).toBe(revision);
+
+        h.environment.running = false;
+        await h.tick();
+        const second = (await retryAtOf(h, key)) as string;
+        expect(Date.parse(second)).toBeGreaterThan(Date.parse(first as string));
+        expect(Date.parse(second)).toBeGreaterThan(h.db.clock.now());
+        expect(await messageOf(h, key)).toBe(
+          `waits for the environment of web to build: .swarmloop/Dockerfile does not build on main; next try at ${second}`,
+        );
+        expect(wakes(h)).toEqual([]);
       }));
 
     it('tries the build once for the runs of a repository in a pass', () =>
