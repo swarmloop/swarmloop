@@ -1,6 +1,8 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { CODE_REVIEWERS } from '../../../contract/steps/steps';
+import { CODE_REVIEWERS, STORED_REVIEWERS } from '../../../contract/steps/steps';
+import { REVIEW_SECTIONS } from '../../../agent-result/definitions/review';
+import { reviewKinds } from '../../../agent-result/stored-review';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import {
   composedReturn,
@@ -10,6 +12,8 @@ import {
   latestReturnedNotes,
   mergeHandoff,
   recordHandoff,
+  returnedNotes,
+  returnKinds,
   returnNotes,
   withDecision,
   withHandoff,
@@ -85,21 +89,93 @@ describe('composedReturn', () => {
   });
 });
 
+type Stored = { id: number; kind: string; body: string };
+
+/** A repository that holds the given documents and reads them as the real one does: every version, or the newest of each kind. */
+const repositoryOf = (stored: Stored[]): DocumentRepository =>
+  ({
+    listDocuments: async () => stored,
+    latestDocuments: async (_runs: number[], kinds: string[]) =>
+      kinds
+        .map((kind) => stored.filter((document) => document.kind === kind).at(-1))
+        .filter((document): document is Stored => document !== undefined)
+        .sort((left, right) => left.id - right.id),
+  }) as unknown as DocumentRepository;
+
 describe('latestReturnedNotes', () => {
   const quality = { id: 1, kind: 'review_quality', body: 'notes\ndecision: return\n' };
   const code = { id: 2, kind: 'review_code', body: 'fine\ndecision: ok\n' };
-  const repository = (stored: { id: number; kind: string; body: string }[]): DocumentRepository =>
-    ({
-      latestDocuments: async (_runs: number[], kinds: string[]) =>
-        stored.filter((document) => kinds.includes(document.kind)),
-    }) as unknown as DocumentRepository;
 
   it('reads the finding of a retired reviewer from the newest document of its kind', async () => {
-    expect(await latestReturnedNotes(repository([quality]), 1)).toBe('## quality\nnotes\ndecision: return\n');
+    expect(await latestReturnedNotes(repositoryOf([quality]), 1)).toBe('## quality\nnotes\ndecision: return\n');
   });
 
   it('does not hand on the stale return of a retired reviewer after the three reviewers reviewed', async () => {
-    expect(await latestReturnedNotes(repository([code, quality]), 1)).toBeNull();
+    expect(await latestReturnedNotes(repositoryOf([code, quality]), 1)).toBeNull();
+  });
+});
+
+describe('returnedNotes and latestReturnedNotes', () => {
+  type Version = 'older' | 'newer';
+
+  /** The body of a document of a kind the return notes are made of; a kind it does not know fails the spec. */
+  function bodyOf(kind: string, version: Version): string {
+    if (kind === 'return') {
+      return `${version} report\n`;
+    }
+    if (kind === 'issues') {
+      return JSON.stringify([issueOf('checks', 't', `${version} issue\n`)]);
+    }
+    if (kind === 'pipeline_log') {
+      return `${version} log\nresult: ${version === 'older' ? 'ok' : 'fail'}`;
+    }
+    const name = STORED_REVIEWERS.find((reviewer) => reviewKinds(reviewer).includes(kind));
+    if (name === undefined) {
+      throw new Error(`no body for the kind ${kind}`);
+    }
+    if (kind === `review_${name}`) {
+      return `${version} ${name} review\n`;
+    }
+    const sections = REVIEW_SECTIONS[name];
+    return JSON.stringify({
+      decision: version === 'older' ? 'ok' : 'return',
+      review: `${version} ${name}`,
+      summary: [],
+      ...(sections ? { sections: Object.fromEntries(sections.map((section) => [section, 'checked'])) } : {}),
+    });
+  }
+
+  function runWithout(left: string[]): DocumentRepository {
+    const kinds = returnKinds().filter((kind) => !left.includes(kind));
+    const stored: Stored[] = [];
+    for (const version of ['older', 'newer'] as const) {
+      for (const kind of kinds) {
+        stored.push({ id: stored.length + 1, kind, body: bodyOf(kind, version) });
+      }
+    }
+    return repositoryOf(stored);
+  }
+
+  async function bothReaders(left: string[]): Promise<string> {
+    const repository = runWithout(left);
+    const every = await returnedNotes(repository, 1);
+    expect(every).not.toBeNull();
+    expect(await latestReturnedNotes(repository, 1)).toBe(every);
+    return every ?? '';
+  }
+
+  it('give the stored return when the run holds a document of every kind', async () => {
+    expect(await bothReaders([])).toBe('newer report\n');
+  });
+
+  it('give the newest issues when the run holds no return', async () => {
+    expect(await bothReaders(['return'])).toBe(returnNotes([issueOf('checks', 't', 'newer issue\n')]).body);
+  });
+
+  it('give the newest reviews and pipeline result when the run holds no return and no issues', async () => {
+    const notes = await bothReaders(['return', 'issues']);
+    expect(notes).toContain('newer log');
+    expect(notes).not.toContain('older');
   });
 });
 
