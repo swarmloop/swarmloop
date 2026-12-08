@@ -119,7 +119,7 @@ export function SeriesChart({ samples, lines }: { samples: Point[]; lines?: Seri
           <>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <i style={{ width: 18, height: 3, background: '#2f5d73', display: 'inline-block' }} />
-              CPU{last ? ` ${last.cpu.toFixed(0)}%` : ''}
+              CPU{last ? ` ${cores(last.cpu)} cores` : ''}
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <i style={{ width: 18, height: 0, borderTop: '3px dashed #8a5a2a', display: 'inline-block' }} />
