@@ -25,6 +25,8 @@ export interface ServeBuildDeps {
   round: string;
   /** Set by a check that serves its own app beside others of the repository: its index names its folders. */
   index?: number;
+  /** True for a run a person stopped, so a build that ends by that stop is not taken for a memory-cap kill. */
+  halted: (key: string) => boolean;
 }
 
 /**
@@ -43,7 +45,7 @@ export async function buildBeforeServe(
   const step = `${input.step}-screens-build`;
   const file = runLogPath(root, input.key, `${step}-${deps.round}`);
   const done = await runShell(
-    { root, clock, sandbox },
+    { root, clock, sandbox, halted: deps.halted },
     { ...input, step, env: steadyServeEnv, network: undefined },
     deps.launch,
     screens.build,

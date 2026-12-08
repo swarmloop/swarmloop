@@ -101,6 +101,32 @@ describe('serveOn', () => {
       expect(sandbox.kill).not.toHaveBeenCalled();
     });
 
+    it('reports a build that a person stops while it runs as stopped, with no out-of-memory line', async () => {
+      const { deps, network, launches } = setup({
+        build: { output: 'building', code: 137, takesMs: 30_000, memoryCapBytes: 6 * 1024 ** 3, stopped: true },
+      });
+      const use = jest.fn();
+      const outcome = await serveOn(network, deps, use);
+      expect(outcome.ok).toBe(false);
+      const log = outcome.ok ? '' : outcome.log;
+      expect(log).toContain('exit 137');
+      expect(log).not.toContain('out of memory');
+      expect(shellOf(launches)).toEqual([BUILD]);
+      expect(use).not.toHaveBeenCalled();
+    });
+
+    it('reports a build that the memory cap kills as out of memory, and never starts the app', async () => {
+      const { deps, network, launches } = setup({
+        build: { output: 'building', code: 137, takesMs: 30_000, memoryCapBytes: 6 * 1024 ** 3 },
+      });
+      const use = jest.fn();
+      const outcome = await serveOn(network, deps, use);
+      expect(outcome.ok).toBe(false);
+      expect(outcome.ok ? '' : outcome.log).toContain('after it ran out of memory');
+      expect(shellOf(launches)).toEqual([BUILD]);
+      expect(use).not.toHaveBeenCalled();
+    });
+
     it('after a long build, a start that never answers fails after the start wait, as today', async () => {
       const { deps, network } = setup({
         failures: Infinity,
