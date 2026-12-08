@@ -27,8 +27,10 @@ export function logoFor(key: string): ElementType {
 export interface HostTexts {
   key: string;
   label: string;
-  /** The first-run form: a manifest for an app, or the application the person already made. */
-  firstRun: { kind: 'manifest' | 'application'; title: string; description: string; submit: string };
+  /** The first-run form: a manifest for an app, or the application the person already made. Only a manifest card has a submit button. */
+  firstRun:
+    | { kind: 'manifest'; title: string; description: string; submit: string }
+    | { kind: 'application'; title: string; description: string };
   /** The words of the Replace dialog, for a host whose app the server creates. */
   replace?: { stays: string; settings: string };
   /** The words of the application form, for a host whose application the person registers. */
@@ -73,7 +75,6 @@ export const HOST_TEXTS: readonly HostTexts[] = [
       title: 'Connect GitLab',
       description:
         'Sign in with a personal access token: the quickest way. A team that wants OAuth registers an application below.',
-      submit: 'Connect GitLab',
     },
     application: { idLabel: 'Application ID', secretLabel: 'Secret', confidential: "Leave 'Confidential' ticked." },
     servesHost: () => true,

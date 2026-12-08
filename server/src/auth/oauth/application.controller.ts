@@ -38,12 +38,12 @@ export class ApplicationController {
   /** Stores the application once the host has accepted it, and drops the connections the old one issued. */
   @Post(applicationRoutes('application'))
   async storeApplication(
-    @Body() body: { clientId?: string; clientSecret?: string },
+    @Body() body: { clientId?: unknown; clientSecret?: unknown } | undefined,
     @Req() request: RoutedRequest,
   ): Promise<{ ok: true }> {
     const provider = this.anyProvider(routeHost(request));
-    const clientId = body.clientId?.trim() ?? '';
-    const clientSecret = body.clientSecret?.trim() ?? '';
+    const clientId = typeof body?.clientId === 'string' ? body.clientId.trim() : '';
+    const clientSecret = typeof body?.clientSecret === 'string' ? body.clientSecret.trim() : '';
     if (!clientId || !clientSecret) {
       throw new BadRequestException('clientId and clientSecret are required');
     }
