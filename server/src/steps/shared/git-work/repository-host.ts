@@ -11,7 +11,7 @@ import { RunNames } from '../reports/run-names';
 
 type MergeRequestRef = Pick<MergeRequestRecord, 'project' | 'iid'>;
 type HostRun = { codeHost: string; startedBy: string | null };
-type MergeRun = HostRun & Pick<RunEntity, 'key' | 'parentRunId' | 'taskId'>;
+type MergeRun = HostRun & Pick<RunEntity, 'key' | 'parentRunId' | 'taskId' | 'title'>;
 
 /** A failed job of a main: its name, its log and where the whole run is on the host. */
 interface FailedJob {
