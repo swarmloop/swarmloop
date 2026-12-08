@@ -16,6 +16,7 @@ import { taskRunState } from '../steps/shared/subtasks/task-run-state';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { REASON, type RunOutcome, type RunState } from '../contract/states/run-state';
 import { NEEDS_PERSON } from '../contract/commands/run-actions';
+import { CommandRepository } from '../history/commands/command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { StatsRepository } from '../history/stats/stats.repository';
@@ -86,6 +87,7 @@ async function readings(setup: Setup): Promise<Readings> {
     { remove: async () => undefined, removeLeftTmp: async () => undefined } as never,
     app.get(AppConfig),
     app.get(Clock),
+    app.get(CommandRepository),
   );
   return {
     column: { state: column.state, code: column.reason?.code },
