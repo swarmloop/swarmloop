@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { REASON } from '../../contract/reasons/reason-words';
+import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
 import { etaPhase } from '../../contract/views/eta';
 import { waitsOnMerge } from '../../contract/states/waits';
 import { settled } from '../../contract/steps/subtask';
@@ -90,6 +92,7 @@ export class BacklogEvents {
       const run = found.get(record.runKey ?? '');
       if (!run) continue;
       await this.observeHeld(backlogId, record.slug, run);
+      await this.observeBroken(backlogId, record.slug, run);
       const { state, reason } = storedState(run);
       if (etaPhase(state, reason) === 'person') {
         const visit = visits.get(run.id)?.id;
@@ -158,6 +161,31 @@ export class BacklogEvents {
       }
     }
     for (const child of await this.runs.children(run)) await this.observeHeld(backlogId, slug, child);
+  }
+
+  /**
+   * One event per environment content that does not build, from a run, or one below it, that waits on it: it names the
+   * repository and the file that broke the build, so the planner adds the fix task first. The key names the content, so
+   * a content already told adds nothing and a new one tells again.
+   */
+  private async observeBroken(backlogId: number, slug: string, run: RunEntity): Promise<void> {
+    const { state, reason } = storedState(run);
+    const body =
+      state === 'waiting' && reason?.code === REASON.waitsForMain
+        ? await this.documents.latestBody(run.key, ENVIRONMENT_BUILD)
+        : null;
+    if (body) {
+      const broken = JSON.parse(body) as EnvironmentBuildFailure;
+      const key = `environment-broken:${broken.repository}:${broken.content}`;
+      const { repository, file } = broken;
+      await this.backlogs.recordEvent(backlogId, key, 'environment-broken', {
+        slug,
+        runKey: run.key,
+        repository,
+        file,
+      });
+    }
+    for (const child of await this.runs.children(run)) await this.observeBroken(backlogId, slug, child);
   }
 
   /** A person's message to the planner of a run and the planner's reply are one event, once per reply, so every level above learns what was said below. */

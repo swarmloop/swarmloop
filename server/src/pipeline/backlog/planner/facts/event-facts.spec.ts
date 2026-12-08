@@ -2,6 +2,7 @@ import { storeRun } from '../../../../testing/store-run.spec-helpers';
 import { readFileSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { BacklogEventKind } from '../../../../contract/backlog/backlog';
+import { ENVIRONMENT_BUILD } from '../../../../contract/states/environment-build';
 import { checkOutputPath } from '../../../../core/output/check-output';
 import { runLogPath } from '../../../../core/output/run-logs';
 import { CheckCommandRepository } from '../../../../history/commands/check-command.repository';
@@ -206,6 +207,35 @@ describe('EventFacts', () => {
       expect(given.job).toBe('unit tests');
       const lines = (given.log ?? '').split('\n');
       expect(lines[0]).toBe('40 earlier lines are left out; the whole text is at https://backlog.example/acme/jobs/9.');
+      expect(lines).toHaveLength(61);
+      expect(lines.at(-1)).toBe('line 100');
+    }));
+
+  it('gives a broken environment the output of its build, and says how much is left out and where the whole is', () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      await h.addTask(id, 'a', { runKey: 'a-1' });
+      const output = Array.from({ length: 100 }, (_, index) => `line ${index + 1}`).join('\n');
+      await h.addRun('a-1', {
+        [ENVIRONMENT_BUILD]: JSON.stringify({
+          repository: 'web',
+          file: '.swarmloop/Dockerfile',
+          content: 'c1',
+          output,
+        }),
+      });
+      const event = await eventOf(h, id, 'environment-broken', {
+        slug: 'a',
+        runKey: 'a-1',
+        repository: 'web',
+        file: '.swarmloop/Dockerfile',
+      });
+
+      const given = await facts.of('owner', event, 'turn-1');
+
+      expect(given).toMatchObject({ repository: 'web', file: '.swarmloop/Dockerfile' });
+      const lines = (given.output ?? '').split('\n');
+      expect(lines[0]).toMatch(/^40 earlier lines are left out; the whole text is in .+a-1-environment-build\.txt\.$/);
       expect(lines).toHaveLength(61);
       expect(lines.at(-1)).toBe('line 100');
     }));

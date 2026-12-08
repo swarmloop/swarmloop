@@ -1,6 +1,7 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import type { BacklogEventKind } from '../../contract/backlog/backlog';
 import { join } from 'path';
+import { ENVIRONMENT_BUILD } from '../../contract/states/environment-build';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -269,6 +270,51 @@ describe('BacklogEvents', () => {
       h.setMain('web', 'green');
       await h.tick();
       expect(await events(h, id, 'main-green')).toHaveLength(2);
+    }));
+
+  it('tells the planner once per content that a waiting run cannot build its environment', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', []);
+      await h.moveRun('a-1', { status: 'waiting', reason: { code: 'WAITS_FOR_MAIN', message: 'waits for web' } });
+      const run = (await h.runs.findRun('a-1')) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
+      const broken = (content: string) =>
+        h.db.app
+          .get(DocumentRepository)
+          .putDocument(
+            run,
+            ENVIRONMENT_BUILD,
+            JSON.stringify({ repository: 'web', file: '.swarmloop/Dockerfile', content, output: 'step 2 failed' }),
+          );
+      await broken('c1');
+
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'environment-broken')).toMatchObject([
+        { facts: { slug: 'a', runKey: 'a-1', repository: 'web', file: '.swarmloop/Dockerfile' } },
+      ]);
+
+      await broken('c2');
+      await h.tick();
+      expect(await events(h, id, 'environment-broken')).toHaveLength(2);
+    }));
+
+  it('tells nothing of a build that failed for a run that no longer waits on main', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', []);
+      await h.moveRun('a-1', waitingRun);
+      const run = (await h.runs.findRun('a-1')) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
+      await h.db.app
+        .get(DocumentRepository)
+        .putDocument(run, ENVIRONMENT_BUILD, '{"repository":"web","file":"f","content":"c","output":"o"}');
+
+      await h.tick();
+      expect(await events(h, id, 'environment-broken')).toEqual([]);
     }));
 
   it('closes a requirement when its last covering task merges, and readies the milestone once its last requirement closes', () =>

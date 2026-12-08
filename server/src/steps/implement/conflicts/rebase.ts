@@ -15,6 +15,7 @@ import { forRepo, type PerRepo } from '../../../git/per-repo';
 import { withWorktrees } from '../../../git/worktree-lock';
 import { mountsForStep, worktreePath } from '../../../git/repo-names';
 import { agentWorkplace, projectFor } from '../../shared/agent-start/agent-environment';
+import { plannedFiles } from '../../shared/planning/current-plan';
 import { runJournal } from '../../shared/publishing/rebase-journal';
 import {
   rebaseResolution,
@@ -149,6 +150,7 @@ export async function settleRebase(
       mounts,
       runtime: deps.runtime,
       samples: ctx.samples,
+      files: await plannedFiles(deps.documents, key),
     };
     const workplace = await agentWorkplace(
       deps.environments,

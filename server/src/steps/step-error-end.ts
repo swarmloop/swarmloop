@@ -7,6 +7,7 @@ import { stoppedWords } from '../contract/states/state-words';
 import { nextTryAt, outsideWaitOf } from '../contract/states/waits';
 import { GitAuthError, GitRulesError, isHostOutage, SwarmloopError } from '../core/errors/swarmloop-error';
 import { ChecksStopped } from '../environment/checks/check-pool';
+import { EnvironmentDoesNotBuild } from '../environment/project/preparation';
 import { ContainerDropped } from '../sandbox/containers/container-gate';
 import { RendererUnavailable } from '../sandbox/render/renderer-unavailable';
 import { StepStopped } from '../agent/run/step-stopped';
@@ -57,7 +58,7 @@ export function waitingEnd(
   return null;
 }
 
-/** The ending of a step whose error is not a failure: a stop, a git auth wait, a passing outage, a full disk, a missing image or a rule for a person to add. Null otherwise. */
+/** The ending of a step whose error is not a failure: a stop, a git auth wait, an environment that does not build, a passing outage, a full disk, a missing image or a rule for a person to add. Null otherwise. */
 export function errorEnd(
   error: unknown,
   startedAt: string,
@@ -78,6 +79,10 @@ export function errorEnd(
   }
   if (error instanceof GitAuthError) {
     return { outcome: 'waiting', exitCode: 0, line: `${startedAt} ${error.message}`, code: error.code };
+  }
+  if (error instanceof EnvironmentDoesNotBuild) {
+    // The repository's environment is what the run waits for: it wakes with a main whose environment builds again.
+    return { outcome: 'waiting', exitCode: 0, line: `${startedAt} ${error.message}`, code: REASON.waitsForMain };
   }
   const waiting = waitingEnd(error, clock, env);
   if (waiting) {

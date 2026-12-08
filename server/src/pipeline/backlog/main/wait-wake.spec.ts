@@ -193,4 +193,36 @@ describe('MainWaitWake', () => {
       await h.tick();
       expect(rebases(h)).toEqual([]);
     }));
+
+  describe('a run that waits for the environment of its repository', () => {
+    const WORDS = {
+      code: REASON.waitsForMain,
+      message: 'waits for the environment of web to build: .swarmloop/Dockerfile does not build on its base',
+    };
+
+    /** A started task `a` that waits for the environment of web, and an unstarted task `fix-env` that fixes web's main. */
+    async function brokenEnvironment(h: Harness) {
+      h.setMain('web', 'no-ci');
+      const backlog = await h.seedBacklog('one', { owner: 'ada', repositories: ['web'] });
+      const key = 'a-run';
+      await storeRun(h.runs, h.runs.newWaitingRun(key, null, 'ada'));
+      await h.seedTask(backlog.id as number, 'a', { runKey: key });
+      await h.moveRun(key, { status: 'waiting', currentStep: 'implement', reason: WORDS });
+      await h.seedTask(backlog.id as number, 'fix-env', { fixesMain: 'web', runNow: true });
+      return { key, backlogId: backlog.id as number };
+    }
+
+    it('keeps waiting for the fix task, which starts itself, and is woken once it merged', () =>
+      withHarness(async (h) => {
+        const { key, backlogId } = await brokenEnvironment(h);
+        await h.tick();
+        expect(h.started()).toEqual(['fix-env']);
+        expect(await messageOf(h, key)).toBe('waits for fix-env, which fixes the main of web');
+        expect(wakes(h)).toEqual([]);
+
+        await h.backlogs.saveTask({ ...(await h.task(backlogId, 'fix-env')), status: 'merged' });
+        await h.tick();
+        expect(wakes(h).map((sent) => sent.key)).toEqual([key]);
+      }));
+  });
 });

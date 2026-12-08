@@ -55,23 +55,23 @@ describe('ProjectEnvironments', () => {
       path: '/usr/local/bin:/usr/bin:/bin',
       certFile: true,
     });
-    expect(prepared?.launch.caches.map((cache) => cache.containerPath)).toEqual(['/home/sandbox/.npm']);
+    expect(prepared?.launch?.caches.map((cache) => cache.containerPath)).toEqual(['/home/sandbox/.npm']);
     expect(prepared?.record.config.checks).toEqual(['npm test']);
   });
 
   it('builds the CLI volume and runs the setup for the runtime of the agent, not the global RUNTIME', async () => {
     const { service, input, spawned } = setup({ RUNTIME: 'claude' });
     const prepared = await service.prepare({ ...input, runtime: 'codex' });
-    expect(prepared?.launch.cliVolume).toBe('swarmloop-cli-codex-0123456789ab');
+    expect(prepared?.launch?.cliVolume).toBe('swarmloop-cli-codex-0123456789ab');
     expect(spawned.map((launch) => launch.runtime)).toEqual(['codex']);
-    expect((await service.prepare({ ...input, runtime: 'claude' }))?.launch.cliVolume).toBe(
+    expect((await service.prepare({ ...input, runtime: 'claude' }))?.launch?.cliVolume).toBe(
       'swarmloop-cli-claude-0123456789ab',
     );
   });
 
   it('uses the image CA bundle when it has one', async () => {
     const { service, input } = setup({ probe: 'certs=yes\nv1\n' });
-    expect((await service.prepare(input))?.launch.certFile).toBe(false);
+    expect((await service.prepare(input))?.launch?.certFile).toBe(false);
   });
 
   it('runs the setup once, in the project image, without a model key, and keeps its result', async () => {

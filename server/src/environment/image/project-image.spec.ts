@@ -120,6 +120,8 @@ describe('a failing build', () => {
     const failure = await resolveProjectImage(failing, repo, 'demo', own).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ImageBuildFailed);
     expect((failure as Error).message).toBe('image build from .swarmloop/Dockerfile failed: step 2 failed');
+    expect((failure as ImageBuildFailed).file).toBe('.swarmloop/Dockerfile');
+    expect((failure as ImageBuildFailed).content).toMatch(/^[0-9a-f]{12}$/);
   });
 });
 
