@@ -182,7 +182,7 @@ describe('planner scenarios: scripted turn results', () => {
       ]);
     }));
 
-  it('refuses a third resume of a run that ended the same way on the same tree and says to stop and report it', () =>
+  it('refuses a third resume of a run that ended the same way on the same tree, says to stop and report it, and still sends a rebase of it', () =>
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();
       await harness.task(backlogId, milestoneId, 'going', { runKey: 'going-1', status: 'running' });
@@ -209,6 +209,13 @@ describe('planner scenarios: scripted turn results', () => {
       expect((await harness.lines(backlogId)).pop()).toBe(
         'I did not resume going-1: going-1 ended the same way a third time on the same tree (implement, loop-limit): stop it, leave its error as it is and report it in the chat',
       );
+
+      await harness.turns.apply(
+        'alpha',
+        'turn-3',
+        turnResult('Rebasing onto main.', { action: 'rebase', run: 'going-1' }),
+      );
+      expect(harness.sent.map(({ key }) => key)).toEqual(['turn-1-action-0', 'turn-3-action-0']);
     }));
 
   it('shows the commands the planner sent as plain facts, with no turn key and no stored data', () =>
