@@ -64,6 +64,7 @@ function setup(options: Options = {}) {
     {
       findRun: () => Promise.resolve(options.noRun ? null : ({ key: 'r1', targetPath: null } as RunEntity)),
     } as unknown as RunRepository,
+    { halted: serving.halted, onHalted: () => undefined },
   );
   const screens: ScreensConfig = { ...baseScreens, ...options.screens, ...(options.build ? { build: BUILD } : {}) };
   const environment = { source: 'manifest', cache: [], checks: [], screens };
@@ -125,6 +126,17 @@ describe('CaptureService', () => {
       expect(result.log).toContain('exit 2');
       expect(result.log).toContain('Type error');
       expect(serveLaunches.map((launch) => launch.project?.shell)).toEqual([BUILD]);
+    });
+
+    it('a screens build that a person stops is a failed capture without an out-of-memory line, and nothing is rendered', async () => {
+      const { call, render } = setup({
+        build: { output: 'building', code: 137, takesMs: 30_000, memoryCapBytes: 6 * 1024 ** 3, stopped: true },
+      });
+      const result = await call();
+      expect(result.ok).toBe(false);
+      expect(result.log).toContain('exit 137');
+      expect(result.log).not.toContain('out of memory');
+      expect(render).not.toHaveBeenCalled();
     });
 
     it('refuses a key that is not a run', async () => {
