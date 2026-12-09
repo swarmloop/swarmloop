@@ -8,6 +8,7 @@ import type { CheckCommandEntity } from '../../../history/entities';
 import type { CheckNetwork } from '../../../sandbox/containers/check-network';
 import type { Egress } from '../../../sandbox/containers/egress';
 import { RendererUnavailable } from '../../../sandbox/render/renderer-unavailable';
+import { git } from '../../../testing/git-fixture';
 import type { ScreensConfig } from '../../image/manifest-types';
 import type { ServeDeps, Served } from '../../screens/serve-container';
 import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../../project/types';
@@ -39,7 +40,7 @@ jest.mock('../../screens/serve-container', () => ({
 const screens: ScreensConfig = {
   serve: 'npm run serve',
   url: 'http://localhost:3000',
-  pages: [],
+  pages: [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }],
   hosts: ['fonts.example.com', 'localhost'],
 };
 
@@ -48,6 +49,8 @@ function setup(options: { down?: string | null; renderer?: 'down' } = {}) {
   const doors: { door: string; target: string; released: boolean }[] = [];
   const contexts: { request: Parameters<BrowserCheckDeps['renderer']['openCheckBrowser']>[0]; target: string }[] = [];
   const networks: string[] = [];
+  mkdirSync(join(root, 'web'));
+  git(join(root, 'web'), ['init', '-q']);
   const egress = {
     openCdpDoor: async (door: { door: string; target: string }) => {
       const entry = { ...door, released: false };
@@ -91,14 +94,33 @@ function setup(options: { down?: string | null; renderer?: 'down' } = {}) {
       stillDown: async () => options.down ?? null,
     },
   };
-  const repo = (config: Partial<ScreensConfig> | null = screens, index = 0): CheckedRepo => {
+  /** A repository whose run commits `config` as its `screens`, on top of a base whose stored record names `base`. */
+  const repo = (
+    config: Partial<ScreensConfig> | null = screens,
+    index = 0,
+    base: Partial<ScreensConfig> | null = config,
+  ): CheckedRepo => {
     const mount = { hostPath: join(root, 'web'), containerPath: '/work' };
+    const manifest = { version: 1, image: 'img', ...(config ? { screens: config } : {}) };
+    writeFileSync(join(mount.hostPath, '.swarmloop.json'), JSON.stringify(manifest));
+    git(mount.hostPath, ['add', '.swarmloop.json']);
+    git(mount.hostPath, [
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@t',
+      'commit',
+      '--allow-empty',
+      '-q',
+      '-m',
+      'manifest',
+    ]);
     const row = { commandIndex: index, command: 'npx e2e run', attemptId: 'att-1' } as CheckCommandEntity;
     return {
       mount,
       prepared: {
         launch: { image: 'img' },
-        record: { repo: 'web', config: { checks: [], ...(config ? { screens: config } : {}) } },
+        record: { repo: 'web', config: { checks: [], ...(base ? { screens: base } : {}) } },
         origins: [],
       },
       fingerprint: 'f',
@@ -152,6 +174,31 @@ describe('runBrowserCheck', () => {
     expect(hosts[0]).toBe('10.1.1.2');
     expect(hosts).toContain('fonts.example.com');
     expect(hosts).not.toContain('localhost');
+  });
+
+  it("serves the app with the run's own screens.build and screens.serve, not the base's", async () => {
+    const { deps, repo, input, entryOf } = setup();
+    const own = { ...screens, build: 'next build', serve: 'next start' };
+    const result = await runBrowserCheck(
+      deps,
+      input,
+      repo(own, 0, { ...screens, serve: 'next build && next start' }),
+      entryOf(),
+      async () => passed,
+    );
+    expect(served[0]?.screens.build).toBe('next build');
+    expect(served[0]?.screens.serve).toBe('next start');
+    expect(result.exitCode).toBe(0);
+  });
+
+  it("needs screens when the run's own manifest names none, even if the base's record does", async () => {
+    const { deps, repo, input, entryOf } = setup();
+    const run = jest.fn();
+    const result = await runBrowserCheck(deps, input, repo(null, 0, screens), entryOf(), run);
+    expect(result.exitCode).toBe(1);
+    expect(result.tail).toContain('a browser check needs `screens` in .swarmloop.json');
+    expect(served).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('gives two checks at once two networks, two doors and two contexts', async () => {

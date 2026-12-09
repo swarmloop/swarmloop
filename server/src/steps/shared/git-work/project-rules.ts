@@ -2,7 +2,7 @@ import { lstatSync, readFileSync, realpathSync } from 'fs';
 import { join, sep } from 'path';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
-import { repositoryScreens } from '../screens/repository-screens';
+import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import { checkedPages } from '../screens/checked-pages';
 import { mountLabel } from '../prompts/skill-prompt';
 

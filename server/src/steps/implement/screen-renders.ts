@@ -12,7 +12,7 @@ import type { EnvironmentConfig } from '../../environment/image/manifest-types';
 import { withEnvironment } from '../../environment/project/note';
 import type { ModelStepContext } from '../agent-step';
 import { withAddedRepos } from '../follow-up';
-import { repositoryScreens } from '../shared/screens/repository-screens';
+import { repositoryScreens } from '../../environment/screens/repository-screens';
 import { checkedPages } from '../shared/screens/checked-pages';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import type { openWorkplace } from './state/workplace';
