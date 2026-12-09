@@ -13,7 +13,7 @@ import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { MAIN_BUILD_RETRY_MS, MainEnvironmentTry } from './environment-try';
 import { MainRebaseSend } from './rebase-send';
-import { readMains } from './readings';
+import { headOf, readMains, waitsForMain } from './readings';
 import { RedMainWait } from './red-main-wait';
 import { backlogTasks, mainPasses, taskWait, type BacklogTask, type MainReading } from '../scheduling/task-readiness';
 
@@ -145,14 +145,4 @@ export class MainWaitWake {
     if (!builds.has(repository)) builds.set(repository, this.environment.attempt(repository, owner));
     return builds.get(repository) ?? null;
   }
-}
-
-function waitsForMain(run: RunEntity): boolean {
-  const { state, reason } = storedState(run);
-  return state === 'waiting' && reason?.code === REASON.waitsForMain;
-}
-
-/** The head a passing main names; a main with no CI may name none, and then its state names the event. */
-function headOf(reading: MainReading | undefined): string {
-  return (reading && 'head' in reading ? reading.head : null) || (reading?.state ?? '');
 }
