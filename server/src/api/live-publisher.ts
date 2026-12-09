@@ -46,8 +46,9 @@ export class LivePublisher {
   /**
    * Sends the changed rows to every socket and the flow of each run, and of its parent, to the room that watches it,
    * then one `usage` event per spent key. A spent key builds no flow and moves no finished item, so a batch of spent
-   * keys alone reads no rows. Once a connect set the Done lately baseline, a batch with changed keys or a backlog change
-   * works the items out once from the rows read and sends them when they changed. Nothing without a socket.
+   * keys alone reads no rows. Once a connect set the Done lately baseline, a batch that touches a run listed done
+   * before or after it, or a backlog change, works the items out once from the rows read and sends them when they
+   * changed; a batch of working runs' changes reads nothing for Done lately. Nothing without a socket.
    */
   async publish(keys: string[], spent: string[], doneDue: boolean): Promise<void> {
     if (this.server().sockets.sockets.size === 0) {
@@ -55,16 +56,21 @@ export class LivePublisher {
     }
     const phases = new PhaseTimes(this.clock);
     let read: string[] = [];
+    let doneTouched = false;
     try {
       if (keys.length > 0) {
         const update = await this.rows.update(keys, phases);
         read = update.read;
-        await this.publishChanged(keys, update, phases);
+        doneTouched = await this.publishChanged(keys, update, phases);
       }
       await phases.time('send', () => this.sendUsage(spent));
-      if (this.doneChanges.hasBaseline() && this.changes.hasBaseline() && (keys.length > 0 || doneDue)) {
-        await phases.time('done lately', () => this.publishDone(this.changes.view()));
-        await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), keys));
+      if (this.doneChanges.hasBaseline() && this.changes.hasBaseline()) {
+        if (doneTouched || doneDue) {
+          await phases.time('done lately', () => this.publishDone(this.changes.view(), phases));
+        }
+        if (keys.length > 0 || doneDue) {
+          await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), keys));
+        }
       }
       if (phases.took() > SLOW_MS) {
         const named = [...new Set([...keys, ...spent])].join(', ');
@@ -90,12 +96,13 @@ export class LivePublisher {
     }
   }
 
-  /** The `run` event for the changed rows and the flows of the watched rooms. */
+  /** The `run` event for the changed rows and the flows of the watched rooms. True when the batch touches a run listed done. */
   private async publishChanged(
     keys: string[],
     update: { rows: RunSummary[]; removed: string[] },
     phases: PhaseTimes,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    const touchesDone = this.changes.touchesDone(update.rows, update.removed);
     const change = await phases.time('diff', () => Promise.resolve(this.changes.apply(update.rows, update.removed)));
     await phases.time('send', async () => {
       if (change && (change.rows.length > 0 || change.removed.length > 0)) {
@@ -116,11 +123,12 @@ export class LivePublisher {
         }
       }
     });
+    return touchesDone;
   }
 
   /** The `done` event to every socket, only when the items differ from the ones last sent. */
-  private async publishDone(view: RunsView): Promise<void> {
-    const items = this.doneChanges.since(await this.doneLately.fromView(view));
+  private async publishDone(view: RunsView, phases: PhaseTimes): Promise<void> {
+    const items = this.doneChanges.since(await this.doneLately.fromView(view, phases));
     if (items) {
       this.server().emit('done', items);
     }

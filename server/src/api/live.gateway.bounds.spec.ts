@@ -181,7 +181,7 @@ describe('the slow line of a live update', () => {
       rows.update.mockImplementation(async (_keys, phases) => {
         ROW_PHASES.forEach((name, index) => phases.add(name, index + 1));
         clock.advance(1500);
-        return { rows: [summaryOf({ key: 'run-1' })], removed: [], read: ['run-1', 'epic'] };
+        return { rows: [summaryOf({ key: 'run-1', state: 'done' })], removed: [], read: ['run-1', 'epic'] };
       });
       const gateway = new LiveGateway(
         hub,
