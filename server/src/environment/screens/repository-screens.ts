@@ -1,7 +1,7 @@
 import { readFile } from 'fs/promises';
 import { join } from 'path';
-import { readEnvironmentConfig, SWARMLOOP_FILE } from '../../../environment/project/config';
-import type { EnvironmentConfig } from '../../../environment/image/manifest-types';
+import { readEnvironmentConfig, SWARMLOOP_FILE } from '../project/config';
+import type { EnvironmentConfig } from '../image/manifest-types';
 
 /** Whether the manifest file of the folder names `screens` at all. A project that does not costs no git read. */
 async function mentionsScreens(path: string): Promise<boolean> {
