@@ -7,6 +7,7 @@ import type { SandboxService } from '../../../sandbox/sandbox.service';
 import type { ScreensConfig } from '../../image/manifest-types';
 import { fontFiles } from '../../screens/font-files';
 import { leaseHosts } from '../../screens/lease-hosts';
+import { repositoryScreens } from '../../screens/repository-screens';
 import { serveOn, type Served } from '../../screens/serve-container';
 import { signInOf } from '../../screens/sign-in';
 import type { ShellInput } from '../../project/shell-launch';
@@ -118,10 +119,11 @@ async function inBrowser(
 
 /**
  * Runs a browser check: the app served on a check network of its own, a browser context of its own on the renderer, and
- * the command with SWARMLOOP_CDP_URL and SWARMLOOP_APP_URL. Its artifacts folder is moved into the run after every
- * run, and a failure names those files. The caller gives checks on one artifacts folder their turns. A failed run while
- * the renderer is down is not a failure: it says so in `rendererDown`. A renderer that cannot be reached to start ends
- * the call with RendererUnavailable.
+ * the command with SWARMLOOP_CDP_URL and SWARMLOOP_APP_URL. The `screens` it serves with come from the run's own
+ * committed .swarmloop.json, as for every step, never from the base's stored record. Its artifacts folder is moved into
+ * the run after every run, and a failure names those files. The caller gives checks on one artifacts folder their
+ * turns. A failed run while the renderer is down is not a failure: it says so in `rendererDown`. A renderer that cannot
+ * be reached to start ends the call with RendererUnavailable.
  */
 export async function runBrowserCheck(
   deps: BrowserCheckDeps,
@@ -131,7 +133,6 @@ export async function runBrowserCheck(
   run: (launch: BrowserLaunch) => Promise<CheckOutcome>,
 ): Promise<CheckOutcome> {
   const { row } = entry;
-  const screens = repo.prepared.record.config.screens;
   const keep = () =>
     keepArtifacts(deps.config, input.key, repo.mount, entry.artifacts, {
       attempt: input.attempt ?? 1,
@@ -142,6 +143,7 @@ export async function runBrowserCheck(
   let outcome: CheckOutcome;
   let block: string;
   try {
+    const screens = (await repositoryScreens(repo.mount.hostPath))?.environment.screens;
     outcome = screens
       ? await inContext(deps, input, repo, screens, entry, run)
       : { exitCode: 1, tail: 'a browser check needs `screens` in .swarmloop.json' };

@@ -1,5 +1,5 @@
 import type { SandboxMount } from '../../core/files/sandbox-mount';
-import { repositoryScreens } from '../shared/screens/repository-screens';
+import { repositoryScreens } from '../../environment/screens/repository-screens';
 
 /** The names of the pages of every mounted repository's committed screens, once each; none for a project without screens. */
 export async function pageNamesOf(mounts: SandboxMount[]): Promise<string[]> {

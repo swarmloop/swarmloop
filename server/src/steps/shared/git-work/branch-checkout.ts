@@ -11,7 +11,7 @@ import { withWorktree } from '../../../git/worktree-lock';
 import type { RunEntity } from '../../../history/runs/run.entity';
 import { StepKernel } from '../../step-kernel';
 import { RunNames } from '../reports/run-names';
-import { repositoryScreens } from '../screens/repository-screens';
+import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import { foreignPaths, ownWrites } from './own-writes';
 
 /** Puts a run's worktree on the branch of its requirements, leaving another run's commits under a ref. */
