@@ -46,25 +46,26 @@ async function changedOutsideLists(
 }
 
 /**
- * Why a command does not run: its `paths` (git pathspecs) match no change of the run against the commit its environment
- * was frozen at, tracked or untracked, and no change lies outside every list. Null when it runs: no paths, named by the
- * last return, no base, or a change outside the lists.
+ * Why a command does not run: its `paths` (git pathspecs) match no change of the run against the base tip it stands on,
+ * tracked or untracked, and no change lies outside every list. Null when it runs: no paths, named by the last return,
+ * no base, or a change outside the lists.
  */
 async function untouchedPaths(
   mount: SandboxMount,
   record: EnvironmentRecord,
   entry: CheckEntry,
   named: boolean,
+  base: string | undefined,
 ): Promise<string | null> {
   const paths = pathsOf(entry);
-  if (!paths || named || !record.ref) {
+  if (!paths || named || !base) {
     return null;
   }
   const at = ['-C', mount.hostPath];
   const changed =
-    (await git([...at, 'diff', '--name-only', record.ref, '--', ...paths])).trim() ||
+    (await git([...at, 'diff', '--name-only', base, '--', ...paths])).trim() ||
     (await git([...at, 'ls-files', '--others', '--exclude-standard', '--', ...paths])).trim();
-  return changed || (await changedOutsideLists(mount, record.config.checks, [record.ref], true))
+  return changed || (await changedOutsideLists(mount, record.config.checks, [base], true))
     ? null
     : `no change under ${paths.join(', ')}`;
 }
@@ -111,7 +112,8 @@ async function passedOnSameFiles(args: {
 
 /**
  * The rows of one repository's commands, one per entry at `offset + position`. `skipped` marks every row skipped (the
- * fingerprint skip). Otherwise a command is skipped too when its paths the diff does not touch, or when it passed
+ * fingerprint skip). Otherwise a command is skipped too when its paths the run's own change does not touch (measured
+ * from the base tip the run stands on), or when it passed
  * earlier on the same files under its paths, with its reason in a `checks` document and the live log. Those names, and
  * the reasons of the second kind, are stored for the pipeline step. Returns the rows that run and how many commands
  * the paths skipped.
@@ -131,6 +133,9 @@ export async function addCheckRows(
 ): Promise<{ rows: CheckCommandEntity[]; byPaths: number }> {
   const { input, mount, prepared, named, skipped, offset, start } = args;
   const { record } = prepared;
+  // The run's own change is measured from the base tip it stands on, not from where its environment was frozen: that
+  // commit is older after a base move, and the diff from it would hold what the base gained.
+  const base = input.run.baseTips?.[record.repo] ?? record.ref;
   const entries = record.config.checks;
   const names = checkNames(entries);
   const rows: CheckCommandEntity[] = [];
@@ -140,7 +145,7 @@ export async function addCheckRows(
   for (const [at, entry] of entries.entries()) {
     const command = checkRun(entry);
     const last = named.some((item) => item.repo === record.repo && item.command === command);
-    const frozen = skipped ? null : await untouchedPaths(mount, record, entry, last);
+    const frozen = skipped ? null : await untouchedPaths(mount, record, entry, last, base);
     const same =
       skipped || frozen
         ? null
