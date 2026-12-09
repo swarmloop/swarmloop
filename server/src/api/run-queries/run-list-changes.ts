@@ -1,5 +1,5 @@
 import type { RunsView, RunSummary } from '../../contract/api';
-import type { RunChange } from '../../contract/views/run-list';
+import { isListedDone, type RunChange } from '../../contract/views/run-list';
 import { RunListCounts } from './run-list-counts';
 
 /** Newest first, then by key. */
@@ -34,6 +34,19 @@ export class RunListChanges {
     for (const row of rows) this.sent.set(row.key, row);
     this.counts.move(rows, removed);
     return { rows, removed, counts: this.counts.counts() };
+  }
+
+  /**
+   * Whether a batch touches a run that is listed done: a changed row or a removed key that was listed done in the kept
+   * rows, or a changed row that is listed done now. Asked before `apply`. Nothing before a baseline.
+   */
+  touchesDone(rows: RunSummary[], removed: string[]): boolean {
+    if (!this.based) return false;
+    const wasDone = (key: string): boolean => {
+      const row = this.sent.get(key);
+      return row !== undefined && isListedDone(row.state, row.stateReason);
+    };
+    return rows.some((row) => isListedDone(row.state, row.stateReason) || wasDone(row.key)) || removed.some(wasDone);
   }
 
   /** The kept rows, newest first. */

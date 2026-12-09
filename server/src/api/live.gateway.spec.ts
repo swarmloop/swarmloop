@@ -247,7 +247,7 @@ describe('LiveGateway', () => {
         expect(warn).not.toHaveBeenCalled();
         await publishOf({ connected: 1, watched: [], read: (clock) => clock.advance(1500) });
         expect(warn).toHaveBeenCalledWith(
-          'live update of run-1 took 1500 ms: diff 0 ms, send 0 ms, done lately 0 ms, overview 0 ms; read runs run-1',
+          'live update of run-1 took 1500 ms: diff 0 ms, send 0 ms, overview 0 ms; read runs run-1',
         );
       } finally {
         warn.mockRestore();
@@ -259,7 +259,7 @@ describe('LiveGateway', () => {
       try {
         await publishOf({ connected: 1, watched: ['run:run-1'], flow: (clock) => clock.advance(1500) });
         expect(warn).toHaveBeenCalledWith(
-          'live update of run-1 took 1500 ms: diff 0 ms, send 1500 ms, done lately 0 ms, overview 0 ms; read runs run-1',
+          'live update of run-1 took 1500 ms: diff 0 ms, send 1500 ms, overview 0 ms; read runs run-1',
         );
       } finally {
         warn.mockRestore();
@@ -407,7 +407,7 @@ describe('LiveGateway', () => {
   });
 
   describe('the run list', () => {
-    function gatewayWith(runsList: Array<{ key: string; parentKey?: string; state?: string }>, connected: number) {
+    function gatewayWith(runsList: Parameters<typeof rowsOf>[0], connected: number) {
       const hub = new LiveHub();
       const rows = rowsOf(runsList);
       const gateway = new LiveGateway(
@@ -556,112 +556,6 @@ describe('LiveGateway', () => {
       } finally {
         jest.useRealTimers();
       }
-    });
-  });
-
-  describe('Done lately', () => {
-    const item = (key: string, milestone = false) =>
-      ({ key, title: key, milestone, runKeys: [key], usd: 0 }) as unknown as DoneLatelyItem;
-
-    /** A gateway over one run row, the items the spec sets, and the `done` events sent to every socket. */
-    function gatewayOf(first: DoneLatelyItem[]) {
-      const hub = new LiveHub();
-      const done = doneOf(first);
-      const gateway = new LiveGateway(
-        hub,
-        runsOf().service,
-        auth,
-        new ContainerGate(),
-        rowsOf([{ key: 'run-1' }]) as unknown as RunListRows,
-        new FakeClock(),
-        noUsage(),
-        done.service,
-        noPush(),
-      );
-      const server = serverOf(1, []);
-      gateway.server = server;
-      gateway.onModuleInit();
-      const emit = (server as unknown as { emit: jest.Mock }).emit;
-      const sent = () => emit.mock.calls.filter(([name]) => name === 'done').map(([, items]) => items);
-      const connect = async () => {
-        const told: Array<[string, unknown]> = [];
-        await gateway.handleConnection(clientOf(told));
-        return told;
-      };
-      return { hub, done, gateway, sent, connect };
-    }
-
-    beforeEach(() => jest.useFakeTimers());
-    afterEach(() => jest.useRealTimers());
-
-    it('gives a new socket the items after the runs page', async () => {
-      const { connect, gateway } = gatewayOf([item('run-1')]);
-      const told = await connect();
-      expect(told.map(([name]) => name)).toEqual(['server', 'runs', 'done']);
-      expect(told[2][1]).toEqual([item('run-1')]);
-      gateway.onModuleDestroy();
-    });
-
-    it('sends one done event with a run that finishes first', async () => {
-      const { connect, hub, done, gateway, sent } = gatewayOf([item('run-1')]);
-      await connect();
-      done.held.items = [item('run-2'), item('run-1')];
-      hub.changed('run-2');
-      hub.changed('run-1');
-      await jest.advanceTimersByTimeAsync(100);
-      expect(sent()).toEqual([[item('run-2'), item('run-1')]]);
-      gateway.onModuleDestroy();
-    });
-
-    it('sends no done event when a change leaves the items equal', async () => {
-      const { connect, hub, gateway, sent } = gatewayOf([item('run-1')]);
-      await connect();
-      hub.changed('run-1');
-      await jest.advanceTimersByTimeAsync(100);
-      expect(sent()).toEqual([]);
-      gateway.onModuleDestroy();
-    });
-
-    it('sends one done event with the milestone when a backlog write accepts it', async () => {
-      const { connect, hub, done, gateway, sent } = gatewayOf([item('run-1')]);
-      await connect();
-      done.held.items = [item('web/1', true), item('run-1')];
-      hub.backlogWritten();
-      await jest.advanceTimersByTimeAsync(100);
-      expect(sent()).toEqual([[item('web/1', true), item('run-1')]]);
-      gateway.onModuleDestroy();
-    });
-
-    it('sends a done event after a backlog event that changes the items', async () => {
-      const { connect, hub, done, gateway, sent } = gatewayOf([]);
-      await connect();
-      done.held.items = [item('web/1', true)];
-      hub.backlog({} as never);
-      await jest.advanceTimersByTimeAsync(100);
-      expect(sent()).toEqual([[item('web/1', true)]]);
-      gateway.onModuleDestroy();
-    });
-
-    it('works nothing out and reads no rows for a batch of spent keys alone', async () => {
-      const { connect, hub, done, gateway, sent } = gatewayOf([item('run-1')]);
-      await connect();
-      (done.service.fromView as jest.Mock).mockClear();
-      done.held.items = [item('run-2')];
-      hub.log({ key: 'run-1', step: 'implement', body: '', usage: { tokensIn: 1, tokensOut: 0, usd: 0 } });
-      await jest.advanceTimersByTimeAsync(100);
-      expect(sent()).toEqual([]);
-      expect((done.service.fromView as jest.Mock).mock.calls).toEqual([]);
-      gateway.onModuleDestroy();
-    });
-
-    it('works nothing out before a first connect', async () => {
-      const { hub, done, gateway, sent } = gatewayOf([item('run-1')]);
-      hub.changed('run-1');
-      hub.backlogWritten();
-      await jest.advanceTimersByTimeAsync(100);
-      expect(sent()).toEqual([]);
-      expect((done.service.fromView as jest.Mock).mock.calls).toEqual([]);
-      gateway.onModuleDestroy();
     });
   });
 
