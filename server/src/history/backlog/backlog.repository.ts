@@ -5,6 +5,7 @@ import { Brackets, In, IsNull, Not } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import type { BacklogEventKind, RunBacklog } from '../../contract/backlog/backlog';
+import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { RunEntity } from '../entities';
 import { waitingRow } from '../runs/run-new-rows';
 import {
@@ -15,7 +16,7 @@ import {
   RequirementEntity,
 } from './backlog.entities';
 import { LiveHub } from '../../live/live.hub';
-import { isPlannedRun } from './task-rows';
+import { isPlannedRun, isStartedRun } from './task-rows';
 import {
   freeKey,
   tasksOn,
@@ -150,6 +151,45 @@ export class BacklogRepository implements BacklogWriters {
       });
     }
     return labels;
+  }
+
+  /**
+   * The accepted milestones of every backlog, by backlog and number, with the keys of the started runs of their
+   * tasks in plan order. It reads only the columns it uses: no milestone goal, no run prompt or JSON column.
+   */
+  async acceptedMilestoneRuns(): Promise<AcceptedMilestone[]> {
+    const manager = this.dataSource.manager;
+    const milestones = await manager.find(MilestoneEntity, {
+      select: { id: true, backlogId: true, number: true, title: true },
+      where: { status: 'accepted' },
+      order: { backlogId: 'ASC', number: 'ASC' },
+    });
+    if (milestones.length === 0) return [];
+    const backlogs = new Map(
+      (await manager.find(BacklogEntity, { select: { id: true, name: true } })).map((row) => [row.id, row.name]),
+    );
+    const runs = await manager.find(RunEntity, {
+      select: {
+        milestoneId: true,
+        key: true,
+        status: true,
+        taskStatus: true,
+        state: true,
+        stateReason: true,
+        mergeOutcome: true,
+        currentStep: true,
+        ownerSince: true,
+        agentCalls: true,
+      },
+      where: { milestoneId: In(milestones.map((milestone) => milestone.id)) },
+      order: { position: 'ASC', id: 'ASC' },
+    });
+    return milestones.flatMap((milestone) => {
+      const backlog = backlogs.get(milestone.backlogId);
+      if (backlog === undefined) return [];
+      const runKeys = runs.filter((run) => run.milestoneId === milestone.id && isStartedRun(run)).map((run) => run.key);
+      return [{ backlog, number: milestone.number, title: milestone.title, runKeys }];
+    });
   }
 
   async decisions(backlogId: number): Promise<DecisionRecord[]> {

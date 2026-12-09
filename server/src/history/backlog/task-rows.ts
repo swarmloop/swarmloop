@@ -76,12 +76,19 @@ export function statusOf(run: TaskStateRow): SubtaskStatus {
   return runTaskStatus(taskRunStateOf(run));
 }
 
+/**
+ * Whether the run of a task has started: it is not planned, and it is not a task skipped before it started, whose
+ * ended run no start ever took.
+ */
+export function isStartedRun(run: TaskStateRow & Pick<RunEntity, 'ownerSince' | 'agentCalls'>): boolean {
+  return !isPlannedRun(run) && !(run.taskStatus === 'skipped' && run.ownerSince === null && run.agentCalls === 0);
+}
+
 /** The task a run holds, with the slugs of the tasks it depends on. */
 export function toTask(run: RunEntity, depends: string[]): BacklogTaskRecord {
   const { state, reason } = storedState(run);
   const planned = isPlannedRun(run);
-  // A task skipped before it started has an ended run that no start ever took: it reads as not started.
-  const started = !planned && !(run.taskStatus === 'skipped' && run.ownerSince === null && run.agentCalls === 0);
+  const started = isStartedRun(run);
   return {
     id: run.id,
     key: run.key,

@@ -49,25 +49,11 @@ export class BacklogQueries {
   }
 
   /**
-   * The accepted milestones of every backlog and the run keys of their tasks. It reads the backlogs, milestones
-   * and tasks only, never a run, so its statements grow with the backlogs and not with the runs.
+   * The accepted milestones of every backlog and the run keys of their tasks. It reads the milestones and the task
+   * runs' state columns only, never a run's flow, so its statements do not grow with the runs.
    */
-  async acceptedMilestones(): Promise<AcceptedMilestone[]> {
-    const found = await Promise.all(
-      (await this.backlogs.listBacklogs()).map(async (backlog) => {
-        const id = backlog.id as number;
-        const [milestones, tasks] = await Promise.all([this.backlogs.milestones(id), this.backlogs.tasks(id)]);
-        return milestones
-          .filter((milestone) => milestone.status === 'accepted')
-          .map((milestone) => ({
-            backlog: backlog.name,
-            number: milestone.number,
-            title: milestone.title,
-            runKeys: tasks.filter((task) => task.milestoneId === milestone.id).flatMap((task) => task.runKey ?? []),
-          }));
-      }),
-    );
-    return found.flat();
+  acceptedMilestones(): Promise<AcceptedMilestone[]> {
+    return this.backlogs.acceptedMilestoneRuns();
   }
 
   private async build(backlog: StoredBacklog, phases?: PhaseTimes): Promise<BacklogView> {

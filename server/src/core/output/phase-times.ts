@@ -3,6 +3,11 @@ import type { Clock } from '../clock';
 /** A live update or request that takes longer than this writes its slow line. */
 export const SLOW_MS = 1000;
 
+/** Runs the work, and adds its time to the named phase only when the caller keeps phase times. */
+export function timed<T>(phases: PhaseTimes | undefined, name: string, work: () => Promise<T>): Promise<T> {
+  return phases === undefined ? work() : phases.time(name, work);
+}
+
 /** The milliseconds each named phase of one piece of work took, for its slow line. */
 export class PhaseTimes {
   private readonly started: number;
