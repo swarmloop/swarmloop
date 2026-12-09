@@ -1,5 +1,5 @@
 import { checksAtOnce } from '../../sandbox/limits/core-slices';
-import { CheckSlots } from './check-slots';
+import { CheckSlots, LineTurn } from './check-slots';
 
 describe('CheckSlots', () => {
   it('numbers the places from 0 and keeps a command waiting when all are held', async () => {
@@ -63,5 +63,55 @@ describe('CheckSlots', () => {
     slots.drop('r');
     expect(await waiting).toBeNull();
     held?.release();
+  });
+
+  describe('the order of the line', () => {
+    const noop = (_ahead?: number): void => undefined;
+    /** Takes a place for a command and records its name when it gets one; the place is given back at once. */
+    const takeIn = (
+      slots: CheckSlots,
+      order: string[],
+      name: string,
+      turn: LineTurn,
+      onAhead: (ahead: number) => void = noop,
+    ) =>
+      slots.take(name, onAhead, turn).then((taken) => {
+        order.push(name);
+        taken?.release();
+      });
+
+    it('a turn that holds a place puts its later command before a later turn’s waiting commands', async () => {
+      const slots = new CheckSlots(() => 1);
+      const [turnA, turnB] = [new LineTurn(), new LineTurn()];
+      const held = await slots.take('a0', noop, turnA);
+      const order: string[] = [];
+      const [aheadB1, aheadB2, aheadA]: number[][] = [[], [], []];
+      const waiting = [
+        takeIn(slots, order, 'b1', turnB, (ahead) => aheadB1.push(ahead)),
+        takeIn(slots, order, 'b2', turnB, (ahead) => aheadB2.push(ahead)),
+        takeIn(slots, order, 'a1', turnA, (ahead) => aheadA.push(ahead)),
+      ];
+      expect([aheadA, aheadB1, aheadB2]).toEqual([[0], [0, 1], [1, 2]]);
+      held?.release();
+      await Promise.all(waiting);
+      expect(order).toEqual(['a1', 'b1', 'b2']);
+    });
+
+    it('a turn that reached the line later never passes an earlier one', async () => {
+      const slots = new CheckSlots(() => 1);
+      const [turnA, turnB, turnC] = [new LineTurn(), new LineTurn(), new LineTurn()];
+      const held = await slots.take('a0', noop, turnA);
+      const order: string[] = [];
+      const waiting = [
+        takeIn(slots, order, 'b1', turnB),
+        takeIn(slots, order, 'b2', turnB),
+        takeIn(slots, order, 'c1', turnC),
+        takeIn(slots, order, 'c2', turnC),
+        takeIn(slots, order, 'b3', turnB),
+      ];
+      held?.release();
+      await Promise.all(waiting);
+      expect(order).toEqual(['b1', 'b2', 'b3', 'c1', 'c2']);
+    });
   });
 });
