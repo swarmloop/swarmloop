@@ -119,4 +119,37 @@ describe('RedMainWait', () => {
         reason: { code: REASON.waitsForMain, message: 'waits for a green main of web' },
       });
     }));
+
+  it('holds a started task whose task depends on an unsettled task, with the words a backlog task shows', () =>
+    withWait(async (h, wait) => {
+      h.setMain('web', 'green');
+      const id = await seeded(h, { fix: null });
+      await h.seedTask(id, 'other');
+      await h.backlogs.saveTask({ ...(await h.task(id, 'a')), depends: ['other'] });
+      expect(await wait.holdOnDependency('a-run')).toBe('waiting for other');
+      expect(storedState(await runOf(h, 'a-run'))).toMatchObject({
+        state: 'waiting',
+        reason: { code: REASON.waitsForMain, message: 'waiting for other' },
+      });
+    }));
+
+  it('holds nothing for a settled dependency, a part and a run outside a backlog', () =>
+    withWait(async (h, wait) => {
+      h.setMain('web', 'green');
+      const id = await seeded(h, { fix: null });
+      await h.seedTask(id, 'other', { status: 'merged' });
+      await h.backlogs.saveTask({ ...(await h.task(id, 'a')), depends: ['other'] });
+      await h.moveRun('a-run', { status: 'running', currentStep: 'implement' });
+      expect(await wait.holdOnDependency('a-run')).toBeNull();
+
+      await h.seedTask(id, 'open');
+      await h.backlogs.saveTask({ ...(await h.task(id, 'a')), depends: ['open'] });
+      const part = h.runs.newWaitingRun('a-part', null, 'ada');
+      part.parentRunId = (await runOf(h, 'a-run')).id;
+      await storeRun(h.runs, part);
+      await storeRun(h.runs, h.runs.newWaitingRun('loose', null, 'ada'));
+      expect(await wait.holdOnDependency('a-part')).toBeNull();
+      expect(await wait.holdOnDependency('loose')).toBeNull();
+      expect(storedState(await runOf(h, 'a-run')).state).toBe('working');
+    }));
 });

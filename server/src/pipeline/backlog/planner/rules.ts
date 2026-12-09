@@ -7,6 +7,7 @@ import type { BacklogRecord, BacklogTaskRecord, BacklogWriters } from '../../../
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { QuestionHolds } from '../../../steps/shared/questions/question-holds';
+import { addsDependsOnly } from '../scheduling/task-rules';
 
 /** The newest events the rules read, among them the recorded run-needs-person ends that repeatRefusal counts. */
 const EVENT_WINDOW = 1000;
@@ -161,10 +162,9 @@ export class PlannerRules {
     tasks: BacklogTaskRecord[],
     action: Extract<BacklogTurnAction, { action: 'changeTask' }>,
   ): Judgement {
-    return this.verdict(
-      action,
-      this.startedRefusal(tasks, action.task) ?? this.scopeRefusal(backlog, action.repositories ?? []),
-    );
+    const task = tasks.find((other) => other.slug === action.task);
+    const refusal = task && addsDependsOnly(task, action) ? null : this.startedRefusal(tasks, action.task);
+    return this.verdict(action, refusal ?? this.scopeRefusal(backlog, action.repositories ?? []));
   }
 
   /** A task that names a repository outside the backlog is refused, and the planner asks the person to add it. */
@@ -175,11 +175,14 @@ export class PlannerRules {
       : `${outside} is not a repository of this backlog: ask the person in the chat to add it to the backlog`;
   }
 
-  /** A task that has started takes no change, delete, move or drop from the planner (its Skip is the person's Skip): its own planner takes the message, or a new task goes in. */
+  /**
+   * A task that has started takes no delete, move or drop from the planner (its Skip is the person's Skip), and no change
+   * but a changeTask that gives `depends` alone, to add a dependency: its own planner takes the message, or a new task goes in.
+   */
   private startedRefusal(tasks: BacklogTaskRecord[], slug: string): string | null {
     const task = tasks.find((other) => other.slug === slug);
     return task?.runKey
-      ? `${slug} has started: skipBacklogTask skips it, stop stops its run, and planChat to its run or a new task changes it`
+      ? `${slug} has started: skipBacklogTask skips it, stop stops its run, changeTask with depends alone adds a dependency to it, and planChat to its run or a new task changes it`
       : null;
   }
 

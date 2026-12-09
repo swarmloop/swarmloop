@@ -8,7 +8,13 @@ import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { MainHeld } from './held';
 import { MainRebaseSend } from './rebase-send';
 import { readMains } from './readings';
-import { mainPasses, type MainReading } from '../scheduling/task-readiness';
+import {
+  backlogTasks,
+  dependencyWait,
+  mainPasses,
+  type BacklogTask,
+  type MainReading,
+} from '../scheduling/task-readiness';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 
@@ -20,7 +26,8 @@ interface NewHead {
 
 /**
  * Brings a new green main, or a new main with no CI, into the running epics of the backlogs. An epic whose subtasks are idle is sent the same
- * `rebase` a person's Rebase sends; the key names the epic and the heads, so each head moves an epic once.
+ * `rebase` a person's Rebase sends; the key names the epic and the heads, so each head moves an epic once. An epic whose
+ * task depends on a task that is not settled is not moved: it is held for that task and moves once it merges.
  */
 @Injectable()
 export class EpicMainMoves {
@@ -36,8 +43,12 @@ export class EpicMainMoves {
   /** One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains. */
   async run(backlogs: Backlog[], mains: Map<string, MainReading>): Promise<void> {
     for (const backlog of backlogs.filter((found) => !found.paused)) {
-      for (const task of await this.backlogs.tasks(backlog.id as number)) {
+      const records = await this.backlogs.tasks(backlog.id as number);
+      const tasks = backlogTasks(records, new Set(), new Map());
+      for (const task of records) {
         if (task.runKey === null || settled(task)) continue;
+        const shown = tasks.find((found) => found.id === task.slug) as BacklogTask;
+        if (dependencyWait(shown, tasks) !== null) continue;
         const epic = await this.runs.findRun(task.runKey);
         if (!epic || !(await this.rebaser.takesMain(epic)) || !(await this.rebaser.subtasksIdle(epic))) continue;
         await readMains(this.host, task.repositories, backlog.owner, mains);

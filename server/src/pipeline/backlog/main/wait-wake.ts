@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { REASON } from '../../../contract/reasons/reason-words';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../contract/states/environment-build';
-import { settled, isEpic } from '../../../contract/steps/subtask';
+import { settled } from '../../../contract/steps/subtask';
 import { nextTryAt } from '../../../contract/states/waits';
 import { Clock } from '../../../core/clock';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
@@ -9,12 +9,13 @@ import { DocumentRepository } from '../../../history/documents/document.reposito
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState } from '../../../history/run-state';
+import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { MAIN_BUILD_RETRY_MS, MainEnvironmentTry } from './environment-try';
 import { MainRebaseSend } from './rebase-send';
 import { readMains } from './readings';
 import { RedMainWait } from './red-main-wait';
-import { backlogTasks, mainPasses, mainWait, type BacklogTask, type MainReading } from '../scheduling/task-readiness';
+import { backlogTasks, mainPasses, taskWait, type BacklogTask, type MainReading } from '../scheduling/task-readiness';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 
@@ -25,11 +26,13 @@ interface Pass {
 }
 
 /**
- * Ends the wait of a run that waits for a green main and is neither split nor a part (an epic and its parts end theirs
- * through the epic's main move). The run keeps waiting while `mainWait` gives words for its task (a fix task not settled,
- * or a main that does not pass; the task's own `fixesMain` repository is not asked), and the words follow it. Once it gives
- * none the run is sent the plain `rebase` a person's Rebase sends, once per heads key, even when it already holds those
- * heads: the Rebase moves it onto main or finds it there, and resumes it.
+ * Ends the wait of a run that waits on the main wait and is not a part, nor an epic that the epic's main move takes (the
+ * epic's main move ends theirs). The run keeps waiting while `taskWait` gives words for its task (a task it depends on
+ * that is not settled, a fix task not settled, or a main that does not pass; the task's own `fixesMain` repository is not
+ * asked), and the words follow it. Once it gives none the run is sent the plain `rebase` a person's Rebase sends, once per
+ * wait and heads, even when it already holds those heads: the Rebase moves it onto main or finds it there, and resumes it.
+ * The key names the wait, which begins anew each time the run is held again: a dependency that is skipped leaves the heads as
+ * they were, and still wakes the run.
  *
  * A run that waits for the environment of its repository (it has an environment build document) is sent that Rebase
  * once main's environment builds: a fix task that merged and an outage that ended wake it the same way. While it does
@@ -48,6 +51,7 @@ export class MainWaitWake {
     private readonly clock: Clock,
     private readonly documents: DocumentRepository,
     private readonly environment: MainEnvironmentTry,
+    private readonly rebaser: RunRebase,
   ) {}
 
   /** One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains. */
@@ -58,7 +62,7 @@ export class MainWaitWake {
       const tasks = backlogTasks(records, new Set(), new Map());
       for (const record of records) {
         const run = record.runKey === null || settled(record) ? null : await this.runs.findRun(record.runKey);
-        if (!run || isEpic(run) || run.parentRunId !== null || !waitsForMain(run)) continue;
+        if (!run || run.parentRunId !== null || !waitsForMain(run) || (await this.rebaser.takesMain(run))) continue;
         await readMains(this.host, record.repositories, backlog.owner, mains);
         const task = tasks.find((found) => found.id === record.slug) as BacklogTask;
         await this.wake(backlog, record, task, tasks, run, pass);
@@ -74,7 +78,7 @@ export class MainWaitWake {
     run: RunEntity,
     { mains, builds }: Pass,
   ): Promise<void> {
-    const words = mainWait(task, tasks, mains);
+    const words = taskWait(task, tasks, mains);
     if (words !== null) {
       const waiting = record.repositories.find((repository) => !mainPasses(mains.get(repository)));
       if (words !== storedState(run).reason?.message) {
@@ -87,7 +91,8 @@ export class MainWaitWake {
     const move = { backlogId: backlog.id as number, task: record.slug, run, payload: {}, head: named.join(',') };
     const failure = await this.brokenBuild(run);
     if (!failure) {
-      await this.rebases.send({ ...move, key: `main-wait-${run.key}-${named.join('-')}` });
+      const since = storedState(run).reason?.since ?? '';
+      await this.rebases.send({ ...move, key: `main-wait-${run.key}-${since}-${named.join('-')}` });
       return;
     }
     if (!this.dueTry(run)) return;

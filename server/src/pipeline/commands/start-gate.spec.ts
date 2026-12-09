@@ -23,6 +23,8 @@ import { PERSON_RESUME, startByOf } from './resume-sender';
 import type { Step } from '../../steps/step';
 import { StepRegistry } from '../../steps/step.registry';
 import { StartGate } from './start-gate';
+import type { AgentDoor } from '../../steps/shared/agent-start/agent-door';
+import type { RedMainWait } from '../backlog/main/red-main-wait';
 
 async function setup() {
   const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-start-gate-')));
@@ -407,6 +409,27 @@ describe('StartGate admit', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('StartGate admit for a run that waits for a task', () => {
+  const admitted = { kind: 'admitted', start: { agent: false, digest: null, rerunUnfinished: false, reason: null } };
+  const gateOver = (holding: string | null) => {
+    const door = { admitStep: async () => admitted } as unknown as AgentDoor;
+    const modules = { get: () => ({ get: () => undefined }) } as never;
+    const waits = { holdOnDependency: async () => holding } as unknown as RedMainWait;
+    return new StartGate({} as never, {} as never, modules, door, waits);
+  };
+
+  it('blocks the hop with the words of the wait, and does not ask the door', async () => {
+    expect(await gateOver('waiting for fix').admit('proj-1', 'implement', {})).toEqual({
+      kind: 'blocked',
+      message: 'waiting for fix',
+    });
+  });
+
+  it('asks the door when no task holds the run', async () => {
+    expect(await gateOver(null).admit('proj-1', 'implement', {})).toEqual(admitted);
   });
 });
 

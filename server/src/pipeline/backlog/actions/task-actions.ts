@@ -25,6 +25,7 @@ import { TaskRunSkip } from './task-run-skip';
 import {
   checkNewSlugs,
   checkNotSettled,
+  checkChangeAllowed,
   checkNotStartedForChange,
   checkFiles,
   checkNotStartedForDelete,
@@ -97,7 +98,7 @@ export class BacklogTaskActions {
     const reads = this.support.reads(context);
     const existing = await reads.tasks(backlog.id as number);
     const task = this.moves.find(existing, slug);
-    checkNotStartedForChange(task);
+    checkChangeAllowed(task, body);
     checkNotSettled(task);
     const milestones = await reads.milestones(backlog.id as number);
     const changed: BacklogTaskRecord = {
