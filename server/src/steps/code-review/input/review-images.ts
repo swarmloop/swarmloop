@@ -3,7 +3,7 @@ import { readdir } from 'fs/promises';
 import { join } from 'path';
 import type { AppConfig } from '../../../config/env/env';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
-import { readEnvironmentConfig } from '../../../environment/project/config';
+import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import { attachmentsDir, imagesDir } from '../../../history/files/run-paths';
 import type { OutsideRead } from '../../shared/requirement-reads/outside-reads';
 import { designFiles } from '../../shared/screens/design-files';
@@ -36,12 +36,12 @@ async function latestScreenshots(folder: string): Promise<string[]> {
     .map((name) => `${IMAGES_PATH}/checks/${latest}/${name}`);
 }
 
-/** The design rules path of the first repository that names screens, or null. */
+/** The design rules path of the first repository that names screens, read through the one reader of them, or null. */
 async function rulesPath(mounts: SandboxMount[]): Promise<string | null> {
   for (const mount of mounts) {
-    const environment = await readEnvironmentConfig(mount.hostPath);
-    if (environment?.screens) {
-      return designFiles(environment).rules;
+    const screens = await repositoryScreens(mount.hostPath);
+    if (screens) {
+      return designFiles(screens.environment).rules;
     }
   }
   return null;
