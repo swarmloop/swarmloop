@@ -333,6 +333,22 @@ describe('CheckPool', () => {
     expect(other.results).toHaveLength(3);
   });
 
+  it('keeps the place of a checks step for its later commands: a replayed step is a new turn', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { pool, inputOf, repoOf, spawned } = setup({
+      exits: () => 0,
+      limit: { value: 1 },
+      holdClose: (launch) => (launch.project?.shell === 'b1' ? held : undefined),
+    });
+    await pool.runAll(inputOf('r1'), 'a1', [repoOf(['a1'])]);
+    const second = pool.runAll(inputOf('r2'), 'a2', [repoOf(['b1', 'b2', 'b3'])]);
+    const replay = pool.runAll(inputOf('r1'), 'a3', [repoOf(['x'])]);
+    release();
+    await Promise.all([second, replay]);
+    expect(spawned.map((launch) => launch.project?.shell)).toEqual(['a1', 'b1', 'b2', 'b3', 'x']);
+  });
+
   it('reads CHECKS_PARALLEL when a command asks for a place', async () => {
     const limit = { value: 1 };
     const { pool, inputOf, repoOf } = setup({ exits: () => 0, limit, tick: 1000 });
@@ -491,6 +507,32 @@ describe('CheckPool', () => {
       await finished;
       expect(started).toEqual([0]);
       expect(repo.rows.map((row) => row.status)).toEqual(['passed', 'passed']);
+    });
+
+    it('gives the browser check the place its run holds, before the commands of runs that reached checks later', async () => {
+      const browser: BrowserRunner = (_input, _repo, _entry, run) => run({ network: 'swarmloop-check-r1-1', env: [] });
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const { pool, inputOf, repoOf, spawned, logs } = setup({
+        exits: () => 0,
+        limit: { value: 1 },
+        browser,
+        holdClose: (launch) => (launch.project?.shell === 'b1' ? held : undefined),
+      });
+      const browserWaits = () => logs.some((entry) => entry.key === 'r1' && entry.command === 1);
+      const joined = new Promise<void>((resolve) => {
+        const wait = () => (browserWaits() ? resolve() : void setImmediate(wait));
+        wait();
+      });
+      void joined.then(release);
+      await Promise.all([
+        pool.runAll(inputOf('r1'), 'a1', [repoOf(['a1', 'npx e2e run'], ['a1', e2e])]),
+        pool.runAll(inputOf('r2'), 'a2', [repoOf(['b1', 'b2'])]),
+        pool.runAll(inputOf('r3'), 'a3', [repoOf(['c1', 'c2'])]),
+      ]);
+      expect(spawned.map((launch) => launch.project?.shell)).toEqual(['a1', 'b1', 'npx e2e run', 'b2', 'c1', 'c2']);
+      const first = logs.find((entry) => entry.key === 'r1' && entry.command === 1);
+      expect(first?.body).toBe('waiting for a free check slot (0 ahead)\n');
     });
 
     it('runs as any check when the manifest does not mark it a browser check', async () => {
