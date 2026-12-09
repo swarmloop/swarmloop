@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { settled } from '../../../contract/steps/subtask';
 import { REASON } from '../../../contract/reasons/reason-words';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../../history/entities';
@@ -8,14 +9,18 @@ import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { readMains } from './readings';
 import {
   backlogTasks,
+  dependencyWait,
   fixerOf,
   mainPasses,
-  mainWait,
+  taskWait,
   type BacklogTask,
   type MainReading,
 } from '../scheduling/task-readiness';
 
-/** A run whose red is its repository's red main: it waits for a green main the way a backlog task does. */
+/**
+ * A run that waits the way a backlog task does: for a green main when its red is its repository's red main, and for a
+ * task its backlog task depends on, which a started task takes after it has started.
+ */
 @Injectable()
 export class RedMainWait {
   constructor(
@@ -48,7 +53,26 @@ export class RedMainWait {
   async hold(run: RunEntity, repository: string, mains: Map<string, MainReading> = new Map()): Promise<void> {
     const found = await this.taskOf(run);
     if (found) await readMains(this.host, found.task.repositories, found.owner, mains);
-    const message = (found && mainWait(found.task, found.tasks, mains)) ?? `waits for a green main of ${repository}`;
+    const message = (found && taskWait(found.task, found.tasks, mains)) ?? `waits for a green main of ${repository}`;
+    await this.release(run, message);
+  }
+
+  /**
+   * Releases the task's own run to waiting when its backlog task depends on a task that is not settled, and returns the
+   * words it shows; null, and nothing written, for a part, a run outside a backlog and a task with no unmet dependency.
+   */
+  async holdOnDependency(key: string): Promise<string | null> {
+    const run = await this.runs.findRun(key);
+    if (!run || run.parentRunId !== null) return null;
+    const found = await this.taskOf(run);
+    if (!found || settled(found.task)) return null;
+    const message = dependencyWait(found.task, found.tasks);
+    if (message === null) return null;
+    await this.release(run, message);
+    return message;
+  }
+
+  private async release(run: RunEntity, message: string): Promise<void> {
     await this.runs.release(run, { status: 'waiting', reason: { code: REASON.waitsForMain, message } });
   }
 

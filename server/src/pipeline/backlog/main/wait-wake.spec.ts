@@ -35,9 +35,10 @@ async function waitingRun(h: Harness, options: { paused?: boolean; repositories?
 }
 
 const rebases = (h: Harness) => h.accepts.filter((sent) => sent.type === 'rebase');
-const messageOf = async (h: Harness, key: string) =>
-  storedState((await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<Harness['runs']['findRun']>>>).reason
-    ?.message;
+const runOf = async (h: Harness, key: string) =>
+  (await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<Harness['runs']['findRun']>>>;
+const sinceOf = async (h: Harness, key: string) => storedState(await runOf(h, key)).reason?.since;
+const messageOf = async (h: Harness, key: string) => storedState(await runOf(h, key)).reason?.message;
 
 describe('MainWaitWake', () => {
   it('keeps the run waiting while a main reads red, and sends nothing', () =>
@@ -100,7 +101,8 @@ describe('MainWaitWake', () => {
       h.setMain('web');
       const head = h.fake.headOf('acme/web');
       await h.tick();
-      expect(rebases(h)).toEqual([{ type: 'rebase', key, idempotencyKey: `main-wait-${key}-web@${head}` }]);
+      const since = await sinceOf(h, key);
+      expect(rebases(h)).toEqual([{ type: 'rebase', key, idempotencyKey: `main-wait-${key}-${since}-web@${head}` }]);
       await h.tick();
       expect(rebases(h)).toHaveLength(1);
     }));
@@ -196,6 +198,82 @@ describe('MainWaitWake', () => {
       await h.tick();
       expect(rebases(h)).toEqual([]);
     }));
+
+  describe('a started run whose task depends on a task that is not settled', () => {
+    /** A backlog with a green main, and the started task `s` whose run is working at implement. */
+    async function startedRun(h: Harness) {
+      h.setMain('web');
+      const backlog = await h.seedBacklog('one', { owner: 'ada', repositories: ['web'] });
+      const id = backlog.id as number;
+      await storeRun(h.runs, h.runs.newWaitingRun('s-run', null, 'ada'));
+      await h.seedTask(id, 's', { runKey: 's-run' });
+      await h.moveRun('s-run', { status: 'running', currentStep: 'implement' });
+      return id;
+    }
+
+    it('is held through the plain rebase: added, held, kept while the task runs, sent one rebase once it merges', () =>
+      withHarness(async (h) => {
+        const id = await startedRun(h);
+        const fix = await h.seedTask(id, 'fix');
+        await h.actions.changeTask('ada', 'one', 's', { depends: ['fix'] });
+        expect((await h.task(id, 's')).depends).toEqual(['fix']);
+
+        expect(await h.hold.holdOnDependency('s-run')).toBe('waiting for fix');
+        expect(storedState(await runOf(h, 's-run'))).toMatchObject({
+          state: 'waiting',
+          reason: { code: REASON.waitsForMain, message: 'waiting for fix' },
+        });
+        await h.tick();
+        expect(rebases(h)).toEqual([]);
+        expect(await messageOf(h, 's-run')).toBe('waiting for fix');
+
+        await h.backlogs.saveTask({ ...fix, status: 'merged' });
+        h.fake.setHead('acme/web', 'acme/web-head-1');
+        h.setMain('web');
+        await h.tick();
+        const since = await sinceOf(h, 's-run');
+        expect(rebases(h)).toEqual([
+          { type: 'rebase', key: 's-run', idempotencyKey: `main-wait-s-run-${since}-web@acme/web-head-1` },
+        ]);
+        await h.tick();
+        expect(rebases(h)).toHaveLength(1);
+      }));
+
+    it('is woken once the task is skipped on unchanged heads, and again when it is held anew', () =>
+      withHarness(async (h) => {
+        const id = await startedRun(h);
+        const wait = async (slug: string) => {
+          const task = await h.seedTask(id, slug);
+          const held = (await h.task(id, 's')).depends;
+          await h.actions.changeTask('ada', 'one', 's', { depends: [...held, slug] });
+          await h.hold.holdOnDependency('s-run');
+          await h.tick();
+          await h.backlogs.saveTask({ ...task, status: 'skipped' });
+          await h.tick();
+        };
+        await wait('fix');
+        expect(rebases(h)).toHaveLength(1);
+        await h.moveRun('s-run', { status: 'running', currentStep: 'implement' });
+        h.db.clock.advance(60_000);
+        await wait('later');
+        expect(new Set(rebases(h).map((sent) => sent.idempotencyKey)).size).toBe(2);
+      }));
+
+    it('wakes an epic that the epic main move does not take, once the task merges', () =>
+      withHarness(async (h) => {
+        const id = await startedRun(h);
+        const fix = await h.seedTask(id, 'fix');
+        await h.actions.changeTask('ada', 'one', 's', { depends: ['fix'] });
+        await h.markSplit('s-run');
+        await h.moveRun('s-run', { status: 'running', currentStep: 'code-review' });
+        await h.hold.holdOnDependency('s-run');
+        await h.tick();
+        expect(wakes(h)).toEqual([]);
+        await h.backlogs.saveTask({ ...fix, status: 'merged' });
+        await h.tick();
+        expect(wakes(h)).toHaveLength(1);
+      }));
+  });
 
   describe('a run that waits for the environment of its repository', () => {
     const WORDS = {
