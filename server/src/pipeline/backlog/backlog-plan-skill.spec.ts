@@ -88,6 +88,14 @@ describe('the backlog-plan skill', () => {
     expect(paragraph).toContain('A task that has started does not move.');
   });
 
+  it('adds the dependency to the started task with depends alone, instead of answering the run to wait', () => {
+    expect(skill).toContain(
+      "add it to the started task's `depends` with a `changeTask` that gives `depends` alone; never answer the run to wait",
+    );
+    expect(skill).toContain('`changeTask` that gives `depends` alone, with all its current `depends` and the new one');
+    expect(skill).not.toContain('A started task is never changed');
+  });
+
   it.each(GENERAL_RULES)('holds the general rule: %s', (rule) => {
     expect(skill).toContain(`- ${rule}`);
   });

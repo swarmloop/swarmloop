@@ -91,6 +91,25 @@ describe('chainBacklog', () => {
     expect(dependsOf(chained)).toEqual({ a: [], b: [] });
   });
 
+  it('adds no edge between a started task and the task it was made to depend on, though they share a file', () => {
+    const chained = chainBacklog(
+      [
+        record('going', 1, {
+          files: ['x.ts'],
+          depends: ['fix'],
+          runKey: 'going-1',
+          status: 'running',
+          runState: 'working',
+        }),
+        record('fix', 2, { files: ['x.ts'] }),
+      ],
+      MILESTONES,
+    );
+    expect(chained.touched).toEqual([]);
+    expect(chained.decisions).toEqual([]);
+    expect(dependsOf(chained)).toEqual({ going: ['fix'], fix: [] });
+  });
+
   it.each(['failed', 'stopped'] as const)(
     'a task gets no edge to a started task whose run %s, and returns it as it is',
     (runState) => {

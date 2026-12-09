@@ -1,14 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import { settled } from '../../../contract/steps/subtask';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { storedState } from '../../../history/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { MainHeld } from './held';
 import { MainRebaseSend } from './rebase-send';
-import { readMains } from './readings';
-import { mainPasses, type MainReading } from '../scheduling/task-readiness';
+import { headOf, readMains, waitsForMain } from './readings';
+import {
+  backlogTasks,
+  dependencyWait,
+  mainPasses,
+  taskWait,
+  type BacklogTask,
+  type MainReading,
+} from '../scheduling/task-readiness';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 
@@ -20,7 +28,11 @@ interface NewHead {
 
 /**
  * Brings a new green main, or a new main with no CI, into the running epics of the backlogs. An epic whose subtasks are idle is sent the same
- * `rebase` a person's Rebase sends; the key names the epic and the heads, so each head moves an epic once.
+ * `rebase` a person's Rebase sends; the key names the epic and the heads, so each head moves an epic once. An epic whose
+ * task depends on a task that is not settled is not moved: it is held for that task and moves once it merges. An epic
+ * that waits on the main wait, and whose task waits for nothing now, is sent that `rebase` once per wait even when it
+ * already holds main's heads (a dependency that was skipped, or one that merged in another repository), so it never
+ * stays waiting with words that no longer hold.
  */
 @Injectable()
 export class EpicMainMoves {
@@ -36,13 +48,19 @@ export class EpicMainMoves {
   /** One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains. */
   async run(backlogs: Backlog[], mains: Map<string, MainReading>): Promise<void> {
     for (const backlog of backlogs.filter((found) => !found.paused)) {
-      for (const task of await this.backlogs.tasks(backlog.id as number)) {
+      const records = await this.backlogs.tasks(backlog.id as number);
+      const tasks = backlogTasks(records, new Set(), new Map());
+      for (const task of records) {
         if (task.runKey === null || settled(task)) continue;
+        const shown = tasks.find((found) => found.id === task.slug) as BacklogTask;
+        if (dependencyWait(shown, tasks) !== null) continue;
         const epic = await this.runs.findRun(task.runKey);
         if (!epic || !(await this.rebaser.takesMain(epic)) || !(await this.rebaser.subtasksIdle(epic))) continue;
         await readMains(this.host, task.repositories, backlog.owner, mains);
         const heads = await this.newHeads(epic, task, mains);
         if (heads.length > 0) await this.move(backlog, task, epic, heads);
+        else if (waitsForMain(epic) && taskWait(shown, tasks, mains) === null)
+          await this.wake(backlog, task, epic, mains);
       }
     }
   }
@@ -56,6 +74,21 @@ export class EpicMainMoves {
       if (!(await this.held.holds(epic.key, repository, head))) heads.push({ repository, head });
     }
     return heads;
+  }
+
+  /** Sends the epic that waits on the main wait its rebase once per wait: the key names the wait, as the plain wake's does. */
+  private async wake(backlog: Backlog, task: BacklogTaskRecord, epic: RunEntity, mains: Map<string, MainReading>) {
+    const named = task.repositories.map((repository) => `${repository}@${headOf(mains.get(repository))}`);
+    if (named.length === 0) return;
+    const since = storedState(epic).reason?.since ?? '';
+    await this.rebases.send({
+      backlogId: backlog.id as number,
+      task: task.slug,
+      run: epic,
+      key: `epic-main-${epic.key}-wait-${since}-${named.join('-')}`,
+      payload: {},
+      head: named.join(','),
+    });
   }
 
   /** Sends the epic its main move once per head. */

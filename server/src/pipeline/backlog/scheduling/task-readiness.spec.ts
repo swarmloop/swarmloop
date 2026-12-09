@@ -9,6 +9,7 @@ import {
   placeWait,
   repositoriesOf,
   startWait,
+  taskWait,
   type MainReading,
 } from './task-readiness';
 import type { TaskRunState } from '../../../contract/steps/subtask';
@@ -218,6 +219,17 @@ describe('dependencyWait', () => {
     ]);
     expect(dependencyWait(list[1], list)).toBe("waits for M3.R1's tasks");
     expect(dependencyWait(list[2], list)).toBe("waits for M3.R2's tasks");
+  });
+});
+
+describe('taskWait', () => {
+  const red = new Map<string, MainReading>([['web', { state: 'red' }]]);
+
+  it('gives the words of the dependency before those of a red main, and the words of main when no dependency is unmet', () => {
+    const list = tasksOf([record('fix'), record('a', { depends: ['fix'] }), record('b')]);
+    expect(taskWait(list[1], list, red)).toBe('waiting for fix');
+    expect(taskWait(list[2], list, red)).toBe('waits for a green main of web');
+    expect(taskWait(list[2], list, new Map([['web', green]]))).toBeNull();
   });
 });
 

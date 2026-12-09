@@ -221,13 +221,14 @@ export async function backlogHarness(parallel = 3) {
   const merge = new BacklogMerge(backlogs, runs, documents, repositoryOrigins, host, commands, events, landing);
   const epics = { idle: true, held: new Set<string>() };
   const rebases = new MainRebaseSend(commands, events, db.clock);
+  const rebaser = {
+    subtasksIdle: async () => epics.idle,
+    takesMain: (epic: RunEntity) => takesMain(documents, runs, epic),
+  } as unknown as RunRebase;
   const epicMoves = new EpicMainMoves(
     backlogs,
     runs,
-    {
-      subtasksIdle: async () => epics.idle,
-      takesMain: (epic: RunEntity) => takesMain(documents, runs, epic),
-    } as unknown as RunRebase,
+    rebaser,
     {
       holds: async (_key: string, repo: string, sha: string) => epics.held.has(`${repo}@${sha}`),
     } as unknown as MainHeld,
@@ -242,16 +243,8 @@ export async function backlogHarness(parallel = 3) {
       return environment.running ? null : environment.builds;
     },
   } as unknown as MainEnvironmentTry;
-  const mainWake = new MainWaitWake(
-    backlogs,
-    runs,
-    host,
-    new RedMainWait(backlogs, runs, host),
-    rebases,
-    db.clock,
-    documents,
-    mainEnvironment,
-  );
+  const hold = new RedMainWait(backlogs, runs, host);
+  const mainWake = new MainWaitWake(backlogs, runs, host, hold, rebases, db.clock, documents, mainEnvironment, rebaser);
   const starts: BacklogStart[] = [];
   const mode = { current: 'ok' as StartMode };
   const port = new BacklogStartPort();
@@ -290,6 +283,8 @@ export async function backlogHarness(parallel = 3) {
     fake,
     /** The repository host over the fake code host, for the facts of events. */
     host,
+    /** The hold of a run on a task or a main it waits for, as the gate before a step asks it. */
+    hold,
     starts,
     /** The action service over the same database. */
     actions,

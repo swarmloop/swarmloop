@@ -1,3 +1,6 @@
+import { REASON } from '../../../contract/reasons/reason-words';
+import type { RunEntity } from '../../../history/entities';
+import { storedState } from '../../../history/run-state';
 import type { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { mainPasses, type MainReading } from '../scheduling/task-readiness';
 import { tryNote } from '../try-note';
@@ -29,4 +32,15 @@ export function mainWaitFor(repository: string, main: MainReading | undefined, f
   if (fixesMainHere || mainPasses(main)) return null;
   const base = `waits for a green main of ${repository}`;
   return main?.state === 'unreadable' ? `${base}: ${main.note}` : base;
+}
+
+/** Whether the run waits on the main wait: for a green main, a task it depends on, or main's environment. */
+export function waitsForMain(run: RunEntity): boolean {
+  const { state, reason } = storedState(run);
+  return state === 'waiting' && reason?.code === REASON.waitsForMain;
+}
+
+/** The head a passing main names; a main with no CI may name none, and then its state names the event. */
+export function headOf(reading: MainReading | undefined): string {
+  return (reading && 'head' in reading ? reading.head : null) || (reading?.state ?? '');
 }

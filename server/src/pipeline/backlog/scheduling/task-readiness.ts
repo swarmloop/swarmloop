@@ -151,6 +151,15 @@ export function dependencyWait(task: BacklogTask, tasks: BacklogTask[]): string 
   return `waits for ${[...refs.map((ref) => `${ref}'s tasks`), ...direct].join(', ')}`;
 }
 
+/** What holds a started run: the tasks it depends on, then the state of its repositories' mains. The one set of words for both waits. */
+export function taskWait(
+  task: BacklogTask,
+  tasks: BacklogTask[],
+  mains: ReadonlyMap<string, MainReading>,
+): string | null {
+  return dependencyWait(task, tasks) ?? mainWait(task, tasks, mains);
+}
+
 /** The words for a task that is ready but has no free place. */
 export function placeWait(held: number): string {
   return `waits for a free place: ${held} of BACKLOG_PARALLEL`;

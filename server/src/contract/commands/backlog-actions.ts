@@ -48,8 +48,9 @@ export interface AddTaskBody extends Partial<TaskFieldsBody> {
 }
 
 /**
- * A change of a task that has not started: only the fields that are given. `expectedRevision` is the revision of the
- * task as the caller read it; a task that changed since is refused with the task as it is now.
+ * A change of a task: only the fields that are given. `expectedRevision` is the revision of the task as the caller read
+ * it; a task that changed since is refused with the task as it is now. A task that has started takes only a change that
+ * adds to its `depends` (the whole list, with every current dependency), and no other field.
  */
 export type ChangeTaskBody = Partial<Omit<TaskFieldsBody, 'manual' | 'fixesMain'>> & {
   expectedRevision?: number;

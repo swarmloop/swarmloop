@@ -234,6 +234,27 @@ describe('task actions', () => {
       expect((await tasksOf(harness))[1].title).toBe('Title two');
     }));
 
+  it('takes a dependency added alone to a started task, and refuses any other change of it', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('fix', { files: ['fix.ts'] })]);
+      await harness.actions.addTasks('ada', 'shop', [task('base', { files: ['base.ts'] })]);
+      await started(harness, 'two');
+      const before = (await tasksOf(harness)).find((record) => record.slug === 'two')!;
+
+      await harness.actions.changeTask('ada', 'shop', 'two', { depends: ['fix'] });
+      const after = (await tasksOf(harness)).find((record) => record.slug === 'two')!;
+      expect(after.depends).toEqual(['fix']);
+      expect(after.revision).toBeGreaterThan(before.revision ?? 0);
+
+      const refused = 'two has started: its run takes changes through its own planner';
+      await expect(harness.actions.changeTask('ada', 'shop', 'two', { depends: [] })).rejects.toThrow(refused);
+      await expect(harness.actions.changeTask('ada', 'shop', 'two', { title: 'No' })).rejects.toThrow(refused);
+      await expect(
+        harness.actions.changeTask('ada', 'shop', 'two', { depends: ['fix', 'base'], position: 0 }),
+      ).rejects.toThrow(refused);
+      expect((await tasksOf(harness)).find((record) => record.slug === 'two')!.depends).toEqual(['fix']);
+    }));
+
   it('deletes a task that has not started, and refuses a started one, which is skipped instead', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('gone')]);
