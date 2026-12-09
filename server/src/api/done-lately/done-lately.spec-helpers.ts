@@ -117,7 +117,7 @@ export async function seedAcceptedMilestone(
 }
 
 /** A `DoneLatelyService` built by hand over the app's repositories, with a fresh `RunListRows`. Call `close` when done. */
-export function doneLately(app: TestingModule): { service: DoneLatelyService; close: () => void } {
+export function doneLately(app: TestingModule): { service: DoneLatelyService; rows: RunListRows; close: () => void } {
   const rows = new RunListRows(
     app.get(RunRepository),
     app.get(DocumentRepository),
@@ -134,9 +134,20 @@ export function doneLately(app: TestingModule): { service: DoneLatelyService; cl
     app.get(LiveHub),
   );
   const queries = backlogQueriesOn(app, app.get(Clock));
+  const service = new DoneLatelyService(
+    rows,
+    queries,
+    app.get(AgentCallRepository),
+    app.get(EventRepository),
+    app.get(LiveHub),
+  );
   return {
-    service: new DoneLatelyService(rows, queries, app.get(AgentCallRepository), app.get(EventRepository)),
-    close: () => rows.onModuleDestroy(),
+    service,
+    rows,
+    close: () => {
+      service.onModuleDestroy();
+      rows.onModuleDestroy();
+    },
   };
 }
 

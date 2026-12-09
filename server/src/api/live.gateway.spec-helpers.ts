@@ -1,3 +1,4 @@
+import type { RunState } from '../contract/states/run-state';
 import type { PhaseTimes } from '../core/output/phase-times';
 import type { LiveRunUsage } from '../contract/views/live';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
@@ -85,7 +86,7 @@ export function clientOf(told: Array<[string, unknown]> = []) {
 }
 
 /** The run list as the kept rows give it: only the keys and the parent links matter to a publish. */
-export function rowsOf(runs: Array<{ key: string; parentKey?: string }>) {
+export function rowsOf(runs: Array<{ key: string; parentKey?: string; state?: RunState }>) {
   return {
     read: jest.fn().mockResolvedValue({ view: { runs: runs.map(summaryOf) } }),
     update: jest.fn(async (keys: string[], _phases: PhaseTimes) => {
@@ -97,7 +98,7 @@ export function rowsOf(runs: Array<{ key: string; parentKey?: string }>) {
 }
 
 /** A run row with the fields the counts read. */
-export function summaryOf(row: { key: string; parentKey?: string }) {
+export function summaryOf(row: { key: string; parentKey?: string; state?: RunState }) {
   return { title: '', name: '', state: 'running', createdAt: '2026-01-01T00:00:00Z', ...row };
 }
 
