@@ -4,6 +4,10 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { DONE_SHOWN } from '../../contract/views/overview/done';
+import { Clock } from '../../core/clock';
+import { PhaseTimes } from '../../core/output/phase-times';
+import { LiveHub } from '../../live/live.hub';
+import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { DoneLatelyController } from './done-lately.controller';
 import {
   doneLately,
@@ -192,4 +196,78 @@ describe('DoneLatelyService', () => {
     expect(counts[0]).toBeGreaterThan(0);
     expect(counts[1]).toBe(counts[0]);
   }, 60_000);
+
+  it('names the three reads of a live update as phases of its line', () =>
+    withApp(async (app) => {
+      await seedFinishedList(app, 12);
+      const { service, rows, close } = doneLately(app);
+      try {
+        const phases = new PhaseTimes(app.get(Clock));
+
+        await service.fromView((await rows.read()).view, phases);
+
+        expect(phases.line().replace(/ \d+ ms/g, '')).toBe(
+          'done lately milestones, done lately spend, done lately returns',
+        );
+      } finally {
+        close();
+      }
+    }));
+
+  it('reads the accepted milestones with the keys of their started runs and no description', () =>
+    withApp(async (app) => {
+      const meter = meterDatabase(app.get(DataSource));
+      await seedFinishedList(app, 12);
+
+      const read = await meter.measure(() => backlogQueriesOn(app, app.get(Clock)).acceptedMilestones());
+
+      expect(read.result).toEqual([
+        { backlog: 'shop', number: 1, title: 'Checkout', runKeys: ['task-a', 'task-b', 'task-c'] },
+      ]);
+      expect(read.sources.length).toBeGreaterThan(0);
+      expect(read.sources.filter((source) => /prompt|goal/i.test(source))).toEqual([]);
+    }));
+
+  it('reads the spend and returns of a finished item once across later reads, and again after one of its runs changes', () =>
+    withApp(async (app) => {
+      const meter = meterDatabase(app.get(DataSource));
+      await seedFinishedList(app, 12);
+      const { service, rows, close } = doneLately(app);
+      try {
+        const { view } = await rows.read();
+        const readsOf = (sources: string[], table: string) => sources.filter((source) => source.includes(table));
+
+        const first = await meter.measure(() => service.fromView(view));
+        expect(readsOf(first.sources, 'agent_exchanges')).toHaveLength(1);
+        expect(readsOf(first.sources, 'loop_events')).toHaveLength(1);
+
+        const second = await meter.measure(() => service.fromView(view));
+        expect(readsOf(second.sources, 'agent_exchanges')).toEqual([]);
+        expect(readsOf(second.sources, 'loop_events')).toEqual([]);
+        expect(second.result).toEqual(first.result);
+
+        app.get(LiveHub).changed('task-a');
+        const third = await meter.measure(() => service.fromView(view));
+        expect(readsOf(third.sources, 'agent_exchanges')).toHaveLength(1);
+        expect(readsOf(third.sources, 'loop_events')).toHaveLength(1);
+        expect(third.result).toEqual(first.result);
+      } finally {
+        close();
+      }
+    }));
+
+  it('keeps no figures for the route: it reads them again each time', () =>
+    withApp(async (app) => {
+      const meter = meterDatabase(app.get(DataSource));
+      await seedFinishedList(app, 12);
+      const { service, close } = doneLately(app);
+      try {
+        await service.latest();
+        const again = await meter.measure(() => service.latest());
+
+        expect(again.sources.filter((source) => source.includes('agent_exchanges'))).toHaveLength(1);
+      } finally {
+        close();
+      }
+    }));
 });

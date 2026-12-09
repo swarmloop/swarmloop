@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, MoreThanOrEqual, Not, Repository } from 'typeorm';
-import type { PhaseTimes } from '../../core/output/phase-times';
+import { type PhaseTimes, timed } from '../../core/output/phase-times';
 import { PLAN_CHAT_KIND } from '../../contract/backlog/plan-chat';
 import { BacklogMessageEntity, BacklogTurnEntity } from '../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
@@ -138,16 +138,16 @@ export class StatsRepository {
     phases?: PhaseTimes,
   ): Promise<StatsReading> {
     const counted = await this.counted(since, {}, phases);
-    const stalls = await this.time(phases, 'stalls', () =>
+    const stalls = await timed(phases, 'stalls', () =>
       this.stalls.find({
         select: { startedAt: true, durationMs: true, kind: true },
         where: since === null ? {} : { startedAt: MoreThanOrEqual(since) },
         order: { id: 'ASC' },
       }),
     );
-    const person = await this.time(phases, 'person', () => this.personRows(since));
+    const person = await timed(phases, 'person', () => this.personRows(since));
     const wantedDocuments = wanted(counted.runs);
-    const read = await this.time(phases, 'documents', () => statsDocuments(this.documents, since, wantedDocuments));
+    const read = await timed(phases, 'documents', () => statsDocuments(this.documents, since, wantedDocuments));
     const planChats = read.filter(({ kind }) => kind === PLAN_CHAT_KIND).map(({ body }) => body);
     const documents = read.filter(({ kind }) => kind !== PLAN_CHAT_KIND);
     const { tasks: _tasks, ...rows } = counted;
@@ -159,21 +159,14 @@ export class StatsRepository {
    * log rows, the loop rows and the backlog planner's turns. No document, person or stall is read.
    */
   async counted(since: string | null, scope: CountedScope = {}, phases?: PhaseTimes): Promise<CountedReading> {
-    const { firstRunAt, runs, doneRuns, tasks } = await this.time(phases, 'runs', () => this.runRows(since, scope));
-    const turns = await this.time(phases, 'turns', () =>
+    const { firstRunAt, runs, doneRuns, tasks } = await timed(phases, 'runs', () => this.runRows(since, scope));
+    const turns = await timed(phases, 'turns', () =>
       statsTurns(this.turns, since, [...new Set(tasks.map((task) => task.milestoneId))]),
     );
     const runIds = runs.map((run) => run.id);
-    const { steps, durationRows } = await this.time(phases, 'steps', () =>
-      stepRows(this.steps.manager, { since, runIds }),
-    );
-    const loops = await this.time(phases, 'loops', () => loopRows(this.loops.manager, { since, runIds }));
+    const { steps, durationRows } = await timed(phases, 'steps', () => stepRows(this.steps.manager, { since, runIds }));
+    const loops = await timed(phases, 'loops', () => loopRows(this.loops.manager, { since, runIds }));
     return { firstRunAt, runs, doneRuns, steps, turns, loops, durationRows, tasks };
-  }
-
-  /** Runs the read, and adds its time to the phase when the caller keeps phase times. */
-  private time<T>(phases: PhaseTimes | undefined, name: string, work: () => Promise<T>): Promise<T> {
-    return phases === undefined ? work() : phases.time(name, work);
   }
 
   /**

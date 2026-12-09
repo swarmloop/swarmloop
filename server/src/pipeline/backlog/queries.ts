@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { BacklogTaskView, BacklogView } from '../../contract/backlog/backlog';
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { fileRoute } from '../../contract/documents/run-files';
-import type { PhaseTimes } from '../../core/output/phase-times';
+import { type PhaseTimes, timed } from '../../core/output/phase-times';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../history/entities';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
@@ -49,54 +49,32 @@ export class BacklogQueries {
   }
 
   /**
-   * The accepted milestones of every backlog and the run keys of their tasks. It reads the backlogs, milestones
-   * and tasks only, never a run, so its statements grow with the backlogs and not with the runs.
+   * The accepted milestones of every backlog and the run keys of their tasks. It reads the milestones and the task
+   * runs' state columns only, never a run's flow, so its statements do not grow with the runs.
    */
-  async acceptedMilestones(): Promise<AcceptedMilestone[]> {
-    const found = await Promise.all(
-      (await this.backlogs.listBacklogs()).map(async (backlog) => {
-        const id = backlog.id as number;
-        const [milestones, tasks] = await Promise.all([this.backlogs.milestones(id), this.backlogs.tasks(id)]);
-        return milestones
-          .filter((milestone) => milestone.status === 'accepted')
-          .map((milestone) => ({
-            backlog: backlog.name,
-            number: milestone.number,
-            title: milestone.title,
-            runKeys: tasks.filter((task) => task.milestoneId === milestone.id).flatMap((task) => task.runKey ?? []),
-          }));
-      }),
-    );
-    return found.flat();
+  acceptedMilestones(): Promise<AcceptedMilestone[]> {
+    return this.backlogs.acceptedMilestoneRuns();
   }
 
   private async build(backlog: StoredBacklog, phases?: PhaseTimes): Promise<BacklogView> {
     const id = backlog.id as number;
-    const [milestones, requirements, tasks, decisions, events, turnUsd] = await this.timed(
-      phases,
-      'backlog reads',
-      () =>
-        Promise.all([
-          this.backlogs.milestones(id),
-          this.backlogs.requirements(id),
-          this.backlogs.tasks(id),
-          this.backlogs.decisions(id),
-          this.backlogs.events(id, EVENT_LIMIT),
-          this.chat.usdByMilestone(id),
-        ]),
+    const [milestones, requirements, tasks, decisions, events, turnUsd] = await timed(phases, 'backlog reads', () =>
+      Promise.all([
+        this.backlogs.milestones(id),
+        this.backlogs.requirements(id),
+        this.backlogs.tasks(id),
+        this.backlogs.decisions(id),
+        this.backlogs.events(id, EVENT_LIMIT),
+        this.chat.usdByMilestone(id),
+      ]),
     );
-    const runs = await this.timed(phases, 'started runs', () => this.startedRuns(tasks));
-    const figures = await this.timed(phases, 'task figures', () => this.figures.of(runs));
-    return this.timed(phases, 'assemble', () =>
+    const runs = await timed(phases, 'started runs', () => this.startedRuns(tasks));
+    const figures = await timed(phases, 'task figures', () => this.figures.of(runs));
+    return timed(phases, 'assemble', () =>
       Promise.resolve(
         this.assemble(backlog, { milestones, requirements, tasks, decisions, events, turnUsd, runs, figures }),
       ),
     );
-  }
-
-  /** Runs the read, and adds its time to the phase when the caller keeps phase times. */
-  private timed<T>(phases: PhaseTimes | undefined, name: string, work: () => Promise<T>): Promise<T> {
-    return phases === undefined ? work() : phases.time(name, work);
   }
 
   private assemble(backlog: StoredBacklog, reads: BacklogReads): BacklogView {
