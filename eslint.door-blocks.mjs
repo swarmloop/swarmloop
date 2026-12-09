@@ -87,6 +87,7 @@ export const doorRuleBlocks = [
       'server/src/steps/shared/epics/epic-between-passes.ts',
       'server/src/steps/run-rebase.ts',
       'server/src/pipeline/backlog/main/epic-main-moves.ts',
+      'server/src/pipeline/backlog/main/wait-wake.ts', // leaves an epic that the epic main move takes to it
     ],
     names: ['takesMain'],
     message: 'Only the epic main door decides which epic takes main.',

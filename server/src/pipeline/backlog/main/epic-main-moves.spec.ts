@@ -1,3 +1,5 @@
+import { REASON } from '../../../contract/reasons/reason-words';
+import { storedState } from '../../../history/run-state';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { backlogHarness } from './backlog.spec-helpers';
 
@@ -70,6 +72,59 @@ describe('EpicMainMoves', () => {
     withHarness(async (h) => {
       await epicBetweenPasses(h);
       h.epics.held.add(`web@${h.fake.headOf('acme/web')}`);
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+    }));
+
+  it('leaves an epic held for a task it depends on, and moves it once that task merges', () =>
+    withHarness(async (h) => {
+      const { key, backlogId } = await epicBetweenPasses(h);
+      const fix = await h.seedTask(backlogId, 'fix');
+      await h.backlogs.saveTask({ ...(await h.task(backlogId, 'a')), depends: ['fix'] });
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+      await h.backlogs.saveTask({ ...fix, status: 'merged' });
+      await h.tick();
+      expect(rebases(h)).toEqual([
+        { type: 'rebase', key, idempotencyKey: `epic-main-${key}-web@${h.fake.headOf('acme/web')}` },
+      ]);
+    }));
+
+  it('wakes an epic held on the main wait once its dependency is skipped on a head it already holds, once per wait', () =>
+    withHarness(async (h) => {
+      const { key, backlogId } = await epicBetweenPasses(h);
+      const fix = await h.seedTask(backlogId, 'fix');
+      await h.backlogs.saveTask({ ...(await h.task(backlogId, 'a')), depends: ['fix'] });
+      await h.moveRun(key, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: REASON.waitsForMain, message: 'waiting for fix' },
+      });
+      const head = h.fake.headOf('acme/web');
+      h.epics.held.add(`web@${head}`);
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+
+      await h.backlogs.saveTask({ ...fix, status: 'skipped' });
+      await h.tick();
+      const since = storedState((await h.runs.findRun(key))!).reason?.since;
+      expect(rebases(h)).toEqual([
+        { type: 'rebase', key, idempotencyKey: `epic-main-${key}-wait-${since}-web@${head}` },
+      ]);
+      await h.tick();
+      expect(rebases(h)).toHaveLength(1);
+    }));
+
+  it('sends nothing to an epic held on a head it holds while its task still waits for main', () =>
+    withHarness(async (h) => {
+      const { key } = await epicBetweenPasses(h);
+      await h.moveRun(key, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: REASON.waitsForMain, message: 'waits for a green main of web' },
+      });
+      h.epics.held.add(`web@${h.fake.headOf('acme/web')}`);
+      h.setMain('web', 'red');
       await h.tick();
       expect(rebases(h)).toEqual([]);
     }));

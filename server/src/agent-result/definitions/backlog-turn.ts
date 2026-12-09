@@ -120,7 +120,9 @@ const taskFields = {
   description: text('The brief of the task'),
   repositories: list('The repositories of the backlog the task changes'),
   covers: list('The requirements the task covers, like M1.R2'),
-  depends: list('The tasks or requirements it waits for'),
+  depends: list(
+    'The tasks or requirements it waits for; a task that has started takes a changeTask that gives depends alone, with all its current depends and the new one, and its run waits for that task',
+  ),
   files: list('The files it changes'),
   proof: list(
     "The tests or checks that prove it, each one something the task's own run can check (a test, a check command or a CI job of its repository); never git, which a planner turn does not have",
