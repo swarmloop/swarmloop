@@ -1,6 +1,5 @@
 import { runLogPath } from '../../core/output/run-logs';
 import { dockerFailure } from '../../sandbox/containers/check-network';
-import { steadyServeEnv } from '../../sandbox/render/steady-page';
 import type { Clock } from '../../core/clock';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
@@ -32,7 +31,8 @@ export interface ServeBuildDeps {
 /**
  * Runs `screens.build`, when the project names one, to its end as its own phase before the app is served, under the
  * command limits of every check. The app's start wait begins after it, so a slow build never counts against it. A build
- * that fails is a failure with the end of its output.
+ * that fails is a failure with the end of its output. The build runs like every other check container, with no network
+ * and no extra environment; the steady clock, seed and zone are the served app's.
  */
 export async function buildBeforeServe(
   deps: ServeBuildDeps,
@@ -46,7 +46,7 @@ export async function buildBeforeServe(
   const file = runLogPath(root, input.key, `${step}-${deps.round}`);
   const done = await runShell(
     { root, clock, sandbox, halted: deps.halted },
-    { ...input, step, env: steadyServeEnv, network: undefined },
+    { ...input, step, env: undefined, network: undefined },
     deps.launch,
     screens.build,
     deps.mount,
