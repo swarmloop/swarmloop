@@ -7,7 +7,16 @@ const START = '2026-11-10T08:00:00.000Z';
 const NO_PERSON: StatsRows['person'] = { answers: [], planChats: [], backlogMessages: [] };
 
 function run(id: number, extra: Partial<StatsRunRow> = {}): StatsRunRow {
-  return { id, key: `run-${id}`, prompt: null, status: 'done', runtime: 'claude', createdAt: START, ...extra };
+  return {
+    id,
+    key: `run-${id}`,
+    prompt: null,
+    status: 'done',
+    runtime: 'claude',
+    createdAt: START,
+    milestoneId: null,
+    ...extra,
+  };
 }
 
 function spend(runId: number, usd: number): StatsRows['steps'][number] {

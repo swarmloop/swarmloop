@@ -14,6 +14,7 @@ import {
   MilestoneEntity,
   RequirementEntity,
 } from './backlog.entities';
+import type { MilestoneStatus } from '../../contract/backlog/backlog';
 import { LiveHub } from '../../live/live.hub';
 import { isPlannedRun } from './task-rows';
 import {
@@ -41,6 +42,24 @@ import {
 import { transaction } from '../database/transaction';
 
 export type { BacklogTaskRecord };
+
+/** A milestone with the backlog it belongs to, as `allMilestones` reads it. */
+interface MilestoneOfBacklog {
+  backlogName: string;
+  backlogId: number;
+  id: number;
+  number: number;
+  title: string;
+  goal: string;
+  status: MilestoneStatus;
+}
+
+/** The newest main event of a repository in a backlog, as `latestMainEvents` reads it. */
+interface LatestMainEvent {
+  backlogId: number;
+  repository: string;
+  kind: 'main-red' | 'main-green';
+}
 
 /** `touched` hears the key of each run whose label a task write may change. */
 function touching(base: BacklogWriters, manager: EntityManager, touched: (runKey: string) => void): BacklogWriters {
@@ -195,6 +214,31 @@ export class BacklogRepository implements BacklogWriters {
       .orderBy('event.id', 'DESC')
       .getOne();
     return row === null ? null : (row.kind as 'main-red' | 'main-green');
+  }
+
+  /** The newest main event (`main-red` or `main-green`) of each repository of each backlog, in one statement. */
+  latestMainEvents(): Promise<LatestMainEvent[]> {
+    const repository = (alias: string): string => `json_extract(${alias}.facts, '$.repository')`;
+    const main = (alias: string): string => `${alias}.kind IN ('main-red', 'main-green')`;
+    return this.dataSource.manager.query(
+      `SELECT event.backlog_id AS backlogId, ${repository('event')} AS repository, event.kind AS kind
+         FROM backlog_events event
+         WHERE ${main('event')} AND event.id = (
+           SELECT MAX(later.id) FROM backlog_events later
+           WHERE later.backlog_id = event.backlog_id AND ${main('later')}
+             AND ${repository('later')} = ${repository('event')})
+         ORDER BY event.backlog_id, event.id`,
+    );
+  }
+
+  /** Every milestone of every backlog, in one statement, ordered by backlog id and milestone number. */
+  allMilestones(): Promise<MilestoneOfBacklog[]> {
+    return this.dataSource.manager.query(
+      `SELECT backlog.name AS backlogName, backlog.id AS backlogId, milestone.id AS id, milestone.number AS number,
+           milestone.title AS title, milestone.goal AS goal, milestone.status AS status
+         FROM backlog_milestones milestone JOIN backlogs backlog ON backlog.id = milestone.backlog_id
+         ORDER BY backlog.id, milestone.number`,
+    );
   }
 
   /** Backlog tasks on the whole server that hold a place: their run, or a subtask of their run, is working. */
