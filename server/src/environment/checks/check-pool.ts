@@ -7,7 +7,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { CheckCommandEntity } from '../../history/entities';
 import type { LiveHub } from '../../live/live.hub';
 import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput } from '../project/types';
-import { CheckSlots } from './check-slots';
+import { CheckSlots, LineTurn } from './check-slots';
 import { CheckCapacity } from './check-capacity';
 import type { CpuSlice } from '../../sandbox/launch/types';
 import { checkRun } from '../project/config';
@@ -106,10 +106,11 @@ export class CheckPool {
     input: EnvironmentInput,
     onAhead: (ahead: number) => void,
     fn: (place: number, cpuSlice?: CpuSlice | null) => Promise<T>,
+    turn?: LineTurn,
   ): Promise<T | null> {
     try {
       if (this.deps.readCores) await this.capacity.enter();
-      const taken = await this.slots.take(input.key, onAhead);
+      const taken = await this.slots.take(input.key, onAhead, turn);
       if (!taken) return null;
       try {
         return await fn(taken.place, this.capacity.slice(taken.place));
@@ -124,15 +125,18 @@ export class CheckPool {
   /**
    * Runs the commands of every repository in the one line of places of the whole server: the checks that fit on the cores, at most CHECKS_PARALLEL. A
    * repository's browser checks start once its other checks have ended, because their serve command builds in the worktree those checks use. Waits for all
-   * of them, then throws the first error, or ChecksStopped when a Stop took a command out of the line.
+   * of them, then throws the first error, or ChecksStopped when a Stop took a command out of the line. The commands of one call share one turn in the
+   * line: they keep the place their step took with its first command, so its browser checks never queue behind runs that reached checks after it. A new
+   * call, a checks step that runs again, is a new turn.
    */
   async runAll(input: EnvironmentInput, attemptId: string, repos: CheckedRepo[]): Promise<void> {
     const errors: unknown[] = [];
     this.deps.live?.changed(input.key);
     let stopped = false;
+    const turn = new LineTurn();
     const run = async (repo: CheckedRepo, row: CheckCommandEntity): Promise<void> => {
       try {
-        const result = await this.runCommand(input, attemptId, repo, row);
+        const result = await this.runCommand(input, attemptId, repo, row, turn);
         if (result) {
           repo.results[repo.rows.indexOf(row)] = result;
         } else {
@@ -167,12 +171,14 @@ export class CheckPool {
     attemptId: string,
     repo: CheckedRepo,
     row: CheckCommandEntity,
+    turn: LineTurn,
   ): Promise<CheckResult | null> {
     const inPlace = () =>
       this.withPlace(
         input,
         (ahead) => this.waiting(input, row, ahead),
         (place, cpuSlice) => this.runInPlace(input, attemptId, repo, row, place, cpuSlice),
+        turn,
       );
     // The turn comes before the place: a check that waits for its folder holds no place, so other checks use it.
     const entry = this.browserEntry(repo, row);
