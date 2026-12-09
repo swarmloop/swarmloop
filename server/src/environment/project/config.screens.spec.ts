@@ -102,6 +102,18 @@ describe('screens and design of the manifest', () => {
     ]);
     const config = fromSwarmloop(own);
     expect(config.screens?.url).toBe('http://localhost:3921');
+    for (const part of [
+      'cd dashboard',
+      'SWARMLOOP_API_URL=',
+      'SWARMLOOP_SOCKET_URL=',
+      'SWARMLOOP_PUBLIC_URL=',
+      'npx next build',
+    ]) {
+      expect(config.screens?.build).toContain(part);
+    }
+    expect(config.screens?.serve).not.toContain('next build');
+    expect(config.screens?.serve).toContain('dashboard/test/fixture-api.ts 3922');
+    expect(config.screens?.serve).toContain('npx next start -p 3921');
     const sizes = [
       { width: 1440, height: 900 },
       { width: 390, height: 844 },

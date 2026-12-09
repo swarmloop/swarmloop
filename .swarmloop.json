@@ -82,7 +82,8 @@
   ],
   "cache": ["/home/sandbox/.npm"],
   "screens": {
-    "serve": "A=$(hostname -i | cut -d' ' -f1) && node --experimental-strip-types dashboard/test/fixture-api.ts 3922 $A & A=$(hostname -i | cut -d' ' -f1) && cd dashboard && export SWARMLOOP_API_URL=http://$A:3922 SWARMLOOP_SOCKET_URL=http://$A:3922 SWARMLOOP_PUBLIC_URL=http://$A:3921 && npx next build && npx next start -p 3921",
+    "build": "A=$(hostname -i | cut -d' ' -f1) && cd dashboard && export SWARMLOOP_API_URL=http://$A:3922 SWARMLOOP_SOCKET_URL=http://$A:3922 SWARMLOOP_PUBLIC_URL=http://$A:3921 && npx next build",
+    "serve": "A=$(hostname -i | cut -d' ' -f1) && node --experimental-strip-types dashboard/test/fixture-api.ts 3922 $A & A=$(hostname -i | cut -d' ' -f1) && cd dashboard && export SWARMLOOP_API_URL=http://$A:3922 SWARMLOOP_SOCKET_URL=http://$A:3922 SWARMLOOP_PUBLIC_URL=http://$A:3921 && npx next start -p 3921",
     "url": "http://localhost:3921",
     "pages": [
       {
