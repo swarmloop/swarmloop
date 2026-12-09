@@ -17,7 +17,7 @@ function touch(folder: string, name: string): void {
 }
 
 /** A repository whose committed manifest names screens, with its design rules in `rules`. */
-function mountWith(name: string, design: object | null): SandboxMount[] {
+function mountWith(name: string, design: object | null, withScreens = true): SandboxMount[] {
   const path = join(root, 'tree', name);
   mkdirSync(path, { recursive: true });
   git(path, ['init', '-q']);
@@ -26,7 +26,8 @@ function mountWith(name: string, design: object | null): SandboxMount[] {
     url: 'http://localhost:3000',
     pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
   };
-  writeFileSync(join(path, '.swarmloop.json'), JSON.stringify({ version: 1, image: 'node:22', screens, design }));
+  const manifest = { version: 1, image: 'node:22', ...(withScreens ? { screens } : {}), design };
+  writeFileSync(join(path, '.swarmloop.json'), JSON.stringify(manifest));
   git(path, ['add', '.']);
   git(path, ['-c', 'user.email=a@b.c', '-c', 'user.name=A', 'commit', '-q', '-m', 'm']);
   return [{ hostPath: path, containerPath: '/work', readonly: true }];
@@ -61,6 +62,15 @@ describe('reviewImages', () => {
     expect(section?.body).not.toContain('checks/2/');
     expect(section?.body).not.toContain('implement/1/');
     expect(section?.body).not.toContain('notes.txt');
+  });
+
+  it('takes the design rules of the first repository that names screens', async () => {
+    touch(imagesDir(config, 'R-3'), 'checks/1/overview-20x10.png');
+    const noScreens = mountWith('no-screens', {}, false);
+    const both = [...noScreens, ...mountWith('second', { rules: 'docs/SECOND.md' })];
+    const section = await reviewImages(config, 'R-3', both);
+    expect(section?.body.split('\n')).toContain('The design rules of the project are in docs/SECOND.md.');
+    expect(await reviewImages(config, 'R-3', noScreens)).toBeNull();
   });
 
   it('is null when the run has no checks folder or its round is empty', async () => {
