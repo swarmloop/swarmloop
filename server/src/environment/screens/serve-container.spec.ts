@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { envArgs } from '../../sandbox/launch/guard';
 import { serveOn } from './serve-container';
 import { BUILD, NAME, setupServing as setup, type ServingOptions } from './serve-container.spec-helpers';
 
@@ -87,6 +88,19 @@ describe('serveOn', () => {
       expect(outcome).toEqual({ ok: true, value: '10.9.0.7' });
       expect(shellOf(launches)).toEqual([BUILD, 'npm run serve']);
       expect(calls.filter((call) => call.at(-2) === 'sh')).toHaveLength(3);
+    });
+
+    it('launches the build with no network and no extra environment, so the launch guard lets it through', async () => {
+      const { deps, network, launches } = setup({ build: { output: 'built', code: 0 } });
+      await serveOn(network, deps, () => Promise.resolve());
+      const [build, serve] = launches;
+      expect(build?.project?.shell).toBe(BUILD);
+      expect(build?.network).toBeUndefined();
+      expect(build?.env).toBeUndefined();
+      expect(() => envArgs(build)).not.toThrow();
+      expect(envArgs(serve)).toEqual(
+        expect.arrayContaining(['SWARMLOOP_SEED=1', 'SWARMLOOP_NOW=2026-01-01T12:00:00.000Z', 'TZ=UTC']),
+      );
     });
 
     it('fails with the output of a failed build, and never starts the app', async () => {
