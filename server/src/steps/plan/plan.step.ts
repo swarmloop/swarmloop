@@ -34,7 +34,7 @@ import { answerMessages, type MessageDeps } from './messages';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { designRulesOf } from '../shared/git-work/project-rules';
-import { repositoryScreens } from '../shared/screens/repository-screens';
+import { repositoryScreens } from '../../environment/screens/repository-screens';
 import { mockupApproval, references } from './mockups/visit-mockups';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, type PlanLaunchDeps } from './visit-launch';
