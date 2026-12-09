@@ -1,5 +1,5 @@
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
-import { makeRepo, runGit, writeFiles } from '../../git/repo.spec-helpers';
+import { commitFiles, makeRepo, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import type { CheckEntry } from '../image/manifest-types';
 import type { EnvironmentInput, PreparedEnvironment } from '../project/types';
 import { addCheckRows } from './check-rows';
@@ -7,9 +7,14 @@ import { addCheckRows } from './check-rows';
 const E2E: CheckEntry = { run: 'npx e2e run', name: 'e2e', paths: ['web/'], browser: true };
 const API: CheckEntry = { run: 'npm test api', paths: ['api/'] };
 
-function setup(files: Record<string, string>) {
+function setup(files: Record<string, string>, moved?: Record<string, string>) {
   const repo = makeRepo({ 'README.md': 'x\n', 'web/index.html': '<p>a</p>\n', 'api/main.ts': 'a\n' });
   const ref = runGit(repo, ['rev-parse', 'HEAD']).trim();
+  let baseTips: Record<string, string> | undefined;
+  if (moved) {
+    commitFiles(repo, moved);
+    baseTips = { web: runGit(repo, ['rev-parse', 'HEAD']).trim() };
+  }
   writeFiles(repo, files);
   const added: Partial<CheckCommandEntity>[] = [];
   const deps = {
@@ -25,7 +30,11 @@ function setup(files: Record<string, string>) {
   const prepared = {
     record: { repo: 'web', ref, config: { checks: [E2E, API] } },
   } as unknown as PreparedEnvironment;
-  const input = { run: { id: 1, activeAttempt: 'a1' } as RunEntity, key: 'r1', step: 'checks' } as EnvironmentInput;
+  const input = {
+    run: { id: 1, activeAttempt: 'a1', baseTips } as RunEntity,
+    key: 'r1',
+    step: 'checks',
+  } as EnvironmentInput;
   const rows = () =>
     addCheckRows(deps, {
       input,
@@ -52,5 +61,39 @@ describe('a browser check and its paths', () => {
   it('runs when the change touches its paths, and the others with paths wait', async () => {
     const { rows } = setup({ 'web/index.html': '<p>b</p>\n' });
     expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run']);
+  });
+});
+
+describe('a base that moved after the run started', () => {
+  const webMoved = { 'web/index.html': '<p>main</p>\n' };
+
+  it('skips the web check for a server-only change, though main gained files under web/', async () => {
+    const { rows, deps } = setup({ 'api/main.ts': 'b\n' }, webMoved);
+    const result = await rows();
+    expect(result.rows.map((row) => row.command)).toEqual(['npm test api']);
+    expect(result.byPaths).toBe(1);
+    expect(deps.live.log).toHaveBeenCalledWith(expect.objectContaining({ body: 'e2e: no change under web/\n' }));
+  });
+
+  it('runs the web check when the run changes a file under web/', async () => {
+    const { rows } = setup({ 'web/index.html': '<p>own</p>\n' }, webMoved);
+    expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run']);
+  });
+
+  it('runs the web check when the run adds an untracked file under web/', async () => {
+    const { rows } = setup({ 'web/new.html': '<p>new</p>\n' }, webMoved);
+    expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run']);
+  });
+
+  it('runs every check when the run changes a file outside every list', async () => {
+    const { rows } = setup({ 'README.md': 'own\n' }, webMoved);
+    expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run', 'npm test api']);
+  });
+
+  it('does not count what main gained outside every list as a change of the run', async () => {
+    const { rows } = setup({ 'api/main.ts': 'b\n' }, { 'README.md': 'main\n' });
+    const result = await rows();
+    expect(result.rows.map((row) => row.command)).toEqual(['npm test api']);
+    expect(result.byPaths).toBe(1);
   });
 });
