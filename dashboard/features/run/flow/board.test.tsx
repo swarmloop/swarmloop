@@ -84,6 +84,13 @@ describe('FlowBoard', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Checks sent it back: dashboard tests');
   });
 
+  it('draws no return line and no note for a run without returns', () => {
+    const { container } = render(<FlowBoard phases={phases} returns={[]} selected={null} onSelect={vi.fn()} />);
+
+    expect(container.querySelector('[data-testid="return-lines"]')).toBeNull();
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('shows a failed card in the error color with its own icon', () => {
     const board: FlowView['phases'] = [
       { phase: 'checks', steps: [{ name: 'checks', status: 'failed', current: false, attempts: 1 }] },
@@ -217,13 +224,38 @@ describe('FlowBoard', () => {
     );
 
     expect(
-      screen.getByText('code review → implement · once · Code review sent it back: requirements, quality'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('checks → implement · 2 times')).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/review_|npm test/);
+      screen.getByLabelText('code review → implement · once · Code review sent it back: requirements, quality'),
+    ).toHaveTextContent(/^code review×1$/);
+    expect(screen.getByLabelText('checks → implement · 2 times')).toHaveTextContent(/^checks×2$/);
+    expect(container.textContent).not.toMatch(/review_|npm test|implement\s*·/);
     await user.hover(screen.getByRole('button', { name: /implement/ }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       '2 visits: code review sent it back once, checks sent it back 2 times',
+    );
+  });
+
+  it('opens the whole return, with why, when its note is focused', async () => {
+    const user = userEvent.setup({ delay: null });
+    const board: FlowView['phases'] = [
+      { phase: 'implementation', steps: [{ name: 'implement', status: 'done', current: false, attempts: 2 }] },
+      { phase: 'code-review', steps: [{ name: 'code-review', status: 'done', current: false, attempts: 1 }] },
+    ];
+    const returns: FlowView['returns'] = [
+      {
+        counter: 'review',
+        count: 1,
+        from: 'code-review',
+        to: 'implement',
+        words: 'Code review sent it back: requirements, quality',
+      },
+    ];
+    render(<FlowBoard phases={board} returns={returns} selected={null} onSelect={vi.fn()} />);
+
+    await user.tab();
+
+    expect(screen.getByRole('note')).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'code review → implement · once · Code review sent it back: requirements, quality',
     );
   });
 
@@ -264,8 +296,8 @@ describe('FlowBoard', () => {
     render(<FlowBoard phases={board} returns={returns} selected={null} onSelect={vi.fn()} />);
 
     expect(
-      screen.getByText('pipeline → implement · 3 times · CI sent it back: merge conflict: automatic rebase'),
-    ).toBeInTheDocument();
+      screen.getByLabelText('pipeline → implement · 3 times · CI sent it back: merge conflict: automatic rebase'),
+    ).toHaveTextContent(/^pipeline×3$/);
     const pipeline = screen.getByRole('button', { name: /pipeline/ });
     expect(within(pipeline).getByText('will run again')).toBeInTheDocument();
     expect(

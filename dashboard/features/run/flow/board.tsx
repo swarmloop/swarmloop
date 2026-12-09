@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactElement } from 'react';
+import { useRef } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { usePhone } from '../../../lib/appearance/use-phone';
@@ -10,7 +11,9 @@ import type { CheckCommandView, FlowView } from '@contract/api';
 import type { StateReason } from '@contract/states/run-state';
 import { withReport } from '../status/phases';
 import { StepCard } from './step-card';
-import { returnLine } from './return-words';
+import { ReturnLines } from './return-lines';
+import { railWidth, returnRoutes, topHeight } from './return-route';
+import { useBoardLayout } from './use-board-layout';
 
 export function FlowBoard({
   phases,
@@ -31,17 +34,25 @@ export function FlowBoard({
 }): ReactElement {
   const phone = usePhone();
   const columns = Math.max(phases.length, 1);
+  const root = useRef<HTMLDivElement>(null);
+  const layout = useBoardLayout(root, phases, phone, returns.length);
+  const routes = layout ? returnRoutes(layout, returns) : [];
+  const room = returns.length === 0 ? {} : phone ? { pr: `${railWidth(returns.length)}px` } : {};
+  // flow-root keeps the room above the grid inside the board: its margin must not collapse through the board.
   return (
-    <Box sx={{ mt: 4 }}>
+    <Box ref={root} sx={{ mt: 4, position: 'relative', display: 'flow-root', ...room }}>
+      <ReturnLines returns={returns} routes={routes} phone={phone} />
       <Box
+        data-phase-grid=""
         sx={{
+          ...(returns.length > 0 && !phone ? { mt: `${topHeight(returns.length)}px` } : {}),
           display: 'grid',
           gridTemplateColumns: phone ? 'minmax(0, 1fr)' : `repeat(${columns}, minmax(0, 1fr))`,
           gap: 1.5,
         }}
       >
         {phases.map((phase) => (
-          <Box key={phase.phase} sx={{ minWidth: 0 }}>
+          <Box key={phase.phase} data-phase={phase.phase} sx={{ minWidth: 0 }}>
             <Typography
               variant="overline"
               color="text.secondary"
@@ -70,11 +81,6 @@ export function FlowBoard({
           </Box>
         ))}
       </Box>
-      {returns.map((edge) => (
-        <Typography key={edge.counter} variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-          {returnLine(edge)}
-        </Typography>
-      ))}
     </Box>
   );
 }
