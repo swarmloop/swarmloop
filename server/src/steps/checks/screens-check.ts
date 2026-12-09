@@ -1,7 +1,7 @@
 import { basename } from 'path';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { RequiredCheckFailed } from '../../environment/project/environments';
-import { repositoryScreens } from '../shared/screens/repository-screens';
+import { repositoryScreens } from '../../environment/screens/repository-screens';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { checkedPages } from '../shared/screens/checked-pages';
 
