@@ -14,3 +14,41 @@ test('the run page shows its steps and the events of a step', async ({ page }) =
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   expect(await failedAnswers(responses)).toEqual([]);
 });
+
+const SIZES = [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'phone', width: 390, height: 844 },
+];
+const CHECKS_LINE = 'checks → implement · once · Checks sent it back: dashboard tests';
+const REVIEW_LINE = 'code review → implement · 2 times · Code review sent it back: requirements, quality';
+
+for (const size of SIZES) {
+  test(`the run page draws a line for each return inside its board on a ${size.name}`, async ({ page }) => {
+    const responses = collectApiAnswers(page);
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.goto('/runs/run-working');
+
+    const lines = page.locator('[data-testid="return-lines"] path[data-return]');
+    await expect(lines).toHaveCount(2);
+    const board = await page.locator('[data-phase-grid]').locator('..').boundingBox();
+    const firstCard = await page.locator('[data-phase] button').first().boundingBox();
+    expect(board).not.toBeNull();
+    expect(firstCard).not.toBeNull();
+    for (const line of await lines.all()) {
+      const box = await line.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(board!.x - 1);
+      expect(box!.y).toBeGreaterThanOrEqual(board!.y - 1);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(board!.x + board!.width + 1);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(board!.y + board!.height + 1);
+      if (size.name === 'desktop') {
+        expect(box!.y + box!.height).toBeLessThanOrEqual(firstCard!.y);
+      }
+    }
+    await expect(page.getByLabel(CHECKS_LINE)).toBeVisible();
+    await expect(page.getByLabel(REVIEW_LINE)).toBeVisible();
+    await page.getByLabel(REVIEW_LINE).hover();
+    await expect(page.getByRole('tooltip')).toHaveText(REVIEW_LINE);
+    expect(await failedAnswers(responses)).toEqual([]);
+  });
+}

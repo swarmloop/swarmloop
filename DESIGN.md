@@ -49,6 +49,7 @@ Chart colors, checked for colour-blind separation and contrast against each mode
 - Merged and done are success (`--chart-done` in a chart).
 - Errors and failed are error (`--chart-failed` in a chart).
 - A run that waits for a person is warning; a returned run is `--chart-returns`; a skipped step is `--swarmloop-skipped`.
+- The run board's return lines are `text.secondary`, a neutral standard color the product owner chose, one equal 16 px gap apart in height and width; a returned run keeps `--chart-returns`.
 - A color never carries a second meaning, and a state is never told by color alone: its words are next to it.
 
 ## Spacing and shape

@@ -51,9 +51,19 @@ export function runFlow(): FlowView {
         name,
         status: statusOf(name),
         current: name === 'implement',
-        attempts: statusOf(name) === 'waiting' ? 0 : 1,
+        attempts: name === 'implement' ? 4 : statusOf(name) === 'waiting' ? 0 : 1,
       })),
     })),
+    returns: [
+      { counter: 'checks', count: 1, from: 'checks', to: 'implement', words: 'Checks sent it back: dashboard tests' },
+      {
+        counter: 'review',
+        count: 2,
+        from: 'code-review',
+        to: 'implement',
+        words: 'Code review sent it back: requirements, quality',
+      },
+    ],
   });
 }
 
