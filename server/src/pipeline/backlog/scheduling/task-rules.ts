@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import type { ChangeTaskBody } from '../../../contract/commands/backlog-actions';
 import { settled } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { noFileWords } from '../../../steps/plan/tasks';
@@ -46,6 +47,40 @@ export function checkNotStartedForChange(task: Pick<BacklogTaskRecord, 'slug' | 
   if (isStarted(task)) {
     throw new ConflictException(`${task.slug} has started: its run takes changes through its own planner`);
   }
+}
+
+/** The fields of a change besides `depends`, which a change that only adds a dependency leaves out. */
+const OTHER_FIELDS = [
+  'title',
+  'description',
+  'repositories',
+  'covers',
+  'files',
+  'proof',
+  'attachments',
+  'milestone',
+  'position',
+] as const satisfies readonly (keyof ChangeTaskBody)[];
+
+/**
+ * A change that only adds to a task's `depends`: the list is given, holds every current dependency, and no other field
+ * or position is given. It is the one change a started task takes, for a run that needs what another task makes.
+ */
+export function addsDependsOnly(task: Pick<BacklogTaskRecord, 'depends'>, body: ChangeTaskBody): boolean {
+  const { depends } = body;
+  return (
+    Array.isArray(depends) &&
+    task.depends.every((id) => depends.includes(id)) &&
+    OTHER_FIELDS.every((field) => body[field] === undefined)
+  );
+}
+
+/** A started task takes a change that adds to its depends alone; any other change of it is refused. */
+export function checkChangeAllowed(
+  task: Pick<BacklogTaskRecord, 'slug' | 'runKey' | 'depends'>,
+  body: ChangeTaskBody,
+): void {
+  if (!addsDependsOnly(task, body)) checkNotStartedForChange(task);
 }
 
 /** A delete is refused for a started task; skipping is the way out. */

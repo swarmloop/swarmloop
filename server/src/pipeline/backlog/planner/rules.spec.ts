@@ -52,6 +52,25 @@ describe('PlannerRules', () => {
       ).toBeNull();
     }));
 
+  it('allows a started task a dependency added alone, and refuses it any other change', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.task(backlogId, null, 'going', { runKey: 'going-1', status: 'running' });
+      await harness.task(backlogId, null, 'later');
+      expect(
+        await refusal(harness, { action: 'changeTask', task: 'going', revision: 0, depends: ['later'] }),
+      ).toBeNull();
+      expect(
+        await refusal(harness, {
+          action: 'changeTask',
+          task: 'going',
+          revision: 0,
+          depends: ['later'],
+          description: 'new',
+        }),
+      ).toContain('has started: skipBacklogTask skips it');
+    }));
+
   it('refuses a command to a run that is not one of the backlog', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();

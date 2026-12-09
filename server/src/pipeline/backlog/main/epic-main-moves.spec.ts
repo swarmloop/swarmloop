@@ -74,6 +74,20 @@ describe('EpicMainMoves', () => {
       expect(rebases(h)).toEqual([]);
     }));
 
+  it('leaves an epic held for a task it depends on, and moves it once that task merges', () =>
+    withHarness(async (h) => {
+      const { key, backlogId } = await epicBetweenPasses(h);
+      const fix = await h.seedTask(backlogId, 'fix');
+      await h.backlogs.saveTask({ ...(await h.task(backlogId, 'a')), depends: ['fix'] });
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+      await h.backlogs.saveTask({ ...fix, status: 'merged' });
+      await h.tick();
+      expect(rebases(h)).toEqual([
+        { type: 'rebase', key, idempotencyKey: `epic-main-${key}-web@${h.fake.headOf('acme/web')}` },
+      ]);
+    }));
+
   it('waits while a subtask runs or is held, and moves the epic once none does', () =>
     withHarness(async (h) => {
       await epicBetweenPasses(h);

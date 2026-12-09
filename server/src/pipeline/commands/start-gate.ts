@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type { StepName } from '../../contract/steps/steps';
 import type { StartBy, StepOptions } from '../../core/errors/pipeline-result';
@@ -7,6 +7,7 @@ import { refusedAsBusy } from '../../history/commands/run-busy';
 import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import type { Admission } from '../../steps/shared/agent-start/agent-door';
 import { StepRegistry } from '../../steps/step.registry';
+import { RedMainWait } from '../backlog/main/red-main-wait';
 import { CommandService } from './command.service';
 import { PERSON_RESUME } from './resume-sender';
 import { RunGuards } from '../lifecycle/run-guards';
@@ -35,6 +36,8 @@ export class StartGate {
     /** The registry is found when a start is admitted: the steps reach the subtask port, which holds this gate. */
     private readonly modules: ModuleRef,
     private readonly door: AgentDoor,
+    /** Holds a run whose backlog task depends on a task that is not settled. */
+    @Optional() private readonly waits?: RedMainWait,
   ) {}
 
   /** Whether the run's spend is under MAX_RUN_USD, so a run blocked at the limit may go on by itself. */
@@ -42,8 +45,13 @@ export class StartGate {
     return this.guards.underSpendLimit(run);
   }
 
-  /** The one check before every hop's agent start: the door decides, with whether the step launches an agent. */
+  /**
+   * The one check before every hop's agent start. A run whose backlog task depends on a task that is not settled is
+   * released to waiting and no step starts; otherwise the door decides, with whether the step launches an agent.
+   */
   async admit(key: string, step: StepName, options: StepOptions): Promise<Admission> {
+    const message = await this.waits?.holdOnDependency(key);
+    if (message) return { kind: 'blocked', message };
     return this.door.admitStep(key, step, options, await this.launchesAgent(key, step));
   }
 

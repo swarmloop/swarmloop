@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
+  addsDependsOnly,
   checkNewSlugs,
   checkNotSettled,
   checkNotStartedForChange,
@@ -22,6 +23,17 @@ function task(overrides: Partial<CheckedTask> = {}): CheckedTask {
 }
 
 describe('task rules', () => {
+  it('knows a change that only adds to the depends of a task', () => {
+    const held = { depends: ['base'] };
+    expect(addsDependsOnly(held, { depends: ['base', 'fix'] })).toBe(true);
+    expect(addsDependsOnly(held, { depends: ['base', 'fix'], expectedRevision: 2 })).toBe(true);
+    expect(addsDependsOnly(held, { depends: ['fix'] })).toBe(false);
+    expect(addsDependsOnly(held, { title: 'New' })).toBe(false);
+    expect(addsDependsOnly(held, { depends: ['base', 'fix'], files: ['a.ts'] })).toBe(false);
+    expect(addsDependsOnly(held, { depends: ['base', 'fix'], position: 0 })).toBe(false);
+    expect(addsDependsOnly(held, { depends: ['base', 'fix'], milestone: 1 })).toBe(false);
+  });
+
   it('takes a lowercase slug and refuses any other', () => {
     expect(checkSlug('add-login-2')).toBe('add-login-2');
     for (const slug of ['Add', '2fast', 'a b', '', 'x'.repeat(40), 7]) {
