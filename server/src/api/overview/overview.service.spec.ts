@@ -111,6 +111,12 @@ async function overviewOf(app: App, range: OverviewRange, tz = WARSAW): Promise<
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
 
 describe('OverviewService', () => {
+  it('carries scopes as an empty list until the figures fill it', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+      expect((await overviewOf(app, 'day')).scopes).toEqual([]);
+    }));
+
   it('counts the day by hour and holds the day equal to its bucket in GET /stats', () =>
     withApp(async (app) => {
       await seedFixture(app);

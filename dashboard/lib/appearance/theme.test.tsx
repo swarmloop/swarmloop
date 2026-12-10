@@ -6,7 +6,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
 import type { TaskEntry } from '@contract/api';
 import { TaskRow } from '../../features/run/flow/run-screen/task/row';
-import { theme } from './theme';
+import { statusColor, theme } from './theme';
 
 const task: TaskEntry = {
   id: 't1',
@@ -93,5 +93,26 @@ describe('touch size below md', () => {
 
   it('keeps a button label on one line', () => {
     expect(resolved('MuiButton')).toMatchObject({ whiteSpace: 'nowrap' });
+  });
+});
+
+describe('returned colour', () => {
+  const overrides = theme.components?.MuiCssBaseline?.styleOverrides as {
+    '[data-light]': Record<string, string>;
+    '[data-dark]': Record<string, string>;
+  };
+
+  const schemes = (theme as unknown as { colorSchemes: Record<string, { palette: { info: { main: string } } }> })
+    .colorSchemes;
+
+  it.each([
+    ['light', '[data-light]'],
+    ['dark', '[data-dark]'],
+  ] as const)('takes the info colour in %s', (mode, selector) => {
+    expect(overrides[selector]['--chart-returns']).toBe(schemes[mode].palette.info.main);
+  });
+
+  it('keeps a returned run on the returns token', () => {
+    expect(statusColor('returned')).toBe('var(--chart-returns)');
   });
 });
