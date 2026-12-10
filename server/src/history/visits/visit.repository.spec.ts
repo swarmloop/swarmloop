@@ -160,6 +160,32 @@ describe('VisitRepository', () => {
       expect(await db.app.get(DocumentRepository).listDocuments(run.id)).toHaveLength(1);
       expect(await visits.listSamples([])).toEqual([]);
       expect(await visits.listExchanges([])).toEqual([]);
+      expect(await visits.exchangeLog([])).toEqual({ rows: [], withText: new Set() });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('lists the calls of a visit with the ids that have a prompt or an answer, and reads no text', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const run = await db.app.get(RunRepository).begin('run-1', 'code-review');
+      const withTexts = await repositoryCall(db.app);
+      const bare = await db.app.get(AgentCallRepository).open({
+        kind: 'helper',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        resumed: false,
+        runtime: 'claude',
+        model: 'test-model',
+        requestText: '',
+      });
+      const stat = await visits.finishVisit(run, { ...repositoryVisit(), callIds: [withTexts, bare] });
+
+      const log = await visits.exchangeLog([stat.id]);
+
+      expect(log.rows.map((row) => row.id)).toEqual([withTexts, bare]);
+      expect(log.withText).toEqual(new Set([withTexts]));
     } finally {
       await db.close();
     }

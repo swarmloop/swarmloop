@@ -6,6 +6,8 @@ import type { InterruptionNote } from '../../contract/states/interruption';
 import { LiveHub } from '../../live/live.hub';
 import { insertAcceptedCommand } from '../commands/accepted-command';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
+import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
+import type { ExchangeLog } from '../agent-calls/agent-call';
 import { adoptRow, changedColumns } from '../runs/run-read';
 import { RunOpenItems } from '../runs/run-open-items';
 import { releasedColumns, stampWaitSince } from '../run-state';
@@ -46,6 +48,7 @@ export class VisitRepository {
     @InjectRepository(DocumentEntity) private readonly documents: Repository<DocumentEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly calls: AgentCallRepository,
+    private readonly texts: AgentCallTextRepository,
     private readonly openItems: RunOpenItems,
     @Optional() private readonly live?: LiveHub,
   ) {}
@@ -250,6 +253,12 @@ export class VisitRepository {
       return [];
     }
     return this.exchanges.find({ where: { stepStatId: In(statIds) }, order: { id: 'ASC' } });
+  }
+
+  /** The rows of these visits' calls, in order, and which of them have texts. The texts themselves are read one call at a time. */
+  async exchangeLog(statIds: number[]): Promise<ExchangeLog> {
+    const rows = await this.listExchanges(statIds);
+    return { rows, withText: await this.texts.withText(rows.map((row) => row.id)) };
   }
 
   /** The code-review exchange time of each visit: of the runs with these ids, or of every run when none is given. */

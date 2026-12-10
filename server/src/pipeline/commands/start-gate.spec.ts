@@ -6,7 +6,7 @@ import { join } from 'path';
 import { seededBoot } from '../../api/runs-boot.spec-helpers';
 import { REASON } from '../../contract/states/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
-import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
+import { seedCall, seedTexts } from '../../history/agent-calls/agent-call.spec-helpers';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { runBusy } from '../../history/commands/run-busy';
 import { DataSource } from 'typeorm';
@@ -206,15 +206,15 @@ async function admitting(env: Record<string, string> = {}) {
     });
     await app.get(VisitRepository).saveStat(stat);
     if (last.words !== undefined) {
-      await app.get(DataSource).getRepository(AgentExchangeEntity).insert({
+      const data = app.get(DataSource);
+      const { identifiers } = await data.getRepository(AgentExchangeEntity).insert({
         stepStatId: stat.id,
         model: 'm',
         startedAt: now,
         finishedAt: now,
         durationMs: 0,
-        requestText: 'ask',
-        responseText: last.words,
       });
+      await seedTexts(data, Number(identifiers[0].id), 'ask', last.words);
     }
   };
   const admit = (options: StepOptions) => gate.admit(run.key, 'implement', options);

@@ -41,6 +41,7 @@ export class BacklogMessageEntity {
 /** A turn of a backlog's planner, found by its key. */
 @Entity('backlog_turns')
 @Index('IDX_backlog_turns_turn_key', ['turnKey'], { unique: true })
+@Index('IDX_backlog_turns_backlog_milestone_usd', ['backlogId', 'milestoneId', 'usd'])
 export class BacklogTurnEntity {
   @PrimaryGeneratedColumn()
   id!: number;

@@ -79,6 +79,8 @@ import { EpicFromSplit1799400000000 } from './1799400000000-epic-from-split';
 import { TurnInputDigest1799500000000 } from './1799500000000-turn-input-digest';
 import { RunMainAtStart1799500000000 } from './1799500000000-run-main-at-start';
 import { BusyCommandsReleased1799600000000 } from './1799600000000-busy-commands-released';
+import { AgentCallTexts1799700000000 } from './1799700000000-agent-call-texts';
+import { BacklogTurnMilestoneIndex1799700000001 } from './1799700000001-backlog-turn-milestone-index';
 
 export const migrations = [
   InitialSchema1793664000000,
@@ -159,4 +161,6 @@ export const migrations = [
   TurnInputDigest1799500000000,
   RunMainAtStart1799500000000,
   BusyCommandsReleased1799600000000,
+  AgentCallTexts1799700000000,
+  BacklogTurnMilestoneIndex1799700000001,
 ];

@@ -11,6 +11,7 @@ import {
   sendSignInCode,
   startSignIn,
   testIntegration,
+  getCallTexts,
   getHistory,
   getProviders,
   getSession,
@@ -106,6 +107,7 @@ describe('endpoints', () => {
     await getFlow('a/b');
     await getStep('run-1', 'code review');
     await getHistory('run-1');
+    await getCallTexts('run 1', 7);
     await listProjects();
     await getStats(7, -60);
     await getOverview('week', -60);
@@ -116,6 +118,7 @@ describe('endpoints', () => {
       ['/runs/a%2Fb'],
       ['/runs/run-1/steps/code%20review'],
       ['/runs/run-1/history'],
+      ['/runs/run%201/calls/7/texts'],
       ['/checkouts/projects'],
       ['/stats?days=7&tz=-60'],
       ['/overview?range=week&tz=-60'],

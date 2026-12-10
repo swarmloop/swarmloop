@@ -73,6 +73,18 @@ describe('RunsController', () => {
     expect(queries.stepLog).toHaveBeenLastCalledWith('proj-1', 'plan', null, { tail: undefined, from: undefined });
   });
 
+  it('passes the run key and the call id of a call-texts read to the queries', async () => {
+    const queries = { callTexts: jest.fn().mockResolvedValue({ request: 'ask', response: 'answer' }) };
+    const controller = new RunsController(
+      queries as unknown as RunQueriesService,
+      {} as RunCommandsService,
+      {} as CommandService,
+      {} as UserSettingRepository,
+    );
+    expect(await controller.callTexts('proj-1', 7)).toEqual({ request: 'ask', response: 'answer' });
+    expect(queries.callTexts).toHaveBeenCalledWith('proj-1', 7);
+  });
+
   it('answers the keys a prompt would fetch', async () => {
     const runs = { ticketKeys: jest.fn().mockResolvedValue({ keys: ['PROJ-12'] }) };
     expect(await controllerWith(runs).ticketKeys({ prompt: 'Do PROJ-12' }, 'octocat')).toEqual({ keys: ['PROJ-12'] });

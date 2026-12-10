@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getFlow, getHistory } from '../../../lib/endpoints/endpoints';
+import { getCallTexts, getFlow, getHistory } from '../../../lib/endpoints/endpoints';
 import { when } from '../../../lib/format/format';
 import userEvent from '@testing-library/user-event';
 import { receive } from '../../../test/environment/fake-socket';
@@ -10,7 +10,7 @@ import { expectNoRawJson } from '../../../test/render/raw-json';
 import { LiveBridgeProvider } from '../../shell';
 import { HistoryScreen } from './screen';
 
-vi.mock('../../../lib/endpoints/endpoints', () => ({ getFlow: vi.fn(), getHistory: vi.fn() }));
+vi.mock('../../../lib/endpoints/endpoints', () => ({ getCallTexts: vi.fn(), getFlow: vi.fn(), getHistory: vi.fn() }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 describe('HistoryScreen', () => {
@@ -67,6 +67,22 @@ describe('HistoryScreen', () => {
     await waitFor(() => expect(document.title).toBe('An old run · swarmloop'));
     expect(getFlow).toHaveBeenCalledTimes(1);
     expect(getFlow).toHaveBeenCalledWith('run-1');
+  });
+
+  it('lists each prompt without its texts and loads them when it is opened', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(getHistory).mockResolvedValue(
+      historyView({ exchanges: [{ stepStatId: 1, id: 7, model: 'claude-opus', durationMs: 2500 }] }),
+    );
+    vi.mocked(getCallTexts).mockResolvedValue({ request: 'list files', response: 'three files' });
+    render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+
+    await user.click(await screen.findByText('Prompts'));
+    await user.click(await screen.findByRole('button', { name: /claude-opus · / }));
+
+    expect(await screen.findByText('list files')).toBeInTheDocument();
+    expect(screen.getByText('three files')).toBeInTheDocument();
+    expect(getCallTexts).toHaveBeenCalledWith('run-1', 7);
   });
 
   it('shows the documents by kind: the requirements structured, JSON as a table, the log as a transcript', async () => {

@@ -414,7 +414,7 @@ describe('a running agent step with events', () => {
         setCheck={vi.fn()}
         visit={visitView({
           status: 'running',
-          exchanges: [{ model: 'claude-opus', durationMs: 2500, request: 'list files', response: 'three files' }],
+          exchanges: [{ id: 4, model: 'claude-opus', durationMs: 2500 }],
         })}
         logs={logs}
         document=""

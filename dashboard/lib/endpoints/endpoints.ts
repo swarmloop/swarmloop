@@ -31,6 +31,7 @@ import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { ReadinessView } from '@contract/views/readiness';
 import type { Part, RunsPage } from '@contract/views/run-list';
 import type { SettingsView } from '@contract/views/settings';
+import type { AgentCallTextsView } from '@contract/steps/agent-call';
 import type { StepEventPage } from '@contract/steps/step-events';
 
 const run = (key: string): string => `/runs/${encodeURIComponent(key)}`;
@@ -115,6 +116,9 @@ export const getStepEvents = (key: string, name: string | null, after: number): 
   );
 /** Every picture and attachment of a run, each with the route that serves it. */
 export const getRunFiles = (key: string): Promise<RunFilesView> => api<RunFilesView>(`${run(key)}/files`);
+/** The prompt and answer of one launch of a run, read when a person opens it; `id` is the id its step view lists. */
+export const getCallTexts = (key: string, id: number): Promise<AgentCallTextsView> =>
+  api<AgentCallTextsView>(`${run(key)}/calls/${id}/texts`);
 export const getHistory = (key: string): Promise<HistoryView> => api<HistoryView>(`${run(key)}/history`);
 export const listProjects = (): Promise<ProjectListView> => api<ProjectListView>('/checkouts/projects');
 /** The repositories of the connected code hosts that the server's tokens can push to. */

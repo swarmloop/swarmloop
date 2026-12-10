@@ -9,6 +9,7 @@ import { REASON } from '../../../contract/states/run-state';
 import type { StepName } from '../../../contract/steps/steps';
 import { Clock } from '../../../core/clock';
 import type { StartBy, StepOptions } from '../../../core/errors/pipeline-result';
+import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call-text.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -95,6 +96,7 @@ export class AgentDoor {
     private readonly runStop: RunStop,
     private readonly clock: Clock,
     private readonly turns: TurnInput,
+    private readonly callTexts: AgentCallTextRepository,
   ) {}
 
   /**
@@ -361,12 +363,12 @@ export class AgentDoor {
   ): Promise<ChainRefusal> {
     const startLevel = plannerLevel !== undefined ? plannerLevel + 1 : by === 'planner' ? (level ?? 0) + 1 : 0;
     const who = startLevel === 0 ? 'the planner of this run' : "the epic's planner";
-    const [last] = (await this.visits.listExchanges([decision.statId]))
-      .filter((row) => row.kind !== 'helper' && row.requestText !== '')
-      .slice(-1);
+    const log = await this.visits.exchangeLog([decision.statId]);
+    const [last] = log.rows.filter((row) => row.kind !== 'helper' && log.withText.has(row.id)).slice(-1);
+    const answer = last ? ((await this.callTexts.textsOf([last.id])).get(last.id)?.response ?? '') : '';
     return {
       message: refusalLine(decision.visit, who),
-      question: refusalQuestion(step, decision.visit, last?.responseText ?? '', decision.answerErrors),
+      question: refusalQuestion(step, decision.visit, answer, decision.answerErrors),
       startLevel,
     };
   }

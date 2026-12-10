@@ -1,5 +1,6 @@
+import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
 import type { AgentExchangeEntity } from '../../../history/entities';
-import { exchangesOf } from './visit-parts';
+import { exchangesOf, launchesOf } from './visit-parts';
 
 let nextId = 0;
 
@@ -12,29 +13,32 @@ function row(fields: Partial<AgentExchangeEntity>): AgentExchangeEntity {
     kind: 'call',
     model: 'm',
     durationMs: 10,
-    requestText: `request ${nextId}`,
-    responseText: `response ${nextId}`,
     startReason: null,
     previousId: null,
     ...fields,
   } as AgentExchangeEntity;
 }
 
-describe('exchangesOf', () => {
-  it('shows one exchange per launch: its first request and the last follow-up response', () => {
-    const first = row({ requestText: 'ask', responseText: 'refused' });
-    const followUp = row({ startReason: 'follow-up', previousId: first.id, responseText: 'fixed' });
-    const last = row({ startReason: 'follow-up', previousId: followUp.id, responseText: 'final', durationMs: 5 });
-    const next = row({ requestText: 'next ask', responseText: 'next answer' });
+/** The log of these rows, where every row has a stored text but the ones named in `bare`. */
+function log(rows: AgentExchangeEntity[], bare: AgentExchangeEntity[] = []): ExchangeLog {
+  return { rows, withText: new Set(rows.filter((item) => !bare.includes(item)).map((item) => item.id)) };
+}
 
-    expect(exchangesOf([first, followUp, last, next], 1)).toEqual([
-      { model: 'm', durationMs: 25, request: 'ask', response: 'final' },
-      { model: 'm', durationMs: 10, request: 'next ask', response: 'next answer' },
+describe('exchangesOf', () => {
+  it('shows one exchange per launch, by its first call: follow-ups join it and add their time', () => {
+    const first = row({});
+    const followUp = row({ startReason: 'follow-up', previousId: first.id });
+    const last = row({ startReason: 'follow-up', previousId: followUp.id, durationMs: 5 });
+    const next = row({});
+
+    expect(exchangesOf(log([first, followUp, last, next]), 1)).toEqual([
+      { id: first.id, model: 'm', durationMs: 25 },
+      { id: next.id, model: 'm', durationMs: 10 },
     ]);
   });
 
   it('leaves out helper, ping and ping-stop rows', () => {
-    const call = row({ requestText: 'ask', responseText: 'answer' });
+    const call = row({});
     const rows = [
       call,
       row({ kind: 'helper' }),
@@ -42,20 +46,41 @@ describe('exchangesOf', () => {
       row({ kind: 'ping-stop', stepStatId: 1 }),
     ];
 
-    expect(exchangesOf(rows, 1).map((exchange) => exchange.request)).toEqual(['ask']);
+    expect(exchangesOf(log(rows), 1).map((exchange) => exchange.id)).toEqual([call.id]);
   });
 
-  it('leaves out a row with no request text, the cost row the log migration made for an old visit', () => {
-    const backfilled = row({ requestText: '', responseText: '' });
+  it('leaves out a row with no stored text, the cost row the log migration made for an old visit', () => {
+    const backfilled = row({});
 
-    expect(exchangesOf([backfilled], 1)).toEqual([]);
+    expect(exchangesOf(log([backfilled], [backfilled]), 1)).toEqual([]);
   });
 
   it('shows each launch of a failover on its own, and only the rows of the visit', () => {
-    const limited = row({ requestText: 'ask', responseText: '' });
-    const moved = row({ startReason: 'failover', previousId: limited.id, requestText: 'ask', responseText: 'answer' });
+    const limited = row({});
+    const moved = row({ startReason: 'failover', previousId: limited.id });
     const elsewhere = row({ stepStatId: 2 });
 
-    expect(exchangesOf([limited, moved, elsewhere], 1).map((exchange) => exchange.response)).toEqual(['', 'answer']);
+    expect(exchangesOf(log([limited, moved, elsewhere]), 1).map((exchange) => exchange.id)).toEqual([
+      limited.id,
+      moved.id,
+    ]);
+  });
+
+  it('carries no text of a call', () => {
+    expect(JSON.stringify(exchangesOf(log([row({})]), 1))).toBe(
+      JSON.stringify([{ id: nextId, model: 'm', durationMs: 10 }]),
+    );
+  });
+});
+
+describe('launchesOf', () => {
+  it('names the first and the last call of a launch with two follow-ups', () => {
+    const first = row({});
+    const followUp = row({ startReason: 'follow-up', previousId: first.id });
+    const last = row({ startReason: 'follow-up', previousId: followUp.id });
+
+    expect(launchesOf(log([first, followUp, last]), 1)).toEqual([
+      { firstId: first.id, lastId: last.id, model: 'm', durationMs: 30 },
+    ]);
   });
 });

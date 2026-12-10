@@ -3,6 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { DataSource } from 'typeorm';
 import { redact } from '../config/env/redact';
+import { AgentCallTextRepository, type CallTexts } from '../history/agent-calls/agent-call-text.repository';
 import type { DocumentRepository } from '../history/documents/document.repository';
 import {
   AgentExchangeEntity,
@@ -42,18 +43,26 @@ export function recordingDocuments(documents: DocumentRepository): RecordingDocu
  * The calls a visit linked, as the recorded traces show them: one exchange for the visit, with the requests of its
  * launches one after the other (a launcher follow-up is no new request of the visit) and the last call's response.
  */
-function visitExchanges(rows: AgentExchangeEntity[]) {
+function visitExchanges(rows: AgentExchangeEntity[], texts: Map<number, CallTexts>) {
   const [first] = rows;
   if (!first) return [];
-  const asked = rows.filter((row) => row.startReason !== 'follow-up').map((row) => row.requestText);
+  const asked = rows.filter((row) => row.startReason !== 'follow-up').map((row) => texts.get(row.id)?.request ?? '');
   return [
     {
       model: first.model,
       requestText: asked.join('\n\n'),
-      responseText: rows[rows.length - 1].responseText,
+      responseText: texts.get(rows[rows.length - 1].id)?.response ?? '',
       chatId: first.chatId,
     },
   ];
+}
+
+async function storedExchanges(
+  dataSource: DataSource,
+  byStat: { where: { stepStatId: number }; order: { id: 'ASC' } },
+) {
+  const rows = await dataSource.getRepository(AgentExchangeEntity).find(byStat);
+  return visitExchanges(rows, await new AgentCallTextRepository(dataSource).textsOf(rows.map((row) => row.id)));
 }
 
 /** The observable result of a run as plain JSON: no timestamps, no pid. `reads` maps a step to the kinds it read. */
@@ -82,7 +91,7 @@ export async function traceRun(dataSource: DataSource, key: string, reads: Recor
         url,
         statusCode,
       })),
-      exchanges: visitExchanges(await dataSource.getRepository(AgentExchangeEntity).find(byStat)),
+      exchanges: await storedExchanges(dataSource, byStat),
     });
   }
   const events = await dataSource.getRepository(StepEventEntity).find({ where: { runId }, order: { seq: 'ASC' } });
