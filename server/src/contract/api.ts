@@ -36,6 +36,18 @@ export type {
   OverviewUnits,
   OverviewView,
 } from './views/overview/period';
+export type {
+  OverviewBlock,
+  OverviewMain,
+  OverviewMilestonePick,
+  OverviewMoneyTiles,
+  OverviewScope,
+  OverviewSentBack,
+  OverviewState,
+  OverviewTaskCounts,
+  OverviewTime,
+  OverviewWorking,
+} from './views/overview/scopes';
 export type { TaskEntry } from './steps/task-entry';
 export type { RunBrief, RunDependencyChip } from './views/run-brief';
 export type {

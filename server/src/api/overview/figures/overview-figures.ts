@@ -243,6 +243,7 @@ export class OverviewFigures {
         backlogPlanner: backlogPlanner / MICRO,
       },
       facts: factsOf(this.firstTry, allTime),
+      scopes: [],
     };
   }
 
