@@ -28,6 +28,7 @@ import { RuntimeCooldownRepository } from './waits/runtime-cooldown.repository';
 import { IntegrationSecretRepository } from './accounts/integration-secret.repository';
 import { BacklogRepository } from './backlog/backlog.repository';
 import { BacklogChatRepository } from './backlog/chat.repository';
+import { BacklogSummaryReads } from './backlog/summary-reads';
 import { UserSettingRepository } from './accounts/user-setting.repository';
 import { ServerStallRepository, SlowRequestRepository } from './waits/server-stall.repository';
 import { PlanChatStore } from './backlog/plan-chat.store';
@@ -106,6 +107,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     IntegrationSecretRepository,
     BacklogRepository,
     BacklogChatRepository,
+    BacklogSummaryReads,
     PlanChatStore,
     AttachmentStore,
     WalCheckpoint,
@@ -138,6 +140,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     IntegrationSecretRepository,
     BacklogRepository,
     BacklogChatRepository,
+    BacklogSummaryReads,
     PlanChatStore,
     AttachmentStore,
     WalCheckpoint,

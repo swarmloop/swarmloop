@@ -8,9 +8,12 @@ import type { BacklogRepository } from '../../history/backlog/backlog.repository
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import type { TaskFigures } from '../../pipeline/backlog/task-figures';
 import type { BacklogChatRepository } from '../../history/backlog/chat.repository';
+import type { BacklogSummaries } from '../../pipeline/backlog/summaries';
+import { timed, type PhaseTimes } from '../../core/output/phase-times';
 import { BacklogsController } from './backlogs.controller';
 
 const VIEW = { name: 'shop' };
+const SUMMARY = { name: 'shop', repositories: [], mergeMode: 'green', paused: false, milestones: [], active: null };
 
 function controller() {
   const answer = jest.fn().mockResolvedValue(VIEW);
@@ -37,7 +40,7 @@ function controller() {
     moveItem: answer,
     dropItem: answer,
   };
-  const queries = { list: jest.fn().mockResolvedValue([VIEW]), view: answer };
+  const queries = { list: jest.fn().mockResolvedValue([SUMMARY]), view: answer };
   return {
     answer,
     queries,
@@ -85,7 +88,7 @@ describe('BacklogsController', () => {
 
   it('answers the reads from the queries', async () => {
     const { controller: routes, queries } = controller();
-    expect(await routes.list()).toEqual([VIEW]);
+    expect(await routes.list()).toEqual([SUMMARY]);
     expect(await routes.view('shop')).toBe(VIEW);
     expect(queries.view).toHaveBeenCalledWith('shop');
   });
@@ -103,17 +106,19 @@ describe('BacklogsController', () => {
       }
     }
 
+    /** A list that times one phase, as the real one times its own. */
+    const queries = {
+      list: (phases: PhaseTimes) => timed(phases, 'rows', () => Promise.resolve([])),
+    } as unknown as BacklogQueries;
     const listWith = (clock: FakeClock) =>
-      new BacklogsController({} as unknown as BacklogActions, queriesOver('green', [], [task('a')]), clock).list();
+      new BacklogsController({} as unknown as BacklogActions, queries, clock).list();
 
     it('writes one warn line with the time of each phase when the list takes over the slow limit', async () => {
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
       try {
         await listWith(new TickingClock(SLOW_MS));
         expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn.mock.calls[0][0]).toMatch(
-          /^GET \/backlogs took \d+ ms: backlog reads \d+ ms, started runs \d+ ms, task figures \d+ ms, assemble \d+ ms$/,
-        );
+        expect(warn.mock.calls[0][0]).toMatch(/^GET \/backlogs took \d+ ms: rows \d+ ms$/);
       } finally {
         warn.mockRestore();
       }
@@ -158,6 +163,7 @@ function queriesOver(
     runs as unknown as RunRepository,
     chat as unknown as BacklogChatRepository,
     figures as unknown as TaskFigures,
+    {} as unknown as BacklogSummaries,
   );
 }
 
@@ -236,7 +242,7 @@ describe('BacklogQueries view', () => {
       task('second', { status: 'merged', covers: ['M3.R1'] }),
     ];
     const requirements = [requirement('M3.R1', 'closed'), requirement('M3.R2', 'closed'), requirement('M3.R3', 'open')];
-    const view = await queriesOver('green', requirements, tasks).list();
-    expect(view[0].requirements.map((item) => item.closedBy)).toEqual([['first', 'second'], [], []]);
+    const view = await queriesOver('green', requirements, tasks).view('shop');
+    expect(view.requirements.map((item) => item.closedBy)).toEqual([['first', 'second'], [], []]);
   });
 });

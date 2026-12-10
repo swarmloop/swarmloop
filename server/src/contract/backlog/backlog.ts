@@ -148,3 +148,29 @@ export interface BacklogView {
   decisions: BacklogDecisionView[];
   events: BacklogEventView[];
 }
+
+/** The active milestone of a backlog as the list shows it: its settled and all tasks, its money and its time left. */
+export interface ActiveMilestoneSummary {
+  number: number;
+  /** Its tasks that are merged or skipped. */
+  settled: number;
+  /** All its tasks. */
+  total: number;
+  /** What it cost so far, as `BacklogMilestoneCost.usd`: its tasks' spend and its planner turns. */
+  usd: number;
+  /** The time left as `BacklogMilestoneView.etaMs`; null when none is open or one waits for a person. */
+  etaMs: number | null;
+}
+
+/** What the list route answers for one backlog: a few aggregate figures, never the whole view. */
+export interface BacklogSummary {
+  name: string;
+  repositories: string[];
+  mergeMode: MergeMode;
+  paused: boolean;
+  milestones: Pick<BacklogMilestoneView, 'number' | 'title' | 'status'>[];
+  /** The milestone that is active; null when none is. */
+  active: ActiveMilestoneSummary | null;
+  /** When the backlog last changed, as an ISO time. */
+  changedAt: string;
+}
