@@ -19,12 +19,14 @@ export async function checksImageId(
 
 /**
  * Identifies what a check run judges: every mounted tree (HEAD and content, untracked files included), the image the
- * checks run in as an immutable id, and the frozen checks and setup commands.
+ * checks run in as an immutable id, the frozen checks and setup commands, and the revision of the server that runs
+ * them, so a result from an older server is not one of the current server's.
  */
 export async function checksFingerprint(
   input: { mounts: SandboxMount[] },
   prepared: FingerprintEnvironment,
   docker: (args: string[], timeoutMs?: number) => Promise<string>,
+  serverRevision: string,
 ): Promise<string> {
   const imageId = await checksImageId(docker, prepared.launch.image);
   const { record } = prepared;
@@ -38,6 +40,7 @@ export async function checksFingerprint(
           record.setup?.command,
           ...(record.config.hosts ? [record.config.hosts] : []),
         ]),
+        serverRevision,
       ].join('\0'),
     )
     .digest('hex');

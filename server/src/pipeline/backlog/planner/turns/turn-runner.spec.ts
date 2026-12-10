@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { FlakyTestRepository } from '../../../../history/stats/flaky-test.repository';
 import { HostUnavailable } from '../../../../core/errors/swarmloop-error';
 import { backlogMessageKey } from '../../../../history/backlog/message-key';
 import { StartRefused } from '../../../../steps/shared/agent-start/start-refused';
@@ -381,6 +382,38 @@ describe('BacklogTurnRunner', () => {
       expect(h.agent.launches).toHaveLength(2);
       expect(h.agent.launches[1].prompt).toContain('- main red at ');
       expect(h.agent.launches[1].prompt).toContain('repository: web');
+    }));
+
+  it('sends a flaky check event with its check, its fix name and both logs, the long one cut with how much is left out', () =>
+    withTurn(async (h, id) => {
+      h.agent.script = [turnResult('First.'), turnResult('Second.')];
+      h.agent.started = async () => {
+        if (h.agent.launches.length !== 1) return;
+        await h.db.app.get(FlakyTestRepository).record({
+          runId: 'a-1',
+          project: 'web',
+          test: 'e2e',
+          ref: 'feature/a',
+          seed: '',
+          failedLog: Array.from({ length: 100 }, (_, index) => `line ${index + 1}`).join('\n'),
+          passedLog: 'all green',
+          createdAt: h.db.clock.iso(),
+        });
+        await h.backlogs.recordEvent(id, 'flaky-check:a-1:web:e2e', 'flaky-check', {
+          project: 'web',
+          check: 'e2e',
+          runKey: 'a-1',
+          fixesFlaky: 'web: e2e',
+        });
+        await h.chat.takeInto(id, 'turn-a');
+      };
+      await h.runner.run('one', 'turn-a', 'machine');
+
+      const { prompt } = h.agent.launches[1];
+      expect(prompt).toContain('- flaky check at ');
+      expect(prompt).toContain('fixesFlaky: web: e2e');
+      expect(prompt).toContain('all green');
+      expect(prompt).toContain('40 earlier lines are left out; the whole text is in ');
     }));
 
   it('carries the helper of the turn on the follow-up too', () =>

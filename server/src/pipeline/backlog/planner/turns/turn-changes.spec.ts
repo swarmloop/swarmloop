@@ -16,6 +16,7 @@ function task(slug: string, overrides: Partial<TaskState> = {}): TaskState {
     files: [],
     attachments: [],
     fixesMain: null,
+    fixesFlaky: null,
     reason: null,
     subtasks: [],
     ...overrides,

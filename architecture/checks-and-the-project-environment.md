@@ -15,7 +15,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 
 A check runs:
 - only when the change touches its paths;
-- only once per tree: a command that already passed on the same tree and image is not run again.
+- only once per tree: a command that already passed on the same tree, image and server revision (`SWARMLOOP_BUILD_REVISION`) is not run again; a server update runs the checks once more.
 
 A capture of the pages in `screens`:
 - runs after the other checks are green, and only for the pages the run's brief explicitly asks to check, by their names in `screens.pages`, as research recorded them; none means no capture, no renders and no design rules for that reason;
@@ -37,7 +37,7 @@ A browser check is a check marked `"browser": true` (it needs `screens`). It run
 - when the command ends, its `artifacts` folder (`test-results/` by default, a path inside the repository like any check path) is moved into the run, whatever the result: images, videos and traces become files of the run, listed with it and shown under the check on the run page; any other file in the folder is counted and not kept. Browser checks of one repository that name the same folder take turns, each waiting for its turn before it takes a check place, so a check that waits holds no place and never keeps or removes the files of another;
 - a failing browser check returns to implement like any check, with its log followed by the list of its kept files, at the paths where implement finds them; a failed build, serve or sign-in is a failed check with its log;
 - the implement step does not run it again after a fix: the checks step, which alone gives it the renderer and the app, judges it;
-- is never a failure when the renderer cannot be reached, or goes away while the command runs: that is the renderer wait above, ended after every check has ended, and the checks step goes on waiting with its next try. A browser check that fails and then passes on the same tree is recorded as flaky by the one flaky recorder, and is never run again to pass.
+- is never a failure when the renderer cannot be reached, or goes away while the command runs: that is the renderer wait above, ended after every check has ended, and the checks step goes on waiting with its next try. A browser check that fails and then passes on the same tree under the same server revision is recorded as flaky by the one flaky recorder, never stops the run and goes to the backlog planner (see [backlog](backlog.md)); it is never run again to pass. A failure on an older server and a pass after the server changed are no flaky pair, and are not one repeated failure either: the checks fingerprint holds the server's revision.
 
 A change to the environment files (`.swarmloop.json`, `.swarmloop/`, the devcontainer) is proven by building its image from the head and running the setup in it, before it can merge:
 - the checks take only the image from the head (rule 13 of Part 1); the setup, hosts, network and checks stay the base's. A base with no environment has none to keep: the head's image, setup and caches are the source, with no hosts, no network and no checks, and the setup's result is stored nowhere, so the agent still reads the base;

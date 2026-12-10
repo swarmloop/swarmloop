@@ -43,6 +43,7 @@ function task(backlogId: number, slug: string, overrides: Partial<BacklogTaskRec
     attachments: [],
     manual: false,
     fixesMain: null,
+    fixesFlaky: null,
     status: 'pending',
     runKey: null,
     runState: null,

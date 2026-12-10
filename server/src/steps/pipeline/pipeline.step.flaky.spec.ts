@@ -8,6 +8,8 @@ import { join } from 'path';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
 import { RunRepository } from '../../history/runs/run.repository';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { seedBacklogTask } from '../shared/questions/question-holds.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { renderMergeRequest } from '../merge-request/record';
 import { boot, call, commitAll, gitRepo, job, one, seed, shot, stampSettled } from './pipeline.step.spec-helpers';
@@ -114,7 +116,7 @@ describe('pipeline step and flaky tests', () => {
     }
   });
 
-  it('blocks with TEST_FLAKY when the test has a record on another run', async () => {
+  it('records a test with a record on another run and on main, goes on and sends one flaky-check event for a backlog run', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-block-'));
     const { app } = await bootPassing(
       root,
@@ -122,15 +124,19 @@ describe('pipeline step and flaky tests', () => {
     );
     try {
       await failedOnce(app);
-      await app.get(FlakyTestRepository).record(earlier);
+      const backlogId = await seedBacklogTask(app, KEY);
+      await app.get(FlakyTestRepository).record({ ...earlier });
+      await app.get(FlakyTestRepository).record({ ...earlier, runId: 'PROJ-2', ref: 'main' });
       const result = await app.get(PipelineService).step('pipeline', KEY);
-      const message = 'TEST_FLAKY: unit failed and passed on the same code twice; fix the race, not the test';
-      expect(result.exitCode).not.toBe(0);
-      expect(result.message).toContain(message);
-      const run = await app.get(RunRepository).findRun(KEY);
-      expect(run?.status).toBe('waiting');
-      expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'TEST_FLAKY' });
-      expect(await records(app)).toHaveLength(2);
+      expect(result.exitCode).toBe(0);
+      expect(result.message).not.toContain('TEST_FLAKY');
+      expect(await records(app)).toHaveLength(3);
+      expect(await app.get(BacklogRepository).events(backlogId, 10)).toMatchObject([
+        {
+          kind: 'flaky-check',
+          facts: { project: 'group/demo', check: 'unit', runKey: KEY, fixesFlaky: 'group/demo: unit' },
+        },
+      ]);
     } finally {
       await app.close();
     }
@@ -155,7 +161,7 @@ describe('pipeline step and flaky tests', () => {
       const documents = app.get(DocumentRepository);
       await documents.putDocument(run, 'repos', 'demo\n');
       await documents.putDocument(run, 'pipeline_ref', `${one}sha: ${passedSha}\n`);
-      await app.get(FlakyTestRepository).record(earlier);
+      await app.get(FlakyTestRepository).record({ ...earlier });
       await stampSettled(app, KEY, ['demo']);
       await app.get(PipelineService).step('pipeline', KEY);
       const stored = await records(app);
@@ -208,7 +214,7 @@ describe('pipeline step and flaky tests', () => {
     }
   });
 
-  it('returns a red run to the agent when its failed test has a record on one other run', async () => {
+  it('returns a red run to the agent when its failed test has records on two other runs and on main', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-red-'));
     const read = jest.fn(() =>
       Promise.resolve({ snapshot: shot('failed', [job(5, 'unit', false)]), httpCalls: [call('GET')] }),
@@ -220,7 +226,8 @@ describe('pipeline step and flaky tests', () => {
     );
     try {
       await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
-      await app.get(FlakyTestRepository).record(earlier);
+      await app.get(FlakyTestRepository).record({ ...earlier });
+      await app.get(FlakyTestRepository).record({ ...earlier, runId: 'PROJ-2', ref: 'main' });
       const result = await app.get(PipelineService).step('pipeline', KEY);
       expect(result.message).not.toContain('TEST_FLAKY');
       const run = await app.get(RunRepository).findRun(KEY);

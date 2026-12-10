@@ -17,9 +17,7 @@ import { writeRunState } from '../history/run-state';
 import { errorEnd } from '../steps/step-error-end';
 import { checkRepeatedBlock } from '../steps/implement/state/record';
 import { stopEnd } from '../steps/pipeline/report/result';
-import { flakyBlock } from '../steps/shared/reports/flaky-recorder';
 import type { StepResult } from '../steps/contract/step-contract';
-import type { OpenedStep } from '../steps/step-run';
 
 /** A stop as its writer ends it: the step, the code and the text it gives. */
 interface Block {
@@ -57,7 +55,6 @@ const WRITERS: [string, () => Block][] = [
   [REASON.ciLogUnavailable, () => routed('pipeline', stopEnd('a failed job has no log', REASON.ciLogUnavailable))],
   [REASON.ciNotRun, () => routed('pipeline', stopEnd('CI did not run lint', ERROR_CODES.CI_NOT_RUN))],
   [REASON.ciTimeout, () => routed('pipeline', stopEnd('lint timed out', REASON.ciTimeout))],
-  [ERROR_CODES.TEST_FLAKY, () => routed('pipeline', flakyBlock({ startedAt: '10:00' } as OpenedStep, 'a test'))],
   [REASON.loopLimit, () => routed('code-review', stopEnd('the loop limit', REASON.loopLimit))],
 ];
 
