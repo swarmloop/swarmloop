@@ -96,11 +96,11 @@ export const dashboardImportBlocks = [
           default: 'disallow',
           rules: [
             {
-              from: ['shell', 'runs', 'run', 'stats', 'backlogs'],
+              from: ['shell', 'runs', 'run', 'backlogs'],
               allow: ['shell', 'runs', 'run', 'stats', 'dashboard-lib', 'dashboard-ui', 'contract'],
             },
             {
-              from: ['overview'],
+              from: ['overview', 'stats'],
               allow: ['shell', 'run', 'stats', 'backlogs', 'dashboard-lib', 'dashboard-ui', 'contract'],
             },
           ],

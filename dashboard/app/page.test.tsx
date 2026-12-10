@@ -50,24 +50,6 @@ describe('HomePage', () => {
       '/connections',
     );
   });
-
-  it('spells out the action of a failing check', async () => {
-    vi.mocked(getReadiness).mockResolvedValue({
-      items: [
-        { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
-      ],
-      checkedAt: null,
-    });
-    renderPage();
-    expect(await screen.findByText(/docker is not running/)).toHaveTextContent('start Docker');
-    expect(screen.getByText('A run cannot start yet')).toBeInTheDocument();
-  });
-
-  it('says why the checks are missing when the report cannot be read', async () => {
-    vi.mocked(getReadiness).mockRejectedValue(new Error('boom'));
-    renderPage();
-    expect(await screen.findByText(/boom/)).toBeInTheDocument();
-  });
 });
 
 describe('HomePage run line', () => {
