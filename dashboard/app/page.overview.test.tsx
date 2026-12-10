@@ -5,7 +5,7 @@ import { Shell } from '../features/shell';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
 import { activeMilestoneBacklog, summaryOf } from '../test/fixtures/backlog-fixtures';
-import { emitted, receive } from '../test/environment/fake-socket';
+import { receive } from '../test/environment/fake-socket';
 import {
   doneItemsOf,
   mergedRun,
