@@ -24,6 +24,7 @@ export function BacklogList({ selected, onPick }: { selected: string; onPick?: (
             key={backlog.name}
             component={Link}
             href={backlogPath(backlog.name)}
+            scroll={false}
             selected={backlog.name === selected}
             aria-current={backlog.name === selected ? 'page' : undefined}
             onClick={onPick}

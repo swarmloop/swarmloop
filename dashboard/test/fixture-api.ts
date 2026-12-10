@@ -2,6 +2,8 @@ import './resolve-hook.ts';
 import { createServer, type Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import type { MeView } from '@contract/api';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogChatView } from '@contract/backlog/chat';
 import type { RepositoryMainView } from '@contract/views/repository-main';
 import type { ReadinessView } from '@contract/views/readiness';
 
@@ -29,7 +31,9 @@ async function fixtures() {
     overview.questionRun('run-question'),
     overview.mergedRun('run-merged'),
   ];
-  return { overview, runs, base, rows };
+  const { LISTED_RUN_KEYS } = await import('./fixtures/run-fixtures');
+  const listed = [...rows, ...LISTED_RUN_KEYS.map((key) => overview.mergedRun(key))];
+  return { overview, runs, base, rows, listed };
 }
 
 export interface Answer {
@@ -56,10 +60,25 @@ const ok = (body: unknown): Answer => ({ status: 200, body });
 
 type Fixtures = Awaited<ReturnType<typeof fixtures>>;
 
-function overviewAnswer(pathname: string, { overview, runs, base, rows }: Fixtures): Answer | undefined {
+function runsAnswer(runs: Fixtures['runs'], listed: Fixtures['listed'], search: URLSearchParams): Answer {
+  const part = search.get('part');
+  return ok(
+    runs.runsPage(listed, {
+      part: part === 'done' || part === 'all' ? part : 'active',
+      q: search.get('q') ?? undefined,
+      cursor: search.get('cursor') ?? undefined,
+    }),
+  );
+}
+
+function overviewAnswer(
+  pathname: string,
+  search: URLSearchParams,
+  { overview, runs, base, rows, listed }: Fixtures,
+): Answer | undefined {
   switch (pathname) {
     case '/runs':
-      return ok(runs.runsPage(rows, { part: 'active' }));
+      return runsAnswer(runs, listed, search);
     case '/stats':
       return ok(base.statsView());
     case '/overview':
@@ -81,14 +100,33 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
   const backlog = await import('./fixtures/backlog-fixtures');
   switch (pathname) {
     case '/backlogs':
-      return ok([backlog.summaryOf(backlog.boardBacklog())]);
+      return ok([
+        backlog.summaryOf(backlog.boardBacklog()),
+        ...backlog.LISTED_BACKLOG_NAMES.map((name) => backlog.summaryOf(backlog.listedBacklog(name))),
+      ]);
     case '/backlogs/swarmloop':
       return ok(backlog.boardBacklog());
     case '/backlogs/swarmloop/messages':
       return ok(backlog.backlogChatView());
     default:
-      return repositoryAnswer(pathname);
+      return (
+        listedBacklogAnswer(pathname, backlog.LISTED_BACKLOG_NAMES, backlog.listedBacklog, backlog.backlogChatView) ??
+        repositoryAnswer(pathname)
+      );
   }
+}
+
+/** A listed backlog opens like the board's: its page and its chat. */
+function listedBacklogAnswer(
+  pathname: string,
+  names: string[],
+  page: (name: string) => BacklogView,
+  chat: () => BacklogChatView,
+): Answer | undefined {
+  const match = /^\/backlogs\/([^/]+)(\/messages)?$/.exec(pathname);
+  const name = match === null ? undefined : names.find((one) => one === match[1]);
+  if (match === null || name === undefined) return undefined;
+  return ok(match[2] === undefined ? page(name) : chat());
 }
 
 /** The default branch of a repository of the board, as the board header asks: green. */
@@ -109,13 +147,17 @@ function repositoryAnswer(pathname: string): Answer | undefined {
 
 async function runAnswer(pathname: string, search: URLSearchParams): Promise<Answer | undefined> {
   const run = await import('./fixtures/run-fixtures');
-  const prefix = `/runs/${run.RUN_KEY}`;
-  if (pathname === prefix) return ok(run.runFlow());
+  const key = [run.RUN_KEY, ...run.LISTED_RUN_KEYS].find((one) =>
+    [`/runs/${one}`, `/files/${one}`].some((base) => pathname === base || pathname.startsWith(`${base}/`)),
+  );
+  if (key === undefined) return undefined;
+  const prefix = `/runs/${key}`;
+  if (pathname === prefix) return ok(run.runFlow(key));
   if (pathname === `${prefix}/events`) return ok(run.runEvents(search.get('step')));
   if (pathname === `${prefix}/files`) return ok(run.runFiles());
-  if (pathname.startsWith(`/files/${run.RUN_KEY}/`) && pathname.endsWith('.png')) return ok(run.RUN_IMAGE);
+  if (pathname.startsWith(`/files/${key}/`) && pathname.endsWith('.png')) return ok(run.RUN_IMAGE);
   if (pathname === `${prefix}/history`) return ok(run.runHistory());
-  const step = /^\/runs\/run-working\/steps\/([^/]+)(\/log)?$/.exec(pathname);
+  const step = new RegExp(`^/runs/${key}/steps/([^/]+)(/log)?$`).exec(pathname);
   if (step === null) return undefined;
   const name = decodeURIComponent(step[1]);
   const view = run.runStep(name);
@@ -135,7 +177,7 @@ async function settingsAnswer(pathname: string): Promise<Answer | undefined> {
 export async function answer(url: string): Promise<Answer> {
   const { pathname, searchParams } = new URL(url, 'http://fixture.test');
   return (
-    overviewAnswer(pathname, await fixtures()) ??
+    overviewAnswer(pathname, searchParams, await fixtures()) ??
     (await backlogAnswer(pathname)) ??
     (await runAnswer(pathname, searchParams)) ??
     (await settingsAnswer(pathname)) ??

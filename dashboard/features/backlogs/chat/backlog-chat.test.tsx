@@ -341,6 +341,22 @@ describe('BacklogChat message box', () => {
     expect(screen.queryByRole('link', { name: 'a.txt' })).not.toBeInTheDocument();
   });
 
+  it('takes no focus when it opens and none after a send puts a new box in its place', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(sendBacklogMessage).mockResolvedValue(backlogChatView());
+    show(backlogChatView({ messages: [] }));
+    expect(screen.getByRole('textbox', { name: 'Message to the planner' })).not.toHaveFocus();
+
+    await user.click(screen.getByRole('textbox', { name: 'Message to the planner' }));
+    await user.paste('Split it');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(onChat).toHaveBeenCalled());
+    const next = screen.getByRole('textbox', { name: 'Message to the planner' });
+    expect(next).toHaveValue('');
+    expect(next).not.toHaveFocus();
+  });
+
   it('tells someone other than the owner who writes, and shows no message box', () => {
     show(backlogChatView(), backlogView(), 'bob');
 
