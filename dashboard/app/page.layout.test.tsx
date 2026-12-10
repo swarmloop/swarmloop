@@ -13,7 +13,7 @@ import {
   listProjects,
   listRuns,
 } from '../lib/endpoints/endpoints';
-import { activeMilestoneBacklog, proposedMilestoneBacklog } from '../test/fixtures/backlog-fixtures';
+import { activeMilestoneBacklog, proposedMilestoneBacklog, summaryOf } from '../test/fixtures/backlog-fixtures';
 import {
   doneItemsOf,
   mergedRun,
@@ -62,7 +62,9 @@ function fullest(): void {
   ];
   vi.mocked(listRuns).mockImplementation(listRunsFrom(runs));
   vi.mocked(getDoneLately).mockResolvedValue(doneItemsOf(runs));
-  vi.mocked(listBacklogs).mockResolvedValue([activeMilestoneBacklog('shop'), proposedMilestoneBacklog('lab')]);
+  vi.mocked(listBacklogs).mockResolvedValue(
+    [activeMilestoneBacklog('shop'), proposedMilestoneBacklog('lab')].map(summaryOf),
+  );
 }
 
 beforeEach(() => {

@@ -1,5 +1,8 @@
+import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
+import { milestoneWork } from '../../contract/steps/milestone-work';
+import { PhaseTimes } from '../../core/output/phase-times';
 import { backlogHarness } from './main/backlog.spec-helpers';
 import { backlogQueriesOn } from './queries.spec-helpers';
 
@@ -61,5 +64,89 @@ describe('BacklogQueries view', () => {
       expect(view.tasks[0]).toMatchObject({ usd: 3, subtasks: [{ runKey: 'pay-1-a', usd: 2 }] });
       expect(view.milestones[0].cost).toEqual({ usd: 3.5, tasksUsd: 3, plannerUsd: 0.5 });
       expect(view.milestones[0].etaMs).toBeGreaterThan(0);
+    }));
+});
+
+/** A backlog `shop` with an active M1 of every kind of task, a proposed M2, and a backlog `lab` with no active milestone. */
+async function seedShop(h: Harness): Promise<void> {
+  const shop = await h.seedBacklog('shop', { repositories: ['web', 'api'], paused: true, mergeMode: 'ok' });
+  const m1 = await h.seedMilestone(shop.id as number, 1);
+  const m2 = await h.seedMilestone(shop.id as number, 2, 'proposed');
+  const inM1 = { milestoneId: m1.id as number };
+  await h.seedTask(shop.id as number, 'merged', { ...inM1, status: 'merged' });
+  await h.seedTask(shop.id as number, 'skipped', { ...inM1, status: 'skipped' });
+  await h.seedTask(shop.id as number, 'run', { ...inM1, runKey: 'run-1', status: 'running', depends: ['merged'] });
+  await h.seedTask(shop.id as number, 'split', { ...inM1, runKey: 'split-1', status: 'running' });
+  await h.markSplit('split-1');
+  await h.runs.openSubtask('split-1-a', (await h.runs.findRun('split-1'))!.id, 'a');
+  await h.seedTask(shop.id as number, 'planned', { ...inM1, depends: ['run', 'later'] });
+  await h.seedTask(shop.id as number, 'other', { milestoneId: m2.id as number, status: 'merged' });
+  await spend(h, 'run-1', 1.5, 'chat-1');
+  await spend(h, 'split-1', 1, 'chat-2');
+  await spend(h, 'split-1-a', 2, 'chat-3');
+  const chat = h.db.app.get(BacklogChatRepository);
+  const turn = { backlogId: shop.id as number, status: 'done' as const, reason: '', nextTryAt: null };
+  await chat.saveTurn({ ...turn, turnKey: 'in-m1', milestoneId: m1.id, usd: 0.25, createdAt: h.db.clock.iso() });
+  await chat.saveTurn({ ...turn, turnKey: 'in-none', milestoneId: null, usd: 9, createdAt: h.db.clock.iso() });
+  const lab = await h.seedBacklog('lab');
+  await h.seedMilestone(lab.id as number, 1, 'proposed');
+  // Past the harness's fixed creation time, so the last task is the newest change.
+  h.db.clock.advance(400 * 24 * 60 * 60 * 1000);
+  await h.seedTask(shop.id as number, 'last', { ...inM1 });
+}
+
+describe('BacklogQueries list', () => {
+  it('summarizes each backlog as its full view shows it', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+
+      const [shop, lab] = await queries.list();
+      const view = await queries.view('shop');
+      const work = milestoneWork(view, 1);
+
+      expect(shop).toEqual({
+        name: 'shop',
+        repositories: ['web', 'api'],
+        paused: true,
+        mergeMode: 'ok',
+        milestones: [
+          { number: 1, title: 'M1', status: 'active' },
+          { number: 2, title: 'M2', status: 'proposed' },
+        ],
+        active: { number: 1, settled: work.settled, total: work.total, usd: 4.75, etaMs: view.milestones[0].etaMs },
+        changedAt: h.db.clock.iso(),
+      });
+      expect(work).toMatchObject({ settled: 2, total: 6 });
+      expect(shop.active?.usd).toBe(view.milestones[0].cost.usd);
+      expect(shop.active?.etaMs).toBeGreaterThan(0);
+      expect(lab).toMatchObject({ name: 'lab', repositories: ['web'], active: null });
+    }));
+
+  it('reads no description, decision, event or requirement', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const before = await queries.list();
+      const db = h.db.app.get(DataSource);
+      const hidden = ['backlog_decisions', 'backlog_events', 'backlog_requirements'];
+      try {
+        for (const table of hidden) await db.query(`ALTER TABLE ${table} RENAME TO hidden_${table}`);
+        await db.query('ALTER TABLE runs RENAME COLUMN prompt TO hidden_prompt');
+
+        expect(await queries.list()).toEqual(before);
+      } finally {
+        await db.query('ALTER TABLE runs RENAME COLUMN hidden_prompt TO prompt');
+        for (const table of hidden) await db.query(`ALTER TABLE hidden_${table} RENAME TO ${table}`);
+      }
+    }));
+
+  it('times its four reads as phases', () =>
+    withHarness(async (h) => {
+      const phases = new PhaseTimes(h.db.clock);
+
+      await backlogQueriesOn(h.db.app, h.db.clock).list(phases);
+
+      expect(phases.line()).toMatch(/^backlogs \d+ ms, active tasks \d+ ms, money \d+ ms, time left \d+ ms$/);
     }));
 });

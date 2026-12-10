@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBacklogs } from '../../lib/endpoints/backlog-endpoints';
-import { backlogView } from '../../test/fixtures/backlog-fixtures';
+import { backlogView, summaryOf } from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { LiveBridgeProvider } from '../shell';
@@ -40,7 +40,9 @@ function Wrapper({ children }: { children: ReactNode }) {
 }
 
 beforeEach(() => {
-  vi.mocked(listBacklogs).mockResolvedValue([backlogView(), backlogView({ name: 'shop', milestones: [] })]);
+  vi.mocked(listBacklogs).mockResolvedValue(
+    [backlogView(), backlogView({ name: 'shop', milestones: [] })].map(summaryOf),
+  );
 });
 
 describe('BacklogList', () => {
@@ -73,7 +75,7 @@ describe('BacklogList', () => {
     await act(async () => {});
     expect(listBacklogs).toHaveBeenCalledTimes(1);
 
-    vi.mocked(listBacklogs).mockResolvedValue([backlogView({ name: 'blog', milestones: [] })]);
+    vi.mocked(listBacklogs).mockResolvedValue([summaryOf(backlogView({ name: 'blog', milestones: [] }))]);
     act(() => receive('disconnect'));
     act(() => receive('connect'));
 
