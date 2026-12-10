@@ -10,6 +10,7 @@ import { codeHostAdapters } from '../integrations/code-host/adapters';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { ReadinessModelCredential } from './model-credential';
 import { ReadinessPaths } from './paths';
+import { probePort } from './port-probe';
 import { ReadinessStalls } from './stalls';
 import { missingModelCredential, ok, worst, type Outcome } from './outcome';
 import { DiskGuard } from '../pipeline/housekeeping/disk-guard';
@@ -24,7 +25,6 @@ const GB = 1024 ** 3;
 /** The first Docker Engine that mounts a volume subpath. */
 const MIN_ENGINE_MAJOR = 26;
 const DASHBOARD_PORT = 3921;
-const PROBE_TIMEOUT_MS = 1500;
 /** How long the report waits for a host whose calls are being retried. */
 const HOST_WAIT_MS = 5000;
 /** A report older than this starts a refresh in the background. */
@@ -166,6 +166,7 @@ export class ReadinessService {
       return ok('docker answers', 'running');
     }
     const gb = Number((machine.memoryBytes / GB).toFixed(1));
+    const short = `${machine.cpus} CPUs · ${Math.round(machine.memoryBytes / GB)} GB`;
     const asked = this.config.env.CHECKS_PARALLEL;
     const fit = checksAtOnce(machine.cpus, asked);
     const size = sliceSize(machine.cpus, fit);
@@ -173,8 +174,8 @@ export class ReadinessService {
       asked > fit
         ? ` (CHECKS_PARALLEL ${asked}; ${fit} ${fit === 1 ? 'fits' : 'fit'} with ${CHECK_CORES} cores each)`
         : '';
-    const short = `${machine.cpus} CPUs · ${gb} GB · ${fit} ${fit === 1 ? 'check' : 'checks'} × ${size} ${size === 1 ? 'core' : 'cores'}`;
-    return ok(`${short}${note}`, short);
+    const line = `${machine.cpus} CPUs · ${gb} GB · ${fit} ${fit === 1 ? 'check' : 'checks'} × ${size} ${size === 1 ? 'core' : 'cores'}${note}`;
+    return ok(line, short);
   }
 
   private arch(): Outcome {
@@ -222,15 +223,14 @@ export class ReadinessService {
     const free = (await this.disk.smallestFree()) / GB;
     const last = this.meter.last();
     const line = `${free.toFixed(1)} GB free, a step needs ${minimum} GB (MIN_FREE_GB); ${last ? `${last.line}, ${this.age(last.at)}` : 'sizes not measured yet'}`;
-    const ownUse = last ? `${last.parts}, ${this.age(last.at)}` : 'sizes not measured yet';
     const short = `${free.toFixed(1)} GB free`;
     if (free < minimum) {
-      return { status: 'fail', line, short, ownUse, action: 'free some disk space or lower MIN_FREE_GB' };
+      return { status: 'fail', line, short, action: 'free some disk space or lower MIN_FREE_GB' };
     }
     if (free < minimum * 1.5) {
-      return { status: 'warn', line, short, ownUse, action: 'free some disk space before long runs' };
+      return { status: 'warn', line, short, action: 'free some disk space before long runs' };
     }
-    return { ...ok(line, short), ownUse };
+    return ok(line, short);
   }
 
   /** How long ago the sizes were measured, in words. */
@@ -242,32 +242,9 @@ export class ReadinessService {
   private async ports(): Promise<Outcome> {
     const api = this.config.env.SWARMLOOP_API_PORT;
     return worst(
-      [await this.port('API', api, true), await this.port('dashboard', DASHBOARD_PORT, false)],
+      [await probePort('API', api, true), await probePort('dashboard', DASHBOARD_PORT, false)],
       [api, DASHBOARD_PORT].join(' · '),
     );
-  }
-
-  /** A port is free when nothing answers, and ours when its listener is swarmloop. */
-  private async port(name: string, port: number, apiCheck: boolean): Promise<Outcome> {
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/health`, {
-        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-      });
-      const ours = apiCheck ? ((await response.json()) as { status?: string }).status === 'ok' : true;
-      return ours ? ok(`${name} port ${port} is ours`, String(port)) : this.taken(name, port);
-    } catch (error) {
-      const code = (error as { cause?: { code?: string } }).cause?.code;
-      return code === 'ECONNREFUSED' ? ok(`${name} port ${port} is free`, String(port)) : this.taken(name, port);
-    }
-  }
-
-  private taken(name: string, port: number): Outcome {
-    return {
-      status: 'fail',
-      line: `${name} port ${port} is used by another process`,
-      short: String(port),
-      action: 'stop the other process or change the port',
-    };
   }
 
   /** The credential of every runtime a role names, one outcome each. */
