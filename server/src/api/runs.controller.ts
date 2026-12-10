@@ -8,6 +8,7 @@ import {
   Header,
   Headers,
   Param,
+  ParseIntPipe,
   Post,
   Query,
   Res,
@@ -31,6 +32,7 @@ import {
 import { Actor } from '../auth/guard/actor.decorator';
 import { parsePart, type RunsPage } from '../contract/views/run-list';
 import type { CommandInput, CommandReceipt } from '../contract/commands/command';
+import type { AgentCallTextsView } from '../contract/steps/agent-call';
 import type { StepEventPage } from '../contract/steps/step-events';
 import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { CommandService } from '../pipeline/commands/command.service';
@@ -89,6 +91,11 @@ export class RunsController {
     @Query('command') command?: string,
   ): Promise<string> {
     return this.queries.stepLog(key, step, attempt || null, { tail, from, command });
+  }
+
+  @Get('runs/:key/calls/:id/texts')
+  callTexts(@Param('key') key: string, @Param('id', ParseIntPipe) id: number): Promise<AgentCallTextsView> {
+    return this.queries.callTexts(key, id);
   }
 
   @Get('runs/:key/steps/:step')

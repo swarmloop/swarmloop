@@ -8,6 +8,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { AgentCallTextRepository } from '../../history/agent-calls/agent-call-text.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { EventRepository } from '../../history/documents/event.repository';
@@ -57,19 +58,20 @@ describe('runs api', () => {
       const checkouts = app.get(CheckoutRepository);
       const run = await save(runs, 'PROJ-20', 'plan', 'waiting');
       const now = new Date().toISOString();
+      const call = {
+        model: 'grok',
+        startedAt: now,
+        finishedAt: now,
+        durationMs: 1,
+        requestText: 'req',
+        responseText: 'res',
+      };
+      const removedCall = await loggedCall(app.get(AgentCallRepository), call);
+      const keptCall = await loggedCall(app.get(AgentCallRepository), call);
       await visits.finishVisit(run, {
         ...visit('plan', 'done'),
         samples: [{ sampledAt: now, cpuPercent: 1, rssBytes: 2, source: 'agent' }],
-        callIds: [
-          await loggedCall(app.get(AgentCallRepository), {
-            model: 'grok',
-            startedAt: now,
-            finishedAt: now,
-            durationMs: 1,
-            requestText: 'req',
-            responseText: 'res',
-          }),
-        ],
+        callIds: [removedCall],
         httpCalls: [
           { provider: 'jira', method: 'GET', url: 'http://jira', statusCode: 200, durationMs: 1, error: null },
         ],
@@ -81,6 +83,7 @@ describe('runs api', () => {
       await checkouts.saveCheckout('demo', join(root, 'demo'));
       const kept = await save(runs, 'keep', 'plan', 'waiting');
       await documents.putDocument(kept, 'requirements', 'stay\n');
+      await visits.finishVisit(kept, { ...visit('plan', 'done'), callIds: [keptCall] });
       const data = join(root, 'data');
       await mkdir(join(root, 'runs', 'PROJ-20'), { recursive: true });
       await mkdir(join(root, 'worktrees', 'PROJ-20'), { recursive: true });
@@ -108,6 +111,7 @@ describe('runs api', () => {
       expect(await visits.listStats(run.id)).toEqual([]);
       expect(await visits.listSamples(ids)).toEqual([]);
       expect(await visits.listExchanges(ids)).toEqual([]);
+      expect(await app.get(AgentCallTextRepository).withText([removedCall, keptCall])).toEqual(new Set([keptCall]));
       expect(await events.listHttpCalls(run.id)).toEqual([]);
       expect(await events.listLoops(run.id)).toEqual([]);
       expect(await flows.listFlows(run.id)).toEqual([]);

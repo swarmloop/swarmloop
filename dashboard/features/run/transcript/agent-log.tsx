@@ -1,61 +1,25 @@
 import { type ReactElement, useState } from 'react';
-import Accordion from '@mui/material/Accordion';
-import AccordionDetails from '@mui/material/AccordionDetails';
-import AccordionSummary from '@mui/material/AccordionSummary';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Typography from '@mui/material/Typography';
-import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
-import { duration } from '../../../lib/format/format';
+import type { AgentCallView } from '@contract/steps/agent-call';
 import { LogTranscript } from '../history/log-transcript';
+import { CallAccordion } from './call-accordion';
 import { DETAIL } from './tokens';
-
-export interface Exchange {
-  model: string;
-  durationMs: number;
-  request: string;
-  response: string;
-}
 
 /** What the window knows about the agent of the visit it shows: the streamed log and the model exchanges. */
 export interface AgentLog {
+  runKey: string;
   logs: string;
   running: boolean;
-  exchanges: Exchange[];
+  exchanges: AgentCallView[];
 }
 
-export function Exchanges({ exchanges }: { exchanges: Exchange[] }): ReactElement {
+/** The agent launches of a visit. Each one loads its prompt and answer when it is opened. */
+export function Exchanges({ runKey, exchanges }: { runKey: string; exchanges: AgentCallView[] }): ReactElement {
   return (
     <Box id="exchanges">
       {exchanges.map((exchange, index) => (
-        <Accordion
-          key={`${exchange.model}-${index}`}
-          disableGutters
-          elevation={0}
-          sx={{ borderTop: 1, borderColor: 'divider', bgcolor: 'transparent' }}
-        >
-          <AccordionSummary expandIcon={<DisclosureIcon />}>
-            <Typography variant="body2">
-              {exchange.model} · {duration(exchange.durationMs)}
-            </Typography>
-          </AccordionSummary>
-          <AccordionDetails>
-            <Typography variant="overline">Request</Typography>
-            <Typography
-              component="pre"
-              sx={{ whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)', fontSize: DETAIL.fontSize }}
-            >
-              {exchange.request}
-            </Typography>
-            <Typography variant="overline">Response</Typography>
-            <Typography
-              component="pre"
-              sx={{ whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)', fontSize: DETAIL.fontSize }}
-            >
-              {exchange.response}
-            </Typography>
-          </AccordionDetails>
-        </Accordion>
+        <CallAccordion key={`${exchange.model}-${index}`} runKey={runKey} call={exchange} textSize={DETAIL.fontSize} />
       ))}
     </Box>
   );
@@ -91,7 +55,7 @@ export function AgentLogPanel({
           ) : null}
         </Box>
       ) : null}
-      <Exchanges exchanges={agent.exchanges} />
+      <Exchanges runKey={agent.runKey} exchanges={agent.exchanges} />
     </>
   );
 }

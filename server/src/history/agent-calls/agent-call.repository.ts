@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, Not } from 'typeorm';
+import { DataSource, EntityManager, Not } from 'typeorm';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { transaction } from '../database/transaction';
 import { AgentExchangeEntity } from './agent-exchange.entity';
 import type {
   AgentCallRow,
@@ -21,7 +22,7 @@ function parse<T>(text: string | null, fallback: T): T {
   return text ? (JSON.parse(text) as T) : fallback;
 }
 
-/** The one writer of the log, `agent_exchanges`: one row per call, helper, failover and ping. Its reads are plain sums over rows; nothing derived is stored. */
+/** The one writer of the log, `agent_exchanges`: one row per call, helper, failover and ping. Its reads are plain sums over rows; nothing derived is stored. The prompt and answer of a call are not in its row: they are in `agent_exchange_texts`, which no sum reads. */
 @Injectable()
 export class AgentCallRepository {
   /** Writes to one row run one after another. The failure of one write does not stop the next. */
@@ -31,13 +32,25 @@ export class AgentCallRepository {
 
   /** Opens the row of a call that starts now. It is persisted at once, so a call that dies leaves it. */
   open(draft: CallStart): Promise<number> {
-    return this.insert({
+    return transaction(this.dataSource, async (manager) => {
+      const id = await this.insert(manager, this.startValues(draft));
+      if (draft.requestText !== '') {
+        await manager.query(`INSERT INTO agent_exchange_texts (id, request_text, response_text) VALUES (?, ?, '')`, [
+          id,
+          draft.requestText,
+        ]);
+      }
+      return id;
+    });
+  }
+
+  private startValues(draft: CallStart): Values {
+    return {
       kind: draft.kind,
       step_stat_id: 0,
       started_at: draft.startedAt,
       finished_at: '',
       duration_ms: 0,
-      response_text: '',
       end_kind: 'running',
       parent_id: draft.parentId ?? null,
       previous_id: draft.previousId ?? null,
@@ -58,9 +71,8 @@ export class AgentCallRepository {
       runtime: draft.runtime,
       model: draft.model,
       effort: draft.effort ?? null,
-      request_text: draft.requestText,
       usage_from: 'lines',
-    });
+    };
   }
 
   /** Adds one model request to the row's own sums and to its per-model usage, in the same write. The first request also sets what the row's first request read from the cache, once. `promptTokens` is the whole prompt of the request (its input and cache tokens), which a caller that adds only a part of the request passes; it is the request's own sum when left out, and null leaves the row's last prompt size as it is. */
@@ -118,34 +130,42 @@ export class AgentCallRepository {
   }
 
   finish(id: number, end: CallEnd): Promise<void> {
-    return this.queue.run(id, async () => {
-      await this.dataSource.query(
-        `UPDATE agent_exchanges SET
-           end_kind = ?, finished_at = ?, duration_ms = ?, response_text = ?, chat_id = COALESCE(?, chat_id),
-           error_class = ?, error_text = ?, exit_code = ?, kill_reason = ?, limit_window = ?, limit_resets_at = ?,
-           refused_reason = ?, stop_reason = ?, reported_usd = ?, reported_tokens_in = ?, reported_tokens_out = ?
-         WHERE id = ?`,
-        [
-          end.endKind,
-          end.finishedAt,
-          end.durationMs,
-          end.responseText,
-          end.chatId ?? null,
-          end.errorClass ?? null,
-          end.errorText ?? null,
-          end.exitCode ?? null,
-          end.killReason ?? null,
-          end.limitWindow ?? null,
-          end.limitResetsAt ?? null,
-          end.refusedReason ?? null,
-          end.stopReason ?? null,
-          end.reported?.usd ?? null,
-          end.reported?.tokensIn ?? null,
-          end.reported?.tokensOut ?? null,
-          id,
-        ],
-      );
-    });
+    return this.queue.run(id, () =>
+      transaction(this.dataSource, async (manager) => {
+        await manager.query(
+          `UPDATE agent_exchanges SET
+             end_kind = ?, finished_at = ?, duration_ms = ?, chat_id = COALESCE(?, chat_id),
+             error_class = ?, error_text = ?, exit_code = ?, kill_reason = ?, limit_window = ?, limit_resets_at = ?,
+             refused_reason = ?, stop_reason = ?, reported_usd = ?, reported_tokens_in = ?, reported_tokens_out = ?
+           WHERE id = ?`,
+          [
+            end.endKind,
+            end.finishedAt,
+            end.durationMs,
+            end.chatId ?? null,
+            end.errorClass ?? null,
+            end.errorText ?? null,
+            end.exitCode ?? null,
+            end.killReason ?? null,
+            end.limitWindow ?? null,
+            end.limitResetsAt ?? null,
+            end.refusedReason ?? null,
+            end.stopReason ?? null,
+            end.reported?.usd ?? null,
+            end.reported?.tokensIn ?? null,
+            end.reported?.tokensOut ?? null,
+            id,
+          ],
+        );
+        if (end.responseText !== '') {
+          await manager.query(
+            `INSERT INTO agent_exchange_texts (id, request_text, response_text) VALUES (?, '', ?)
+             ON CONFLICT(id) DO UPDATE SET response_text = excluded.response_text`,
+            [id, end.responseText],
+          );
+        }
+      }),
+    );
   }
 
   setTies(id: number, ties: Tie[]): Promise<void> {
@@ -251,13 +271,18 @@ export class AgentCallRepository {
   }
 
   /** Inserts a row from its columns. */
-  private async insert(values: Values): Promise<number> {
+  private async insert(manager: EntityManager, values: Values): Promise<number> {
     const names = Object.keys(values);
-    const rows = await this.dataSource.query<{ id: number }[]>(
+    const rows = await manager.query<{ id: number }[]>(
       `INSERT INTO agent_exchanges (${names.join(', ')})
        VALUES (${names.map(() => '?').join(', ')}) RETURNING id`,
       names.map((name) => values[name]),
     );
     return rows[0].id;
+  }
+
+  /** One row of the log by its id; null when there is none. */
+  row(id: number): Promise<AgentCallRow | null> {
+    return this.dataSource.getRepository(AgentExchangeEntity).findOne({ where: { id } });
   }
 }

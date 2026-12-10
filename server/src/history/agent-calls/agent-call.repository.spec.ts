@@ -1,6 +1,8 @@
 import { DataSource } from 'typeorm';
 import type { CallStart, RequestUsage } from './agent-call';
 import { AgentCallRepository } from './agent-call.repository';
+import { AgentCallTextRepository } from './agent-call-text.repository';
+import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { seedPastPing } from '../past-ping.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
 
@@ -61,10 +63,65 @@ describe('AgentCallRepository', () => {
         plannerLevel: 'run',
         purpose: 'plan',
         startReason: 'first',
-        requestText: 'do it',
         resumed: 0,
         ownUsd: 0,
       });
+    }));
+
+  it('keeps the prompt and the answer of a call apart from its row, and reads them back by the call id', () =>
+    withLog(async (log, data) => {
+      const texts = new AgentCallTextRepository(data);
+      const id = await log.open(start());
+      expect(await texts.textsOf([id])).toEqual(new Map([[id, { request: 'do it', response: '' }]]));
+      await log.finish(id, end);
+      expect(await texts.textsOf([id])).toEqual(new Map([[id, { request: 'do it', response: 'ok' }]]));
+      expect(await texts.withText([id, id + 1])).toEqual(new Set([id]));
+      expect(Object.keys((await log.row(id)) ?? {})).not.toContain('requestText');
+    }));
+
+  it('stores no texts row for a helper call with no prompt and no answer', () =>
+    withLog(async (log, data) => {
+      const id = await log.open(start({ kind: 'helper', requestText: '' }));
+      await log.finish(id, { ...end, responseText: '' });
+      expect(await new AgentCallTextRepository(data).withText([id])).toEqual(new Set());
+    }));
+
+  it('removes the texts of the calls of a stored visit and no others', () =>
+    withLog(async (log, data) => {
+      const texts = new AgentCallTextRepository(data);
+      const linked = await log.open(start());
+      const other = await log.open(start());
+      await log.linkVisit([linked], 7);
+      await texts.removeOfStats([7]);
+      expect(await texts.withText([linked, other])).toEqual(new Set([other]));
+    }));
+
+  it('adds up spend and tokens without reading a text of any call', () =>
+    withLog(async (log, data) => {
+      const meter = meterDatabase(data);
+      const id = await log.open(start({ turnKey: 'turn-1' }));
+      await log.addRequest(id, request());
+      await log.finish(id, end);
+      const measured = await meter.measure(async () => ({
+        run: await log.spendOfRun('run-1'),
+        tokens: await log.tokensOfRun('run-1'),
+        turn: await log.spendOfTurn('turn-1'),
+        turnTokens: await log.turnTokens('turn-1'),
+        chat: await log.spendOfChat('chat-1'),
+        runs: await log.spendOfRuns(['run-1']),
+      }));
+      expect(measured.result).toEqual({
+        run: 0.5,
+        tokens: 135,
+        turn: 0.5,
+        turnTokens: { tokensIn: 130, tokensOut: 5 },
+        chat: 0.5,
+        runs: new Map([['run-1', 0.5]]),
+      });
+      expect(measured.sources.length).toBeGreaterThan(0);
+      expect(measured.sources.join(' ')).not.toContain('agent_exchange_texts');
+      expect(measured.strings).not.toContain('do it');
+      expect(measured.strings).not.toContain('ok');
     }));
 
   it('persists each request at once, merging a model into one usage entry', () =>
@@ -138,7 +195,6 @@ describe('AgentCallRepository', () => {
         limitResetsAt: '2026-11-26T15:00:00.000Z',
         finishedAt: LATER,
         durationMs: 300000,
-        responseText: 'ok',
         reportedUsd: 7,
         ownUsd: 0.5,
       });

@@ -84,9 +84,11 @@ export function LegacyLog({ logs }: { logs: string }): ReactElement {
 
 /** The documents and exchanges of a visit from before events were kept. */
 export function LegacyDocuments({
+  runKey,
   visit,
   commands,
 }: {
+  runKey: string;
   visit: StepView['visits'][number] | undefined;
   commands: boolean;
 }): ReactElement {
@@ -100,7 +102,7 @@ export function LegacyDocuments({
           <DocumentBody kind={item.kind} body={item.body} />
         </Box>
       ))}
-      <Exchanges exchanges={visit?.exchanges ?? []} />
+      <Exchanges runKey={runKey} exchanges={visit?.exchanges ?? []} />
     </>
   );
 }
@@ -132,7 +134,7 @@ export function VisitFeed({
   const recorded = events !== null && events.length > 0;
   const agentStep = Boolean(visit?.model) || (visit?.exchanges.length ?? 0) > 0;
   const launched = events?.some((event) => event.kind === 'agent.launched') ?? false;
-  const agent: AgentLog = { logs, running: visit?.status === 'running', exchanges: visit?.exchanges ?? [] };
+  const agent: AgentLog = { runKey, logs, running: visit?.status === 'running', exchanges: visit?.exchanges ?? [] };
   return (
     <>
       {events === null || recorded ? (

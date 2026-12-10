@@ -36,6 +36,7 @@ import { WalCheckpoint } from './database/wal-checkpoint';
 import { RunWaitLog } from './waits/run-wait.log';
 import { VisitStartRepository } from './visits/visit-start.repository';
 import { AgentCallRepository } from './agent-calls/agent-call.repository';
+import { AgentCallTextRepository } from './agent-calls/agent-call-text.repository';
 import { OpenItemRules } from './runs/open-item-rules';
 import { RunOpenItems } from './runs/run-open-items';
 import { OpenItemFacts } from '../steps/shared/questions/open-item-facts';
@@ -49,6 +50,8 @@ import { EtaHistoryRepository } from './stats/eta-history.repository';
 export function configureDatabase(db: { pragma: (statement: string) => unknown }): void {
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
+  // About 256 MiB of page cache per connection (negative means KiB), so the pages a sum walks stay in memory between reads.
+  db.pragma('cache_size = -262144');
 }
 
 function databaseFile(root: string): string {
@@ -112,6 +115,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     EtaHistoryRepository,
     VisitStartRepository,
     AgentCallRepository,
+    AgentCallTextRepository,
     RunOpenItems,
     { provide: OpenItemRules, useClass: OpenItemFacts },
   ],
@@ -143,6 +147,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     EtaHistoryRepository,
     VisitStartRepository,
     AgentCallRepository,
+    AgentCallTextRepository,
     RunOpenItems,
     TypeOrmModule,
   ],

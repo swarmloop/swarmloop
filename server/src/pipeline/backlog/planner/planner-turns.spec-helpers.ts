@@ -20,6 +20,7 @@ import { VisitStartRepository } from '../../../history/visits/visit-start.reposi
 import { RuntimeCooldownRepository } from '../../../history/waits/runtime-cooldown.repository';
 import { StepEventLog } from '../../../history/documents/step-event.log';
 import { VisitRepository } from '../../../history/visits/visit.repository';
+import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call-text.repository';
 import type { Clock } from '../../../core/clock';
 import { LiveHub } from '../../../live/live.hub';
 import { AgentCallRecorder } from '../../../steps/shared/agent-start/agent-call-recorder';
@@ -266,6 +267,7 @@ export async function plannerTurnsHarness(
     runStop,
     db.clock,
     new TurnInput(chat),
+    db.app.get(AgentCallTextRepository),
   );
   const brief = { fixed: null as string | null };
   // The brief is a stand-in that names the turn's own items, so turns over other items differ; the follow-up is
