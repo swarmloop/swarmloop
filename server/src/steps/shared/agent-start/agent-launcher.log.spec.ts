@@ -20,6 +20,7 @@ import {
 } from '../../../testing/final-usage-stream.spec-helpers';
 import { REASON } from '../../../contract/reasons/reason-words';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
+import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call-text.repository';
 import { AgentExchangeEntity } from '../../../history/entities';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
@@ -128,7 +129,8 @@ async function harness(script: Behavior[], failover?: unknown) {
       .get(DataSource)
       .getRepository(AgentExchangeEntity)
       .find({ order: { id: 'ASC' } });
-  return { db, launcher, request, rows, inputs, calls, recorder, run, runStop };
+  const texts = db.app.get(AgentCallTextRepository);
+  return { db, launcher, request, rows, texts, inputs, calls, recorder, run, runStop };
 }
 
 type Harness = Awaited<ReturnType<typeof harness>>;
@@ -161,7 +163,7 @@ describe('the log the launcher writes', () => {
     ];
 
     it.each(kinds)('%s leaves one row with its facts', async (_name, extra, expected) => {
-      await withHarness([streams([modelRequest('m1')])], async ({ launcher, request, rows }) => {
+      await withHarness([streams([modelRequest('m1')])], async ({ launcher, request, rows, texts }) => {
         const launched = await launcher.launch(request(extra));
         const [row, ...others] = await rows();
         expect(others).toEqual([]);
@@ -175,14 +177,13 @@ describe('the log the launcher writes', () => {
           endKind: 'done',
           chatId: 'chat-1',
           resumed: 0,
-          requestText: 'go',
-          responseText: 'done',
           inputTokens: 10,
           cacheReadTokens: 100,
           outputTokens: 5,
           ownUsd: 0.01,
           ...expected,
         });
+        expect((await texts.textsOf([row.id])).get(row.id)).toEqual({ request: 'go', response: 'done' });
         expect(JSON.parse(row.usage ?? '[]')).toEqual([
           { model: 'opus', input: 10, cacheRead: 100, cacheWrite: 0, output: 5, usd: 0.01 },
         ]);

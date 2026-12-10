@@ -72,8 +72,6 @@ async function insertOneRowPerTable(dataSource: DataSource): Promise<void> {
     startedAt: at,
     finishedAt: at,
     durationMs: 1000,
-    requestText: 'request',
-    responseText: 'response',
   });
   await dataSource.getRepository(LoopEventEntity).insert({
     runId: 1,

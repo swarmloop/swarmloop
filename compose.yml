@@ -183,7 +183,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-      start_period: 10s
+      # The first start after the texts migration copies the call texts, drops two columns of the 3 GB log and compacts the file once.
+      start_period: 600s
 
   dashboard:
     image: ${SWARMLOOP_REGISTRY:-ghcr.io/swarmloop}/swarmloop-dashboard:${SWARMLOOP_VERSION:-latest}

@@ -1,3 +1,4 @@
+import type { AgentCallView } from './steps/agent-call';
 import type { Effort } from './steps/effort';
 import type { RunEta } from './views/eta';
 import type { RunBrief, RunDependencyChip } from './views/run-brief';
@@ -299,7 +300,7 @@ export interface VisitView {
   logBytes: number;
   logLines: number;
   documents: { kind: string; attempt: number; body: string; createdAt: string }[];
-  exchanges: { model: string; durationMs: number; request: string; response: string }[];
+  exchanges: AgentCallView[];
   /** `source` is `agent`, `setup`, or the index of the check command whose container was sampled. */
   samples: { at: string; cpu: number; memory: number; source: string }[];
 }
@@ -356,7 +357,7 @@ export interface HistoryView {
   launches: LaunchView[];
   documents: { kind: string; attempt: number; body: string; createdAt: string }[];
   files: { name: string; path: string; body: string | null }[];
-  exchanges: { stepStatId: number; model: string; durationMs: number; request: string; response: string }[];
+  exchanges: (AgentCallView & { stepStatId: number })[];
   /** `ciOnly`: a pipeline return where CI failed and the checks of the same content had passed. */
   loops: { counter: string; attempt: number; reason: string; ciOnly?: true; createdAt: string }[];
   calls: { method: string; url: string; statusCode: number | null; durationMs: number; error: string | null }[];

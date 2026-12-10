@@ -316,7 +316,7 @@ describe('StepDetail', () => {
             documents: [
               { kind: 'error', attempt: 1, body: 'boom from the document', createdAt: '2026-01-01T00:00:00.000Z' },
             ],
-            exchanges: [{ model: 'claude-opus', durationMs: 2500, request: 'a', response: 'b' }],
+            exchanges: [{ id: 4, model: 'claude-opus', durationMs: 2500 }],
           }),
         ],
       }),

@@ -139,7 +139,7 @@ export class ReviewerSteps {
     const kinds = [kind, 'error'];
     const parentRunning = this.deps.reviewRunning(run);
     const outputs = await outputsOf(config, run, runStats, !parentRunning);
-    const exchanges = await visitRepository.listExchanges(stats.map((stat) => stat.id));
+    const exchanges = await visitRepository.exchangeLog(stats.map((stat) => stat.id));
     const samples = await visitRepository.listSamples(stats.map((stat) => stat.id));
     const visits = stats.map((stat, index) => {
       const verdict =

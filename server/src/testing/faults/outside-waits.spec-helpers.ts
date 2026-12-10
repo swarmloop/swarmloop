@@ -45,7 +45,7 @@ export async function reconcilerWorld(renderer?: RendererProbe) {
   };
   const outside: Outside = { docker: false, disk: false, connection: false };
   const none = undefined as never;
-  const door = new AgentDoor(none, fixture.runs, none, none, none, none, none, none, none, none);
+  const door = new AgentDoor(none, fixture.runs, none, none, none, none, none, none, none, none, none);
   const reconciler = new Reconciler(
     fixture.runs,
     {} as never,

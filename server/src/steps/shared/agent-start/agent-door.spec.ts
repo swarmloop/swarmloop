@@ -12,7 +12,7 @@ import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { REASON, STOP_NOTE } from '../../../contract/states/run-state';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
-import { seedCall, seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
+import { seedCall, seedTexts, seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
 import { AgentExchangeEntity, DocumentEntity, StepStatEntity } from '../../../history/entities';
 import type { RunEntity } from '../../../history/entities';
 import { DocumentRepository } from '../../../history/documents/document.repository';
@@ -113,15 +113,15 @@ async function setup(env: Record<string, string> = {}) {
   const store = async (startId: string, words: string, status = 'done', errors: string[] = []) => {
     const now = new Date().toISOString();
     const stat = await saveVisit(app, run, { step: 'plan', attemptId: 'attempt-1', status, errors });
-    await app.get(DataSource).getRepository(AgentExchangeEntity).insert({
+    const data = app.get(DataSource);
+    const { identifiers } = await data.getRepository(AgentExchangeEntity).insert({
       stepStatId: stat.id,
       model: 'm',
       startedAt: now,
       finishedAt: now,
       durationMs: 0,
-      requestText: 'ask',
-      responseText: words,
     });
+    await seedTexts(data, Number(identifiers[0].id), 'ask', words);
     await door.linkVisit(startId, stat.id);
   };
   const rows = () => app.get(VisitStartRepository).forRun(run.id);

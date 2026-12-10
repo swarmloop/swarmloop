@@ -24,6 +24,7 @@ import { runBusy } from '../commands/run-busy';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { DocumentRepository } from '../documents/document.repository';
 import { VisitRepository } from '../visits/visit.repository';
+import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
 import { root } from '../files/run-paths';
 import { RunWaitEntity } from '../waits/run-wait.entity';
 import { removeStoredFiles } from '../files/stored-files';
@@ -68,6 +69,7 @@ export class RunRepository {
     private readonly openItems: RunOpenItems,
     private readonly documentRepository: DocumentRepository,
     private readonly visitRepository: VisitRepository,
+    private readonly callTexts: AgentCallTextRepository,
     private readonly dependencies: RunDependencyRepository,
     @Optional() private readonly live?: LiveHub,
   ) {}
@@ -370,6 +372,7 @@ export class RunRepository {
     const statIds = stats.map((stat) => stat.id);
     if (statIds.length > 0) {
       await this.samples.delete({ stepStatId: In(statIds) });
+      await this.callTexts.removeOfStats(statIds);
       await this.exchanges.delete({ stepStatId: In(statIds) });
     }
     await this.httpCalls.delete({ runId: run.id });
