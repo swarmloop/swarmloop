@@ -1,4 +1,5 @@
-import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogSummary, BacklogView } from '@contract/backlog/backlog';
+import { milestoneWork } from '@contract/steps/milestone-work';
 import type { BacklogChatView, BacklogMessageView } from '@contract/backlog/chat';
 
 type Milestone = BacklogView['milestones'][number];
@@ -74,6 +75,29 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
     decisions: [],
     events: [],
     ...overrides,
+  };
+}
+
+/** The summary the list answers for a backlog: the figures of its active milestone as its full view gives them. */
+export function summaryOf(view: BacklogView): BacklogSummary {
+  const current = view.milestones.find((item) => item.status === 'active');
+  const { name, repositories, mergeMode, paused } = view;
+  return {
+    name,
+    repositories,
+    mergeMode,
+    paused,
+    milestones: view.milestones.map(({ number, title, status }) => ({ number, title, status })),
+    active: current
+      ? {
+          number: current.number,
+          settled: milestoneWork(view, current.number).settled,
+          total: milestoneWork(view, current.number).total,
+          usd: current.cost.usd,
+          etaMs: current.etaMs,
+        }
+      : null,
+    changedAt: '2026-01-01T10:00:00.000Z',
   };
 }
 

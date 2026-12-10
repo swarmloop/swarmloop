@@ -4,7 +4,7 @@ import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getSession, listProjects, listRemote, listRuns } from '../lib/endpoints/endpoints';
-import { backlogView } from '../test/fixtures/backlog-fixtures';
+import { backlogView, summaryOf } from '../test/fixtures/backlog-fixtures';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import { listRunsFrom } from '../test/fixtures/runs-page';
@@ -51,7 +51,7 @@ beforeEach(() => {
     loading: false,
     error: null,
   });
-  vi.mocked(listBacklogs).mockResolvedValue([backlogView()]);
+  vi.mocked(listBacklogs).mockResolvedValue([summaryOf(backlogView())]);
 });
 
 fakeIntersectionObserver();

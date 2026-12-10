@@ -156,6 +156,17 @@ export class BacklogChatRepository {
     return new Map(rows.map((row) => [row.milestoneId, Number(row.usd) || 0]));
   }
 
+  /** The planner spend stored with each of these milestones, by milestone id, in one read over every backlog. */
+  async usdOfMilestones(milestoneIds: readonly number[]): Promise<Map<number, number>> {
+    if (milestoneIds.length === 0) return new Map();
+    const rows: { milestoneId: number; usd: number | null }[] = await this.dataSource.query(
+      `SELECT milestone_id AS milestoneId, SUM(usd) AS usd FROM backlog_turns
+       WHERE milestone_id IN (${milestoneIds.map(() => '?').join(', ')}) GROUP BY milestone_id`,
+      [...milestoneIds],
+    );
+    return new Map(rows.map((row) => [row.milestoneId, Number(row.usd) || 0]));
+  }
+
   /** The backlogs that have a person's message or an event no turn has taken, in id order. */
   async backlogsWithWaitingWork(): Promise<number[]> {
     const manager = this.dataSource.manager;

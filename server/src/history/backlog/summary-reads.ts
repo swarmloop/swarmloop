@@ -1,0 +1,120 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, In } from 'typeorm';
+import type { MilestoneStatus } from '../../contract/backlog/backlog';
+import type { SubtaskStatus } from '../../contract/steps/subtask';
+import { RunEntity } from '../runs/run.entity';
+import type { TaskStateRow } from '../run-state';
+import { MilestoneEntity } from './backlog.entities';
+import { isStartedRun, statusOf } from './task-rows';
+import { dependencySlugs } from './writers';
+
+/** A milestone as the list shows it. */
+export interface MilestoneRow {
+  id: number;
+  backlogId: number;
+  number: number;
+  title: string;
+  status: MilestoneStatus;
+}
+
+/** The columns of a task's run row that the list reads: its state, its place in the flow and its time, never its prompt. */
+export type SummaryRun = TaskStateRow &
+  Pick<RunEntity, 'id' | 'key' | 'ownerSince' | 'agentCalls' | 'parentRunId' | 'epicAt' | 'stepStartedAt'>;
+
+/** A task of a milestone as the list reads it; its run is set once the run has started. */
+export interface SummaryTask {
+  milestoneId: number;
+  slug: string;
+  status: SubtaskStatus;
+  depends: string[];
+  run: SummaryRun | null;
+}
+
+/** An aggregate of the rows of every backlog, grouped by backlog or milestone id. */
+type ByIdRows = { id: number; usd: number | null }[];
+
+/** The few aggregate reads behind the backlog list. None reads a task's prompt, a decision, an event or a requirement. */
+@Injectable()
+export class BacklogSummaryReads {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  /** The milestones of every backlog, in backlog and number order. */
+  async milestones(): Promise<MilestoneRow[]> {
+    const rows = await this.dataSource.manager.find(MilestoneEntity, {
+      select: { id: true, backlogId: true, number: true, title: true, status: true },
+      order: { backlogId: 'ASC', number: 'ASC' },
+    });
+    return rows.map((row) => ({ ...row, status: row.status as MilestoneStatus }));
+  }
+
+  /** The tasks of these milestones in task order, each with the run row once it has started. */
+  async activeTasks(milestoneIds: readonly number[]): Promise<SummaryTask[]> {
+    if (milestoneIds.length === 0) return [];
+    const manager = this.dataSource.manager;
+    const rows = await manager.find(RunEntity, {
+      select: {
+        id: true,
+        key: true,
+        taskId: true,
+        milestoneId: true,
+        status: true,
+        taskStatus: true,
+        state: true,
+        stateReason: true,
+        mergeOutcome: true,
+        currentStep: true,
+        ownerSince: true,
+        agentCalls: true,
+        parentRunId: true,
+        epicAt: true,
+        stepStartedAt: true,
+        dependsRefs: true,
+      },
+      where: { milestoneId: In([...milestoneIds]) },
+      order: { position: 'ASC', id: 'ASC' },
+    });
+    const slugs = await dependencySlugs(manager, rows);
+    return rows.map((row) => ({
+      milestoneId: row.milestoneId as number,
+      slug: row.taskId as string,
+      status: statusOf(row),
+      depends: [...(slugs.get(row.id) ?? []), ...(JSON.parse(row.dependsRefs) as string[])],
+      run: isStartedRun(row) ? row : null,
+    }));
+  }
+
+  /** What the tasks of each milestone spent, their subtasks included, by milestone id. */
+  async taskSpend(milestoneIds: readonly number[]): Promise<Map<number, number>> {
+    if (milestoneIds.length === 0) return new Map();
+    const marks = milestoneIds.map(() => '?').join(', ');
+    // Two indexed joins, the task's own run and its subtasks' runs, so no join falls back to a scan of every run.
+    const rows: ByIdRows = await this.dataSource.query(
+      `SELECT id, SUM(usd) AS usd FROM (
+         SELECT task.milestone_id AS id, call.own_usd AS usd FROM runs task
+         JOIN agent_exchanges call ON call.run_key = task.key
+         WHERE task.milestone_id IN (${marks})
+         UNION ALL
+         SELECT task.milestone_id AS id, call.own_usd AS usd FROM runs task
+         JOIN runs child ON child.parent_run_id = task.id
+         JOIN agent_exchanges call ON call.run_key = child.key
+         WHERE task.milestone_id IN (${marks})
+       ) GROUP BY id`,
+      [...milestoneIds, ...milestoneIds],
+    );
+    return new Map(rows.map((row) => [row.id, Number(row.usd) || 0]));
+  }
+
+  /** When each backlog last changed: the newest of its tasks' runs, its milestones and the backlog itself, by backlog id. */
+  async changedAt(): Promise<Map<number, string>> {
+    const rows: { id: number; at: string }[] = await this.dataSource.query(
+      `SELECT backlog.id AS id, MAX(
+         backlog.created_at,
+         IFNULL((SELECT MAX(run.updated_at) FROM runs run WHERE run.backlog_id = backlog.id), ''),
+         IFNULL((SELECT MAX(milestone.created_at) FROM backlog_milestones milestone
+                 WHERE milestone.backlog_id = backlog.id), '')
+       ) AS at FROM backlogs backlog`,
+    );
+    return new Map(rows.map((row) => [row.id, row.at]));
+  }
+}

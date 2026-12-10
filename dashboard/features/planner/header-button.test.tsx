@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklog, getBacklogChat, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
 import { receive } from '../../test/environment/fake-socket';
-import { backlogChatView, backlogView, chatMessage } from '../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, chatMessage, summaryOf } from '../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
 import { useBacklog } from '../backlogs';
@@ -57,7 +57,7 @@ function show(phone = false): void {
 beforeEach(() => {
   window.localStorage.clear();
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
-  vi.mocked(listBacklogs).mockResolvedValue([backlogView()]);
+  vi.mocked(listBacklogs).mockResolvedValue([summaryOf(backlogView())]);
   vi.mocked(getBacklog).mockResolvedValue(backlogView());
   vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView({ messages: [chatMessage({ createdAt: OLD })] }));
 });

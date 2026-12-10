@@ -1,4 +1,5 @@
 import type { BacklogMilestoneView } from '../../contract/backlog/backlog';
+import type { SubtaskStatus } from '../../contract/steps/subtask';
 import { STEPS } from '../../contract/steps/steps';
 import { epicEta } from '../../eta/epic-eta';
 import type { EtaTable, LiveRun, TaskInput } from '../../eta/eta.types';
@@ -38,13 +39,29 @@ const MILESTONE_PARENT: LiveRun = {
   waits: [],
 };
 
-/** The time left for the open tasks of a milestone in milliseconds; null when none is open or one waits for a person. */
-export function milestoneEtaOf(
-  tasks: readonly TaskInput[],
+/** A task as the milestone's time left reads it: its slug, status and dependencies, and its run once it has started. */
+export interface MilestoneTask {
+  slug: string;
+  status: SubtaskStatus;
+  depends: string[];
+  runKey: string | null;
+}
+
+/**
+ * The time left for the open tasks of a milestone in milliseconds, each task with the live run of its started run by
+ * run key; null when none is open or one waits for a person.
+ */
+export function milestoneEta(
+  tasks: readonly MilestoneTask[],
+  lives: ReadonlyMap<string, LiveRun>,
   table: EtaTable,
   parallel: number,
   now: string,
 ): number | null {
   if (!tasks.some((task) => task.status !== 'merged' && task.status !== 'skipped')) return null;
-  return epicEta(MILESTONE_PARENT, tasks, table, parallel, now)?.leftMs ?? null;
+  const inputs: TaskInput[] = tasks.map(({ slug, status, depends, runKey }) => {
+    const run = runKey === null ? undefined : lives.get(runKey);
+    return { id: slug, status, depends, ...(run ? { run } : {}) };
+  });
+  return epicEta(MILESTONE_PARENT, inputs, table, parallel, now)?.leftMs ?? null;
 }
