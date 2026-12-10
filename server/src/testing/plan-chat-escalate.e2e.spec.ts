@@ -83,13 +83,13 @@ describe('a question the planner cannot settle goes to whoever started the run',
   it('takes the answer of a person message through the planner back to implement, which goes on', async () => {
     await escalated();
 
-    await flow.app.app.get(CommandService).submit('answer', KEY, { message: 'Cursor' });
+    await flow.app.app.get(CommandService).submit('answer', KEY, { message: 'Cursor', source: 'person' });
     await flow.app.pipeline.whenIdle(KEY);
 
     const reading = launches('plan')[2].prompt;
     expect(reading).toContain(`You escalated a question of the implement step`);
     expect(reading).toContain(`The implement step had asked:\n${QUESTION}`);
-    expect(reading).toContain('The person answered:\nCursor');
+    expect(reading).toContain('The answer, headed with who decided it:\nThe person answered: Cursor');
     expect(launches('implement')[1].prompt).toContain(`Answer from the planner:\n${DECISION}`);
     expect(await flowItems()).toEqual([]);
     expect(await store().pendingEscalations(KEY)).toEqual([]);
@@ -99,7 +99,9 @@ describe('a question the planner cannot settle goes to whoever started the run',
   it('takes the answer posted to the answers route the same way', async () => {
     const id = await escalated();
 
-    await flow.app.app.get(RunAnswersService).answers(KEY, { answers: [{ kind: 'question', id, body: 'Cursor' }] });
+    await flow.app.app
+      .get(RunAnswersService)
+      .answers(KEY, { answers: [{ kind: 'question', id, body: 'Cursor' }] }, 'person');
     await flow.app.pipeline.whenIdle(KEY);
 
     expect(launches('implement')[1].prompt).toContain(`Answer from the planner:\n${DECISION}`);

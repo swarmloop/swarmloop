@@ -91,8 +91,8 @@ describe('PlanChatService', () => {
       await app.get(DocumentRepository).putDocument(run, 'questions', '- which limit\n- which store\n');
       const sent = await chat.send('proj-3', ' use three, in memory ', 'ann');
       const answers = await app.get(DocumentRepository).latestBody('proj-3', 'answers');
-      expect(answers).toContain('question: which limit\nanswer: use three, in memory');
-      expect(answers).toContain('question: which store\nanswer: use three, in memory');
+      expect(answers).toContain('question: which limit\nanswer: The person answered: use three, in memory');
+      expect(answers).toContain('question: which store\nanswer: The person answered: use three, in memory');
       expect(started).toHaveBeenCalledWith('proj-3');
       expect(sent.commandId).toBeTruthy();
       const log = await app.get(PlanChatStore).read('proj-3');

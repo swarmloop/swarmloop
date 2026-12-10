@@ -111,7 +111,11 @@ describe('a run that waits for a green main is rebased and resumed once main is 
 
     await flow.app.app
       .get(PlannerRunPort)
-      .send({ type: 'answer', run: KEY, answers: [{ body: 'Ids are numbers.' }] }, 'ada', 'turn-1-action-0');
+      .send(
+        { type: 'answer', run: KEY, answers: [{ body: 'Ids are numbers.' }], source: 'planner' },
+        'ada',
+        'turn-1-action-0',
+      );
     await settleAll();
 
     expect(await stateOf(KEY)).toMatchObject({ state: 'waiting', reason: { code: REASON.waitsForMain } });

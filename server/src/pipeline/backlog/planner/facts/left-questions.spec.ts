@@ -66,7 +66,7 @@ describe('LeftQuestions', () => {
     }));
 
   const handled: [string, BacklogTurnAction][] = [
-    ['an answer', { action: 'answerRun', run: 'going-1', answers: [{ body: 'in memory' }] }],
+    ['an answer', { action: 'answerRun', run: 'going-1', answers: [{ body: 'in memory' }], source: 'planner' }],
     ['a pass-on of its own', { action: 'passQuestion', run: 'going-1', reason: 'Yours.' }],
   ];
 
@@ -131,7 +131,12 @@ describe('LeftQuestions', () => {
       expect(await h.lines(backlogId)).toEqual([]);
       expect((await h.backlogs.events(backlogId, 100)).map((event) => event.kind)).not.toContain('command-refused');
     }));
-  const answer = turnResult('', { action: 'answerRun', run: 'going-1', answers: [{ body: 'in memory' }] });
+  const answer = turnResult('', {
+    action: 'answerRun',
+    run: 'going-1',
+    answers: [{ body: 'in memory' }],
+    source: 'planner',
+  });
   const LEFT_CHAT = 'My turn ended without answering the question of going-1, so it now goes to you.';
 
   it('carries a question whose answer the run refused to the next turn, which passes it on as it ends', () =>

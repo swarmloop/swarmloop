@@ -6,14 +6,19 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { PlannerTurns } from '../../pipeline/planner/turns';
-import { AnswersBody, FlowItem, FlowView } from '../../contract/api';
+import { AnswersBody, AnswerSource, FlowItem, FlowView } from '../../contract/api';
 import { requireRun, RunQueriesService } from '../run-queries/run-queries.service';
 import { Clock } from '../../core/clock';
-import { renderAnswers } from '../../steps/shared/questions/answers';
+import { headedAnswer, renderAnswers } from '../../steps/shared/questions/answers';
 import { imagesOf, readAnsweredQuestions, type AnsweredQuestion } from '../../steps/shared/questions/question-parts';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { RedMainWait } from '../../pipeline/backlog/main/red-main-wait';
 import { RunCommandsService } from './run-commands.service';
+
+/** An answer says who decided it; one that does not is refused before anything is written. */
+function requireSource(source: unknown): void {
+  if (source !== 'planner' && source !== 'person') throw new BadRequestException('answer source is missing');
+}
 
 @Injectable()
 export class RunAnswersService {
@@ -29,7 +34,8 @@ export class RunAnswersService {
     @Optional() private readonly redMain?: RedMainWait,
   ) {}
 
-  async answers(key: string, body: AnswersBody, waitsForMain?: string): Promise<FlowView> {
+  async answers(key: string, body: AnswersBody, source: AnswerSource, waitsForMain?: string): Promise<FlowView> {
+    requireSource(source);
     const run = await this.idleRun(key);
     const incoming = body.answers ?? [];
     const view = await this.queries.flow(key);
@@ -42,7 +48,7 @@ export class RunAnswersService {
     const questions = incoming.filter((answer) => answer.kind === 'question' && answer.id && answer.body?.trim());
     await this.saveQuestions(
       run,
-      questions.map((answer) => [answer.id ?? '', answer.body?.trim() ?? '']),
+      questions.map((answer) => [answer.id ?? '', headedAnswer(source, answer.body?.trim() ?? '')]),
       view.items,
     );
     for (const answer of incoming.filter((item) => item.kind === 'paste' && item.id && item.body?.trim())) {
@@ -59,7 +65,8 @@ export class RunAnswersService {
   }
 
   /** One message answers the run: the oldest open paste item, else every open question with the one text. */
-  async fromMessage(key: string, message: string, waitsForMain?: string): Promise<FlowView> {
+  async fromMessage(key: string, message: string, source: AnswerSource, waitsForMain?: string): Promise<FlowView> {
+    requireSource(source);
     const run = await this.idleRun(key);
     const text = message.trim();
     const { items } = await this.queries.flow(key);
@@ -70,7 +77,7 @@ export class RunAnswersService {
     if (paste) {
       await this.checkouts.savePaste(key, paste.id, text);
     } else {
-      await this.saveQuestions(run, this.messagePairs(items, text), items);
+      await this.saveQuestions(run, this.messagePairs(items, headedAnswer(source, text)), items);
     }
     return this.start(key, waitsForMain);
   }
