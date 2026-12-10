@@ -297,7 +297,7 @@ describe('a subtask asks the planner of its parent', () => {
     const chat = await app.app.get(PlanChatStore).read(key);
     expect(chat.entries).toMatchObject([
       { kind: 'escalation', from: 'implement', text: 'Which field?', state: 'taken' },
-      { kind: 'answer', from: 'implement', text: 'Use a column.', state: 'pending' },
+      { kind: 'answer', from: 'implement', text: 'The planner decided: Use a column.', state: 'pending' },
     ]);
     expect(await documents.latestBody(PARENT, 'contract')).toMatch(/- subtask a at \S+: Use a column\./);
     expect(await documents.latestBody(PARENT, 'subtask_questions')).toBeNull();
@@ -337,7 +337,7 @@ describe('a subtask asks the planner of its parent', () => {
 
     expect((await app.app.get(PlanChatStore).read(key)).entries).toMatchObject([
       { kind: 'escalation', state: 'taken' },
-      { kind: 'answer', from: 'implement', text: 'Use a column.', state: 'pending' },
+      { kind: 'answer', from: 'implement', text: 'The person answered: Use a column.', state: 'pending' },
     ]);
     expect(await documents.latestBody(PARENT, 'contract')).toMatch(/- subtask a at \S+: Use a column\./);
   });
