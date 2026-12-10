@@ -9,7 +9,7 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RunEntity } from '../../history/entities';
 import type { Subtask } from '../../contract/steps/subtask';
 import type { DocumentRepository } from '../../history/documents/document.repository';
-import { openQuestions, readAnswerHead, unanswered } from '../../steps/shared/questions/answers';
+import { headedAnswer, openQuestions, readAnswerHead, unanswered } from '../../steps/shared/questions/answers';
 import { renderQuestions } from '../../steps/research/record';
 import { SUBTASK_ASKING_STEPS } from '../../steps/implement/asking/question';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
@@ -209,13 +209,16 @@ export class SubtaskPlannerAnswer {
     return ask ?? (await this.chat.answerFor(run.key, run.currentStep));
   }
 
-  /** Delivers the answer to a subtask run the way its step reads it. */
+  /**
+   * Delivers the answer to a subtask run the way its step reads it. Into the subtask's chat it goes headed with who decided
+   * it; through the answer command it goes bare, and the command heads it.
+   */
   private async give(child: RunEntity, text: string, source: AnswerSource, idempotencyKey: string): Promise<Delivery> {
     if (await this.handedUp(child)) {
-      await this.close(child, text);
+      await this.close(child, headedAnswer(source, text));
       return 'sent';
     }
-    if (SUBTASK_ASKING_STEPS.includes(child.currentStep)) return this.resume(child, text);
+    if (SUBTASK_ASKING_STEPS.includes(child.currentStep)) return this.resume(child, headedAnswer(source, text));
     return this.send(child, text, source, idempotencyKey);
   }
 

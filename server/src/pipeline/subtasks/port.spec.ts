@@ -487,9 +487,9 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     const { planner, appended, taken, resume } = answerer({}, [escalation]);
     expect(await planner.asking(run)).toBe(true);
 
-    await planner.deliver(run, 'Use a cursor.');
+    await planner.deliver(run, 'The person answered: Use a cursor.');
 
-    expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'Use a cursor.' }]);
+    expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'The person answered: Use a cursor.' }]);
     expect(taken).toEqual(['escalate-ask-1']);
     expect(resume).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'child' }),
@@ -515,6 +515,15 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     );
   });
 
+  it("writes the planner's decision into the chat of a part at implement headed as the planner's", async () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
+    const { planner, appended } = answerer({}, [escalation]);
+
+    await planner.deliver(run, 'The planner decided: Use a cursor.');
+
+    expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'The planner decided: Use a cursor.' }]);
+  });
+
   it('keeps the answer recorded when the gate holds the start back for a stopped task', async () => {
     const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
     const { planner, appended, taken, resume } = answerer({}, [escalation]);
@@ -522,7 +531,9 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
 
     await expect(planner.deliver(run, 'Use a cursor.')).resolves.toBe('sent');
 
-    expect(appended).toMatchObject([{ key: 'answer-escalate-ask-1', kind: 'answer', text: 'Use a cursor.' }]);
+    expect(appended).toMatchObject([
+      { key: 'answer-escalate-ask-1', kind: 'answer', text: 'The person answered: Use a cursor.' },
+    ]);
     // The escalation is closed, so the answer is read once the person resumes the task, and no later pass asks again.
     expect(taken).toEqual(['escalate-ask-1']);
   });
