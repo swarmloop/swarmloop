@@ -8,7 +8,9 @@ import type { FlowView, HistoryView, StepView } from '@contract/api';
 import type { StepEventPage } from '@contract/steps/step-events';
 import { STEPS } from '@contract/steps/steps';
 import { answer } from './fixture-api';
+import { LISTED_BACKLOG_NAMES } from './fixtures/backlog-fixtures';
 import { reviewLog } from './fixtures/review-log';
+import { LISTED_RUN_KEYS } from './fixtures/run-fixtures';
 
 describe('the fixture API', () => {
   it('answers the active runs: the working run and the one that waits for a person', async () => {
@@ -17,6 +19,25 @@ describe('the fixture API', () => {
     const page = body as RunsPage;
     expect(page.runs.map((run) => run.state)).toEqual(['working', 'waiting']);
     expect(page.next).toBeNull();
+  });
+
+  it('answers the done runs: the merged run and the listed ones, in one page', async () => {
+    const page = (await answer('/runs?part=done')).body as RunsPage;
+    expect(page.runs.map((run) => run.key)).toEqual(['run-merged', ...LISTED_RUN_KEYS]);
+    expect(page.next).toBeNull();
+  });
+
+  it('answers the page and the chat of a listed run and of a listed backlog', async () => {
+    const flow = (await answer(`/runs/${LISTED_RUN_KEYS[17]}`)).body as FlowView;
+    expect(flow).toMatchObject({ key: 'run-listed-18', sentence: 'Title of run-listed-18 is running.' });
+    for (const path of ['events', 'files', 'history', 'steps/implement', 'steps/implement/log']) {
+      expect((await answer(`/runs/${LISTED_RUN_KEYS[0]}/${path}`)).status).toBe(200);
+    }
+    const backlog = (await answer(`/backlogs/${LISTED_BACKLOG_NAMES[14]}`)).body as BacklogView;
+    expect(backlog.name).toBe('backlog-16');
+    expect(backlog.owner).toBe('fixture');
+    expect(backlog.milestones.some((item) => item.status === 'proposed')).toBe(false);
+    expect((await answer(`/backlogs/${LISTED_BACKLOG_NAMES[0]}/messages`)).status).toBe(200);
   });
 
   it('answers the stats whatever the days and the time zone', async () => {
@@ -36,7 +57,7 @@ describe('the fixture API', () => {
 
   it('answers the backlog list, the finished run, a ready server and a signed-in user', async () => {
     const backlogs = (await answer('/backlogs')).body as BacklogView[];
-    expect(backlogs[0].name).toBe('swarmloop');
+    expect(backlogs.map((one) => one.name)).toEqual(['swarmloop', ...LISTED_BACKLOG_NAMES]);
     const done = (await answer('/overview/done')).body as DoneLatelyItem[];
     expect(done.map((item) => item.key)).toEqual(['run-merged']);
     const readiness = (await answer('/readiness')).body as ReadinessView;

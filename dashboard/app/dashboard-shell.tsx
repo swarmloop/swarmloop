@@ -24,6 +24,7 @@ import {
   SidePanelHost,
   SidePanelProvider,
   useNewRun,
+  usePageHold,
   useSidePanel,
 } from '../features/shell';
 import { DashboardHeader } from './dashboard-header';
@@ -70,6 +71,7 @@ function DashboardFrame({
   const { runs, counts, otherMatches, next, listing, loadMore, loaded, now, error, retry, connected, removeRun } =
     useRuns();
   const openNewRun = useNewRun();
+  const { contentRef, minHeight, hold } = usePageHold();
   const { blocker } = useReadiness();
   const [pendingRemove, setPendingRemove] = useState<{ run: RunSummary; search: string } | null>(null);
   const matched = pathname.match(/^\/runs\/([^/]+)/)?.[1] ?? '';
@@ -95,6 +97,7 @@ function DashboardFrame({
   }
 
   function openRun(key: string, search: string): void {
+    hold();
     setListOpen(false);
     router.push(`/runs/${key}${search}` as Route, { scroll: false });
   }
@@ -139,7 +142,13 @@ function DashboardFrame({
         ) : null}
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {onBacklogs ? (
-            <BacklogList selected={backlogSelected} onPick={() => setListOpen(false)} />
+            <BacklogList
+              selected={backlogSelected}
+              onPick={() => {
+                hold();
+                setListOpen(false);
+              }}
+            />
           ) : (
             <Suspense fallback={null}>
               <RunColumn
@@ -169,13 +178,15 @@ function DashboardFrame({
         sx={{
           ml: phone ? 0 : `${DrawerWidth}px`,
           mr: phone || panel === null ? 0 : `${SIDE_PANEL_WIDTH}px`,
-          minHeight: '100vh',
+          minHeight,
           minWidth: 0,
         }}
       >
         <Toolbar />
         <PauseBanner />
-        <Box sx={{ px: { xs: 2, md: 4 }, py: 3, maxWidth: 1180, minWidth: 0 }}>{children}</Box>
+        <Box ref={contentRef} sx={{ px: { xs: 2, md: 4 }, py: 3, maxWidth: 1180, minWidth: 0 }}>
+          {children}
+        </Box>
       </Box>
       <SidePanelHost />
       <PlannerPanel />

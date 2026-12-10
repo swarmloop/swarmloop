@@ -202,6 +202,8 @@ export function NewRunDialog({
       <DialogContent sx={{ display: 'grid', gap: 2, '&&': { pt: 2.5 } }}>
         <Composer
           key={sent}
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- the prompt is the first field of the new-run dialog
+          autoFocus
           label="Prompt"
           value={prompt}
           onChange={setPrompt}
