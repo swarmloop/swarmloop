@@ -19,9 +19,9 @@ export async function seedPastPing(data: DataSource, row: PastPing): Promise<num
   const stop = row.stopReason !== undefined;
   const [inserted] = await data.query<{ id: number }[]>(
     `INSERT INTO agent_exchanges (
-       kind, step_stat_id, started_at, finished_at, duration_ms, response_text, end_kind, stop_reason, previous_id,
-       run_key, step, task_slug, start_reason, chat_id, resumed, runtime, model, request_text, due_at
-     ) VALUES (?, 0, ?, ?, 0, '', ?, ?, ?, ?, ?, ?, ?, ?, 1, 'claude', 'claude-opus-5-5', ?, ?) RETURNING id`,
+       kind, step_stat_id, started_at, finished_at, duration_ms, end_kind, stop_reason, previous_id,
+       run_key, step, task_slug, start_reason, chat_id, resumed, runtime, model, due_at
+     ) VALUES (?, 0, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'claude', 'claude-opus-5-5', ?) RETURNING id`,
     [
       stop ? 'ping-stop' : 'ping',
       row.startedAt,
@@ -34,7 +34,6 @@ export async function seedPastPing(data: DataSource, row: PastPing): Promise<num
       row.taskSlug ?? null,
       stop ? null : 'ping',
       row.chatId,
-      stop ? '' : 'ping',
       stop ? null : (row.dueAt ?? row.startedAt),
     ],
   );

@@ -26,6 +26,7 @@ import { useViewUrl } from '../../../lib/view-url';
 import { historyPath, historyVisitOf } from '../../../lib/view-paths';
 import { LOG_CHUNK } from './use-visit-log';
 import { LogTranscript } from './log-transcript';
+import { CallAccordion } from '../transcript/call-accordion';
 import { DocumentBody } from '../transcript/details/document-detail';
 import type { HistoryView } from '@contract/api';
 import { visitKey } from '@contract/steps/visit-key';
@@ -172,26 +173,7 @@ export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
       <Section title="Prompts">
         {view.exchanges.length === 0 ? <Empty /> : null}
         {view.exchanges.map((exchange, index) => (
-          <Accordion
-            key={index}
-            disableGutters
-            elevation={0}
-            sx={{ bgcolor: 'transparent', borderTop: 1, borderColor: 'divider' }}
-          >
-            <AccordionSummary expandIcon={<DisclosureIcon />}>
-              {exchange.model} · {duration(exchange.durationMs)}
-            </AccordionSummary>
-            <AccordionDetails>
-              <Typography variant="overline">Request</Typography>
-              <Typography component="pre" sx={{ whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)', fontSize: 12 }}>
-                {exchange.request}
-              </Typography>
-              <Typography variant="overline">Response</Typography>
-              <Typography component="pre" sx={{ whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)', fontSize: 12 }}>
-                {exchange.response}
-              </Typography>
-            </AccordionDetails>
-          </Accordion>
+          <CallAccordion key={`${exchange.model}-${index}`} runKey={runKey} call={exchange} textSize={12} />
         ))}
       </Section>
       <Section title="Metrics">

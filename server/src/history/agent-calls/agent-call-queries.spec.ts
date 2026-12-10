@@ -1,3 +1,4 @@
+import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { AgentCallQueries } from './agent-call-queries';
 import { at, seedCall, seedPing } from './agent-call-queries.spec-helpers';
 import { AgentCallRepository } from './agent-call.repository';
@@ -118,6 +119,28 @@ describe('AgentCallQueries totals', () => {
       await seed(log);
       const [backlog] = await queries.totals('backlog');
       expect(backlog).toEqual(expect.objectContaining({ key: 'bk', usd: 31.5, calls: 6 }));
+    });
+  });
+});
+
+describe('AgentCallQueries reads', () => {
+  it('sum, list and count calls without reading the text of any', async () => {
+    await withLog(async (log, queries, data) => {
+      await seedCall(log, { usd: 1, start: { backlog: 'bk', taskSlug: 'a', runKey: 'run-a', step: 'implement' } });
+      const meter = meterDatabase(data);
+
+      const { result, sources, strings } = await meter.measure(async () => ({
+        totals: await queries.totals('task'),
+        timeline: await queries.timeline('task', 'a'),
+        keepWarm: await queries.keepWarm(60),
+      }));
+
+      expect(result.totals).toEqual([expect.objectContaining({ key: 'a', usd: 1, calls: 1 })]);
+      expect(result.timeline).toHaveLength(1);
+      expect(sources.length).toBeGreaterThan(0);
+      expect(sources.join(' ')).not.toContain('agent_exchange_texts');
+      expect(strings).not.toContain('go');
+      expect(strings).not.toContain('ok');
     });
   });
 });

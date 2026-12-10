@@ -102,7 +102,7 @@ export function StepDocuments({
       />
       {legacy && logs ? <LegacyLog logs={logs} /> : null}
       {document ? <MarkdownBody text={document} /> : null}
-      {legacy ? <LegacyDocuments visit={visit} commands={commands !== undefined} /> : null}
+      {legacy ? <LegacyDocuments runKey={runKey} visit={visit} commands={commands !== undefined} /> : null}
     </PlanRevisionContext.Provider>
   );
 }

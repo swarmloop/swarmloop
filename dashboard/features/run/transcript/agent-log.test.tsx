@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { AgentLogPanel } from './agent-log';
 
-const agent = { logs: '{"type":"result"}\n', running: true, exchanges: [] };
+const agent = { runKey: 'run-1', logs: '{"type":"result"}\n', running: true, exchanges: [] };
 
 describe('AgentLogPanel', () => {
   it('is open until the first tool event and collapsed behind show raw log after it', () => {

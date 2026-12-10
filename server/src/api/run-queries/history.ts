@@ -32,7 +32,7 @@ export async function readHistory(
   const stored = await documentRepository.listDocuments(run.id);
   const documents = withoutServerRecords(stored);
   const stats = await visits.listStats(run.id);
-  const exchanges = await visits.listExchanges(stats.map((stat) => stat.id));
+  const exchanges = await visits.exchangeLog(stats.map((stat) => stat.id));
   const samples = await visits.listSamples(stats.map((stat) => stat.id));
   const loops = await events.listLoops(run.id);
   const calls = await events.listHttpCalls(run.id);

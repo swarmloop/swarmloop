@@ -626,7 +626,7 @@ describe('SubtaskPort rerun', () => {
     let stopAfter = Infinity;
     const runs = { findRun: async () => (reads++ >= stopAfter ? stoppedRun : run), children: async () => [run] };
     const none = undefined as never;
-    const door = new AgentDoor(none, runs as never, none, none, none, none, none, none, none, none);
+    const door = new AgentDoor(none, runs as never, none, none, none, none, none, none, none, none, none);
     let busy = false;
     let busyAtExecution = false;
     const commands = {

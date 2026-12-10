@@ -26,12 +26,6 @@ export class AgentExchangeEntity {
   @Column({ name: 'duration_ms', type: 'integer' })
   durationMs!: number;
 
-  @Column({ name: 'request_text', type: 'text' })
-  requestText!: string;
-
-  @Column({ name: 'response_text', type: 'text' })
-  responseText!: string;
-
   @Column({ name: 'chat_id', type: 'text', nullable: true })
   chatId!: string | null;
 

@@ -24,6 +24,15 @@ let nextChat = 0;
 
 const COMMON = { startedAt: AT, runtime: 'claude', model: 'claude-opus-5-5', requestText: 'ask' };
 
+/** Stores the prompt and answer of a call a spec wrote straight into the log's table, as the log's writer stores them. */
+export async function seedTexts(data: DataSource, id: number, request: string, response: string): Promise<void> {
+  await data.query(`INSERT INTO agent_exchange_texts (id, request_text, response_text) VALUES (?, ?, ?)`, [
+    id,
+    request,
+    response,
+  ]);
+}
+
 /** Counts, ends and links an opened row as the launcher does, and returns its id. */
 async function settle(log: AgentCallRepository, id: number, call: Omit<SeededCall, 'runKey'>): Promise<number> {
   await log.addRequest(id, {

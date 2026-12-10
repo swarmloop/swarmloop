@@ -5,8 +5,14 @@ export type AgentCallKind = 'call' | 'helper' | 'ping' | 'ping-stop';
 
 export type CallEndKind = 'done' | 'failed' | 'limit' | 'outage' | 'refused' | 'stopped' | 'timed-out';
 
-/** A row as it is stored. */
+/** A row as it is stored. It holds no prompt or answer: those are in `agent_exchange_texts`. */
 export type AgentCallRow = AgentExchangeEntity;
+
+/** The rows of some stored visits and which of them have a prompt or an answer stored, without reading either. */
+export interface ExchangeLog {
+  rows: AgentCallRow[];
+  withText: Set<number>;
+}
 
 /** What one model used in a call, and what it cost at its prices. */
 export interface ModelUsage {

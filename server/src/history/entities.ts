@@ -23,6 +23,7 @@ import { RunWaitEntity } from './waits/run-wait.entity';
 import { VisitStartEntity } from './visits/visit-start.entity';
 import { StepStatEntity } from './stats/step-stat.entity';
 import { AgentExchangeEntity } from './agent-calls/agent-exchange.entity';
+import { AgentExchangeTextEntity } from './agent-calls/agent-exchange-text.entity';
 import { Column, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 
 export { StepStatEntity } from './stats/step-stat.entity';
@@ -327,6 +328,7 @@ export const entities = [
   StepStatEntity,
   ResourceSampleEntity,
   AgentExchangeEntity,
+  AgentExchangeTextEntity,
   LoopEventEntity,
   HttpCallEntity,
   PasteEntity,

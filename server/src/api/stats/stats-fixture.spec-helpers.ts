@@ -127,16 +127,17 @@ export async function seedStatsFixture(data: DataSource, now: number, runCount: 
       startedAt: at,
       finishedAt: at,
       durationMs: 1000 + index,
-      requestText: 'request',
-      responseText: 'response',
     })),
-    8,
+    6,
+  );
+  await data.query(
+    `INSERT INTO agent_exchange_texts (id, request_text, response_text) SELECT id, 'request', 'response' FROM agent_exchanges`,
   );
   // The log holds each visit's cost, as the migration backfills it: the prompt side in input tokens. Its rows take no time, so the exchange time of a code review stays that of the exchanges above.
   await data.query(
-    `INSERT INTO agent_exchanges (step_stat_id, model, started_at, finished_at, duration_ms, request_text, response_text,
+    `INSERT INTO agent_exchanges (step_stat_id, model, started_at, finished_at, duration_ms,
        own_usd, input_tokens, output_tokens)
-     SELECT id, 'model-a', started_at, finished_at, 0, '', '', usd, tokens_in, tokens_out FROM step_stats`,
+     SELECT id, 'model-a', started_at, finished_at, 0, usd, tokens_in, tokens_out FROM step_stats`,
   );
   const firstStep = new Map<number, number>();
   for (const step of stored) {

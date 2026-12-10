@@ -7,6 +7,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { VisitStartRepository } from '../history/visits/visit-start.repository';
 import { AgentDoor } from '../steps/shared/agent-start/agent-door';
+import { AgentCallTextRepository } from '../history/agent-calls/agent-call-text.repository';
 import type { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { SpendLimit } from '../steps/shared/limits/spend-limit';
 import { TurnInput } from '../steps/shared/visits/turn-input';
@@ -32,6 +33,7 @@ export function doorAround(
     app.get(RunStop),
     app.get(Clock),
     app.get(TurnInput),
+    app.get(AgentCallTextRepository),
   );
 }
 
