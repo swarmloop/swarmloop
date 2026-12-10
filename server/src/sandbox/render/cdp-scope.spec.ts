@@ -1,6 +1,19 @@
-import { createScope, fromBrowser, fromClient, takeUpstream, type CdpMessage, type CdpScope } from './cdp-scope';
+import {
+  createScope,
+  fromBrowser,
+  fromClient,
+  takeReleased,
+  takeUpstream,
+  type CdpMessage,
+  type CdpScope,
+} from './cdp-scope';
+import { TargetOwners } from './target-owners';
 
 const CONTEXT = 'CTX-1';
+
+function newScope(contextId = CONTEXT, owners = new TargetOwners()): CdpScope {
+  return createScope(contextId, owners);
+}
 
 function info(targetId: string, browserContextId: string | undefined): Record<string, unknown> {
   return { targetInfo: { targetId, browserContextId, type: 'page' } };
@@ -13,17 +26,14 @@ function attach(scope: CdpScope, targetId: string, sessionId: string): void {
 
 describe('fromClient', () => {
   it('forces Target.createTarget into the context', () => {
-    const outcome = fromClient(
-      { id: 1, method: 'Target.createTarget', params: { url: 'about:blank' } },
-      createScope(CONTEXT),
-    );
+    const outcome = fromClient({ id: 1, method: 'Target.createTarget', params: { url: 'about:blank' } }, newScope());
     expect(outcome.upstream).toEqual([
       { id: 1, method: 'Target.createTarget', params: { url: 'about:blank', browserContextId: CONTEXT } },
     ]);
   });
 
   it('accepts its own context id and refuses another in Target.createTarget', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     const own = fromClient({ id: 1, method: 'Target.createTarget', params: { browserContextId: CONTEXT } }, scope);
     expect(own.upstream).toHaveLength(1);
     const other = fromClient({ id: 2, method: 'Target.createTarget', params: { browserContextId: 'OTHER' } }, scope);
@@ -32,22 +42,22 @@ describe('fromClient', () => {
   });
 
   it('answers Target.createBrowserContext with the context id', () => {
-    const outcome = fromClient({ id: 3, method: 'Target.createBrowserContext' }, createScope(CONTEXT));
+    const outcome = fromClient({ id: 3, method: 'Target.createBrowserContext' }, newScope());
     expect(outcome).toEqual({ upstream: [], reply: { id: 3, result: { browserContextId: CONTEXT } } });
   });
 
   it('answers Target.getBrowserContexts with the context id only', () => {
-    const outcome = fromClient({ id: 4, method: 'Target.getBrowserContexts' }, createScope(CONTEXT));
+    const outcome = fromClient({ id: 4, method: 'Target.getBrowserContexts' }, newScope());
     expect(outcome.reply?.result).toEqual({ browserContextIds: [CONTEXT] });
   });
 
   it('answers Browser.close without sending it upstream', () => {
-    const outcome = fromClient({ id: 5, method: 'Browser.close' }, createScope(CONTEXT));
+    const outcome = fromClient({ id: 5, method: 'Browser.close' }, newScope());
     expect(outcome).toEqual({ upstream: [], reply: { id: 5, result: {} } });
   });
 
   it('closes the targets of the context when it is disposed, and hides the replies', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     fromBrowser({ method: 'Target.targetCreated', params: info('T1', CONTEXT) }, scope);
     fromBrowser({ method: 'Target.targetCreated', params: info('T2', CONTEXT) }, scope);
     const outcome = fromClient(
@@ -67,14 +77,14 @@ describe('fromClient', () => {
   it('refuses to dispose another context', () => {
     const outcome = fromClient(
       { id: 7, method: 'Target.disposeBrowserContext', params: { browserContextId: 'OTHER' } },
-      createScope(CONTEXT),
+      newScope(),
     );
     expect(outcome.upstream).toEqual([]);
     expect(outcome.reply?.error).toBeDefined();
   });
 
   it('refuses a command on a target of another context', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     fromBrowser({ method: 'Target.targetCreated', params: info('OWN', CONTEXT) }, scope);
     expect(
       fromClient({ id: 8, method: 'Target.attachToTarget', params: { targetId: 'OWN' } }, scope).upstream,
@@ -85,7 +95,7 @@ describe('fromClient', () => {
   });
 
   it('refuses a command on a session of another context and echoes the session', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     attach(scope, 'OWN', 'S-OWN');
     expect(fromClient({ id: 10, sessionId: 'S-OWN', method: 'Page.enable' }, scope).upstream).toHaveLength(1);
     const foreign = fromClient({ id: 11, sessionId: 'S-FOREIGN', method: 'Page.enable' }, scope);
@@ -96,8 +106,8 @@ describe('fromClient', () => {
   it.each(['Browser.setWindowBounds', 'Browser.getWindowBounds'])(
     'passes %s only for a window of its own targets',
     (method) => {
-      const scope = createScope(CONTEXT);
-      const other = createScope('OTHER');
+      const scope = newScope();
+      const other = newScope('OTHER');
       attach(scope, 'OWN', 'S-OWN');
       fromBrowser(
         { method: 'Target.attachedToTarget', params: { sessionId: 'S-THEIRS', ...info('THEIRS', 'OTHER') } },
@@ -121,7 +131,7 @@ describe('fromClient', () => {
   );
 
   it('learns no window from a failed or targetless Browser.getWindowForTarget', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     attach(scope, 'OWN', 'S-OWN');
     fromClient({ id: 33, sessionId: 'S-OWN', method: 'Browser.getWindowForTarget' }, scope);
     fromBrowser({ id: 33, sessionId: 'S-OWN', error: { code: -32000, message: 'No window' } }, scope);
@@ -133,7 +143,7 @@ describe('fromClient', () => {
   });
 
   it('refuses Target.detachFromTarget for a session not of its own', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     attach(scope, 'OWN', 'S-OWN');
     const detach = (sessionId: string) => ({ id: 36, method: 'Target.detachFromTarget', params: { sessionId } });
     expect(fromClient(detach('S-OWN'), scope).upstream).toHaveLength(1);
@@ -144,13 +154,13 @@ describe('fromClient', () => {
 
   it('passes a listed command of the browser upstream unchanged', () => {
     const command = { id: 12, method: 'Browser.getVersion' };
-    expect(fromClient(command, createScope(CONTEXT))).toEqual({ upstream: [command], reply: null });
+    expect(fromClient(command, newScope())).toEqual({ upstream: [command], reply: null });
   });
 
   it.each(['Target.exposeDevToolsProtocol', 'Target.attachToBrowserTarget', 'Browser.crash', 'SystemInfo.getInfo'])(
     'refuses %s, also with a session of its own',
     (method) => {
-      const scope = createScope(CONTEXT);
+      const scope = newScope();
       fromBrowser({ method: 'Target.targetCreated', params: info('OWN', CONTEXT) }, scope);
       attach(scope, 'OWN', 'S-OWN');
       const bare = fromClient({ id: 13, method, params: { targetId: 'OWN' } }, scope);
@@ -161,7 +171,7 @@ describe('fromClient', () => {
   );
 
   it('refuses a command it does not know without a session, and one that names no command', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     expect(fromClient({ id: 15, method: 'Page.navigate', params: { url: 'about:blank' } }, scope).upstream).toEqual([]);
     expect(fromClient({ id: 16, result: {} }, scope).upstream).toEqual([]);
   });
@@ -174,7 +184,7 @@ describe('fromClient', () => {
     'Browser.grantPermissions',
     'Browser.setDownloadBehavior',
   ])('refuses %s on another context and runs it in its own otherwise', (method) => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     const foreign = fromClient({ id: 17, method, params: { browserContextId: 'OTHER' } }, scope);
     expect(foreign.upstream).toEqual([]);
     expect(foreign.reply?.error?.message).toContain('browser context');
@@ -186,7 +196,7 @@ describe('fromClient', () => {
 
 describe('fromBrowser', () => {
   it('keeps target events of the context and drops those of another', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     const own = { method: 'Target.targetCreated', params: info('T1', CONTEXT) };
     expect(fromBrowser(own, scope)).toEqual(own);
     expect(fromBrowser({ method: 'Target.targetCreated', params: info('T2', 'OTHER') }, scope)).toBeNull();
@@ -196,14 +206,14 @@ describe('fromBrowser', () => {
   });
 
   it('drops the attach of a target of another context and the events of its session', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     const foreign = { method: 'Target.attachedToTarget', params: { sessionId: 'S2', ...info('T2', 'OTHER') } };
     expect(fromBrowser(foreign, scope)).toBeNull();
     expect(fromBrowser({ sessionId: 'S2', method: 'Page.loadEventFired', params: {} }, scope)).toBeNull();
   });
 
   it('resumes and detaches a session attached to a target of another context, and hides the replies', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     const foreign = { method: 'Target.attachedToTarget', params: { sessionId: 'S2', ...info('T2', 'OTHER') } };
     expect(fromBrowser(foreign, scope)).toBeNull();
     const owed = takeUpstream(scope);
@@ -216,13 +226,13 @@ describe('fromBrowser', () => {
   });
 
   it('owes nothing for an attach to a target of the context', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     attach(scope, 'T1', 'S1');
     expect(takeUpstream(scope)).toEqual([]);
   });
 
   it('passes the events of an attached session until it detaches', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     attach(scope, 'T1', 'S1');
     const page = { sessionId: 'S1', method: 'Page.loadEventFired', params: {} };
     expect(fromBrowser(page, scope)).toEqual(page);
@@ -233,7 +243,7 @@ describe('fromBrowser', () => {
   });
 
   it('forgets a destroyed target', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     fromBrowser({ method: 'Target.targetCreated', params: info('T1', CONTEXT) }, scope);
     const destroyed = { method: 'Target.targetDestroyed', params: { targetId: 'T1' } };
     expect(fromBrowser(destroyed, scope)).toEqual(destroyed);
@@ -241,7 +251,7 @@ describe('fromBrowser', () => {
   });
 
   it('filters the targets of the reply to Target.getTargets', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     fromClient({ id: 20, method: 'Target.getTargets' }, scope);
     const reply: CdpMessage = {
       id: 20,
@@ -257,8 +267,176 @@ describe('fromBrowser', () => {
   });
 
   it('passes the reply to any other command', () => {
-    const scope = createScope(CONTEXT);
+    const scope = newScope();
     const reply = { id: 21, result: { product: 'Chrome' } };
     expect(fromBrowser(reply, scope)).toEqual(reply);
+  });
+});
+
+describe('two connections on one relay', () => {
+  const attachEvent = (sessionId: string, targetId: string, extra: Record<string, unknown> = {}): CdpMessage => ({
+    method: 'Target.attachedToTarget',
+    params: {
+      sessionId,
+      waitingForDebugger: true,
+      targetInfo: { targetId, browserContextId: CONTEXT, type: 'page', ...extra },
+    },
+  });
+
+  function twoScopes(): [CdpScope, CdpScope] {
+    const owners = new TargetOwners();
+    return [newScope(CONTEXT, owners), newScope(CONTEXT, owners)];
+  }
+
+  /** The scope creates a page and the browser answers; the page is the scope's own, and the others do not see it. */
+  function ownPage(scope: CdpScope, targetId: string, others: CdpScope[] = []): void {
+    fromClient({ id: 50, method: 'Target.createTarget', params: {} }, scope);
+    fromBrowser({ id: 50, result: { targetId } }, scope);
+    const created = { method: 'Target.targetCreated', params: info(targetId, CONTEXT) };
+    expect(fromBrowser(created, scope)).toEqual(created);
+    for (const other of others) expect(fromBrowser(created, other)).toBeNull();
+  }
+
+  it('holds the attach of a new page while a create waits, then gives it to its creator only', () => {
+    const [a, b] = twoScopes();
+    fromClient({ id: 1, method: 'Target.createTarget', params: { url: 'about:blank' } }, a);
+    const attachA = attachEvent('S-A', 'P1');
+    const loadA = { sessionId: 'S-A', method: 'Page.loadEventFired', params: {} };
+    expect(fromBrowser(attachA, a)).toBeNull();
+    expect(fromBrowser(loadA, a)).toBeNull();
+    expect(fromBrowser(attachEvent('S-B', 'P1'), b)).toBeNull();
+
+    const created = { id: 1, result: { targetId: 'P1' } };
+    expect(fromBrowser(created, a)).toEqual(created);
+    expect(takeReleased(a)).toEqual([attachA, loadA]);
+    expect(takeReleased(b)).toEqual([]);
+    expect(takeUpstream(b).map((m) => [m.method, m.sessionId, m.params])).toEqual([
+      ['Runtime.runIfWaitingForDebugger', 'S-B', {}],
+      ['Target.detachFromTarget', undefined, { sessionId: 'S-B' }],
+    ]);
+  });
+
+  it('drops the later events of the other connection about a page that is not its own', () => {
+    const [a, b] = twoScopes();
+    fromClient({ id: 1, method: 'Target.createTarget', params: {} }, a);
+    fromBrowser(attachEvent('S-B', 'P1'), b);
+    fromBrowser({ id: 1, result: { targetId: 'P1' } }, a);
+    takeReleased(b);
+    expect(fromBrowser({ sessionId: 'S-B', method: 'Page.loadEventFired', params: {} }, b)).toBeNull();
+    expect(fromBrowser({ method: 'Target.targetInfoChanged', params: info('P1', CONTEXT) }, b)).toBeNull();
+    expect(fromBrowser({ method: 'Target.targetDestroyed', params: { targetId: 'P1' } }, b)).toBeNull();
+    const own = { sessionId: 'S-A', method: 'Page.loadEventFired', params: {} };
+    fromBrowser(attachEvent('S-A', 'P1'), a);
+    expect(fromBrowser(own, a)).toEqual(own);
+  });
+
+  it('sends the attach of a page that is already owned to its owner only, and resumes it for the other', () => {
+    const [a, b] = twoScopes();
+    ownPage(a, 'P1');
+    const attachA = attachEvent('S-A', 'P1');
+    expect(fromBrowser(attachA, a)).toEqual(attachA);
+    expect(fromBrowser(attachEvent('S-B', 'P1'), b)).toBeNull();
+    expect(takeUpstream(b).map((m) => m.method)).toEqual([
+      'Runtime.runIfWaitingForDebugger',
+      'Target.detachFromTarget',
+    ]);
+  });
+
+  it('gives a popup of a page to the connection that owns the page', () => {
+    const [a, b] = twoScopes();
+    ownPage(a, 'P1');
+    const popup = { method: 'Target.targetCreated', params: info('POP', CONTEXT) };
+    (popup.params.targetInfo as Record<string, unknown>).openerId = 'P1';
+    expect(fromBrowser(popup, a)).toEqual(popup);
+    expect(fromBrowser(popup, b)).toBeNull();
+  });
+
+  it('gives a target attached on a session of a connection to that connection', () => {
+    const [a, b] = twoScopes();
+    attach(a, 'P1', 'S-A');
+    const child = { sessionId: 'S-A', ...attachEvent('S-W', 'W') };
+    expect(fromBrowser(child, a)).toEqual(child);
+    const changed = { method: 'Target.targetInfoChanged', params: info('W', CONTEXT) };
+    expect(fromBrowser(changed, a)).toEqual(changed);
+    expect(fromBrowser(changed, b)).toBeNull();
+  });
+
+  it('shows a target no connection made to both connections, while no create waits', () => {
+    const [a, b] = twoScopes();
+    const worker = { method: 'Target.targetCreated', params: info('SW', CONTEXT) };
+    expect(fromBrowser(worker, a)).toEqual(worker);
+    expect(fromBrowser(worker, b)).toEqual(worker);
+  });
+
+  it('shows a held target no connection made to both connections when the create fails', () => {
+    const [a, b] = twoScopes();
+    fromClient({ id: 1, method: 'Target.createTarget', params: {} }, a);
+    const worker = { method: 'Target.targetCreated', params: info('SW', CONTEXT) };
+    expect(fromBrowser(worker, a)).toBeNull();
+    expect(fromBrowser(worker, b)).toBeNull();
+    const failed = { id: 1, error: { code: -32000, message: 'No' } };
+    expect(fromBrowser(failed, a)).toEqual(failed);
+    expect(takeReleased(a)).toEqual([worker]);
+    expect(takeReleased(b)).toEqual([worker]);
+  });
+
+  it('settles each page of two creates that wait at once, whichever reply comes first', () => {
+    const [a, b] = twoScopes();
+    fromClient({ id: 1, method: 'Target.createTarget', params: {} }, a);
+    fromClient({ id: 1, method: 'Target.createTarget', params: {} }, b);
+    const [p1ForA, p1ForB] = [attachEvent('S-A1', 'P1'), attachEvent('S-B1', 'P1')];
+    const [p2ForA, p2ForB] = [attachEvent('S-A2', 'P2'), attachEvent('S-B2', 'P2')];
+    for (const [event, scope] of [
+      [p1ForA, a],
+      [p1ForB, b],
+      [p2ForA, a],
+      [p2ForB, b],
+    ] as const) {
+      expect(fromBrowser(event, scope)).toBeNull();
+    }
+    const owedBy = (scope: CdpScope) => takeUpstream(scope).map((m) => [m.method, m.sessionId ?? m.params?.sessionId]);
+
+    fromBrowser({ id: 1, result: { targetId: 'P1' } }, a);
+    expect(takeReleased(a)).toEqual([p1ForA]);
+    expect(takeReleased(b)).toEqual([]);
+    expect(owedBy(b)).toEqual([
+      ['Runtime.runIfWaitingForDebugger', 'S-B1'],
+      ['Target.detachFromTarget', 'S-B1'],
+    ]);
+    expect(owedBy(a)).toEqual([]);
+
+    fromBrowser({ id: 1, result: { targetId: 'P2' } }, b);
+    expect(takeReleased(b)).toEqual([p2ForB]);
+    expect(takeReleased(a)).toEqual([]);
+    expect(owedBy(a)).toEqual([
+      ['Runtime.runIfWaitingForDebugger', 'S-A2'],
+      ['Target.detachFromTarget', 'S-A2'],
+    ]);
+    expect(owedBy(b)).toEqual([]);
+  });
+
+  it('keeps the pages of the other connection out of Target.getTargets, and refuses a command naming them', () => {
+    const [a, b] = twoScopes();
+    ownPage(a, 'P1');
+    ownPage(b, 'P2');
+    fromClient({ id: 20, method: 'Target.getTargets' }, b);
+    const infos = [
+      { targetId: 'P1', browserContextId: CONTEXT },
+      { targetId: 'P2', browserContextId: CONTEXT },
+      { targetId: 'SW', browserContextId: CONTEXT },
+    ];
+    const listed = fromBrowser({ id: 20, result: { targetInfos: infos } }, b);
+    expect(listed?.result?.targetInfos).toEqual([infos[1], infos[2]]);
+    const refused = fromClient({ id: 21, method: 'Target.attachToTarget', params: { targetId: 'P1' } }, b);
+    expect(refused.upstream).toEqual([]);
+    expect(refused.reply?.error?.message).toContain('target');
+  });
+
+  it('closes only its own pages when the context is disposed', () => {
+    const [a, b] = twoScopes();
+    ownPage(a, 'P1', [b]);
+    ownPage(b, 'P2', [a]);
+    const dispose = { id: 22, method: 'Target.disposeBrowserContext', params: { browserContextId: CONTEXT } };
+    expect(fromClient(dispose, b).upstream.map((m) => m.params)).toEqual([{ targetId: 'P2' }]);
   });
 });
