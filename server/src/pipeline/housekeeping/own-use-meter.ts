@@ -9,7 +9,7 @@ import { total, treeBytes } from './disk-guard';
 /** Measures what swarmloop itself takes of the disk, one walk at a time, away from any request. */
 @Injectable()
 export class OwnUseMeter {
-  private latest: { line: string; parts: string; at: number } | null = null;
+  private latest: { line: string; at: number } | null = null;
   private walking: Promise<void> | null = null;
 
   constructor(
@@ -21,7 +21,7 @@ export class OwnUseMeter {
   measure(): Promise<void> {
     this.walking ??= this.walk()
       .then((parts) => {
-        this.latest = { line: `swarmloop uses ${parts}`, parts, at: this.clock.now() };
+        this.latest = { line: `swarmloop uses ${parts}`, at: this.clock.now() };
       })
       .finally(() => {
         this.walking = null;
@@ -29,7 +29,7 @@ export class OwnUseMeter {
     return this.walking;
   }
 
-  last(): { line: string; parts: string; at: number } | null {
+  last(): { line: string; at: number } | null {
     return this.latest;
   }
 
