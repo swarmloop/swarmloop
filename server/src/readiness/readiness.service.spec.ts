@@ -138,8 +138,13 @@ describe('ReadinessService', () => {
     return found;
   }
 
-  async function listener(handler: (url: string) => string): Promise<number> {
-    const server = createServer((request, response) => response.end(handler(request.url ?? '')));
+  /** A local listener that answers 200 with a string, or with the status and body a handler gives. */
+  async function listener(handler: (url: string) => string | { status: number; body: string }): Promise<number> {
+    const server = createServer((request, response) => {
+      const answer = handler(request.url ?? '');
+      response.statusCode = typeof answer === 'string' ? 200 : answer.status;
+      response.end(typeof answer === 'string' ? answer : answer.body);
+    });
     servers.push(server);
     await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
     return (server.address() as AddressInfo).port;
@@ -219,22 +224,22 @@ describe('ReadinessService', () => {
     const service = setup({ CHECKS_PARALLEL: 3 });
     docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '8 25125558681\n' : ''));
     await sandbox.machine();
-    expect((await itemOf(service, 'docker')).short).toBe('8 CPUs · 23.4 GB · 2 checks × 4 cores');
+    expect((await itemOf(service, 'docker')).short).toBe('8 CPUs · 23 GB');
     const down = setup();
     docker.mockRejectedValue(new Error('no docker'));
     expect((await itemOf(down, 'docker')).short).toBe('not running');
   });
 
-  it('gives the disk item its own use with the age of the measure, and says when it was not measured', async () => {
+  it('puts the own use of swarmloop with the age of the measure in the disk line, and says when it was not measured', async () => {
     const service = setup();
-    expect((await itemOf(service, 'disk')).ownUse).toBe('sizes not measured yet');
+    expect((await itemOf(service, 'disk')).line).toContain('sizes not measured yet');
     const measured = setup();
     await meter.measure();
     clock.advance(4 * 60_000 + 5000);
     const disk = await itemOf(measured, 'disk');
-    expect(disk.ownUse).toBe('worktrees 0 B, logs 0 B, backups 0 B, environment cache 0 B, measured 4 min ago');
-    expect(disk.line).toContain('; swarmloop uses worktrees 0 B');
-    expect((await itemOf(measured, 'docker')).ownUse).toBeUndefined();
+    expect(disk.line).toContain(
+      'swarmloop uses worktrees 0 B, logs 0 B, backups 0 B, environment cache 0 B, measured 4 min ago',
+    );
   });
 
   it('says only that docker answers when no reading is kept', async () => {
@@ -250,7 +255,7 @@ describe('ReadinessService', () => {
     expect(await itemOf(service, 'stalls')).toMatchObject({
       status: 'warn',
       line: 'The server stalled 2 times in the last hour, 32 s in all (server blocked)',
-      short: '2 times in the last hour',
+      short: '2 stalls an hour',
       link: '/stats#statistics',
     });
   });
@@ -259,9 +264,10 @@ describe('ReadinessService', () => {
     const service = setup({}, 50 * GB, undefined, [
       { startedAt: '2025-12-31T23:30:00.000Z', durationMs: 20_000, kind: 'host-paused' },
     ]);
-    expect((await itemOf(service, 'stalls')).line).toBe(
-      'The server stalled 1 time in the last hour, 20 s in all (machine paused)',
-    );
+    expect(await itemOf(service, 'stalls')).toMatchObject({
+      line: 'The server stalled 1 time in the last hour, 20 s in all (machine paused)',
+      short: '1 stall an hour',
+    });
   });
 
   it('has no stalls item without stalls in the last hour', async () => {
@@ -453,15 +459,17 @@ describe('ReadinessService', () => {
     chmodSync(join(home, 'data'), 0o700);
   });
 
-  it('fails when another process answers on the API port, and accepts our own /health', async () => {
-    const foreign = await listener(() => 'hello');
-    const taken = await itemOf(setup({ SWARMLOOP_API_PORT: foreign }), 'ports');
-    expect(taken.status).toBe('fail');
-    expect(taken.action).toBe('stop the other process or change the port');
-
-    const ours = await listener((url) => (url === '/health' ? '{"status":"ok"}' : ''));
-    const own = setup({ SWARMLOOP_API_PORT: ours });
-    expect((await itemOf(own, 'ports')).status).toBe('ok');
+  it('reports a busy API port as ours and the stalls of the hour in one report', async () => {
+    const busy = await listener(() => ({ status: 503, body: '{"message":"the server is busy"}' }));
+    const service = setup({ SWARMLOOP_API_PORT: busy }, 50 * GB, undefined, [
+      { startedAt: '2025-12-31T23:30:00.000Z', durationMs: 20_000, kind: 'server-blocked' },
+      { startedAt: '2025-12-31T23:45:00.000Z', durationMs: 12_000, kind: 'server-blocked' },
+    ]);
+    const { items } = await firstReport(service);
+    const ports = items.find((item) => item.id === 'ports');
+    expect(ports).toMatchObject({ status: 'ok', short: `${busy} · 3921` });
+    expect(ports?.line).not.toContain('another process');
+    expect(items.find((item) => item.id === 'stalls')).toMatchObject({ status: 'warn', short: '2 stalls an hour' });
   });
 
   it('fails when the runtime has no model credential, and passes with one', async () => {

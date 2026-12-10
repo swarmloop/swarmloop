@@ -49,9 +49,11 @@ A folder that does not exist yet is fine: it is created on the first run.
 
 ## Ports
 
-**What it checks.** The API port (`SWARMLOOP_API_PORT`) and the dashboard port. Each must be free or answered by swarmloop itself.
+**What it checks.** The API port (`SWARMLOOP_API_PORT`) and the dashboard port. Each must be free or answered by swarmloop itself, including the dashboard's "the server is busy" answer when the API is slow.
 
 **On fail.** `<name> port <n> is used by another process`. Stop that process, or change the port. The dashboard is published on the address `compose.yml` names.
+
+**On warn.** `<name> port <n>: the server did not answer within 1.5 s` means the server was too busy to answer itself in time. Check again, and see [Server stalls](#server-stalls) if it repeats. `<name> port <n> could not be checked (<code>)` means the check itself failed with that error. Check again.
 
 ## Model key
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { SERVER_BUSY_MESSAGE } from '@contract/states/server-pause';
 import { apiBaseUrl, publicUrl } from './lib/runtime-config';
 
 const PREFIX = '/swarmloop-api';
@@ -62,7 +63,7 @@ async function forward(request: NextRequest, path: string, search: string): Prom
     return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
   } catch (error) {
     if (controller.signal.aborted) {
-      return NextResponse.json({ message: 'the server is busy' }, { status: 503 });
+      return NextResponse.json({ message: SERVER_BUSY_MESSAGE }, { status: 503 });
     }
     return NextResponse.json({ message: 'the server is unreachable', code: failureCode(error) }, { status: 503 });
   } finally {
