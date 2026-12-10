@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import type { AnswerSource } from '../../../contract/api';
 import type { TurnAnswer } from '../../../agent-result/definitions/backlog-turn';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 /** A command the planner sends to a run, as a person sends it from the run's page. */
 export type PlannerRunCommand =
-  | { type: 'answer'; run: string; answers: TurnAnswer[] }
+  | { type: 'answer'; run: string; answers: TurnAnswer[]; source: AnswerSource; personMessage?: number }
   | { type: 'resume'; run: string }
   | { type: 'replay'; run: string; step: string; instruction: string }
   | { type: 'rebase'; run: string }

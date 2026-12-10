@@ -206,9 +206,10 @@ describe('research answers in result blocks', () => {
     expect((await stateOf(flow, KEY)).items.map((item) => item.id)).toEqual(['Which field is optional?']);
     expect((await find()).currentStep).toBe('research');
 
-    await flow.app.app
-      .get(CommandService)
-      .submit('answer', KEY, { answers: [{ kind: 'question', id: 'Which field is optional?', body: 'the column' }] });
+    await flow.app.app.get(CommandService).submit('answer', KEY, {
+      answers: [{ kind: 'question', id: 'Which field is optional?', body: 'the column' }],
+      source: 'person',
+    });
     await flow.app.pipeline.whenIdle(KEY);
 
     expect(researchPrompts()).toHaveLength(2);
@@ -248,9 +249,10 @@ describe('plan answers in result blocks', () => {
     expect(await documents().latestBody(KEY, 'questions')).toBe(`- ${QUESTION}\n`);
     expect(await documents().latestBody(KEY, 'plan_result')).toContain('"questions":["This change makes');
 
-    await flow.app.app
-      .get(CommandService)
-      .submit('answer', KEY, { answers: [{ kind: 'question', id: QUESTION, body: 'yes, remove it' }] });
+    await flow.app.app.get(CommandService).submit('answer', KEY, {
+      answers: [{ kind: 'question', id: QUESTION, body: 'yes, remove it' }],
+      source: 'person',
+    });
     await flow.app.pipeline.whenIdle(KEY);
 
     expect(planPrompts()).toHaveLength(2);

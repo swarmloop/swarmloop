@@ -130,9 +130,10 @@ describe('an epic whose part is held when the person answers its question', () =
     const started = flow.launched.length;
     await hold();
 
-    await flow.app.app
-      .get(CommandService)
-      .submit('answer', KEY, { answers: [{ kind: 'question', id: asked.items[0].id, body: 'Build it in a.' }] });
+    await flow.app.app.get(CommandService).submit('answer', KEY, {
+      answers: [{ kind: 'question', id: asked.items[0].id, body: 'Build it in a.' }],
+      source: 'person',
+    });
     await flow.app.app.get(CommandService).idle();
     await flow.app.pipeline.whenIdle(KEY);
 
@@ -140,7 +141,9 @@ describe('an epic whose part is held when the person answers its question', () =
     expect(waiting.state).toBe('waiting');
     expect(waiting.reason?.code).toBe(ERROR_CODES.SUBTASKS_RUNNING);
     expect(await partStart()).toContain('"type":"resume"');
-    expect(await documents().latestBody(KEY, 'contract')).toMatch(/- subtask a at \S+: Build it in a\./);
+    expect(await documents().latestBody(KEY, 'contract')).toMatch(
+      /- subtask a at \S+: The person answered: Build it in a\./,
+    );
     expect((await flow.app.app.get(RunQueriesService).flow(KEY)).items).toEqual([]);
     expect(flow.launched.length).toBe(started);
 

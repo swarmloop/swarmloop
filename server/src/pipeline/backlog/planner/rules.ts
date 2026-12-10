@@ -5,6 +5,7 @@ import { isRunAction } from '../../../agent-result/definitions/backlog-turn';
 import type { BacklogTurnAction, OfferRun, RunAction } from '../../../agent-result/definitions/backlog-turn';
 import type { BacklogRecord, BacklogTaskRecord, BacklogWriters } from '../../../history/backlog/writers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { QuestionHolds } from '../../../steps/shared/questions/question-holds';
 import { addsDependsOnly } from '../scheduling/task-rules';
@@ -37,25 +38,43 @@ export class PlannerRules {
     private readonly backlogs: BacklogRepository,
     private readonly runs: RunRepository,
     private readonly holds: QuestionHolds,
+    private readonly chat: BacklogChatRepository,
   ) {}
 
-  async judge(reads: BacklogWriters, backlog: BacklogRecord, action: JudgedAction): Promise<Judgement> {
+  async judge(reads: BacklogWriters, backlog: BacklogRecord, action: JudgedAction, turn: string): Promise<Judgement> {
     if (action.action in OWNER_ONLY) return refuse(OWNER_ONLY[action.action]);
     const given = action as BacklogTurnAction;
     const tasks = await reads.tasks(backlog.id as number);
     return isRunAction(given)
-      ? this.runAction(backlog, tasks, given)
+      ? this.runAction(backlog, tasks, given, turn)
       : this.backlogAction(reads, backlog, tasks, given);
   }
 
   /** A command to a run: the run is a task's run or lies below one, and a resume or replay is not a third end the same way; a rebase is always allowed. */
-  private async runAction(backlog: BacklogRecord, tasks: BacklogTaskRecord[], action: RunAction): Promise<Judgement> {
+  private async runAction(
+    backlog: BacklogRecord,
+    tasks: BacklogTaskRecord[],
+    action: RunAction,
+    turn: string,
+  ): Promise<Judgement> {
     const own = this.ownRun(tasks, action.run);
     if (own !== null && !(await this.belowTaskRun(tasks, action.run))) return refuse(own);
+    const unrelayed = await this.relayRefusal(action, turn);
+    if (unrelayed !== null) return refuse(unrelayed);
     const unapproved = await this.approvalRefusal(action);
     if (unapproved !== null) return refuse(unapproved);
     if (action.action !== 'resume' && action.action !== 'replay') return { action };
     return this.verdict(action, await this.repeatRefusal(backlog, action.run));
+  }
+
+  /** A relay of the person's words names the person's message of this turn that holds them; the planner's own decision names none. */
+  private async relayRefusal(action: RunAction, turn: string): Promise<string | null> {
+    if (action.action !== 'answerRun' || action.source !== 'person') return null;
+    const { messages } = await this.chat.itemsOfTurn(turn);
+    if (action.personMessage !== undefined && messages.some((message) => message.id === action.personMessage)) {
+      return null;
+    }
+    return `${action.run}: an answer as the person's names the person's message of this turn that holds the words (personMessage, the #id of the message); answer as the planner's own decision with source planner when the person did not say it`;
   }
 
   /**

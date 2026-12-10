@@ -55,7 +55,11 @@ const standing = [
     text: 'subtask gap-1 at 2026-01-01T00:00:00.000Z: The final requirements review marked R3 partial or missing: task gap-1 delivers them.',
     owner: 'gap-1',
   },
-  { id: 'item-5', text: 'subtask gap-1 at 2026-01-01T00:00:01.000Z: Out of scope.', owner: 'gap-1' },
+  {
+    id: 'item-5',
+    text: 'subtask gap-1 at 2026-01-01T00:00:01.000Z: The planner decided: Out of scope.',
+    owner: 'gap-1',
+  },
   ...contract.map((item) => ({ ...item, id: 'item-3' })),
 ];
 const improved = block({
@@ -117,13 +121,13 @@ describe('a backlog planner turn sends its commands to a run that waits on a que
     await waitingEpic();
     flow.app.clock.advance(1000);
 
-    await send({ type: 'answer', run: KEY, answers: [{ body: 'Out of scope.' }] }, 'turn-0');
+    await send({ type: 'answer', run: KEY, answers: [{ body: 'Out of scope.' }], source: 'planner' }, 'turn-0');
     await send({ type: 'planChat', run: KEY, message: 'Also add d' }, 'turn-1');
     await flow.app.app.get(PlannerTurns).idle();
     await flow.app.app.get(CommandService).idle();
     await flow.app.pipeline.whenIdle(KEY);
 
-    expect(await documents().latestBody(KEY, 'answers')).toContain('answer: Out of scope.');
+    expect(await documents().latestBody(KEY, 'answers')).toContain('answer: The planner decided: Out of scope.');
     // The answer started the epic, and its planner took the message before the epic's next step: plan, then plan-improve, then task d.
     expect(blocks.steps.slice(0, 2)).toEqual(['plan', 'plan-improve']);
     expect(blocks.prompts.filter((launch) => launch.step === 'plan').at(-1)?.prompt).toContain('Also add d');

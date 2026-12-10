@@ -1,3 +1,4 @@
+import type { AnswerSource } from '../../../contract/api';
 import { legacyQuestions } from '../../../agent-result/legacy/research';
 import { renderQuestions } from '../../research/record';
 
@@ -35,6 +36,24 @@ export function answered(body: string): Map<string, string> {
   }
   flush();
   return stored;
+}
+
+const ANSWER_HEADS: Record<AnswerSource, string> = {
+  planner: 'The planner decided: ',
+  person: 'The person answered: ',
+};
+
+/** The answer as the run receives it: headed with who decided it, so neither the run nor the log reads one as the other. */
+export function headedAnswer(source: AnswerSource, body: string): string {
+  return `${ANSWER_HEADS[source]}${body}`;
+}
+
+/** The source and bare body of an answer `headedAnswer` wrote; null for an answer with no head. Only the one head is removed. */
+export function readAnswerHead(stored: string): { source: AnswerSource; body: string } | null {
+  for (const source of ['planner', 'person'] as const) {
+    if (stored.startsWith(ANSWER_HEADS[source])) return { source, body: stored.slice(ANSWER_HEADS[source].length) };
+  }
+  return null;
 }
 
 /** The `answers` document body for these `[question, answer]` pairs, one block per pair. */

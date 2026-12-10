@@ -1,4 +1,4 @@
-import type { QuestionParts } from '../../contract/api';
+import type { AnswerSource, QuestionParts } from '../../contract/api';
 import { createHash } from 'node:crypto';
 import type { Clock } from '../../core/clock';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
@@ -9,7 +9,7 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RunEntity } from '../../history/entities';
 import type { Subtask } from '../../contract/steps/subtask';
 import type { DocumentRepository } from '../../history/documents/document.repository';
-import { openQuestions, unanswered } from '../../steps/shared/questions/answers';
+import { headedAnswer, openQuestions, readAnswerHead, unanswered } from '../../steps/shared/questions/answers';
 import { renderQuestions } from '../../steps/research/record';
 import { SUBTASK_ASKING_STEPS } from '../../steps/implement/asking/question';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
@@ -173,7 +173,7 @@ export class SubtaskPlannerAnswer {
   private async reply(child: RunEntity, given: StarterAnswerResult): Promise<Delivery> {
     await this.recordFinding(child, given);
     const decision = given.decision.trim();
-    return this.give(child, decision, await this.eventKey('subtask-answer', child, decision));
+    return this.give(child, decision, 'planner', await this.eventKey('subtask-answer', child, decision));
   }
 
   /**
@@ -185,9 +185,14 @@ export class SubtaskPlannerAnswer {
     await this.documents.putDocument(child, ARTIFACTS.needs.kind, renderNeeds(given.waitFor ?? []));
   }
 
-  /** Sends the child the answer of the person to its open questions. */
+  /**
+   * Sends the child an answer the parent holds for its open questions, with the source its head names; one with no head
+   * was written as the person's.
+   */
   async deliver(child: RunEntity, text: string): Promise<Delivery> {
-    return this.give(child, text, await this.eventKey('subtask-person-answer', child, text));
+    const head = readAnswerHead(text);
+    const key = await this.eventKey('subtask-person-answer', child, text);
+    return this.give(child, head?.body ?? text, head?.source ?? 'person', key);
   }
 
   /** The key of an answer names the event: the questions the child asked and the text that answers them. */
@@ -204,14 +209,17 @@ export class SubtaskPlannerAnswer {
     return ask ?? (await this.chat.answerFor(run.key, run.currentStep));
   }
 
-  /** Delivers the answer to a subtask run the way its step reads it. */
-  private async give(child: RunEntity, text: string, idempotencyKey: string): Promise<Delivery> {
+  /**
+   * Delivers the answer to a subtask run the way its step reads it. Into the subtask's chat it goes headed with who decided
+   * it; through the answer command it goes bare, and the command heads it.
+   */
+  private async give(child: RunEntity, text: string, source: AnswerSource, idempotencyKey: string): Promise<Delivery> {
     if (await this.handedUp(child)) {
-      await this.close(child, text);
+      await this.close(child, headedAnswer(source, text));
       return 'sent';
     }
-    if (SUBTASK_ASKING_STEPS.includes(child.currentStep)) return this.resume(child, text);
-    return this.send(child, text, idempotencyKey);
+    if (SUBTASK_ASKING_STEPS.includes(child.currentStep)) return this.resume(child, headedAnswer(source, text));
+    return this.send(child, text, source, idempotencyKey);
   }
 
   /**
@@ -253,13 +261,14 @@ export class SubtaskPlannerAnswer {
     }
   }
 
-  private async send(child: RunEntity, text: string, key: string): Promise<Delivery> {
+  /** The answer command heads the bare text with `source`; the stored record keeps it bare with the same source. */
+  private async send(child: RunEntity, text: string, source: AnswerSource, key: string): Promise<Delivery> {
     const answers = openQuestions(await this.askedBody(child), await storedAsks(this.documents, child.key)).map(
       (id) => ({ kind: 'question', id, body: text }),
     );
-    const record = { type: 'answer', key, by: 'planner', level: null, answers } as const;
+    const record = { type: 'answer', key, by: source, level: null, answers } as const;
     return this.deliveries.start(child, record, () =>
-      this.commands.submit('answer', child.key, { answers }, { idempotencyKey: key }),
+      this.commands.submit('answer', child.key, { answers, source }, { idempotencyKey: key }),
     );
   }
 

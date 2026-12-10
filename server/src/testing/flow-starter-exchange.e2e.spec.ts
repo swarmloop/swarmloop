@@ -110,7 +110,7 @@ describe('a parent and its subtasks talk both ways', () => {
     await storeRun(runs(), a);
     await pass();
     expect(await documents().latestBody(`${KEY}-a`, 'answers')).toBe(
-      'question: which type?\nanswer: Ids are numbers.\n',
+      'question: which type?\nanswer: The planner decided: Ids are numbers.\n',
     );
 
     // c hands back a part no task owns: it becomes a new task, which c waits for.

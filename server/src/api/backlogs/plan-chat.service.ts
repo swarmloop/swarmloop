@@ -2,7 +2,7 @@ import { stepRuns } from '../../contract/states/waits';
 import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
 import { Clock } from '../../core/clock';
 import type { CommandReceipt } from '../../contract/commands/command';
-import type { FlowView } from '../../contract/api';
+import type { AnswerSource, FlowView } from '../../contract/api';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { AttachmentStore } from '../../history/files/attachment-store';
@@ -92,7 +92,12 @@ export class PlanChatService {
     };
     const options = { idempotencyKey: idempotencyKey?.trim() || undefined, actor: author };
     if (turn === 'answer' && mayAnswer) {
-      const sent = await this.commands.submit<FlowView>('answer', key, payload, options);
+      const sent = await this.commands.submit<FlowView>(
+        'answer',
+        key,
+        { ...payload, source: 'person' satisfies AnswerSource },
+        options,
+      );
       await this.store.appendEntry(key, this.entry(sent.receipt.commandId, payload, 'taken'));
       return { ...sent.value, ...sent.receipt };
     }

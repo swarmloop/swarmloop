@@ -46,14 +46,44 @@ describe('the planner answering a run that waits on a question', () => {
       app.get(RunRepository).notify('proj-1');
       const facts = await needsPersonFacts(app, 'proj-1');
       expect(facts.question).toBe('- which limit');
-      await port.send({ type: 'answer', run: 'proj-1', answers: [{ body: 'three' }] }, 'ada', 'turn-1-action-0');
+      await port.send(
+        { type: 'answer', run: 'proj-1', answers: [{ body: 'three' }], source: 'planner' },
+        'ada',
+        'turn-1-action-0',
+      );
       expect(await app.get(DocumentRepository).latestBody('proj-1', 'answers')).toContain(
-        'question: which limit\nanswer: three',
+        'question: which limit\nanswer: The planner decided: three',
       );
       expect(started).toHaveBeenCalledWith('proj-1');
       // A research question has no stored parts: the item the run view shows carries them, and the step asks.
       const record = JSON.parse((await app.get(DocumentRepository).latestBody('proj-1', 'answered_questions')) ?? '[]');
-      expect(record).toEqual([{ asker: 'research', decide: 'which limit', answer: 'three', at: expect.any(String) }]);
+      expect(record).toEqual([
+        { asker: 'research', decide: 'which limit', answer: 'The planner decided: three', at: expect.any(String) },
+      ]);
+    });
+  });
+
+  it('heads a relay of the words of the person as the person answered, with the words unchanged', async () => {
+    await withAnswerRoutes(async ({ app, port }) => {
+      const run = await save(app.get(RunRepository), 'proj-9', 'research', 'waiting');
+      await app.get(DocumentRepository).putDocument(run, 'questions', '- which limit\n');
+      app.get(RunRepository).notify('proj-9');
+
+      await port.send(
+        {
+          type: 'answer',
+          run: 'proj-9',
+          answers: [{ body: 'Option (a), please.' }],
+          source: 'person',
+          personMessage: 4,
+        },
+        'ada',
+        'turn-1-action-0',
+      );
+
+      expect(await app.get(DocumentRepository).latestBody('proj-9', 'answers')).toBe(
+        'question: which limit\nanswer: The person answered: Option (a), please.\n',
+      );
     });
   });
 
@@ -61,14 +91,26 @@ describe('the planner answering a run that waits on a question', () => {
     await withAnswerRoutes(async ({ app, port }) => {
       const run = await save(app.get(RunRepository), 'proj-7', 'implement', 'waiting');
       await askAtImplement(app, run);
-      await port.send({ type: 'answer', run: 'proj-7', answers: [{ body: 'three' }] }, 'ada', 'turn-1-action-0');
+      await port.send(
+        { type: 'answer', run: 'proj-7', answers: [{ body: 'three' }], source: 'planner' },
+        'ada',
+        'turn-1-action-0',
+      );
       const first = JSON.parse((await app.get(DocumentRepository).latestBody('proj-7', 'answered_questions')) ?? '[]');
-      expect(first).toEqual([{ asker: '', decide: 'which limit', answer: 'three', at: expect.any(String) }]);
+      expect(first).toEqual([
+        { asker: '', decide: 'which limit', answer: 'The planner decided: three', at: expect.any(String) },
+      ]);
 
       app.get(RunRepository).notify('proj-7');
-      await port.send({ type: 'answer', run: 'proj-7', answers: [{ body: 'four' }] }, 'ada', 'turn-1-action-1');
+      await port.send(
+        { type: 'answer', run: 'proj-7', answers: [{ body: 'four' }], source: 'planner' },
+        'ada',
+        'turn-1-action-1',
+      );
       const second = JSON.parse((await app.get(DocumentRepository).latestBody('proj-7', 'answered_questions')) ?? '[]');
-      expect(second).toEqual([{ asker: '', decide: 'which limit', answer: 'four', at: expect.any(String) }]);
+      expect(second).toEqual([
+        { asker: '', decide: 'which limit', answer: 'The planner decided: four', at: expect.any(String) },
+      ]);
     });
   });
 
@@ -80,10 +122,14 @@ describe('the planner answering a run that waits on a question', () => {
       await documents.putDocument(run, 'answers', 'question: keep the cache?\nanswer: keep it\n');
       app.get(RunRepository).notify('proj-8');
 
-      await port.send({ type: 'answer', run: 'proj-8', answers: [{ body: 'drop it' }] }, 'ada', 'turn-1-action-0');
+      await port.send(
+        { type: 'answer', run: 'proj-8', answers: [{ body: 'drop it' }], source: 'planner' },
+        'ada',
+        'turn-1-action-0',
+      );
 
       expect(await documents.latestBody('proj-8', 'answers')).toBe(
-        'question: keep the cache?\nanswer: keep it\n\nquestion: drop the log?\nanswer: drop it\n',
+        'question: keep the cache?\nanswer: keep it\n\nquestion: drop the log?\nanswer: The planner decided: drop it\n',
       );
     });
   });
@@ -93,9 +139,13 @@ describe('the planner answering a run that waits on a question', () => {
       const run = await save(app.get(RunRepository), 'proj-2', 'code-review', 'waiting');
       await app.get(DocumentRepository).putDocument(run, 'review_questions', '- keep the cache?\n');
       app.get(RunRepository).notify('proj-2');
-      await port.send({ type: 'answer', run: 'proj-2', answers: [{ body: 'keep it' }] }, 'ada', 'turn-1-action-0');
+      await port.send(
+        { type: 'answer', run: 'proj-2', answers: [{ body: 'keep it' }], source: 'planner' },
+        'ada',
+        'turn-1-action-0',
+      );
       expect(await app.get(DocumentRepository).latestBody('proj-2', 'answers')).toContain(
-        'question: keep the cache?\nanswer: keep it',
+        'question: keep the cache?\nanswer: The planner decided: keep it',
       );
       expect(started).toHaveBeenCalledWith('proj-2');
     });
@@ -141,8 +191,14 @@ describe('the planner answering a run that waits on a question', () => {
         const run = await save(app.get(RunRepository), 'proj-3', 'implement', 'waiting');
         await askAtImplement(app, run);
         await withFixTask(app, 'proj-3');
-        await port.send({ type: 'answer', run: 'proj-3', answers: [{ body: 'three' }] }, 'owner', 'turn-1-action-0');
-        expect(await app.get(DocumentRepository).latestBody('proj-3', 'answers')).toContain('answer: three');
+        await port.send(
+          { type: 'answer', run: 'proj-3', answers: [{ body: 'three' }], source: 'planner' },
+          'owner',
+          'turn-1-action-0',
+        );
+        expect(await app.get(DocumentRepository).latestBody('proj-3', 'answers')).toContain(
+          'answer: The planner decided: three',
+        );
         expect(started).not.toHaveBeenCalled();
         expect(storedState((await app.get(RunRepository).findRun('proj-3')) as RunEntity)).toMatchObject({
           state: 'waiting',
@@ -157,7 +213,11 @@ describe('the planner answering a run that waits on a question', () => {
         await askAtImplement(app, run);
         await withFixTask(app, 'proj-4');
         main.state = 'green';
-        await port.send({ type: 'answer', run: 'proj-4', answers: [{ body: 'three' }] }, 'owner', 'turn-1-action-0');
+        await port.send(
+          { type: 'answer', run: 'proj-4', answers: [{ body: 'three' }], source: 'planner' },
+          'owner',
+          'turn-1-action-0',
+        );
         expect(started).toHaveBeenCalledWith('proj-4');
       });
     });
@@ -167,7 +227,11 @@ describe('the planner answering a run that waits on a question', () => {
         const run = await save(app.get(RunRepository), 'proj-6', 'research', 'waiting');
         await app.get(DocumentRepository).putDocument(run, 'questions', '- which limit\n');
         await withFixTask(app, 'proj-6');
-        await port.send({ type: 'answer', run: 'proj-6', answers: [{ body: 'three' }] }, 'owner', 'turn-1-action-0');
+        await port.send(
+          { type: 'answer', run: 'proj-6', answers: [{ body: 'three' }], source: 'planner' },
+          'owner',
+          'turn-1-action-0',
+        );
         expect(started).toHaveBeenCalledWith('proj-6');
       });
     });
@@ -177,7 +241,7 @@ describe('the planner answering a run that waits on a question', () => {
         const run = await save(app.get(RunRepository), 'proj-5', 'implement', 'waiting');
         await askAtImplement(app, run);
         await withFixTask(app, 'proj-5');
-        await app.get(RunAnswersService).fromMessage('proj-5', 'three');
+        await app.get(RunAnswersService).fromMessage('proj-5', 'three', 'person');
         expect(started).toHaveBeenCalledWith('proj-5');
       });
     });

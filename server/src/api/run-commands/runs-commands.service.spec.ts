@@ -135,11 +135,11 @@ describe('runs api', () => {
       runRepository.notify('proj-3');
       const runs = app.get(RunCommandsService);
       await expect(runs.resume('proj-3')).rejects.toBeInstanceOf(BadRequestException);
-      const answered = await app.get(RunAnswersService).answers('proj-3', {
-        answers: [{ kind: 'question', id: 'which limit', body: 'three' }],
-      });
+      const answered = await app
+        .get(RunAnswersService)
+        .answers('proj-3', { answers: [{ kind: 'question', id: 'which limit', body: 'three' }] }, 'person');
       expect(answered.resume).toBe('running');
-      expect(await documents.latestBody('proj-3', 'answers')).toContain('answer: three');
+      expect(await documents.latestBody('proj-3', 'answers')).toContain('answer: The person answered: three');
       expect(pipeline.startDetached).toHaveBeenCalledWith('proj-3');
     } finally {
       await app.close();

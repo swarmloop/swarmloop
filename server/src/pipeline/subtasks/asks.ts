@@ -101,7 +101,12 @@ export class SubtaskAsks {
       start: () => this.launchPart(parent, task),
       resume: () => this.gate.resume(child, { by: record.by, level, event: record.key, wait: true }),
       answer: () =>
-        this.commands.submit('answer', child.key, { answers: record.answers ?? [] }, { idempotencyKey: record.key }),
+        this.commands.submit(
+          'answer',
+          child.key,
+          { answers: record.answers ?? [], source: record.by === 'person' ? 'person' : 'planner' },
+          { idempotencyKey: record.key },
+        ),
     };
     return this.deliveries.start(child, record, senders[record.type]);
   }

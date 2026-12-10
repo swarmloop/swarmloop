@@ -59,12 +59,12 @@ export class PlannerTurnActions {
     private readonly left: LeftQuestions,
   ) {}
 
-  /** The refusals of a result as lines for a person, written nothing: what `apply` would drop. */
-  async check(backlogName: string, value: BacklogTurnResult): Promise<string[]> {
+  /** The refusals of a result of the turn as lines for a person, written nothing: what `apply` would drop. */
+  async check(backlogName: string, turnKey: string, value: BacklogTurnResult): Promise<string[]> {
     const backlog = await this.load(backlogName);
     try {
       await this.backlogs.transaction(async (writers) => {
-        throw new CheckEnded(await this.evaluate(backlog, 'check', value, writers));
+        throw new CheckEnded(await this.evaluate(backlog, turnKey, value, writers));
       });
     } catch (error) {
       if (error instanceof CheckEnded) {
@@ -172,7 +172,7 @@ export class PlannerTurnActions {
     const result: Evaluation = { proposed: null, offers: [], dropped: [], infos: [], afterCommit };
     for (const [index, given] of value.actions.entries()) {
       try {
-        const judged = await this.rules.judge(writers, backlog, given);
+        const judged = await this.rules.judge(writers, backlog, given, turn);
         if ('refusal' in judged) {
           result.dropped.push({ index, action: given, reason: judged.refusal });
           continue;

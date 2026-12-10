@@ -6,6 +6,7 @@ import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { BacklogChatService } from '../api/backlogs/backlog-chat.service';
 import { needsPerson } from '../contract/states/state-words';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
+import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
@@ -135,14 +136,65 @@ describe('a question of a backlog run goes to the person only when the backlog p
       action: 'answerRun',
       run: runKey,
       answers: [{ kind: 'question', id: QUESTION, body: 'The phone field.' }],
+      source: 'planner',
       reason: 'The requirements make only the phone optional.',
     });
     await plannerPass();
 
-    expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain('answer: The phone field.');
+    expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain(
+      'answer: The planner decided: The phone field.',
+    );
     expect(await get(DocumentRepository).latestBody(runKey, 'passed_on')).toBeNull();
     // The harness records the start of a run that is not its own: the answer asked the run to go on.
     expect(flow.launched).toContain(runKey);
+    const facts = (await backlogs().events(id, 100)).filter((event) => event.facts.command === 'answer');
+    expect(facts.map((event) => [event.facts.source, event.facts.message])).toEqual([['planner', undefined]]);
+  });
+
+  it('refuses a relay that names no message of the person, so the run is not answered and the question goes to the person', async () => {
+    const unnamed = turnOf('I relayed it.');
+    await boot([unnamed]);
+    const id = await setUp();
+    const runKey = await startedRun(id);
+    await asking(runKey);
+
+    unnamed.block.actions.push({
+      action: 'answerRun',
+      run: runKey,
+      answers: [{ kind: 'question', id: QUESTION, body: 'The phone field.' }],
+      source: 'person',
+      reason: 'The owner chose it.',
+    });
+    await plannerPass();
+
+    expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toBeNull();
+    expect((await stored(runKey)).reason?.code).toBe('NEEDS_ANSWERS');
+    expect(await items(runKey)).toMatchObject([{ id: QUESTION, passedOn: LEFT_LINE }]);
+  });
+
+  it("heads a relay of the person's chat words as the person's, with the message it names in the event", async () => {
+    const named = turnOf('I relayed the words.');
+    await boot([named]);
+    const id = await setUp();
+    const runKey = await startedRun(id);
+    await asking(runKey);
+    const said = await get(BacklogChatRepository).addPersonMessage(id, 'The phone field.', 'message-phone', []);
+
+    named.block.actions.push({
+      action: 'answerRun',
+      run: runKey,
+      answers: [{ kind: 'question', id: QUESTION, body: 'The phone field.' }],
+      source: 'person',
+      personMessage: said?.id,
+      reason: 'The owner answered in the chat.',
+    });
+    await plannerPass();
+
+    expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain(
+      'answer: The person answered: The phone field.',
+    );
+    const facts = (await backlogs().events(id, 100)).filter((event) => event.facts.command === 'answer');
+    expect(facts.map((event) => [event.facts.source, event.facts.message])).toEqual([['person', String(said?.id)]]);
   });
 
   it('gives the question to the person with the planner line once the planner passes it on', async () => {
@@ -181,11 +233,15 @@ describe('a question of a backlog run goes to the person only when the backlog p
     expect((await stored(runKey)).reason?.code).toBe('ASKS_PLANNER');
     expect(await items(runKey)).toMatchObject([{ id: QUESTION, holder: 'planner' }]);
 
-    await get(RunAnswersService).answers(runKey, {
-      answers: [{ kind: 'question', id: QUESTION, body: 'The email field.' }],
-    });
+    await get(RunAnswersService).answers(
+      runKey,
+      { answers: [{ kind: 'question', id: QUESTION, body: 'The email field.' }] },
+      'person',
+    );
 
-    expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain('answer: The email field.');
+    expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain(
+      'answer: The person answered: The email field.',
+    );
   });
 
   it('passes the question on as its turn ends when the turn neither answered nor passed it on, and says so in the chat', async () => {

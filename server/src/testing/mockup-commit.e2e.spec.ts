@@ -35,9 +35,10 @@ describe('an approved mockup is committed by the run that made it, as its HTML s
       action: 'answerRun',
       run: runKey,
       answers: [{ body: words }],
+      source: 'person',
+      personMessage: await world.say(words),
       reason: 'The owner answered in the chat.',
     });
-    await world.get(BacklogChatService).post(OWNER, BACKLOG, words, 'ok');
     await world.plannerPass();
   }
 

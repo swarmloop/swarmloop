@@ -78,6 +78,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
         action: 'answerRun',
         run: runKey,
         answers: [{ kind: 'question', id: QUESTION, body: 'The phone field.' }],
+        source: 'planner',
         reason: 'The requirements make only the phone optional.',
       });
       boot.flow.app.clock.advance(PAST_THE_LIMIT);
@@ -85,7 +86,9 @@ describe('a question of a backlog run while the planner turn that holds it waits
       await boot.idle();
 
       expect(await statuses()).toEqual(['done']);
-      expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain('answer: The phone field.');
+      expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain(
+        'answer: The planner decided: The phone field.',
+      );
       expect(await get(DocumentRepository).latestBody(runKey, 'passed_on')).toBeNull();
       expect(boot.flow.launched).toContain(runKey);
       await settle(boot.flow.app);
@@ -125,6 +128,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
         action: 'answerRun',
         run: runKey,
         answers: [{ kind: 'question', id: QUESTION, body: 'The email field.' }],
+        source: 'planner',
         reason: 'The requirements make only the email optional.',
       });
       boot.answers.push({ block: answer.block });
@@ -132,7 +136,9 @@ describe('a question of a backlog run while the planner turn that holds it waits
       await boot.idle();
 
       expect(await statuses()).toEqual(['done']);
-      expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain('answer: The email field.');
+      expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain(
+        'answer: The planner decided: The email field.',
+      );
       await settle(boot.flow.app);
       await assertSettled(boot.flow.app);
     });

@@ -21,7 +21,7 @@ describe('recordApproval', () => {
       ]);
       expect([...answered((await documents.latestBody('RUN-1', 'answers')) ?? '')]).toEqual([
         ['Which font?', 'Plex'],
-        ['Do you approve the mockup of home?', 'OK'],
+        ['Do you approve the mockup of home?', 'The planner decided: OK'],
       ]);
     } finally {
       await db.close();

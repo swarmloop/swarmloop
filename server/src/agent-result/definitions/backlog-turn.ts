@@ -1,5 +1,6 @@
 import Joi from 'joi';
 import type { AddTaskBody, ChangeTaskBody } from '../../contract/commands/backlog-actions';
+import type { AnswerSource } from '../../contract/api';
 import { requiredBy } from '../required-by';
 import { defineResult } from '../result-definition';
 
@@ -32,7 +33,7 @@ export type BacklogTurnAction = Reasoned &
     | { action: 'pause' }
     | { action: 'unpause' }
     | { action: 'closeRequirement'; id: string; evidence: string }
-    | { action: 'answerRun'; run: string; answers: TurnAnswer[] }
+    | { action: 'answerRun'; run: string; answers: TurnAnswer[]; source: AnswerSource; personMessage?: number }
     | { action: 'passQuestion'; run: string; question?: string }
     | { action: 'planChat'; run: string; message: string }
     | { action: 'resume'; run: string }
@@ -75,7 +76,7 @@ const REQUIRED: Record<BacklogTurnAction['action'], string[]> = {
   pause: [],
   unpause: [],
   closeRequirement: ['id', 'evidence'],
-  answerRun: ['run', 'answers'],
+  answerRun: ['run', 'answers', 'source'],
   passQuestion: ['run', 'reason'],
   planChat: ['run', 'message'],
   resume: ['run'],
@@ -100,6 +101,7 @@ const OPTIONAL: Partial<Record<BacklogTurnAction['action'], string[]>> = {
     'milestone',
     'position',
   ],
+  answerRun: ['personMessage'],
   passQuestion: ['question'],
   offerRun: ['milestone', 'task'],
 };
@@ -188,6 +190,16 @@ const action = requiredBy(
       .items(Joi.object({ kind: Joi.string(), id: Joi.string(), body: Joi.string().required() }))
       .description(
         'answerRun: one answer per open question with its kind and id, or one answer with only a body, which answers every open question of the run',
+      ),
+    source: Joi.string()
+      .valid('planner', 'person')
+      .description(
+        "answerRun: who decided the answer: 'planner' for your own decision, 'person' for the person's words relayed as they wrote them",
+      ),
+    personMessage: Joi.number()
+      .integer()
+      .description(
+        "answerRun, a relay: the id (#n) of the person's message of this turn that holds the words; the server refuses a relay that names none",
       ),
     message: text('planChat: the message for the planner of the run'),
     step: text('replay: replay a run from a step with an instruction; the step to start from'),

@@ -88,13 +88,14 @@ function fileList(files: AttachmentRef[]): string {
 }
 
 export function messageText(message: {
+  id: number;
   author: string;
   at: string;
   text: string;
   attachments: AttachmentRef[];
 }): string {
   const files = message.attachments.length > 0 ? ` [files sent: ${fileList(message.attachments)}]` : '';
-  return `${message.author} (${message.at}): ${message.text}${files}`;
+  return `#${message.id} ${message.author} (${message.at}): ${message.text}${files}`;
 }
 
 export function eventText(event: TurnState['events'][number]): string {

@@ -86,7 +86,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     new MilestoneMoves(queries, support),
   );
   const { holds, passOn } = holdServices(app, clock);
-  const rules = new PlannerRules(backlogs, runs, holds);
+  const rules = new PlannerRules(backlogs, runs, holds, chat);
   const calls = new PlannerBacklogCalls(actions, support, backlogs);
   const left = new LeftQuestions(chat, holds, passOn, runs, backlogs, clock, new AttachmentStore(config, clock));
   const turns = new PlannerTurnActions(backlogs, chat, rules, calls, port, clock, left);

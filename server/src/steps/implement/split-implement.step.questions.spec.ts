@@ -100,7 +100,9 @@ describe('subtask questions', () => {
     expect((await app.app.get(RunRepository).findRun(KEY))?.agentCalls).toBe(1);
     expect(prompts[0]).toContain('Subtask a asks:\n- which field?');
     expect(prompts[0]).toContain('names are camelCase');
-    expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe('question: which field?\nanswer: Use a column.\n');
+    expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe(
+      'question: which field?\nanswer: The planner decided: Use a column.\n',
+    );
     expect(await documents.latestBody(KEY, 'contract')).toBe(
       '- names are camelCase\n\ndecisions:\n- subtask a at 2026-01-01T00:00:00.000Z: Use a column.\n',
     );
@@ -142,7 +144,7 @@ describe('subtask questions', () => {
     expect(prompts[0]).toContain('- b (waiting): ');
     expect((await tasksOf(app)).find((item) => item.id === 'b')?.description).toBe('Does b and the docs');
     expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe(
-      'question: who writes the docs?\nanswer: b takes the docs.\n',
+      'question: who writes the docs?\nanswer: The planner decided: b takes the docs.\n',
     );
     expect(await documents.latestBody(KEY, 'contract')).toContain('b takes the docs.');
     for (const key of [KEY, `${KEY}-b`]) {
@@ -242,7 +244,9 @@ describe('subtask questions', () => {
 
     await pass(app);
 
-    expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe('question: which field?\nanswer: Use a column.\n');
+    expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe(
+      'question: which field?\nanswer: The person answered: Use a column.\n',
+    );
     expect(await documents.latestBody(KEY, 'contract')).toContain(
       '- subtask a at 2026-01-01T00:00:00.000Z: Use a column.',
     );
@@ -276,7 +280,9 @@ describe('subtask questions', () => {
     expect(await documents.latestBody(KEY, 'contract')).toContain(
       '- subtask a at 2026-01-01T00:00:00.000Z: Use a column.',
     );
-    expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe('question: which field?\nanswer: Use a column.\n');
+    expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe(
+      'question: which field?\nanswer: The person answered: Use a column.\n',
+    );
   });
 
   it('asks two questions that wait at once one after the other, in task order', async () => {
@@ -313,7 +319,9 @@ describe('subtask questions', () => {
     await pass(app);
     expect(await documents.latestBody(`${KEY}-a`, 'part_start')).toBe('');
     expect((await app.app.get(RunRepository).findRun(KEY))?.agentCalls).toBe(1);
-    expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe('question: which field?\nanswer: Use a column.\n');
+    expect(await documents.latestBody(`${KEY}-a`, 'answers')).toBe(
+      'question: which field?\nanswer: The planner decided: Use a column.\n',
+    );
     expect(await documents.latestBody(KEY, 'contract')).toContain(
       '- subtask a at 2026-01-01T00:00:00.000Z: Use a column.',
     );
@@ -352,7 +360,9 @@ describe('subtask questions', () => {
       await next();
 
       expect(await documents.latestBody(part, 'part_start')).toBe('');
-      expect(await documents.latestBody(part, 'answers')).toBe('question: which field?\nanswer: Use a column.\n');
+      expect(await documents.latestBody(part, 'answers')).toBe(
+        'question: which field?\nanswer: The planner decided: Use a column.\n',
+      );
       const answers = (await app.app.get(CommandService).listForRun((await child(app, 'a')).id)).filter(
         (command) => command.type === 'answer',
       );
