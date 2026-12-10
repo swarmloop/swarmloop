@@ -262,9 +262,7 @@ describe('runs api', () => {
         [2, 'done', 'decision: ok'],
       ]);
       expect(detail.visits[1]?.samples).toEqual([{ at: now, cpu: 40, memory: 2048, source: 'agent' }]);
-      expect(detail.visits[1]?.exchanges).toEqual([
-        { model: 'grok-4.7-high', durationMs: 10, request: 'review', response: 'cleared\ndecision: ok\n' },
-      ]);
+      expect(detail.visits[1]?.exchanges).toEqual([{ id: expect.any(Number), model: 'grok-4.7-high', durationMs: 10 }]);
       const chips = (await runs.flow('proj-28')).phases.find((phase) => phase.phase === 'code-review')?.steps ?? [];
       expect(chips.find((step) => step.name === 'code-review-quality')?.status).toBe('done');
     } finally {

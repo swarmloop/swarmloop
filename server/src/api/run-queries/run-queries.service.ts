@@ -8,6 +8,7 @@ import { RunDependencyRepository } from '../../history/runs/dependencies/run-dep
 import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { AgentCallTextRepository } from '../../history/agent-calls/agent-call-text.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { CheckCommandRepository } from '../../history/commands/check-command.repository';
@@ -25,6 +26,7 @@ import { isStep } from '../../core/errors/pipeline-result';
 import { isReviewStep } from '../../contract/steps/steps';
 import { parsePaths } from '../../git/commit-paths';
 import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
+import type { AgentCallTextsView } from '../../contract/steps/agent-call';
 import type { StepEventPage } from '../../contract/steps/step-events';
 import { FlowView, HistoryView, StepView, VisitView } from '../../contract/api';
 import type { LiveSample } from '../../contract/views/live';
@@ -59,6 +61,7 @@ import { EtaSummary } from '../../pipeline/eta-summary';
 import { tasksAndEta, type TaskSection, type TaskSources } from './tasks';
 import { pageOf } from './run-list-page';
 import { readHistory } from './history';
+import { readCallTexts } from './call-texts';
 import { loggedUsage } from './spend';
 import { spendLookup } from '../../steps/shared/limits/run-spend';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
@@ -93,6 +96,7 @@ export class RunQueriesService {
     private readonly holds: QuestionHolds,
     private readonly calls: AgentCallRepository,
     private readonly dependencies: RunDependencyRepository,
+    private readonly callTextRows: AgentCallTextRepository,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly gate: ContainerGate = new ContainerGate(),
     @Optional() private readonly turns?: PlannerTurns,
@@ -299,7 +303,7 @@ export class RunQueriesService {
     const documents = await this.documents.listDocuments(run.id);
     const runStats = await this.visits.listStats(run.id);
     const stats = runStats.filter((stat) => stat.step === name);
-    const exchanges = await this.visits.listExchanges(stats.map((stat) => stat.id));
+    const exchanges = await this.visits.exchangeLog(stats.map((stat) => stat.id));
     const samples = await this.visits.listSamples(stats.map((stat) => stat.id));
     const kinds = [...(STEP_KINDS[name] ?? []), 'error'];
     const outputs = await outputsOf(this.config, run, runStats, false);
@@ -330,6 +334,15 @@ export class RunQueriesService {
       },
       key,
       (run) => this.reviewRunning(run),
+    );
+  }
+
+  /** The prompt and answer of one launch of a run, read when a person opens it. */
+  callTexts(key: string, id: number): Promise<AgentCallTextsView> {
+    return readCallTexts(
+      { runs: this.runs, visits: this.visits, calls: this.calls, texts: this.callTextRows },
+      key,
+      id,
     );
   }
 

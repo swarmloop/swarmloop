@@ -566,7 +566,9 @@ describe('StatsRepository', () => {
       ).toEqual([1, 1, 1, 1, 1, 1]);
       // The runs' rows come from one statement; the step statement only joins the run for its runtime.
       expect(sources.filter((source) => /\bFROM\s+["`]?runs["`]?\b/i.test(source))).toHaveLength(1);
-      expect(['documents', 'commands', 'backlog_messages', 'server_stalls'].map(reads)).toEqual([0, 0, 0, 0]);
+      expect(['documents', 'commands', 'backlog_messages', 'server_stalls', 'agent_exchange_texts'].map(reads)).toEqual(
+        [0, 0, 0, 0, 0],
+      );
       expect(milestoneId).toBeGreaterThan(0);
     } finally {
       await db.close();

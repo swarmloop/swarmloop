@@ -3,10 +3,11 @@ import { latest } from '../status';
 import { REVIEW_KINDS } from '../run-view.types';
 import type { CheckCommandView, StepView, VisitView } from '../../../contract/api';
 import { isEffort } from '../../../contract/steps/effort';
+import type { AgentCallView } from '../../../contract/steps/agent-call';
+import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
 import type {
   DocumentEntity,
   StepStatEntity,
-  AgentExchangeEntity,
   CheckCommandEntity,
   ResourceSampleEntity,
 } from '../../../history/entities';
@@ -14,37 +15,49 @@ import type {
 /** What the log keeps that is not an exchange of the chat: a helper's call, a keep-warm ping and the mark where pings stopped. */
 const NOT_EXCHANGES = new Set(['helper', 'ping', 'ping-stop']);
 
+/** One agent launch of a stored visit: its first and last call, which are the same call when it had no follow-up. */
+interface Launch {
+  firstId: number;
+  lastId: number;
+  model: string;
+  durationMs: number;
+}
+
 /**
- * The agent exchanges of one stored visit: one per launch. A launch is its first call and the follow-ups after it,
- * each linked to the call before by `previousId`; it shows the first call's request and the last call's response.
- * A row with no request text (the cost row the log's migration made for an old visit that had no exchange) is no exchange.
+ * The agent launches of one stored visit: a launch is its first call and the follow-ups after it, each linked to the
+ * call before by `previousId`. Its duration is the sum of its calls. A row with no stored text (the cost row the log's
+ * migration made for an old visit that had no exchange) is no launch; the texts themselves are not read here.
  */
-export function exchangesOf(rows: AgentExchangeEntity[], statId: number): VisitView['exchanges'] {
-  const launches: VisitView['exchanges'] = [];
-  const byLastCall = new Map<number, VisitView['exchanges'][number]>();
-  for (const row of rows) {
-    if (row.stepStatId !== statId || NOT_EXCHANGES.has(row.kind) || row.requestText === '') {
+export function launchesOf(log: ExchangeLog, statId: number): Launch[] {
+  const launches: Launch[] = [];
+  const byLastCall = new Map<number, Launch>();
+  for (const row of log.rows) {
+    if (row.stepStatId !== statId || NOT_EXCHANGES.has(row.kind) || !log.withText.has(row.id)) {
       continue;
     }
     const launch =
       row.startReason === 'follow-up' && row.previousId !== null ? byLastCall.get(row.previousId) : undefined;
     if (launch) {
       byLastCall.delete(row.previousId!);
-      launch.response = row.responseText;
+      launch.lastId = row.id;
       launch.durationMs += row.durationMs;
       byLastCall.set(row.id, launch);
       continue;
     }
-    const first = {
-      model: row.model,
-      durationMs: row.durationMs,
-      request: row.requestText,
-      response: row.responseText,
-    };
+    const first = { firstId: row.id, lastId: row.id, model: row.model, durationMs: row.durationMs };
     launches.push(first);
     byLastCall.set(row.id, first);
   }
   return launches;
+}
+
+/** The agent exchanges of one stored visit, one per launch, without their texts. */
+export function exchangesOf(log: ExchangeLog, statId: number): AgentCallView[] {
+  return launchesOf(log, statId).map((launch) => ({
+    id: launch.firstId,
+    model: launch.model,
+    durationMs: launch.durationMs,
+  }));
 }
 
 /** The effort a stored visit ran with, left out when it ran at its runtime's default. */

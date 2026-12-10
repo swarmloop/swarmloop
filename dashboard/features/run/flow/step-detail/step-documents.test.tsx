@@ -54,7 +54,7 @@ describe('StepDocuments', () => {
   it('shows each exchange with its model and duration', () => {
     documents({
       visit: visitView({
-        exchanges: [{ model: 'claude-opus', durationMs: 2500, request: 'list files', response: 'three files' }],
+        exchanges: [{ id: 4, model: 'claude-opus', durationMs: 2500 }],
       }),
     });
 
@@ -73,7 +73,7 @@ describe('StepDocuments', () => {
       logs: 'starting the agent',
       events: [stepEvent(1, { kind: 'artifact.produced', artifactKind: 'diff', documentId: 4, summary: 'a diff' })],
       visit: visitView({
-        exchanges: [{ model: 'claude-opus', durationMs: 2500, request: 'list files', response: 'three files' }],
+        exchanges: [{ id: 4, model: 'claude-opus', durationMs: 2500 }],
       }),
     });
 

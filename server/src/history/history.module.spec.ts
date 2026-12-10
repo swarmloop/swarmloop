@@ -38,6 +38,7 @@ describe('configureDatabase', () => {
       expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
       expect(db.pragma('synchronous', { simple: true })).toBe(1);
       expect(db.pragma('wal_autocheckpoint', { simple: true })).toBe(1000);
+      expect(db.pragma('cache_size', { simple: true })).toBe(-262144);
     });
   });
 

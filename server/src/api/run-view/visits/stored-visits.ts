@@ -1,13 +1,8 @@
 import type { VisitView } from '../../../contract/api';
 import { visitKey } from '../../../contract/steps/visit-key';
 import type { OutputFiles } from '../../../core/output/attempt-output';
-import type {
-  AgentExchangeEntity,
-  DocumentEntity,
-  ResourceSampleEntity,
-  RunEntity,
-  StepStatEntity,
-} from '../../../history/entities';
+import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
+import type { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { visitLogSize } from '../../run-queries/log';
 import { angleVerdict, decisionLine, decisionStatus } from '../flow/chips';
 import { belongsToVisit, documentView, interruptionOf } from './documents';
@@ -20,7 +15,7 @@ interface StoredVisitSources {
   /** The stats of this step only, oldest first. */
   stats: StepStatEntity[];
   documents: DocumentEntity[];
-  exchanges: AgentExchangeEntity[];
+  exchanges: ExchangeLog;
   samples: ResourceSampleEntity[];
   outputs: OutputFiles;
   /** The kinds of document a visit of this step shows. */
