@@ -30,6 +30,8 @@ interface FakeHost {
   row(): Row | null;
   /** The body of every PATCH or PUT the adapter sent. */
   updates: string[];
+  /** From now on the host answers a change of the draft state with its own server error. */
+  failDraftChanges(): void;
 }
 
 type Factory = (refuseDrafts: boolean) => FakeHost;
@@ -63,6 +65,7 @@ function serve(handle: (method: string, url: string, body: Record<string, unknow
 
 const github: Factory = (refuseDrafts) => {
   let row: (Row & { number: number }) | null = null;
+  let failing = false;
   const updates: string[] = [];
   const view = (): unknown => ({
     number: 1,
@@ -75,6 +78,9 @@ const github: Factory = (refuseDrafts) => {
   });
   serve((method, url, body) => {
     if (url.endsWith('/graphql')) {
+      if (failing) {
+        return answer(200, { errors: [{ message: 'Something went wrong while executing your query' }] });
+      }
       row!.draft = String(body.query).includes('convertPullRequestToDraft');
       return answer(200, { data: {} });
     }
@@ -98,11 +104,19 @@ const github: Factory = (refuseDrafts) => {
     testEnv({ GITHUB_BASE_URL: 'https://github.com', GITHUB_TOKEN: 'token' }),
     new FakeClock(),
   );
-  return { host, row: () => row, updates };
+  return {
+    host,
+    row: () => row,
+    updates,
+    failDraftChanges: () => {
+      failing = true;
+    },
+  };
 };
 
 const gitlab: Factory = (refuseDrafts) => {
   let row: Row | null = null;
+  let failing = false;
   const updates: string[] = [];
   const view = (): unknown => ({
     iid: 1,
@@ -126,6 +140,9 @@ const gitlab: Factory = (refuseDrafts) => {
       return answer(201, view());
     }
     if (method === 'PUT') {
+      if (failing) {
+        return answer(503, { message: 'Service unavailable' });
+      }
       updates.push(JSON.stringify(body));
       row!.title = text(body.title, row!.title);
       row!.body = text(body.description, row!.body);
@@ -138,7 +155,14 @@ const gitlab: Factory = (refuseDrafts) => {
     testEnv({ GITLAB_BASE_URL: 'https://gitlab.example', GITLAB_TOKEN: 'token' }),
     new FakeClock(),
   );
-  return { host, row: () => row, updates };
+  return {
+    host,
+    row: () => row,
+    updates,
+    failDraftChanges: () => {
+      failing = true;
+    },
+  };
 };
 
 const request = (draft: boolean): MergeRequestDraft => ({
@@ -158,6 +182,7 @@ describe.each([
 
   afterEach(() => {
     global.fetch = original;
+    jest.restoreAllMocks();
   });
 
   it('opens a merge request as a draft', async () => {
@@ -179,6 +204,15 @@ describe.each([
     await fake.host.setDraft(PROJECT, 1, true);
     expect(fake.row()?.draft).toBe(true);
     expect(fake.row()?.title.replace(/^Draft: /, '')).toBe('Ship the field');
+  });
+
+  it('waits for the host when its own error answers every try of setDraft, never a failure', async () => {
+    instantBackoff();
+    const fake = make(false);
+    await fake.host.openMergeRequest(request(true));
+    fake.failDraftChanges();
+    const error = await fake.host.setDraft(PROJECT, 1, false).catch((caught: unknown) => caught);
+    expect(isHostOutage(error)).toBe(true);
   });
 
   it('leaves a request that is already in the asked state alone', async () => {
