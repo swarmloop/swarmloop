@@ -23,6 +23,7 @@ export function Composer({
   disabled = false,
   minRows = 3,
   sendTarget,
+  autoFocus = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -34,6 +35,8 @@ export function Composer({
   minRows?: number;
   /** An element to hold the send button instead of the hint row, for a dialog that keeps it in its action row. */
   sendTarget?: HTMLElement | null;
+  /** Takes the focus on mount; off unless the caller asks, because a focus scrolls the page to the box. */
+  autoFocus?: boolean;
 }): ReactElement {
   const attachments = useAttachments();
   const input = useRef<HTMLInputElement>(null);
@@ -95,8 +98,8 @@ export function Composer({
       }}
     >
       <TextField
-        // eslint-disable-next-line jsx-a11y/no-autofocus -- the message box is the first field of its dialog or column
-        autoFocus
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- only a caller that asks for it (the first field of a dialog) takes the focus
+        autoFocus={autoFocus}
         label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}

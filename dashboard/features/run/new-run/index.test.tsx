@@ -98,6 +98,12 @@ describe('NewRunDialog', () => {
     expect(screen.getByText('no Jira tickets')).toBeInTheDocument();
   });
 
+  it('puts the focus in the prompt when it opens', () => {
+    render(<NewRunDialog open onClose={vi.fn()} />);
+
+    expect(screen.getByRole('textbox', { name: /Prompt/ })).toHaveFocus();
+  });
+
   it('starts with all five phases checked', () => {
     render(<NewRunDialog open onClose={vi.fn()} />);
 

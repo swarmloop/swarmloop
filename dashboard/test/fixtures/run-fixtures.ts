@@ -10,9 +10,15 @@ import { commandEvents, stepEvent } from './step-events';
 /** The key of the run the fixture API answers. */
 export const RUN_KEY = 'run-working';
 
+/** The keys of the runs the Done tab lists besides the merged one: enough rows for the run list to scroll. */
+export const LISTED_RUN_KEYS = Array.from(
+  { length: 18 },
+  (_, index) => `run-listed-${String(index + 1).padStart(2, '0')}`,
+);
+
 /** The run of the Overview's working row, with every step of the flow: those before implement are done. */
-export function runFlow(): FlowView {
-  const { eta, ...summary } = workingRun(RUN_KEY);
+export function runFlow(key: string = RUN_KEY): FlowView {
+  const { eta, ...summary } = workingRun(key);
   const current = STEPS.indexOf('implement');
   const statusOf = (name: string): string => {
     const index = STEPS.findIndex((step) => step === name);
@@ -21,7 +27,7 @@ export function runFlow(): FlowView {
   return flowView({
     ...summary,
     eta,
-    sentence: 'Title of run-working is running.',
+    sentence: `Title of ${key} is running.`,
     conversation: {
       composer: 'plan',
       replying: false,

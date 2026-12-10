@@ -1,6 +1,13 @@
 import { expect } from '@playwright/test';
 import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
 import { test } from '../../test/renderer.spec-helpers';
+import {
+  boxScrollTop,
+  scrollBoxOf,
+  scrollBoxToEnd,
+  scrollWindowToEnd,
+  windowScrollTop,
+} from '../../test/scroll-box.spec-helpers';
 
 test('the run page shows its steps and the events of a step', async ({ page }) => {
   const responses = collectApiAnswers(page);
@@ -52,3 +59,31 @@ for (const size of SIZES) {
     expect(await failedAnswers(responses)).toEqual([]);
   });
 }
+
+test('picking a run on the left leaves the page and the list where they were, with the focus on the picked row', async ({
+  page,
+}) => {
+  const responses = collectApiAnswers(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/runs/run-listed-01?show=done');
+  await expect(page.getByRole('textbox', { name: 'Message to the planner' })).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const picked = page.locator('[data-nav]').filter({ hasText: 'Title of run-listed-18' });
+  const list = await scrollBoxOf(picked);
+  await scrollBoxToEnd(list);
+  await scrollWindowToEnd(page);
+  const listTop = await boxScrollTop(list);
+  const pageTop = await windowScrollTop(page);
+  expect(listTop).toBeGreaterThan(0);
+  expect(pageTop).toBeGreaterThan(0);
+
+  await picked.click();
+
+  await expect(page).toHaveURL(/\/runs\/run-listed-18\?show=done$/);
+  await expect(page.getByRole('main').getByText('Title of run-listed-18', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  expect(await windowScrollTop(page)).toBe(pageTop);
+  expect(await boxScrollTop(await scrollBoxOf(picked))).toBe(listTop);
+  await expect(picked).toBeFocused();
+  expect(await failedAnswers(responses)).toEqual([]);
+});
