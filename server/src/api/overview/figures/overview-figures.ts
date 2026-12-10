@@ -24,7 +24,7 @@ import {
 } from './family-figures';
 import { SortedValues } from './sorted-values';
 
-/** What one full read gives: the family rows, the first run, the planner turns and the tasks of the active milestones. */
+/** What one full read gives: the family rows, the first run, the planner turns and the tasks of the milestones. */
 export type FiguresReading = FamilyRows & { firstRunAt: string | null; turns: StatsTurnRow[]; tasks: StatsTaskRow[] };
 
 const cents = (usd: number): number => Math.round(usd * 100);

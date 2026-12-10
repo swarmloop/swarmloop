@@ -18,7 +18,17 @@ const ALL_TIME = {
 const merged = (at: string): string => JSON.stringify({ merged: { repo: { sha: 'abc', by: 'ada', at } } });
 
 function run(id: number, key: string, createdAt: string, extra: Partial<StatsRunRow> = {}): StatsRunRow {
-  return { id, key, prompt: '', status: 'running', runtime: 'claude', createdAt, state: 'working', ...extra };
+  return {
+    id,
+    key,
+    prompt: '',
+    status: 'running',
+    runtime: 'claude',
+    createdAt,
+    state: 'working',
+    milestoneId: null,
+    ...extra,
+  };
 }
 
 function done(id: number, key: string, createdAt: string, at: string, extra: Partial<StatsRunRow> = {}): StatsRunRow {

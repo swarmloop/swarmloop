@@ -24,7 +24,7 @@ export class OverviewService {
     const floor = await this.stats.turnFloor();
     const rows = await this.stats.counted(rangeStart(now, { days: RANGE_DAYS[range], tzOffset }), {
       mergedRuns: true,
-      activeMilestones: true,
+      milestones: true,
     });
     const durations = await this.runs.durationByRun(undefined, rows.durationRows);
     return OverviewFigures.count(rows, durations, { range, tzOffset }, now, floor);
