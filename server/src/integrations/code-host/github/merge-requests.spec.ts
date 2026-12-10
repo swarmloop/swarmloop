@@ -1,5 +1,5 @@
 import { instantBackoff } from '../../instant-backoff.spec-helpers';
-import { FetchFailed, MergeConflict } from '../../../core/errors/swarmloop-error';
+import { FetchFailed, HostUnavailable, MergeConflict } from '../../../core/errors/swarmloop-error';
 import { TOKEN, mockFetch, opened, service } from './code-host.spec-helpers';
 
 describe('github merge requests', () => {
@@ -83,8 +83,38 @@ describe('github merge requests', () => {
   });
 
   it('fails when GraphQL answers with errors in a 200', async () => {
-    mockFetch([{ number: 12, node_id: 'PR_12', draft: false }, { errors: [{ message: 'Resource not accessible' }] }]);
+    mockFetch([
+      { number: 12, node_id: 'PR_12', draft: false },
+      { errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible' }] },
+    ]);
     await expect(service().setDraft('acme/demo', 12, true)).rejects.toThrow('Resource not accessible');
+  });
+
+  it('waits for GitHub with its next try when GraphQL answers with its own server error on every try', async () => {
+    const own = { errors: [{ message: 'Something went wrong while executing your query' }] };
+    const seen = mockFetch([{ number: 12, node_id: 'PR_12', draft: false }, own, own, own, own, own]);
+    const error = await service()
+      .setDraft('acme/demo', 12, true)
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(HostUnavailable);
+    expect((error as HostUnavailable).retryAt).toEqual(expect.any(String));
+    expect(seen).toHaveLength(6);
+  });
+
+  it("marks the pull request when GitHub's own GraphQL error clears on the next try", async () => {
+    const own = { errors: [{ message: 'Something went wrong while executing your query' }] };
+    const seen = mockFetch([{ number: 12, node_id: 'PR_12', draft: false }, own, { data: {} }]);
+    await service().setDraft('acme/demo', 12, true);
+    expect(seen).toHaveLength(3);
+  });
+
+  it('fails at once when GraphQL refuses the request with a type', async () => {
+    const seen = mockFetch([
+      { number: 12, node_id: 'PR_12', draft: false },
+      { errors: [{ type: 'NOT_FOUND', message: 'Could not resolve to a node' }] },
+    ]);
+    await expect(service().setDraft('acme/demo', 12, true)).rejects.toThrow('Could not resolve to a node');
+    expect(seen).toHaveLength(2);
   });
 
   describe('starting a pipeline that never started', () => {

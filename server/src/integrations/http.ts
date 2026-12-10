@@ -23,6 +23,17 @@ class HttpStatusError extends Error {
   }
 }
 
+/** A 2xx answer that the host's own hook names as its server error: it takes the retries of an HTTP 5xx. */
+class HostAnswerError extends Error {
+  constructor(
+    readonly status: number,
+    detail: string,
+  ) {
+    super(detail);
+    this.name = 'HostAnswerError';
+  }
+}
+
 function safeUrl(raw: string): string {
   const url = new URL(raw);
   url.username = '';
@@ -122,7 +133,36 @@ function isTransient(error: unknown): boolean {
   if (error instanceof HttpStatusError) {
     return TRANSIENT.has(error.status);
   }
-  return error instanceof TypeError || isTimeout(error);
+  return error instanceof HostAnswerError || error instanceof TypeError || isTimeout(error);
+}
+
+interface Attempt {
+  response: Response;
+  /** The body, when the try had to read it to ask the host's hook; undefined when it did not. */
+  body?: Buffer;
+}
+
+/** One try of a host call: a transient status, or a 2xx answer the hook names as the host's own error, throws. */
+async function attemptOnce(
+  clock: Clock,
+  url: string,
+  safe: string,
+  init: RequestInit,
+  hostError?: (body: Buffer) => string | null,
+): Promise<Attempt> {
+  const response = await fetch(url, init);
+  if (TRANSIENT.has(response.status)) {
+    throw new HttpStatusError(response.status, safe, retryAfterMs(response.headers.get('retry-after'), clock.now()));
+  }
+  if (!hostError || response.status < 200 || response.status >= 300) {
+    return { response };
+  }
+  const body = Buffer.from(await response.arrayBuffer());
+  const detail = hostError(body);
+  if (detail !== null) {
+    throw new HostAnswerError(response.status, detail);
+  }
+  return { response, body };
 }
 
 export async function request(
@@ -130,7 +170,13 @@ export async function request(
   url: string,
   headers: Record<string, string>,
   calls: HttpCallDraft[],
-  init: { method?: string; body?: string; classify?: (url: string) => string | null } = {},
+  init: {
+    method?: string;
+    body?: string;
+    classify?: (url: string) => string | null;
+    /** Names a 2xx answer as the host's own server error (its detail), so it is retried like an HTTP 5xx. */
+    hostError?: (body: Buffer) => string | null;
+  } = {},
   timing: HostRetryTiming = {},
 ): Promise<{
   status: number;
@@ -143,18 +189,13 @@ export async function request(
   const method = init.method ?? 'GET';
   const safe = safeUrl(url);
   try {
-    const response = await withHostRetries(
-      async () => {
-        const result = await fetch(url, { method, headers, body: init.body, redirect: 'follow' });
-        if (TRANSIENT.has(result.status)) {
-          throw new HttpStatusError(result.status, safe, retryAfterMs(result.headers.get('retry-after'), clock.now()));
-        }
-        return result;
-      },
+    const { response, body: read } = await withHostRetries(
+      async () =>
+        attemptOnce(clock, url, safe, { method, headers, body: init.body, redirect: 'follow' }, init.hostError),
       isTransient,
       timing,
     );
-    const body = Buffer.from(await response.arrayBuffer());
+    const body = read ?? Buffer.from(await response.arrayBuffer());
     calls.push({
       provider: providerFor(response.url || url, init.classify),
       method,
@@ -178,7 +219,7 @@ export async function request(
       headers: response.headers,
     };
   } catch (error) {
-    const status = error instanceof HttpStatusError ? error.status : null;
+    const status = error instanceof HttpStatusError || error instanceof HostAnswerError ? error.status : null;
     const message = error instanceof Error ? error.message : 'request failed';
     calls.push({
       provider: providerFor(url, init.classify),
@@ -190,7 +231,7 @@ export async function request(
     });
     recordStepEvent({ kind: 'http.call', method, url: safe, statusCode: status, durationMs: clock.now() - started });
     if (isTransient(error)) {
-      const detail = status === null ? message : `HTTP ${status}`;
+      const detail = error instanceof HostAnswerError || status === null ? message : `HTTP ${status}`;
       throw new HostUnavailable(new URL(url).hostname, detail, nextTryAt(clock.now(), HOST_RETRY_MS), calls);
     }
     throw error;
