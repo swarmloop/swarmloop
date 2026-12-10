@@ -1,5 +1,5 @@
 import { CdpRelay, RENDER_SERVER_ADDRESS } from './cdp-relay';
-import { FakeBrowser, get, TestClient } from './cdp-relay.spec-helpers';
+import { FakeBrowser, get, TestClient, type Reply } from './cdp-relay.spec-helpers';
 
 function portOf(target: string): number {
   return Number(target.slice(target.lastIndexOf(':') + 1));
@@ -19,13 +19,30 @@ function announcesTwoContexts(message: Record<string, unknown>): Record<string, 
   ];
 }
 
+/** Like a browser with auto-attach: Target.createTarget makes PAGE-1, attached to every connection before its creator's reply. */
+function createsPageForAll(message: Record<string, unknown>): Reply[] {
+  const result = (value: Record<string, unknown>): Reply => ({ id: message.id, result: value });
+  switch (message.method) {
+    case 'Target.createTarget':
+      return [
+        (connection) => ({
+          method: 'Target.attachedToTarget',
+          params: { sessionId: `S-${connection}`, waitingForDebugger: true, ...targetInfo('PAGE-1', 'CTX-A') },
+        }),
+        result({ targetId: 'PAGE-1' }),
+      ];
+    case 'Target.getTargets':
+      return [result({ targetInfos: [{ targetId: 'PAGE-1', browserContextId: 'CTX-A' }] })];
+    default:
+      return [result({})];
+  }
+}
+
 describe('CdpRelay', () => {
   const browsers: FakeBrowser[] = [];
   const relays: { close(): Promise<void> }[] = [];
 
-  async function startBrowser(
-    respond?: (message: Record<string, unknown>) => Record<string, unknown>[],
-  ): Promise<FakeBrowser> {
+  async function startBrowser(respond?: ConstructorParameters<typeof FakeBrowser>[0]): Promise<FakeBrowser> {
     const browser = new FakeBrowser(respond);
     await browser.start();
     browsers.push(browser);
@@ -103,6 +120,36 @@ describe('CdpRelay', () => {
         .map((message) => (message.params as { targetInfo: { targetId: string } }).targetInfo.targetId);
     expect(seen(clientA)).toEqual(['PAGE-A']);
     expect(seen(clientB)).toEqual(['PAGE-B']);
+  });
+
+  it('shows two connections on one relay only their own targets', async () => {
+    const browser = await startBrowser(createsPageForAll);
+    const relay = await openRelay(browser, 'CTX-A');
+    const attachParams = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+    const clientA = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    clientA.send({ id: 1, method: 'Target.setAutoAttach', params: attachParams });
+    await clientA.reply(1);
+    const clientB = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    clientB.send({ id: 1, method: 'Target.setAutoAttach', params: attachParams });
+    await clientB.reply(1);
+
+    clientA.send({ id: 2, method: 'Target.createTarget', params: { url: 'about:blank' } });
+    await clientA.reply(2);
+    expect(clientA.messages.slice(1).map((message) => message.method ?? message.id)).toEqual([
+      'Target.attachedToTarget',
+      2,
+    ]);
+
+    clientB.send({ id: 2, method: 'Target.getTargets' });
+    expect((await clientB.reply(2)).result).toEqual({ targetInfos: [] });
+    expect(clientB.messages.filter((message) => message.method)).toEqual([]);
+    await browser.receivedMatching((m) => m.method === 'Runtime.runIfWaitingForDebugger' && m.sessionId === 'S-1');
+    await browser.receivedMatching(
+      (m) => m.method === 'Target.detachFromTarget' && (m.params as { sessionId?: string }).sessionId === 'S-1',
+    );
+
+    await relay.close();
+    await browser.noConnections();
   });
 
   it('resumes and detaches a target of another context that the browser attached to the client', async () => {

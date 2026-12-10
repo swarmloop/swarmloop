@@ -6,15 +6,19 @@ import { clientFrame } from './ws-frames.spec-helpers';
 
 type Json = Record<string, unknown>;
 
+/** A reply goes to the connection of the message; a function makes an event for each open connection, by the order they opened. */
+export type Reply = Json | ((connection: number) => Json);
+
 /** A fake renderer: /json/version, and a browser endpoint that records what it is sent. */
 export class FakeBrowser {
   readonly received: Json[] = [];
   private readonly sockets = new Set<Duplex>();
   private readonly onDrop: (() => void)[] = [];
+  private readonly onReceive: (() => void)[] = [];
   private server: Server = createServer();
 
   /** Answers each message; the replies are sent to the connection it came from. */
-  constructor(private readonly respond: (message: Json) => Json[] = () => []) {}
+  constructor(private readonly respond: (message: Json) => Reply[] = () => []) {}
 
   get url(): string {
     return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
@@ -24,6 +28,15 @@ export class FakeBrowser {
   async noConnections(): Promise<void> {
     while (this.sockets.size > 0) {
       await new Promise<void>((resolve) => this.onDrop.push(resolve));
+    }
+  }
+
+  /** Resolves with the first message the browser received that matches. */
+  async receivedMatching(matches: (message: Json) => boolean): Promise<Json> {
+    for (;;) {
+      const found = this.received.find(matches);
+      if (found) return found;
+      await new Promise<void>((resolve) => this.onReceive.push(resolve));
     }
   }
 
@@ -56,8 +69,18 @@ export class FakeBrowser {
         if (message.type !== 'text') continue;
         const parsed = JSON.parse(message.data.toString()) as Json;
         this.received.push(parsed);
-        for (const reply of this.respond(parsed)) socket.write(encodeFrame(OPCODE.text, JSON.stringify(reply)));
+        for (const reply of this.respond(parsed)) {
+          if (typeof reply === 'function') this.broadcast(reply);
+          else socket.write(encodeFrame(OPCODE.text, JSON.stringify(reply)));
+        }
+        for (const wake of this.onReceive.splice(0)) wake();
       }
+    });
+  }
+
+  private broadcast(event: (connection: number) => Json): void {
+    [...this.sockets].forEach((socket, connection) => {
+      socket.write(encodeFrame(OPCODE.text, JSON.stringify(event(connection))));
     });
   }
 
