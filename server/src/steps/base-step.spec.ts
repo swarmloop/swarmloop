@@ -29,6 +29,7 @@ import { git } from '../git/git';
 import { Clock } from '../core/clock';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { StepEventLog } from '../history/documents/step-event.log';
+import { storedState, writeRunState } from '../history/run-state';
 import { storeRun } from '../testing/store-run.spec-helpers';
 
 const STUB_INPUTS = {
@@ -367,6 +368,28 @@ describe('base step', () => {
       const { app, step } = await run('BASE-10', { to: 'next' });
       try {
         expect(step.seen).toEqual({ repos: ['demo', 'billing'], commit: null });
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('keeps the failed check as the reason when an earlier step ends over a run failed at checks', async () => {
+      const reason = {
+        code: ERROR_CODES.CHECK_FAILED,
+        message: 'checks step failed: checks failed: app: npm run test:browser --prefix dashboard failed again',
+      };
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-base-template-'));
+      const app = await boot(root);
+      try {
+        const runs = app.get(RunRepository);
+        const seeded = await runs.begin('BASE-20', 'branch');
+        writeRunState(seeded, { status: 'failed', currentStep: 'checks', reason });
+        await storeRun(runs, seeded);
+        await app.get(DocumentRepository).putDocument(seeded, 'repos', 'demo\nbilling\n');
+        await new TemplateStub(app.get(StepKernel)).execute('BASE-20');
+        const row = await runs.findRun('BASE-20');
+        expect(row && storedState(row)).toMatchObject({ state: 'failed', reason });
+        expect(row?.currentStep).toBe('checks');
       } finally {
         await app.close();
       }
