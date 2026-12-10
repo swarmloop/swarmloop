@@ -1,3 +1,4 @@
+import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../history/entities';
 import { repositoryVisit } from '../history/repository.spec-helpers';
@@ -70,5 +71,52 @@ describe('closeStep', () => {
       code: end?.code,
     });
     expect(storedState(run)).toMatchObject({ state: 'stopped', reason: stoppedReason('L') });
+  });
+
+  const checkReason = {
+    code: ERROR_CODES.CHECK_FAILED,
+    message:
+      'checks step failed: checks failed: app: npm run test:browser --prefix dashboard failed again on unchanged files after a relaunch',
+  };
+
+  it.each([
+    [
+      'keeps the failed check as the reason when implement ends ok over a run failed at checks',
+      'ok' as const,
+      'checks' as const,
+      '2026-12-10T10:00:00.000Z implement done\n- resolved the rebase\n',
+      checkReason,
+      'checks',
+    ],
+    [
+      'writes the step own failure when its visit fails',
+      'failed' as const,
+      undefined,
+      '2026-12-10T10:00:00.000Z implement failed: boom',
+      { code: ERROR_CODES.STEP_FAILED, message: 'implement step failed: implement failed: boom' },
+      'checks',
+    ],
+  ])('%s', async (_name, outcome, moveTo, line, reason, currentStep) => {
+    const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'implement' } as RunEntity;
+    await closeStep({
+      runs: { change: jest.fn(), notify: jest.fn() } as never,
+      visits: { finalize: jest.fn().mockResolvedValue(null) } as never,
+      flows: { activePhases: jest.fn().mockResolvedValue(['implementation', 'checks']) } as never,
+      root: '/tmp',
+      clock: new FakeClock(),
+      run,
+      attemptId: 'attempt-1',
+      previousStep: 'checks',
+      previousStatus: 'failed',
+      previousReason: checkReason,
+      step: 'implement',
+      outcome,
+      moveTo,
+      visit: repositoryVisit(),
+      line,
+      exitCode: outcome === 'ok' ? 0 : 1,
+    });
+    expect(storedState(run)).toMatchObject({ state: 'failed', reason });
+    expect(run.currentStep).toBe(currentStep);
   });
 });

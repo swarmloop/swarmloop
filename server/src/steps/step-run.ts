@@ -53,15 +53,19 @@ export async function preparedMs(visits: VisitRepository, runId: number, started
   return previous ? Math.max(0, Date.parse(startedAt) - Date.parse(previous.finishedAt)) : null;
 }
 
-/** The wait record of a waiting end, the stop of a stopped end, or the failure of a failed end that names its code. */
+/**
+ * The wait record of a waiting end, the stop of a stopped end, or the failure of a failed end that names its code.
+ * A failed state that settle kept from a later step, while this visit did not fail, keeps its own reason, as a Stop's does.
+ */
 function reasonOf(
   status: string,
-  input: Pick<Parameters<typeof closeStep>[0], 'step' | 'code' | 'limit' | 'retryAt'>,
+  input: Pick<Parameters<typeof closeStep>[0], 'step' | 'outcome' | 'code' | 'limit' | 'retryAt' | 'previousReason'>,
   text: string,
   stopped: StateReason | null,
 ): StateReason | undefined {
   if (status === 'stopped') return stoppedEndReason(stopped, text);
   if (status === 'failed') {
+    if (input.outcome !== 'failed' && input.previousReason) return input.previousReason;
     return { code: input.code ?? ERROR_CODES.STEP_FAILED, message: `${input.step} step failed: ${text}` };
   }
   if (!input.code) return undefined;
@@ -84,6 +88,8 @@ export async function closeStep(input: {
   attemptId: string;
   previousStep: string;
   previousStatus: string;
+  /** The reason the run stored before this step opened. */
+  previousReason?: StateReason | null;
   step: StepName;
   outcome: 'ok' | 'failed' | 'stopped' | 'waiting';
   visit: VisitDraft;
