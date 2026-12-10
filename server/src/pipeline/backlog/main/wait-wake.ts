@@ -54,7 +54,10 @@ export class MainWaitWake {
     private readonly rebaser: RunRebase,
   ) {}
 
-  /** One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains. */
+  /**
+   * One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains.
+   * A backlog paused since the pass read it is read again before each wake, and its runs wake no more.
+   */
   async run(backlogs: Backlog[], mains: Map<string, MainReading>): Promise<void> {
     const pass: Pass = { mains, builds: new Map() };
     for (const backlog of backlogs.filter((found) => !found.paused)) {
@@ -65,6 +68,7 @@ export class MainWaitWake {
         if (!run || run.parentRunId !== null || !waitsForMain(run) || (await this.rebaser.takesMain(run))) continue;
         await readMains(this.host, record.repositories, backlog.owner, mains);
         const task = tasks.find((found) => found.id === record.slug) as BacklogTask;
+        if (!(await this.backlogs.isOpen(backlog.id as number))) break;
         await this.wake(backlog, record, task, tasks, run, pass);
       }
     }

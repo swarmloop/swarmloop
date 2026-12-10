@@ -1,6 +1,7 @@
 import { SKIPPED_NOTE } from '../../../contract/states/run-state';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
+import { isPlannedRun } from '../../../history/backlog/task-rows';
 import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
@@ -369,6 +370,59 @@ describe('BacklogScheduler', () => {
       expect(h.started()).toEqual([]);
       expect(h.fake.calls).toEqual([]);
     }));
+
+  describe('a backlog paused after the pass read the backlogs', () => {
+    it('starts nothing for a backlog that a listener pauses after the pass read it, and leaves the task planned with no note', () =>
+      withHarness(async (h) => {
+        const { id, milestoneId } = await activeBacklog(h);
+        await h.seedTask(id, 'a', { milestoneId });
+        const stop = h.scheduler().afterEvents(() => h.setPaused('one', true));
+        await h.tick();
+        expect(h.started()).toEqual([]);
+        expect(await h.task(id, 'a')).toMatchObject({ runKey: null, note: '' });
+        stop();
+
+        await h.setPaused('one', false);
+        await h.tick();
+        expect(h.started()).toEqual(['a']);
+      }));
+
+    it('leaves the task planned, with no failure note and its files where they are, when the pause lands inside the start', () =>
+      withHarness(async (h) => {
+        const { id, milestoneId } = await activeBacklog(h);
+        const saved = await h.seedTask(id, 'a', { milestoneId, attachmentsOwner: 'draft-owner' });
+        h.startMode('pause');
+        await h.tick();
+        expect(h.started()).toEqual([]);
+        expect(await h.task(id, 'a')).toMatchObject({ runKey: null, note: '', attachmentsOwner: 'draft-owner' });
+        expect(isPlannedRun((await h.runs.findRun(saved.key)) as RunEntity)).toBe(true);
+
+        h.startMode('ok');
+        await h.setPaused('one', false);
+        await h.tick();
+        expect(h.started()).toEqual(['a']);
+        expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, attachmentsOwner: null });
+      }));
+
+    it('starts the other backlog, keeps its place counting, and starts the paused one once it is open again', () =>
+      withHarness(async (h) => {
+        const first = await activeBacklog(h, 'one');
+        const second = await activeBacklog(h, 'two');
+        await h.seedTask(first.id, 'a', { milestoneId: first.milestoneId });
+        await h.seedTask(second.id, 'b', { milestoneId: second.milestoneId });
+        const stop = h.scheduler().afterEvents(() => h.setPaused('one', true));
+        await h.tick();
+        expect(h.started()).toEqual(['b']);
+        expect(await h.task(first.id, 'a')).toMatchObject({ runKey: null, note: '' });
+        await h.moveRun(h.starts[0].key, { status: 'running', currentStep: 'implement' });
+        expect(await h.backlogs.heldPlaces()).toBe(1);
+
+        stop();
+        await h.setPaused('one', false);
+        await h.tick();
+        expect(h.started()).toEqual(['b', 'a']);
+      }, 2));
+  });
 
   it('makes no host call when there is no backlog', () =>
     withHarness(async (h) => {

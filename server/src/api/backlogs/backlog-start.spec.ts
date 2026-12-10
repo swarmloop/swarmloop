@@ -6,6 +6,7 @@ import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { AttachmentStore } from '../../history/files/attachment-store';
+import { isPlannedRun } from '../../history/backlog/task-rows';
 import type { RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { CommandService } from '../../pipeline/commands/command.service';
@@ -30,13 +31,19 @@ function doubles(row: Partial<RunEntity> = { title: null }) {
   const clock = new FakeClock();
   const files = new AttachmentStore(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })), clock);
   const stored = row as RunEntity;
+  const backlog = { paused: false };
   const runRows = {
     change: jest.fn(async (_key: string, apply: (run: RunEntity) => void) => {
       apply(stored);
       return stored;
     }),
+    changeUnlessBacklogPaused: jest.fn(async (_key: string, apply: (run: RunEntity) => void) => {
+      if (backlog.paused) return null;
+      apply(stored);
+      return stored;
+    }),
   };
-  return { runs, commands, settings, files, clock, runRows, stored };
+  return { runs, commands, settings, files, clock, runRows, stored, backlog };
 }
 
 /** The start of the doubles, registered on a port, as the API registers it. */
@@ -143,6 +150,23 @@ describe('BacklogStart', () => {
     expect(test.stored).toEqual({ title: null });
   });
 
+  it('starts nothing for a task whose backlog is paused, and leaves its files and its run as they were', async () => {
+    const test = doubles({ title: null });
+    const staged = await test.files.stage('mockup.png', Buffer.from('png'));
+    await test.files.claim('backlog-task-7', [staged.id]);
+    test.backlog.paused = true;
+
+    await expect(started(test).start(request({ from: 'backlog-task-7', files: ['mockup.png'] }))).resolves.toBe(
+      'paused',
+    );
+
+    expect(test.commands.submit).not.toHaveBeenCalled();
+    expect(test.runRows.change).not.toHaveBeenCalled();
+    expect(test.files.names('backlog-task-7')).toEqual(['mockup.png']);
+    expect(test.files.names('task-1')).toEqual([]);
+    expect(test.stored).toEqual({ title: null });
+  });
+
   it('starts with no stored agents when the owner has no settings', async () => {
     const test = doubles();
     test.settings.read.mockResolvedValue(null);
@@ -173,8 +197,20 @@ describe('BacklogStart files', () => {
     expect(seen).toEqual(['mockup.png']);
     expect(test.files.names('task-1')).not.toContain('stray.png');
     expect(test.files.names('backlog-task-7')).toEqual(['stray.png']);
-    await expect(port.start(start)).resolves.toBeUndefined();
+    await expect(port.start(start)).resolves.toBe('started');
     expect(test.files.names('task-1')).toEqual(['mockup.png']);
+  });
+
+  it('puts the run back to planned when the files cannot move, and leaves nothing submitted', async () => {
+    const test = doubles();
+    jest.spyOn(test.files, 'move').mockRejectedValue(new Error('disk full'));
+
+    await expect(started(test).start(request({ from: 'backlog-task-7', files: ['mockup.png'] }))).rejects.toThrow(
+      'disk full',
+    );
+
+    expect(test.commands.submit).not.toHaveBeenCalled();
+    expect(isPlannedRun(test.stored)).toBe(true);
   });
 
   it('leaves the files of a task that holds them under its own key where they are', async () => {

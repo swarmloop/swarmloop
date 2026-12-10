@@ -63,7 +63,10 @@ export class BacklogMerge {
     private readonly landing: MergeLanding,
   ) {}
 
-  /** One pass over every task with a run key of the backlogs that are not paused. `mains` is the tick's cache of repository mains. */
+  /**
+   * One pass over every task with a run key of the backlogs that are not paused. `mains` is the tick's cache of repository mains.
+   * A backlog paused since the pass read it is read again before each task, and its tasks change no more.
+   */
   async run(backlogs: Backlog[], mains: Map<string, MainReading>): Promise<void> {
     for (const backlog of backlogs.filter((found) => !found.paused)) {
       // The repositories an earlier task still has to merge into, by the slug of that task.
@@ -71,6 +74,7 @@ export class BacklogMerge {
       for (const task of await this.backlogs.tasks(backlog.id as number)) {
         if (task.runKey === null || task.status === 'skipped') continue;
         if (task.repositories.every((repo) => repo in task.merged)) continue;
+        if (!(await this.backlogs.isOpen(backlog.id as number))) break;
         await this.follow(backlog, task, mains, held);
       }
     }

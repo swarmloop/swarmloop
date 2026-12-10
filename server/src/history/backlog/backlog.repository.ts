@@ -98,6 +98,12 @@ export class BacklogRepository implements BacklogWriters {
     return row ? toBacklog(row) : null;
   }
 
+  /** Whether the backlog exists and is not paused, as stored now: the read a step makes right before it changes something. */
+  async isOpen(id: number): Promise<boolean> {
+    const row = await this.dataSource.manager.findOne(BacklogEntity, { where: { id } });
+    return row !== null && !row.paused;
+  }
+
   async milestones(backlogId: number): Promise<MilestoneRecord[]> {
     const rows = await this.dataSource.manager.find(MilestoneEntity, {
       where: { backlogId },
