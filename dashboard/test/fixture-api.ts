@@ -81,7 +81,7 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
   const backlog = await import('./fixtures/backlog-fixtures');
   switch (pathname) {
     case '/backlogs':
-      return ok([backlog.boardBacklog()]);
+      return ok([backlog.summaryOf(backlog.boardBacklog())]);
     case '/backlogs/swarmloop':
       return ok(backlog.boardBacklog());
     case '/backlogs/swarmloop/messages':

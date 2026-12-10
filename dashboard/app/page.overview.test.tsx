@@ -5,7 +5,7 @@ import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
-import { activeMilestoneBacklog } from '../test/fixtures/backlog-fixtures';
+import { activeMilestoneBacklog, summaryOf } from '../test/fixtures/backlog-fixtures';
 import { emitted, receive } from '../test/environment/fake-socket';
 import {
   doneItemsOf,
@@ -223,7 +223,7 @@ describe('Overview page', () => {
 
   it('shows no statistics section or chart and no agent time', async () => {
     load([...manyRuns()]);
-    vi.mocked(listBacklogs).mockResolvedValue([activeMilestoneBacklog('shop')]);
+    vi.mocked(listBacklogs).mockResolvedValue([summaryOf(activeMilestoneBacklog('shop'))]);
     renderPage();
     await screen.findByText('shop · Checkout');
     expect(screen.queryByRole('region', { name: 'Statistics' })).not.toBeInTheDocument();

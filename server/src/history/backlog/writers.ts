@@ -130,21 +130,25 @@ function dependencies(manager: EntityManager): RunDependencyRepository {
   return new RunDependencyRepository(manager.getRepository(RunDependencyEntity));
 }
 
-/** The tasks the run rows hold, each with the slugs of the tasks it depends on. */
-export async function toTasks(manager: EntityManager, rows: RunEntity[]): Promise<BacklogTaskRecord[]> {
+/** The slugs of the tasks each of the runs depends on, by run id: the dependency rows, not the unresolved refs. */
+export async function dependencySlugs(
+  manager: EntityManager,
+  rows: Pick<RunEntity, 'id' | 'taskId'>[],
+): Promise<Map<number, string[]>> {
   const links = await dependencies(manager).dependenciesOf(rows.map((row) => row.id));
   const slugs = new Map(rows.map((row) => [row.id, row.taskId as string]));
   const unknown = [...links.values()].flat().filter((id) => !slugs.has(id));
   if (unknown.length > 0) {
-    for (const row of await manager.find(RunEntity, { where: { id: In(unknown) } }))
+    for (const row of await manager.find(RunEntity, { select: { id: true, taskId: true }, where: { id: In(unknown) } }))
       slugs.set(row.id, row.taskId as string);
   }
-  return rows.map((row) =>
-    toTask(
-      row,
-      (links.get(row.id) ?? []).flatMap((id) => slugs.get(id) ?? []),
-    ),
-  );
+  return new Map(rows.map((row) => [row.id, (links.get(row.id) ?? []).flatMap((id) => slugs.get(id) ?? [])]));
+}
+
+/** The tasks the run rows hold, each with the slugs of the tasks it depends on. */
+export async function toTasks(manager: EntityManager, rows: RunEntity[]): Promise<BacklogTaskRecord[]> {
+  const slugs = await dependencySlugs(manager, rows);
+  return rows.map((row) => toTask(row, slugs.get(row.id) ?? []));
 }
 
 /** The tasks of a backlog in plan order: its runs with a backlog. */

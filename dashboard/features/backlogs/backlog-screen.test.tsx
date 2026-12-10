@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklog, getBacklogChat, getRepositoryMain, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, boardBacklog } from '../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, boardBacklog, summaryOf } from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
@@ -139,7 +139,7 @@ describe('BacklogScreen', () => {
 
 describe('BacklogsHome', () => {
   it('replaces the URL with the first backlog', async () => {
-    vi.mocked(listBacklogs).mockResolvedValue([backlogView(), backlogView({ name: 'shop' })]);
+    vi.mocked(listBacklogs).mockResolvedValue([backlogView(), backlogView({ name: 'shop' })].map(summaryOf));
     render(<BacklogsHome />, { wrapper: Wrapper });
 
     await vi.waitFor(() => expect(window.location.pathname).toBe('/backlogs/swarmloop'));

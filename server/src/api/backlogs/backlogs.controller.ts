@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Logger, Param, ParseIntPipe, Patch, Post
 import { Actor } from '../../auth/guard/actor.decorator';
 import { Clock } from '../../core/clock';
 import { PhaseTimes, SLOW_MS } from '../../core/output/phase-times';
-import type { BacklogView } from '../../contract/backlog/backlog';
+import type { BacklogSummary, BacklogView } from '../../contract/backlog/backlog';
 import type {
   AddItemBody,
   AddRepositoryBody,
@@ -35,13 +35,13 @@ export class BacklogsController {
   }
 
   @Get()
-  async list(): Promise<BacklogView[]> {
+  async list(): Promise<BacklogSummary[]> {
     const phases = new PhaseTimes(this.clock);
-    const views = await this.queries.list(phases);
+    const summaries = await this.queries.list(phases);
     if (phases.took() > SLOW_MS) {
       this.logger.warn(`GET /backlogs took ${phases.took()} ms: ${phases.line()}`);
     }
-    return views;
+    return summaries;
   }
 
   @Get(':name')
