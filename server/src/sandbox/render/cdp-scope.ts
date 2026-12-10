@@ -1,3 +1,5 @@
+import type { TargetOwners } from './target-owners';
+
 /** A CDP message: a command, its reply or an event. */
 export interface CdpMessage {
   id?: number;
@@ -14,9 +16,17 @@ interface ClientOutcome {
   reply: CdpMessage | null;
 }
 
-/** What one client may see: one browser context, its targets and the sessions attached to them. */
+/** What one connection may see: one browser context and, within it, its own targets and the sessions attached to them. */
 export interface CdpScope {
   contextId: string;
+  /** What the connections of one relay know together: who owns a target, and which creates still wait. */
+  owners: TargetOwners;
+  /** Ids of Target.createTarget commands this connection sent and the browser has not answered. */
+  pendingCreates: Set<number>;
+  /** Events about a target or session whose owner is not known yet, in the order they came. */
+  held: CdpMessage[];
+  heldTargets: Set<string>;
+  heldSessions: Set<string>;
   targets: Set<string>;
   /** Session id to the id of the target it is attached to. */
   sessions: Map<string, string>;
@@ -73,9 +83,14 @@ const CONTEXT_COMMANDS = new Set([
 /** A command of these domains reaches the browser itself, also when it comes with a session. */
 const BROWSER_DOMAINS = /^(Browser|Target|Storage|SystemInfo)\./;
 
-export function createScope(contextId: string): CdpScope {
+export function createScope(contextId: string, owners: TargetOwners): CdpScope {
   return {
     contextId,
+    owners,
+    pendingCreates: new Set(),
+    held: [],
+    heldTargets: new Set(),
+    heldSessions: new Set(),
     targets: new Set(),
     sessions: new Map(),
     pendingTargetLists: new Set(),
@@ -103,6 +118,15 @@ function pass(message: CdpMessage): ClientOutcome {
 
 function inOwnContext(message: CdpMessage, scope: CdpScope): ClientOutcome {
   return pass({ ...message, params: { ...message.params, browserContextId: scope.contextId } });
+}
+
+/** A new page of this connection: the page it makes is its own, and attaches of new targets wait for the reply. */
+function createPage(message: CdpMessage, scope: CdpScope): ClientOutcome {
+  if (message.id !== undefined) {
+    scope.pendingCreates.add(message.id);
+    scope.owners.createStarted(scope);
+  }
+  return inOwnContext(message, scope);
 }
 
 /** A command of the relay's own: its id is kept out of the client's, and its reply is hidden. */
@@ -140,7 +164,7 @@ function lookUpWindow(message: CdpMessage, scope: CdpScope): ClientOutcome {
 function scopedCommand(message: CdpMessage, scope: CdpScope): ClientOutcome {
   switch (message.method) {
     case 'Target.createTarget':
-      return inOwnContext(message, scope);
+      return createPage(message, scope);
     case 'Target.createBrowserContext':
       return answer(message, { browserContextId: scope.contextId });
     case 'Target.disposeBrowserContext':
@@ -214,12 +238,47 @@ function releaseForeign(message: CdpMessage, scope: CdpScope): void {
   );
 }
 
+/** The target and the session an event is about, when it names them. */
+function aboutOf(message: CdpMessage): { targetId?: string; sessionId?: string } {
+  const info = message.params?.targetInfo as { targetId?: string } | undefined;
+  const targetId = message.params?.targetId ?? info?.targetId;
+  const sessionId = message.params?.sessionId ?? message.sessionId;
+  return {
+    targetId: typeof targetId === 'string' ? targetId : undefined,
+    sessionId: typeof sessionId === 'string' ? sessionId : undefined,
+  };
+}
+
+/** The event waits until the owner of its target is known: what it names is held with it. */
+function hold(message: CdpMessage, scope: CdpScope): null {
+  const { targetId, sessionId } = aboutOf(message);
+  if (targetId) scope.heldTargets.add(targetId);
+  if (sessionId) scope.heldSessions.add(sessionId);
+  scope.held.push(message);
+  return null;
+}
+
+function isHeld(message: CdpMessage, scope: CdpScope): boolean {
+  const { targetId, sessionId } = aboutOf(message);
+  return (
+    (targetId !== undefined && scope.heldTargets.has(targetId)) ||
+    (sessionId !== undefined && scope.heldSessions.has(sessionId))
+  );
+}
+
 function targetEvent(message: CdpMessage, scope: CdpScope): CdpMessage | null {
   if (!inContext(message.params, scope)) {
     releaseForeign(message, scope);
     return null;
   }
-  const info = message.params?.targetInfo as { targetId: string };
+  const info = message.params?.targetInfo as { targetId: string; openerId?: string };
+  const owner = scope.owners.ownerOf(info);
+  if (owner !== undefined && owner !== scope) {
+    releaseForeign(message, scope);
+    return null;
+  }
+  if (owner === undefined && message.sessionId) scope.owners.claim(info.targetId, scope);
+  else if (owner === undefined && scope.owners.creating()) return hold(message, scope);
   scope.targets.add(info.targetId);
   const sessionId = message.params?.sessionId;
   if (message.method === 'Target.attachedToTarget' && typeof sessionId === 'string') {
@@ -258,12 +317,25 @@ function event(message: CdpMessage, scope: CdpScope): CdpMessage | null {
   }
 }
 
+/** The targets of the reply that are in the context and are this connection's own or no connection's. */
+function ownTargetInfos(message: CdpMessage, scope: CdpScope): unknown[] {
+  const infos = (message.result?.targetInfos ?? []) as { browserContextId?: string; targetId: string }[];
+  return infos.filter((info) => {
+    if (info.browserContextId !== scope.contextId) return false;
+    const owner = scope.owners.ownerOf(info);
+    return owner === undefined || owner === scope;
+  });
+}
+
 function reply(message: CdpMessage, id: number, scope: CdpScope): CdpMessage | null {
   if (scope.relayIds.delete(id)) return null;
+  if (scope.pendingCreates.delete(id)) {
+    const targetId = message.result?.targetId;
+    scope.owners.createEnded(scope, typeof targetId === 'string' ? targetId : null);
+    return message;
+  }
   if (scope.pendingTargetLists.delete(id)) {
-    const infos = (message.result?.targetInfos ?? []) as { browserContextId?: string }[];
-    const targetInfos = infos.filter((info) => info.browserContextId === scope.contextId);
-    return { ...message, result: { ...message.result, targetInfos } };
+    return { ...message, result: { ...message.result, targetInfos: ownTargetInfos(message, scope) } };
   }
   const windowId = message.result?.windowId;
   if (scope.pendingWindowLookups.delete(id) && typeof windowId === 'number') scope.windows.add(windowId);
@@ -272,9 +344,18 @@ function reply(message: CdpMessage, id: number, scope: CdpScope): CdpMessage | n
 
 /** The message to pass to the client, or null when the client must not see it. */
 export function fromBrowser(message: CdpMessage, scope: CdpScope): CdpMessage | null {
+  if (message.id === undefined && isHeld(message, scope)) return hold(message, scope);
   if (message.sessionId && !scope.sessions.has(message.sessionId)) return null;
   if (message.id !== undefined) return reply(message, message.id, scope);
   return event(message, scope);
+}
+
+/** The held events whose owner is known now, as the client is to see them, in the order they came. */
+export function takeReleased(scope: CdpScope): CdpMessage[] {
+  const held = scope.held.splice(0);
+  scope.heldTargets.clear();
+  scope.heldSessions.clear();
+  return held.flatMap((message) => fromBrowser(message, scope) ?? []);
 }
 
 /** The commands owed to the browser by what fromBrowser has seen, once. */

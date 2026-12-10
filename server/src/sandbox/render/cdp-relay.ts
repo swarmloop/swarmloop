@@ -1,7 +1,16 @@
 import { Logger } from '@nestjs/common';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http';
 import type { Duplex } from 'stream';
-import { createScope, fromBrowser, fromClient, takeUpstream, type CdpMessage, type CdpScope } from './cdp-scope';
+import {
+  createScope,
+  fromBrowser,
+  fromClient,
+  takeReleased,
+  takeUpstream,
+  type CdpMessage,
+  type CdpScope,
+} from './cdp-scope';
+import { TargetOwners } from './target-owners';
 import { acceptKey, encodeFrame, FrameDecoder, FrameTooLarge, OPCODE } from './ws-frames';
 
 /** The server's fixed address on swarmloop-render (compose.yml). */
@@ -35,13 +44,14 @@ function closeCode(code: number): Buffer {
   return payload;
 }
 
-/** One client of the relay: its socket, its own upstream connection and its scope. */
+/** One client of the relay: its socket, its own upstream connection and its scope: the targets of its own in the one context. */
 class RelayConnection {
   private readonly decoder = new FrameDecoder();
   private readonly scope: CdpScope;
   private upstream: WebSocket | null = null;
   private queue: string[] = [];
   private stopped = false;
+  private readonly unsubscribe: () => void;
   private settle: () => void = () => undefined;
   /** Resolves when the upstream is closed or was never opened. */
   readonly closed = new Promise<void>((resolve) => {
@@ -52,8 +62,10 @@ class RelayConnection {
     private readonly socket: Duplex,
     browserUrl: string,
     contextId: string,
+    private readonly owners: TargetOwners,
   ) {
-    this.scope = createScope(contextId);
+    this.scope = createScope(contextId, owners);
+    this.unsubscribe = owners.onChange(() => this.flush());
     socket.on('data', (chunk: Buffer) => this.fromSocket(chunk));
     socket.on('close', () => this.stop());
     socket.on('error', () => this.stop());
@@ -68,6 +80,9 @@ class RelayConnection {
   stop(): void {
     this.socket.destroy();
     this.closeUpstream();
+    this.unsubscribe();
+    this.owners.end(this.scope);
+    this.owners.announce();
   }
 
   private closeUpstream(): void {
@@ -133,7 +148,24 @@ class RelayConnection {
   private fromUpstream(text: string): void {
     const parsed = parseMessage(text);
     const message = parsed ? fromBrowser(parsed, this.scope) : null;
-    if (message) this.socket.write(encodeFrame(OPCODE.text, JSON.stringify(message)));
+    this.writeToClient(takeReleased(this.scope));
+    if (message) this.writeToClient([message]);
+    this.sendOwed();
+    this.owners.announce();
+  }
+
+  /** The other connections' changes may have settled the owner of what this connection holds. */
+  private flush(): void {
+    if (this.stopped) return;
+    this.writeToClient(takeReleased(this.scope));
+    this.sendOwed();
+  }
+
+  private writeToClient(messages: CdpMessage[]): void {
+    for (const message of messages) this.socket.write(encodeFrame(OPCODE.text, JSON.stringify(message)));
+  }
+
+  private sendOwed(): void {
     for (const owed of takeUpstream(this.scope)) this.sendUpstream(JSON.stringify(owed));
   }
 }
@@ -141,14 +173,18 @@ class RelayConnection {
 interface CdpRelayRequest {
   /** The renderer's browser: its /json/version names the endpoint. */
   browserUrl: string;
-  /** The browser context the clients of this relay see. */
+  /** The browser context the clients of this relay work in; each sees only its own targets in it. */
   contextId: string;
   /** The one remote address that may connect. */
   allowFrom: string;
 }
 
-/** A listening relay of one browser context. It answers with the address `host:port` on the render network. */
+/**
+ * A listening relay of one browser context. Each connection sees the targets of its own in that context.
+ * It answers with the address `host:port` on the render network.
+ */
 export class CdpRelay {
+  private readonly owners = new TargetOwners();
   private readonly connections = new Set<RelayConnection>();
   private server: Server = createServer();
   private port = 0;
@@ -226,7 +262,7 @@ export class CdpRelay {
       `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
     );
     if (head.length > 0) socket.unshift(head);
-    const connection = new RelayConnection(socket, this.request.browserUrl, this.request.contextId);
+    const connection = new RelayConnection(socket, this.request.browserUrl, this.request.contextId, this.owners);
     this.connections.add(connection);
     connection.closed.then(
       () => this.connections.delete(connection),

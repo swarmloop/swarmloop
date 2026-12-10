@@ -1,8 +1,8 @@
 import { test as base, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-// The renderer's browser is shared by every worker, and in a swarmloop browser check so is its one context: disposing that
-// context closes the other workers' pages. So a worker attaches once and never closes the browser or the context, and a
-// test closes only the page it opened.
+// The renderer's browser is shared by every worker, and in a swarmloop browser check so is its one context, but each
+// worker's connection sees only its own pages there, and disposing the context closes only that worker's pages. So a worker
+// attaches once and never closes the browser or the context, and a test closes only the page it opened.
 //
 // Pages of one context open as tabs of one window, and only the tab in front is visible: a tab behind another is hidden, and
 // a hidden tab runs no animation frames, so a click that waits for its element to stand still can wait on a frame that
