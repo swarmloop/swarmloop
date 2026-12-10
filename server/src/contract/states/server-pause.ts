@@ -1,6 +1,9 @@
 /** What a step and the dashboard say while the server is paused for a restart. */
 export const SERVER_PAUSE_NOTE = 'The server is about to restart; this step starts right after it.';
 
+/** The message of the dashboard proxy's 503 when the API does not answer in time. */
+export const SERVER_BUSY_MESSAGE = 'the server is busy';
+
 /** The body of `GET /health`. */
 export type HealthView = { status: 'ok'; paused: boolean; containers: number };
 
