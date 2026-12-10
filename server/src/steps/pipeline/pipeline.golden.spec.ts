@@ -12,7 +12,7 @@ import { CodeHostRegistry } from '../../integrations/code-host/code-host.registr
 import { RunStop } from '../../agent/run/stop';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
-import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
+import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -56,7 +56,7 @@ describe('pipeline step golden traces', () => {
       app.get(RunRebase),
       app.get(RunStop),
       app.get(EnvironmentService),
-      app.get(FlakyTestRepository),
+      app.get(FlakyRecorder),
     );
     const result = await step.execute(KEY);
     const trail = await traceRun(app.get(DataSource), KEY, { pipeline: documents.kinds });

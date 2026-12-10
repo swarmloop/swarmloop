@@ -23,8 +23,11 @@ describe('checksFingerprint', () => {
     launch: { image: 'node:22' } as PreparedEnvironment['launch'],
     record: { ...record, ...change },
   });
-  const fingerprint = (current: PreparedEnvironment = prepared(), id = 'sha256:one\n'): Promise<string> =>
-    checksFingerprint(input, current, () => Promise.resolve(id));
+  const fingerprint = (
+    current: PreparedEnvironment = prepared(),
+    id = 'sha256:one\n',
+    revision = 'aaaaaaa',
+  ): Promise<string> => checksFingerprint(input, current, () => Promise.resolve(id), revision);
 
   it('stays equal when nothing changed', async () => {
     expect(await fingerprint()).toBe(await fingerprint());
@@ -60,6 +63,10 @@ describe('checksFingerprint', () => {
       await fingerprint(prepared({ setup: { ...record.setup!, command: 'npm install' } })),
     ]);
     expect(seen.size).toBe(4);
+  });
+
+  it('changes with the server revision', async () => {
+    expect(await fingerprint(prepared(), 'sha256:one\n', 'bbbbbbb')).not.toBe(await fingerprint());
   });
 
   it('changes with the name or paths of a check entry', async () => {

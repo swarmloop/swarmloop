@@ -247,6 +247,7 @@ describe('the shell follows the server', () => {
       attachments: [],
       manual: false,
       fixesMain: null,
+      fixesFlaky: null,
       status: 'running',
       runKey,
       runState: 'working',

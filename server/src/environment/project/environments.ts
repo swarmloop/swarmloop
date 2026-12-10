@@ -222,6 +222,11 @@ export class ProjectEnvironments extends ProjectPreparation {
   }
 
   private fingerprint(input: EnvironmentInput, prepared: PreparedEnvironment): Promise<string> {
-    return checksFingerprint(input, prepared, (args, timeoutMs) => this.sandbox.run(args, timeoutMs));
+    return checksFingerprint(
+      input,
+      prepared,
+      (args, timeoutMs) => this.sandbox.run(args, timeoutMs),
+      this.deps.env().SWARMLOOP_BUILD_REVISION,
+    );
   }
 }

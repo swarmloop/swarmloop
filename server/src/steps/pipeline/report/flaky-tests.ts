@@ -1,19 +1,17 @@
 import type { DocumentRepository } from '../../../history/documents/document.repository';
-import type { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
 import { git } from '../../../git/git';
 import { checkedRepoNames, worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
 import type { StepContext } from '../../step-core';
-import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { knownFlaky, recordFlaky, type FlakyFinding } from '../../shared/reports/flaky-recorder';
+import { knownFlaky, type FlakyFinding, type FlakyRecorder } from '../../shared/reports/flaky-recorder';
 import { failedJobs, type FailedJob } from './failed-jobs';
 import { originProject, parsePipelineRefs, type Seen } from './report';
 
 interface FlakyDeps {
   documents: DocumentRepository;
-  flaky: FlakyTestRepository;
+  flaky: FlakyRecorder;
   root: string;
 }
 
@@ -64,8 +62,7 @@ async function sameCode(
 
 /**
  * A pass after a failed log: a job that failed there and passes now on the same code is flaky.
- * It is handed to the one flaky recorder.
- * Returns null when the run goes on.
+ * It is handed to the one flaky recorder, and the run goes on.
  */
 export async function flakyOnPass(
   deps: FlakyDeps,
@@ -73,7 +70,7 @@ export async function flakyOnPass(
   records: PipelineRef[],
   seen: Seen[],
   host: CodeHost,
-): Promise<StepResult | null> {
+): Promise<void> {
   const { opened } = ctx;
   const failedId = (await deps.documents.latestIds(opened.run.id, [ARTIFACTS.pipelineLog.kind])).get(
     ARTIFACTS.pipelineLog.kind,
@@ -83,7 +80,7 @@ export async function flakyOnPass(
       ? null
       : await deps.documents.bodyBefore(opened.run.key, ARTIFACTS.pipelineLog.kind, failedId + 1);
   if (failedId === undefined || !failedBody?.split('\n').some((line) => line.trim() === 'result: fail')) {
-    return null;
+    return;
   }
   const failed = { id: failedId, body: failedBody };
   const refBody = await deps.documents.bodyBefore(opened.run.key, ARTIFACTS.pipelineRef.kind, failed.id);
@@ -113,5 +110,7 @@ export async function flakyOnPass(
       passedLog: passed.trace,
     });
   }
-  return found.length === 0 ? null : recordFlaky({ flaky: deps.flaky }, ctx, found, () => Promise.resolve(host));
+  if (found.length > 0) {
+    await deps.flaky.record(ctx, found, () => Promise.resolve(host));
+  }
 }

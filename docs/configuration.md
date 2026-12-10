@@ -85,7 +85,7 @@ Times are in milliseconds unless the name says otherwise. An agent entry is `run
 | `SWARMLOOP_API_PORT` | `3920` | The port the API listens on. |
 | `SWARMLOOP_API_HOST` | `127.0.0.1` | The address the API listens on. Without a login provider the server refuses to start on any other address. |
 | `SWARMLOOP_BUILD_VERSION` | empty: the version the image was built with | The version shown as the server's version. It is set by the image: a release image carries its release version; an image built from a clone reads the tag at HEAD, or else the short commit hash. |
-| `SWARMLOOP_BUILD_REVISION` | empty: the commit the image was built from | The commit shown as the server's revision, only when it differs from the version. It is set by the image: an image built from a clone reads the short commit hash. |
+| `SWARMLOOP_BUILD_REVISION` | empty: the commit the image was built from | The commit shown as the server's revision, only when it differs from the version. It is set by the image: an image built from a clone reads the short commit hash. It also identifies the server in the checks fingerprint: checks that passed or failed under another revision count as new. |
 | `SWARMLOOP_SOURCE_URL` | empty: the address the image was built with | The address of the source repository, set by the image. |
 | `SWARMLOOP_ENV_FILE` | empty: the `.env` next to `compose.yml` | A settings file to use in place of that `.env`. It is read only from the environment the server starts in. |
 | `SWARMLOOP_REGISTRY` | empty: local images | The registry the sandbox images are pulled from. |

@@ -69,6 +69,7 @@ export interface TaskState {
   /** The files on the task, by the id a change names them with. */
   attachments: AttachmentRef[];
   fixesMain: string | null;
+  fixesFlaky: string | null;
   /** Why the task's run failed or is blocked, or null when it is neither or gives no reason. */
   reason: string | null;
   /** The tasks of a run that split, read from the run's stored task list. */
@@ -232,6 +233,7 @@ export class BacklogTurnState {
         files: record.files,
         attachments: record.attachments,
         fixesMain: record.fixesMain,
+        fixesFlaky: record.fixesFlaky,
         reason: (record.runKey && reasons.get(record.runKey)) || null,
         subtasks: await this.subtasksOf(record.runKey),
       };

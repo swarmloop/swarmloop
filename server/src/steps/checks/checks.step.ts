@@ -5,7 +5,6 @@ import { StepName } from '../../contract/steps/steps';
 import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
-import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { EventRepository } from '../../history/documents/event.repository';
 import { captureTree } from '../../git/worktree-tree';
@@ -18,7 +17,7 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
 import { failedCommands } from '../implement/returns/failed-commands';
 import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/state/record';
-import { recordFlaky } from '../shared/reports/flaky-recorder';
+import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { RunNames } from '../shared/reports/run-names';
 import { issueOf } from '../shared/visits/handoff';
 import { originProject } from '../pipeline/report/report';
@@ -55,7 +54,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     kernel: StepKernel,
     private readonly environments: EnvironmentService,
     private readonly events: EventRepository,
-    private readonly flaky: FlakyTestRepository,
+    private readonly flaky: FlakyRecorder,
     private readonly registry: CodeHostRegistry,
     private readonly names: RunNames,
     @Optional() @Inject(SCREEN_CAPTURE) private readonly screens?: ScreenCapture,
@@ -90,10 +89,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
             seed: '',
           })),
         );
-        const blocked = await recordFlaky({ flaky: this.flaky }, ctx, found, () => this.registry.hostFor(opened.run));
-        if (blocked) {
-          return { ...blocked, visit: { samples } };
-        }
+        await this.flaky.record(ctx, found, () => this.registry.hostFor(opened.run));
       }
       if (this.screens) {
         const attempt = opened.run.attemptsChecks + 1;

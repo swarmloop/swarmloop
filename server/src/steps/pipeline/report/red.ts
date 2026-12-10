@@ -1,6 +1,5 @@
 import { type AppConfig, type SwarmloopEnv } from '../../../config/env/env';
 import type { EventRepository } from '../../../history/documents/event.repository';
-import type { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { root } from '../../../history/files/run-paths';
 import type { EnvironmentService } from '../../../environment/environment.service';
@@ -9,7 +8,6 @@ import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { flakyBlock, mainRef } from '../../shared/reports/flaky-recorder';
 import { readFailures } from '../ci/host';
 import { pipelineReturn } from '../ci/only';
 import { REASON } from '../../../contract/states/run-state';
@@ -25,7 +23,6 @@ export interface RedDeps {
   events: EventRepository;
   visits: VisitRepository;
   config: AppConfig;
-  flaky: FlakyTestRepository;
   defaultBranch: DefaultBranchDeps;
 }
 
@@ -54,11 +51,6 @@ export async function red(
   const rebased = note ? null : await defaultBranchTests(deps.defaultBranch, ctx, failures);
   if (rebased) {
     return rebased;
-  }
-  for (const failure of failures.filter((item) => !item.check)) {
-    if (await deps.flaky.blocks(failure.project, failure.name, mainRef(opened.run.prompt))) {
-      return flakyBlock(opened, failure.name);
-    }
   }
   await noteSkippedByPaths(deps.environments, opened.run.key, failures);
   const body = traces ? renderFail(failures, seen, note) : `${note.trim()}\n`;

@@ -5,6 +5,7 @@ import type { BacklogEventKind } from '../../../../contract/backlog/backlog';
 import { ENVIRONMENT_BUILD } from '../../../../contract/states/environment-build';
 import { checkOutputPath } from '../../../../core/output/check-output';
 import { runLogPath } from '../../../../core/output/run-logs';
+import { FlakyTestRepository } from '../../../../history/stats/flaky-test.repository';
 import { CheckCommandRepository } from '../../../../history/commands/check-command.repository';
 import { attachmentsDir } from '../../../../history/files/run-paths';
 import { repositoryVisit } from '../../../../history/repository.spec-helpers';
@@ -238,6 +239,52 @@ describe('EventFacts', () => {
       expect(lines[0]).toMatch(/^40 earlier lines are left out; the whole text is in .+a-1-environment-build\.txt\.$/);
       expect(lines).toHaveLength(61);
       expect(lines.at(-1)).toBe('line 100');
+    }));
+
+  it('gives a flaky check its failed and passing logs, each cut with how much is left out and where the whole is', () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      const failedLog = Array.from({ length: 100 }, (_, index) => `line ${index + 1}`).join('\n');
+      await h.app.get(FlakyTestRepository).record({
+        runId: 'a-1',
+        project: 'web',
+        test: 'e2e',
+        ref: 'feature/a',
+        seed: '',
+        failedLog,
+        passedLog: 'all green',
+        createdAt: h.clock.iso(),
+      });
+      const event = await eventOf(h, id, 'flaky-check', {
+        project: 'web',
+        check: 'e2e',
+        runKey: 'a-1',
+        fixesFlaky: 'web: e2e',
+      });
+
+      const given = await facts.of('owner', event, 'turn-1');
+
+      expect(given).toMatchObject({ project: 'web', check: 'e2e', fixesFlaky: 'web: e2e', passedLog: 'all green' });
+      const lines = (given.failedLog ?? '').split('\n');
+      expect(lines[0]).toMatch(/^40 earlier lines are left out; the whole text is in .+a-1-flaky-failed\.txt\.$/);
+      expect(lines).toHaveLength(61);
+      expect(lines.at(-1)).toBe('line 100');
+    }));
+
+  it('says so when the record of a flaky check holds no logs', () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      const event = await eventOf(h, id, 'flaky-check', {
+        project: 'web',
+        check: 'e2e',
+        runKey: 'a-1',
+        fixesFlaky: 'web: e2e',
+      });
+
+      expect(await facts.of('owner', event, 'turn-1')).toMatchObject({
+        fixesFlaky: 'web: e2e',
+        note: 'the record of the check holds no logs',
+      });
     }));
 
   it('keeps a short log whole', () =>

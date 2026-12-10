@@ -3,6 +3,7 @@ import { backlogLine } from '../../contract/backlog/backlog';
 import type { BacklogTaskRecord } from './backlog.repository';
 import { BacklogRepository } from './backlog.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
 import { writeRunState, type RunStateChange } from '../run-state';
 
@@ -36,6 +37,7 @@ function task(backlogId: number, slug: string, overrides: Partial<BacklogTaskRec
     attachments: [],
     manual: true,
     fixesMain: 'web',
+    fixesFlaky: null,
     status: 'pending',
     runKey: null,
     runState: null,
@@ -139,6 +141,23 @@ describe('BacklogRepository', () => {
       expect(await backlogs.findTaskByRunKey('b-1')).toMatchObject({ slug: 'b' });
       expect(await backlogs.findTaskByRunKey('a-1')).toBeNull();
       expect(await backlogs.findTaskByRunKey('missing')).toBeNull();
+    }));
+
+  it('finds the task of a backlog run, of a subtask through its epic, and none for a run outside a backlog', () =>
+    withBacklogs(async (backlogs, db) => {
+      const backlog = await seedBacklog(backlogs);
+      await backlogs.saveTask(task(backlog.id as number, 'b'));
+      await startRun(db, 'b-1');
+      const epic = (await db.app.get(RunRepository).findRun('b-1')) as RunEntity;
+      const manager = db.app.get(DataSource).manager;
+      const copy = (key: string, parentRunId: number | null) =>
+        manager.save(RunEntity, { ...epic, id: undefined, key, backlogId: null, taskId: null, parentRunId });
+      const subtask = await copy('sub-1', epic.id);
+      const outside = await copy('free-1', null);
+
+      expect(await backlogs.findTaskOfRun(epic)).toMatchObject({ slug: 'b' });
+      expect(await backlogs.findTaskOfRun(subtask)).toMatchObject({ slug: 'b' });
+      expect(await backlogs.findTaskOfRun(outside)).toBeNull();
     }));
 
   it('holds one task of an id in a backlog, whatever key the second one is saved under, and the same id in another', () =>

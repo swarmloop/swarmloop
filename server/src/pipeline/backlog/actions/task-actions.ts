@@ -296,6 +296,7 @@ export class BacklogTaskActions {
       attachments: [],
       manual: body.manual ?? false,
       fixesMain: body.fixesMain ?? null,
+      fixesFlaky: body.fixesFlaky ?? null,
       status: 'waiting',
       runKey: null,
       runState: null,

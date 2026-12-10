@@ -163,7 +163,10 @@ export class PlannerRules {
     const active = (await reads.milestones(backlog.id as number)).find((milestone) => milestone.status === 'active');
     const planned: AddTaskBody[] = [];
     for (const task of action.tasks) {
-      const refusal = this.scopeRefusal(backlog, task.repositories ?? []) ?? this.fixRefusal(tasks, planned, task);
+      const refusal =
+        this.scopeRefusal(backlog, task.repositories ?? []) ??
+        this.fixRefusal(tasks, planned, task) ??
+        this.flakyRefusal(tasks, planned, task);
       if (refusal) return refuse(refusal);
       const fixesWithoutMilestone = task.fixesMain && task.milestone === undefined;
       if (fixesWithoutMilestone && active === undefined) {
@@ -246,5 +249,17 @@ export class PlannerRules {
       tasks.filter((other) => other.fixesMain === repository && !settled(other)).length +
       planned.filter((p) => p.fixesMain === repository).length;
     return open > 0 ? `a task already fixes the red main of ${repository}: ${task.id} waits for it` : null;
+  }
+
+  /** One open task fixes a flaky check; a second is refused while it is open or planned in the same answer. */
+  private flakyRefusal(tasks: BacklogTaskRecord[], planned: AddTaskBody[], task: AddTaskBody): string | null {
+    const check = task.fixesFlaky;
+    if (!check) return null;
+    const holder =
+      tasks.find((other) => other.fixesFlaky === check && !settled(other))?.slug ??
+      planned.find((p) => p.fixesFlaky === check)?.id;
+    return holder === undefined
+      ? null
+      : `a task already fixes the flaky check ${check}: ${task.id} waits for ${holder}`;
   }
 }

@@ -180,6 +180,7 @@ export async function plannerHarness() {
         attachments: [],
         manual: false,
         fixesMain: null,
+        fixesFlaky: null,
         status: 'waiting',
         runKey: null,
         note: '',
