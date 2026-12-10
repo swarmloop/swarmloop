@@ -19,6 +19,12 @@ function setHeight(element: HTMLElement, height: number): void {
   Object.defineProperty(element, 'offsetHeight', { configurable: true, value: height });
 }
 
+/** The page scrolls to `y`, as a key, a scrollbar or any other input makes it do. */
+function scrollPageTo(y: number): void {
+  Object.defineProperty(window, 'scrollY', { configurable: true, value: y });
+  fireEvent.scroll(window);
+}
+
 /** A hold on a page 2000 px tall whose content is 1500 px tall, with the content's size changes in the test's hands. */
 function holdPage(): HTMLElement {
   vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(2000);
@@ -47,6 +53,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -71,7 +78,27 @@ describe('usePageHold', () => {
     ['a wheel', () => fireEvent.wheel(window)],
     ['a touch move', () => fireEvent.touchMove(window)],
     ['a window resize', () => fireEvent.resize(window)],
-    ['the Page Down key', () => fireEvent.keyDown(window, { key: 'PageDown' })],
+    [
+      'the Page Down key',
+      () => {
+        fireEvent.keyDown(window, { key: 'PageDown' });
+        scrollPageTo(800);
+      },
+    ],
+    [
+      'the Space key',
+      () => {
+        fireEvent.keyDown(window, { key: ' ' });
+        scrollPageTo(800);
+      },
+    ],
+    [
+      'an arrow key that scrolls the page',
+      () => {
+        fireEvent.keyDown(window, { key: 'ArrowDown' });
+        scrollPageTo(40);
+      },
+    ],
   ])('lets go of the page at %s', (_name, scroll) => {
     holdPage();
     expect(screen.getByTestId('page')).toHaveStyle({ minHeight: '2000px' });
