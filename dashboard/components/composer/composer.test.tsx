@@ -8,10 +8,18 @@ import { FileChips } from './file-chips';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
 
-function Harness({ onSend }: { onSend: (text: string, ids: string[]) => void }): ReactElement {
+function Harness({
+  onSend,
+  autoFocus,
+}: {
+  onSend: (text: string, ids: string[]) => void;
+  autoFocus?: boolean;
+}): ReactElement {
   const [value, setValue] = useState('');
   return (
     <Composer
+      // eslint-disable-next-line jsx-a11y/no-autofocus -- the harness passes on what the test asks for
+      autoFocus={autoFocus}
       value={value}
       onChange={setValue}
       hint="goes into the plan"
@@ -64,12 +72,19 @@ describe('Composer', () => {
 
   it('keeps Send disabled while the box is empty and is reachable by keyboard', async () => {
     const user = userEvent.setup({ delay: null });
-    render(<Harness onSend={vi.fn()} />);
+    // eslint-disable-next-line jsx-a11y/no-autofocus -- the test is about a box that takes the focus when asked
+    render(<Harness onSend={vi.fn()} autoFocus />);
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
 
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Attach files' })).toHaveFocus();
+  });
+
+  it('takes no focus unless asked', () => {
+    render(<Harness onSend={vi.fn()} />);
+
+    expect(screen.getByRole('textbox', { name: 'Message' })).not.toHaveFocus();
   });
 
   it('shows a dropped file as a chip, sends its id, and drops it when removed', async () => {

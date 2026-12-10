@@ -14,4 +14,5 @@ export {
 } from './use-live-bridge';
 export { useOnReconnect } from './live/use-on-reconnect';
 export { SIDE_PANEL_WIDTH, SidePanelHost, SidePanelProvider, SidePanelSlot } from './side-panel/side-panel';
+export { usePageHold } from './use-page-hold';
 export { usePanelPage, useSidePanel } from './side-panel/use-side-panel';

@@ -220,3 +220,23 @@ export function boardBacklog(): BacklogView {
     ],
   });
 }
+
+/** The names of the backlogs the list shows besides the board's: enough items for the list to scroll. */
+export const LISTED_BACKLOG_NAMES = Array.from(
+  { length: 15 },
+  (_, index) => `backlog-${String(index + 2).padStart(2, '0')}`,
+);
+
+/**
+ * The board's backlog under another name, owned by the fixture's signed-in user so its planner chat has a message box,
+ * with no milestone that proposes itself, so the Overview has no card for it.
+ */
+export function listedBacklog(name: string): BacklogView {
+  const board = boardBacklog();
+  return {
+    ...board,
+    name,
+    owner: 'fixture',
+    milestones: board.milestones.map((item) => (item.status === 'proposed' ? { ...item, status: 'accepted' } : item)),
+  };
+}
