@@ -3,7 +3,7 @@ import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
 import { FetchFailed, NothingToMerge, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { AbstractCodeHost, type HostCall } from '../abstract-code-host';
 import { providerMessage } from '../calls/provider-message';
-import { githubStates, graphqlUrl, pullMergeability, pullView, type GithubPull } from './pull';
+import { githubStates, graphqlServerError, graphqlUrl, pullMergeability, pullView, type GithubPull } from './pull';
 import type {
   MergeGate,
   MergeHow,
@@ -31,12 +31,18 @@ export abstract class GithubMergeRequests extends AbstractCodeHost {
       }
       const mutation = draft ? 'convertPullRequestToDraft' : 'markPullRequestReadyForReview';
       const query = `mutation($id: ID!) { ${mutation}(input: { pullRequestId: $id }) { pullRequest { id } } }`;
-      const answer = (await this.readJson(
+      const response = await this.hostRequest(
         graphqlUrl(root),
         { ...headers, 'Content-Type': 'application/json' },
         calls,
-        JSON.stringify({ query, variables: { id: pull.node_id } }),
-      )) as { errors?: { message?: string }[] } | null;
+        {
+          method: 'POST',
+          body: JSON.stringify({ query, variables: { id: pull.node_id } }),
+          hostError: graphqlServerError,
+        },
+      );
+      this.assertStatus(response, calls, this.failure);
+      const answer = this.parse(response.body, calls) as { errors?: { message?: string }[] } | null;
       if (answer?.errors?.length) {
         throw new FetchFailed(answer.errors[0]?.message || 'github pull request failed', calls);
       }

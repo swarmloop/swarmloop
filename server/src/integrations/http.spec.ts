@@ -3,7 +3,7 @@ import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { HostUnavailable, type HttpCallDraft } from '../core/errors/swarmloop-error';
 import { HOST_RETRY_MS, request } from './http';
 
-type Answer = number | Error | { status: number; retryAfter: string };
+type Answer = number | Error | { status: number; retryAfter?: string; body?: string };
 
 /** A fetch that answers from a script, one answer per try; the last one repeats. */
 function scriptedFetch(answers: Answer[]): string[] {
@@ -16,13 +16,13 @@ function scriptedFetch(answers: Answer[]): string[] {
     if (answer instanceof Error) {
       throw answer;
     }
-    const { status, retryAfter } = typeof answer === 'number' ? { status: answer, retryAfter: null } : answer;
+    const { status, retryAfter = null, body = '{}' } = typeof answer === 'number' ? { status: answer } : answer;
     return {
       status,
       ok: status < 300,
       url,
       headers: { get: (name: string) => (name === 'retry-after' ? retryAfter : null) },
-      arrayBuffer: async () => Buffer.from('{}'),
+      arrayBuffer: async () => Buffer.from(body),
     };
   }) as unknown as typeof fetch;
   return tries;
@@ -91,6 +91,36 @@ describe('request retry policy', () => {
     });
     expect(fetched).toHaveLength(5);
     expect(sleeps).toHaveLength(4);
+  });
+
+  describe('a 2xx answer that the host hook names as its own error', () => {
+    const hostError = (body: Buffer): string | null => (body.toString() === 'broken' ? 'host broke' : null);
+    const callHooked = () => request(clock, URL_, {}, [], { hostError }, timing);
+
+    it('retries it and returns the answer that follows', async () => {
+      const fetched = scriptedFetch([
+        { status: 200, body: 'broken' },
+        { status: 200, body: 'fine' },
+      ]);
+      const response = await callHooked();
+      expect(response.body.toString()).toBe('fine');
+      expect(fetched).toHaveLength(2);
+    });
+
+    it('gives up after 5 tries with HostUnavailable and the detail the hook gave', async () => {
+      const fetched = scriptedFetch([{ status: 200, body: 'broken' }]);
+      const error = await callHooked().catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(HostUnavailable);
+      expect(error).toMatchObject({ detail: 'host broke', retryAt: nextTryAt(clock.now(), HOST_RETRY_MS) });
+      expect(fetched).toHaveLength(5);
+      expect(sleeps).toHaveLength(4);
+    });
+
+    it('does not ask the hook about a non-2xx answer', async () => {
+      const fetched = scriptedFetch([{ status: 422, body: 'broken' }]);
+      expect((await callHooked()).status).toBe(422);
+      expect(fetched).toHaveLength(1);
+    });
   });
 
   it('names the same next try for two failures inside one try', async () => {
