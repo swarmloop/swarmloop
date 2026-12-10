@@ -91,7 +91,7 @@ describe('PlannerTurnActions', () => {
       const result = turnResult(
         'Answered.',
         { action: 'recordDecision', text: 'd' },
-        { action: 'answerRun', run: 'going-1', answers: [{ body: 'yes' }] },
+        { action: 'answerRun', run: 'going-1', answers: [{ body: 'yes' }], source: 'planner' },
         { action: 'planChat', run: 'going-1', message: 'use the helper' },
       );
       harness.failNext(new Error('the server is restarting'));
@@ -111,6 +111,30 @@ describe('PlannerTurnActions', () => {
 
       await harness.turns.apply('alpha', 'turn-1', result);
       expect(harness.sent).toHaveLength(2);
+    }));
+
+  it("records who decided an answer to a run, and for a relay the person's message that holds the words", () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.task(backlogId, null, 'going', { runKey: 'going-1', status: 'running' });
+      const said = await harness.chat.addPersonMessage(backlogId, 'use the queue', 'message:queue', []);
+      await harness.chat.takeInto(backlogId, 'turn-1');
+      const answers = [{ body: 'use the queue' }];
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult(
+          '',
+          { action: 'answerRun', run: 'going-1', answers, source: 'planner' },
+          { action: 'answerRun', run: 'going-1', answers, source: 'person', personMessage: said?.id },
+        ),
+      );
+
+      const facts = (await harness.actionFacts(backlogId)).filter((fact) => fact.command === 'answer');
+      expect(facts.map(({ source, message }) => [source, message])).toEqual([
+        ['planner', undefined],
+        ['person', String(said?.id)],
+      ]);
     }));
 
   it('shows the reason of a pass-on as an info line, records no decision, and sends one passOn command', () =>
@@ -150,19 +174,19 @@ describe('PlannerTurnActions', () => {
         { action: 'closeRequirement', id: 'M1.R9', evidence: 'x' },
         { action: 'recordDecision', text: 'kept' },
       );
-      const named = await harness.turns.check('alpha', result);
+      const named = await harness.turns.check('alpha', 'turn-1', result);
       expect(named).toEqual([
         'add far: elsewhere is not a repository of this backlog: ask the person in the chat to add it to the backlog',
         'close M1.R9: no requirement M1.R9',
       ]);
       expect(await harness.backlogs.decisions(backlogId)).toEqual([]);
       expect(await harness.lines(backlogId)).toEqual([]);
-      expect(await harness.chat.findTurn('check')).toBeNull();
+      expect(await harness.chat.findTurn('turn-1')).toBeNull();
 
       await harness.turns.apply('alpha', 'turn-1', result);
       expect(await harness.lines(backlogId)).toEqual(['Planned.', `I did not ${named[0]}`, `I did not ${named[1]}`]);
       expect((await harness.backlogs.decisions(backlogId)).map((decision) => decision.text)).toEqual(['kept']);
-      expect(await harness.turns.check('alpha', turnResult('Fine.'))).toEqual([]);
+      expect(await harness.turns.check('alpha', 'turn-1', turnResult('Fine.'))).toEqual([]);
     }));
 
   it('turns a refusal of b01 into a plain reason and a command that a run refuses into a chat line', () =>
@@ -272,7 +296,9 @@ describe('PlannerTurnActions', () => {
       const { backlogId, milestoneId } = await harness.seed(['web']);
       await harness.task(backlogId, milestoneId, 'cap', { files: ['shared.ts'] });
       const result = turnResult('Moved.', addFix, { action: 'changeTask', task: 'fix', revision: 0, position: 0 });
-      expect(await harness.turns.check('alpha', result)).toEqual(['change fix: fix waits for cap: it stays below it']);
+      expect(await harness.turns.check('alpha', 'turn-1', result)).toEqual([
+        'change fix: fix waits for cap: it stays below it',
+      ]);
       await harness.turns.apply('alpha', 'turn-1', result);
       expect(await harness.lines(backlogId)).toEqual([
         'Moved.',
@@ -289,7 +315,7 @@ describe('PlannerTurnActions', () => {
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
       const result = turnResult('Ready.', { action: 'offerRun', milestone: 1 });
-      expect(await harness.turns.check('alpha', result)).toEqual([
+      expect(await harness.turns.check('alpha', 'turn-1', result)).toEqual([
         'offer to run milestone M1: M1 is not a proposed milestone',
       ]);
       await harness.turns.apply('alpha', 'turn-1', result);

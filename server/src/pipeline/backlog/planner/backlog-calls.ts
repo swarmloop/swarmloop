@@ -26,7 +26,13 @@ const COMMAND_WORDS: Record<PlannerRunCommand['type'], string> = {
 export function commandOf(action: RunAction): PlannerRunCommand {
   switch (action.action) {
     case 'answerRun':
-      return { type: 'answer', run: action.run, answers: action.answers };
+      return {
+        type: 'answer',
+        run: action.run,
+        answers: action.answers,
+        source: action.source,
+        ...(action.personMessage === undefined ? {} : { personMessage: action.personMessage }),
+      };
     case 'planChat':
       return { type: 'planChat', run: action.run, message: action.message };
     case 'passQuestion':
@@ -47,6 +53,14 @@ export function commandOf(action: RunAction): PlannerRunCommand {
     case 'stop':
       return { type: 'stop', run: action.run };
   }
+}
+
+/** Who decided an answer, and for a relay the person's message that holds the words, as facts of the event. */
+function answerFacts(command: Extract<PlannerRunCommand, { type: 'answer' }>): Record<string, string> {
+  return {
+    source: command.source,
+    ...(command.personMessage === undefined ? {} : { message: String(command.personMessage) }),
+  };
 }
 
 /** What one action of a turn needs to run: who it acts for, on which backlog, in which turn. */
@@ -120,6 +134,7 @@ export class PlannerBacklogCalls {
   /** Records an accepted run command as an action of the backlog; the turn sends it after its transaction. */
   async record(call: Call, index: number, command: PlannerRunCommand): Promise<void> {
     const { type, run, ...payload } = command;
+    const decided = command.type === 'answer' ? answerFacts(command) : {};
     await this.support.record(
       call.context.writers,
       call.backlog.id as number,
@@ -129,6 +144,7 @@ export class PlannerBacklogCalls {
         command: type,
         run,
         index: String(index),
+        ...decided,
         payload: JSON.stringify(payload),
       },
       call.context,

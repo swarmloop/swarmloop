@@ -180,6 +180,12 @@ describe('the result prompt of the planner answer', () => {
 
     expect(submit.mock.calls[0][2].answers[0].body).toBe('use the shared helper');
   });
+
+  it("sends the planner's own decision with the planner as its source", async () => {
+    const { submit } = await asked({}, false, { questions: '- one?\n' });
+
+    expect(submit.mock.calls[0][2].source).toBe('planner');
+  });
 });
 
 describe("SubtaskPort answers a subtask's questions", () => {
@@ -488,6 +494,24 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     expect(resume).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'child' }),
       expect.objectContaining({ by: 'planner', level: 0 }),
+    );
+  });
+
+  it.each([
+    ['an answer the planner decided', 'The planner decided: Use a cursor.', 'planner'],
+    ['an answer the person gave', 'The person answered: Use a cursor.', 'person'],
+    ['an answer written before heads', 'Use a cursor.', 'person'],
+  ])('hands %s down bare, with the source its head names, so it is headed once', async (_name, stored, source) => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'research' } as RunEntity;
+    const { planner, submit } = answerer({ questions: renderQuestions(['Which?']) }, []);
+
+    await planner.deliver(run, stored);
+
+    expect(submit).toHaveBeenCalledWith(
+      'answer',
+      'child',
+      { answers: [{ kind: 'question', id: 'Which?', body: 'Use a cursor.' }], source },
+      expect.anything(),
     );
   });
 

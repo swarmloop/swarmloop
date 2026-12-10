@@ -8,13 +8,34 @@ type Harness = Parameters<Parameters<typeof withPlanner>[0]>[0];
 const task = { id: 'fix', title: 'Fix', description: 'D', repositories: ['web'] };
 
 /** What the rules say about an action of the backlog `alpha`: its refusal, or null when it goes on. */
-async function refusal(harness: Harness, action: JudgedAction): Promise<string | null> {
+async function refusal(harness: Harness, action: JudgedAction, turn = 'turn-1'): Promise<string | null> {
   const backlog = await harness.backlogs.findBacklog('alpha');
-  const judged = await harness.rules.judge(harness.backlogs, backlog as NonNullable<typeof backlog>, action);
+  const judged = await harness.rules.judge(harness.backlogs, backlog as NonNullable<typeof backlog>, action, turn);
   return 'refusal' in judged ? judged.refusal : null;
 }
 
 describe('PlannerRules', () => {
+  it("refuses a relay of the person's words that names no person message of the turn, and takes the planner's own decision", () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      await harness.task(backlogId, null, 'going', { runKey: 'going-1', status: 'running' });
+      const before = await harness.chat.addPersonMessage(backlogId, 'earlier words', 'message:before', []);
+      await harness.chat.takeInto(backlogId, 'turn-0');
+      const now = await harness.chat.addPersonMessage(backlogId, 'use the queue', 'message:now', []);
+      await harness.chat.takeInto(backlogId, 'turn-1');
+      const answer = { action: 'answerRun', run: 'going-1', answers: [{ body: 'use the queue' }] } as const;
+
+      expect(await refusal(harness, { ...answer, source: 'person' })).toContain('names the person');
+      expect(await refusal(harness, { ...answer, source: 'person', personMessage: before?.id })).toContain(
+        'names the person',
+      );
+      expect(await refusal(harness, { ...answer, source: 'person', personMessage: 9999 })).toContain(
+        'names the person',
+      );
+      expect(await refusal(harness, { ...answer, source: 'person', personMessage: now?.id })).toBeNull();
+      expect(await refusal(harness, { ...answer, source: 'planner' })).toBeNull();
+    }));
+
   it('refuses what only the owner does', () =>
     withPlanner(async (harness) => {
       await harness.seed();
@@ -193,10 +214,15 @@ describe('PlannerRules', () => {
       const backlog = (await harness.backlogs.findBacklog('alpha')) as NonNullable<
         Awaited<ReturnType<typeof harness.backlogs.findBacklog>>
       >;
-      const judged = await harness.rules.judge(harness.backlogs, backlog, {
-        action: 'addTasks',
-        tasks: [{ ...task, fixesMain: 'web' }],
-      });
+      const judged = await harness.rules.judge(
+        harness.backlogs,
+        backlog,
+        {
+          action: 'addTasks',
+          tasks: [{ ...task, fixesMain: 'web' }],
+        },
+        'turn-1',
+      );
       expect(judged).toMatchObject({ action: { tasks: [{ id: 'fix', milestone: 1 }] } });
 
       const [milestone] = await harness.backlogs.milestones(backlog.id as number);

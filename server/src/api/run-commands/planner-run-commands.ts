@@ -73,9 +73,9 @@ export class PlannerRunCommands implements OnModuleInit {
     }
   }
 
-  /** The answer the person's route would send, with the repository whose red main the run waits for, when it has one. */
+  /** The answer the person's route would send, with the source that decided it and the repository whose red main the run waits for, when it has one. */
   private async answerWith(command: Extract<PlannerRunCommand, { type: 'answer' }>) {
-    const payload = answerPayload(command.answers);
+    const payload = { ...answerPayload(command.answers), source: command.source };
     const run = await this.runs.findRun(command.run);
     const waitsForMain = run ? await this.redMain.repositoryFor(run) : null;
     return waitsForMain === null ? payload : { ...payload, waitsForMain };

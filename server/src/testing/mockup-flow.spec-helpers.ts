@@ -3,6 +3,7 @@ import { join } from 'path';
 import { AppConfig } from '../config/env/env';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
+import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import type { RunEntity } from '../history/entities';
 import type { FlowItem } from '../contract/api';
@@ -104,6 +105,8 @@ interface MockupWorld {
   startFrom(runKey: string, earlier: string): Promise<void>;
   again(runKey: string): Promise<void>;
   plannerPass(): Promise<void>;
+  /** The person's message in the backlog chat, stored as the chat route stores it; the planner takes it at its next pass. Its id is what a relay of the words names. */
+  say(words: string): Promise<number>;
   state(runKey: string): Promise<ReturnType<typeof storedState>>;
   run(runKey: string): Promise<RunEntity>;
   items(runKey: string): Promise<FlowItem[]>;
@@ -232,6 +235,16 @@ export async function bootMockupFlow(
       await flow.app.pipeline.step('plan', runKey);
       await flow.app.pipeline.whenIdle(runKey);
       await flow.tick();
+    },
+    async say(words: string): Promise<number> {
+      const backlog = (await get(BacklogRepository).findBacklog(BACKLOG))!;
+      const stored = await get(BacklogChatRepository).addPersonMessage(
+        backlog.id as number,
+        words,
+        `message-${words}`,
+        [],
+      );
+      return stored!.id as number;
     },
     /** One scheduler pass and the planner turn it wakes. */
     async plannerPass(): Promise<void> {

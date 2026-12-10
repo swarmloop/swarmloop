@@ -277,7 +277,7 @@ export class BacklogTurnRunner {
           mounts: space.mounts,
           failover: true,
           result: backlogTurn,
-          check: nameRefusalsOnce((value) => this.actions.check(backlog.name, value)),
+          check: nameRefusalsOnce((value) => this.actions.check(backlog.name, turnKey, value)),
           call: { ties: await this.ties.of(backlog.id as number, turnKey) },
         });
         const ran: Agent = result.agent ?? agent;

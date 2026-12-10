@@ -629,15 +629,28 @@ describe('BacklogPlanner', () => {
       const id = await backlogOf(h);
       const milestone = await h.seedMilestone(id, 1);
       await h.seedTask(id, 'going', { milestoneId: milestone.id, runKey: 'going-1', status: 'running' });
+      const said = await h.chat.addPersonMessage(id, 'going should use the queue', 'message:queue', []);
       h.agent.script = [
-        turnResult('', { action: 'answerRun', run: 'going-1', answers: [{ id: 'q1', body: 'Use the queue' }] }),
+        turnResult('', {
+          action: 'answerRun',
+          run: 'going-1',
+          answers: [{ id: 'q1', body: 'Use the queue' }],
+          source: 'person',
+          personMessage: said?.id,
+        }),
       ];
-      await h.say(id, 'going should use the queue');
+      h.planner.wake(id);
       await h.planner.whenIdle();
       const [turn] = await h.turnsOf(id);
       expect(h.sent).toEqual([
         {
-          command: { type: 'answer', run: 'going-1', answers: [{ id: 'q1', body: 'Use the queue' }] },
+          command: {
+            type: 'answer',
+            run: 'going-1',
+            answers: [{ id: 'q1', body: 'Use the queue' }],
+            source: 'person',
+            personMessage: said?.id,
+          },
           key: `${turn.turnKey}-action-0`,
         },
       ]);

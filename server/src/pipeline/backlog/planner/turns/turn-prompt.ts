@@ -128,6 +128,7 @@ export class BacklogTurnPrompt {
   ): Promise<string> {
     const messages = added.messages.map((message) =>
       messageText({
+        id: message.id as number,
         author: message.author,
         at: message.createdAt,
         text: message.text,

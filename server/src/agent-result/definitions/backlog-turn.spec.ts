@@ -20,7 +20,8 @@ describe('backlog turn result', () => {
           { action: 'addTasks', tasks: [{ id: 'a', title: 'A', description: 'D', covers: ['M1.R1'] }], reason: 'x' },
           { action: 'changeTask', task: 'a', revision: 0, description: 'new' },
           { action: 'closeRequirement', id: 'M1.R1', evidence: 'merged' },
-          { action: 'answerRun', run: 'r', answers: [{ body: 'yes' }] },
+          { action: 'answerRun', run: 'r', answers: [{ body: 'yes' }], source: 'planner' },
+          { action: 'answerRun', run: 'r', answers: [{ body: 'yes' }], source: 'person', personMessage: 3 },
           { action: 'planChat', run: 'r', message: 'm' },
           { action: 'passQuestion', run: 'r', question: 'q', reason: 'Only you can choose.' },
           { action: 'resume', run: 'r' },
@@ -115,6 +116,18 @@ describe('backlog turn result', () => {
     expect(errorsOf({ say: '', actions: [{ action: 'closeRequirement', id: 'M1.R1' }] })).toEqual([
       'actions.0: closeRequirement needs evidence',
     ]);
+  });
+
+  it('refuses an answerRun that names no source or a source that is neither the planner nor the person', () => {
+    expect(errorsOf({ say: '', actions: [{ action: 'answerRun', run: 'r', answers: [{ body: 'yes' }] }] })).toEqual([
+      'actions.0: answerRun needs source',
+    ]);
+    expect(
+      errorsOf({
+        say: '',
+        actions: [{ action: 'answerRun', run: 'r', answers: [{ body: 'yes' }], source: 'nobody' }],
+      }),
+    ).toEqual([expect.stringContaining('actions.0.source')]);
   });
 
   it('refuses a replay without an instruction and reads a rebase of a run', () => {

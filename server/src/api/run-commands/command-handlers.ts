@@ -1,5 +1,5 @@
 import { Injectable, OnApplicationBootstrap, OnModuleInit } from '@nestjs/common';
-import { AddProjectBody, CreateRepositoryBody } from '../../contract/api';
+import { AddProjectBody, AnswerSource, CreateRepositoryBody } from '../../contract/api';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
 import { startByOf } from '../../pipeline/commands/resume-sender';
@@ -62,8 +62,18 @@ export class CommandHandlers implements OnModuleInit, OnApplicationBootstrap {
     );
     on('answer', (key, payload) =>
       typeof payload.message === 'string'
-        ? this.answering.fromMessage(key, payload.message, payload.waitsForMain as string | undefined)
-        : this.answering.answers(key, payload, payload.waitsForMain as string | undefined),
+        ? this.answering.fromMessage(
+            key,
+            payload.message,
+            payload.source as AnswerSource,
+            payload.waitsForMain as string | undefined,
+          )
+        : this.answering.answers(
+            key,
+            payload,
+            payload.source as AnswerSource,
+            payload.waitsForMain as string | undefined,
+          ),
     );
     on('plan-chat', (key, payload, context) => this.planChat.record(key, payload, context.commandId));
     on('replay', async (key, payload) => {

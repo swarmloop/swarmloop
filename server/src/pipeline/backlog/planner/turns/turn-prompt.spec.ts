@@ -190,12 +190,12 @@ describe('BacklogTurnPrompt', () => {
 
       const text = await prompt.followUp('alpha', 't1', { messages: [added.messages[1]], events: [] });
 
-      const line = `person (${added.messages[1].createdAt}): and also filters`;
+      const line = `#${added.messages[1].id} person (${added.messages[1].createdAt}): and also filters`;
       expect(text).toContain('Give your whole answer again, with its result block, taking them in.');
       expect(text).toContain(line);
       expect(text).not.toContain('plan search');
-      expect(brief).toContain(`person (${added.messages[0].createdAt}): plan search`);
-      expect(text.split('\n').filter((item) => item.startsWith('person ('))).toEqual([line]);
+      expect(brief).toContain(`#${added.messages[0].id} person (${added.messages[0].createdAt}): plan search`);
+      expect(text.split('\n').filter((item) => item.startsWith('#'))).toEqual([line]);
     }));
 
   it('gives an event that comes mid-turn the facts and whole-text file it has in a brief', () =>

@@ -52,11 +52,21 @@ describe('planner scenarios: scripted turn results', () => {
       await harness.turns.apply(
         'alpha',
         'turn-1',
-        turnResult('', { action: 'answerRun', run: 'going-1', answers: [{ id: 'q1', body: 'Yes: M1.R1 says so' }] }),
+        turnResult('', {
+          action: 'answerRun',
+          run: 'going-1',
+          answers: [{ id: 'q1', body: 'Yes: M1.R1 says so' }],
+          source: 'planner',
+        }),
       );
       expect(harness.sent).toEqual([
         {
-          command: { type: 'answer', run: 'going-1', answers: [{ id: 'q1', body: 'Yes: M1.R1 says so' }] },
+          command: {
+            type: 'answer',
+            run: 'going-1',
+            answers: [{ id: 'q1', body: 'Yes: M1.R1 says so' }],
+            source: 'planner',
+          },
           owner: 'owner',
           key: 'turn-1-action-0',
         },
@@ -76,6 +86,7 @@ describe('planner scenarios: scripted turn results', () => {
           action: 'answerRun',
           run: 'going-1',
           answers: [{ body: 'Add the parser library' }],
+          source: 'planner',
           reason,
         }),
       );
@@ -177,7 +188,7 @@ describe('planner scenarios: scripted turn results', () => {
       expect(records.map((record) => record.slug)).toEqual(['fix-main', 'planned']);
       expect(records[0]).toMatchObject({ milestoneId, fixesMain: 'web' });
       const again = turnResult('', { action: 'addTasks', tasks: [task('fix-main-2', { fixesMain: 'web' })] });
-      expect(await harness.turns.check('alpha', again)).toEqual([
+      expect(await harness.turns.check('alpha', 'turn-1', again)).toEqual([
         'add fix-main-2: a task already fixes the red main of web: fix-main-2 waits for it',
       ]);
     }));
@@ -355,7 +366,9 @@ describe('planner scenarios: scripted turn results', () => {
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();
       const turn = turnResult('Added.', { action: 'moveItem', task: 'nowhere', milestone: 1 });
-      expect(await harness.turns.check('alpha', turn)).toEqual(['move nowhere to milestone M1: no task nowhere']);
+      expect(await harness.turns.check('alpha', 'turn-1', turn)).toEqual([
+        'move nowhere to milestone M1: no task nowhere',
+      ]);
       await harness.turns.apply('alpha', 'turn-1', turn);
       expect(await harness.lines(backlogId)).toEqual([
         'Added.',

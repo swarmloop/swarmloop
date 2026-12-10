@@ -390,7 +390,7 @@ describe('PlannerTurns answering a step question', () => {
       expect(await turns.settle('run-1', declined)).toBe(true);
 
       expect(prompts[0]).toContain('The implement step had asked:\nKeep the cursor or the page number?');
-      expect(prompts[0]).toContain('The person answered:\nCursor');
+      expect(prompts[0]).toContain('The answer, headed with who decided it:\nCursor');
       expect(held.find((entry) => entry.kind === 'answer')).toMatchObject({
         key: 'answer-ask-1',
         from: 'implement',
