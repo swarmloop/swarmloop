@@ -2,6 +2,7 @@ import type { AppConfig, SwarmloopEnv } from '../config/env/env';
 import type { DocumentRepository } from '../history/documents/document.repository';
 import type { FlowRepository } from '../history/documents/flow.repository';
 import { root } from '../history/files/run-paths';
+import { storedState } from '../history/run-state';
 import type { RunRepository } from '../history/runs/run.repository';
 import type { VisitRepository } from '../history/visits/visit.repository';
 import type { VisitDraft } from '../history/visits/visit';
@@ -282,6 +283,7 @@ export abstract class StepCore implements Step {
       attemptId: opened.attemptId,
       previousStep: opened.previousStep,
       previousStatus: opened.previousStatus,
+      previousReason: opened.prior ? storedState(opened.prior).reason : null,
       step: this.name,
       outcome: input.outcome,
       exitCode: input.exitCode,
