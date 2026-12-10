@@ -180,6 +180,12 @@ describe('the result prompt of the planner answer', () => {
 
     expect(submit.mock.calls[0][2].answers[0].body).toBe('use the shared helper');
   });
+
+  it("sends the planner's own decision with the planner as its source", async () => {
+    const { submit } = await asked({}, false, { questions: '- one?\n' });
+
+    expect(submit.mock.calls[0][2].source).toBe('planner');
+  });
 });
 
 describe("SubtaskPort answers a subtask's questions", () => {
@@ -481,14 +487,41 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     const { planner, appended, taken, resume } = answerer({}, [escalation]);
     expect(await planner.asking(run)).toBe(true);
 
-    await planner.deliver(run, 'Use a cursor.');
+    await planner.deliver(run, 'The person answered: Use a cursor.');
 
-    expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'Use a cursor.' }]);
+    expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'The person answered: Use a cursor.' }]);
     expect(taken).toEqual(['escalate-ask-1']);
     expect(resume).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'child' }),
       expect.objectContaining({ by: 'planner', level: 0 }),
     );
+  });
+
+  it.each([
+    ['an answer the planner decided', 'The planner decided: Use a cursor.', 'planner'],
+    ['an answer the person gave', 'The person answered: Use a cursor.', 'person'],
+    ['an answer written before heads', 'Use a cursor.', 'person'],
+  ])('hands %s down bare, with the source its head names, so it is headed once', async (_name, stored, source) => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'research' } as RunEntity;
+    const { planner, submit } = answerer({ questions: renderQuestions(['Which?']) }, []);
+
+    await planner.deliver(run, stored);
+
+    expect(submit).toHaveBeenCalledWith(
+      'answer',
+      'child',
+      { answers: [{ kind: 'question', id: 'Which?', body: 'Use a cursor.' }], source },
+      expect.anything(),
+    );
+  });
+
+  it("writes the planner's decision into the chat of a part at implement headed as the planner's", async () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
+    const { planner, appended } = answerer({}, [escalation]);
+
+    await planner.deliver(run, 'The planner decided: Use a cursor.');
+
+    expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'The planner decided: Use a cursor.' }]);
   });
 
   it('keeps the answer recorded when the gate holds the start back for a stopped task', async () => {
@@ -498,7 +531,9 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
 
     await expect(planner.deliver(run, 'Use a cursor.')).resolves.toBe('sent');
 
-    expect(appended).toMatchObject([{ key: 'answer-escalate-ask-1', kind: 'answer', text: 'Use a cursor.' }]);
+    expect(appended).toMatchObject([
+      { key: 'answer-escalate-ask-1', kind: 'answer', text: 'The person answered: Use a cursor.' },
+    ]);
     // The escalation is closed, so the answer is read once the person resumes the task, and no later pass asks again.
     expect(taken).toEqual(['escalate-ask-1']);
   });

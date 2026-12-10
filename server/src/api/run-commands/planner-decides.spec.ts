@@ -89,6 +89,7 @@ describe('a planner turn over a run that waits on a question', () => {
           action: 'answerRun',
           run: 'going-1',
           answers: [{ body: 'in memory' }],
+          source: 'planner',
           reason: 'a saved decision keeps state in memory',
         }),
       );
@@ -101,7 +102,7 @@ describe('a planner turn over a run that waits on a question', () => {
         'a saved decision keeps state in memory',
       ]);
       expect(await app.get(DocumentRepository).latestBody('going-1', 'answers')).toContain(
-        'question: which store\nanswer: in memory',
+        'question: which store\nanswer: The planner decided: in memory',
       );
       expect(started).toHaveBeenCalledWith('going-1');
     });

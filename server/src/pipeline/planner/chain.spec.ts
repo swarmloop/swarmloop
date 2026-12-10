@@ -315,7 +315,9 @@ describe('PlannerChain', () => {
         const escalated = await h.chain.askUp(h.alone, mockup('planner', 'c.png'), 0);
         expect(escalated).toMatchObject({ asked: 'run-planner', answer: 'Make the card wider.' });
         // The question and the planner's words are recorded as answered, so no person is asked.
-        expect(await h.documents.latestBody('ALONE-1', 'answers')).toContain('answer: Make the card wider.');
+        expect(await h.documents.latestBody('ALONE-1', 'answers')).toContain(
+          'answer: The planner decided: Make the card wider.',
+        );
         expect(await h.chat.pendingEscalations('ALONE-1')).toEqual([]);
       } finally {
         await h.db.close();

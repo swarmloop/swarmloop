@@ -40,7 +40,7 @@ describe('PlannerRunCommands', () => {
   it('sends each command the way the person routes do, with the key and the owner', async () => {
     const { port, sent } = wired();
     const commands: PlannerRunCommand[] = [
-      { type: 'answer', run: 'r1', answers: [{ kind: 'question', id: 'Which?', body: 'yes' }] },
+      { type: 'answer', run: 'r1', answers: [{ kind: 'question', id: 'Which?', body: 'yes' }], source: 'planner' },
       { type: 'resume', run: 'r1' },
       { type: 'replay', run: 'r1', step: 'implement', instruction: 'Fix the import.' },
       { type: 'rebase', run: 'r1' },
@@ -54,7 +54,7 @@ describe('PlannerRunCommands', () => {
         service: 'commands',
         type: 'answer',
         key: 'r1',
-        payload: { answers: [{ kind: 'question', id: 'Which?', body: 'yes' }] },
+        payload: { answers: [{ kind: 'question', id: 'Which?', body: 'yes' }], source: 'planner' },
         options: key,
       },
       { service: 'commands', type: 'resume', key: 'r1', payload: { by: 'person' }, options: { ...key, actor: 'ada' } },
@@ -80,18 +80,28 @@ describe('PlannerRunCommands', () => {
 
   it('carries the repository whose red main the run waits for in the answer, whichever form it takes', async () => {
     const { port, sent } = wired('web');
-    await port.send({ type: 'answer', run: 'r1', answers: [{ kind: 'question', id: 'Q', body: 'a' }] }, 'ada', 'k-0');
-    await port.send({ type: 'answer', run: 'r1', answers: [{ body: 'b' }] }, 'ada', 'k-1');
+    await port.send(
+      { type: 'answer', run: 'r1', answers: [{ kind: 'question', id: 'Q', body: 'a' }], source: 'planner' },
+      'ada',
+      'k-0',
+    );
+    await port.send({ type: 'answer', run: 'r1', answers: [{ body: 'b' }], source: 'planner' }, 'ada', 'k-1');
     expect(sent.map((one) => one.payload)).toEqual([
-      { answers: [{ kind: 'question', id: 'Q', body: 'a' }], waitsForMain: 'web' },
-      { message: 'b', waitsForMain: 'web' },
+      { answers: [{ kind: 'question', id: 'Q', body: 'a' }], source: 'planner', waitsForMain: 'web' },
+      { message: 'b', source: 'planner', waitsForMain: 'web' },
     ]);
   });
 
   it('sends an answer that names no question as a message, which answers every open question', async () => {
     const { port, sent } = wired();
     await port.send(
-      { type: 'answer', run: 'r1', answers: [{ body: ' first ' }, { kind: 'question', body: 'second' }] },
+      {
+        type: 'answer',
+        run: 'r1',
+        answers: [{ body: ' first ' }, { kind: 'question', body: 'second' }],
+        source: 'person',
+        personMessage: 7,
+      },
       'ada',
       'turn-action-1',
     );
@@ -100,7 +110,7 @@ describe('PlannerRunCommands', () => {
         service: 'commands',
         type: 'answer',
         key: 'r1',
-        payload: { message: 'first\n\nsecond' },
+        payload: { message: 'first\n\nsecond', source: 'person' },
         options: { idempotencyKey: 'turn-action-1' },
       },
     ]);

@@ -147,7 +147,7 @@ describe('RunsController', () => {
     expect(commands.submit).toHaveBeenCalledWith(
       'answer',
       'proj-4',
-      { answers: [] },
+      { answers: [], source: 'person' },
       expect.objectContaining({ actor: 'ann' }),
     );
   });

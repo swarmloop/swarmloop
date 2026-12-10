@@ -72,9 +72,10 @@ describe('a person asks the backlog planner for mockups of two screens', () => {
       action: 'answerRun',
       run: design,
       answers: [{ body: 'Both look right.' }],
+      source: 'person',
+      personMessage: await world.say('Both look right.'),
       reason: 'The owner approved both mockups in the chat.',
     });
-    await world.get(BacklogChatService).post(OWNER, BACKLOG, 'Both look right.', 'ok');
     await world.plannerPass();
     await world.again(design);
 

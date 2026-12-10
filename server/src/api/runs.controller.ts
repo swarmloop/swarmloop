@@ -143,7 +143,7 @@ export class RunsController {
     @Headers('idempotency-key') idempotencyKey?: string,
     @Actor() actor?: string | null,
   ): Promise<FlowView & CommandReceipt> {
-    return dispatchCommand(this.commands, 'answer', key, { answers: body.answers }, idempotencyKey, {
+    return dispatchCommand(this.commands, 'answer', key, { answers: body.answers, source: 'person' }, idempotencyKey, {
       expectedRevision: body.expectedRevision,
       actor,
     });
