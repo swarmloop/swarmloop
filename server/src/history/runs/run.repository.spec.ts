@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { BacklogRepository } from '../backlog/backlog.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { root, runDir } from '../files/run-paths';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
@@ -92,6 +93,74 @@ describe('RunRepository', () => {
     } finally {
       await db.close();
     }
+  });
+
+  describe('changeUnlessBacklogPaused', () => {
+    async function ofBacklog(paused: boolean) {
+      const db = await repositoryDatabase();
+      const runs = db.app.get(RunRepository);
+      const backlog = await db.app.get(BacklogRepository).saveBacklog({
+        name: 'crm',
+        owner: 'ada',
+        repositories: ['web'],
+        mergeMode: 'green',
+        paused,
+        createdAt: db.clock.iso(),
+      });
+      await runs.openWaiting('run-1', '/target');
+      await db.app.get(DataSource).getRepository(RunEntity).update({ key: 'run-1' }, { backlogId: backlog.id });
+      return { db, runs, backlog };
+    }
+
+    it('changes a run of an open backlog and returns the stored row, as change does', async () => {
+      const { db, runs } = await ofBacklog(false);
+      try {
+        db.clock.advance(1000);
+        const changed = await runs.changeUnlessBacklogPaused('run-1', (run) => {
+          run.prompt = 'new';
+        });
+        expect(changed).toEqual((await runs.findRun('run-1'))!);
+        expect(changed).toEqual(expect.objectContaining({ prompt: 'new', updatedAt: db.clock.iso() }));
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('writes nothing and gives null for a run of a paused backlog, and changes it once the backlog is open', async () => {
+      const { db, runs, backlog } = await ofBacklog(true);
+      try {
+        const before = (await runs.findRun('run-1'))!;
+        db.clock.advance(1000);
+        const refused = await runs.changeUnlessBacklogPaused('run-1', (run) => {
+          run.prompt = 'new';
+          writeRunState(run, { status: 'failed' });
+        });
+        expect(refused).toBeNull();
+        expect(await runs.findRun('run-1')).toEqual(before);
+
+        await db.app.get(BacklogRepository).saveBacklog({ ...backlog, paused: false });
+        const changed = await runs.changeUnlessBacklogPaused('run-1', (run) => {
+          run.prompt = 'new';
+        });
+        expect(changed?.prompt).toBe('new');
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('changes a run that belongs to no backlog', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const runs = db.app.get(RunRepository);
+        await runs.openWaiting('run-1', '/target');
+        const changed = await runs.changeUnlessBacklogPaused('run-1', (run) => {
+          run.prompt = 'new';
+        });
+        expect(changed?.prompt).toBe('new');
+      } finally {
+        await db.close();
+      }
+    });
   });
 
   it('writes nothing for a change that changes nothing', async () => {

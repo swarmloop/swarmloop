@@ -2,7 +2,7 @@ import { agentFor } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, In, IsNull, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, IsNull, Not, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
@@ -13,7 +13,7 @@ import { claimedColumns, stampWaitSince, storedState, stateColumns, titleColumns
 import { claimedRow, waitingRow } from './run-new-rows';
 import { conditionalUpdate } from './conditional-write';
 import { RunOpenItems } from './run-open-items';
-import { RunDependencyRepository } from './dependencies/run-dependency.repository';
+import { RunRemoval } from './run-removal';
 import { transaction } from '../database/transaction';
 import { pidAlive } from '../database/pid-alive';
 import { durationByRun, type DurationRows } from './run-durations';
@@ -25,26 +25,21 @@ import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { DocumentRepository } from '../documents/document.repository';
 import { VisitRepository } from '../visits/visit.repository';
 import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
-import { root } from '../files/run-paths';
-import { RunWaitEntity } from '../waits/run-wait.entity';
-import { removeStoredFiles } from '../files/stored-files';
-import {
-  RunEntity,
-  StepStatEntity,
-  CheckCommandEntity,
-  ResourceSampleEntity,
-  AgentExchangeEntity,
-  HttpCallEntity,
-  DocumentEntity,
-  LoopEventEntity,
-  FlowEntity,
-  PasteEntity,
-  CommandEntity,
-} from '../entities';
+import { BacklogEntity } from '../backlog/backlog.entities';
+import { RunEntity, StepStatEntity } from '../entities';
 
 /** SQLite refuses to write on a read that another connection wrote under: the try lost, as a conditional update does. */
 const SNAPSHOT_BUSY = 'database is locked';
 const LOST = Symbol('lost');
+/** The try found the run's backlog paused: it wrote nothing. */
+const REFUSED = Symbol('refused');
+
+/** Whether the run's backlog lets it change: a run with no backlog does, a backlog that is gone does not pause it. */
+async function backlogOpen(manager: EntityManager, run: RunEntity): Promise<boolean> {
+  if (run.backlogId === null) return true;
+  const backlog = await manager.getRepository(BacklogEntity).findOne({ where: { id: run.backlogId } });
+  return !backlog?.paused;
+}
 
 @Injectable()
 export class RunRepository {
@@ -55,22 +50,12 @@ export class RunRepository {
     private readonly clock: Clock,
     @InjectRepository(RunEntity) private readonly runs: Repository<RunEntity>,
     @InjectRepository(StepStatEntity) private readonly stepStats: Repository<StepStatEntity>,
-    @InjectRepository(ResourceSampleEntity) private readonly samples: Repository<ResourceSampleEntity>,
-    @InjectRepository(AgentExchangeEntity) private readonly exchanges: Repository<AgentExchangeEntity>,
-    @InjectRepository(HttpCallEntity) private readonly httpCalls: Repository<HttpCallEntity>,
-    @InjectRepository(DocumentEntity) private readonly documents: Repository<DocumentEntity>,
-    @InjectRepository(LoopEventEntity) private readonly loops: Repository<LoopEventEntity>,
-    @InjectRepository(FlowEntity) private readonly flows: Repository<FlowEntity>,
-    @InjectRepository(PasteEntity) private readonly pastes: Repository<PasteEntity>,
-    @InjectRepository(CommandEntity) private readonly commands: Repository<CommandEntity>,
-    @InjectRepository(CheckCommandEntity) private readonly checkCommands: Repository<CheckCommandEntity>,
-    @InjectRepository(RunWaitEntity) private readonly waits: Repository<RunWaitEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly openItems: RunOpenItems,
     private readonly documentRepository: DocumentRepository,
     private readonly visitRepository: VisitRepository,
     private readonly callTexts: AgentCallTextRepository,
-    private readonly dependencies: RunDependencyRepository,
+    private readonly removal: RunRemoval,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -131,18 +116,34 @@ export class RunRepository {
   }
 
   /**
+   * `change` for a run of a backlog: the same write, except that a paused backlog changes nothing. The paused flag is
+   * read in the transaction that reads the run, so a pause that lands before the write is always seen, and one that
+   * lands later waits for it. Returns null, with nothing written, when the backlog is paused.
+   */
+  changeUnlessBacklogPaused(key: string, apply: (run: RunEntity) => void): Promise<RunEntity | null> {
+    return this.changes.run(key, () => this.write(key, apply, false, backlogOpen));
+  }
+
+  /**
    * The write of `change`, with the state its open items give. Each try is one transaction: the read, the conditional
    * update and the state. A try that lost, or whose read another process wrote under, goes again on the row as it is
-   * now. Quiet: no update time and no notice, and a run that is gone changes nothing.
+   * now. Quiet: no update time and no notice, and a run that is gone changes nothing. A try whose `admit` refuses the
+   * run, read as it is in the transaction, writes nothing and gives null.
    */
-  private async write(key: string, apply: (run: RunEntity) => void, quiet: boolean): Promise<RunEntity | null> {
+  private async write(
+    key: string,
+    apply: (run: RunEntity) => void,
+    quiet: boolean,
+    admit?: (manager: EntityManager, run: RunEntity) => Promise<boolean>,
+  ): Promise<RunEntity | null> {
     const seen = { columns: [] as string[] };
     for (let tries = 0; tries < 3; tries++) {
-      const done = await this.attempt(key, apply, quiet, seen).catch((error: unknown): typeof LOST => {
+      const done = await this.attempt(key, apply, quiet, seen, admit).catch((error: unknown): typeof LOST => {
         if (String(error).includes(SNAPSHOT_BUSY)) return LOST;
         throw error;
       });
       if (done === LOST) continue;
+      if (done === REFUSED) return null;
       if (done?.changed && !quiet) this.live?.changed(key);
       return done?.run ?? null;
     }
@@ -156,7 +157,8 @@ export class RunRepository {
     apply: (run: RunEntity) => void,
     quiet: boolean,
     seen: { columns: string[] },
-  ): Promise<{ run: RunEntity; changed: boolean } | typeof LOST | null> {
+    admit?: (manager: EntityManager, run: RunEntity) => Promise<boolean>,
+  ): Promise<{ run: RunEntity; changed: boolean } | typeof LOST | typeof REFUSED | null> {
     return transaction(this.dataSource, async (manager) => {
       const gone = () => new SwarmloopError(`${key}: the run is gone; nothing was written`);
       const runs = manager.getRepository(RunEntity);
@@ -165,6 +167,7 @@ export class RunRepository {
         if (quiet) return null;
         throw gone();
       }
+      if (admit && !(await admit(manager, run))) return REFUSED;
       apply(run);
       stampWaitSince(run, this.clock.iso());
       const changed = changedColumns(run);
@@ -367,27 +370,10 @@ export class RunRepository {
   /** Drop this run's rows and the files swarmloop stored for it. The worktrees, agent state and /tmp folders go through RunFolders. */
   async remove(run: RunEntity): Promise<void> {
     const keys = (await this.listRuns()).map((row) => row.key);
-    await removeStoredFiles(root(this.config), run.key, keys);
+    // The call texts are found through the exchange rows, so they go before RunRemoval drops those.
     const stats = await this.stepStats.find({ where: { runId: run.id } });
-    const statIds = stats.map((stat) => stat.id);
-    if (statIds.length > 0) {
-      await this.samples.delete({ stepStatId: In(statIds) });
-      await this.callTexts.removeOfStats(statIds);
-      await this.exchanges.delete({ stepStatId: In(statIds) });
-    }
-    await this.httpCalls.delete({ runId: run.id });
-    await this.stepStats.delete({ runId: run.id });
-    await this.documents.delete({ runId: run.id });
-    await this.loops.delete({ runId: run.id });
-    await this.flows.delete({ runId: run.id });
-    await this.pastes.delete({ runKey: run.key });
-    await this.commands.delete({ runId: run.id });
-    await this.checkCommands.delete({ runId: run.id });
-    await this.waits.delete({ runId: run.id });
-    await this.dependencies.removeRun(run.id);
-    await this.runs.delete({ id: run.id });
-    this.live?.clearSpend(run.key);
-    this.live?.changed(run.key);
+    await this.callTexts.removeOfStats(stats.map((stat) => stat.id));
+    await this.removal.remove(run, keys);
   }
 
   held(run: RunEntity): boolean {

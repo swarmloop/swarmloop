@@ -262,6 +262,20 @@ describe('BacklogMerge', () => {
       expect(h.fake.calls).toEqual([]);
     }));
 
+  it('merges nothing of a backlog paused after the pass read it', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const backlog = await h.seedBacklog('one');
+      const id = backlog.id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
+      const read = await h.backlogs.listBacklogs();
+      await h.setPaused('one', true);
+      await h.merge.run(read, new Map());
+      expect(await h.task(id, 'a')).toMatchObject({ merged: {} });
+      expect(mergeCalls(h)).toHaveLength(0);
+    }));
+
   it('follows a task that has no milestone, and holds the next task of the repository on a pending main', () =>
     withHarness(async (h) => {
       h.setMain('web');

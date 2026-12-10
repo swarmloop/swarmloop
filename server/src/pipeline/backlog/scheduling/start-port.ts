@@ -20,7 +20,10 @@ export interface BacklogStart {
   mains: MainAtStart[];
 }
 
-type BacklogStartFunction = (start: BacklogStart) => Promise<void>;
+/** `started` when the run left its wait for the backlog; `paused` when the backlog is paused, and the task stays planned. */
+type BacklogStartOutcome = 'started' | 'paused';
+
+type BacklogStartFunction = (start: BacklogStart) => Promise<BacklogStartOutcome>;
 
 /** The start of a task's run. The API layer registers the function, so the pipeline layer does not import it. */
 @Injectable()
@@ -31,8 +34,8 @@ export class BacklogStartPort {
     this.starter = starter;
   }
 
-  /** Starts the planned run with this key. */
-  start(start: BacklogStart): Promise<void> {
+  /** Starts the planned run with this key, unless its backlog is paused. */
+  start(start: BacklogStart): Promise<BacklogStartOutcome> {
     if (!this.starter) {
       return Promise.reject(new SwarmloopError('the server cannot start a backlog task here'));
     }
