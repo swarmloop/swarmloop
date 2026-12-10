@@ -25,6 +25,7 @@ export interface BacklogTaskRecord {
   proof: string[];
   manual: boolean;
   fixesMain: string | null;
+  fixesFlaky: string | null;
   status: SubtaskStatus;
   /** The key of the started run; null while the run is planned. */
   runKey: string | null;
@@ -104,6 +105,7 @@ export function toTask(run: RunEntity, depends: string[]): BacklogTaskRecord {
     proof: JSON.parse(run.proof) as string[],
     manual: run.manual,
     fixesMain: run.fixesMain,
+    fixesFlaky: run.fixesFlaky,
     status: statusOf(run),
     runKey: started ? run.key : null,
     runState: started ? state : null,
@@ -133,6 +135,7 @@ export function taskColumns(record: BacklogTaskInput, refs: string[]): Partial<R
     proof: JSON.stringify(record.proof),
     manual: record.manual,
     fixesMain: record.fixesMain,
+    fixesFlaky: record.fixesFlaky,
     madeBy: record.madeBy,
     mergeOk: record.mergeOk,
     runNow: record.runNow,

@@ -1,13 +1,11 @@
-import { baseBranch } from '../../../git/base-ref';
-import { ERROR_CODES } from '../../../contract/reasons/error-codes';
-import type { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
+import { Injectable } from '@nestjs/common';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import type { RunEntity } from '../../../history/entities';
+import { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
-import type { OpenedStep } from '../../step-run';
-import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { parseMergeRequestSummaries, parseMergeRequests, renderMergeRequest } from '../../merge-request/record';
-import { stopEnd } from '../../pipeline/report/result';
 
 /** A test that failed and then passed on the same code. */
 export interface FlakyFinding {
@@ -25,17 +23,6 @@ export async function knownFlaky(ctx: StepContext): Promise<string[]> {
     .split('\n')
     .filter((line) => line.startsWith('flaky: '))
     .map((line) => line.slice('flaky: '.length).trim());
-}
-
-/** The ref a flaky record on the main line is compared with: the merge request target. */
-export function mainRef(prompt: string | null | undefined): string {
-  return baseBranch(prompt) ?? 'main';
-}
-
-/** The end of a step that meets a test that already failed and passed on the same code twice. */
-export function flakyBlock(opened: OpenedStep, test: string): StepResult {
-  const body = `${ERROR_CODES.TEST_FLAKY}: ${test} failed and passed on the same code twice; fix the race, not the test\n`;
-  return stopEnd(`${opened.startedAt} ${body.trim()}`, ERROR_CODES.TEST_FLAKY, body);
 }
 
 async function updateMergeRequests(ctx: StepContext, hostFor: () => Promise<CodeHost>, tests: string[]): Promise<void> {
@@ -58,35 +45,51 @@ async function updateMergeRequests(ctx: StepContext, hostFor: () => Promise<Code
 }
 
 /**
- * The one flaky recorder: each new finding is stored, shown on the run and in the merge request,
- * and the run stops when its test already blocks. Returns null when the run goes on.
+ * The one flaky recorder: each new finding is stored, shown on the run and in the merge request, and, for a run of a
+ * backlog, sent to the backlog as one event that names the finding; the logs stay in `flaky_tests`. A flaky finding never stops the run: the check passed.
  */
-export async function recordFlaky(
-  deps: { flaky: FlakyTestRepository },
-  ctx: StepContext,
-  found: FlakyFinding[],
-  hostFor: () => Promise<CodeHost>,
-): Promise<StepResult | null> {
-  const known = await knownFlaky(ctx);
-  const fresh: FlakyFinding[] = [];
-  for (const finding of found) {
-    if (![...known, ...fresh.map((entry) => entry.test)].includes(finding.test)) {
-      fresh.push(finding);
+@Injectable()
+export class FlakyRecorder {
+  constructor(
+    private readonly flaky: FlakyTestRepository,
+    private readonly backlogs: BacklogRepository,
+  ) {}
+
+  async record(ctx: StepContext, found: FlakyFinding[], hostFor: () => Promise<CodeHost>): Promise<void> {
+    const known = await knownFlaky(ctx);
+    const fresh: FlakyFinding[] = [];
+    for (const finding of found) {
+      if (![...known, ...fresh.map((entry) => entry.test)].includes(finding.test)) {
+        fresh.push(finding);
+      }
+    }
+    if (fresh.length === 0) {
+      return;
+    }
+    const { run } = ctx.opened;
+    for (const finding of fresh) {
+      await this.flaky.record({ runId: run.key, ...finding, createdAt: ctx.clock.iso() });
+    }
+    // Sent before anything that talks to the host: a host outage then cannot lose the event, and the key ignores a second send.
+    await this.sendToBacklog(run, fresh);
+    const tests = [...known, ...fresh.map((entry) => entry.test)];
+    await ctx.write(ARTIFACTS.flaky, tests.map((test) => `flaky: ${test}`).join('\n'));
+    await updateMergeRequests(ctx, hostFor, tests);
+  }
+
+  /** A run of a backlog (its own task or its epic's) tells the backlog's planner; a run with no backlog only shows the finding. */
+  private async sendToBacklog(run: RunEntity, fresh: FlakyFinding[]): Promise<void> {
+    const task = await this.backlogs.findTaskOfRun(run);
+    if (!task) {
+      return;
+    }
+    for (const { project, test } of fresh) {
+      await this.backlogs.recordEvent(task.backlogId, `flaky-check:${run.key}:${project}:${test}`, 'flaky-check', {
+        project,
+        check: test,
+        runKey: run.key,
+        fixesFlaky: `${project}: ${test}`,
+      });
     }
   }
-  if (fresh.length === 0) {
-    return null;
-  }
-  for (const finding of fresh) {
-    await deps.flaky.record({ runId: ctx.opened.run.key, ...finding, createdAt: ctx.clock.iso() });
-  }
-  const tests = [...known, ...fresh.map((entry) => entry.test)];
-  await ctx.write(ARTIFACTS.flaky, tests.map((test) => `flaky: ${test}`).join('\n'));
-  await updateMergeRequests(ctx, hostFor, tests);
-  for (const { project, test } of fresh) {
-    if (await deps.flaky.blocks(project, test, mainRef(ctx.opened.run.prompt))) {
-      return flakyBlock(ctx.opened, test);
-    }
-  }
-  return null;
 }

@@ -198,5 +198,5 @@ export function setup(
   };
   const records = () =>
     stored.filter((item) => item.kind === ENVIRONMENT).map((item) => JSON.parse(item.body) as EnvironmentRecord);
-  return { service, sandbox, input, spawned, records, run, stored, live, rows, alive, root };
+  return { service, sandbox, input, spawned, records, run, stored, live, rows, alive, root, env };
 }

@@ -24,7 +24,7 @@ import { runShell, type ShellDeps } from './run-shell';
 import type { AgentEnvironment, EnvironmentInput, EnvironmentRecord, PreparedEnvironment } from './types';
 
 export interface EnvironmentDeps {
-  env: () => Pick<SwarmloopEnv, 'SWARMLOOP_ROOT' | 'CHECKS_PARALLEL'>;
+  env: () => Pick<SwarmloopEnv, 'SWARMLOOP_ROOT' | 'CHECKS_PARALLEL' | 'SWARMLOOP_BUILD_REVISION'>;
   clock: Clock;
   sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'stateDaemonPath' | 'stats' | 'machine'>;
   documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;

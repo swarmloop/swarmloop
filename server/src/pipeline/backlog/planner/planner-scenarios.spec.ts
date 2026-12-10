@@ -193,6 +193,37 @@ describe('planner scenarios: scripted turn results', () => {
       ]);
     }));
 
+  it('gives a flaky check one fix task, and a second finding of the check while that task is open adds no task', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed();
+      const finding = (run: string) => ({
+        project: 'web',
+        check: 'e2e',
+        runKey: run,
+        fixesFlaky: 'web: e2e',
+      });
+      await harness.addEvent(backlogId, 'flaky-check:a-1:web:e2e', 'flaky-check', finding('a-1'));
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult('A check is flaky: one fix goes first.', {
+          action: 'addTasks',
+          tasks: [task('fix-e2e', { fixesFlaky: 'web: e2e' })],
+        }),
+      );
+      expect((await harness.tasks(backlogId)).map((record) => [record.slug, record.fixesFlaky])).toEqual([
+        ['fix-e2e', 'web: e2e'],
+      ]);
+
+      await harness.addEvent(backlogId, 'flaky-check:b-1:web:e2e', 'flaky-check', finding('b-1'));
+      const again = turnResult('', { action: 'addTasks', tasks: [task('fix-e2e-2', { fixesFlaky: 'web: e2e' })] });
+      expect(await harness.turns.check('alpha', 'turn-2', again)).toEqual([
+        'add fix-e2e-2: a task already fixes the flaky check web: e2e: fix-e2e-2 waits for fix-e2e',
+      ]);
+      await harness.turns.apply('alpha', 'turn-2', again);
+      expect(await harness.tasks(backlogId)).toHaveLength(1);
+    }));
+
   it('refuses a third resume of a run that ended the same way on the same tree, says to stop and report it, and still sends a rebase of it', () =>
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();

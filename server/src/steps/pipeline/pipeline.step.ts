@@ -6,7 +6,6 @@ import { missingPipeline, missingRuns } from './ci/missing-pipeline';
 import { backToReview, staleGates } from './delivery/stale-gates';
 import { type SwarmloopEnv } from '../../config/env/env';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { root } from '../../history/files/run-paths';
 import { AwakeTime } from '../../core/runtime/awake-time';
@@ -41,6 +40,7 @@ import { cancelRunning } from './delivery/cancel-running';
 import { loadSeen } from './delivery/load-seen';
 import { atBranchHeads } from './delivery/branch-heads';
 import { flakyOnPass } from './report/flaky-tests';
+import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { finish } from './report/result';
 import { infraRoute } from './ci/infra';
 import { watchCi } from './ci/watch';
@@ -80,7 +80,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     private readonly rebase: RunRebase,
     private readonly runStop: RunStop,
     private readonly environments: EnvironmentService,
-    private readonly flaky: FlakyTestRepository,
+    private readonly flaky: FlakyRecorder,
   ) {
     super(kernel);
   }
@@ -91,7 +91,6 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       events: this.events,
       visits: this.kernel.visits,
       config: this.config,
-      flaky: this.flaky,
       defaultBranch: {
         runs: this.runs,
         rebase: this.rebase,
@@ -289,10 +288,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
         .map((job) => `${item.project} ${job.name}`),
     );
     const deps = { documents: this.kernel.documents, flaky: this.flaky, root: root(this.config) };
-    const flaky = await flakyOnPass(deps, ctx, records, seen, host);
-    if (flaky) {
-      return flaky;
-    }
+    await flakyOnPass(deps, ctx, records, seen, host);
     const body = `${renderPass(seen, warnings)}${noCiLog}`;
     await markReady(ctx, this.registry);
     return finish('ok', report(opened, 'pipeline done', body), 'done', body);

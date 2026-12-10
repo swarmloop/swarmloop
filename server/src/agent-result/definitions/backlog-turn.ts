@@ -155,6 +155,7 @@ const action = requiredBy(
         Joi.object({
           id: Joi.string().required().description("The task's slug: lowercase letters, digits and dashes"),
           fixesMain: text('The repository whose red main the task fixes'),
+          fixesFlaky: text('The flaky check the task fixes, as its flaky-check event gives it'),
           manual: Joi.boolean().description('The task merges only on the owner OK'),
           ...taskFields,
           title: text('The title; the server refuses a new task without it'),
