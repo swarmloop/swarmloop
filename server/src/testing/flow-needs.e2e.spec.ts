@@ -250,16 +250,19 @@ describe('a task that needs a sibling waits for it', () => {
     expect(asked.state).toBe('waiting');
     expect(asked.stateReason?.code).toBe('NEEDS_ANSWERS');
 
-    await flow.app.app
-      .get(CommandService)
-      .submit('answer', KEY, { answers: [{ kind: 'question', id: asked.items[0].id, body: 'Build it in a.' }] });
+    await flow.app.app.get(CommandService).submit('answer', KEY, {
+      answers: [{ kind: 'question', id: asked.items[0].id, body: 'Build it in a.' }],
+      source: 'person',
+    });
     await flow.app.app.get(CommandService).idle();
     await flow.app.pipeline.whenIdle(KEY);
 
     expect(relaunched('a')).toHaveLength(2);
     expect(await handoff()).toContain('Build it in a.');
     expect(await handoff()).not.toContain(NOBODY);
-    expect(await documents().latestBody(KEY, 'contract')).toMatch(/- subtask a at \S+: Build it in a\./);
+    expect(await documents().latestBody(KEY, 'contract')).toMatch(
+      /- subtask a at \S+: The person answered: Build it in a\./,
+    );
     const after = await view();
     expect(after.items).toEqual([]);
     expect(after.stateReason?.code).not.toBe('NEEDS_ANSWERS');
@@ -315,7 +318,7 @@ describe('a task that needs a sibling waits for it', () => {
     await pass(false);
 
     expect(await documents().latestBody(`${KEY}-a`, 'answers')).toBe(
-      `question: ${REVIEW_QUESTION}\nanswer: Keep the catch-up.\n`,
+      `question: ${REVIEW_QUESTION}\nanswer: The planner decided: Keep the catch-up.\n`,
     );
     expect(await documents().latestBody(KEY, 'contract')).toMatch(/- subtask a at \S+: Keep the catch-up\./);
   });
@@ -332,14 +335,15 @@ describe('a task that needs a sibling waits for it', () => {
     expect(asked.items[0].label).toContain(`Subtask a asks: - ${REVIEW_QUESTION}`);
     expect(asked.stateReason?.code).toBe('NEEDS_ANSWERS');
 
-    await flow.app.app
-      .get(CommandService)
-      .submit('answer', KEY, { answers: [{ kind: 'question', id: asked.items[0].id, body: 'Keep it.' }] });
+    await flow.app.app.get(CommandService).submit('answer', KEY, {
+      answers: [{ kind: 'question', id: asked.items[0].id, body: 'Keep it.' }],
+      source: 'person',
+    });
     await flow.app.app.get(CommandService).idle();
     await flow.app.pipeline.whenIdle(KEY);
 
     expect(await documents().latestBody(`${KEY}-a`, 'answers')).toBe(
-      `question: ${REVIEW_QUESTION}\nanswer: Keep it.\n`,
+      `question: ${REVIEW_QUESTION}\nanswer: The person answered: Keep it.\n`,
     );
     expect((await view()).items).toEqual([]);
   });

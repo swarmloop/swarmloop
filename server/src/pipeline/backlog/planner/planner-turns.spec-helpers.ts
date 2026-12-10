@@ -186,7 +186,7 @@ export async function plannerTurnsHarness(
   const turns = new PlannerTurnActions(
     h.backlogs,
     chat,
-    new PlannerRules(h.backlogs, h.runs, holds),
+    new PlannerRules(h.backlogs, h.runs, holds, chat),
     backlogCalls,
     port,
     db.clock,

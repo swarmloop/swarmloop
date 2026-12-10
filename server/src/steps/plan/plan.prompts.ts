@@ -161,7 +161,7 @@ export function planAnswersStep(step: string, question: string, resultText: stri
   ].join('\n');
 }
 
-/** What the planner is asked in its own chat when the person answered the question it escalated for a step. */
+/** What the planner is asked in its own chat when its escalated question was answered; the answer carries its own head, naming who decided it. */
 export function planReadsAnswer(
   step: string,
   question: string,
@@ -176,10 +176,10 @@ export function planReadsAnswer(
     `The ${step} step had asked:`,
     question.trim(),
     '',
-    'The person answered:',
+    'The answer, headed with who decided it:',
     answer.trim(),
     '',
-    'Give the step the decision the person made, as one decision it follows. Do not change the plan and do not add requirements.',
+    'Give the step the decision of that answer, as one decision it follows. Do not change the plan and do not add requirements.',
     '',
     resultText,
   ].join('\n');

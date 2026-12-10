@@ -8,7 +8,7 @@ import { BacklogChatService } from '../api/backlogs/backlog-chat.service';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { ClaudeRuntime } from '../integrations/agent-runtime/claude/claude.runtime';
 import { sandboxArgs, type SandboxLaunch } from '../sandbox/launch/launch';
-import { BACKLOG, OWNER, bootMockupFlow, planOf, turnOf } from './mockup-flow.spec-helpers';
+import { BACKLOG, bootMockupFlow, planOf, turnOf } from './mockup-flow.spec-helpers';
 
 const KEY = 'm53';
 const QUESTION_TEXT = 'Do you approve the mockup of home? Answer OK, or say what to change.';
@@ -100,11 +100,14 @@ describe('a new page waits for the OK of its mockup through the one question pat
       action: 'answerRun',
       run: runs.a,
       answers: [{ body: 'Looks great, go ahead.' }],
+      source: 'person',
+      personMessage: await world.say('Looks great, go ahead.'),
       reason: 'The owner approved it in the chat.',
     });
-    await world.get(BacklogChatService).post(OWNER, BACKLOG, 'Looks great, go ahead.', 'ok');
     await world.plannerPass();
-    expect(await world.get(DocumentRepository).latestBody(runs.a, 'answers')).toContain('Looks great, go ahead.');
+    expect(await world.get(DocumentRepository).latestBody(runs.a, 'answers')).toContain(
+      'The person answered: Looks great, go ahead.',
+    );
 
     await world.again(runs.a);
     expect((await world.run(runs.a)).currentStep).toBe('plan-improve');
@@ -129,9 +132,10 @@ describe('a new page waits for the OK of its mockup through the one question pat
       action: 'answerRun',
       run: runs.a,
       answers: [{ body: 'Make the card wider.' }],
+      source: 'person',
+      personMessage: await world.say('Make the card wider.'),
       reason: 'The owner asked for changes.',
     });
-    await world.get(BacklogChatService).post(OWNER, BACKLOG, 'Make the card wider.', 'changes');
     await world.plannerPass();
 
     // The redrawn mockup is asked later, so it is another ask by the time it was put.
@@ -159,6 +163,7 @@ describe('a new page waits for the OK of its mockup through the one question pat
       action: 'answerRun',
       run: runs.a,
       answers: [{ kind: 'question', id: item.id, body: 'OK, it follows the design rules.' }],
+      source: 'planner',
       reason: 'It follows the design rules and the existing screens.',
     });
 

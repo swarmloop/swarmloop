@@ -77,6 +77,8 @@ export interface TaskState {
 
 /** A message of the chat; the files a person sent with it are named by id, so the planner can put them on a task. */
 interface ChatMessage {
+  /** The id a relay of the person's words names. */
+  id: number;
   author: MessageAuthor;
   text: string;
   at: string;
@@ -121,8 +123,8 @@ export interface TurnState {
   events: TurnEvent[];
 }
 
-function messageState({ author, text, createdAt, attachments }: BacklogMessageRecord): ChatMessage {
-  return { author, text, at: createdAt, attachments };
+function messageState({ id, author, text, createdAt, attachments }: BacklogMessageRecord): ChatMessage {
+  return { id: id as number, author, text, at: createdAt, attachments };
 }
 
 /** Rebuilds the planner's state for one turn from the database: never from the whole chat, never from a run's chat. */

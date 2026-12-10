@@ -177,6 +177,7 @@ describe('the planner of an epic escalates the question of a part', () => {
       action: 'answerRun',
       run: KEY,
       answers: [{ kind: 'question', id: held.id, body: 'Ids are numbers.' }],
+      source: 'planner',
       reason: 'The requirements name numeric ids.',
     });
     await flow.backlog().scheduler.tick();
@@ -184,7 +185,7 @@ describe('the planner of an epic escalates the question of a part', () => {
     await flow.app.pipeline.whenIdle(KEY);
     await epicPass();
 
-    expect(await documents().latestBody(child, 'answers')).toContain('answer: Ids are numbers.');
+    expect(await documents().latestBody(child, 'answers')).toContain('answer: The planner decided: Ids are numbers.');
   });
 
   it('goes on as before with an answer that has a decision and no escalation', async () => {
@@ -193,7 +194,9 @@ describe('the planner of an epic escalates the question of a part', () => {
 
     await epicPass();
 
-    expect(await documents().latestBody(child, 'answers')).toBe(`question: ${QUESTION}\nanswer: Ids are numbers.\n`);
+    expect(await documents().latestBody(child, 'answers')).toBe(
+      `question: ${QUESTION}\nanswer: The planner decided: Ids are numbers.\n`,
+    );
     expect(await items()).toEqual([]);
     const chat = await chatOf();
     expect(chat.filter((entry) => entry.key.startsWith('decision-')).map((entry) => entry.text)).toEqual([
@@ -207,13 +210,15 @@ describe('the planner of an epic escalates the question of a part', () => {
     const child = await epicWithAskingPart();
     const epic = (await get(RunRepository).findRun(KEY))!;
     const at = new Date(flow.app.clock.now()).toISOString();
-    const record = [{ asker: 'subtask:a', decide: `- ${QUESTION}`, answer: 'Ids are numbers.', at }];
+    const record = [
+      { asker: 'subtask:a', decide: `- ${QUESTION}`, answer: 'The planner decided: Ids are numbers.', at },
+    ];
     await documents().putDocument(epic, 'answered_questions', JSON.stringify(record));
 
     await epicPass();
 
     expect(await items()).toEqual([]);
-    expect(await documents().latestBody(child, 'answers')).toContain('answer: Ids are numbers.');
+    expect(await documents().latestBody(child, 'answers')).toContain('answer: The planner decided: Ids are numbers.');
     expect(await documents().latestBody(KEY, 'contract')).toContain('Ids are numbers.');
   });
 });

@@ -164,6 +164,7 @@ describe('a planner escalates in its reply to a message on the plan step path', 
       action: 'answerRun',
       run: KEY,
       answers: [{ kind: 'question', id: held.id, body: 'Cursor.' }],
+      source: 'planner',
       reason: 'The requirements name the cursor.',
     });
     await flow.backlog().scheduler.tick();
@@ -175,7 +176,9 @@ describe('a planner escalates in its reply to a message on the plan step path', 
     expect(asked).toHaveLength(1);
     expect(asked[0].facts).toMatchObject({ runKey: KEY, questionId: held.id });
     expect(events.filter((event) => event.kind === 'run-needs-person')).toEqual([]);
-    expect(launches('plan')[1].prompt).toContain('The person answered:\nCursor.');
+    expect(launches('plan')[1].prompt).toContain(
+      'The answer, headed with who decided it:\nThe planner decided: Cursor.',
+    );
     expect(await items()).toEqual([]);
     expect((await entries()).filter((entry) => entry.state === 'pending')).toEqual([]);
     expect((await get(RunRepository).findRun(KEY))!.currentStep).not.toBe(waitedAt);
@@ -194,10 +197,16 @@ describe('a planner escalates in its reply to a message on the plan step path', 
     expect(item.parts?.decide).toBe(DECIDE);
     const waitedAt = (await get(RunRepository).findRun(KEY))!.currentStep;
 
-    await get(RunAnswersService).answers(KEY, { answers: [{ kind: 'question', id: item.id, body: 'Cursor.' }] });
+    await get(RunAnswersService).answers(
+      KEY,
+      { answers: [{ kind: 'question', id: item.id, body: 'Cursor.' }] },
+      'person',
+    );
     await flow.app.pipeline.whenIdle(KEY);
 
-    expect(launches('plan')[1].prompt).toContain('The person answered:\nCursor.');
+    expect(launches('plan')[1].prompt).toContain(
+      'The answer, headed with who decided it:\nThe person answered: Cursor.',
+    );
     expect(await items()).toEqual([]);
     expect((await entries()).filter((entry) => entry.state === 'pending')).toEqual([]);
     expect((await get(RunRepository).findRun(KEY))!.currentStep).not.toBe(waitedAt);

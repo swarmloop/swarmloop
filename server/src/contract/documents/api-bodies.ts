@@ -30,6 +30,9 @@ export interface ResumeBody extends CommandInput {
   prompt?: string;
 }
 
+/** Who decided an answer: the planner itself, or the person whose words the planner relays. */
+export type AnswerSource = 'planner' | 'person';
+
 export interface AnswersBody extends CommandInput {
   answers?: { kind?: string; id?: string; body?: string }[];
 }
