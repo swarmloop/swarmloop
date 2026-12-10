@@ -22,7 +22,7 @@ import type { CreatedTokenView, TokenLifetime, TokenView } from '@contract/peopl
 import { createToken, listTokens, revokeToken, useExistingToken as adoptToken } from '../../lib/endpoints/endpoints';
 import { localTime } from '../../lib/format/format';
 import { usePhone } from '../../lib/appearance/use-phone';
-import { Placeholders } from '../overview';
+import { Placeholders } from '../stats';
 import { ConfirmDialog } from '../shell';
 
 const LIFETIMES: { label: string; value: string }[] = [
