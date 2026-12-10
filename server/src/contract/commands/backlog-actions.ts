@@ -35,6 +35,7 @@ interface TaskFieldsBody {
   proof: string[];
   manual: boolean;
   fixesMain: string | null;
+  fixesFlaky: string | null;
   /** The milestone number, or none for a backlog item. */
   milestone: number | null;
   /** Upload ids from `POST /uploads`. */
@@ -52,7 +53,7 @@ export interface AddTaskBody extends Partial<TaskFieldsBody> {
  * it; a task that changed since is refused with the task as it is now. A task that has started takes only a change that
  * adds to its `depends` (the whole list, with every current dependency), and no other field.
  */
-export type ChangeTaskBody = Partial<Omit<TaskFieldsBody, 'manual' | 'fixesMain'>> & {
+export type ChangeTaskBody = Partial<Omit<TaskFieldsBody, 'manual' | 'fixesMain' | 'fixesFlaky'>> & {
   expectedRevision?: number;
   /** The 0-based place the task takes among the tasks of its target group, which is its `milestone` when given. */
   position?: number;

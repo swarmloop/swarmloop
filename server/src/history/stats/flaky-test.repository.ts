@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { FlakyTestEntity } from './flaky-test.entity';
 
-export type FlakyTestDraft = Omit<FlakyTestEntity, 'id'>;
+type FlakyTestDraft = Omit<FlakyTestEntity, 'id'>;
 
 /** The tests that failed and passed on the same code. Records are only added. */
 @Injectable()
@@ -14,10 +14,13 @@ export class FlakyTestRepository {
     await this.rows.insert(draft);
   }
 
-  /** True when the test has records on two different runs or a record on `mainRef`. */
-  async blocks(project: string, test: string, mainRef: string): Promise<boolean> {
-    const records = await this.rows.find({ select: { runId: true, ref: true }, where: { project, test } });
-    const runs = new Set(records.map((record) => record.runId));
-    return runs.size >= 2 || records.some((record) => record.ref === mainRef);
+  /** The failed and the passing log of the latest record of a test on a run; null when the run has none. */
+  async logsOf(runId: string, project: string, test: string): Promise<{ failedLog: string; passedLog: string } | null> {
+    const row = await this.rows.findOne({
+      select: { failedLog: true, passedLog: true },
+      where: { runId, project, test },
+      order: { id: 'DESC' },
+    });
+    return row ? { failedLog: row.failedLog, passedLog: row.passedLog } : null;
   }
 }
