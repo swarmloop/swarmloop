@@ -17,7 +17,7 @@ import {
 } from '../lib/endpoints/endpoints';
 import { BacklogScreen } from '../features/backlogs';
 import { RunScreen } from '../features/run';
-import { backlogChatView, backlogView, task } from '../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, summaryOf, task } from '../test/fixtures/backlog-fixtures';
 import { flowView, runSummary, stepView, visitView } from '../test/fixtures/fixtures';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
 import { QueryWrapper } from '../test/render/query-wrapper';
@@ -113,7 +113,7 @@ beforeEach(() => {
         : stepView({ step, descriptor: { name: step, kind: 'agent' } }),
     ),
   );
-  vi.mocked(listBacklogs).mockResolvedValue([backlogWith('Task two')]);
+  vi.mocked(listBacklogs).mockResolvedValue([summaryOf(backlogWith('Task two'))]);
   vi.mocked(getBacklog).mockResolvedValue(backlogWith('Task two'));
   vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
   vi.mocked(getRepositoryMain).mockRejectedValue(new Error('offline'));

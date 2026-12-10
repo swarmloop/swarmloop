@@ -9,7 +9,7 @@ import {
   sendBacklogMessage,
 } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, chatMessage, milestone } from '../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, chatMessage, milestone, summaryOf } from '../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
 import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel, usePanelPage } from '../shell';
@@ -57,7 +57,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   window.localStorage.clear();
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
-  vi.mocked(listBacklogs).mockResolvedValue([shop, swarmloop]);
+  vi.mocked(listBacklogs).mockResolvedValue([shop, swarmloop].map(summaryOf));
   vi.mocked(getBacklog).mockImplementation((name) => Promise.resolve(name === 'shop' ? shop : swarmloop));
   vi.mocked(getBacklogChat).mockImplementation((name) =>
     Promise.resolve(backlogChatView({ messages: [chatMessage({ text: chats[name] })] })),
@@ -155,7 +155,7 @@ describe('PlannerPanel', () => {
   });
 
   it('shows no switch for one backlog', async () => {
-    vi.mocked(listBacklogs).mockResolvedValue([shop]);
+    vi.mocked(listBacklogs).mockResolvedValue([summaryOf(shop)]);
     show(<Page backlog="shop" />);
     await open();
     await screen.findByText('Shop plan');
@@ -179,7 +179,7 @@ describe('PlannerPanel', () => {
       tasks: [],
     });
     vi.mocked(getBacklog).mockResolvedValue(proposed);
-    vi.mocked(listBacklogs).mockResolvedValue([proposed]);
+    vi.mocked(listBacklogs).mockResolvedValue([summaryOf(proposed)]);
     vi.mocked(getBacklogChat).mockResolvedValue(
       backlogChatView({
         messages: [chatMessage({ author: 'planner', text: 'It is ready.', offers: [{ milestone: 1 }] })],

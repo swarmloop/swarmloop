@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import type { BacklogSubtaskView, BacklogTaskView } from '../../contract/backlog/backlog';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
-import type { SubtaskStatus } from '../../contract/steps/subtask';
 import { isEpic } from '../../contract/steps/subtask';
 import type { LiveRun } from '../../eta/eta.types';
 import { runEta } from '../../eta/run-eta';
@@ -10,12 +9,13 @@ import { runKind } from '../../eta/working-time';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
-import { storedState } from '../../history/run-state';
+import { storedState, type TaskStateRow } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
+import type { RunWaitEntity } from '../../history/waits/run-wait.entity';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { parseMergeRequests } from '../../steps/merge-request/record';
 import { EtaSummary } from '../eta-summary';
-import { milestoneEtaOf } from './milestone-cost';
+import { milestoneEta, type MilestoneTask } from './milestone-cost';
 
 const MERGE_REQUEST = 'merge_request';
 
@@ -27,19 +27,27 @@ function mergeRequestUrls(body: string): string[] {
 /** What a task shows of its run besides the run's state: its place in the flow, its cost, its time and its subtasks. */
 type TaskFigure = Pick<BacklogTaskView, 'step' | 'usd' | 'elapsedMs' | 'etaMs' | 'mergeRequests' | 'subtasks'>;
 
-/** A task as the milestone's time left reads it: its slug, status and dependencies, and its run once it has started. */
-interface MilestoneTask {
-  slug: string;
-  status: SubtaskStatus;
-  depends: string[];
-  runKey: string | null;
-}
-
 /** The figures of the started tasks of a backlog, and the time left of any set of its tasks. */
 interface BacklogFigures {
   byRun: ReadonlyMap<string, TaskFigure>;
   /** The time left for the open tasks given, in milliseconds; null when none is open or one waits for a person. */
   milestoneEta: (tasks: readonly MilestoneTask[]) => number | null;
+}
+
+/** The live run of a task's run row, with its waits: what the time left of the run is worked out from. */
+export function liveRunOf(
+  run: TaskStateRow & Pick<RunEntity, 'parentRunId' | 'epicAt' | 'stepStartedAt'>,
+  waits: readonly Pick<RunWaitEntity, 'startedAt' | 'endedAt'>[],
+): LiveRun {
+  const { state, reason } = storedState(run);
+  return {
+    kind: runKind({ parentRunId: run.parentRunId?.toString(), epicAt: run.epicAt }),
+    state,
+    reason,
+    currentStep: run.currentStep,
+    stepStartedAt: run.stepStartedAt,
+    waits: waits.map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
+  };
 }
 
 /** The figures of each started task of a backlog, read from its run and the runs of its subtasks. */
@@ -82,15 +90,7 @@ export class TaskFigures {
     const lives = new Map<string, LiveRun>();
     for (const run of started) {
       const subtasks = (children.get(run.key) ?? []).map((child) => this.subtaskOf(child, usdOf(child), now));
-      const { state, reason } = storedState(run);
-      const live: LiveRun = {
-        kind: runKind({ parentRunId: run.parentRunId?.toString(), epicAt: run.epicAt }),
-        state,
-        reason,
-        currentStep: run.currentStep,
-        stepStartedAt: run.stepStartedAt,
-        waits: (waits.get(run.id) ?? []).map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
-      };
+      const live = liveRunOf(run, waits.get(run.id) ?? []);
       lives.set(run.key, live);
       byRun.set(run.key, {
         step: run.currentStep || null,
@@ -101,17 +101,10 @@ export class TaskFigures {
         subtasks,
       });
     }
-    const milestoneEta = (tasks: readonly MilestoneTask[]) =>
-      milestoneEtaOf(
-        tasks.map(({ slug, status, depends, runKey }) => {
-          const run = runKey === null ? undefined : lives.get(runKey);
-          return { id: slug, status, depends, ...(run ? { run } : {}) };
-        }),
-        table,
-        this.config.env.BACKLOG_PARALLEL,
-        at,
-      );
-    return { byRun, milestoneEta };
+    return {
+      byRun,
+      milestoneEta: (tasks) => milestoneEta(tasks, lives, table, this.config.env.BACKLOG_PARALLEL, at),
+    };
   }
 
   private subtaskOf(child: RunEntity, usd: number, now: number): BacklogSubtaskView {
