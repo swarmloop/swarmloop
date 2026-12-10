@@ -71,8 +71,8 @@ function check(status: PipelineCheck['status']): PipelineCheck {
   };
 }
 
-/** How the recording start port answers: the run is made, made and then the request times out, or never made. */
-export type StartMode = 'ok' | 'timeout' | 'lost';
+/** How the recording start port answers: the run is made, made and then the request times out, never made, or the backlog is paused just before the run is claimed. */
+export type StartMode = 'ok' | 'timeout' | 'lost' | 'pause';
 
 /** `no-ci` is a branch with no pipeline at all; `no-pipeline` is a new head with no pipeline yet on a branch that has CI. */
 export type MainStyle = 'green' | 'red' | 'pending' | 'no-pipeline' | 'no-ci';
@@ -249,11 +249,21 @@ export async function backlogHarness(parallel = 3) {
   const mode = { current: 'ok' as StartMode };
   const port = new BacklogStartPort();
   port.register(async (start) => {
+    if (mode.current === 'lost') {
+      starts.push(start);
+      throw new Error('start request failed');
+    }
+    if (mode.current === 'pause') {
+      const run = (await runs.findRun(start.key)) as RunEntity;
+      const backlog = (await backlogs.listBacklogs()).find((found) => found.id === run.backlogId);
+      await backlogs.saveBacklog({ ...(backlog as NonNullable<typeof backlog>), paused: true });
+    }
+    // The start command takes the planned run: it leaves its wait for the backlog, unless the backlog is paused.
+    const claimed = await runs.changeUnlessBacklogPaused(start.key, (run) => writeRunState(run, { status: 'waiting' }));
+    if (!claimed) return 'paused';
     starts.push(start);
-    if (mode.current === 'lost') throw new Error('start request failed');
-    // The start command takes the planned run: it leaves its wait for the backlog.
-    await runs.change(start.key, (run) => writeRunState(run, { status: 'waiting' }));
     if (mode.current === 'timeout') throw new Error('start request timed out');
+    return 'started';
   });
   let position = 0;
   const { actions, stops, taskRun } = actionParts(db, config, remoteOf(null, []));
@@ -286,6 +296,10 @@ export async function backlogHarness(parallel = 3) {
     /** The hold of a run on a task or a main it waits for, as the gate before a step asks it. */
     hold,
     starts,
+    /** The merge, the epic main moves and the main wake of the scheduler, to run on a list of backlogs a spec read earlier. */
+    merge,
+    epicMoves,
+    mainWake,
     /** The action service over the same database. */
     actions,
     /** The stop commands the actions asked for, as `stop <run key>`. */
@@ -370,6 +384,11 @@ export async function backlogHarness(parallel = 3) {
         paused: options.paused ?? false,
         createdAt: NOW,
       });
+    },
+    /** Pauses or unpauses a backlog, as the pause and unpause actions do. */
+    async setPaused(name: string, paused: boolean): Promise<void> {
+      const backlog = await backlogs.findBacklog(name);
+      await backlogs.saveBacklog({ ...(backlog as NonNullable<typeof backlog>), paused });
     },
     seedMilestone(
       backlogId: number,

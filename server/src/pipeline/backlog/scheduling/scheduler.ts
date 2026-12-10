@@ -144,6 +144,8 @@ export class BacklogScheduler implements OnModuleDestroy {
     this.lastServed = last;
     const taken = [...chosen.values()].reduce((sum, tasks) => sum + tasks.length, 0);
     for (const pass of open) {
+      // The pass read this backlog before its merges and moves: a pause since then starts nothing and says nothing.
+      if (!(await this.backlogs.isOpen(pass.id))) continue;
       const mine = chosen.get(pass.id) ?? [];
       await this.say(pass, mains, mine, held + taken);
       for (const task of mine) await this.start(pass, task, mains);
@@ -213,11 +215,14 @@ export class BacklogScheduler implements OnModuleDestroy {
     }
   }
 
-  /** Starts the planned run of the task. A start that throws leaves the run planned, and the next tick tries again. */
+  /**
+   * Starts the planned run of the task. A start that throws leaves the run planned, and the next tick tries again. A
+   * start that finds the backlog paused leaves it planned and writes nothing: the pause is no failure.
+   */
   private async start(pass: BacklogPass, task: BacklogTask, mains: ReadonlyMap<string, MainReading>): Promise<void> {
     const record = pass.records.get(task.id) as BacklogTaskRecord;
     try {
-      await this.port.start({
+      const outcome = await this.port.start({
         key: record.key,
         title: record.title,
         prompt: record.description,
@@ -230,7 +235,7 @@ export class BacklogScheduler implements OnModuleDestroy {
           state: mains.get(repository)?.state ?? 'unreadable',
         })),
       });
-      await this.update(pass, task.id, { attachmentsOwner: null });
+      if (outcome === 'started') await this.update(pass, task.id, { attachmentsOwner: null });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       await this.update(pass, task.id, { note: `could not start: ${reason}; next try on the next tick` });

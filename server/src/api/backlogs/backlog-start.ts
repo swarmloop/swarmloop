@@ -30,11 +30,10 @@ export class BacklogStart implements OnModuleInit {
       // planned, and the next pass tries again.
       await this.commands.assertCredentials({ targetPath: null, startedBy: owner, agents });
       const plan = await this.runs.plan({ key, prompt, projects }, owner, true);
-      // The run takes the files through its own attachments: the start command, the prompt and retention find them there.
-      if (from !== key) await this.files.move(from, key, files);
       // The run is the task's own row: the owner and the agents are the person's at this start, a run with a title
-      // keeps it, and the run leaves its wait for the backlog now, so no later pass starts it a second time.
-      await this.runRows.change(key, (run) => {
+      // keeps it, and the run leaves its wait for the backlog now, so no later pass starts it a second time. A paused
+      // backlog refuses the claim, and the task stays planned with its files where they are.
+      const claimed = await this.runRows.changeUnlessBacklogPaused(key, (run) => {
         // The run's time starts here, as a run's does: the days the task waited as planned are no run time.
         run.createdAt = this.clock.iso();
         Object.assign(run, ownerColumns(owner, agents, run.createdAt));
@@ -42,7 +41,10 @@ export class BacklogStart implements OnModuleInit {
         run.mainAtStart = mains;
         writeRunState(run, { status: 'waiting' });
       });
+      if (!claimed) return 'paused';
       try {
+        // The run takes the files through its own attachments: the start command, the prompt and retention find them there.
+        if (from !== key) await this.files.move(from, key, files);
         await this.commands.submit(
           'start',
           key,
@@ -54,6 +56,7 @@ export class BacklogStart implements OnModuleInit {
         await this.runRows.change(key, (run) => writeRunState(run, { status: 'waiting', reason: plannedReason('') }));
         throw error;
       }
+      return 'started';
     });
   }
 }

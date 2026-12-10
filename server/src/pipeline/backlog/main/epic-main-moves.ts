@@ -45,7 +45,10 @@ export class EpicMainMoves {
     private readonly rebases: MainRebaseSend,
   ) {}
 
-  /** One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains. */
+  /**
+   * One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains.
+   * A backlog paused since the pass read it is read again before each move, and its epics move no more.
+   */
   async run(backlogs: Backlog[], mains: Map<string, MainReading>): Promise<void> {
     for (const backlog of backlogs.filter((found) => !found.paused)) {
       const records = await this.backlogs.tasks(backlog.id as number);
@@ -58,9 +61,11 @@ export class EpicMainMoves {
         if (!epic || !(await this.rebaser.takesMain(epic)) || !(await this.rebaser.subtasksIdle(epic))) continue;
         await readMains(this.host, task.repositories, backlog.owner, mains);
         const heads = await this.newHeads(epic, task, mains);
-        if (heads.length > 0) await this.move(backlog, task, epic, heads);
-        else if (waitsForMain(epic) && taskWait(shown, tasks, mains) === null)
-          await this.wake(backlog, task, epic, mains);
+        const wakes = heads.length === 0 && waitsForMain(epic) && taskWait(shown, tasks, mains) === null;
+        if (heads.length === 0 && !wakes) continue;
+        if (!(await this.backlogs.isOpen(backlog.id as number))) break;
+        if (wakes) await this.wake(backlog, task, epic, mains);
+        else await this.move(backlog, task, epic, heads);
       }
     }
   }
