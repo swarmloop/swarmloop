@@ -171,13 +171,8 @@ export function ReadinessPanel(): ReactElement {
                     sx={{ display: 'block', color: 'text.secondary', lineHeight: 1.3 }}
                     noWrap
                   >
-                    {item.status === 'ok' ? item.short : word}
+                    {item.short}
                   </Typography>
-                  {item.ownUse ? (
-                    <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', lineHeight: 1.3 }}>
-                      {item.ownUse}
-                    </Typography>
-                  ) : null}
                 </Box>
               </Box>
             </Tooltip>

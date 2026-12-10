@@ -57,7 +57,6 @@ describe('OwnUseMeter', () => {
 
     expect(meter.last()).toEqual({
       line: 'swarmloop uses worktrees 2.0 KB, logs 1.0 KB, backups 3.0 MB, environment cache 0 B',
-      parts: 'worktrees 2.0 KB, logs 1.0 KB, backups 3.0 MB, environment cache 0 B',
       at: clock.now(),
     });
   });
@@ -90,7 +89,6 @@ describe('OwnUseMeter', () => {
 
     expect(meter.last()).toEqual({
       line: expect.stringContaining('worktrees 4.0 KB'),
-      parts: expect.stringContaining('worktrees 4.0 KB'),
       at: clock.now(),
     });
 
@@ -100,7 +98,6 @@ describe('OwnUseMeter', () => {
 
     expect(meter.last()).toEqual({
       line: expect.stringContaining('worktrees 8.0 KB'),
-      parts: expect.stringContaining('worktrees 8.0 KB'),
       at: clock.now(),
     });
   });
@@ -119,7 +116,6 @@ describe('OwnUseMeter', () => {
 
     expect(meter.last()).toEqual({
       line: expect.stringContaining('worktrees 4.0 KB'),
-      parts: expect.stringContaining('worktrees 4.0 KB'),
       at: clock.now(),
     });
   });

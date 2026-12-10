@@ -1,3 +1,4 @@
+import { SERVER_BUSY_MESSAGE } from '@contract/states/server-pause';
 import { apiBaseUrl } from './runtime-config';
 
 /** The address of an API path: through the dashboard's proxy in the browser, straight to the API on the server. */
@@ -9,8 +10,6 @@ export function apiUrl(path: string): string {
   return `/swarmloop-api${suffix}`;
 }
 
-/** What the dashboard's proxy answers with 503 when the API does not answer in time. */
-const PROXY_BUSY_MESSAGE = 'the server is busy';
 /** What the dashboard's proxy answers with 503 when the connection to the API fails. */
 const PROXY_UNREACHABLE_MESSAGE = 'the server is unreachable';
 
@@ -47,7 +46,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   signedOut(response);
   if (!response.ok) {
     const { message, code } = await errorBody(response);
-    if (response.status === 503 && message === PROXY_BUSY_MESSAGE) {
+    if (response.status === 503 && message === SERVER_BUSY_MESSAGE) {
       throw new ApiError(503, 'The server is busy, retrying', true);
     }
     if (response.status === 503 && message === PROXY_UNREACHABLE_MESSAGE) {
