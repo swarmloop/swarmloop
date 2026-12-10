@@ -45,7 +45,7 @@ import { transaction } from '../database/transaction';
 export type { BacklogTaskRecord };
 
 /** A milestone with the backlog it belongs to, as `allMilestones` reads it. */
-interface MilestoneOfBacklog {
+export interface MilestoneOfBacklog {
   backlogName: string;
   backlogId: number;
   id: number;
@@ -56,7 +56,7 @@ interface MilestoneOfBacklog {
 }
 
 /** The newest main event of a repository in a backlog, as `latestMainEvents` reads it. */
-interface LatestMainEvent {
+export interface LatestMainEvent {
   backlogId: number;
   repository: string;
   kind: 'main-red' | 'main-green';

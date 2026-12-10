@@ -166,6 +166,21 @@ describe('TaskFigures', () => {
       expect(milestoneEta([{ ...task, status: 'merged' }])).toBeNull();
     }));
 
+  it('gives the time left of each active milestone by id, the same as the milestone estimate of the backlog view', () =>
+    withFigures(async ({ figures, runs }) => {
+      const run = await open(runs, 'going-1');
+      const { milestoneEta } = await figures.of(new Map([['going-1', run]]));
+      const task = { slug: 'going', status: 'running' as const, depends: [], runKey: 'going-1' };
+      const summary = { milestoneId: 7, slug: 'going', status: 'running' as const, depends: [], run };
+      const ended = { ...summary, milestoneId: 8, status: 'merged' as const, run: null };
+
+      const left = await figures.timeLeftOf([{ id: 7 }, { id: 8 }], [summary, ended]);
+
+      expect(left.get(7)).toBe(milestoneEta([task]));
+      expect(left.get(7)).toBeGreaterThan(0);
+      expect(left.get(8)).toBeNull();
+    }));
+
   it('shows a task whose run has not started as zeros', () => {
     expect(noFigures()).toEqual({ step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtasks: [] });
   });

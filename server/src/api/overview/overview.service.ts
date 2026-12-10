@@ -7,6 +7,7 @@ import { rangeStart } from '../stats/stats';
 import { AllTimeFactsService } from './all-time-facts';
 import { OverviewFigures } from './figures/overview-figures';
 import { RANGE_DAYS } from './period/period';
+import { BacklogFacts } from './scopes/backlog-facts';
 
 /** The Overview's answer for one range and time zone, from what one request reads of each table. */
 @Injectable()
@@ -16,6 +17,7 @@ export class OverviewService {
     private readonly stats: StatsRepository,
     private readonly allTime: AllTimeFactsService,
     private readonly runs: RunRepository,
+    private readonly backlogs: BacklogFacts,
   ) {}
 
   /** The figures of a range and time zone, counted at once from one read of each table. */
@@ -36,6 +38,6 @@ export class OverviewService {
    */
   async answer(view: RunsView, range: OverviewRange, tzOffset: number): Promise<OverviewView> {
     const figures = await this.figuresOf(range, tzOffset);
-    return figures.answer(view, await this.allTime.of(view), this.clock.now());
+    return figures.answer(view, await this.allTime.of(view), await this.backlogs.read(), this.clock.now());
   }
 }

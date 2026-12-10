@@ -2,6 +2,7 @@ import type { OverviewRange, RunsView } from '../../../contract/api';
 import type { FamilyRows, StatsLoopRow, StatsRunRow, StatsStepRow } from '../../../history/stats/stats.repository';
 import type { StatsTurnRow } from '../../../history/stats/turns';
 import type { AllTimeFacts } from '../period/facts';
+import { NO_BACKLOGS } from '../overview.spec-helpers';
 import { taskRow } from '../milestones/task-rows.spec-helpers';
 import { MICRO } from './family-figures';
 import { OverviewFigures, type FiguresReading } from './overview-figures';
@@ -107,7 +108,7 @@ function counted(reading: FiguresReading, range: OverviewRange): OverviewFigures
 
 /** What the figures answer for `now`. */
 const answerOf = (figures: OverviewFigures): ReturnType<OverviewFigures['answer']> =>
-  figures.answer(VIEW, ALL_TIME, NOW);
+  figures.answer(VIEW, ALL_TIME, NO_BACKLOGS, NOW);
 
 describe('OverviewFigures', () => {
   describe.each(RANGES)('range %s: figures moved answer as figures counted at once', (range) => {
@@ -202,7 +203,11 @@ describe('OverviewFigures', () => {
   });
 
   describe('the figures of a milestone', () => {
-    const READS = { leftMsOf: () => 3_600_000, repositoriesOf: () => 2 };
+    const READS = {
+      milestones: [7, 8].map((id) => ({ id, status: 'active' as const, backlogName: 'main' })),
+      leftMsOf: () => 3_600_000,
+      repositoriesOf: () => 2,
+    };
 
     /** The base rows with the epic family and the other run in milestone 7, and a task row for each of the two. */
     function inMilestone(): FiguresReading {
@@ -238,7 +243,14 @@ describe('OverviewFigures', () => {
       const figures = counted(reading, 'all');
       expect(blockOf(figures)?.sentBack.total).toBe(0);
       expect(answerOf(figures).units).toEqual(answerOf(counted(inMilestone(), 'all')).units);
-      expect(answerOf(figures).scopes).toEqual([]);
+    });
+
+    it('gives a milestone with no task rows a zero block, and a run the returns kept for its family', () => {
+      const figures = counted(inMilestone(), 'all');
+      expect(figures.blocksByMilestone(NOW, READS).get(8)?.tasks).toMatchObject({ total: 0, percent: 0 });
+      expect(figures.sentBackOf('epic')).toBe(1);
+      expect(figures.sentBackOf('other')).toBe(0);
+      expect(figures.sentBackOf('unknown')).toBe(0);
     });
 
     it.each(RANGES)('a moved family changes its milestone as a fresh count does, range %s', (range) => {

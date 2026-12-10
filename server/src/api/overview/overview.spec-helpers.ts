@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import type { MilestoneStatus } from '../../contract/backlog/backlog';
 import type { TestingModule } from '@nestjs/testing';
 import type { Clock } from '../../core/clock';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
@@ -10,8 +11,13 @@ import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entiti
 import { RunRepository } from '../../history/runs/run.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
+import { taskFiguresOn } from '../../pipeline/backlog/queries.spec-helpers';
+import type { ReadinessItem } from '../../contract/views/readiness';
+import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
+import type { ReadinessService } from '../../readiness/readiness.service';
 import { AllTimeFactsService } from './all-time-facts';
 import { OverviewService } from './overview.service';
+import { BacklogFacts, type BacklogFactsRead } from './scopes/backlog-facts';
 
 /** 12:30 on 2026-11-10 in Warsaw in winter (tz -60). */
 export const NOW = Date.parse('2026-11-10T11:30:00.000Z');
@@ -115,35 +121,63 @@ export async function seedTurn(
     });
 }
 
-/** A backlog with one active milestone. */
-export async function seedMilestone(app: TestingModule): Promise<{ backlogId: number; milestoneId: number }> {
-  const backlogs = app.get(BacklogRepository);
-  const at = '2026-11-01T00:00:00.000Z';
-  const backlog = await backlogs.saveBacklog({
-    name: 'shop',
+/** A backlog with one active milestone, number 1. */
+export async function seedMilestone(
+  app: TestingModule,
+  { name = 'shop', repositories = ['repo'] }: { name?: string; repositories?: string[] } = {},
+): Promise<{ backlogId: number; milestoneId: number }> {
+  const backlog = await app.get(BacklogRepository).saveBacklog({
+    name,
     owner: 'ada',
-    repositories: ['repo'],
+    repositories,
     mergeMode: 'green',
     paused: false,
-    createdAt: at,
+    createdAt: '2026-11-01T00:00:00.000Z',
   });
-  const milestone = await backlogs.saveMilestone({
-    backlogId: backlog.id as number,
-    number: 1,
-    title: 'Checkout',
-    goal: '',
-    status: 'active',
-    createdAt: at,
+  const backlogId = backlog.id as number;
+  return { backlogId, milestoneId: await seedMilestoneOf(app, backlogId, 1, 'active') };
+}
+
+/** Another milestone of a backlog; the first one's title is Checkout and the others' are by number. */
+export async function seedMilestoneOf(
+  app: TestingModule,
+  backlogId: number,
+  number: number,
+  status: MilestoneStatus,
+): Promise<number> {
+  const milestone = await app.get(BacklogRepository).saveMilestone({
+    backlogId,
+    number,
+    title: number === 1 ? 'Checkout' : `Milestone ${number}`,
+    goal: `The goal of milestone ${number}, word for word.`,
+    status,
+    createdAt: '2026-11-01T00:00:00.000Z',
   });
-  return { backlogId: backlog.id as number, milestoneId: milestone.id as number };
+  return milestone.id as number;
 }
 
 const ALL_TIME = new WeakMap<TestingModule, AllTimeFactsService>();
 
+/** The backlog facts of a server with no backlog. */
+export const NO_BACKLOGS: BacklogFactsRead = {
+  backlogs: [],
+  milestones: [],
+  mainEvents: [],
+  readiness: [],
+  leftMs: new Map(),
+};
+
+/** The backlog facts over the app's repositories; `readiness` is the report the readiness service gives, with no docker to ask. */
+export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: ReadinessItem[] = []): BacklogFacts {
+  const report = { report: async () => ({ items: readiness, checkedAt: null }) } as unknown as ReadinessService;
+  return new BacklogFacts(app.get(BacklogRepository), app.get(BacklogSummaryReads), taskFiguresOn(app, clock), report);
+}
+
 /** The Overview service over the app's repositories, with a clock that stands at `NOW`; one app keeps one set of all-time figures. */
-export function overviewOn(app: TestingModule): OverviewService {
+export function overviewOn(app: TestingModule, readiness: ReadinessItem[] = []): OverviewService {
   const clock: Clock = new FakeClock(NOW);
   const allTime = ALL_TIME.get(app) ?? new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository));
   ALL_TIME.set(app, allTime);
-  return new OverviewService(clock, app.get(StatsRepository), allTime, app.get(RunRepository));
+  const facts = backlogFactsOn(app, clock, readiness);
+  return new OverviewService(clock, app.get(StatsRepository), allTime, app.get(RunRepository), facts);
 }
