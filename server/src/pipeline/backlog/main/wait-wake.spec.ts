@@ -199,6 +199,27 @@ describe('MainWaitWake', () => {
       expect(rebases(h)).toEqual([]);
     }));
 
+  it('wakes no run of a backlog paused after the pass read it', () =>
+    withHarness(async (h) => {
+      const { key } = await waitingRun(h);
+      h.setMain('web');
+      const read = await h.backlogs.listBacklogs();
+      await h.setPaused('one', true);
+      await h.mainWake.run(read, new Map());
+      expect(rebases(h)).toEqual([]);
+      expect(await messageOf(h, key)).toBe('waits for a green main of web');
+    }));
+
+  it('writes no new words on a run of a backlog paused after the pass read it', () =>
+    withHarness(async (h) => {
+      const { key } = await waitingRun(h);
+      await h.moveRun(key, { status: 'waiting', currentStep: 'implement', reason: { ...HELD, message: 'old words' } });
+      const read = await h.backlogs.listBacklogs();
+      await h.setPaused('one', true);
+      await h.mainWake.run(read, new Map());
+      expect(await messageOf(h, key)).toBe('old words');
+    }));
+
   describe('a started run whose task depends on a task that is not settled', () => {
     /** A backlog with a green main, and the started task `s` whose run is working at implement. */
     async function startedRun(h: Harness) {

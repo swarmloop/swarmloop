@@ -180,6 +180,15 @@ describe('EpicMainMoves', () => {
       expect(rebases(h)).toEqual([]);
     }));
 
+  it('moves no epic of a backlog paused after the pass read it', () =>
+    withHarness(async (h) => {
+      await epicBetweenPasses(h);
+      const read = await h.backlogs.listBacklogs();
+      await h.setPaused('one', true);
+      await h.epicMoves.run(read, new Map());
+      expect(rebases(h)).toEqual([]);
+    }));
+
   it('writes one event for a send the server refuses, and goes on', () =>
     withHarness(async (h) => {
       const { backlogId } = await epicBetweenPasses(h);
