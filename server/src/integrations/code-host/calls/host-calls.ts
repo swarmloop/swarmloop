@@ -58,7 +58,7 @@ export abstract class HostCalls {
     url: string,
     headers: Record<string, string>,
     calls: HttpCallDraft[],
-    init: { method?: string; body?: string } = {},
+    init: { method?: string; body?: string; hostError?: (body: Buffer) => string | null } = {},
   ): ReturnType<typeof request> {
     return request(this.clock, url, headers, calls, { ...init, classify: (at) => this.classifyCall(at) });
   }

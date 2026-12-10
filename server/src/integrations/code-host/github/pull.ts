@@ -56,6 +56,32 @@ export function graphqlUrl(root: string): string {
   return root.endsWith('/api/v3') ? `${root.slice(0, -'/v3'.length)}/graphql` : `${root}/graphql`;
 }
 
+/**
+ * The detail of GitHub's own GraphQL server error, or null when the answer is not one. GraphQL answers errors with
+ * HTTP 200. An error that refuses the request carries a `type` (NOT_FOUND, FORBIDDEN, UNPROCESSABLE, RATE_LIMITED),
+ * as GitHub's GraphQL documentation shows for its rate limit errors (docs.github.com, "Rate limits and query limits
+ * for the GraphQL API"); an error with no `type` is a failure of GitHub itself that a later try may clear. The decision
+ * reads the `type` field only, never the message text.
+ */
+export function graphqlServerError(body: Buffer): string | null {
+  let answer: { errors?: unknown } | null;
+  try {
+    answer = JSON.parse(body.toString('utf8')) as { errors?: unknown } | null;
+  } catch {
+    return null;
+  }
+  const errors = answer?.errors;
+  if (!Array.isArray(errors) || errors.length === 0) {
+    return null;
+  }
+  const entries = errors as ({ type?: unknown; message?: unknown } | null)[];
+  if (entries.some((entry) => typeof entry?.type === 'string')) {
+    return null;
+  }
+  const message = entries[0]?.message;
+  return `GitHub GraphQL server error: ${typeof message === 'string' && message ? message : 'no message'}`;
+}
+
 export function apiRoot(baseUrl: string): string {
   const url = new URL(baseUrl);
   const host = url.hostname.toLowerCase();
