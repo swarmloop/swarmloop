@@ -1,6 +1,6 @@
 import type { StatsRows, StatsRunRow } from '../../history/stats/stats.repository';
 import { buildStats } from './stats';
-import { epicMs, medianMs, taskMs } from './units';
+import { average, epicMs, medianMs, taskMs } from './units';
 
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const START = '2026-11-10T08:00:00.000Z';
@@ -220,5 +220,13 @@ describe('the time of a task and of an epic', () => {
     expect(medianMs([null, 0, 10, 20, 40])).toBe(20);
     expect(medianMs([null, 0])).toBeNull();
     expect(medianMs([])).toBeNull();
+  });
+});
+
+describe('average', () => {
+  it('is 0 for none and the mean rounded to cents otherwise', () => {
+    expect(average([])).toBe(0);
+    expect(average([1, 2])).toBe(1.5);
+    expect(average([1, 1, 2])).toBe(1.33);
   });
 });

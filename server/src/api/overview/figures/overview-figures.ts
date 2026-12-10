@@ -1,11 +1,19 @@
-import type { OverviewRange, OverviewUnits, OverviewView, RunsView } from '../../../contract/api';
-import { activeMilestonesOf, type StatsTaskRow } from '../../../history/stats/milestone-tasks';
+import type { OverviewBlock, OverviewRange, OverviewUnits, OverviewView, RunsView } from '../../../contract/api';
+import { statusOf } from '../../../history/backlog/task-rows';
+import {
+  activeMilestonesOf,
+  type ActiveMilestoneRows,
+  type StatsTaskRow,
+} from '../../../history/stats/milestone-tasks';
 import type { FamilyRows } from '../../../history/stats/stats.repository';
 import type { StatsTurnRow, TurnFloor } from '../../../history/stats/turns';
 import { localDay } from '../../done-lately/local-day';
 import { bucketsOf } from '../../stats/counting';
 import { round } from '../../stats/groups';
 import { rangeStart } from '../../stats/stats';
+import { blockOf } from '../milestones/block';
+import { MilestoneSums } from '../milestones/milestone-sums';
+import { timeOf } from '../milestones/milestone-time';
 import { runningNow } from '../progress/running-now';
 import { whereWeAre } from '../progress/where-we-are';
 import { factsOf, type AllTimeFacts } from '../period/facts';
@@ -110,6 +118,7 @@ export class OverviewFigures {
   private readonly reasons = new Map<string, number>();
   private readonly firstTry = { merged: 0, firstTry: 0 };
   private readonly kept = new KeptUnits();
+  private readonly milestones = new MilestoneSums();
   private tasks: StatsTaskRow[] = [];
   lastTurnId = 0;
 
@@ -214,6 +223,43 @@ export class OverviewFigures {
     this.tasks = tasks;
   }
 
+  /**
+   * The block of each milestone that has task rows, by milestone id, for `now`. `leftMsOf` is the one milestone estimate
+   * over the open tasks of an active milestone; `repositoriesOf` the repository count of a backlog by its name.
+   */
+  blocksByMilestone(
+    now: number,
+    reads: {
+      leftMsOf: (tasks: ActiveMilestoneRows['tasks']) => number | null;
+      repositoriesOf: (backlog: string) => number;
+    },
+  ): Map<number, OverviewBlock> {
+    const rowsOf = new Map<number, StatsTaskRow[]>();
+    for (const row of this.tasks) rowsOf.set(row.milestoneId, [...(rowsOf.get(row.milestoneId) ?? []), row]);
+    return new Map(
+      [...rowsOf].map(([milestoneId, rows]) => {
+        const open = activeMilestonesOf(rows)[0]?.tasks;
+        const time = timeOf({
+          rows,
+          status: rows[0].milestoneStatus,
+          now,
+          leftMs: open ? reads.leftMsOf(open) : null,
+        });
+        return [
+          milestoneId,
+          blockOf({
+            milestoneId,
+            statuses: rows.map(({ taskState }) => statusOf(taskState)),
+            sum: this.milestones.of(milestoneId),
+            time,
+            turnUsd: this.turnUsd,
+            repositories: reads.repositoriesOf(rows[0].backlogName),
+          }),
+        ];
+      }),
+    );
+  }
+
   /** The Overview's answer for `now`: the same one a fresh count of the kept rows gives. */
   answer(view: RunsView, allTime: AllTimeFacts, now: number): OverviewView {
     const { range, tzOffset } = this.query;
@@ -269,6 +315,7 @@ export class OverviewFigures {
     this.firstTry.merged += sign * family.firstTry.merged;
     this.firstTry.firstTry += sign * family.firstTry.firstTry;
     this.kept.move(family.units, sign === 1);
+    this.milestones.move(family, sign);
   }
 
   private moveTurn(turn: TurnContribution, sign: 1 | -1): void {

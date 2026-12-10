@@ -2,6 +2,7 @@ import type { OverviewRange, RunsView } from '../../../contract/api';
 import type { FamilyRows, StatsLoopRow, StatsRunRow, StatsStepRow } from '../../../history/stats/stats.repository';
 import type { StatsTurnRow } from '../../../history/stats/turns';
 import type { AllTimeFacts } from '../period/facts';
+import { taskRow } from '../milestones/task-rows.spec-helpers';
 import { MICRO } from './family-figures';
 import { OverviewFigures, type FiguresReading } from './overview-figures';
 
@@ -198,5 +199,68 @@ describe('OverviewFigures', () => {
     );
     expect(figures.lastTurnId).toBe(9);
     expect(figures.openTurnIds).toEqual([3]);
+  });
+
+  describe('the figures of a milestone', () => {
+    const READS = { leftMsOf: () => 3_600_000, repositoriesOf: () => 2 };
+
+    /** The base rows with the epic family and the other run in milestone 7, and a task row for each of the two. */
+    function inMilestone(): FiguresReading {
+      const reading = base();
+      reading.runs = reading.runs.map((one) => ({ ...one, milestoneId: 7 }));
+      reading.tasks = [
+        taskRow(1, 'merged', {
+          milestoneId: 7,
+          createdAt: '2026-11-09T08:00:00.000Z',
+          doneAt: '2026-11-10T08:30:00.000Z',
+        }),
+        taskRow(3, 'running', { milestoneId: 7, createdAt: '2026-11-10T09:00:00.000Z' }),
+      ];
+      return reading;
+    }
+
+    const blockOf = (figures: OverviewFigures) => figures.blocksByMilestone(NOW, READS).get(7);
+
+    it('counts the returns, units and spend of the families of the milestone', () => {
+      const block = blockOf(counted(inMilestone(), 'all'));
+      expect(block?.tasks).toMatchObject({ merged: 1, running: 1, total: 2, percent: 50, epics: 1, subtasks: 1 });
+      expect(block?.sentBack).toEqual({ review: 0, checks: 1, pipeline: 0, total: 1 });
+      expect(block?.money.total.tasksUsd).toBeCloseTo(2.125);
+      expect(block?.money.total.plannerUsd).toBeCloseTo(0.3);
+      expect(block?.money.epic).toEqual({ usd: 2, ms: 88_200_000, finished: 1, subtasks: 1 });
+      expect(block?.money.subtask).toEqual({ usd: 1.5, ms: 90_000, finished: 1 });
+      expect(block?.time).toMatchObject({ finished: false, leftMs: 3_600_000 });
+    });
+
+    it('leaves out a family of no milestone, and the existing units figures as they were', () => {
+      const reading = inMilestone();
+      reading.runs = reading.runs.map((one) => ({ ...one, milestoneId: null }));
+      const figures = counted(reading, 'all');
+      expect(blockOf(figures)?.sentBack.total).toBe(0);
+      expect(answerOf(figures).units).toEqual(answerOf(counted(inMilestone(), 'all')).units);
+      expect(answerOf(figures).scopes).toEqual([]);
+    });
+
+    it.each(RANGES)('a moved family changes its milestone as a fresh count does, range %s', (range) => {
+      const figures = counted(inMilestone(), range);
+      const after = inMilestone();
+      const at = '2026-11-10T10:45:00.000Z';
+      after.runs[2] = done(3, 'other', '2026-11-10T09:00:00.000Z', at, { milestoneId: 7 });
+      after.doneRuns.push({ id: 3, state: 'done', mergeOutcome: merged(at), doneAt: at });
+      after.loops.push(loop(3, 'review', '2026-11-10T10:00:00.000Z'), loop(3, 'pipeline', '2026-11-10T10:10:00.000Z'));
+      after.steps.push(step(3, 0.75, '2026-11-10T10:00:00.000Z'));
+      figures.moveFamilies(familyOf(after, 3), DURATIONS, ['other']);
+      expect(figures.blocksByMilestone(NOW, READS)).toEqual(counted(after, range).blocksByMilestone(NOW, READS));
+    });
+
+    it('moves a family to another milestone', () => {
+      const figures = counted(inMilestone(), 'all');
+      const after = inMilestone();
+      after.runs[0] = { ...after.runs[0], milestoneId: 8 };
+      after.runs[1] = { ...after.runs[1], milestoneId: 8 };
+      figures.moveFamilies(familyOf(after, 1), DURATIONS, ['epic']);
+      expect(blockOf(figures)?.money.epic).toBeNull();
+      expect(blockOf(figures)?.sentBack.total).toBe(0);
+    });
   });
 });
