@@ -139,6 +139,14 @@ export class BacklogRepository implements BacklogWriters {
     return (await toTasks(this.dataSource.manager, [row]))[0];
   }
 
+  /** The task a run belongs to: its own, else the one of its epic (the run it is a part of); null for a run outside a backlog. */
+  async findTaskOfRun(run: RunEntity): Promise<BacklogTaskRecord | null> {
+    const own = await this.findTaskByRunKey(run.key);
+    if (own || run.parentRunId === null) return own;
+    const epic = await this.dataSource.manager.findOne(RunEntity, { where: { id: run.parentRunId } });
+    return epic ? this.findTaskByRunKey(epic.key) : null;
+  }
+
   /** The backlog, milestone and task slug of each run key that a task holds; other keys are left out. */
   async labelsFor(runKeys: string[]): Promise<Map<string, RunBacklog>> {
     const labels = new Map<string, RunBacklog>();

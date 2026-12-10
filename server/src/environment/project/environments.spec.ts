@@ -257,6 +257,15 @@ describe('ProjectEnvironments', () => {
       expect(ran(spawned)).toBe(2);
     });
 
+    it('runs all checks when the server revision differs', async () => {
+      const { service, input, spawned, env } = setup();
+      env.SWARMLOOP_BUILD_REVISION = 'aaaaaaa';
+      await service.check(input);
+      env.SWARMLOOP_BUILD_REVISION = 'bbbbbbb';
+      await service.check(input);
+      expect(ran(spawned)).toBe(2);
+    });
+
     it('stamps a pass with the generation and runs all checks again in the next generation', async () => {
       const { service, input, spawned, stored } = setup();
       input.run.generation = 0;
@@ -352,6 +361,16 @@ describe('ProjectEnvironments', () => {
         expect(failures(stored)).toEqual([]);
       });
 
+      it('returns none when the failure was recorded under another server revision', async () => {
+        let code = 2;
+        const { service, input, env } = setup({ config: browser, checkExit: () => code });
+        env.SWARMLOOP_BUILD_REVISION = 'aaaaaaa';
+        await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
+        code = 0;
+        env.SWARMLOOP_BUILD_REVISION = 'bbbbbbb';
+        expect((await service.check(input)).flaky).toEqual([]);
+      });
+
       it('returns none while the check still fails', async () => {
         const { service, input } = setup({ config: browser, checkCode: 2 });
         await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
@@ -375,6 +394,16 @@ describe('ProjectEnvironments', () => {
       await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
       writeFileSync(join(input.mounts[0].hostPath, 'new.txt'), 'x\n');
       await expect(service.check(input)).rejects.not.toBeInstanceOf(RequiredCheckRepeated);
+    });
+
+    it('throws a plain RequiredCheckFailed when the server revision changed in between', async () => {
+      const { service, input, env } = setup({ checkCode: 2 });
+      env.SWARMLOOP_BUILD_REVISION = 'aaaaaaa';
+      await expect(service.check(input)).rejects.toThrow(RequiredCheckFailed);
+      env.SWARMLOOP_BUILD_REVISION = 'bbbbbbb';
+      await expect(service.check({ ...input, step: 'implement-improve' })).rejects.not.toBeInstanceOf(
+        RequiredCheckRepeated,
+      );
     });
 
     it('throws a plain RequiredCheckFailed when another command failed on the same files', async () => {

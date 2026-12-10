@@ -15,6 +15,7 @@ import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import type { RunNames } from '../../../steps/shared/reports/run-names';
 import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
 import { FakeBacklogHost, pipelineOf } from '../../../testing/fakes/fake-backlog-host';
+import { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import { EventFacts } from './facts/event-facts';
 import { plannerDatabase } from './planner.spec-helpers';
 import { RunFacts } from './facts/run-facts';
@@ -35,6 +36,7 @@ export function eventFactsOf(app: { get<T>(token: new (...args: never[]) => T): 
     host,
     runFacts,
     app.get(AttachmentStore),
+    app.get(FlakyTestRepository),
   );
 }
 
@@ -114,6 +116,7 @@ export async function plannerFacts() {
         attachments: [],
         manual: false,
         fixesMain: null,
+        fixesFlaky: null,
         status: 'waiting',
         runKey: null,
         note: '',

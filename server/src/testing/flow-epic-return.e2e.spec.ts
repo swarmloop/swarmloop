@@ -212,6 +212,7 @@ describe('a return to a split parent whose tasks are merged', () => {
       attachments: [],
       manual: false,
       fixesMain: null,
+      fixesFlaky: null,
       status: 'running',
       runKey: KEY,
       note: '',

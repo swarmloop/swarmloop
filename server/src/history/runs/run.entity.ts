@@ -170,6 +170,10 @@ export class RunEntity {
   @Column({ name: 'fixes_main', type: 'text', nullable: true })
   fixesMain!: string | null;
 
+  /** The flaky check the task fixes, as its flaky-check event names it. */
+  @Column({ name: 'fixes_flaky', type: 'text', nullable: true })
+  fixesFlaky!: string | null;
+
   @Column({ name: 'made_by', type: 'text', nullable: true })
   madeBy!: string | null;
 

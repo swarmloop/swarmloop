@@ -19,6 +19,7 @@ export type BacklogEventKind =
   | 'main-red'
   | 'main-green'
   | 'environment-broken'
+  | 'flaky-check'
   | 'run-chat'
   | 'requirement-ready'
   | 'milestone-ready'

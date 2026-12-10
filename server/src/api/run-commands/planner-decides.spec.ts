@@ -61,6 +61,7 @@ async function seedWaitingRun(app: Parts['app']) {
     attachments: [],
     manual: false,
     fixesMain: null,
+    fixesFlaky: null,
     status: 'running',
     runKey: 'going-1',
     note: '',

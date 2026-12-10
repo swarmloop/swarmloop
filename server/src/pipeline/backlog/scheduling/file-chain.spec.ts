@@ -19,6 +19,7 @@ function record(slug: string, position: number, overrides: Partial<BacklogTaskRe
     attachments: [],
     manual: false,
     fixesMain: null,
+    fixesFlaky: null,
     status: 'waiting',
     runKey: null,
     runState: null,

@@ -35,6 +35,7 @@ export function taskText(task: TaskState): string {
   ];
   if (task.attachments.length > 0) lines.push(`    attachments: ${fileList(task.attachments)}`);
   if (task.fixesMain !== null) lines.push(`    fixes the main of ${task.fixesMain}`);
+  if (task.fixesFlaky !== null) lines.push(`    fixes the flaky check ${task.fixesFlaky}`);
   if (task.wait) lines.push(`    waits: ${task.wait}`);
   if (task.reason) lines.push(`    reason: ${task.reason}`);
   for (const subtask of task.subtasks) {

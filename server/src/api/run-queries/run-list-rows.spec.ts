@@ -66,6 +66,7 @@ const taskIn = (backlogId: number, milestoneId: number | null, runKey: string | 
   attachments: [],
   manual: false,
   fixesMain: null,
+  fixesFlaky: null,
   status: 'running' as const,
   runKey,
   note: '',

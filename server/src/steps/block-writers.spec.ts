@@ -17,7 +17,6 @@ import { checkRepeatedBlock } from './implement/state/record';
 import { retryUnchangedPipeline } from './implement/returns/pipeline-return';
 import { stopEnd } from './pipeline/report/result';
 import { routeToEnd } from './contract/route';
-import { flakyBlock } from './shared/reports/flaky-recorder';
 import type { StepResult } from './contract/step-contract';
 import type { StepContext } from './step-core';
 import { automaticRebase } from './pipeline/delivery/rebase';
@@ -166,7 +165,6 @@ const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
     },
     onPerson(ERROR_CODES.PIPELINE_UNFIXED),
   ],
-  ['flakyBlock', () => afterRoute(flakyBlock(OPENED, 'a test'), 'pipeline'), onPerson(ERROR_CODES.TEST_FLAKY)],
   [
     'stopEnd for an unreadable log',
     () => afterRoute(stopEnd('l', REASON.ciLogUnavailable), 'pipeline'),

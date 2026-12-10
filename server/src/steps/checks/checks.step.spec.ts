@@ -25,6 +25,8 @@ import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { FlakyTestRepository } from '../../history/stats/flaky-test.repository';
 import { git } from '../implement/implement.step.spec-helpers';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { seedBacklogTask } from '../shared/questions/question-holds.spec-helpers';
 
 const failure =
   'billing-api: required check failed (exit 1):\n$ npm run lint\nerror: no-unused-vars\n\n' +
@@ -64,25 +66,21 @@ describe('checks step', () => {
   describe('a browser check that failed and then passed', () => {
     const flaky = [{ repo: 'billing-api', test: 'e2e', failedLog: 'red', passedLog: 'green' }];
 
-    it('is recorded through the one recorder and the run goes on', async () => {
+    it('is recorded through the one recorder and the run goes on, with one flaky-check event for a backlog run', async () => {
       const { app, runs } = await booted('PROJ-210');
       try {
+        const backlogId = await seedBacklogTask(app, 'PROJ-210');
         const check = jest
           .spyOn(app.get(EnvironmentService), 'check')
           .mockResolvedValue({ passed: 1, total: 1, flaky });
-        const record = jest.spyOn(app.get(FlakyTestRepository), 'record').mockResolvedValue(undefined);
-        jest.spyOn(app.get(FlakyTestRepository), 'blocks').mockResolvedValue(false);
         await app.get(PipelineService).step('checks', 'PROJ-210');
-        expect(record).toHaveBeenCalledWith(
-          expect.objectContaining({
-            project: 'billing-api',
-            test: 'e2e',
-            seed: '',
-            failedLog: 'red',
-            passedLog: 'green',
-          }),
-        );
         expect(await app.get(DocumentRepository).latestBody('PROJ-210', 'flaky')).toBe('flaky: e2e');
+        expect(await app.get(BacklogRepository).events(backlogId, 10)).toMatchObject([
+          {
+            kind: 'flaky-check',
+            facts: { project: 'billing-api', check: 'e2e', runKey: 'PROJ-210', fixesFlaky: 'billing-api: e2e' },
+          },
+        ]);
         expect((await runs.findRun('PROJ-210'))?.currentStep).toBe('code-review');
         expect((await runs.findRun('PROJ-210'))?.attemptsChecks).toBe(0);
         expect(check).toHaveBeenCalledTimes(1);
@@ -91,17 +89,19 @@ describe('checks step', () => {
       }
     });
 
-    it('ends with TEST_FLAKY when the test blocks', async () => {
+    it('goes on when the test already has findings on two runs', async () => {
       const { app, runs } = await booted('PROJ-211');
       try {
         jest.spyOn(app.get(EnvironmentService), 'check').mockResolvedValue({ passed: 1, total: 1, flaky });
-        jest.spyOn(app.get(FlakyTestRepository), 'record').mockResolvedValue(undefined);
-        jest.spyOn(app.get(FlakyTestRepository), 'blocks').mockResolvedValue(true);
-        const result = await app.get(PipelineService).step('checks', 'PROJ-211');
-        expect(result.message).toContain('TEST_FLAKY');
+        const earlier = { project: 'billing-api', test: 'e2e', ref: 'main', seed: '', failedLog: '', passedLog: '' };
+        for (const runId of ['OTHER-1', 'OTHER-2']) {
+          await app.get(FlakyTestRepository).record({ ...earlier, runId, createdAt: '2026-01-01T00:00:00.000Z' });
+        }
+        await app.get(PipelineService).step('checks', 'PROJ-211');
         const run = await runs.findRun('PROJ-211');
-        expect(JSON.parse(run?.stateReason ?? '{}')).toMatchObject({ code: 'TEST_FLAKY' });
+        expect(run?.currentStep).toBe('code-review');
         expect(run?.attemptsChecks).toBe(0);
+        expect(await app.get(DocumentRepository).latestBody('PROJ-211', 'flaky')).toBe('flaky: e2e');
       } finally {
         await app.close();
       }

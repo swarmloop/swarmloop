@@ -208,6 +208,33 @@ describe('PlannerRules', () => {
       expect(await refusal(harness, fix)).toBeNull();
     }));
 
+  it('refuses a second fix task of the same flaky check while one is open or planned, and allows one after it merged or for another check', () =>
+    withPlanner(async (harness) => {
+      const { backlogId, milestoneId } = await harness.seed();
+      const fix = { action: 'addTasks', tasks: [{ ...task, id: 'again', fixesFlaky: 'web: e2e' }] } as const;
+      expect(await refusal(harness, fix)).toBeNull();
+      await harness.task(backlogId, milestoneId, 'flaky-one', { fixesFlaky: 'web: e2e' });
+      expect(await refusal(harness, fix)).toContain('a task already fixes the flaky check web: e2e');
+      expect(
+        await refusal(harness, {
+          action: 'addTasks',
+          tasks: [{ ...task, id: 'other', fixesFlaky: 'web: unit' }],
+        }),
+      ).toBeNull();
+      expect(
+        await refusal(harness, {
+          action: 'addTasks',
+          tasks: [
+            { ...task, id: 'one', fixesFlaky: 'web: unit' },
+            { ...task, id: 'two', fixesFlaky: 'web: unit' },
+          ],
+        }),
+      ).toContain('a task already fixes the flaky check web: unit: two waits for one');
+
+      await harness.backlogs.saveTask({ ...(await harness.tasks(backlogId))[0], status: 'merged' });
+      expect(await refusal(harness, fix)).toBeNull();
+    }));
+
   it('puts a fix without a milestone in the active milestone, and refuses it when none is active', () =>
     withPlanner(async (harness) => {
       await harness.seed();
