@@ -10,6 +10,7 @@ import type { StatsTurnRow } from '../../../history/stats/turns';
 import { localDay } from '../../done-lately/local-day';
 import { bucketsOf, shiftDay } from '../../stats/counting';
 import { returnsOf } from '../../stats/returns';
+import { countedRunsOf, endedBy, epicMs, sumOver, taskMs } from '../../stats/units';
 import { firstTryOf } from '../period/facts';
 import { moneyOf, spendOf } from '../period/money';
 import { RANGE_DAYS, type CountWindow } from '../period/period';
@@ -41,7 +42,29 @@ interface Contribution {
 /** The rows of one family: its runs, the done ones, its step rows and its loop rows. */
 export type FamilyReading = Pick<FamilyRows, 'runs' | 'doneRuns' | 'steps' | 'loops'>;
 
+/** The returns of a family by the source that sent the work back. */
+export interface ReturnKinds {
+  review: number;
+  checks: number;
+  pipeline: number;
+}
+
+/** The merged epics and the merged subtasks of epics of a family, spend in micro-dollars and times in milliseconds. */
+export interface MilestoneUnits {
+  epics: { usd: number; ms: number; subtasks: number }[];
+  subtasks: { usd: number; ms: number }[];
+}
+
 export interface FamilyContribution extends Contribution {
+  /** The milestone of the family's top-level run; null for none. */
+  milestoneId: number | null;
+  /** The family's whole step spend, subtasks included, in micro-dollars. */
+  usd: number;
+  /** The returns recorded inside the window, by source. */
+  kinds: ReturnKinds;
+  milestoneUnits: MilestoneUnits;
+  /** How many of the family's runs are epics (0 or 1) and how many subtasks they have. */
+  shape: { epics: number; subtasks: number };
   runIds: number[];
   keys: string[];
   reasons: Map<string, number>;
@@ -117,6 +140,39 @@ function bucketsInMicro(
   return buckets;
 }
 
+function kindsOf(loops: StatsLoopRow[]): ReturnKinds {
+  const counts = new Map(returnsOf(loops).kinds.map(({ kind, returns }) => [kind, returns]));
+  return {
+    review: counts.get('review') ?? 0,
+    checks: counts.get('checks') ?? 0,
+    pipeline: counts.get('pipeline') ?? 0,
+  };
+}
+
+/** The merged epics (own and subtask spend, start to done, subtasks not skipped) and the merged subtasks of epics. */
+function milestoneUnitsOf(
+  merged: StatsRunRow[],
+  reads: { usdOf: (id: number) => number; workMsOf: (id: number) => number },
+): MilestoneUnits {
+  const byId = new Map(merged.map((run) => [run.id, run]));
+  const units: MilestoneUnits = { epics: [], subtasks: [] };
+  for (const { run, ids } of countedRunsOf(merged)) {
+    if (ids.length === 1) continue;
+    const inside = ids.slice(1).flatMap((id) => byId.get(id) ?? []);
+    if (endedBy(run) === 'merged') {
+      units.epics.push({
+        usd: micro(sumOver(ids, reads.usdOf)),
+        ms: epicMs(run) ?? 0,
+        subtasks: inside.filter((sub) => endedBy(sub) !== 'skipped').length,
+      });
+    }
+    for (const sub of inside.filter((one) => endedBy(one) === 'merged')) {
+      units.subtasks.push({ usd: micro(reads.usdOf(sub.id)), ms: taskMs(sub.id, reads.workMsOf) });
+    }
+  }
+  return units;
+}
+
 /** What one family adds to the figures of the query: the family's own records, counted by the one rule. */
 export function contributionOf(
   family: FamilyReading,
@@ -138,11 +194,16 @@ export function contributionOf(
   const merged = mergedInRange({ runs: family.runs, doneRuns });
   const runUsd = new Map<number, number>();
   for (const { runId, usd } of steps) runUsd.set(runId, (runUsd.get(runId) ?? 0) + usd);
-  const units = unitValuesOf(merged, {
-    usdOf: (id) => runUsd.get(id) ?? 0,
-    workMsOf: (id) => durations.get(id) ?? 0,
-  });
+  const reads = { usdOf: (id: number) => runUsd.get(id) ?? 0, workMsOf: (id: number) => durations.get(id) ?? 0 };
+  const units = unitValuesOf(merged, reads);
+  const top = family.runs.find((one) => (one.parentRunId ?? null) === null);
+  const subtasks = family.runs.filter((one) => (one.parentRunId ?? null) !== null).length;
   return {
+    milestoneId: top?.milestoneId ?? null,
+    usd: micro(sumOver([...runUsd.keys()], reads.usdOf)),
+    kinds: kindsOf(returnsIn(loops, window)),
+    milestoneUnits: milestoneUnitsOf(merged, reads),
+    shape: { epics: subtasks > 0 ? 1 : 0, subtasks },
     runIds: [
       ...new Set([...family.runs.map(({ id }) => id), ...steps.map((s) => s.runId), ...loops.map((l) => l.runId)]),
     ],

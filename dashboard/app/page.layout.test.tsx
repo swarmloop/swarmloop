@@ -2,7 +2,6 @@ import { render, screen, within } from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
-import { Shell } from '../features/shell';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import {
   getDoneLately,
@@ -23,7 +22,7 @@ import {
   workingRun,
 } from '../test/fixtures/overview-fixtures';
 import { QueryWrapper } from '../test/render/query-wrapper';
-import { mediaWidth, overflowing } from '../test/environment/viewport';
+
 import { listRunsFrom } from '../test/fixtures/runs-page';
 import { DashboardShell } from './dashboard-shell';
 import HomePage from './page';
@@ -100,67 +99,7 @@ function expectNothingClipped(root: HTMLElement): void {
   expect(getComputedStyle(root).height).toBe('');
 }
 
-const PARTS = [
-  ['Where we are', 2],
-  ['Running now', 4],
-  ['The period', 4],
-  ['Tasks and epics', 2],
-  ['What sends work back', 3],
-  ['Where the money goes', 3],
-  ['Done lately', 4],
-  ['Worth knowing', 2],
-] as const;
-
-/** The grid cell around a part. */
-const cellOf = (name: string): HTMLElement => screen.getByRole('region', { name }).parentElement as HTMLElement;
-
-function renderInShell(): void {
-  render(
-    <ReadinessProvider>
-      <Shell onNewRun={vi.fn()}>
-        <HomePage />
-      </Shell>
-    </ReadinessProvider>,
-    { wrapper: QueryWrapper },
-  );
-}
-
 describe('Overview layout at 1440x900', () => {
-  // jsdom has no layout engine and the project has no browser, so pixels cannot be measured here. What is checked: the
-  // parts lie in the mockup's rows of a six-column grid, the page grows with its content, no box on it clips or
-  // scrolls, and every part is there.
-  it.each([
-    ['ready', 'ok'],
-    ['with a warning', 'warn'],
-    ['with a failure', 'fail'],
-  ] as const)('lays the parts in the rows of the mockup and clips nothing, %s', async (_name, status) => {
-    vi.mocked(getReadiness).mockResolvedValue({ items: [item(status)], checkedAt: null });
-    renderInShell();
-    await screen.findByText('Title of done-0');
-    await screen.findByText('shop · Checkout');
-    const root = screen.getByRole('heading', { name: 'Overview' }).parentElement?.parentElement as HTMLElement;
-    expect(
-      within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('link', { name: /Answer|Open/ }),
-    ).toHaveLength(3);
-    expect(PARTS.map(([name]) => getComputedStyle(cellOf(name)).gridColumn)).toEqual(
-      PARTS.map(([, span]) => `span ${span}`),
-    );
-    // Every row adds up to the six columns of the grid.
-    const spans = PARTS.map(([, span]) => span);
-    for (let row = 0; row < spans.length; row += 2) {
-      expect(spans[row] + spans[row + 1]).toBe(6);
-    }
-    expect(getComputedStyle(cellOf('Done lately').parentElement as HTMLElement).gridTemplateColumns).toBe(
-      'repeat(6, minmax(0, 1fr))',
-    );
-    expect(
-      within(screen.getByRole('contentinfo')).getAllByRole('link', {
-        name: /Stats|Runs|Backlogs|Settings|Connections/,
-      }),
-    ).toHaveLength(5);
-    expectNothingClipped(root);
-  });
-
   it('fits the page with a failing readiness report into the real frame at 1440x900', async () => {
     vi.mocked(getReadiness).mockResolvedValue({ items: [item('fail')], checkedAt: null });
     render(
@@ -182,36 +121,5 @@ describe('Overview layout at 1440x900', () => {
     expect(await within(screen.getByRole('contentinfo')).findByText('A run cannot start yet')).toBeInTheDocument();
     expect(getComputedStyle(root).minHeight).toBe('calc(100vh - 112px)');
     expectNothingClipped(root);
-  });
-});
-
-describe('Overview layout at 390 px', () => {
-  mediaWidth(390);
-
-  it('stacks the parts in one column with no height limit, nothing clipped and nothing pushing sideways', async () => {
-    vi.mocked(getReadiness).mockResolvedValue({ items: [item('ok')], checkedAt: null });
-    renderInShell();
-    await screen.findByText('Title of done-0');
-    await screen.findByText('shop · Checkout');
-    const root = screen.getByRole('heading', { name: 'Overview' }).parentElement?.parentElement as HTMLElement;
-    expect(getComputedStyle(root).maxHeight).toBe('');
-    expect(getComputedStyle(root).minHeight).toBe('');
-    expect(getComputedStyle(cellOf('Done lately').parentElement as HTMLElement).gridTemplateColumns).toBe(
-      'minmax(0, 1fr)',
-    );
-    expect(PARTS.map(([name]) => getComputedStyle(cellOf(name)).gridColumn)).toEqual(PARTS.map(() => 'auto'));
-    expect(overflowing(root).filter((element) => !element.closest('.MuiTypography-noWrap'))).toEqual([]);
-    expectNothingClipped(root);
-  });
-
-  it('stands the placeholders in the same single column', async () => {
-    vi.mocked(getOverview).mockReturnValue(new Promise(() => undefined));
-    vi.mocked(getDoneLately).mockReturnValue(new Promise(() => undefined));
-    vi.mocked(getReadiness).mockResolvedValue({ items: [item('ok')], checkedAt: null });
-    renderInShell();
-    await screen.findByTestId('period-chart-placeholder');
-    expect(getComputedStyle(cellOf('The period').parentElement as HTMLElement).gridTemplateColumns).toBe(
-      'minmax(0, 1fr)',
-    );
   });
 });

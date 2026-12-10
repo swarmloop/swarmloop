@@ -25,6 +25,7 @@ import { AllTimeFactsService } from '../api/overview/all-time-facts';
 import { OverviewController } from '../api/overview/overview.controller';
 import { KeptOverview } from '../api/overview/figures/kept-overview';
 import { OverviewService } from '../api/overview/overview.service';
+import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
 import { HealthController } from '../api/system/health.controller';
 import { LiveGateway } from '../api/live.gateway';
 import { SubtaskClose } from '../api/run-commands/subtask-close';
@@ -282,6 +283,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       DoneLatelyService,
       AllTimeFactsService,
       OverviewService,
+      BacklogFacts,
       KeptOverview,
       LivePush,
       LiveGateway,

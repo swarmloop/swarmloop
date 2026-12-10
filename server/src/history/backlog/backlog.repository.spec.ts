@@ -429,6 +429,74 @@ describe('BacklogRepository', () => {
       expect(await backlogs.latestMainEvent(id, 'server')).toBe('main-red');
     }));
 
+  it('reads the newest main event of each repository of each backlog, and nothing for a backlog with none', () =>
+    withBacklogs(async (backlogs) => {
+      const shop = (await seedBacklog(backlogs, 'shop')).id as number;
+      const blog = (await seedBacklog(backlogs, 'blog')).id as number;
+      await seedBacklog(backlogs, 'quiet');
+      const main = (backlogId: number, kind: 'main-red' | 'main-green', repository: string, head: string) =>
+        backlogs.recordEvent(backlogId, `${kind}:${repository}:${head}`, kind, { repository, head });
+
+      await main(shop, 'main-red', 'web', 'a1');
+      await main(shop, 'main-red', 'server', 'b1');
+      await main(blog, 'main-green', 'web', 'c1');
+      await main(shop, 'main-green', 'web', 'a2');
+
+      expect(await backlogs.latestMainEvents()).toEqual([
+        { backlogId: shop, repository: 'server', kind: 'main-red' },
+        { backlogId: shop, repository: 'web', kind: 'main-green' },
+        { backlogId: blog, repository: 'web', kind: 'main-green' },
+      ]);
+    }));
+
+  it('lists every milestone of every backlog with its goal and status, by backlog id and number', () =>
+    withBacklogs(async (backlogs) => {
+      const shop = (await seedBacklog(backlogs, 'shop')).id as number;
+      const blog = (await seedBacklog(backlogs, 'blog')).id as number;
+      const milestone = (backlogId: number, number: number, status: 'active' | 'queued' | 'accepted') =>
+        backlogs.saveMilestone({
+          backlogId,
+          number,
+          title: `Title ${number}`,
+          goal: `Goal ${number}`,
+          status,
+          createdAt: NOW,
+        });
+      const second = (await milestone(shop, 2, 'queued')).id as number;
+      const first = (await milestone(shop, 1, 'accepted')).id as number;
+      const other = (await milestone(blog, 1, 'active')).id as number;
+
+      expect(await backlogs.allMilestones()).toEqual([
+        {
+          backlogName: 'shop',
+          backlogId: shop,
+          id: first,
+          number: 1,
+          title: 'Title 1',
+          goal: 'Goal 1',
+          status: 'accepted',
+        },
+        {
+          backlogName: 'shop',
+          backlogId: shop,
+          id: second,
+          number: 2,
+          title: 'Title 2',
+          goal: 'Goal 2',
+          status: 'queued',
+        },
+        {
+          backlogName: 'blog',
+          backlogId: blog,
+          id: other,
+          number: 1,
+          title: 'Title 1',
+          goal: 'Goal 1',
+          status: 'active',
+        },
+      ]);
+    }));
+
   it('does not let a wildcard character in a repository name match another repository', () =>
     withBacklogs(async (backlogs) => {
       const id = (await seedBacklog(backlogs)).id as number;

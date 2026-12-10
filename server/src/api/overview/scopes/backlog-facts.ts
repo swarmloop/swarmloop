@@ -1,0 +1,50 @@
+import { Injectable } from '@nestjs/common';
+import type { ReadinessItem } from '../../../contract/views/readiness';
+import {
+  BacklogRepository,
+  type LatestMainEvent,
+  type MilestoneOfBacklog,
+} from '../../../history/backlog/backlog.repository';
+import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
+import type { BacklogRecord } from '../../../history/backlog/writers';
+import { TaskFigures } from '../../../pipeline/backlog/task-figures';
+import { ReadinessService } from '../../../readiness/readiness.service';
+
+/** What the Overview's scopes read of the backlogs, once per answer. */
+export interface BacklogFactsRead {
+  backlogs: BacklogRecord[];
+  milestones: MilestoneOfBacklog[];
+  mainEvents: LatestMainEvent[];
+  readiness: ReadinessItem[];
+  /** The one milestone estimate of each active milestone, by milestone id. */
+  leftMs: ReadonlyMap<number, number | null>;
+}
+
+/** Reads the backlogs, their milestones, the latest main events and the readiness report: each one statement, never a backlog's view. */
+@Injectable()
+export class BacklogFacts {
+  constructor(
+    private readonly backlogs: BacklogRepository,
+    private readonly reads: BacklogSummaryReads,
+    private readonly figures: TaskFigures,
+    private readonly readiness: ReadinessService,
+  ) {}
+
+  async read(): Promise<BacklogFactsRead> {
+    const [backlogs, milestones, mainEvents, report] = await Promise.all([
+      this.backlogs.listBacklogs(),
+      this.backlogs.allMilestones(),
+      this.backlogs.latestMainEvents(),
+      this.readiness.report(),
+    ]);
+    const active = milestones.filter(({ status }) => status === 'active');
+    const tasks = await this.reads.activeTasks(active.map(({ id }) => id));
+    return {
+      backlogs,
+      milestones,
+      mainEvents,
+      readiness: report.items,
+      leftMs: await this.figures.timeLeftOf(active, tasks),
+    };
+  }
+}
