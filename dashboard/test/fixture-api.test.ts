@@ -34,6 +34,32 @@ describe('the fixture API', () => {
     expect(Object.keys(view.money)).toEqual(['reviewers', 'code', 'planning', 'backlogPlanner']);
   });
 
+  it('answers the Overview scopes shaped as the mockup', async () => {
+    const { scopes } = (await answer('/overview?range=week&tz=-60')).body as OverviewView;
+    expect(scopes.map((scope) => [scope.backlog, scope.activePercent])).toEqual([
+      ['inshop-crm-legacy-rewrite', 45],
+      ['swarmloop', 85],
+      [null, null],
+    ]);
+    const [crm, , all] = scopes;
+    expect(crm.milestones.map(({ number, status, block }) => [number, status, block.tasks.percent])).toEqual([
+      [0, 'accepted', 100],
+      [1, 'active', 45],
+      [2, 'queued', 0],
+    ]);
+    expect(crm.milestones[1].block.tasks).toMatchObject({ merged: 10, running: 4, total: 22 });
+    expect(crm.milestones[2].block.time.startedAt).toBeNull();
+    expect(all.milestones).toEqual([]);
+    expect(all.state).toEqual({ kind: 'moving' });
+    expect(all.sinceMergeMs).toBe(153 * 60_000);
+    expect(all.main).toMatchObject({ repositories: 4, green: 4, red: [] });
+    expect(all.working.more).toBe(2);
+    expect(all.working.runs.map((run) => [run.sentBack, run.steps?.names[run.steps.current], run.subtasks])).toEqual([
+      [7, 'implement', null],
+      [2, undefined, { merged: 5, running: 1, waiting: 1, total: 7 }],
+    ]);
+  });
+
   it('answers the backlog list, the finished run, a ready server and a signed-in user', async () => {
     const backlogs = (await answer('/backlogs')).body as BacklogView[];
     expect(backlogs[0].name).toBe('swarmloop');

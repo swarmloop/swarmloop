@@ -30,13 +30,14 @@ const PROMPT_FOR_TITLE = `CASE WHEN instr(ltrim(substr(run.prompt, 1, ${PROMPT_P
 
 const RUN_COLUMNS = `run.id AS id, run.key AS key, run.title AS title, run.parent_run_id AS parentRunId,
   run.status AS status, run.runtime AS runtime, run.created_at AS createdAt, run.state AS state,
-  ${plannedColumn('run')}, run.merge_outcome AS mergeOutcome, run.done_at AS doneAt, run.started_by AS startedBy`;
+  ${plannedColumn('run')}, run.merge_outcome AS mergeOutcome, run.done_at AS doneAt, run.started_by AS startedBy,
+  run.milestone_id AS milestoneId`;
 
-/** The columns of the runs that hold a task of an active milestone, and the milestone and backlog they belong to. */
-const TASK_COLUMNS = `run.backlog_id AS backlogId, run.milestone_id AS milestoneId, run.task_id AS taskId,
+/** The columns of the runs that hold a task of a milestone, and the milestone and backlog they belong to. */
+const TASK_COLUMNS = `run.backlog_id AS backlogId, run.task_id AS taskId, run.task_note AS taskNote,
   run.position AS position, ${taskStateColumn('run')} AS taskState, run.depends_refs AS dependsRefs,
-  milestone.number AS milestoneNumber, milestone.title AS milestoneTitle, backlog.name AS backlogName,
-  (milestone.status = 'active') AS inActiveMilestone,
+  milestone.number AS milestoneNumber, milestone.title AS milestoneTitle, milestone.status AS milestoneStatus,
+  backlog.name AS backlogName, (run.milestone_id IS NOT NULL) AS inMilestone,
   CASE WHEN milestone.status = 'active' THEN (
     SELECT group_concat(depended.task_id, char(31)) FROM run_dependencies link
     JOIN runs depended ON depended.id = link.depends_on_run_id WHERE link.run_id = run.id
@@ -45,8 +46,8 @@ const TASK_COLUMNS = `run.backlog_id AS backlogId, run.milestone_id AS milestone
 const TASK_JOINS = `LEFT JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
   LEFT JOIN backlogs backlog ON backlog.id = run.backlog_id`;
 
-/** A run of an active milestone is wanted whether or not it is in the range. */
-const ACTIVE_MILESTONE_RUN = `run.milestone_id IN (SELECT id FROM backlog_milestones WHERE status = 'active')`;
+/** A run that holds a task of a milestone is wanted whether or not it is in the range. */
+const MILESTONE_RUN = 'run.milestone_id IS NOT NULL';
 
 export type StatsStallRow = Pick<ServerStallEntity, 'startedAt' | 'durationMs' | 'kind'>;
 
@@ -76,7 +77,7 @@ interface RangeRows {
   doneRuns: StatsDoneRow[];
   /** The step rows that finished in the range, and every step row of the runs listed. */
   steps: StatsStepRow[];
-  /** The backlog planner's turns that ended in the range, and those of the active milestones when they were asked for. */
+  /** The backlog planner's turns that ended in the range, and those of the milestones when they were asked for. */
   turns: StatsTurnRow[];
   /** The loop rows recorded in the range, and every loop row of the runs listed. */
   loops: StatsLoopRow[];
@@ -90,7 +91,7 @@ export interface StatsRows extends RangeRows {
 /** What `counted` gives: the rows of the counting and the step rows' times for the working time. */
 interface CountedReading extends RangeRows {
   durationRows: DurationRows;
-  /** The runs that hold a task of an active milestone; empty unless they were asked for. */
+  /** The runs that hold a task of a milestone; empty unless they were asked for. */
   tasks: StatsTaskRow[];
 }
 
@@ -101,8 +102,13 @@ export type FamilyRows = Pick<CountedReading, 'runs' | 'doneRuns' | 'steps' | 'l
 interface CountedScope {
   /** The top-level runs done in the range, whenever they were created, and their subtasks, are listed as runs. */
   mergedRuns?: boolean;
-  /** The tasks of the active milestones come with the runs, and the turns of those milestones with the turns. */
-  activeMilestones?: boolean;
+  /** The tasks of the milestones come with the runs, and the turns of those milestones with the turns. */
+  milestones?: boolean;
+}
+
+/** The turns of a milestone are counted whatever their time only while it is active: the Overview's period figures rest on it. */
+function activeMilestoneIds(tasks: StatsTaskRow[]): number[] {
+  return [...new Set(tasks.filter((task) => task.milestoneStatus === 'active').map((task) => task.milestoneId))];
 }
 
 /** The rows the statistics are counted from. Reads only; the counting is the caller's. */
@@ -160,9 +166,7 @@ export class StatsRepository {
    */
   async counted(since: string | null, scope: CountedScope = {}, phases?: PhaseTimes): Promise<CountedReading> {
     const { firstRunAt, runs, doneRuns, tasks } = await timed(phases, 'runs', () => this.runRows(since, scope));
-    const turns = await timed(phases, 'turns', () =>
-      statsTurns(this.turns, since, [...new Set(tasks.map((task) => task.milestoneId))]),
-    );
+    const turns = await timed(phases, 'turns', () => statsTurns(this.turns, since, activeMilestoneIds(tasks)));
     const runIds = runs.map((run) => run.id);
     const { steps, durationRows } = await timed(phases, 'steps', () => stepRows(this.steps.manager, { since, runIds }));
     const loops = await timed(phases, 'loops', () => loopRows(this.loops.manager, { since, runIds }));
@@ -202,11 +206,11 @@ export class StatsRepository {
     return { runs, doneRuns, steps, loops, durationRows };
   }
 
-  /** The tasks of the active milestones with their task state, as `counted` gives them for `activeMilestones`. */
-  async activeMilestoneTasks(): Promise<StatsTaskRow[]> {
+  /** The tasks of every milestone with their task state, as `counted` gives them for `milestones`. */
+  async milestoneTasks(): Promise<StatsTaskRow[]> {
     const found: FoundRun[] = await this.runs.manager.query(
       `SELECT ${RUN_COLUMNS}, ${TASK_COLUMNS}, ${PROMPT_FOR_TITLE} AS prompt FROM runs run ${TASK_JOINS}
-         WHERE ${ACTIVE_MILESTONE_RUN} ORDER BY run.id`,
+         WHERE ${MILESTONE_RUN} ORDER BY run.id`,
       [TITLE_MARK_CHARACTERS],
     );
     return rangeRunsOf(
@@ -229,14 +233,14 @@ export class StatsRepository {
   /**
    * The runs of the range and when the first run of all started, in one statement: each run with the prompt its name and
    * title need. Besides the runs created at `since` or later it reads the runs done since (the merges are theirs) and, as
-   * `scope` asks, the subtasks of those and the runs that hold a task of an active milestone. The first run's time
+   * `scope` asks, the subtasks of those and the runs that hold a task of a milestone. The first run's time
    * rides on a row of its own when no run is wanted.
    */
   private async runRows(
     since: string | null,
     scope: CountedScope,
   ): Promise<{ firstRunAt: string | null; runs: StatsRunRow[]; doneRuns: StatsDoneRow[]; tasks: StatsTaskRow[] }> {
-    const { mergedRuns = false, activeMilestones = false } = scope;
+    const { mergedRuns = false, milestones = false } = scope;
     const wanted =
       since === null
         ? ['1']
@@ -248,10 +252,10 @@ export class StatsRepository {
               : []),
           ];
     const found: FoundRun[] = await this.runs.manager.query(
-      `SELECT earliest.at AS firstRunAt, ${RUN_COLUMNS}, ${activeMilestones ? `${TASK_COLUMNS}, ` : ''}${PROMPT_FOR_TITLE} AS prompt
+      `SELECT earliest.at AS firstRunAt, ${RUN_COLUMNS}, ${milestones ? `${TASK_COLUMNS}, ` : ''}${PROMPT_FOR_TITLE} AS prompt
          FROM (SELECT MIN(created_at) AS at FROM runs) earliest
-         LEFT JOIN runs run ON (${[...wanted, ...(activeMilestones ? [ACTIVE_MILESTONE_RUN] : [])].join(' OR ')})
-         ${activeMilestones ? TASK_JOINS : ''}
+         LEFT JOIN runs run ON (${[...wanted, ...(milestones ? [MILESTONE_RUN] : [])].join(' OR ')})
+         ${milestones ? TASK_JOINS : ''}
          ORDER BY run.id`,
       [TITLE_MARK_CHARACTERS, ...(since === null ? [] : wanted.map(() => since))],
     );
