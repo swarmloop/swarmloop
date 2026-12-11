@@ -84,9 +84,10 @@ export class SubtaskWakes {
     for (const child of children) await this.stop(child, by);
   }
 
-  /** Stops every subtask of the parent and removes its run and worktrees. */
-  async removeAll(parent: RunEntity): Promise<void> {
+  /** Stops every subtask of the parent and removes its run and worktrees. The subtasks of the tasks in `keep` stay as they are. */
+  async removeAll(parent: RunEntity, keep: ReadonlySet<string> = new Set()): Promise<void> {
     for (const child of await this.runs.children(parent)) {
+      if (child.taskId && keep.has(child.taskId)) continue;
       await this.commands.submit('remove', child.key, {});
     }
   }

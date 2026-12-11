@@ -14,7 +14,7 @@ import { SubtaskPort } from '../../pipeline/subtasks/port';
 import type { SubtaskStart } from '../../steps/shared/subtasks/subtask-ops';
 import { SubtaskClose } from './subtask-close';
 import { storedState, writeRunState } from '../../history/run-state';
-import { PhaseName, pipelineStepOf, STEPS } from '../../contract/steps/steps';
+import { PhaseName, pipelineStepOf, STEPS, type StepName } from '../../contract/steps/steps';
 import { isEpic } from '../../contract/steps/subtask';
 import { REASON } from '../../contract/states/run-state';
 import { stoppedReason } from '../../pipeline/commands/stop-close';
@@ -171,7 +171,7 @@ export class RunCommandsService {
       throw new ConflictException(`${key} is stopped. ${name} was not started; only a person's Resume starts it`);
     }
     if (STEPS.indexOf(name) <= STEPS.indexOf('plan-improve')) {
-      await this.dropSubtasks(run);
+      await this.dropSubtasks(run, name);
     }
     await this.runs.bumpGeneration(key);
     if (phases !== undefined) {
@@ -213,12 +213,15 @@ export class RunCommandsService {
 
   /**
    * Halts the parent's work in flight as the replay does and removes the runs and worktrees of its subtasks. No stop
-   * is stored: the replay moves the parent to the replayed step. A parent without subtasks is as it was.
+   * is stored: the replay moves the parent to the replayed step. A replay from plan or plan-improve keeps the runs of
+   * the tasks that have started, as the plan keeps those tasks; an earlier step removes every one. A parent without
+   * subtasks is as it was.
    */
-  private async dropSubtasks(parent: RunEntity): Promise<void> {
+  private async dropSubtasks(parent: RunEntity, step: StepName): Promise<void> {
     if (!isEpic(parent)) return;
     await this.pipeline.halt(parent.key);
-    await this.closing.removeAll(parent);
+    if (STEPS.indexOf(step) >= STEPS.indexOf('plan')) await this.closing.removeNotStarted(parent);
+    else await this.closing.removeAll(parent);
   }
 
   async remove(key: string): Promise<RemovedRunView> {
