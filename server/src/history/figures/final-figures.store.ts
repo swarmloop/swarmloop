@@ -17,9 +17,15 @@ import { stepsOfRuns } from './finished-steps';
 /** How many runs are worked out in one read of each kind of row. */
 export const FIGURES_BATCH = 20;
 
+/** Whether every wait of the figures has an end; figures with a wait still open are never stored. */
+function waitsClosed(figures: FinalFigures): boolean {
+  return figures.waits.every((wait) => wait.to !== null);
+}
+
 /**
  * The one place the final figures of a done run are worked out. A run that is done and has none gets them here, in one
- * queue, and they are stored on its row without a run change or notice; a run that has them is read from its row. The
+ * queue, and they are stored on its row without a run change or notice, once its waits are closed; a run with a wait
+ * still open has them worked out for each answer and none stored. A run that has them is read from its row. The
  * listeners hear each change of a done run the wait log sees, with the run's figures.
  */
 @Injectable()
@@ -79,7 +85,11 @@ export class FinalFiguresStore implements OnModuleDestroy {
     return next;
   }
 
-  /** Reads the runs again, as the queue's turn finds them, and works out and stores the figures of those still done without. */
+  /**
+   * Reads the runs again, as the queue's turn finds them, and works out the figures of those still done without. Figures
+   * are stored once, so a run with a wait still open gets them for this answer only; the wait log stores them once it
+   * has closed the wait.
+   */
   private async workOut(runs: readonly FigureRun[]): Promise<Map<string, FinalFigures>> {
     const figures = new Map<string, FinalFigures>();
     const rows = await this.dataSource.getRepository(RunEntity).find({
@@ -99,7 +109,7 @@ export class FinalFiguresStore implements OnModuleDestroy {
       for (const run of batch) {
         const made = worked.get(run.key) as FinalFigures;
         figures.set(run.key, made);
-        await this.runs.storeFinalFigures(run.id, run.doneAt, writeFinalFigures(made));
+        if (waitsClosed(made)) await this.runs.storeFinalFigures(run.id, run.doneAt, writeFinalFigures(made));
       }
     }
     return figures;
