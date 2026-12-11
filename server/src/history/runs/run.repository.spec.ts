@@ -10,6 +10,7 @@ import { RunRepository } from './run.repository';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity } from './run.entity';
 import { DataSource } from 'typeorm';
+import { REASON } from '../../contract/states/run-state';
 import { startWaitColumns, storedState, writeRunState } from '../run-state';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { VisitRepository } from '../visits/visit.repository';
@@ -409,6 +410,70 @@ describe('RunRepository', () => {
       await db.close();
     }
   });
+  it('lists the runs of any of several filters, and the runs with the named keys, in chunks', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await runs.openWaiting('w-1', '/target');
+      await runs.begin('r-1', 'research');
+      const stopped = await runs.openWaiting('s-1', '/target');
+      writeRunState(stopped, { status: 'stopped', currentStep: 'research' });
+      await storeRun(runs, stopped);
+
+      const either = await runs.listRuns([{ status: 'running' }, { key: 's-1' }]);
+      expect(either.map((run) => run.key).sort()).toEqual(['r-1', 's-1']);
+
+      const keys = ['w-1', ...Array.from({ length: 600 }, (_, at) => `missing-${at}`), 's-1'];
+      const found = await runs.listByKeys(keys);
+      expect(found.map((run) => run.key).sort()).toEqual(['s-1', 'w-1']);
+      expect(await runs.listByKeys([])).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('lists only the merged or closed epics that still have a subtask to close', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const merge = { merged: { demo: { sha: 'abc', by: 'queue', at: '2026-05-01T10:00:00Z', url: null } } };
+      const epic = async (key: string, children: { taskId: string; done: boolean; freed: boolean }[], done = true) => {
+        const parent = await runs.openWaiting(key, '/target');
+        parent.epicAt = '2026-01-01T00:00:00.000Z';
+        if (done) writeRunState(parent, { status: 'done', currentStep: 'done', merge });
+        await storeRun(runs, parent);
+        for (const { taskId, done: ended, freed } of children) {
+          const child = await runs.openSubtask(`${key}-${taskId}`, parent.id, taskId);
+          if (ended) writeRunState(child, { status: 'done', currentStep: 'done', merge });
+          if (freed) child.workspace = 'removed';
+          await storeRun(runs, child);
+        }
+      };
+      for (let at = 0; at < 20; at++) {
+        await epic(`closed-${at}`, [{ taskId: 'a', done: true, freed: true }]);
+      }
+      await epic('working', [
+        { taskId: 'a', done: true, freed: true },
+        { taskId: 'b', done: false, freed: false },
+      ]);
+      await epic('unfreed', [{ taskId: 'a', done: true, freed: false }]);
+      await epic('running-epic', [{ taskId: 'a', done: false, freed: false }], false);
+      const skipped = await runs.openWaiting('skipped-epic', '/target');
+      skipped.epicAt = '2026-01-01T00:00:00.000Z';
+      writeRunState(skipped, {
+        status: 'done',
+        currentStep: 'done',
+        reason: { code: REASON.skipped, message: 'skipped' },
+      });
+      await storeRun(runs, skipped);
+      await runs.openSubtask('skipped-epic-a', skipped.id, 'a');
+
+      expect((await runs.listDoneEpicsWithOpenSubtasks()).map((run) => run.key).sort()).toEqual(['unfreed', 'working']);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('reads the duration of the asked runs only, equal to the full read', async () => {
     const db = await repositoryDatabase();
     try {

@@ -20,7 +20,7 @@ export class EpicLeftovers {
   ) {}
 
   async run(): Promise<void> {
-    for (const epic of await this.runs.listEpics('done')) {
+    for (const epic of await this.runs.listDoneEpicsWithOpenSubtasks()) {
       const { outcome: epicOutcome } = storedState(epic);
       if (epicOutcome !== 'merged' && epicOutcome !== 'closed') continue;
       const children = await this.runs.children(epic);
