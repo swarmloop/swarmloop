@@ -1,7 +1,7 @@
 import type { RunEntity } from '../../../history/entities';
 import { writeRunState, type RunStateChange } from '../../../history/run-state';
 import type { Subtask } from '../../../contract/steps/subtask';
-import { disagrees, mergedOf, moveNote, taskStatusOf } from './subtask-status';
+import { disagrees, mergedOf, moveNote, neverStarted, taskStatusOf } from './subtask-status';
 
 const task = (status: Subtask['status']): Subtask => ({
   id: 'a',
@@ -106,5 +106,19 @@ describe('the status a run gives its task', () => {
     expect(disagrees(task('green'), child)).toBe(true);
     expect(disagrees(task('merged'), child)).toBe(false);
     expect(disagrees(task('skipped'), child)).toBe(false);
+  });
+});
+
+describe('a run that has never started', () => {
+  it('waits at requirements with no visit', () => {
+    const waiting = run({ status: 'waiting', currentStep: 'requirements' });
+
+    expect(neverStarted(waiting, false)).toBe(true);
+    expect(neverStarted(waiting, true)).toBe(false);
+  });
+
+  it('is not a run that runs or waits at another step', () => {
+    expect(neverStarted(run({ status: 'running', currentStep: 'requirements' }), false)).toBe(false);
+    expect(neverStarted(run({ status: 'waiting', currentStep: 'research' }), false)).toBe(false);
   });
 });

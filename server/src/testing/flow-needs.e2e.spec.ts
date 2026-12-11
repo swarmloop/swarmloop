@@ -108,6 +108,14 @@ describe('a task that needs a sibling waits for it', () => {
     await storeRun(runs(), run);
   }
 
+  /** The task's run works on its step, as a run does once its start took: a pass never reads it as one that has not started. */
+  async function works(id: string): Promise<void> {
+    const run = await child(id);
+    run.activeAttempt = `attempt-${id}`;
+    writeRunState(run, { status: 'running', currentStep: 'implement' });
+    await storeRun(runs(), run);
+  }
+
   /** The merge of a task takes time after the need that waited for it was written, unless `sameTime` says it did not. */
   async function done(id: string, iid: number, summary = '', sameTime = false): Promise<void> {
     if (!sameTime) flow.app.clock.advance(1000);
@@ -358,6 +366,7 @@ describe('a task that needs a sibling waits for it', () => {
 
   it('puts a need that names a sibling merged before the need was written to the planner, and its answer reruns the task once as a planner start', async () => {
     await seedEpic([task('a'), task('b')]);
+    await works('a');
     await done('b', 1, 'adds the retry policy');
     await pass();
     expect((await statuses()).b).toBe('merged');
