@@ -6,6 +6,7 @@ import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
 import { readFinalFigures } from './final-figures';
 import { RunWaitLog } from '../waits/run-wait.log';
+import { RunWaitEntity } from '../waits/run-wait.entity';
 import { FinalFiguresStore } from './final-figures.store';
 import { seedFinishedRun } from './final-figures.spec-helpers';
 
@@ -98,6 +99,33 @@ describe('FinalFiguresStore', () => {
 
       expect((await db.app.get(FinalFiguresStore).of([run])).size).toBe(0);
       expect((await rowOf(db, 'done-1')).finalFigures).toBeNull();
+    });
+  });
+
+  it('gives a done run whose wait is still open its figures and stores none, and stores them with the closed wait once it is closed', async () => {
+    await withDatabase(async (db) => {
+      const run = await seedFinishedRun(db, 'done-1', 3);
+      const store = db.app.get(FinalFiguresStore);
+      const waits = db.app.get(DataSource).getRepository(RunWaitEntity);
+      const open = await waits.save({
+        runId: run.id,
+        kind: 'person',
+        code: 'NEEDS_ANSWERS',
+        startedAt: '2026-01-01T04:00:00.000Z',
+        endedAt: null,
+      });
+
+      const early = (await store.of([run])).get('done-1');
+
+      expect(early?.waits.at(-1)).toEqual({ from: '2026-01-01T04:00:00.000Z', to: null });
+      expect((await rowOf(db, 'done-1')).finalFigures).toBeNull();
+
+      await waits.update({ id: open.id }, { endedAt: '2026-01-01T04:30:00.000Z' });
+      const late = (await store.of([run])).get('done-1');
+
+      expect(late?.waits.at(-1)).toEqual({ from: '2026-01-01T04:00:00.000Z', to: '2026-01-01T04:30:00.000Z' });
+      expect(late?.waits.every((wait) => wait.to !== null)).toBe(true);
+      expect(readFinalFigures(await rowOf(db, 'done-1'))).toEqual(late);
     });
   });
 });
