@@ -83,6 +83,33 @@ export function runFileOwner(entry: string, keys: ReadonlySet<string>): { key: s
   return best && { key: best.key, kind: best.kind };
 }
 
+/** True for the kinds of file that stay with a run when its files are removed: its stored chat id and its launches. */
+export function isKeptKind(kind: RunFileKind): boolean {
+  return kind === 'session' || kind === 'launches';
+}
+
+/**
+ * The keys the entries of `data/` that can be removed may belong to, each once: the folder name of a log folder and
+ * every prefix before a dash that `runFileOwner` would match to a file of a removable kind. None for a shared name and
+ * for a name of a kept kind. Read these runs and `runFileOwner` gives the same owners as with every run known, for
+ * every entry that can be removed.
+ */
+export function runFileKeys(entries: readonly string[]): string[] {
+  const keys = new Set<string>();
+  for (const entry of entries) {
+    if (entry.startsWith(LOG_FOLDER)) {
+      keys.add(entry.slice(LOG_FOLDER.length));
+    } else if (!isShared(entry)) {
+      for (let at = entry.indexOf('-'); at !== -1; at = entry.indexOf('-', at + 1)) {
+        const key = entry.slice(0, at);
+        const match = at > 0 && entry[at + 1] !== '-' ? fileMatch(key, entry.slice(at + 1)) : null;
+        if (match && !isKeptKind(match.kind)) keys.add(key);
+      }
+    }
+  }
+  return [...keys];
+}
+
 function isShared(name: string): boolean {
   return name === 'agent-state' || name === 'swarmloop-empty-env' || name.startsWith('price-cache-');
 }

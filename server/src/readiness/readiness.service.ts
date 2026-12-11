@@ -14,7 +14,6 @@ import { probePort } from './port-probe';
 import { ReadinessStalls } from './stalls';
 import { missingModelCredential, ok, worst, type Outcome } from './outcome';
 import { DiskGuard } from '../pipeline/housekeeping/disk-guard';
-import { OwnUseMeter } from '../pipeline/housekeeping/own-use-meter';
 import { readDockerEngine } from '../sandbox/containers/docker-machine';
 import { CHECK_CORES, checksAtOnce, sliceSize } from '../sandbox/limits/core-slices';
 import { imageName } from '../sandbox/images/image-resolver';
@@ -47,7 +46,6 @@ export class ReadinessService {
     private readonly disk: DiskGuard,
     private readonly hosts: CodeHostRegistry,
     private readonly clock: Clock,
-    private readonly meter: OwnUseMeter,
     private readonly folders: ReadinessPaths,
     @Optional() private readonly connections?: ConnectionsService,
     @Optional() private readonly person?: ReadinessModelCredential,
@@ -221,8 +219,7 @@ export class ReadinessService {
   private async diskSpace(): Promise<Outcome> {
     const minimum = this.config.env.MIN_FREE_GB;
     const free = (await this.disk.smallestFree()) / GB;
-    const last = this.meter.last();
-    const line = `${free.toFixed(1)} GB free, a step needs ${minimum} GB (MIN_FREE_GB); ${last ? `${last.line}, ${this.age(last.at)}` : 'sizes not measured yet'}`;
+    const line = `${free.toFixed(1)} GB free, a step needs ${minimum} GB (MIN_FREE_GB)`;
     const short = `${free.toFixed(1)} GB free`;
     if (free < minimum) {
       return { status: 'fail', line, short, action: 'free some disk space or lower MIN_FREE_GB' };
@@ -231,12 +228,6 @@ export class ReadinessService {
       return { status: 'warn', line, short, action: 'free some disk space before long runs' };
     }
     return ok(line, short);
-  }
-
-  /** How long ago the sizes were measured, in words. */
-  private age(at: number): string {
-    const minutes = Math.floor((this.clock.now() - at) / 60_000);
-    return minutes < 1 ? 'measured just now' : `measured ${minutes} min ago`;
   }
 
   private async ports(): Promise<Outcome> {

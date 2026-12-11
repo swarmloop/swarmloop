@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
@@ -13,9 +13,8 @@ import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { uploadsDir } from '../../history/files/run-paths';
-import { OwnUseMeter } from './own-use-meter';
 import { RunRetention } from './run-retention';
-import { ageRun, makeWorld, type World } from '../lifecycle/workspace.spec-helpers';
+import { ageRun, leaveFiles, makeWorld, type World } from '../lifecycle/workspace.spec-helpers';
 
 describe('Housekeeping startup', () => {
   let world: World;
@@ -67,16 +66,22 @@ describe('Housekeeping startup', () => {
     expect(existsSync(world.worktree)).toBe(true);
   });
 
-  it('measures the sizes at startup, also when the catch-up already ran', async () => {
+  it('applies retention at a start a day or more after the last time, and not at a start within a day', async () => {
     world = await makeWorld('PROJ-6');
-    await world.app.get(Housekeeping).startup();
-    const meter = world.app.get(OwnUseMeter);
-    const measure = jest.spyOn(meter, 'measure');
+    const files = leaveFiles(world.swarm, 'PROJ-6');
+    await ageRun(world.app, 'PROJ-6', 'done', 10);
+    const marker = join(world.swarm, 'data', 'retention-catch-up');
+    const lastRun = (hours: number) =>
+      writeFileSync(marker, `${new Date(Date.now() - hours * 3_600_000).toISOString()}\n`);
 
+    lastRun(1);
     await world.app.get(Housekeeping).startup();
-    await measure.mock.results[0].value;
+    expect(existsSync(files.output)).toBe(true);
 
-    expect(meter.last()?.line).toContain('swarmloop uses worktrees');
+    lastRun(25);
+    await world.app.get(Housekeeping).startup();
+    expect(existsSync(files.output)).toBe(false);
+    expect(Date.now() - Date.parse(readFileSync(marker, 'utf8').trim())).toBeLessThan(3_600_000);
   });
 
   it('removes the staged uploads that are more than a day old at startup', async () => {
@@ -170,28 +175,47 @@ describe('Housekeeping schedule', () => {
     await ageRun(world.app, 'PROJ-5', 'done', 0);
     const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
     await table.update({ key: 'PROJ-5' }, { state: 'done', mergeOutcome: JSON.stringify({ merged: {} }) });
-    const apply = jest.spyOn(world.app.get(RunRetention), 'apply');
+    const freeSettled = jest.spyOn(world.app.get(RunRetention), 'freeSettled');
     const housekeeping = world.app.get(Housekeeping);
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
 
     housekeeping.schedule();
     await jest.advanceTimersByTimeAsync(5 * 60_000);
-    await apply.mock.results[0].value;
+    await freeSettled.mock.results[0].value;
 
     expect(existsSync(world.worktree)).toBe(false);
     housekeeping.onModuleDestroy();
   });
 
-  it("measures the sizes every 10 minutes, in an unref'd timer that stop clears", async () => {
-    world = await makeWorld('PROJ-7');
-    const measure = jest.spyOn(world.app.get(OwnUseMeter), 'measure');
+  it('removes the files of an old run once a day and not on the pass of every few minutes', async () => {
+    world = await makeWorld('PROJ-8');
+    const files = leaveFiles(world.swarm, 'PROJ-8');
+    await ageRun(world.app, 'PROJ-8', 'done', 10);
+    const retention = world.app.get(RunRetention);
+    const freeSettled = jest.spyOn(retention, 'freeSettled');
+    const apply = jest.spyOn(retention, 'apply');
     const housekeeping = world.app.get(Housekeeping);
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
 
     housekeeping.schedule();
-    await jest.advanceTimersByTimeAsync(10 * 60_000);
-    await measure.mock.results[0].value;
-    expect(world.app.get(OwnUseMeter).last()).not.toBeNull();
+    await jest.advanceTimersByTimeAsync(5 * 60_000);
+    await freeSettled.mock.results[0].value;
+    expect(apply).not.toHaveBeenCalled();
+    expect(existsSync(files.output)).toBe(true);
+
+    await jest.advanceTimersByTimeAsync(86_400_000 - 5 * 60_000);
+    await Promise.all([...freeSettled.mock.results, ...apply.mock.results].map((result) => result.value));
+    expect(existsSync(files.output)).toBe(false);
+    housekeeping.onModuleDestroy();
+  });
+
+  it('starts one timer for the daily work and one for the workspaces, and stop clears both', async () => {
+    world = await makeWorld('PROJ-7');
+    const housekeeping = world.app.get(Housekeeping);
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+
+    housekeeping.schedule();
+    expect(jest.getTimerCount()).toBe(2);
 
     housekeeping.onModuleDestroy();
     expect(jest.getTimerCount()).toBe(0);

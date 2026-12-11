@@ -28,3 +28,16 @@ export async function latestDocumentsOf(
     ? []
     : documents.find({ where: { id: In(newest.map(({ id }) => Number(id))) }, order: { id: 'ASC' } });
 }
+
+/** The newest document of `kind` of every run that has one, only when its body is not blank: a cleared document is not returned. */
+export async function latestNonEmptyOfKind(
+  documents: Repository<DocumentEntity>,
+  kind: string,
+): Promise<DocumentEntity[]> {
+  return documents
+    .createQueryBuilder('document')
+    .where('document.id IN (SELECT MAX(id) FROM documents WHERE kind = :kind GROUP BY run_id)', { kind })
+    .andWhere("trim(document.body) != ''")
+    .orderBy('document.id', 'ASC')
+    .getMany();
+}

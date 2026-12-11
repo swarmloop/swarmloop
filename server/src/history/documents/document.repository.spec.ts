@@ -51,6 +51,28 @@ describe('DocumentRepository', () => {
     }
   });
 
+  it('reads the runs whose latest document of a kind is not blank', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const runs = db.app.get(RunRepository);
+      const cleared = await runs.openWaiting('run-1', '/target');
+      const marked = await runs.openWaiting('run-2', '/target');
+      const other = await runs.openWaiting('run-3', '/target');
+      await documents.putDocument(cleared, 'stop_cleanup', 'implement');
+      await documents.putDocument(cleared, 'stop_cleanup', '');
+      await documents.putDocument(marked, 'stop_cleanup', 'research');
+      await documents.putDocument(marked, 'error', 'boom');
+      await documents.putDocument(other, 'error', 'boom');
+
+      const found = await documents.latestNonEmptyOfKind('stop_cleanup');
+
+      expect(found.map(({ runId, body }) => [runId, body])).toEqual([[marked.id, 'research']]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('reads only the latest document of the asked kinds for each of the asked runs', async () => {
     const db = await repositoryDatabase();
     try {

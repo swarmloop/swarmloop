@@ -12,7 +12,6 @@ import { instantBackoff } from '../integrations/instant-backoff.spec-helpers';
 import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { DiskGuard } from '../pipeline/housekeeping/disk-guard';
-import { OwnUseMeter } from '../pipeline/housekeeping/own-use-meter';
 import { imageName } from '../sandbox/images/image-resolver';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { PersonalCredentials } from '../auth/tokens/personal-credentials.service';
@@ -43,7 +42,6 @@ describe('ReadinessService', () => {
   let freePort = 0;
   let fetched: { method: string; url: string }[];
   let clock: FakeClock;
-  let meter: OwnUseMeter;
   let sandbox: SandboxService;
   let config: AppConfig;
 
@@ -94,25 +92,13 @@ describe('ReadinessService', () => {
       throw new TypeError('fetch failed');
     }) as unknown as typeof fetch;
     clock = new FakeClock();
-    meter = new OwnUseMeter(config, clock);
     const hosts = CodeHostRegistry.create(config.env, clock);
     const stalls = new ReadinessStalls(
       { since: async (iso: string) => stallRows.filter((row) => row.startedAt >= iso) } as never,
       clock,
     );
     const folders = new ReadinessPaths(config, sandbox);
-    return new ReadinessService(
-      config,
-      sandbox,
-      disk,
-      hosts,
-      clock,
-      meter,
-      folders,
-      connections,
-      person?.(config),
-      stalls,
-    );
+    return new ReadinessService(config, sandbox, disk, hosts, clock, folders, connections, person?.(config), stalls);
   }
 
   /** The calls that left for a code host. The port probes stay on this machine. */
@@ -228,18 +214,6 @@ describe('ReadinessService', () => {
     const down = setup();
     docker.mockRejectedValue(new Error('no docker'));
     expect((await itemOf(down, 'docker')).short).toBe('not running');
-  });
-
-  it('puts the own use of swarmloop with the age of the measure in the disk line, and says when it was not measured', async () => {
-    const service = setup();
-    expect((await itemOf(service, 'disk')).line).toContain('sizes not measured yet');
-    const measured = setup();
-    await meter.measure();
-    clock.advance(4 * 60_000 + 5000);
-    const disk = await itemOf(measured, 'disk');
-    expect(disk.line).toContain(
-      'swarmloop uses worktrees 0 B, logs 0 B, backups 0 B, environment cache 0 B, measured 4 min ago',
-    );
   });
 
   it('says only that docker answers when no reading is kept', async () => {
@@ -364,36 +338,12 @@ describe('ReadinessService', () => {
     expect((await itemOf(setup({ MIN_FREE_GB: 10 }, 15 * GB), 'disk')).status).toBe('ok');
   });
 
-  it('lists what swarmloop itself uses after the free space, with a size each', async () => {
-    const service = setup();
-    const home = dirs[0];
-    mkdirSync(join(home, 'worktrees', 'run-1'));
-    writeFileSync(join(home, 'worktrees', 'run-1', 'file'), Buffer.alloc(2048));
-    writeFileSync(join(home, 'data', 'run-1-implement-output.txt'), Buffer.alloc(1024));
-    mkdirSync(join(home, 'data', 'backups'));
-    writeFileSync(join(home, 'data', 'backups', 'swarmloop-x.sqlite.gz'), Buffer.alloc(3 * 1024 * 1024));
-    await meter.measure();
-    const { line } = await itemOf(service, 'disk');
-    expect(line).toMatch(/^50\.0 GB free, a step needs \d+ GB \(MIN_FREE_GB\); swarmloop uses /);
-    expect(line).toContain('worktrees 2.0 KB, logs 1.0 KB, backups 3.0 MB, environment cache 0 B');
-  });
+  it('shows the free space and the minimum in the disk line, with no sizes of swarmloop itself', async () => {
+    const service = setup({ MIN_FREE_GB: 10 });
+    mkdirSync(join(dirs[0], 'worktrees', 'run-1'));
+    writeFileSync(join(dirs[0], 'worktrees', 'run-1', 'file'), Buffer.alloc(2048));
 
-  it('says the sizes are not measured yet, and that it measured 4 min ago once it did', async () => {
-    const service = setup();
-    expect((await itemOf(service, 'disk')).line).toContain('; sizes not measured yet');
-    const measured = setup();
-    await meter.measure();
-    clock.advance(4 * 60_000 + 5000);
-    expect((await itemOf(measured, 'disk')).line).toMatch(/environment cache 0 B, measured 4 min ago$/);
-  });
-
-  it('answers a report from the last measure without walking the folders', async () => {
-    const service = setup();
-    const measure = jest.spyOn(meter, 'measure');
-    await service.report();
-    clock.advance(10 * 60_000);
-    await service.report();
-    expect(measure).not.toHaveBeenCalled();
+    expect((await itemOf(service, 'disk')).line).toBe('50.0 GB free, a step needs 10 GB (MIN_FREE_GB)');
   });
 
   it('keeps the last report while a stale one refreshes, one refresh at a time', async () => {

@@ -1,0 +1,100 @@
+import 'reflect-metadata';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import type { RunEntity } from '../../history/entities';
+import { RunRepository } from '../../history/runs/run.repository';
+import { writeRunState } from '../../history/run-state';
+import { createTestApp } from '../../testing/test-app';
+import type { TestApp } from '../../testing/test-app';
+import { watchRunReads } from '../../testing/run-reads.spec-helpers';
+import { storeRun } from '../../testing/store-run.spec-helpers';
+import { STOP_CLEANUP } from '../commands/stopped-cleanup';
+import { Reconciler } from './reconciler';
+
+const MERGED = { merged: { demo: { sha: 'abc', by: 'queue', at: '2026-05-01T10:00:00Z', url: null } } };
+
+describe('the reconciler pass reads only the runs it acts on', () => {
+  let app: TestApp;
+
+  beforeEach(async () => {
+    app = await createTestApp();
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await app.close();
+  });
+
+  /** A run that is merged and freed: nothing in a pass acts on it. */
+  async function settled(runs: RunRepository, key: string, parentRunId?: RunEntity): Promise<RunEntity> {
+    const run = parentRunId ? await runs.openSubtask(key, parentRunId.id, 'a') : await runs.openWaiting(key, '/target');
+    writeRunState(run, { status: 'done', currentStep: 'done', merge: MERGED });
+    run.workspace = 'removed';
+    return storeRun(runs, run);
+  }
+
+  async function acted(runs: RunRepository, key: string, change: Parameters<typeof writeRunState>[1], epic = false) {
+    const run = await runs.openWaiting(key, '/target');
+    writeRunState(run, change);
+    if (epic) run.epicAt = '2026-01-01T00:00:00.000Z';
+    return storeRun(runs, run);
+  }
+
+  it('reads the runs in the states it acts on and none of the settled runs or of a closed epic', async () => {
+    const runs = app.app.get(RunRepository);
+    const settledKeys: string[] = [];
+    for (let at = 0; at < 15; at++) settledKeys.push((await settled(runs, `done-${at}`)).key);
+    const closedEpic = await settled(runs, 'epic-closed');
+    closedEpic.epicAt = '2026-01-01T00:00:00.000Z';
+    await storeRun(runs, closedEpic);
+    settledKeys.push(closedEpic.key, (await settled(runs, 'epic-closed-a', closedEpic)).key);
+
+    await acted(runs, 'idle', { status: 'waiting', currentStep: 'implement' });
+    await acted(runs, 'timed', {
+      status: 'waiting',
+      currentStep: 'implement',
+      reason: { code: ERROR_CODES.HOST_UNAVAILABLE, message: 'host is down' },
+    });
+    await acted(runs, 'stopped', { status: 'stopped', currentStep: 'implement' });
+    // The message waits for the model host until a far time, so the pass looks at it and takes nothing.
+    const chat = app.app.get(PlanChatStore);
+    await chat.appendEntry('stopped', {
+      key: 'message-1',
+      role: 'person',
+      author: 'ana',
+      text: 'go on',
+      at: '2026-01-01T00:00:00.000Z',
+      state: 'pending',
+      wait: {
+        on: 'model-host',
+        since: '2026-01-01T00:00:00.000Z',
+        message: 'down',
+        retryAt: '2999-01-01T00:00:00.000Z',
+      },
+    });
+    const looked = jest.spyOn(chat, 'pending');
+    await acted(
+      runs,
+      'epic-between',
+      {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: ERROR_CODES.SUBTASKS_RUNNING, message: 'running' },
+      },
+      true,
+    );
+    const moved = await acted(runs, 'moved-on', { status: 'waiting', currentStep: 'implement' });
+    const documents = app.app.get(DocumentRepository);
+    await documents.putDocument(moved, STOP_CLEANUP, 'implement');
+    const readKeys = watchRunReads(runs);
+
+    await app.app.get(Reconciler).reconcileAll();
+
+    expect(looked.mock.calls.map(([key]) => key)).toContain('stopped');
+    const read = new Set(await readKeys());
+    expect(settledKeys.filter((key) => read.has(key))).toEqual([]);
+    for (const key of ['idle', 'timed', 'stopped', 'epic-between', 'moved-on']) expect(read).toContain(key);
+    expect((await documents.latestNonEmptyOfKind(STOP_CLEANUP)).map(({ runId }) => runId)).toEqual([]);
+  });
+});
