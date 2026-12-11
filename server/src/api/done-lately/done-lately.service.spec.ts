@@ -3,19 +3,16 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
+import { writeRunState } from '../../history/run-state';
+import { RunRepository } from '../../history/runs/run.repository';
 import { DONE_SHOWN } from '../../contract/views/overview/done';
 import { Clock } from '../../core/clock';
 import { PhaseTimes } from '../../core/output/phase-times';
-import { LiveHub } from '../../live/live.hub';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { DoneLatelyController } from './done-lately.controller';
-import {
-  doneLately,
-  seedAcceptedMilestone,
-  seedFinished,
-  seedFinishedList,
-  seedReturns,
-} from './done-lately.spec-helpers';
+import { doneLately, seedAcceptedMilestone, seedFinished, seedFinishedList } from './done-lately.spec-helpers';
 import { meterDatabase } from '../sqlite-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 
@@ -63,12 +60,7 @@ describe('DoneLatelyService', () => {
 
   it('counts the tasks of each item and the returns of its runs and their subtasks, and no merge-watch line', () =>
     withApp(async (app) => {
-      await seedFinishedList(app, 12);
-      await seedReturns(app, 'epic-1', 1);
-      await seedReturns(app, 'epic-1-a', 2);
-      await seedReturns(app, 'epic-1-b', 0);
-      await seedReturns(app, 'task-b', 3);
-      await seedReturns(app, 'plain-5', 0);
+      await seedFinishedList(app, 12, { 'epic-1': 1, 'epic-1-a': 2, 'task-b': 3 });
       await seedFinished(app, 'solo-epic', { at: '2026-02-11T00:00:00.000Z' });
       await seedFinished(app, 'solo-epic-a', { at: '2026-02-11T00:00:00.000Z', parent: 'solo-epic' });
 
@@ -186,7 +178,7 @@ describe('DoneLatelyService', () => {
           const read = await meter.measure(() => service.latest());
           expect(read.result.length).toBeLessThanOrEqual(DONE_SHOWN);
           counts.push(read.statements);
-          expect(read.sources.filter((source) => source.includes('loop_events'))).toHaveLength(1);
+          expect(read.sources.filter((source) => /loop_events|agent_exchanges/.test(source))).toEqual([]);
         } finally {
           close();
         }
@@ -197,7 +189,7 @@ describe('DoneLatelyService', () => {
     expect(counts[1]).toBe(counts[0]);
   }, 60_000);
 
-  it('names the three reads of a live update as phases of its line', () =>
+  it('names the reads of a live update as phases of its line', () =>
     withApp(async (app) => {
       await seedFinishedList(app, 12);
       const { service, rows, close } = doneLately(app);
@@ -207,7 +199,7 @@ describe('DoneLatelyService', () => {
         await service.fromView((await rows.read()).view, phases);
 
         expect(phases.line().replace(/ \d+ ms/g, '')).toBe(
-          'done lately milestones, done lately spend, done lately returns',
+          'done lately milestones, done lately runs, done lately figures, done lately spend, done lately returns',
         );
       } finally {
         close();
@@ -228,44 +220,40 @@ describe('DoneLatelyService', () => {
       expect(read.sources.filter((source) => /prompt|goal/i.test(source))).toEqual([]);
     }));
 
-  it('reads the spend and returns of a finished item once across later reads, and again after one of its runs changes', () =>
+  it('takes the cost and returns of finished items from their runs: no log is read, and a later spend changes nothing', () =>
     withApp(async (app) => {
       const meter = meterDatabase(app.get(DataSource));
-      await seedFinishedList(app, 12);
+      await seedFinishedList(app, 12, { 'epic-1': 1, 'task-b': 3 });
       const { service, rows, close } = doneLately(app);
       try {
         const { view } = await rows.read();
-        const readsOf = (sources: string[], table: string) => sources.filter((source) => source.includes(table));
+        const first = await service.fromView(view);
 
-        const first = await meter.measure(() => service.fromView(view));
-        expect(readsOf(first.sources, 'agent_exchanges')).toHaveLength(1);
-        expect(readsOf(first.sources, 'loop_events')).toHaveLength(1);
-
+        await seedCall(app.get(AgentCallRepository), { runKey: 'epic-1', usd: 50 });
+        await seedCall(app.get(AgentCallRepository), { runKey: 'task-a', usd: 50 });
         const second = await meter.measure(() => service.fromView(view));
-        expect(readsOf(second.sources, 'agent_exchanges')).toEqual([]);
-        expect(readsOf(second.sources, 'loop_events')).toEqual([]);
-        expect(second.result).toEqual(first.result);
 
-        app.get(LiveHub).changed('task-a');
-        const third = await meter.measure(() => service.fromView(view));
-        expect(readsOf(third.sources, 'agent_exchanges')).toHaveLength(1);
-        expect(readsOf(third.sources, 'loop_events')).toHaveLength(1);
-        expect(third.result).toEqual(first.result);
+        expect(second.sources.filter((source) => /loop_events|agent_exchanges/.test(source))).toEqual([]);
+        expect(second.result).toEqual(first);
       } finally {
         close();
       }
     }));
 
-  it('keeps no figures for the route: it reads them again each time', () =>
+  it('reads the log for a subtask that is not done, and shows its cost now', () =>
     withApp(async (app) => {
-      const meter = meterDatabase(app.get(DataSource));
       await seedFinishedList(app, 12);
-      const { service, close } = doneLately(app);
+      const { service, rows, close } = doneLately(app);
       try {
-        await service.latest();
-        const again = await meter.measure(() => service.latest());
+        const costOfEpic = async () =>
+          (await service.fromView((await rows.read()).view)).find((item) => item.key === 'epic-1')?.usd;
+        expect(await costOfEpic()).toBe(6);
 
-        expect(again.sources.filter((source) => source.includes('agent_exchanges'))).toHaveLength(1);
+        await app.get(RunRepository).change('epic-1-a', (run) => writeRunState(run, { status: 'running' }));
+        await seedCall(app.get(AgentCallRepository), { runKey: 'epic-1-a', usd: 5 });
+
+        expect(await costOfEpic()).toBe(11);
+        expect((await app.get(RunRepository).findRun('epic-1-a'))?.finalFigures).toBeNull();
       } finally {
         close();
       }

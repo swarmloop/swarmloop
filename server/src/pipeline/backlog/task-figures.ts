@@ -8,21 +8,15 @@ import { runEta } from '../../eta/run-eta';
 import { runKind } from '../../eta/working-time';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { MERGE_REQUEST, mergeRequestUrls } from '../../history/documents/merge-request-blocks';
 import type { RunEntity } from '../../history/entities';
+import type { FinalFigures } from '../../history/figures/final-figures';
+import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { storedState, type TaskStateRow } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
-import type { RunWaitEntity } from '../../history/waits/run-wait.entity';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
-import { parseMergeRequests } from '../../steps/merge-request/record';
 import { EtaSummary } from '../eta-summary';
 import { milestoneEta, type MilestoneTask } from './milestone-cost';
-
-const MERGE_REQUEST = 'merge_request';
-
-/** The URLs of the merge requests a stored record lists. */
-function mergeRequestUrls(body: string): string[] {
-  return body ? parseMergeRequests(body).map((request) => request.url) : [];
-}
 
 /** What a task shows of its run besides the run's state: its place in the flow, its cost, its time and its subtasks. */
 type TaskFigure = Pick<BacklogTaskView, 'step' | 'usd' | 'elapsedMs' | 'etaMs' | 'mergeRequests' | 'subtasks'>;
@@ -37,7 +31,7 @@ interface BacklogFigures {
 /** The live run of a task's run row, with its waits: what the time left of the run is worked out from. */
 export function liveRunOf(
   run: TaskStateRow & Pick<RunEntity, 'parentRunId' | 'epicAt' | 'stepStartedAt'>,
-  waits: readonly Pick<RunWaitEntity, 'startedAt' | 'endedAt'>[],
+  waits: LiveRun['waits'],
 ): LiveRun {
   const { state, reason } = storedState(run);
   return {
@@ -46,11 +40,14 @@ export function liveRunOf(
     reason,
     currentStep: run.currentStep,
     stepStartedAt: run.stepStartedAt,
-    waits: waits.map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
+    waits,
   };
 }
 
-/** The figures of each started task of a backlog, read from its run and the runs of its subtasks. */
+/**
+ * The figures of each started task of a backlog, read from its run and the runs of its subtasks. A run that is done
+ * has its figures stored on its row, and they are taken from there; only a run that is not done is worked out live.
+ */
 @Injectable()
 export class TaskFigures {
   constructor(
@@ -59,6 +56,7 @@ export class TaskFigures {
     private readonly waitLog: RunWaitLog,
     private readonly documents: DocumentRepository,
     private readonly etas: EtaSummary,
+    private readonly figures: FinalFiguresStore,
     private readonly config: AppConfig,
     private readonly clock: Clock,
   ) {}
@@ -73,31 +71,40 @@ export class TaskFigures {
       ),
     );
     const everyRun = [...started, ...[...children.values()].flat()];
-    const [spend, waits, table, requests] = await Promise.all([
-      this.calls.spendOfRuns(everyRun.map((run) => run.key)),
-      this.waitLog.waitsOf(started.map((run) => run.id)),
+    const open = everyRun.filter((run) => run.status !== 'done');
+    const openStarted = started.filter((run) => run.status !== 'done');
+    const [stored, spend, waits, table, requests] = await Promise.all([
+      this.figures.of(everyRun),
+      this.calls.spendOfRuns(open.map((run) => run.key)),
+      this.waitLog.waitsOf(openStarted.map((run) => run.id)),
       this.etas.table(),
       this.documents.latestDocuments(
-        started.map((run) => run.id),
+        openStarted.map((run) => run.id),
         [MERGE_REQUEST],
       ),
     ]);
     const urls = new Map(requests.map((document) => [document.runId, mergeRequestUrls(document.body)]));
     const now = this.clock.now();
     const at = new Date(now).toISOString();
-    const usdOf = (run: RunEntity) => spend.get(run.key) ?? 0;
+    const usdOf = (run: RunEntity) => stored.get(run.key)?.usd ?? spend.get(run.key) ?? 0;
     const byRun = new Map<string, TaskFigure>();
     const lives = new Map<string, LiveRun>();
     for (const run of started) {
-      const subtasks = (children.get(run.key) ?? []).map((child) => this.subtaskOf(child, usdOf(child), now));
-      const live = liveRunOf(run, waits.get(run.id) ?? []);
+      const kept = stored.get(run.key);
+      const subtasks = (children.get(run.key) ?? []).map((child) =>
+        this.subtaskOf(child, usdOf(child), elapsedOf(child, now, stored.get(child.key))),
+      );
+      const live = liveRunOf(
+        run,
+        kept?.waits ?? (waits.get(run.id) ?? []).map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
+      );
       lives.set(run.key, live);
       byRun.set(run.key, {
         step: run.currentStep || null,
         usd: subtasks.reduce((sum, subtask) => sum + subtask.usd, usdOf(run)),
-        elapsedMs: elapsedOf(run, now),
+        elapsedMs: elapsedOf(run, now, kept),
         etaMs: runEta(live, table, at)?.leftMs ?? null,
-        mergeRequests: urls.get(run.id) ?? [],
+        mergeRequests: kept?.mergeRequests ?? urls.get(run.id) ?? [],
         subtasks,
       });
     }
@@ -107,14 +114,14 @@ export class TaskFigures {
     };
   }
 
-  private subtaskOf(child: RunEntity, usd: number, now: number): BacklogSubtaskView {
+  private subtaskOf(child: RunEntity, usd: number, elapsedMs: number): BacklogSubtaskView {
     return {
       title: child.title ?? child.taskId ?? child.key,
       state: storedState(child).state,
       step: child.currentStep || null,
       runKey: child.key,
       usd,
-      elapsedMs: elapsedOf(child, now),
+      elapsedMs,
     };
   }
 }
@@ -124,8 +131,8 @@ export function noFigures(): TaskFigure {
   return { step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtasks: [] };
 }
 
-/** How long a run has been going, or took once it is done. */
-function elapsedOf(run: RunEntity, now: number): number {
-  const end = storedState(run).state === 'done' && run.doneAt ? Date.parse(run.doneAt) : now;
-  return Math.max(0, end - Date.parse(run.createdAt));
+/** How long a run has been going, or took once it is done: the stored figure of a run that ended. */
+function elapsedOf(run: RunEntity, now: number, stored: FinalFigures | undefined): number {
+  if (stored && run.doneAt && storedState(run).state === 'done') return stored.elapsedMs;
+  return Math.max(0, now - Date.parse(run.createdAt));
 }

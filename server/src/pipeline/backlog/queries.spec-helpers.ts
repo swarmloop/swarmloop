@@ -7,6 +7,7 @@ import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
+import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { EtaHistoryRepository } from '../../history/stats/eta-history.repository';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { EtaSummary } from '../eta-summary';
@@ -21,7 +22,8 @@ export function taskFiguresOn(app: { get<T>(token: Type<T>): T }, clock: Clock):
     app.get(AgentCallRepository),
     app.get(RunWaitLog),
     app.get(DocumentRepository),
-    new EtaSummary(app.get(EtaHistoryRepository), app.get(RunWaitLog)),
+    new EtaSummary(app.get(EtaHistoryRepository), app.get(FinalFiguresStore)),
+    app.get(FinalFiguresStore),
     app.get(AppConfig),
     clock,
   );
@@ -34,7 +36,7 @@ export function backlogSummariesOn(app: { get<T>(token: Type<T>): T }, clock: Cl
     app.get(BacklogSummaryReads),
     app.get(BacklogChatRepository),
     app.get(RunWaitLog),
-    new EtaSummary(app.get(EtaHistoryRepository), app.get(RunWaitLog)),
+    new EtaSummary(app.get(EtaHistoryRepository), app.get(FinalFiguresStore)),
     app.get(AppConfig),
     clock,
   );
@@ -44,7 +46,6 @@ export function backlogSummariesOn(app: { get<T>(token: Type<T>): T }, clock: Cl
 export function backlogQueriesOn(app: { get<T>(token: Type<T>): T }, clock: Clock): BacklogQueries {
   return new BacklogQueries(
     app.get(BacklogRepository),
-    app.get(RunRepository),
     app.get(BacklogChatRepository),
     taskFiguresOn(app, clock),
     backlogSummariesOn(app, clock),

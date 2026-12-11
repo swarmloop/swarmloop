@@ -175,8 +175,7 @@ export class Reconciler implements OnModuleDestroy {
 
   /** The runs in `running`, `stopping` or `recovering`: all three are a `running` status. */
   private async reconcileRunsNow(): Promise<void> {
-    for (const run of await this.runs.listRuns()) {
-      if (run.status !== 'running') continue;
+    for (const run of await this.runs.listRuns({ status: 'running' })) {
       try {
         await this.reconcile(run);
       } catch (error) {

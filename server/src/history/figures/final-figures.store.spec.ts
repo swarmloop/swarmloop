@@ -1,0 +1,103 @@
+import { DataSource } from 'typeorm';
+import { AgentCallRepository } from '../agent-calls/agent-call.repository';
+import { seedCall } from '../agent-calls/agent-call.spec-helpers';
+import { repositoryDatabase } from '../repository.spec-helpers';
+import { RunEntity } from '../runs/run.entity';
+import { RunRepository } from '../runs/run.repository';
+import { readFinalFigures } from './final-figures';
+import { RunWaitLog } from '../waits/run-wait.log';
+import { FinalFiguresStore } from './final-figures.store';
+import { seedFinishedRun } from './final-figures.spec-helpers';
+
+async function withDatabase(body: (db: Awaited<ReturnType<typeof repositoryDatabase>>) => Promise<void>) {
+  const db = await repositoryDatabase();
+  try {
+    await body(db);
+  } finally {
+    await db.app.get(FinalFiguresStore).onModuleDestroy();
+    await db.close();
+  }
+}
+
+const rowOf = (db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string) =>
+  db.app.get(DataSource).getRepository(RunEntity).findOneByOrFail({ key });
+
+describe('FinalFiguresStore', () => {
+  it('works out the figures of a done run from its rows, and stores the same on its row', async () => {
+    await withDatabase(async (db) => {
+      const run = await seedFinishedRun(db, 'done-1', 3);
+      const store = db.app.get(FinalFiguresStore);
+
+      const figures = (await store.of([run])).get('done-1');
+
+      expect(figures).toEqual({
+        usd: 3,
+        elapsedMs: Date.parse(run.doneAt as string) - Date.parse(run.createdAt),
+        durationMs: (await db.app.get(RunRepository).durationByRun([run.id])).get(run.id),
+        returns: 1,
+        mergeRequests: ['https://host/web/-/merge_requests/4'],
+        steps: [
+          { step: 'implement', enteredAt: '2026-01-01T02:00:00.000Z', lastFinishedAt: '2026-01-01T02:10:00.000Z' },
+          { step: 'review', enteredAt: '2026-01-01T02:10:00.000Z', lastFinishedAt: '2026-01-01T02:20:00.000Z' },
+        ],
+        waits: [{ from: '2026-01-01T02:11:00.000Z', to: '2026-01-01T02:12:00.000Z' }],
+      });
+      expect(readFinalFigures(await rowOf(db, 'done-1'))).toEqual(figures);
+    });
+  });
+
+  it('reads the stored figures and works nothing out again, even for a copy read before they were stored', async () => {
+    await withDatabase(async (db) => {
+      const stale = await seedFinishedRun(db, 'done-1', 3);
+      const store = db.app.get(FinalFiguresStore);
+      await store.of([stale]);
+      await seedCall(db.app.get(AgentCallRepository), { runKey: 'done-1', usd: 4 });
+
+      expect((await store.of([await rowOf(db, 'done-1')])).get('done-1')?.usd).toBe(3);
+      expect((await store.of([stale])).get('done-1')?.usd).toBe(3);
+    });
+  });
+
+  it('gives a run that is not done none and writes nothing', async () => {
+    await withDatabase(async (db) => {
+      const open = await db.app.get(RunRepository).openWaiting('open-1', '/t');
+      await seedCall(db.app.get(AgentCallRepository), { runKey: 'open-1', usd: 1 });
+
+      expect((await db.app.get(FinalFiguresStore).of([open])).size).toBe(0);
+      expect((await rowOf(db, 'open-1')).finalFigures).toBeNull();
+    });
+  });
+
+  it('tells its listeners each change of a run it is told of, with the figures of a done run and none for a run that is not done', async () => {
+    await withDatabase(async (db) => {
+      const store = db.app.get(FinalFiguresStore);
+      const heard: [string, number | null][] = [];
+      store.onRunSeen((run, figures) => heard.push([run.key, figures?.usd ?? null]));
+      const run = await seedFinishedRun(db, 'done-1', 3);
+      const open = await db.app.get(RunRepository).openWaiting('open-1', '/t');
+      await db.app.get(RunWaitLog).settled();
+      heard.length = 0;
+
+      await store.seen(run);
+      await seedCall(db.app.get(AgentCallRepository), { runKey: 'done-1', usd: 4 });
+      await store.seen(run);
+      await store.seen(open);
+
+      expect(heard).toEqual([
+        ['done-1', 3],
+        ['done-1', 3],
+        ['open-1', null],
+      ]);
+    });
+  });
+
+  it('stores nothing for a run that left done after its copy was read', async () => {
+    await withDatabase(async (db) => {
+      const run = await seedFinishedRun(db, 'done-1', 3);
+      await db.app.get(DataSource).getRepository(RunEntity).update({ key: 'done-1' }, { status: 'running' });
+
+      expect((await db.app.get(FinalFiguresStore).of([run])).size).toBe(0);
+      expect((await rowOf(db, 'done-1')).finalFigures).toBeNull();
+    });
+  });
+});

@@ -1,15 +1,14 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import { SLOW_MS } from '../../core/output/phase-times';
+import { PhaseTimes, SLOW_MS } from '../../core/output/phase-times';
 import type { BacklogActions } from '../../pipeline/backlog/actions/actions';
-import type { RunRepository } from '../../history/runs/run.repository';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import type { TaskFigures } from '../../pipeline/backlog/task-figures';
 import type { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import type { BacklogSummaries } from '../../pipeline/backlog/summaries';
-import { timed, type PhaseTimes } from '../../core/output/phase-times';
+import { timed } from '../../core/output/phase-times';
 import { BacklogsController } from './backlogs.controller';
 
 const VIEW = { name: 'shop' };
@@ -90,7 +89,7 @@ describe('BacklogsController', () => {
     const { controller: routes, queries } = controller();
     expect(await routes.list()).toEqual([SUMMARY]);
     expect(await routes.view('shop')).toBe(VIEW);
-    expect(queries.view).toHaveBeenCalledWith('shop');
+    expect(queries.view).toHaveBeenCalledWith('shop', expect.any(PhaseTimes));
   });
 
   describe('slow line', () => {
@@ -109,9 +108,10 @@ describe('BacklogsController', () => {
     /** A list that times one phase, as the real one times its own. */
     const queries = {
       list: (phases: PhaseTimes) => timed(phases, 'rows', () => Promise.resolve([])),
+      view: (_name: string, phases: PhaseTimes) => timed(phases, 'tasks', () => Promise.resolve({})),
     } as unknown as BacklogQueries;
-    const listWith = (clock: FakeClock) =>
-      new BacklogsController({} as unknown as BacklogActions, queries, clock).list();
+    const controllerOn = (clock: FakeClock) => new BacklogsController({} as unknown as BacklogActions, queries, clock);
+    const listWith = (clock: FakeClock) => controllerOn(clock).list();
 
     it('writes one warn line with the time of each phase when the list takes over the slow limit', async () => {
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -119,6 +119,17 @@ describe('BacklogsController', () => {
         await listWith(new TickingClock(SLOW_MS));
         expect(warn).toHaveBeenCalledTimes(1);
         expect(warn.mock.calls[0][0]).toMatch(/^GET \/backlogs took \d+ ms: rows \d+ ms$/);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('writes one warn line with the time of each phase when one backlog takes over the slow limit', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        await controllerOn(new TickingClock(SLOW_MS)).view('shop');
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toMatch(/^GET \/backlogs\/shop took \d+ ms: tasks \d+ ms$/);
       } finally {
         warn.mockRestore();
       }
@@ -151,16 +162,14 @@ function queriesOver(
     findBacklog: async () => backlog,
     milestones: async () => milestones,
     requirements: async () => requirements,
-    tasks: async () => tasks,
+    taskRuns: async () => ({ tasks, runs: new Map(Object.entries(runRows)) }),
     decisions: async () => [],
     events: async () => [],
   };
-  const runs = { findRun: async (key: string) => runRows[key] ?? null };
   const chat = { usdByMilestone: async () => new Map() };
   const figures = { of: async () => ({ byRun: new Map(), milestoneEta: () => null }) };
   return new BacklogQueries(
     repository as unknown as BacklogRepository,
-    runs as unknown as RunRepository,
     chat as unknown as BacklogChatRepository,
     figures as unknown as TaskFigures,
     {} as unknown as BacklogSummaries,
