@@ -1,15 +1,15 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { getRunLog, getStep } from '../../lib/endpoints/endpoints';
+import { getRunLog, getRunLogTail, getStep } from '../../lib/endpoints/endpoints';
 import { receive } from '../../test/environment/fake-socket';
 import { stepView, visitView } from '../../test/fixtures/fixtures';
 import { LiveBridgeProvider, useLiveActions } from '../shell';
 import { useStep } from './use-step';
 
-vi.mock('../../lib/endpoints/endpoints', () => ({ getStep: vi.fn(), getRunLog: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({ getStep: vi.fn(), getRunLog: vi.fn(), getRunLogTail: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 function Watching({ children }: { children: ReactNode }) {
@@ -114,10 +114,10 @@ describe('useStep', () => {
     render(<Probe step="implement" />, { wrapper: Wrapper });
     await screen.findByText('first line');
 
-    act(() => receive('log', { key: 'run-1', step: 'plan', body: 'other step' }));
+    act(() => receive('log', { key: 'run-1', step: 'plan', at: 0, text: 'other step' }));
     expect(screen.queryByText('other step')).not.toBeInTheDocument();
 
-    act(() => receive('log', { key: 'run-1', step: 'implement', body: 'second line' }));
+    act(() => receive('log', { key: 'run-1', step: 'implement', at: 0, text: 'second line' }));
     expect(await screen.findByText('second line')).toBeInTheDocument();
     expect(screen.queryByText('first line')).not.toBeInTheDocument();
   });
@@ -147,9 +147,55 @@ describe('useStep', () => {
     let finish: (value: ReturnType<typeof stepView>) => void = () => undefined;
     vi.mocked(getStep).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     rerender(<Counting revision="2" />);
-    act(() => receive('log', { key: 'run-1', step: 'implement', body: 'last output' }));
+    act(() => receive('log', { key: 'run-1', step: 'implement', at: 0, text: 'last output' }));
     await act(async () => finish(stepView({ visits: [visitView({ status: 'done' })] })));
 
     expect(await screen.findByText('attempts 1')).toBeInTheDocument();
   });
+
+  it('shows the same log and samples to a client that joined mid-step as to one that watched from the start', async () => {
+    const sample = (at: string) => ({ at, cpu: 1, memory: 2, source: 'agent' });
+    const running = (body: string, samples: ReturnType<typeof sample>[]) =>
+      stepView({
+        visits: [
+          visitView({
+            status: 'running',
+            samples,
+            documents: [{ kind: 'log', attempt: 1, body, createdAt: '2026-01-01T00:00:00.000Z' }],
+          }),
+        ],
+      });
+    vi.mocked(getStep).mockResolvedValueOnce(running('', []));
+    const watching = render(<Shown name="watching" />, { wrapper: Wrapper });
+    await screen.findByTestId('watching');
+    const part = (at: number, text: string, samples: ReturnType<typeof sample>[]) =>
+      act(() => receive('log', { key: 'run-1', step: 'implement', at, text, samples }));
+    part(0, 'one\n', [sample('t1')]);
+    part(4, 'two\n', [sample('t2')]);
+
+    vi.mocked(getStep).mockResolvedValueOnce(running('one\ntwo\n', [sample('t1'), sample('t2')]));
+    vi.mocked(getRunLogTail).mockResolvedValue({ text: 'one\ntwo\n', length: 8 });
+    const joining = render(<Shown name="joining" />, { wrapper: Wrapper });
+    await screen.findByTestId('joining');
+    part(8, 'three\n', [sample('t3')]);
+    part(14, 'four\n', []);
+
+    await waitFor(() => expect(screen.getByTestId('joining')).toHaveTextContent('four'));
+    expect(screen.getByTestId('joining').textContent).toBe(screen.getByTestId('watching').textContent);
+    expect(screen.getByTestId('watching')).toHaveTextContent('one two three four | t1 t2 t3');
+    expect(getRunLogTail).toHaveBeenCalledTimes(1);
+    watching.unmount();
+    joining.unmount();
+  });
 });
+
+function Shown({ name }: { name: string }) {
+  const { view } = useStep('run-1', 'implement', true, '1:running', 1, null);
+  const visit = view?.visits.at(-1);
+  const log = visit?.documents.find((item) => item.kind === 'log')?.body ?? '';
+  return view ? (
+    <p data-testid={name}>
+      {log.replaceAll('\n', ' ').trim()} | {visit?.samples.map((item) => item.at).join(' ')}
+    </p>
+  ) : null;
+}

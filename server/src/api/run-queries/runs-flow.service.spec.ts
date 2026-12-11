@@ -502,7 +502,8 @@ describe('runs api', () => {
       app.get(LiveHub).log({
         key: 'proj-31',
         step: 'code-review-quality',
-        body: 'notes\ndecision: ok\n',
+        at: 0,
+        text: 'notes\ndecision: ok\n',
         samples: [{ at: now, cpu: 40, memory: 2048, source: 'agent' }],
       });
       const quality = await app.get(RunQueriesService).step('proj-31', 'code-review-quality');

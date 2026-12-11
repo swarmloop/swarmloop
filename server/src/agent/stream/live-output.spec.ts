@@ -1,9 +1,11 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { stepOutput } from '../../core/output/attempt-output';
-import { AttemptLog, liveLogFinished, logStillOpen, replaceLogFile } from './live-output';
+import type { LiveLogPart } from '../../contract/views/live';
+import type { LiveHub } from '../../live/live.hub';
+import { AttemptLog, liveLogFinished, logStillOpen } from './live-output';
 
 const liveLogBody = (root: string, key: string, step: string): string => stepOutput(root, key, step, null);
 const liveLogCurrent = (root: string, key: string, step: string): boolean => logStillOpen(liveLogBody(root, key, step));
@@ -60,18 +62,7 @@ describe('live log files', () => {
     expect(liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
   });
 
-  it('replaces a log with the latest body and leaves no temp file', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-replace-log-'));
-    const directory = join(root, 'data');
-    mkdirSync(directory);
-    const file = join(directory, 'run-1-code-review-quality-output.txt');
-    writeFileSync(file, 'first\n');
-    await replaceLogFile(file, 'second\n');
-    expect(liveLogBody(root, 'run-1', 'code-review-quality')).toBe('second\n');
-    expect(readdirSync(directory).some((name) => name.includes('.tmp'))).toBe(false);
-  });
-
-  it('finishes an attempt with one ending line and writes the whole body', async () => {
+  it('finishes an attempt with one ending line and appends it to the file', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-attempt-log-'));
     const directory = join(root, 'data');
     mkdirSync(directory);
@@ -88,5 +79,74 @@ describe('live log files', () => {
     await log.close();
     expect(readFileSync(file, 'utf8')).toBe('process started\nthinking\nprocess exited 0\n');
     expect(readdirSync(directory).some((name) => name.includes('.tmp'))).toBe(false);
+  });
+
+  describe('a long attempt', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it('sends only what was appended, appends to the one file, and sends each sample once', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-long-log-'));
+      const directory = join(root, 'data');
+      const file = join(directory, 'run-1-implement-output.txt');
+      const parts: LiveLogPart[] = [];
+      const live = {
+        changed: () => undefined,
+        log: (entry: LiveLogPart) => void parts.push(entry),
+      } as unknown as LiveHub;
+      const usage = { tokensIn: 0, tokensOut: 0, usd: 0 };
+      const log = new AttemptLog(file, 'run-1', 'implement', 'process started\n', () => usage, live);
+      await log.begin();
+      const inode = statSync(file).ino;
+      const chunk = `${'x'.repeat(7999)}\n`;
+      for (let index = 0; index < 400; index++) {
+        log.note(chunk);
+        if (index % 150 === 0) {
+          log.addSample({
+            sampledAt: `2026-01-01T00:00:0${index / 150}Z`,
+            cpuPercent: 1,
+            rssBytes: 2,
+            source: 'agent',
+          });
+        }
+        jest.advanceTimersByTime(80);
+      }
+      log.finish('process exited 0');
+      await log.close();
+
+      const written = readFileSync(file, 'utf8');
+      expect(parts.slice(1).every((part) => part.text.length <= chunk.length + 'process exited 0\n'.length)).toBe(true);
+      expect(parts.reduce((next, part) => (part.at === next ? next + part.text.length : -1), 0)).toBe(written.length);
+      expect(parts.map((part) => part.text).join('')).toBe(written);
+      expect(written.length).toBeGreaterThan(3_000_000);
+      expect(statSync(file).ino).toBe(inode);
+      expect(readdirSync(directory)).toEqual(['run-1-implement-output.txt']);
+      expect(parts.flatMap((part) => part.samples ?? []).map((sample) => sample.at)).toEqual([
+        '2026-01-01T00:00:00Z',
+        '2026-01-01T00:00:01Z',
+        '2026-01-01T00:00:02Z',
+      ]);
+    });
+
+    it('starts the live view at 0 with the baseline', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-begin-log-'));
+      const file = join(root, 'data', 'run-1-implement-output.txt');
+      const parts: LiveLogPart[] = [];
+      const live = {
+        changed: () => undefined,
+        log: (entry: LiveLogPart) => void parts.push(entry),
+      } as unknown as LiveHub;
+      const log = new AttemptLog(
+        file,
+        'run-1',
+        'implement',
+        'process started\n',
+        () => ({ tokensIn: 0, tokensOut: 0, usd: 0 }),
+        live,
+      );
+      await log.begin();
+      await log.close();
+      expect(parts).toEqual([expect.objectContaining({ at: 0, text: 'process started\n', samples: [] })]);
+    });
   });
 });

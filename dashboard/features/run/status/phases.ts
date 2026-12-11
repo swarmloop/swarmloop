@@ -87,6 +87,16 @@ export function liveLogStep(entry: string, watched: string): boolean {
   return owner === watched;
 }
 
+/**
+ * What moves when a visit of the step starts or ends: the attempts and the status of its chip on the board. The step view
+ * is read again when this changes, not on every revision of the run.
+ */
+export function visitMarkOf(flow: FlowView, step: string): string {
+  const chips = flow.phases.flatMap((phase) => phase.steps);
+  const chip = chips.find((item) => item.name === step) ?? chips.find((item) => item.name === pipelineStepOf(step));
+  return chip ? `${chip.attempts}:${chip.status}` : '';
+}
+
 export function phaseOf(step: string): PhaseName {
   const name = pipelineStepOf(
     [...STEPS]

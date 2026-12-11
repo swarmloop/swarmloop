@@ -134,4 +134,54 @@ describe('StepWindow', () => {
     expect(await screen.findByText('implement')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Resume/ })).toBeNull();
   });
+
+  describe('reading the step again', () => {
+    const chip = (attempts: number, status: string) => [
+      { phase: 'implementation', steps: [{ name: 'implement', status, current: true, attempts }] },
+    ];
+    const open = (updatedAt: string, attempts: number, status: string) => (
+      <StepWindow
+        flow={flowView({ status: 'running', currentStep: 'implement', updatedAt, phases: chip(attempts, status) })}
+        step="implement"
+        attempts={attempts}
+        now={0}
+        onReplay={vi.fn()}
+        onResume={vi.fn()}
+      />
+    );
+    const answer = (visits: number) =>
+      vi.mocked(getStep).mockResolvedValue(
+        stepView({
+          step: 'implement',
+          descriptor: { name: 'implement', kind: 'agent' },
+          visits: Array.from({ length: visits }, (_, index) =>
+            visitView({ id: index + 1, attempt: index + 1, status: index + 1 === visits ? 'running' : 'done' }),
+          ),
+        }),
+      );
+
+    it('keeps the view it read while the run page changes but the step chip does not, and shows the new one when a visit starts', async () => {
+      answer(1);
+      const { rerender } = render(open('2026-01-01T00:00:00.000Z', 1, 'running'), { wrapper: Wrapper });
+      expect(await screen.findByText('Attempt 1 of 1')).toBeInTheDocument();
+
+      answer(2);
+      rerender(open('2026-01-01T00:05:00.000Z', 1, 'running'));
+      expect(await screen.findByText('Attempt 1 of 1')).toBeInTheDocument();
+      expect(screen.queryByText('Attempt 2 of 2')).toBeNull();
+
+      rerender(open('2026-01-01T00:06:00.000Z', 2, 'running'));
+      expect(await screen.findByText('Attempt 2 of 2')).toBeInTheDocument();
+    });
+
+    it('shows the new view when the visit ends, though the attempts are the same', async () => {
+      answer(1);
+      const { rerender } = render(open('2026-01-01T00:00:00.000Z', 1, 'running'), { wrapper: Wrapper });
+      expect(await screen.findByText('Attempt 1 of 1')).toBeInTheDocument();
+
+      answer(2);
+      rerender(open('2026-01-01T00:05:00.000Z', 1, 'done'));
+      expect(await screen.findByText('Attempt 2 of 2')).toBeInTheDocument();
+    });
+  });
 });

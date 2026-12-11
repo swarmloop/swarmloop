@@ -11,7 +11,7 @@ import { CheckSlots, LineTurn } from './check-slots';
 import { CheckCapacity } from './check-capacity';
 import type { CpuSlice } from '../../sandbox/launch/types';
 import { checkRun } from '../project/config';
-import { liveSamples, runShell, type ShellDeps } from '../project/run-shell';
+import { runShell, type ShellDeps } from '../project/run-shell';
 import type { ShellInput } from '../project/shell-launch';
 import type { BrowserEntry, BrowserRunner } from './browser/check-run';
 import { ArtifactTurns } from './browser/folder-turns';
@@ -190,7 +190,6 @@ export class CheckPool {
       key: input.key,
       step: input.step,
       command: row.commandIndex,
-      samples: liveSamples(input.samples ?? []),
       body: `${waitingText(ahead)}\n`,
     });
   }
