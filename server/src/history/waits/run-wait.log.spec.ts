@@ -117,6 +117,37 @@ describe('RunWaitLog', () => {
       }
     });
 
+    it('stores nothing while a reader meets the done run before its wait is closed, and stores the figures with the closed wait once the log closes it', async () => {
+      const { db, dataSource, hub, log, move, run } = await setup();
+      try {
+        await seedCall(db.app.get(AgentCallRepository), { runKey: run.key, usd: 2 });
+        await move('waiting', 'NEEDS_ANSWERS');
+        const { state, stateReason } = stateColumns(run, { status: 'done' });
+        await dataSource.getRepository(RunEntity).update({ key: run.key }, { status: 'done', state, stateReason });
+        const store = db.app.get(FinalFiguresStore);
+
+        const early = (
+          await store.of([await dataSource.getRepository(RunEntity).findOneByOrFail({ key: run.key })])
+        ).get(run.key);
+
+        expect(early?.waits.map((wait) => wait.to)).toEqual([null]);
+        expect(await storedOf(dataSource, run.key)).toBeNull();
+
+        hub.changed(run.key);
+        await log.settled();
+
+        const stored = await dataSource.getRepository(RunEntity).findOneByOrFail({ key: run.key });
+        const figures = JSON.parse(stored.finalFigures as string) as { usd: number; waits: { to: string | null }[] };
+        expect(figures.usd).toBe(2);
+        expect(figures.waits).toHaveLength(1);
+        expect(figures.waits.every((wait) => wait.to !== null)).toBe(true);
+        expect((await store.of([stored])).get(run.key)).toEqual(figures);
+        await log.onModuleDestroy();
+      } finally {
+        await db.close();
+      }
+    });
+
     it('has none for a run that left done, and works new ones out when it is done again', async () => {
       const { db, dataSource, hub, log, move, run } = await setup();
       try {
