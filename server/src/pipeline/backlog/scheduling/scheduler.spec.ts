@@ -192,6 +192,7 @@ describe('BacklogScheduler', () => {
       await h.tick();
       expect(h.started()).toEqual(['server-task']);
       expect((await h.task(id, 'web-task')).note).toBe('waits for a green main of web');
+      h.fake.setHead('acme/web', 'acme/web-head-1');
       h.setMain('web');
       await h.tick();
       expect(h.started()).toEqual(['server-task', 'web-task', 'both']);
@@ -208,6 +209,36 @@ describe('BacklogScheduler', () => {
       h.setMain('web');
       await h.tick();
       expect(h.started()).toEqual(['a']);
+    }));
+
+  it('sees a pending main red in the next pass after its CI ends, on the same head', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      await h.seedTask(id, 'a', { milestoneId });
+      h.setMain('web', 'pending');
+      await h.tick();
+      expect(h.started()).toEqual([]);
+
+      h.setMain('web', 'red');
+      await h.tick();
+
+      expect((await h.task(id, 'a')).note).toBe('waits for a green main of web');
+      expect(h.started()).toEqual([]);
+    }));
+
+  it('reads the CI of an ended main once over two passes while its head stays', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      await h.seedTask(id, 'a', { milestoneId });
+      h.setMain('web', 'red');
+      await h.tick();
+      const reads = (name: string) => h.fake.calls.filter((call) => call.name === name).length;
+      const ciBefore = reads('readBranchPipeline');
+
+      await h.tick();
+
+      expect(reads('readBranchPipeline')).toBe(ciBefore);
+      expect(reads('readDefaultHead')).toBeGreaterThan(1);
     }));
 
   it('leaves a task waiting with the next try of a host that does not answer', () =>
@@ -323,10 +354,12 @@ describe('BacklogScheduler', () => {
         note: 'could not start: start request failed; next try on the next tick',
       });
       h.startMode('ok');
+      h.fake.setHead('acme/web', 'acme/web-head-red');
       h.setMain('web', 'red');
       await h.tick();
       expect(h.starts).toHaveLength(1);
       expect((await h.task(id, 'a')).note).toBe('waits for a green main of web');
+      h.fake.setHead('acme/web', 'acme/web-head-1');
       h.setMain('web');
       await h.tick();
       expect(h.starts.map((start) => start.key)).toEqual([saved.key, saved.key]);

@@ -40,6 +40,8 @@ export class RepositoryHost {
   private readonly logger = new Logger(RepositoryHost.name);
   /** The state of each repository's main as last logged. */
   private readonly logged = new Map<string, string>();
+  /** The last main reading of each repository, with its head. */
+  private readonly kept = new Map<string, RepositoryMainView>();
 
   private async hostOf(repo: string, person: string | null) {
     const { origin, project } = await this.origins.of(repo);
@@ -55,15 +57,22 @@ export class RepositoryHost {
     this.logger.log(`main of ${repo} reads ${state}`);
   }
 
-  /** The state of a repository's default branch. */
+  /**
+   * The state of a repository's default branch. The head is read every time; the CI is read again only
+   * when the head moved or the kept reading had not ended (pending).
+   */
   async main(repo: string, person: string | null): Promise<RepositoryMainView> {
     const { host, project } = await this.hostOf(repo, person);
     const { branch, sha } = await host.readDefaultHead(project);
-    const ref = { project, ref: branch, sha };
-    const { state, snapshot } = await ciState(host, ref);
+    const kept = this.kept.get(repo);
+    if (kept && kept.head === sha && kept.state !== 'pending') {
+      this.logState(repo, kept.state);
+      return { ...kept, branch };
+    }
+    const { state, snapshot } = await ciState(host, { project, ref: branch, sha });
     this.logState(repo, state);
     const durations = (snapshot?.checks ?? []).map((check) => check.durationMs);
-    return {
+    const view: RepositoryMainView = {
       repository: repo,
       branch,
       state,
@@ -72,6 +81,8 @@ export class RepositoryHost {
       durationMs: durations.length > 0 ? Math.max(...durations) : null,
       url: snapshot?.url ?? null,
     };
+    this.kept.set(repo, view);
+    return view;
   }
 
   /** The first failed job of a repository's default branch with its whole log, or null when no job of a workflow failed. */

@@ -243,12 +243,11 @@ describe('BacklogEvents', () => {
       await h.tick();
       expect(await events(h, id, 'main-green')).toEqual([]);
 
+      h.fake.setHead('acme/web', 'head-red');
       h.setMain('web', 'red');
       await h.tick();
       await h.tick();
-      expect(await events(h, id, 'main-red')).toMatchObject([
-        { facts: { repository: 'web', head: 'acme/web-head-0' } },
-      ]);
+      expect(await events(h, id, 'main-red')).toMatchObject([{ facts: { repository: 'web', head: 'head-red' } }]);
 
       h.setMain('web', 'pending');
       await h.tick();

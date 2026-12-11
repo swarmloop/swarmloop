@@ -126,6 +126,7 @@ describe('RepositoryHost', () => {
     expect(lines).toEqual(['main of web reads none']);
 
     fake.setCiEnabled('acme/web', true);
+    fake.setHead('acme/web', 'web-head-2');
     fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
     await host.main('web', 'ada');
     expect(lines).toHaveLength(2);
@@ -230,5 +231,66 @@ describe('RepositoryHost', () => {
 
     await expect(host.main('web', 'ada')).rejects.toBeInstanceOf(HostUnavailable);
     await expect(host.merge(run, 'web', 'Add it', request, 'x')).rejects.toBeInstanceOf(HostUnavailable);
+  });
+
+  describe('the kept reading', () => {
+    const ciReads = (fake: FakeBacklogHost) => fake.calls.filter((call) => call.name === 'readBranchPipeline').length;
+    const headReads = (fake: FakeBacklogHost) => fake.calls.filter((call) => call.name === 'readDefaultHead').length;
+
+    it.each([
+      ['green', pipelineOf('success', [check('test', 'success')])],
+      ['red', pipelineOf('failed', [check('test', 'failed')])],
+      ['none', null],
+    ] as const)('returns a %s reading on the same head without reading the CI again', async (state, pipeline) => {
+      const { fake, host } = setup();
+      fake.setPipeline('acme/web', pipeline);
+      expect((await host.main('web', 'ada')).state).toBe(state);
+      const reads = ciReads(fake);
+      fake.setPipeline('acme/web', pipelineOf(state === 'green' ? 'failed' : 'success', [check('x', 'running')]));
+
+      expect((await host.main('web', 'ada')).state).toBe(state);
+      expect(ciReads(fake)).toBe(reads);
+      expect(headReads(fake)).toBe(2);
+    });
+
+    it('reads the CI again while the kept reading is pending', async () => {
+      const { fake, host } = setup();
+      fake.setPipeline('acme/web', pipelineOf('running', [check('test', 'running')]));
+      expect((await host.main('web', 'ada')).state).toBe('pending');
+
+      fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
+
+      expect((await host.main('web', 'ada')).state).toBe('green');
+    });
+
+    it('reads the CI again when the head moved', async () => {
+      const { fake, host } = setup();
+      fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
+      await host.main('web', 'ada');
+
+      fake.setHead('acme/web', 'web-head-2');
+      fake.setPipeline('acme/web', pipelineOf('failed', [check('test', 'failed')]));
+
+      await expect(host.main('web', 'ada')).resolves.toMatchObject({ state: 'red', head: 'web-head-2' });
+    });
+
+    it('gives the current branch with a kept reading', async () => {
+      const { fake, host } = setup();
+      await host.main('web', 'ada');
+      jest.spyOn(fake, 'readDefaultHead').mockResolvedValue({ branch: 'trunk', sha: 'web-head', httpCalls: [] });
+
+      await expect(host.main('web', 'ada')).resolves.toMatchObject({ branch: 'trunk', head: 'web-head' });
+    });
+
+    it('keeps nothing from an outage', async () => {
+      const { fake, host } = setup();
+      fake.refuseCi('acme/web', '2030-01-01T00:00:00.000Z');
+      await expect(host.main('web', 'ada')).rejects.toBeInstanceOf(HostUnavailable);
+
+      fake.refuseCi('acme/web', null);
+      fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
+
+      expect((await host.main('web', 'ada')).state).toBe('green');
+    });
   });
 });

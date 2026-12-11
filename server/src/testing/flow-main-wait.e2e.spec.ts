@@ -43,12 +43,13 @@ describe('a run that waits for a green main is rebased and resumed once main is 
     await documents().putDocument(run, 'requirements', requirements);
     await documents().putDocument(run, 'repos', 'demo\n');
     await kit.seedBacklog();
-    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
 
     await backlogPass();
     expect(rebaseKeys()).toEqual([]);
     expect(await stateOf(KEY)).toMatchObject({ state: 'waiting', reason: { code: REASON.waitsForMain } });
 
+    // A kept red reading holds while the head stays, so main moves on as its CI turns green.
+    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
     flow.host.defaultBranchPasses();
     await backlogPass();
     await settleAll();
@@ -72,11 +73,12 @@ describe('a run that waits for a green main is rebased and resumed once main is 
       reason: { code: 'SUBTASK_WAITING', message: 'a subtask waits' },
     });
     await storeRun(runs(), epic);
-    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
 
     await backlogPass();
     expect(rebaseKeys()).toEqual([]);
 
+    // A kept red reading holds while the head stays, so main moves on as its CI turns green.
+    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
     flow.host.defaultBranchPasses();
     await backlogPass();
     await settleAll();
