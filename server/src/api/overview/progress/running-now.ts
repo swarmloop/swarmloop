@@ -7,14 +7,14 @@ import { taskDoing } from './task-doing';
 /** How many runs Running now shows. */
 const SHOWN = 3;
 
-function isRunningTopLevel(row: RunSummary): boolean {
+export function isRunningTopLevel(row: RunSummary): boolean {
   if (row.parentKey || isPlanned(row.state, row.stateReason)) return false;
   if (row.state === 'working') return true;
   const code = row.stateReason?.code;
   return row.state === 'waiting' && (code === ERROR_CODES.SUBTASKS_RUNNING || code === ERROR_CODES.SUBTASK_WAITING);
 }
 
-function byNewest(a: RunSummary, b: RunSummary): number {
+export function byNewest(a: RunSummary, b: RunSummary): number {
   return a.createdAt === b.createdAt ? a.key.localeCompare(b.key) : a.createdAt < b.createdAt ? 1 : -1;
 }
 

@@ -4,6 +4,8 @@ import type { AllTimeFactsService } from './all-time-facts';
 import type { KeptOverview } from './figures/kept-overview';
 import type { OverviewFigures } from './figures/overview-figures';
 import { LivePush, type OverviewSocket } from './live-push';
+import { NO_BACKLOGS } from './overview.spec-helpers';
+import type { BacklogFacts } from './scopes/backlog-facts';
 import type { AllTimeFacts } from './period/facts';
 import type { OverviewService } from './overview.service';
 
@@ -23,6 +25,7 @@ function setup() {
   const kept = new Map<string, OverviewFigures>();
   const listeners = { kept: new Set<() => void>(), allTime: new Set<() => void>() };
   const state: { facts: AllTimeFacts | undefined } = { facts: FACTS };
+  const backlogReads = { count: 0, failing: false };
   const figuresOf = (range: OverviewRange) =>
     ({
       answer: () => ({ range, money: { code: usd[range] } }) as unknown as OverviewView,
@@ -60,8 +63,15 @@ function setup() {
       return () => listeners.allTime.delete(listener);
     },
   } as unknown as AllTimeFactsService;
-  const push = new LivePush(overview, keeper, allTime, new FakeClock());
-  return { push, usd, counted, seeded, moved, dropped, kept, listeners, state };
+  const backlogs = {
+    read: async () => {
+      backlogReads.count += 1;
+      if (backlogReads.failing) throw new Error('the database is busy');
+      return NO_BACKLOGS;
+    },
+  } as unknown as BacklogFacts;
+  const push = new LivePush(overview, keeper, allTime, new FakeClock(), backlogs);
+  return { push, usd, counted, seeded, moved, dropped, kept, listeners, state, backlogReads };
 }
 
 function socketOf(id: string) {
@@ -174,6 +184,7 @@ describe('LivePush', () => {
 
     kept.set('week|0', answering(5));
     listeners.kept.forEach((listener) => listener());
+    await push.onModuleDestroy(); // waits for the pass the listener started
     expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 5 } }]);
   });
 
@@ -189,14 +200,92 @@ describe('LivePush', () => {
 
     state.facts = FACTS;
     listeners.allTime.forEach((listener) => listener());
+    await push.onModuleDestroy(); // waits for the pass the listener started
     expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
   });
 
   it('stops listening to the owners when the module closes', async () => {
     const { push, listeners } = setup();
 
-    push.onModuleDestroy();
+    await push.onModuleDestroy();
 
     expect([listeners.kept.size, listeners.allTime.size]).toEqual([0, 0]);
+  });
+
+  describe('the minute answer', () => {
+    const MINUTE = 60_000;
+
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] }));
+    afterEach(() => jest.useRealTimers());
+
+    it('answers a watched query again after a minute and sends it only when its JSON changed', async () => {
+      const { push, kept, backlogReads } = setup();
+      const { socket, sent } = socketOf('a');
+      await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+      await push.refresh(VIEW, []);
+
+      await jest.advanceTimersByTimeAsync(MINUTE);
+      expect(sent).toHaveLength(1);
+      const readsBefore = backlogReads.count;
+
+      kept.set('week|0', answering(9));
+      await jest.advanceTimersByTimeAsync(MINUTE);
+      expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
+      expect(backlogReads.count).toBeGreaterThan(readsBefore);
+    });
+
+    it('does nothing before the first run list is known', async () => {
+      const { push, backlogReads } = setup();
+      await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
+      const readsBefore = backlogReads.count;
+
+      await jest.advanceTimersByTimeAsync(MINUTE);
+
+      expect(backlogReads.count).toBe(readsBefore);
+    });
+
+    it('keeps its timer after a pass that failed, and answers at the next minute', async () => {
+      const { push, kept, backlogReads } = setup();
+      const { socket, sent } = socketOf('a');
+      await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+      await push.refresh(VIEW, []);
+      kept.set('week|0', answering(9));
+
+      backlogReads.failing = true;
+      await jest.advanceTimersByTimeAsync(MINUTE);
+      expect(sent).toHaveLength(1);
+
+      backlogReads.failing = false;
+      await jest.advanceTimersByTimeAsync(MINUTE);
+      expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
+    });
+
+    it('stops when the last watch ends', async () => {
+      const { push, backlogReads } = setup();
+      await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
+      await push.watch(socketOf('b').socket, { range: 'week', tz: 0 }, VIEW);
+      await push.refresh(VIEW, []);
+
+      push.forget('a');
+      await jest.advanceTimersByTimeAsync(MINUTE);
+      const readsBefore = backlogReads.count;
+      expect(readsBefore).toBeGreaterThan(0);
+
+      push.forget('b');
+      await jest.advanceTimersByTimeAsync(MINUTE * 3);
+      expect(backlogReads.count).toBe(readsBefore);
+    });
+
+    it('stops when the module closes', async () => {
+      const { push, backlogReads } = setup();
+      await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
+      await push.refresh(VIEW, []);
+
+      await push.onModuleDestroy();
+      const readsBefore = backlogReads.count;
+      await jest.advanceTimersByTimeAsync(MINUTE * 3);
+
+      expect(backlogReads.count).toBe(readsBefore);
+    });
   });
 });

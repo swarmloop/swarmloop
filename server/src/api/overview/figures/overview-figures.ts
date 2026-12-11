@@ -1,4 +1,13 @@
-import type { OverviewRange, OverviewUnits, OverviewView, RunsView } from '../../../contract/api';
+import type {
+  OverviewBlock,
+  OverviewRange,
+  OverviewScope,
+  OverviewUnits,
+  OverviewView,
+  RunsView,
+} from '../../../contract/api';
+import type { MilestoneStatus } from '../../../contract/backlog/backlog';
+import { statusOf } from '../../../history/backlog/task-rows';
 import { activeMilestonesOf, type StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import type { FamilyRows } from '../../../history/stats/stats.repository';
 import type { StatsTurnRow, TurnFloor } from '../../../history/stats/turns';
@@ -6,7 +15,12 @@ import { localDay } from '../../done-lately/local-day';
 import { bucketsOf } from '../../stats/counting';
 import { round } from '../../stats/groups';
 import { rangeStart } from '../../stats/stats';
+import { blockOf } from '../milestones/block';
+import { MilestoneSums } from '../milestones/milestone-sums';
+import { timeOf } from '../milestones/milestone-time';
 import { runningNow } from '../progress/running-now';
+import type { BacklogFactsRead } from '../scopes/backlog-facts';
+import { scopesOf } from '../scopes/scopes';
 import { whereWeAre } from '../progress/where-we-are';
 import { factsOf, type AllTimeFacts } from '../period/facts';
 import { periodOf, RANGE_DAYS, windowOf } from '../period/period';
@@ -24,7 +38,7 @@ import {
 } from './family-figures';
 import { SortedValues } from './sorted-values';
 
-/** What one full read gives: the family rows, the first run, the planner turns and the tasks of the active milestones. */
+/** What one full read gives: the family rows, the first run, the planner turns and the tasks of the milestones. */
 export type FiguresReading = FamilyRows & { firstRunAt: string | null; turns: StatsTurnRow[]; tasks: StatsTaskRow[] };
 
 const cents = (usd: number): number => Math.round(usd * 100);
@@ -110,6 +124,7 @@ export class OverviewFigures {
   private readonly reasons = new Map<string, number>();
   private readonly firstTry = { merged: 0, firstTry: 0 };
   private readonly kept = new KeptUnits();
+  private readonly milestones = new MilestoneSums();
   private tasks: StatsTaskRow[] = [];
   lastTurnId = 0;
 
@@ -214,8 +229,48 @@ export class OverviewFigures {
     this.tasks = tasks;
   }
 
+  /**
+   * The block of each of `milestones` by id, for `now`: a milestone with no task rows gets a zero one. `leftMsOf` is the
+   * one milestone estimate of an active milestone; `repositoriesOf` the repository count of a backlog by its name.
+   */
+  blocksByMilestone(
+    now: number,
+    reads: {
+      milestones: readonly { id: number; status: MilestoneStatus; backlogName: string }[];
+      leftMsOf: (milestoneId: number) => number | null;
+      repositoriesOf: (backlog: string) => number;
+    },
+  ): Map<number, OverviewBlock> {
+    const rowsOf = new Map<number, StatsTaskRow[]>();
+    for (const row of this.tasks) rowsOf.set(row.milestoneId, [...(rowsOf.get(row.milestoneId) ?? []), row]);
+    return new Map(
+      reads.milestones.map(({ id, status, backlogName }) => {
+        const rows = rowsOf.get(id) ?? [];
+        const time = timeOf({ rows, status, now, leftMs: status === 'active' ? reads.leftMsOf(id) : null });
+        return [
+          id,
+          blockOf({
+            milestoneId: id,
+            statuses: rows.map(({ taskState }) => statusOf(taskState)),
+            sum: this.milestones.of(id),
+            time,
+            turnUsd: this.turnUsd,
+            repositories: reads.repositoriesOf(backlogName),
+          }),
+        ];
+      }),
+    );
+  }
+
+  /** The returns kept for the family of a run: its sent-back count; 0 for a run the figures do not keep. */
+  sentBackOf(runKey: string): number {
+    const id = this.familyOfKey.get(runKey);
+    const kinds = id === undefined ? undefined : this.families.get(id)?.kinds;
+    return kinds ? kinds.review + kinds.checks + kinds.pipeline : 0;
+  }
+
   /** The Overview's answer for `now`: the same one a fresh count of the kept rows gives. */
-  answer(view: RunsView, allTime: AllTimeFacts, now: number): OverviewView {
+  answer(view: RunsView, allTime: AllTimeFacts, facts: BacklogFactsRead, now: number): OverviewView {
     const { range, tzOffset } = this.query;
     const instants = [...this.turnDays.values()].map(({ at }) => ({ usd: 0, finishedAt: at }));
     const window = windowOf({ firstRunAt: this.firstRunAt, turns: instants }, range, now, tzOffset);
@@ -243,7 +298,19 @@ export class OverviewFigures {
         backlogPlanner: backlogPlanner / MICRO,
       },
       facts: factsOf(this.firstTry, allTime),
+      scopes: this.scopesOf(view, facts, now),
     };
+  }
+
+  /** The scopes of the answer: the milestones' blocks from the kept sums, the one estimate from the facts. */
+  private scopesOf(view: RunsView, facts: BacklogFactsRead, now: number): OverviewScope[] {
+    const repositories = new Map(facts.backlogs.map(({ name, repositories: list }) => [name, list.length]));
+    const blocks = this.blocksByMilestone(now, {
+      milestones: facts.milestones,
+      leftMsOf: (id) => facts.leftMs.get(id) ?? null,
+      repositoriesOf: (name) => repositories.get(name) ?? 0,
+    });
+    return scopesOf({ facts, view, blocks, rows: this.tasks, now, sentBackOf: (key) => this.sentBackOf(key) });
   }
 
   private removeFamily(id: number): void {
@@ -268,6 +335,7 @@ export class OverviewFigures {
     this.firstTry.merged += sign * family.firstTry.merged;
     this.firstTry.firstTry += sign * family.firstTry.firstTry;
     this.kept.move(family.units, sign === 1);
+    this.milestones.move(family, sign);
   }
 
   private moveTurn(turn: TurnContribution, sign: 1 | -1): void {

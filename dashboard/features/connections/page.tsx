@@ -19,7 +19,7 @@ import {
   replaceApp,
 } from '../../lib/endpoints/endpoints';
 import { usePhone } from '../../lib/appearance/use-phone';
-import { Placeholders } from '../overview';
+import { Placeholders } from '../stats';
 import { ConfirmDialog } from '../shell';
 import { disconnected } from './application-form';
 import { ConnectionCard } from './connection-card';
