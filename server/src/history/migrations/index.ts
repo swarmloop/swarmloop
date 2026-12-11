@@ -82,6 +82,7 @@ import { BusyCommandsReleased1799600000000 } from './1799600000000-busy-commands
 import { AgentCallTexts1799700000000 } from './1799700000000-agent-call-texts';
 import { BacklogTurnMilestoneIndex1799700000001 } from './1799700000001-backlog-turn-milestone-index';
 import { RunFixesFlaky1799800000000 } from './1799800000000-run-fixes-flaky';
+import { RunFinalFigures1799900000000 } from './1799900000000-run-final-figures';
 
 export const migrations = [
   InitialSchema1793664000000,
@@ -165,4 +166,5 @@ export const migrations = [
   AgentCallTexts1799700000000,
   BacklogTurnMilestoneIndex1799700000001,
   RunFixesFlaky1799800000000,
+  RunFinalFigures1799900000000,
 ];

@@ -64,6 +64,17 @@ describe('BacklogScheduler', () => {
       expect(h.started()).toEqual(['a', 'c']);
     }));
 
+  it('starts a waiting task whose dependency is merged, with no run state read for the merged task', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      await h.seedTask(id, 'a', { milestoneId, status: 'merged', runKey: 'a-1' });
+      await h.seedTask(id, 'b', { milestoneId, depends: ['a'] });
+
+      await h.tick();
+
+      expect(h.started()).toEqual(['b']);
+    }));
+
   it('does not start a task with no files, and starts it on the next pass once its files are saved', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);

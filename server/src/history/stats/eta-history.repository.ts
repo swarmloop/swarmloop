@@ -1,116 +1,94 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Not, Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
+import { FIGURE_RUN_COLUMNS } from '../figures/final-figures';
+import type { FigureRun, FinalFigures } from '../figures/final-figures';
+import { FinalFiguresStore } from '../figures/final-figures.store';
 import { RunEntity } from '../runs/run.entity';
 import { readOutcome } from '../run-state';
-import { RunWaitEntity } from '../waits/run-wait.entity';
-import { RunWaitLog } from '../waits/run-wait.log';
-import { StepStatEntity } from './step-stat.entity';
 
-/** One visit of a finished run, as far as the estimate needs it. */
-interface FinishedStep {
-  step: string;
-  enteredAt: string;
-  lastFinishedAt: string;
-}
+type RunKind = 'plain' | 'epic' | 'subtask';
 
 /** A finished run with its visits and wait stretches. */
-interface FinishedRun {
+export interface FinishedRun {
   id: number;
-  kind: 'plain' | 'epic' | 'subtask';
+  kind: RunKind;
   createdAt: string;
   /** When the run's merge into its parent happened; null for a run that is not a subtask. */
   mergedAt: string | null;
-  steps: FinishedStep[];
-  waits: RunWaitEntity[];
+  steps: FinalFigures['steps'];
+  waits: FinalFigures['waits'];
 }
 
-type RunRow = Pick<RunEntity, 'id' | 'createdAt' | 'mergeOutcome'>;
-
-const KINDS: { kind: FinishedRun['kind']; where: FindOptionsWhere<RunEntity> }[] = [
+const KINDS: { kind: RunKind; where: FindOptionsWhere<RunEntity> }[] = [
   { kind: 'subtask', where: { parentRunId: Not(IsNull()) } },
   { kind: 'epic', where: { parentRunId: IsNull(), epicAt: Not(IsNull()) } },
   { kind: 'plain', where: { parentRunId: IsNull(), epicAt: IsNull() } },
 ];
 
-/** Reads the finished runs an estimate is learned from. Reads only. */
+/** The kind of a run: a subtask has a parent, an epic split into subtasks, any other is plain. */
+export function kindOf(run: Pick<RunEntity, 'parentRunId' | 'epicAt'>): RunKind {
+  if (run.parentRunId !== null) return 'subtask';
+  return run.epicAt === null ? 'plain' : 'epic';
+}
+
+/** Whether a done run is learned from: a subtask only when it merged, any other run unless it was closed unmerged. */
+export function countsForEstimates(kind: RunKind, run: Pick<RunEntity, 'mergeOutcome'>): boolean {
+  const outcome = readOutcome(run.mergeOutcome);
+  return kind === 'subtask' ? outcome !== null && 'merged' in outcome : !outcome || 'merged' in outcome;
+}
+
+/** The run as the estimate reads it, from its row and its final figures. */
+export function finishedRunOf(kind: RunKind, run: FigureRun, figures: FinalFigures): FinishedRun {
+  return {
+    id: run.id,
+    kind,
+    createdAt: run.createdAt,
+    mergedAt: kind === 'subtask' ? mergedAt(run.mergeOutcome) : null,
+    steps: figures.steps,
+    waits: figures.waits,
+  };
+}
+
+/** Reads the finished runs an estimate is learned from. Reads only; the figures come from the figures store. */
 @Injectable()
 export class EtaHistoryRepository {
   constructor(
     @InjectRepository(RunEntity) private readonly runs: Repository<RunEntity>,
-    @InjectRepository(StepStatEntity) private readonly stepStats: Repository<StepStatEntity>,
-    private readonly waitLog: RunWaitLog,
+    private readonly figures: FinalFiguresStore,
   ) {}
 
   /** For each kind of run, the newest `perKind` runs that are done and were not closed unmerged. */
   async finishedRuns(perKind: number): Promise<FinishedRun[]> {
-    const picked: { kind: FinishedRun['kind']; row: RunRow; mergedAt: string | null }[] = [];
+    const picked: { kind: RunKind; row: FigureRun }[] = [];
     for (const { kind, where } of KINDS) {
-      const rows = await this.newest(kind, where, perKind);
-      for (const row of rows) {
-        picked.push({ kind, row, mergedAt: kind === 'subtask' ? mergedAt(row.mergeOutcome) : null });
-      }
+      for (const row of await this.newest(kind, where, perKind)) picked.push({ kind, row });
     }
-    const ids = picked.map(({ row }) => row.id);
-    const steps = await this.stepsOf(ids);
-    const waits = await this.waitLog.waitsOf(ids);
-    return picked.map(({ kind, row, mergedAt: merged }) => ({
-      id: row.id,
-      kind,
-      createdAt: row.createdAt,
-      mergedAt: merged,
-      steps: steps.get(row.id) ?? [],
-      waits: waits.get(row.id) ?? [],
-    }));
+    const figures = await this.figures.of(picked.map(({ row }) => row));
+    // A run that left done after it was picked has no figures any more, and is not learned from.
+    return picked.flatMap(({ kind, row }) => {
+      const made = figures.get(row.key);
+      return made ? [finishedRunOf(kind, row, made)] : [];
+    });
   }
 
-  private async newest(
-    kind: FinishedRun['kind'],
-    where: FindOptionsWhere<RunEntity>,
-    limit: number,
-  ): Promise<RunRow[]> {
-    const rows: RunRow[] = [];
+  private async newest(kind: RunKind, where: FindOptionsWhere<RunEntity>, limit: number): Promise<FigureRun[]> {
+    const rows: FigureRun[] = [];
     for (let skip = 0; rows.length < limit; skip += limit) {
       const page = await this.runs.find({
-        select: { id: true, createdAt: true, mergeOutcome: true },
+        select: FIGURE_RUN_COLUMNS,
         where: { ...where, status: 'done' },
         order: { createdAt: 'DESC', id: 'DESC' },
         skip,
         take: limit,
       });
       for (const row of page) {
-        const outcome = readOutcome(row.mergeOutcome);
-        const counts = kind === 'subtask' ? outcome !== null && 'merged' in outcome : !outcome || 'merged' in outcome;
-        if (counts && rows.length < limit) rows.push(row);
+        if (countsForEstimates(kind, row) && rows.length < limit) rows.push(row);
       }
       if (page.length < limit) break;
     }
     return rows;
-  }
-
-  private async stepsOf(runIds: number[]): Promise<Map<number, FinishedStep[]>> {
-    const byRun = new Map<number, FinishedStep[]>();
-    if (runIds.length === 0) return byRun;
-    const stats = await this.stepStats.find({
-      select: { runId: true, step: true, stepStartedAt: true, startedAt: true, finishedAt: true },
-      where: { runId: In(runIds) },
-      order: { id: 'ASC' },
-    });
-    const latest = new Map<string, FinishedStep>();
-    for (const stat of stats) {
-      const enteredAt = stat.stepStartedAt ?? stat.startedAt;
-      const id = `${stat.runId}\n${stat.step}\n${enteredAt}`;
-      const seen = latest.get(id);
-      if (seen) {
-        if (stat.finishedAt > seen.lastFinishedAt) seen.lastFinishedAt = stat.finishedAt;
-        continue;
-      }
-      const entry = { step: stat.step, enteredAt, lastFinishedAt: stat.finishedAt };
-      latest.set(id, entry);
-      byRun.set(stat.runId, [...(byRun.get(stat.runId) ?? []), entry]);
-    }
-    return byRun;
   }
 }
 

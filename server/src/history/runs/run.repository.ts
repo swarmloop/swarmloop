@@ -92,6 +92,18 @@ export class RunRepository {
     await this.runs.update({ id: parent.id }, { subtaskFingerprint });
   }
 
+  /**
+   * Stores the final figures of a done run that has none and whose done time is still `doneAt`, without a run change:
+   * no revision, no update time, no notice. False when the run is not in that state any more.
+   */
+  async storeFinalFigures(id: number, doneAt: string | null, finalFigures: string): Promise<boolean> {
+    const result = await this.runs.update(
+      { id, status: 'done', doneAt: doneAt ?? IsNull(), finalFigures: IsNull() },
+      { finalFigures },
+    );
+    return (result.affected ?? 0) > 0;
+  }
+
   /** Merges the base tips of some repositories into the run's own, without a run change. A key with no run changes nothing. */
   async recordBaseTips(key: string, tips: Record<string, string>): Promise<void> {
     await this.changes.run(key, () =>

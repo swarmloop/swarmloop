@@ -1,7 +1,7 @@
 import type { OverviewFacts } from '../../../contract/api';
 import type { EpicFactsRow, FirstTryRow } from '../../../history/stats/facts.repository';
 import type { StatsLoopRow } from '../../../history/stats/stats.repository';
-import { isReturn } from '../../stats/counting';
+import { isReturn } from '../../../history/visits/loop-detail';
 import { round } from '../../stats/groups';
 import { epicMs } from '../../stats/units';
 

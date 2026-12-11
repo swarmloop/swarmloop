@@ -5,9 +5,8 @@ import { markedInterval } from '../../../core/output/entered-marks';
 import { Clock } from '../../../core/clock';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
-import { RunRepository } from '../../../history/runs/run.repository';
 import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
-import type { TaskRunState } from '../../../contract/steps/subtask';
+import { settled, type TaskRunState } from '../../../contract/steps/subtask';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { BacklogEvents } from '../events';
 import { BacklogMerge } from '../main/merge';
@@ -58,7 +57,6 @@ export class BacklogScheduler implements OnModuleDestroy {
 
   constructor(
     private readonly backlogs: BacklogRepository,
-    private readonly runs: RunRepository,
     private readonly host: RepositoryHost,
     private readonly merge: BacklogMerge,
     private readonly events: BacklogEvents,
@@ -166,12 +164,16 @@ export class BacklogScheduler implements OnModuleDestroy {
   /** The backlog's tasks as their runs show them. */
   private async read(backlog: { id?: number; owner: string; paused: boolean }): Promise<BacklogPass> {
     const id = backlog.id as number;
-    const [stored, milestones] = [await this.backlogs.tasks(id), await this.backlogs.milestones(id)];
+    const [{ tasks: stored, runs }, milestones] = [
+      await this.backlogs.taskRuns(id),
+      await this.backlogs.milestones(id),
+    ];
     const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
     const facts = new Map<string, TaskRunState>();
-    for (const record of stored) {
-      const run = record.runKey === null ? null : await this.runs.findRun(record.runKey);
-      if (record.runKey !== null && run) facts.set(record.runKey, taskRunState(run));
+    // A merged or skipped task keeps its stored status, so its run is not read for its state.
+    for (const record of stored.filter((task) => !settled(task))) {
+      const run = record.runKey === null ? undefined : runs.get(record.runKey);
+      if (run) facts.set(record.runKey as string, taskRunState(run));
     }
     const unread = stored.some((record) => record.status === 'merged') ? await this.chat.unhandledMergedSlugs(id) : [];
     const tasks = backlogTasks(stored, active, facts, new Set(unread));

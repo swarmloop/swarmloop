@@ -14,6 +14,7 @@ import { CommandRepository } from '../../history/commands/command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { FlowRepository } from '../../history/documents/flow.repository';
+import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { RunRepository } from '../../history/runs/run.repository';
 import { runOver } from '../../history/runs/run-over';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -88,6 +89,7 @@ export class RunListRows implements OnModuleDestroy {
     private readonly visits: VisitRepository,
     private readonly config: AppConfig,
     private readonly calls: AgentCallRepository,
+    private readonly figures: FinalFiguresStore,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -149,7 +151,7 @@ export class RunListRows implements OnModuleDestroy {
       this.kept.clear();
       this.keyOfId.clear();
       this.children.clear();
-      await this.load(everyone, true, phases);
+      await this.load(everyone, phases);
       this.built = true;
       return;
     }
@@ -191,7 +193,7 @@ export class RunListRows implements OnModuleDestroy {
         this.gone.add(key);
       }
     }
-    await this.load(fresh, false, phases);
+    await this.load(fresh, phases);
     for (const run of fresh) {
       this.moved.add(run.key);
       this.gone.delete(run.key);
@@ -240,8 +242,8 @@ export class RunListRows implements OnModuleDestroy {
     return typeof run.parentRunId === 'number' ? this.kept.get(this.keyOfId.get(run.parentRunId) ?? '') : undefined;
   }
 
-  /** Reads what the database holds of these runs, with today's functions, and keeps it. */
-  private async load(runs: RunEntity[], every: boolean, phases: PhaseTimes): Promise<void> {
+  /** Reads what the database holds of these runs, with today's functions, and keeps it. A run that is done has its cost and time stored on its row. */
+  private async load(runs: RunEntity[], phases: PhaseTimes): Promise<void> {
     if (runs.length === 0) return;
     this.index(runs);
     const childrenOf = new Map<number, RunEntity[]>();
@@ -254,8 +256,11 @@ export class RunListRows implements OnModuleDestroy {
       plans: await listPlans(this.documents, runs, childrenOf),
       requirements: await requirementBodies(this.documents, runs),
     }));
+    const stored = await phases.time('figures', () => this.figures.of(runs));
+    const open = runs.filter((run) => !stored.has(run.key));
     const { durations, states, labels } = await phases.time('states', async () => ({
-      durations: await this.runs.durationByRun(every ? undefined : runs.map((run) => run.id)),
+      durations:
+        open.length === 0 ? new Map<number, number>() : await this.runs.durationByRun(open.map((run) => run.id)),
       states: await ownStates({ commands: this.commands }, runs, (key) => claimed.get(key) ?? false),
       labels: await this.backlogs.labelsFor(runs.map((run) => run.key)),
     }));
@@ -264,18 +269,18 @@ export class RunListRows implements OnModuleDestroy {
       waits: await this.waitLog.waitsOf(unended),
       relaunches: await relaunchSteps(this.flows, this.visits, unended),
     }));
-    const costs = await phases.time('spend', () => this.calls.spendOfRuns(runs.map((run) => run.key)));
+    const costs = await phases.time('spend', () => this.calls.spendOfRuns(open.map((run) => run.key)));
     for (const run of runs) {
       this.kept.set(run.key, {
         run,
-        durationMs: durations.get(run.id) ?? 0,
+        durationMs: stored.get(run.key)?.durationMs ?? durations.get(run.id) ?? 0,
         requirements: requirements.get(run.id),
         plan: plans.get(run.key),
         own: states.get(run.key) as OwnState,
         waits: waits.get(run.id) ?? [],
         relaunch: relaunches.get(run.id),
         label: labels.get(run.key),
-        usd: costs.get(run.key) ?? 0,
+        usd: stored.get(run.key)?.usd ?? costs.get(run.key) ?? 0,
         claimed: claimed.get(run.key) ?? false,
       });
     }
