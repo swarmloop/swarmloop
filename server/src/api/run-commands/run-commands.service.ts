@@ -211,11 +211,13 @@ export class RunCommandsService {
     }
   }
 
-  /** Stops the parent and removes the runs and worktrees of its subtasks. A parent without subtasks is as it was. */
+  /**
+   * Halts the parent's work in flight as the replay does and removes the runs and worktrees of its subtasks. No stop
+   * is stored: the replay moves the parent to the replayed step. A parent without subtasks is as it was.
+   */
   private async dropSubtasks(parent: RunEntity): Promise<void> {
     if (!isEpic(parent)) return;
-    await this.pipeline.stop(parent.key);
-    await this.holdParent(parent.key);
+    await this.pipeline.halt(parent.key);
     await this.closing.removeAll(parent);
   }
 

@@ -123,6 +123,12 @@ export class PipelineService implements OnApplicationBootstrap {
     return this.lifecycle.stop(key, by);
   }
 
+  /** Halts the work a run has in flight, as a replay does, and stores no stop. */
+  async halt(key: string): Promise<PipelineResult | null> {
+    const run = await this.runs.findRun(key);
+    return run ? this.lifecycle.stopRunning(key, run) : null;
+  }
+
   async replay(key: string, name: string, prompt: string, start?: SubtaskStart): Promise<PipelineResult> {
     const invalid = this.lifecycle.keyError(key);
     if (invalid) return invalid;
