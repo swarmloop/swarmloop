@@ -368,8 +368,8 @@ describe('Shell at 375 px', () => {
     renderShell(<OpenRunPage />);
     expect(screen.queryByText('Run two')).not.toBeInTheDocument();
 
-    act(() => receive('flow', flowView({ key: 'run-1', state: 'working' })));
-    act(() => receive('flow', flowView({ key: 'run-1', state: 'done' })));
+    act(() => receive('flow', { key: 'run-1', view: flowView({ key: 'run-1', state: 'working' }) }));
+    act(() => receive('flow', { key: 'run-1', view: flowView({ key: 'run-1', state: 'done' }) }));
 
     await waitFor(() => expect(window.location.pathname).toBe('/runs/run-2'));
   });
@@ -449,7 +449,7 @@ describe('hands over to the next active run', () => {
 
   const address = () => window.location.pathname + window.location.search;
   const flowOfA = (state: 'working' | 'done' | 'failed' | 'waiting', stateReason = null as typeof person | null) =>
-    act(() => receive('flow', flowView({ key: 'a', state, stateReason })));
+    act(() => receive('flow', { key: 'a', view: flowView({ key: 'a', state, stateReason }) }));
   const others = [
     stamp('old', 'Fix old', '2026-01-01T10:00:00.000Z'),
     stamp('new', 'Fix new', '2026-02-01T10:00:00.000Z'),

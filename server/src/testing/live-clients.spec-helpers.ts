@@ -1,7 +1,17 @@
 import { io, type Socket } from 'socket.io-client';
 import type { FlowView, RunSummary } from '../contract/api';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
-import type { LiveEvents, LiveLog, LiveRunUsage } from '../contract/views/live';
+import type { LiveEvents, LiveFlow, LiveLog, LiveRunUsage } from '../contract/views/live';
+import {
+  applyFlowPart,
+  applyLogNote,
+  applyLogPart,
+  isLogPart,
+  LIVE_CHECK_LINES,
+  LIVE_LOG_LINES,
+  shownFromTail,
+  type ShownLog,
+} from '../contract/views/live-parts';
 import { filterRuns, type Part, type RunChange, type RunsPage } from '../contract/views/run-list';
 import type { TestApp } from './test-app';
 
@@ -69,13 +79,15 @@ export class HeldList {
 }
 
 /**
- * The run page a dashboard holds for one run: it watches the run on every connect, as use-live-bridge does, and takes the
- * flow the server sends on watch and on every `flow` event, the latest `log` per step (and command) and the latest `events`.
+ * The run page a dashboard holds for one run: it watches the run on every connect, as use-live-bridge does, and applies
+ * the flow parts the server sends on watch and on every `flow` event, the `log` parts per step (and command), reading the
+ * log's tail first when a part does not follow what it holds, and the latest `events`.
  */
 export class HeldRunPage {
   flow: FlowView | null = null;
-  logs: LiveLog[] = [];
+  logs: ShownLog[] = [];
   events: LiveEvents | null = null;
+  private logging: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly app: TestApp,
@@ -95,8 +107,41 @@ export class HeldRunPage {
   }
 
   /** The latest log of a step, as the bridge keeps it: one per step, and per command for the checks step. */
-  logOf(step: string, command?: number): LiveLog | undefined {
+  logOf(step: string, command?: number): ShownLog | undefined {
     return this.logs.find((entry) => entry.step === step && entry.command === command);
+  }
+
+  /** The tail of a log from the log route, as the dashboard reads it on a gap; null when the route has none. */
+  private async readTail(step: string, command?: number): Promise<{ text: string; length: number } | null> {
+    const lines = command === undefined ? LIVE_LOG_LINES : LIVE_CHECK_LINES;
+    const query = new URLSearchParams({
+      tail: String(lines),
+      ...(command === undefined ? {} : { command: String(command) }),
+    });
+    const response = await fetch(`${this.app.url}/runs/${this.key}/steps/${step}/log?${query.toString()}`, {
+      headers: this.app.auth,
+    });
+    return response.ok ? { text: await response.text(), length: Number(response.headers.get('x-log-length')) } : null;
+  }
+
+  /** A `log` message by the rule of the dashboard's log follower: a part is applied, or follows a read of the tail when it leaves a gap; a note shows in place of the text. */
+  private async takeLog(entry: LiveLog): Promise<void> {
+    const held = this.logOf(entry.step, entry.command);
+    let next: ShownLog | 'gap';
+    if (isLogPart(entry)) {
+      next = applyLogPart(held, entry);
+      if (next === 'gap') {
+        const tail = await this.readTail(entry.step, entry.command);
+        next = tail
+          ? applyLogPart(shownFromTail(entry.key, entry.step, entry.command, tail.text, tail.length), entry)
+          : 'gap';
+      }
+    } else {
+      next = applyLogNote(held, entry);
+    }
+    if (next !== 'gap') {
+      this.logs = [...this.logs.filter((item) => item.step !== entry.step || item.command !== entry.command), next];
+    }
   }
 
   /** The `usage` event, by the rule of the dashboard's flow-usage: numbers are replaced on the page's own run and on its task runs, never added. */
@@ -123,12 +168,11 @@ export class HeldRunPage {
   /** Connects a socket with a session; every connect, the first included, asks to watch the run. */
   async open(sockets: Socket[]): Promise<Socket> {
     const socket = await newSocket(this.app, sockets);
-    socket.on('flow', (view: FlowView) => {
-      if (view.key === this.key) this.flow = view;
+    socket.on('flow', (part: LiveFlow) => {
+      if (part.key === this.key) this.flow = applyFlowPart(this.flow, part);
     });
     socket.on('log', (entry: LiveLog) => {
-      if (entry.key !== this.key) return;
-      this.logs = [...this.logs.filter((item) => item.step !== entry.step || item.command !== entry.command), entry];
+      if (entry.key === this.key) this.logging = this.logging.then(() => this.takeLog(entry));
     });
     socket.on('usage', (entry: LiveRunUsage) => this.onUsage(entry));
     socket.on('events', (entry: LiveEvents) => {

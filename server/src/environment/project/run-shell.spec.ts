@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { PassThrough } from 'stream';
+import type { LiveLog, LiveLogPart } from '../../contract/views/live';
 import { checkOutputPath } from '../../core/output/check-output';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
@@ -11,8 +12,10 @@ import { runShell, type ShellDeps } from './run-shell';
 
 const COMMAND = 'npm test';
 
-function world(printed: number) {
+function world(printed: number, bursts = 1) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-shell-'));
+  const clock = new FakeClock();
+  const sent: LiveLog[] = [];
   const sandbox = {
     stats: jest.fn().mockResolvedValue({ cpuPercent: 1, rssBytes: 1024 }),
     kill: jest.fn().mockResolvedValue(undefined),
@@ -22,14 +25,23 @@ function world(printed: number) {
         stderr: new PassThrough(),
         containerName: 'swarmloop-shell',
       });
-      setImmediate(() => {
-        child.stdout.write(Array.from({ length: printed }, (_, i) => `out ${i}\n`).join(''));
-        setImmediate(() => child.emit('close', 0));
-      });
+      const each = Math.ceil(printed / bursts);
+      const burst = async (round: number): Promise<void> => {
+        const from = round * each;
+        const lines = Array.from({ length: Math.min(each, printed - from) }, (_, i) => `out ${from + i}\n`);
+        child.stdout.write(lines.join(''));
+        await new Promise((next) => setImmediate(next));
+        if (bursts > 1) {
+          clock.advance(1000);
+        }
+        return round + 1 < bursts ? burst(round + 1) : undefined;
+      };
+      setImmediate(() => void burst(0).then(() => child.emit('close', 0)));
       return Promise.resolve(child);
     }),
   };
-  const deps = { root, clock: new FakeClock(), sandbox } as unknown as ShellDeps;
+  const live = { log: (entry: LiveLog) => void sent.push(entry) };
+  const deps = { root, clock, sandbox, live } as unknown as ShellDeps;
   const input = {
     run: { activeAttempt: 'attempt-1' } as RunEntity,
     key: 'r1',
@@ -39,7 +51,7 @@ function world(printed: number) {
   } as unknown as Parameters<typeof runShell>[1];
   const mount = { hostPath: '/somewhere/repo', containerPath: '/work/repo' };
   const launch = {} as ProjectLaunch;
-  return { root, deps, input, mount, launch };
+  return { root, deps, input, mount, launch, sent };
 }
 
 const fileLines = (file: string) => readFileSync(file, 'utf8').trimEnd().split('\n');
@@ -159,5 +171,38 @@ describe('runShell', () => {
       'checks-screens-repo',
       'checks-repo-0',
     ]);
+  });
+
+  it('sends a check log in parts that hold only the lines added since the previous one, and each sample once', async () => {
+    const w = world(3000, 6);
+    const file = checkOutputPath(w.root, 'r1', 'implement', 'attempt-1', 3);
+    (w.input as { samples: unknown[] }).samples = [];
+
+    await runShell(w.deps, w.input, w.launch, COMMAND, w.mount, 'checks', { index: 3, file });
+
+    const parts = w.sent.filter((entry): entry is LiveLogPart => 'at' in entry);
+    const written = readFileSync(file, 'utf8');
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts.every((part) => part.command === 3)).toBe(true);
+    expect(parts.reduce((next, part) => (part.at === next ? next + part.text.length : -1), 0)).toBe(written.length);
+    expect(parts.map((part) => part.text).join('')).toBe(written);
+    expect(parts[0]).toMatchObject({ at: 0, text: '$ npm test\n' });
+    expect(Math.max(...parts.map((part) => part.text.length))).toBeLessThan(written.length / 3);
+    const samples = parts.flatMap((part) => part.samples ?? []);
+    expect(samples.length).toBeGreaterThan(0);
+    expect((w.input as { samples: unknown[] }).samples).toHaveLength(samples.length);
+  });
+
+  it('shows the last lines of a setup as a note', async () => {
+    const w = world(300);
+
+    await runShell(w.deps, w.input, w.launch, COMMAND, w.mount, 'setup');
+
+    const notes = w.sent.filter((entry) => 'body' in entry);
+    expect(notes.length).toBeGreaterThan(0);
+    expect(w.sent.every((entry) => !('at' in entry))).toBe(true);
+    const last = notes.at(-1) as { body: string };
+    expect(last.body.split('\n')).toHaveLength(201);
+    expect(last.body.endsWith('exit 0\n')).toBe(true);
   });
 });

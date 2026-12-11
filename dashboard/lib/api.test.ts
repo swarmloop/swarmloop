@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, runLog } from './api';
+import { api, ApiError, runLog, runLogTail } from './api';
 
 function respond(status: number, body: unknown): void {
   const response = { ok: status < 400, status, json: () => Promise.resolve(body) };
@@ -149,5 +149,19 @@ describe('runLog', () => {
   it('answers null when the API refuses', async () => {
     answer(404);
     await expect(runLog('proj-1', 'plan')).resolves.toBeNull();
+  });
+});
+
+describe('runLogTail', () => {
+  it('reads the text and where the whole log ends, for a check command', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('b\nc\n', { headers: { 'X-Log-Length': '1234' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(runLogTail('proj-1', 'checks', 2, 200)).resolves.toEqual({ text: 'b\nc\n', length: 1234 });
+    expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/proj-1/steps/checks/log?tail=200&command=2');
+  });
+
+  it('answers null when the API refuses', async () => {
+    answer(404);
+    await expect(runLogTail('proj-1', 'plan', undefined, 2000)).resolves.toBeNull();
   });
 });

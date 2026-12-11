@@ -145,6 +145,12 @@ export function visitLogSize(
   return logSize(outputs, run.key, step, visitAttempt(outputs, run, stat, latest, reviewRunning));
 }
 
+/** A log text read for a client: the part asked for, and where the whole log ends (in characters of the unredacted text), so a client can line up the parts it receives live. */
+export interface LogRead {
+  text: string;
+  length: number;
+}
+
 /** `from` is the first line (1-based). `tail` is how many lines: the last ones, or the ones from `from`. */
 function sliceLog(text: string, { tail, from }: { tail?: number; from?: number }): string {
   if (tail === undefined && from === undefined) {
@@ -168,7 +174,7 @@ export async function readStepLog(
   step: string,
   attempt: string | null,
   query: { tail?: string; from?: string } = {},
-): Promise<string> {
+): Promise<LogRead> {
   const run = await requireRun(runs, key);
   if (!OUTPUT_STEPS.includes(step)) {
     throw new NotFoundException(`${step} has no log`);
@@ -182,7 +188,7 @@ export async function readStepLog(
   if (text === null) {
     throw new NotFoundException(`${step} has no log`);
   }
-  return sliceLog(redact(text), logPaging(query));
+  return { text: sliceLog(redact(text), logPaging(query)), length: text.length };
 }
 
 /**
@@ -197,7 +203,7 @@ export async function readCheckLog(
   attempt: string | null,
   command: string,
   query: { tail?: string; from?: string } = {},
-): Promise<string> {
+): Promise<LogRead> {
   const run = await requireRun(runs, key);
   const index = /^\d+$/.test(command) ? Number(command) : -1;
   const rows = await commands.list(run.id);
@@ -210,5 +216,5 @@ export async function readCheckLog(
   if (text === null) {
     throw new NotFoundException(`check command ${command} has no log yet`);
   }
-  return sliceLog(redact(text), logPaging(query));
+  return { text: sliceLog(redact(text), logPaging(query)), length: text.length };
 }

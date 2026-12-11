@@ -49,7 +49,7 @@ describe('a run with a 10 MB log', () => {
         logLines: TEN_MB_LOG.split('\n').length - 1,
       });
       expect(answer.visits[0].documents.map((item) => item.kind)).not.toContain('log');
-      expect((await queries.stepLog('proj-big', 'implement', 'att-1')).length).toBe(TEN_MB_LOG.length);
+      expect(await queries.stepLog('proj-big', 'implement', 'att-1')).toMatchObject({ length: TEN_MB_LOG.length });
     });
   });
 
@@ -63,7 +63,7 @@ describe('a run with a 10 MB log', () => {
         await queries.step('proj-big', 'implement'),
         await queries.step('proj-big', 'code-review-quality'),
         // the window reads the log by its last lines
-        await queries.stepLog('proj-big', 'implement', 'att-1', { tail: '2000' }),
+        (await queries.stepLog('proj-big', 'implement', 'att-1', { tail: '2000' })).text,
       ];
       for (const answer of answers) {
         expect(size(answer)).toBeLessThan(MIB);
@@ -150,7 +150,7 @@ describe('a run with a 10 MB log', () => {
         await writeFile(join(root, 'data', `proj-angle-${step}-att-9-output.txt`), 'one\ntwo\nthree\n');
         const visit = (await queries.step('proj-angle', step)).visits[0];
         expect(visit).toMatchObject({ attemptId: 'att-9', logBytes: 14, logLines: 3 });
-        expect(await queries.stepLog('proj-angle', step, 'att-9')).toBe('one\ntwo\nthree\n');
+        expect((await queries.stepLog('proj-angle', step, 'att-9')).text).toBe('one\ntwo\nthree\n');
         const history = await queries.readHistory('proj-angle');
         expect(history.stats[0]).toMatchObject({ attemptId: 'att-9', logLines: 3 });
         await expect(queries.stepLog('proj-angle', step, 'att-8')).rejects.toThrow('not an attempt');

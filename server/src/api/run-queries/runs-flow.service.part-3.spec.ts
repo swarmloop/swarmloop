@@ -50,7 +50,8 @@ describe('runs api', () => {
       hub.log({
         key: 'proj-clock',
         step: 'research',
-        body: 'live\n',
+        at: 0,
+        text: 'live\n',
         samples: [{ at: new Date().toISOString(), cpu: 80, memory: 4096, source: 'agent' }],
       });
       const flow = await app.get(RunQueriesService).flow('proj-clock');
@@ -70,6 +71,26 @@ describe('runs api', () => {
       const waiting = await runs.findRun('proj-wait');
       expect(waiting?.status).toBe('waiting');
       expect(waiting?.stepStartedAt).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('gives the running visit of a step every sample the live hub holds, so a page loaded mid-step shows the whole chart', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-live-samples-'));
+    const app = await seededBoot(root);
+    try {
+      const runs = app.get(RunRepository);
+      const hub = app.get(LiveHub);
+      await storeRun(runs, await runs.begin('proj-live', 'research'));
+      const sample = (at: string, source: string) => ({ at, cpu: 10, memory: 20, source });
+      hub.log({ key: 'proj-live', step: 'research', at: 0, text: 'a\n', samples: [sample('t1', 'agent')] });
+      hub.log({ key: 'proj-live', step: 'research', at: 2, text: 'b\n', samples: [sample('t2', 'agent')] });
+      hub.log({ key: 'proj-live', step: 'research', at: 4, text: 'c\n', samples: [sample('t3', 'agent')] });
+      const detail = await app.get(RunQueriesService).step('proj-live', 'research');
+      const running = detail.visits.at(-1);
+      expect(running?.status).toBe('running');
+      expect(running?.samples.map((item) => item.at)).toEqual(['t1', 't2', 't3']);
     } finally {
       await app.close();
     }

@@ -20,6 +20,7 @@ export function StepDetail({
   step,
   live,
   revision,
+  visitMark,
   now,
   onReplay,
   runStatus,
@@ -37,6 +38,8 @@ export function StepDetail({
   step: string;
   live: boolean;
   revision: string;
+  /** Moves when a visit of the step starts or ends. */
+  visitMark: string;
   now: number;
   onReplay?: () => void;
   runStatus?: string;
@@ -63,7 +66,7 @@ export function StepDetail({
     runKey,
     step,
     live,
-    revision,
+    visitMark,
     attempts,
     pinned ? pathView.attempt : null,
   );

@@ -37,6 +37,7 @@ function detail(overrides: Partial<ComponentProps<typeof StepDetail>> = {}) {
       step="implement"
       live={false}
       revision="2026-01-01T00:00:00.000Z"
+      visitMark="1:running"
       now={0}
       attempts={0}
       {...overrides}
@@ -652,7 +653,8 @@ describe('StepDetail', () => {
           key: 'run-1',
           step: 'checks',
           command: 2,
-          body: '$ npm run build\ncompiling 12 files\n',
+          at: 0,
+          text: '$ npm run build\ncompiling 12 files\n',
           samples: [],
         }),
       );
@@ -675,6 +677,7 @@ describe('StepDetail', () => {
         step: 'checks',
         live: true,
         revision: '2026-01-01T00:00:00.000Z',
+        visitMark: '1:running',
         now: 0,
         attempts: 1,
       };
