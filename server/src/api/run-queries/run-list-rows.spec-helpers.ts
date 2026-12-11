@@ -10,6 +10,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { RunEntity } from '../../history/entities';
 import { FlowRepository } from '../../history/documents/flow.repository';
+import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
@@ -34,6 +35,7 @@ export async function freshView(app: TestingModule) {
     app.get(VisitRepository),
     app.get(AppConfig),
     app.get(AgentCallRepository),
+    app.get(FinalFiguresStore),
     app.get(LiveHub),
   );
   try {

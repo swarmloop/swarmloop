@@ -260,6 +260,14 @@ describe('deriveState of a done run', () => {
       doneAt: null,
     });
   });
+
+  it('clears the final figures when the run leaves done, and leaves the column out of a done write', () => {
+    const row = { currentStep: 'done', ownerInstance: null, activeAttempt: null };
+    for (const status of ['waiting', 'running'] as const) {
+      expect(stateColumns(row, { status })).toMatchObject({ finalFigures: null });
+    }
+    expect(stateColumns(row, { status: 'done' })).not.toHaveProperty('finalFigures');
+  });
 });
 
 describe('writeRunState', () => {

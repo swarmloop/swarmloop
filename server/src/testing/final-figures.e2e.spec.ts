@@ -1,0 +1,149 @@
+import 'reflect-metadata';
+import { mkdtemp } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { DataSource } from 'typeorm';
+import { doneLately, seedAcceptedMilestone, seedFinished } from '../api/done-lately/done-lately.spec-helpers';
+import { RunListRows } from '../api/run-queries/run-list-rows';
+import { RunCommandsService } from '../api/run-commands/run-commands.service';
+import { Clock } from '../core/clock';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { readFinalFigures } from '../history/figures/final-figures';
+import { FinalFiguresStore } from '../history/figures/final-figures.store';
+import { writeRunState } from '../history/run-state';
+import { RunEntity } from '../history/runs/run.entity';
+import { RunRepository } from '../history/runs/run.repository';
+import { EtaHistoryRepository } from '../history/stats/eta-history.repository';
+import { StepStatEntity } from '../history/stats/step-stat.entity';
+import { RunWaitLog } from '../history/waits/run-wait.log';
+import { LiveHub } from '../live/live.hub';
+import { backlogQueriesOn } from '../pipeline/backlog/queries.spec-helpers';
+import { EtaSummary } from '../pipeline/eta-summary';
+import { createTestApp, type TestApp } from './test-app';
+
+type App = TestApp['app'];
+
+const MERGED = { merged: { shop: { sha: null, by: null, at: '2026-02-01T10:00:00.000Z', url: null } } };
+
+async function withApp(body: (app: App, test: TestApp) => Promise<void>): Promise<void> {
+  const test = await createTestApp({ root: await mkdtemp(join(tmpdir(), 'swarmloop-final-figures-')) });
+  try {
+    await body(test.app, test);
+  } finally {
+    await test.close();
+  }
+}
+
+/** An epic with two subtasks and a plain run, done with their spend; a run still running; and a backlog that lists them. */
+async function seedScenario(app: App): Promise<void> {
+  await seedFinished(app as never, 'epic-1', { at: '2026-02-01T10:00:00.000Z', usd: 1, returns: 1 });
+  await seedFinished(app as never, 'epic-1-a', { at: '2026-02-01T09:00:00.000Z', parent: 'epic-1', usd: 2 });
+  await seedFinished(app as never, 'epic-1-b', { at: '2026-02-01T09:30:00.000Z', parent: 'epic-1', usd: 3 });
+  await seedFinished(app as never, 'plain-1', { at: '2026-02-02T10:00:00.000Z', usd: 4, returns: 2 });
+  const runs = app.get(RunRepository);
+  await runs.openWaiting('open-1', '/target');
+  await seedCall(app.get(AgentCallRepository), { runKey: 'open-1', usd: 0.5 });
+  await runs.change('open-1', (run) => writeRunState(run, { status: 'running', currentStep: 'implement' }));
+  await runs.change('epic-1', (run) => {
+    run.epicAt = '2026-01-01T00:00:00.000Z';
+  });
+  await seedAcceptedMilestone(app as never, 'shop', 1, ['epic-1', 'plain-1', 'open-1']);
+  await app.get(RunWaitLog).settled();
+}
+
+const storedOf = async (app: App, key: string) =>
+  readFinalFigures(await app.get(DataSource).getRepository(RunEntity).findOneByOrFail({ key }));
+
+/** What every view shows of the runs' cost, read now. */
+async function costsShown(app: App) {
+  const page = await backlogQueriesOn(app, app.get(Clock)).view('shop');
+  const { service, close } = doneLately(app as never);
+  try {
+    const list = (await app.get(RunListRows).read()).view.runs;
+    const done = await service.latest();
+    return {
+      page: Object.fromEntries(page.tasks.map((task) => [task.runKey, task.usd])),
+      list: Object.fromEntries(list.map((run) => [run.key, run.epic?.usd ?? run.usd])),
+      done: Object.fromEntries(done.map((item) => [item.key, { usd: item.usd, fixes: item.fixes }])),
+      doneKeys: done.map((item) => item.key),
+    };
+  } finally {
+    close();
+  }
+}
+
+describe('the final figures of a run', () => {
+  it('are stored when a run is done, equal to those worked out fresh, and every view shows them', () =>
+    withApp(async (app) => {
+      await seedScenario(app);
+      const keys = ['epic-1', 'epic-1-a', 'epic-1-b', 'plain-1'];
+      const stored = await Promise.all(keys.map((key) => storedOf(app, key)));
+      expect(stored.map((figures) => figures?.usd)).toEqual([1, 2, 3, 4]);
+      expect(await storedOf(app, 'open-1')).toBeNull();
+
+      await app
+        .get(DataSource)
+        .query(`UPDATE runs SET final_figures = NULL WHERE key IN (${keys.map(() => '?').join(',')})`, keys);
+      const runs = await Promise.all(keys.map((key) => app.get(RunRepository).findRun(key) as Promise<RunEntity>));
+      const fresh = await app.get(FinalFiguresStore).of(runs);
+      expect(keys.map((key) => fresh.get(key))).toEqual(stored);
+
+      const shown = await costsShown(app);
+      expect(shown.page).toMatchObject({ 'epic-1': 6, 'plain-1': 4, 'open-1': 0.5 });
+      expect(shown.list).toMatchObject({ 'epic-1': 6, 'epic-1-a': 2, 'plain-1': 4, 'open-1': 0.5 });
+      expect(shown.done['shop/1']).toEqual({ usd: 10, fixes: 3 });
+      expect(await app.get(EtaSummary).table()).toBeDefined();
+    }));
+
+  it('are cleared when Replay sends a done run back, views show its live figures, and new ones come when it is done again', () =>
+    withApp(async (app, test) => {
+      await seedScenario(app);
+      const runs = app.get(RunRepository);
+      jest.spyOn(test.pipeline, 'startDetached').mockResolvedValue({ exitCode: 0, message: 'started' });
+      const plain = (await runs.findRun('plain-1'))!;
+      await app.get(DataSource).getRepository(StepStatEntity).insert({
+        runId: plain.id,
+        step: 'implement',
+        attempt: 1,
+        startedAt: '2026-02-02T08:00:00.000Z',
+        stepStartedAt: null,
+        finishedAt: '2026-02-02T09:00:00.000Z',
+        durationMs: 3_600_000,
+        status: 'done',
+      });
+      await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = 'plain-1'`);
+      app.get(LiveHub).changed('plain-1');
+      await app.get(RunWaitLog).settled();
+      const etas = app.get(EtaSummary);
+      const freshTable = async () => {
+        const fresh = new EtaSummary(app.get(EtaHistoryRepository), app.get(FinalFiguresStore));
+        try {
+          return await fresh.table();
+        } finally {
+          fresh.onModuleDestroy();
+        }
+      };
+      expect((await etas.table()).plain.steps.implement).toBeGreaterThan(0);
+      expect(await etas.table()).toEqual(await freshTable());
+
+      await app.get(RunCommandsService).replay('plain-1', 'implement', 'Once more');
+      expect((await runs.findRun('plain-1'))?.status).toBe('waiting');
+      expect(await storedOf(app, 'plain-1')).toBeNull();
+      await app.get(RunWaitLog).settled();
+      expect((await etas.table()).plain.steps.implement).toBeUndefined();
+      expect(await etas.table()).toEqual(await freshTable());
+      await seedCall(app.get(AgentCallRepository), { runKey: 'plain-1', usd: 3 });
+      expect((await costsShown(app)).list['plain-1']).toBe(7);
+
+      await runs.change('plain-1', (run) => writeRunState(run, { status: 'done', merge: MERGED }));
+      await app.get(RunWaitLog).settled();
+
+      expect((await storedOf(app, 'plain-1'))?.usd).toBe(7);
+      const shown = await costsShown(app);
+      expect(shown.page['plain-1']).toBe(7);
+      expect(shown.done['shop/1']).toMatchObject({ usd: 13 });
+      expect((await etas.table()).plain.steps.implement).toBeGreaterThan(0);
+      expect(await etas.table()).toEqual(await freshTable());
+    }));
+});

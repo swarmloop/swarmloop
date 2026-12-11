@@ -17,6 +17,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
+import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { LiveHub } from '../../live/live.hub';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
@@ -146,6 +147,7 @@ describe('RunListRows', () => {
           'eta table',
           're-read',
           'documents',
+          'figures',
           'states',
           'waits',
           'spend',
@@ -211,24 +213,34 @@ describe('RunListRows', () => {
       }));
   });
 
-  it('reads the cost of an open run on each read, and of an ended run with the change that ended it', () =>
+  it('reads the cost of an open run on each read, and takes that of a done run from its stored figures', () =>
     withApp(async (app) => {
       await seedRuns(app, 10);
+      await app.get(RunWaitLog).settled();
       const rows = app.get(RunListRows);
       const costOf = async (key: string) => (await rows.read()).view.runs.find((run) => run.key === key)?.usd;
       const calls = app.get(AgentCallRepository);
       await seedCall(calls, { runKey: SEEDED.plain, usd: 1 });
       await seedCall(calls, { runKey: SEEDED.done, usd: 2 });
       expect(await costOf(SEEDED.plain)).toBe(1);
-      expect(await costOf(SEEDED.done)).toBe(2);
+      expect(await costOf(SEEDED.done)).toBe(0);
 
       await seedCall(calls, { runKey: SEEDED.plain, usd: 0.5 });
-      await seedCall(calls, { runKey: SEEDED.done, usd: 4 });
-      expect(await costOf(SEEDED.plain)).toBe(1.5);
-      expect(await costOf(SEEDED.done)).toBe(2);
-
       app.get(RunRepository).notify(SEEDED.done);
-      expect(await costOf(SEEDED.done)).toBe(6);
+      expect(await costOf(SEEDED.plain)).toBe(1.5);
+      expect(await costOf(SEEDED.done)).toBe(0);
+    }));
+
+  it('works out the figures of a done run that has none when it reads it', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 10);
+      await app.get(RunWaitLog).settled();
+      const rows = app.get(RunListRows);
+      await seedCall(app.get(AgentCallRepository), { runKey: SEEDED.done, usd: 2 });
+      await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = ?`, [SEEDED.done]);
+      app.get(RunRepository).notify(SEEDED.done);
+
+      expect((await rows.read()).view.runs.find((run) => run.key === SEEDED.done)?.usd).toBe(2);
     }));
 
   it('keeps a list equal to a fresh build after changes, a new run, a removed run and a merged subtask', () =>

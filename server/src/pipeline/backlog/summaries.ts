@@ -77,7 +77,15 @@ export class BacklogSummaries {
   private async timeLeft(active: readonly MilestoneRow[], tasks: readonly SummaryTask[]): Promise<EtaByMilestone> {
     const started = tasks.flatMap((task) => (task.run === null ? [] : [task.run]));
     const [waits, table] = await Promise.all([this.waitLog.waitsOf(started.map((run) => run.id)), this.etas.table()]);
-    const lives = new Map<string, LiveRun>(started.map((run) => [run.key, liveRunOf(run, waits.get(run.id) ?? [])]));
+    const lives = new Map<string, LiveRun>(
+      started.map((run) => [
+        run.key,
+        liveRunOf(
+          run,
+          (waits.get(run.id) ?? []).map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
+        ),
+      ]),
+    );
     const now = this.clock.iso();
     return new Map(
       active.map((milestone) => {

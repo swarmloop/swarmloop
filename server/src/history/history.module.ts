@@ -43,6 +43,8 @@ import { OpenItemRules } from './runs/open-item-rules';
 import { RunOpenItems } from './runs/run-open-items';
 import { OpenItemFacts } from '../steps/shared/questions/open-item-facts';
 import { EtaHistoryRepository } from './stats/eta-history.repository';
+import { FinalFiguresStore } from './figures/final-figures.store';
+import { FinalFiguresBackfill } from './figures/final-figures.backfill';
 
 /**
  * In WAL mode with synchronous NORMAL a commit only appends to the WAL, without an fsync, and a committed
@@ -117,6 +119,8 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     SlowRequestRepository,
     RunWaitLog,
     EtaHistoryRepository,
+    FinalFiguresStore,
+    FinalFiguresBackfill,
     VisitStartRepository,
     AgentCallRepository,
     AgentCallTextRepository,
@@ -150,6 +154,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     SlowRequestRepository,
     RunWaitLog,
     EtaHistoryRepository,
+    FinalFiguresStore,
     VisitStartRepository,
     AgentCallRepository,
     AgentCallTextRepository,

@@ -1,6 +1,6 @@
 import type { StatsDoneRow, StatsLoopRow, StatsStepRow } from '../../history/stats/stats.repository';
 import type { StatsTurnRow } from '../../history/stats/turns';
-import { NON_RETURN_COUNTERS } from '../../history/visits/loop-detail';
+import { isReturn } from '../../history/visits/loop-detail';
 import { localDay, MINUTE_MS } from '../done-lately/local-day';
 import { endedBy } from './units';
 
@@ -23,11 +23,6 @@ export function spendGroupOf(step: string): Exclude<SpendGroup, 'backlogPlanner'
   // The review step, each reviewer's visit (`code-review-<reviewer>`) and the report (`code-review-report`).
   if (step === 'code-review' || step.startsWith('code-review-')) return 'reviewers';
   return PLANNING_STEPS.includes(step) ? 'planning' : 'code';
-}
-
-/** Whether a loop row is a return of a step. A relaunch after a rebase is no loop row, and the watches and the stall are no return. */
-export function isReturn(loop: Pick<StatsLoopRow, 'counter'>): boolean {
-  return !NON_RETURN_COUNTERS.includes(loop.counter);
 }
 
 type BucketUnit = 'hour' | 'day';

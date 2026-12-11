@@ -1,5 +1,5 @@
-import { NON_RETURN_COUNTERS } from '../../history/visits/loop-detail';
-import { bucketsOf, isReturn, localHour, spendGroupOf, totalOf, type CountedRows } from './counting';
+import { isReturn, NON_RETURN_COUNTERS } from '../../history/visits/loop-detail';
+import { bucketsOf, localHour, spendGroupOf, totalOf, type CountedRows } from './counting';
 
 const NO_ROWS: CountedRows = { steps: [], turns: [], doneRuns: [], loops: [] };
 const WARSAW = -60;

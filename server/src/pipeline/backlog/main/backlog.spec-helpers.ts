@@ -271,7 +271,6 @@ export async function backlogHarness(parallel = 3) {
   const make = () =>
     new BacklogScheduler(
       backlogs,
-      runs,
       host,
       merge,
       events,
