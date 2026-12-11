@@ -1,13 +1,13 @@
-import type { EtaHistoryRepository } from '../history/stats/eta-history.repository';
-import type { RunWaitLog } from '../history/waits/run-wait.log';
+import type { FigureRun, FinalFigures } from '../history/figures/final-figures';
+import type { FinalFiguresStore } from '../history/figures/final-figures.store';
+import type { EtaHistoryRepository, FinishedRun } from '../history/stats/eta-history.repository';
 import { EtaSummary } from './eta-summary';
 
-type Finished = Awaited<ReturnType<EtaHistoryRepository['finishedRuns']>>;
-
 const MIN = 60_000;
+const START = Date.parse('2026-01-01T00:00:00.000Z');
 
-function plainRun(id: number, implementMinutes: number): Finished[number] {
-  const created = Date.parse('2026-01-01T00:00:00.000Z') + id * 60 * MIN;
+function plainRun(id: number, implementMinutes: number): FinishedRun {
+  const created = START + id * 60 * MIN;
   const entered = new Date(created).toISOString();
   return {
     id,
@@ -25,42 +25,124 @@ function plainRun(id: number, implementMinutes: number): Finished[number] {
   };
 }
 
-function setup() {
-  let history: Finished = [plainRun(1, 10)];
-  const listeners: ((key: string) => void)[] = [];
-  const repository = { finishedRuns: async () => history } as unknown as EtaHistoryRepository;
-  const waitLog = {
-    onFinished: (listener: (key: string) => void) => {
+/** The run row and the figures the store tells its listeners about a done run that took `implementMinutes`. */
+function heardRun(id: number, implementMinutes: number, mergeOutcome: string | null = null) {
+  const run = plainRun(id, implementMinutes);
+  const row = {
+    id,
+    key: `run-${id}`,
+    status: 'done',
+    createdAt: run.createdAt,
+    updatedAt: run.createdAt,
+    doneAt: run.createdAt,
+    parentRunId: null,
+    epicAt: null,
+    mergeOutcome,
+    finalFigures: null,
+  } satisfies FigureRun;
+  const figures = { steps: run.steps, waits: [] } as unknown as FinalFigures;
+  return { row, figures };
+}
+
+function setup(history: FinishedRun[] = [plainRun(1, 10)]) {
+  let reads = 0;
+  let answer = history;
+  const listeners: ((run: FigureRun, figures: FinalFigures | null) => void)[] = [];
+  const repository = {
+    finishedRuns: async () => {
+      reads += 1;
+      return answer;
+    },
+  } as unknown as EtaHistoryRepository;
+  const figures = {
+    onRunSeen: (listener: (run: FigureRun, made: FinalFigures | null) => void) => {
       listeners.push(listener);
       return () => listeners.splice(listeners.indexOf(listener), 1);
     },
-  } as unknown as RunWaitLog;
-  const summary = new EtaSummary(repository, waitLog);
+  } as unknown as FinalFiguresStore;
+  const summary = new EtaSummary(repository, figures);
   return {
     summary,
-    setHistory: (runs: Finished) => (history = runs),
-    finish: () => listeners.forEach((listener) => listener('run-1')),
+    reads: () => reads,
+    setHistory: (runs: FinishedRun[]) => (answer = runs),
+    hear: (id: number, minutes: number, outcome: string | null = null) => {
+      const { row, figures: made } = heardRun(id, minutes, outcome);
+      listeners.forEach((listener) => listener(row, made));
+    },
+    /** The store tells of a run that left done: its row is not done and it has no figures. */
+    hearNotDone: (id: number, minutes: number) => {
+      const { row } = heardRun(id, minutes);
+      listeners.forEach((listener) => listener({ ...row, status: 'running' }, null));
+    },
   };
 }
 
 describe('EtaSummary', () => {
-  it('follows the history read at first use and changes only after a run finishes', async () => {
-    const { summary, setHistory, finish } = setup();
+  it('reads the finished runs once, and does not follow the history after that', async () => {
+    const { summary, setHistory, reads } = setup();
     expect((await summary.table()).plain.steps.implement).toBe(10 * MIN);
 
     setHistory([plainRun(1, 30)]);
     expect((await summary.table()).plain.steps.implement).toBe(10 * MIN);
-
-    finish();
-    expect((await summary.table()).plain.steps.implement).toBe(30 * MIN);
+    expect(reads()).toBe(1);
   });
 
-  it('stops listening for finished runs on destroy', async () => {
-    const { summary, setHistory, finish } = setup();
+  it('takes in a done run it hears of, and replaces it when it is heard of again', async () => {
+    const { summary, hear } = setup([plainRun(1, 10)]);
+    await summary.table();
+
+    hear(2, 30);
+    expect((await summary.table()).plain.whole).toBe(20 * MIN);
+
+    hear(2, 50);
+    expect((await summary.table()).plain.whole).toBe(30 * MIN);
+  });
+
+  it('takes a run out of the window when it no longer counts', async () => {
+    const { summary, hear } = setup([plainRun(1, 10)]);
+    await summary.table();
+    hear(2, 50);
+    expect((await summary.table()).plain.whole).toBe(30 * MIN);
+
+    hear(2, 50, JSON.stringify({ closed: { repo: 'app', by: null, at: '2026-01-02T00:00:00.000Z' } }));
+
+    expect((await summary.table()).plain.whole).toBe(10 * MIN);
+  });
+
+  it('learns from the newest runs of a kind: a newer run outweighs the older ones', async () => {
+    const older = Array.from({ length: 60 }, (_, index) => plainRun(index + 1, 30));
+    const { summary, hear } = setup(older);
+    expect((await summary.table()).plain.steps.implement).toBe(30 * MIN);
+
+    for (let id = 61; id <= 100; id++) hear(id, 10);
+
+    expect((await summary.table()).plain.steps.implement).toBe(10 * MIN);
+  });
+
+  it('takes a run out of its window when it is heard of as not done, as a Replay sends it back', async () => {
+    const { summary, hear, hearNotDone } = setup([plainRun(1, 10)]);
+    await summary.table();
+    hear(2, 50);
+    expect((await summary.table()).plain.whole).toBe(30 * MIN);
+
+    hearNotDone(2, 50);
+
+    expect((await summary.table()).plain.whole).toBe(10 * MIN);
+  });
+
+  it('applies what it heard before its first read after that read', async () => {
+    const { summary, hear, setHistory } = setup();
+    hear(2, 30);
+    setHistory([plainRun(1, 10)]);
+
+    expect((await summary.table()).plain.whole).toBe(20 * MIN);
+  });
+
+  it('stops listening on destroy', async () => {
+    const { summary, hear } = setup();
     await summary.table();
     summary.onModuleDestroy();
-    setHistory([plainRun(1, 30)]);
-    finish();
-    expect((await summary.table()).plain.steps.implement).toBe(10 * MIN);
+    hear(2, 30);
+    expect((await summary.table()).plain.whole).toBe(10 * MIN);
   });
 });

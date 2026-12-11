@@ -2,11 +2,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { BacklogSummary, BacklogTaskView, BacklogView } from '../../contract/backlog/backlog';
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { fileRoute } from '../../contract/documents/run-files';
-import type { PhaseTimes } from '../../core/output/phase-times';
+import { timed, type PhaseTimes } from '../../core/output/phase-times';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../history/entities';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
-import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { milestoneCost } from './milestone-cost';
 import { noFigures, TaskFigures } from './task-figures';
@@ -21,7 +20,7 @@ type StoredBacklog = NonNullable<Awaited<ReturnType<BacklogRepository['findBackl
 interface BacklogReads {
   milestones: Awaited<ReturnType<BacklogRepository['milestones']>>;
   requirements: Awaited<ReturnType<BacklogRepository['requirements']>>;
-  tasks: Awaited<ReturnType<BacklogRepository['tasks']>>;
+  tasks: Awaited<ReturnType<BacklogRepository['taskRuns']>>['tasks'];
   decisions: Awaited<ReturnType<BacklogRepository['decisions']>>;
   events: Awaited<ReturnType<BacklogRepository['events']>>;
   turnUsd: Awaited<ReturnType<BacklogChatRepository['usdByMilestone']>>;
@@ -34,7 +33,6 @@ interface BacklogReads {
 export class BacklogQueries {
   constructor(
     private readonly backlogs: BacklogRepository,
-    private readonly runs: RunRepository,
     private readonly chat: BacklogChatRepository,
     private readonly figures: TaskFigures,
     private readonly summaries: BacklogSummaries,
@@ -45,10 +43,10 @@ export class BacklogQueries {
     return this.summaries.list(phases);
   }
 
-  async view(name: string): Promise<BacklogView> {
+  async view(name: string, phases?: PhaseTimes): Promise<BacklogView> {
     const backlog = await this.backlogs.findBacklog(name);
     if (backlog === null) throw new NotFoundException(`no backlog ${name}`);
-    return this.build(backlog);
+    return this.build(backlog, phases);
   }
 
   /**
@@ -59,18 +57,19 @@ export class BacklogQueries {
     return this.backlogs.acceptedMilestoneRuns();
   }
 
-  private async build(backlog: StoredBacklog): Promise<BacklogView> {
+  private async build(backlog: StoredBacklog, phases?: PhaseTimes): Promise<BacklogView> {
     const id = backlog.id as number;
-    const [milestones, requirements, tasks, decisions, events, turnUsd] = await Promise.all([
-      this.backlogs.milestones(id),
-      this.backlogs.requirements(id),
-      this.backlogs.tasks(id),
-      this.backlogs.decisions(id),
-      this.backlogs.events(id, EVENT_LIMIT),
-      this.chat.usdByMilestone(id),
-    ]);
-    const runs = await this.startedRuns(tasks);
-    const figures = await this.figures.of(runs);
+    const [milestones, requirements, { tasks, runs }, decisions, events, turnUsd] = await timed(phases, 'tasks', () =>
+      Promise.all([
+        this.backlogs.milestones(id),
+        this.backlogs.requirements(id),
+        this.backlogs.taskRuns(id),
+        this.backlogs.decisions(id),
+        this.backlogs.events(id, EVENT_LIMIT),
+        this.chat.usdByMilestone(id),
+      ]),
+    );
+    const figures = await timed(phases, 'figures', () => this.figures.of(runs));
     return this.assemble(backlog, { milestones, requirements, tasks, decisions, events, turnUsd, runs, figures });
   }
 
@@ -134,13 +133,6 @@ export class BacklogQueries {
       decisions: decisions.map(({ text, who, createdAt }) => ({ text, who, at: createdAt })),
       events: events.map(({ kind, facts, createdAt }) => ({ kind, facts: shownFacts(facts), at: createdAt })),
     };
-  }
-
-  /** The run of each started task, read from its own row by key; a key the server does not know has none. */
-  private async startedRuns(tasks: { runKey: string | null }[]): Promise<Map<string, RunEntity>> {
-    const keys = [...new Set(tasks.flatMap((task) => (task.runKey === null ? [] : [task.runKey])))];
-    const rows = await Promise.all(keys.map((key) => this.runs.findRun(key)));
-    return new Map(keys.flatMap((key, index) => (rows[index] === null ? [] : [[key, rows[index]] as const])));
   }
 
   /** The state of a task's run from the run's row; null when the task has no run or the server does not know its key. */

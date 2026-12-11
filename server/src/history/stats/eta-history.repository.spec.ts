@@ -65,8 +65,12 @@ describe('EtaHistoryRepository', () => {
         { step: 'implement', enteredAt: '2026-01-01T02:10:00.000Z', lastFinishedAt: '2026-01-01T02:30:00.000Z' },
         { step: 'research', enteredAt: '2026-01-01T02:00:00.000Z', lastFinishedAt: '2026-01-01T02:05:00.000Z' },
       ]);
-      expect(full.waits).toMatchObject([{ kind: 'person', code: 'NEEDS_ANSWERS' }]);
+      expect(full.waits).toEqual([{ from: '2026-01-01T02:11:00.000Z', to: '2026-01-01T02:12:00.000Z' }]);
       expect(found.some((run) => run.id === closed.id)).toBe(false);
+
+      await stat('review', null, '2026-01-01T02:40:00.000Z');
+      const again = (await db.app.get(EtaHistoryRepository).finishedRuns(2)).find((run) => run.id === newest.id)!;
+      expect(again.steps).toEqual(full.steps);
     } finally {
       await db.close();
     }

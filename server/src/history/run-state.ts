@@ -266,13 +266,16 @@ type StateColumns = Pick<
   | 'doneAt'
 >;
 
+/** The columns a state change writes. `finalFigures` is null for a run that is not done; a done write leaves it out, so the run keeps its figures. */
+type StateWrite = StateColumns & { finalFigures?: null };
+
 /** The columns of a run row that `change` sets. Used for an insert and for a conditional update. */
 export function stateColumns(
   current: Pick<StateColumns, 'currentStep' | 'ownerInstance' | 'activeAttempt'> &
     Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt' | 'stateReason'>> &
     Partial<Pick<RunEntity, 'attemptsReview' | 'attemptsPipeline' | 'attemptsChecks'>>,
   change: RunStateChange,
-): StateColumns {
+): StateWrite {
   const status = change.status;
   const done = status === 'done';
   const mergeOutcome = done ? (change.merge ? JSON.stringify(change.merge) : (current.mergeOutcome ?? null)) : null;
@@ -301,6 +304,7 @@ export function stateColumns(
     stateReason: reason ? JSON.stringify(reason) : null,
     mergeOutcome,
     doneAt: done ? (change.doneAt ?? current.doneAt ?? null) : null,
+    ...(done ? {} : { finalFigures: null }),
   };
 }
 
@@ -343,7 +347,7 @@ export function titleColumns(title: string): Pick<RunEntity, 'title'> {
 }
 
 /** The columns of a run that a step takes. */
-export function claimedColumns(step: string, activeAttempt: string): StateColumns {
+export function claimedColumns(step: string, activeAttempt: string): StateWrite {
   return stateColumns(
     { currentStep: step, ownerInstance: SERVER_INSTANCE, activeAttempt },
     { status: 'running', currentStep: step, ownerPid: process.pid, ownerInstance: SERVER_INSTANCE, activeAttempt },

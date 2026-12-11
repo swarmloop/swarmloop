@@ -1,7 +1,6 @@
 import type { StatsCiReturns, StatsReason } from '../../contract/api';
 import type { StatsRows } from '../../history/stats/stats.repository';
-import { readLoopDetail, reviewersOf } from '../../history/visits/loop-detail';
-import { isReturn } from './counting';
+import { isReturn, readLoopDetail, reviewersOf } from '../../history/visits/loop-detail';
 
 /** What sent the work back: the loop counter. Returns of the checks step before it had its own counter were recorded under implement. */
 function kindOf(loop: StatsRows['loops'][number]): string {

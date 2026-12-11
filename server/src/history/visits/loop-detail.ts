@@ -21,6 +21,11 @@ export const NON_RETURN_COUNTERS: readonly string[] = [
   REBASE_COUNTER,
 ];
 
+/** Whether a loop row is a return of a step. A relaunch after a rebase is no loop row, and the watches and the stall are no return. */
+export function isReturn(loop: { counter: string }): boolean {
+  return !NON_RETURN_COUNTERS.includes(loop.counter);
+}
+
 /** What `EventRepository.recordLoop` stores in `detail`. */
 interface LoopDetail {
   /** The failed commands of a checks return. */

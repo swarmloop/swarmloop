@@ -43,6 +43,16 @@ async function spend(harness: Harness, runKey: string, usd: number, chatId: stri
 }
 
 describe('BacklogQueries view', () => {
+  it('times its reads as phases when the caller keeps phase times', () =>
+    withHarness(async (h) => {
+      await h.seedBacklog('shop');
+      const phases = new PhaseTimes(h.db.clock);
+
+      await backlogQueriesOn(h.db.app, h.db.clock).view('shop', phases);
+
+      expect(phases.line()).toMatch(/^tasks \d+ ms, figures \d+ ms$/);
+    }));
+
   it("shows a task's figures and a milestone's cost with its two parts, and no turn in a task's cost", () =>
     withHarness(async (h) => {
       const backlog = await h.seedBacklog('shop');
