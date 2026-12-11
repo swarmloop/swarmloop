@@ -86,11 +86,11 @@ async function openChild(runs: RunRepository, parentId: number, key: string, tit
 describe('TaskFigures', () => {
   it('lists the subtasks of a split task and counts their spend in its cost', () =>
     withFigures(async ({ figures, runs, spend, advance }) => {
+      await spend('sub-a', 2);
       const parent = await open(runs, 'epic-1', { status: 'running' }, true);
       await openChild(runs, parent.id, 'sub-a', 'First part', DONE);
       await openChild(runs, parent.id, 'sub-b', 'Second part', { status: 'running' });
       await spend('epic-1', 1);
-      await spend('sub-a', 2);
       await spend('sub-b', 0.5);
       advance(90 * SECOND);
 
@@ -154,6 +154,32 @@ describe('TaskFigures', () => {
       );
 
       expect(found?.mergeRequests).toEqual(['https://host.example/acme/web/7']);
+    }));
+
+  it('takes a done task from its stored figures, and a task that is not done live', () =>
+    withFigures(async ({ figures, runs, spend, put }) => {
+      await spend('ended-1', 2);
+      await open(runs, 'ended-1');
+      await put('ended-1', 'merge_request', 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n');
+      await open(runs, 'going-1');
+      await spend('going-1', 1);
+      const done = await runs.change('ended-1', (row) => writeRunState(row, DONE));
+      const seen = async () =>
+        figures.of(
+          new Map([
+            ['ended-1', done],
+            ['going-1', (await runs.findRun('going-1'))!],
+          ]),
+        );
+      const first = (await seen()).byRun;
+      await spend('ended-1', 5);
+      await spend('going-1', 1);
+      const later = (await seen()).byRun;
+
+      expect(first.get('ended-1')).toMatchObject({ usd: 2, mergeRequests: ['https://host.example/web/1'] });
+      expect(later.get('ended-1')).toEqual(first.get('ended-1'));
+      expect(first.get('going-1')?.usd).toBe(1);
+      expect(later.get('going-1')?.usd).toBe(2);
     }));
 
   it('gives the time left of the open tasks of a milestone, and none when every task is merged', () =>

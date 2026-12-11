@@ -8,6 +8,8 @@ import { CommandRepository } from '../../history/commands/command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
+import { FinalFiguresStore } from '../../history/figures/final-figures.store';
+import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { MERGE_WATCH_COUNTER } from '../../history/visits/loop-detail';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
@@ -17,6 +19,7 @@ import { LiveHub } from '../../live/live.hub';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { DoneFigures } from './done-figures';
 import { DoneLatelyService } from './done-lately.service';
 import { EtaSummary } from '../../pipeline/eta-summary';
 import { RunListRows } from '../run-queries/run-list-rows';
@@ -30,13 +33,17 @@ export interface FinishedRun {
   usd?: number;
   /** The key of the parent run: the run is one of its subtasks. */
   parent?: string;
+  /** How many returns of a step the run records before it is done. */
+  returns?: number;
 }
 
-/** Stores a merged run, as the pipeline leaves it, and the row of the log that holds its cost. */
+/** Stores a merged run, as the pipeline leaves it, and the rows of the logs that hold its cost and its returns: they come before the run is done, as in a real flow. */
 export async function seedFinished(app: TestingModule, key: string, finished: FinishedRun): Promise<void> {
   const runs = app.get(RunRepository);
   const parent = finished.parent === undefined ? null : await runs.findRun(finished.parent);
   const run = parent ? await runs.openSubtask(key, parent.id, key) : await runs.openWaiting(key, '/target');
+  if (finished.usd) await seedCall(app.get(AgentCallRepository), { runKey: key, usd: finished.usd });
+  if (finished.returns !== undefined) await recordReturns(app, run, finished.returns);
   writeRunState(run, {
     status: 'done',
     currentStep: 'commit',
@@ -45,17 +52,15 @@ export async function seedFinished(app: TestingModule, key: string, finished: Fi
   if (finished.createdAt) run.createdAt = finished.createdAt;
   if (finished.updatedAt) run.updatedAt = finished.updatedAt;
   await storeRun(runs, run);
-  if (finished.usd) await seedCall(app.get(AgentCallRepository), { runKey: key, usd: finished.usd });
 }
 
 /** Records `returns` returns of a step on a run, and one merge-watch line, which is no return. */
-export async function seedReturns(app: TestingModule, key: string, returns: number): Promise<void> {
-  const run = await app.get(RunRepository).findRun(key);
+async function recordReturns(app: TestingModule, run: RunEntity, returns: number): Promise<void> {
   const events = app.get(EventRepository);
   for (let attempt = 1; attempt <= returns; attempt++) {
-    await events.recordLoop(run as NonNullable<typeof run>, 'review', attempt, 'a finding');
+    await events.recordLoop(run, 'review', attempt, 'a finding');
   }
-  await events.recordLoop(run as NonNullable<typeof run>, MERGE_WATCH_COUNTER, 1, 'waiting for the merge');
+  await events.recordLoop(run, MERGE_WATCH_COUNTER, 1, 'waiting for the merge');
 }
 
 let position = 0;
@@ -132,39 +137,49 @@ export function doneLately(app: TestingModule): { service: DoneLatelyService; ro
     app.get(VisitRepository),
     app.get(AppConfig),
     app.get(AgentCallRepository),
+    app.get(FinalFiguresStore),
     app.get(LiveHub),
   );
   const queries = backlogQueriesOn(app, app.get(Clock));
-  const service = new DoneLatelyService(
-    rows,
-    queries,
+  const figures = new DoneFigures(
+    app.get(RunRepository),
+    app.get(FinalFiguresStore),
     app.get(AgentCallRepository),
     app.get(EventRepository),
-    app.get(LiveHub),
   );
-  return {
-    service,
-    rows,
-    close: () => {
-      service.onModuleDestroy();
-      rows.onModuleDestroy();
-    },
-  };
+  const service = new DoneLatelyService(rows, queries, figures);
+  return { service, rows, close: () => rows.onModuleDestroy() };
 }
 
 /**
  * A list of `total` finished runs: one created first that finished last, an epic with two subtasks, an accepted
- * milestone of three tasks, and plain runs that finished earlier. The log holds a row for each run that costs.
+ * milestone of three tasks, and plain runs that finished earlier. The log holds a row for each run that costs, and the
+ * runs in `returns` record that many returns.
  */
-export async function seedFinishedList(app: TestingModule, total: number): Promise<void> {
+export async function seedFinishedList(
+  app: TestingModule,
+  total: number,
+  returns: Record<string, number> = {},
+): Promise<void> {
   await seedFinished(app, 'created-first', {
     at: '2026-03-01T00:00:00.000Z',
     createdAt: '2024-01-01T00:00:00.000Z',
     usd: 9,
+    returns: returns['created-first'],
   });
-  await seedFinished(app, 'epic-1', { at: '2026-02-10T00:00:00.000Z', usd: 1 });
-  await seedFinished(app, 'epic-1-a', { at: '2026-02-09T00:00:00.000Z', parent: 'epic-1', usd: 2 });
-  await seedFinished(app, 'epic-1-b', { at: '2026-02-09T00:00:00.000Z', parent: 'epic-1', usd: 3 });
+  await seedFinished(app, 'epic-1', { at: '2026-02-10T00:00:00.000Z', usd: 1, returns: returns['epic-1'] });
+  await seedFinished(app, 'epic-1-a', {
+    at: '2026-02-09T00:00:00.000Z',
+    parent: 'epic-1',
+    usd: 2,
+    returns: returns['epic-1-a'],
+  });
+  await seedFinished(app, 'epic-1-b', {
+    at: '2026-02-09T00:00:00.000Z',
+    parent: 'epic-1',
+    usd: 3,
+    returns: returns['epic-1-b'],
+  });
   const tasks = [
     ['task-a', '06:00', '08:00', 1],
     ['task-b', '07:00', '10:00', 2],
@@ -175,6 +190,7 @@ export async function seedFinishedList(app: TestingModule, total: number): Promi
       at: `2026-02-20T${merged}:00.000Z`,
       createdAt: `2026-02-20T${created}:00.000Z`,
       usd,
+      returns: returns[key],
     });
   }
   await seedAcceptedMilestone(
@@ -188,6 +204,7 @@ export async function seedFinishedList(app: TestingModule, total: number): Promi
       at: '2026-01-01T00:00:00.000Z',
       createdAt: new Date(Date.parse('2026-01-01T00:00:00.000Z') + n * 60_000).toISOString(),
       usd: 0.5,
+      returns: returns[`plain-${n}`],
     });
   }
 }

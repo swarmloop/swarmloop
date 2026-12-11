@@ -45,8 +45,13 @@ export class BacklogsController {
   }
 
   @Get(':name')
-  view(@Param('name') name: string): Promise<BacklogView> {
-    return this.queries.view(name);
+  async view(@Param('name') name: string): Promise<BacklogView> {
+    const phases = new PhaseTimes(this.clock);
+    const view = await this.queries.view(name, phases);
+    if (phases.took() > SLOW_MS) {
+      this.logger.warn(`GET /backlogs/${name} took ${phases.took()} ms: ${phases.line()}`);
+    }
+    return view;
   }
 
   @Post(':name/run')

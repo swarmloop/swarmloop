@@ -19,6 +19,7 @@ import { LiveHub } from '../../live/live.hub';
 import { isPlannedRun, isStartedRun } from './task-rows';
 import {
   freeKey,
+  taskRunsOn,
   tasksOn,
   toTasks,
   toBacklog,
@@ -130,6 +131,11 @@ export class BacklogRepository implements BacklogWriters {
   /** The tasks of a backlog in plan order. */
   tasks(backlogId: number): Promise<BacklogTaskRecord[]> {
     return tasksOn(this.dataSource.manager, backlogId);
+  }
+
+  /** The tasks of a backlog in plan order, with the run row of each started task by its run key, from the one read. */
+  taskRuns(backlogId: number): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
+    return taskRunsOn(this.dataSource.manager, backlogId);
   }
 
   /** The task whose started run has this key; a task whose run is still planned has no run key. */

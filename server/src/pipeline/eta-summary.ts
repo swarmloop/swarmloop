@@ -2,15 +2,22 @@ import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import type { EtaTable, FinishedRunInput } from '../eta/eta.types';
 import { stepNumbers } from '../eta/step-numbers';
-import { EtaHistoryRepository } from '../history/stats/eta-history.repository';
-import { RunWaitLog } from '../history/waits/run-wait.log';
+import type { FigureRun, FinalFigures } from '../history/figures/final-figures';
+import { FinalFiguresStore } from '../history/figures/final-figures.store';
+import {
+  countsForEstimates,
+  EtaHistoryRepository,
+  finishedRunOf,
+  kindOf,
+  type FinishedRun,
+} from '../history/stats/eta-history.repository';
 
 /** How many finished runs of each kind the step numbers are read from. */
 const RUNS_PER_KIND = 200;
 
-type FinishedRuns = Awaited<ReturnType<EtaHistoryRepository['finishedRuns']>>;
+type Windows = Record<FinishedRun['kind'], FinishedRun[]>;
 
-function inputsOf(runs: FinishedRuns): FinishedRunInput[] {
+function inputsOf(runs: FinishedRun[]): FinishedRunInput[] {
   return runs.map((run) => ({
     createdAt: run.createdAt,
     lastFinishedAt: run.steps.reduce<string | null>(
@@ -21,29 +28,40 @@ function inputsOf(runs: FinishedRuns): FinishedRunInput[] {
     parentRunId: run.kind === 'subtask' ? String(run.id) : null,
     epicAt: run.kind === 'epic' ? run.createdAt : null,
     entries: run.steps.map((step) => ({ step: step.step, startedAt: step.enteredAt, finishedAt: step.lastFinishedAt })),
-    waits: run.waits.map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
+    waits: run.waits,
   }));
 }
 
+/** Whether two entries of one run say the same: a run that went back and was done again has other steps and waits. */
+function sameEntry(a: FinishedRun, b: FinishedRun): boolean {
+  return JSON.stringify([a.mergedAt, a.steps, a.waits]) === JSON.stringify([b.mergedAt, b.steps, b.waits]);
+}
+
+/** Whether `a` is older than `b`, in the order the history reads runs: newest created first, the later id first. */
+function olderThan(a: FinishedRun, b: FinishedRun): boolean {
+  return a.createdAt < b.createdAt || (a.createdAt === b.createdAt && a.id < b.id);
+}
+
 /**
- * The step numbers the estimates are read from, kept in memory. They are built from the finished runs on the first
- * read and again on the first read after a run finishes; reads run one after another.
+ * The step numbers the estimates are read from, kept in memory. The newest finished runs of each kind are read once, on
+ * the first read, with the figures stored on them. From then on each change of a run that the figures store hears
+ * puts that run into its kind's window, or takes it out when it is not done or no longer counts, and the numbers are worked out again
+ * from the windows in memory. Reads run one after another.
  */
 @Injectable()
 export class EtaSummary implements OnModuleDestroy {
+  private windows: Windows | undefined;
+  /** What was heard before the first read ended, by run id: the run's kind and its entry, or null when it does not count. */
+  private early = new Map<number, { kind: FinishedRun['kind']; entry: FinishedRun | null }>();
   private cached: EtaTable | undefined;
-  private finishes = 0;
   private readonly unsubscribe: () => void;
   private tail: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly history: EtaHistoryRepository,
-    waitLog: RunWaitLog,
+    figures: FinalFiguresStore,
   ) {
-    this.unsubscribe = waitLog.onFinished(() => {
-      this.finishes += 1;
-      this.cached = undefined;
-    });
+    this.unsubscribe = figures.onRunSeen((run, made) => this.hear(run, made));
   }
 
   onModuleDestroy(): void {
@@ -57,10 +75,38 @@ export class EtaSummary implements OnModuleDestroy {
   }
 
   private async read(): Promise<EtaTable> {
-    if (this.cached) return this.cached;
-    const seen = this.finishes;
-    const table = stepNumbers(inputsOf(await this.history.finishedRuns(RUNS_PER_KIND)));
-    if (seen === this.finishes) this.cached = table;
-    return table;
+    if (!this.windows) await this.load();
+    const windows = this.windows as Windows;
+    this.cached ??= stepNumbers(inputsOf([...windows.subtask, ...windows.epic, ...windows.plain]));
+    return this.cached;
+  }
+
+  private async load(): Promise<void> {
+    const windows: Windows = { subtask: [], epic: [], plain: [] };
+    for (const run of await this.history.finishedRuns(RUNS_PER_KIND)) windows[run.kind].push(run);
+    this.windows = windows;
+    for (const [id, { kind, entry }] of this.early) this.apply(kind, id, entry);
+    this.early.clear();
+    this.cached = undefined;
+  }
+
+  private hear(run: FigureRun, figures: FinalFigures | null): void {
+    const kind = kindOf(run);
+    const entry = figures && countsForEstimates(kind, run) ? finishedRunOf(kind, run, figures) : null;
+    if (!this.windows) this.early.set(run.id, { kind, entry });
+    else if (this.apply(kind, run.id, entry)) this.cached = undefined;
+  }
+
+  /** Puts the run into its kind's window, or takes it out when it has no entry. True when the window changed. */
+  private apply(kind: FinishedRun['kind'], id: number, entry: FinishedRun | null): boolean {
+    const window = (this.windows as Windows)[kind];
+    const at = window.findIndex((run) => run.id === id);
+    if (at >= 0 && entry && sameEntry(window[at], entry)) return false;
+    if (at >= 0) window.splice(at, 1);
+    if (!entry) return at >= 0;
+    const place = window.findIndex((run) => olderThan(run, entry));
+    window.splice(place < 0 ? window.length : place, 0, entry);
+    const dropped = window.length > RUNS_PER_KIND ? window.pop() : undefined;
+    return at >= 0 || dropped?.id !== id;
   }
 }

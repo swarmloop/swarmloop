@@ -151,12 +151,22 @@ export async function toTasks(manager: EntityManager, rows: RunEntity[]): Promis
   return rows.map((row) => toTask(row, slugs.get(row.id) ?? []));
 }
 
+/** The tasks of a backlog in plan order, and the run row of each started task by its run key: its runs with a backlog. */
+export async function taskRunsOn(
+  manager: EntityManager,
+  backlogId: number,
+): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
+  const rows = await manager.find(RunEntity, { where: { backlogId }, order: { position: 'ASC', id: 'ASC' } });
+  const tasks = await toTasks(manager, rows);
+  const runs = new Map(
+    tasks.flatMap((task, index) => (task.runKey === null ? [] : [[task.runKey, rows[index]] as const])),
+  );
+  return { tasks, runs };
+}
+
 /** The tasks of a backlog in plan order: its runs with a backlog. */
 export async function tasksOn(manager: EntityManager, backlogId: number): Promise<BacklogTaskRecord[]> {
-  return toTasks(
-    manager,
-    await manager.find(RunEntity, { where: { backlogId }, order: { position: 'ASC', id: 'ASC' } }),
-  );
+  return (await taskRunsOn(manager, backlogId)).tasks;
 }
 
 /** The task of the run row with this id. */
