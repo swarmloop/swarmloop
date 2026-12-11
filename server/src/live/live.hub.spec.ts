@@ -6,7 +6,7 @@ describe('LiveHub', () => {
     const keys: string[] = [];
     const logs: string[] = [];
     const stopChanged = hub.onChanged((key) => keys.push(key));
-    const stopLog = hub.onLog((entry) => logs.push(entry.body));
+    const stopLog = hub.onLog((entry) => logs.push('body' in entry ? entry.body : entry.text));
 
     hub.changed('run-1');
     hub.log({ key: 'run-1', step: 'research', body: 'hello\n' });
@@ -45,8 +45,20 @@ describe('LiveHub', () => {
 
   it('sums parallel reviewer spend and drops a finished one', () => {
     const hub = new LiveHub();
-    hub.log({ key: 'run-1', step: 'code-review-quality', body: 'q\n', usage: { tokensIn: 10, tokensOut: 1, usd: 2 } });
-    hub.log({ key: 'run-1', step: 'code-review-security', body: 's\n', usage: { tokensIn: 4, tokensOut: 2, usd: 1 } });
+    hub.log({
+      key: 'run-1',
+      step: 'code-review-quality',
+      at: 0,
+      text: 'q\n',
+      usage: { tokensIn: 10, tokensOut: 1, usd: 2 },
+    });
+    hub.log({
+      key: 'run-1',
+      step: 'code-review-security',
+      at: 0,
+      text: 's\n',
+      usage: { tokensIn: 4, tokensOut: 2, usd: 1 },
+    });
     expect(hub.spendOf('run-1')).toEqual({ tokensIn: 14, tokensOut: 3, usd: 3 });
     hub.dropSpend('run-1', 'code-review-quality');
     expect(hub.spendOf('run-1')).toEqual({ tokensIn: 4, tokensOut: 2, usd: 1 });
@@ -59,13 +71,15 @@ describe('LiveHub', () => {
     hub.log({
       key: 'run-1',
       step: 'code-review-quality',
-      body: 'q\n',
+      at: 0,
+      text: 'q\n',
       samples: [{ at: 't', cpu: 10, memory: 50, source: 'agent' }],
     });
     hub.log({
       key: 'run-1',
       step: 'code-review-security',
-      body: 's\n',
+      at: 0,
+      text: 's\n',
       samples: [{ at: 't', cpu: 40, memory: 5, source: 'agent' }],
     });
     expect(hub.peaksOf('run-1')).toEqual({ cpuPeak: 40, memPeak: 50 });
@@ -73,7 +87,8 @@ describe('LiveHub', () => {
     hub.log({
       key: 'run-1',
       step: 'code-review-security',
-      body: 's\n',
+      at: 0,
+      text: 's\n',
       samples: [{ at: 't', cpu: 1, memory: 1, source: 'agent' }],
     });
     expect(hub.peaksOf('run-1')).toEqual({ cpuPeak: 10, memPeak: 50 });
@@ -82,6 +97,27 @@ describe('LiveHub', () => {
     expect(hub.peaksOf('run-1')).toEqual({ cpuPeak: 10, memPeak: 50 });
     hub.clearSpend('run-1');
     expect(hub.peaksOf('run-1')).toEqual({ cpuPeak: 0, memPeak: 0 });
+  });
+
+  it('adds the samples of later parts, once each, and starts a command over at 0', () => {
+    const hub = new LiveHub();
+    const spent: string[] = [];
+    hub.onSpend((key) => spent.push(key));
+    const sample = (at: string, cpu: number, source = 'agent') => ({ at, cpu, memory: 1, source });
+    hub.log({ key: 'run-1', step: 'implement', at: 0, text: 'a\n', samples: [sample('t1', 10)] });
+    hub.log({ key: 'run-1', step: 'implement', at: 2, text: 'b\n', samples: [sample('t2', 30), sample('t1', 10)] });
+    hub.log({ key: 'run-1', step: 'implement', at: 4, text: 'c\n', samples: [] });
+    expect(hub.samplesOf('run-1', 'implement').map((item) => item.at)).toEqual(['t1', 't2']);
+    expect(hub.peaksOf('run-1').cpuPeak).toBe(30);
+    expect(spent).toEqual(['run-1', 'run-1']);
+    hub.log({ key: 'run-1', step: 'checks', command: 0, at: 0, text: 'x\n', samples: [sample('t1', 5, '0')] });
+    hub.log({ key: 'run-1', step: 'checks', command: 1, at: 0, text: 'y\n', samples: [sample('t1', 6, '1')] });
+    hub.log({ key: 'run-1', step: 'checks', command: 0, at: 2, text: 'z\n', samples: [sample('t2', 7, '0')] });
+    expect(hub.samplesOf('run-1', 'checks').map((item) => item.source + item.at)).toEqual(['0t1', '1t1', '0t2']);
+    hub.log({ key: 'run-1', step: 'checks', command: 0, at: 0, text: '', samples: [] });
+    expect(hub.samplesOf('run-1', 'checks').map((item) => item.source + item.at)).toEqual(['1t1']);
+    hub.log({ key: 'run-1', step: 'checks', command: 1, body: 'waiting\n' });
+    expect(hub.samplesOf('run-1', 'checks')).toHaveLength(1);
   });
 
   it('passes an appended-events entry to its listeners until they unsubscribe', () => {

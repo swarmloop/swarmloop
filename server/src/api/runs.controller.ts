@@ -82,15 +82,18 @@ export class RunsController {
 
   @Get('runs/:key/steps/:step/log')
   @Header('Content-Type', 'text/plain; charset=utf-8')
-  stepLog(
+  async stepLog(
     @Param('key') key: string,
     @Param('step') step: string,
     @Query('attempt') attempt?: string,
     @Query('tail') tail?: string,
     @Query('from') from?: string,
     @Query('command') command?: string,
+    @Res({ passthrough: true }) response?: { setHeader(name: string, value: string): void },
   ): Promise<string> {
-    return this.queries.stepLog(key, step, attempt || null, { tail, from, command });
+    const { text, length } = await this.queries.stepLog(key, step, attempt || null, { tail, from, command });
+    response?.setHeader('X-Log-Length', String(length));
+    return text;
   }
 
   @Get('runs/:key/calls/:id/texts')

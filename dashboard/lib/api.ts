@@ -69,12 +69,12 @@ export interface LogPaging {
   command?: number;
 }
 
-export async function runLog(
+async function logResponse(
   runKey: string,
   name: string,
-  attempt?: string,
-  paging: LogPaging = {},
-): Promise<string | null> {
+  attempt: string | undefined,
+  paging: LogPaging,
+): Promise<Response | null> {
   const params = new URLSearchParams();
   if (attempt) {
     params.set('attempt', attempt);
@@ -92,10 +92,33 @@ export async function runLog(
   const path = `/runs/${encodeURIComponent(runKey)}/steps/${encodeURIComponent(name)}/log${query}`;
   const response = await fetch(apiUrl(path), { cache: 'no-store', credentials: 'include' });
   signedOut(response);
-  if (!response.ok) {
+  return response.ok ? response : null;
+}
+
+export async function runLog(
+  runKey: string,
+  name: string,
+  attempt?: string,
+  paging: LogPaging = {},
+): Promise<string | null> {
+  const response = await logResponse(runKey, name, attempt, paging);
+  return response ? response.text() : null;
+}
+
+/** The last `lines` lines of a running log, and where the whole log ends (its `X-Log-Length`); null when the answer is not ok. */
+export async function runLogTail(
+  runKey: string,
+  name: string,
+  command: number | undefined,
+  lines: number,
+): Promise<{ text: string; length: number } | null> {
+  const response = await logResponse(runKey, name, undefined, { tail: lines, command });
+  if (!response) {
     return null;
   }
-  return response.text();
+  const text = await response.text();
+  const length = Number(response.headers.get('X-Log-Length'));
+  return { text, length: Number.isFinite(length) ? length : text.length };
 }
 
 async function errorBody(response: Response): Promise<{ message: string; code?: string }> {

@@ -2,16 +2,19 @@
 
 import type { ReactElement, ReactNode } from 'react';
 import { createContext, createElement, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { getRunLogTail } from '../../lib/endpoints/endpoints';
 import { liveSocket } from '../../lib/live';
 import type { FlowView, RunSummary } from '@contract/api';
 import type { LiveBacklog } from '@contract/backlog/chat';
-import type { LiveCommand, LiveEvents, LiveLog, LiveRunUsage } from '@contract/views/live';
+import type { LiveCommand, LiveEvents, LiveFlow, LiveLog, LiveRunUsage } from '@contract/views/live';
+import { applyFlowPart, type ShownLog } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
 import type { Part, PartCounts, RunChange, RunsPage } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
 import { applyRunChange } from './live/apply-run-change';
 import { applyUsage } from './live/apply-usage';
+import { LogFollower } from './live/log-follower';
 
 interface ListView {
   part: Part;
@@ -44,7 +47,7 @@ interface LiveSnapshot {
   /** The flow of the watched run. */
   flow: FlowView | null;
   /** The latest log per step, and per command for the checks step, of the watched run; the newest entry is last. */
-  logs: LiveLog[];
+  logs: ShownLog[];
   /** The last events message of the watched run. */
   events: LiveEvents | null;
   /** The latest usage entry per run key; a new object on each entry. */
@@ -132,6 +135,10 @@ function createStore(): LiveStore {
     snapshot = { ...snapshot, ...patch };
     listeners.forEach((listener) => listener());
   };
+  const follower = new LogFollower(
+    (logs) => update({ logs }),
+    (key, step, command, lines) => getRunLogTail(key, step, command, lines),
+  );
   return {
     subscribe(listener) {
       listeners.add(listener);
@@ -173,6 +180,7 @@ function createStore(): LiveStore {
       if (key !== null) {
         liveSocket().emit('watch', key);
       }
+      follower.reset();
       update({ flow: null, logs: [], events: null });
     },
     watchOverview(range, tz) {
@@ -215,19 +223,14 @@ function createStore(): LiveStore {
           runs: applyRunChange({ runs: snapshot.runs, ...snapshot.view, next: snapshot.next }, change),
         });
       };
-      const onFlow = (body: FlowView): void => {
-        if (body.key === watched) {
-          update({ flow: body });
+      const onFlow = (part: LiveFlow): void => {
+        if (part.key === watched) {
+          update({ flow: applyFlowPart(snapshot.flow, part) });
         }
       };
       const onLog = (entry: LiveLog): void => {
         if (entry.key === watched) {
-          update({
-            logs: [
-              ...snapshot.logs.filter((item) => item.step !== entry.step || item.command !== entry.command),
-              entry,
-            ],
-          });
+          follower.take(entry);
         }
       };
       const onEvents = (entry: LiveEvents): void => {

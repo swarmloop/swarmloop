@@ -43,10 +43,11 @@ function Probe() {
         <p key={run.key}>{run.name}</p>
       ))}
       {flow ? <p>flow {flow.name}</p> : null}
+      {flow ? <p>status {flow.status}</p> : null}
       {events ? <p>events {events.seq}</p> : null}
       {logs.map((entry) => (
-        <p key={entry.step}>
-          log {entry.step} {entry.body}
+        <p key={`${entry.step}${entry.command ?? ''}`} data-testid={`log-${entry.step}`}>
+          {entry.body.replaceAll('\n', ' ').trim()}
         </p>
       ))}
     </div>
@@ -146,24 +147,63 @@ describe('useLiveBridge', () => {
     render(<Probe />, { wrapper: LiveBridgeProvider });
     act(() => watch('run-1'));
 
-    act(() => receive('flow', flowView({ key: 'run-2', name: 'Other run' })));
+    act(() => receive('flow', { key: 'run-2', view: flowView({ key: 'run-2', name: 'Other run' }) }));
     expect(screen.queryByText('flow Other run')).not.toBeInTheDocument();
 
-    act(() => receive('flow', flowView({ name: 'Flow one' })));
+    act(() => receive('flow', { key: 'run-1', view: flowView({ name: 'Flow one' }) }));
     expect(screen.getByText('flow Flow one')).toBeInTheDocument();
   });
 
-  it('keeps the latest log per step of the watched run and ignores another run', () => {
+  it('merges a flow part into the held flow, and a whole view replaces it', () => {
+    render(<Probe />, { wrapper: LiveBridgeProvider });
+    act(() => watch('run-1'));
+    act(() => receive('flow', { key: 'run-1', changed: { name: 'No page yet' }, removed: [] }));
+    expect(screen.queryByText('flow No page yet')).not.toBeInTheDocument();
+
+    act(() => receive('flow', { key: 'run-1', view: flowView({ name: 'Flow one', status: 'running' }) }));
+    act(() => receive('flow', { key: 'run-1', changed: { name: 'Flow two' }, removed: [] }));
+    expect(screen.getByText('flow Flow two')).toBeInTheDocument();
+    expect(screen.getByText('status running')).toBeInTheDocument();
+
+    act(() => receive('flow', { key: 'run-1', view: flowView({ name: 'Flow three', status: 'done' }) }));
+    expect(screen.getByText('flow Flow three')).toBeInTheDocument();
+    expect(screen.getByText('status done')).toBeInTheDocument();
+  });
+
+  it('gives the page the whole view again when the watch is sent again after a reconnect', () => {
+    render(<Probe />, { wrapper: LiveBridgeProvider });
+    act(() => watch('run-1'));
+    act(() => receive('flow', { key: 'run-1', view: flowView({ name: 'Flow one' }) }));
+    act(() => receive('disconnect'));
+    act(() => receive('connect'));
+    expect(emitted.mock.calls.filter(([name]) => name === 'watch')).toEqual([
+      ['watch', 'run-1'],
+      ['watch', 'run-1'],
+    ]);
+    act(() => receive('flow', { key: 'run-1', view: flowView({ name: 'Flow after' }) }));
+    expect(screen.getByText('flow Flow after')).toBeInTheDocument();
+  });
+
+  it('shows the log of the watched run as its parts append, and ignores another run', () => {
     render(<Probe />, { wrapper: LiveBridgeProvider });
     act(() => watch('run-1'));
 
-    act(() => receive('log', { key: 'run-2', step: 'plan', body: 'other' }));
-    act(() => receive('log', { key: 'run-1', step: 'plan', body: 'one' }));
-    act(() => receive('log', { key: 'run-1', step: 'plan', body: 'two' }));
+    act(() => receive('log', { key: 'run-2', step: 'plan', at: 0, text: 'other\n' }));
+    act(() => receive('log', { key: 'run-1', step: 'plan', at: 0, text: 'one\n' }));
+    act(() => receive('log', { key: 'run-1', step: 'plan', at: 4, text: 'two\n' }));
 
-    expect(screen.queryByText('log plan other')).not.toBeInTheDocument();
-    expect(screen.queryByText('log plan one')).not.toBeInTheDocument();
-    expect(screen.getByText('log plan two')).toBeInTheDocument();
+    expect(screen.queryByText(/other/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('log-plan')).toHaveTextContent('one two');
+  });
+
+  it('shows a note in place of the log until the next part', () => {
+    render(<Probe />, { wrapper: LiveBridgeProvider });
+    act(() => watch('run-1'));
+    act(() => receive('log', { key: 'run-1', step: 'checks', command: 0, at: 0, text: 'one\n' }));
+    act(() => receive('log', { key: 'run-1', step: 'checks', command: 0, body: 'waiting for a slot\n' }));
+    expect(screen.getByTestId('log-checks')).toHaveTextContent('waiting for a slot');
+    act(() => receive('log', { key: 'run-1', step: 'checks', command: 0, at: 4, text: 'two\n' }));
+    expect(screen.getByTestId('log-checks')).toHaveTextContent('one two');
   });
 
   it('removes its listeners on unmount', () => {

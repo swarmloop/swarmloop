@@ -23,42 +23,51 @@ function setup(pages: Record<string, unknown>, watched: string[] = []) {
   };
   const flows = new LiveFlowRooms(runs as unknown as RunQueriesService, () => server as never);
   const joiner: Told = [];
-  const client = { emit: (event: string, view: unknown) => joiner.push(['joiner', event, view]) } as never;
+  const client = {
+    emit: (event: string, view: unknown) => joiner.push(['joiner', event, view]),
+    to: (name: string) => ({ emit: (event: string, view: unknown) => told.push([name, event, view]) }),
+  } as never;
   return { flows, told, joiner, client, rooms };
 }
 
 const view = (name: string) => ({ key: 'run-1', name }) as unknown as FlowView;
 
 describe('LiveFlowRooms', () => {
-  it('sends a page to its room and records it', () => {
+  it('sends the whole page to a room that has none and records it', () => {
     const { flows, told } = setup({});
     flows.send('run-1', view('a'));
-    expect(told).toEqual([['run:run-1', 'flow', view('a')]]);
+    expect(told).toEqual([['run:run-1', 'flow', { key: 'run-1', view: view('a') }]]);
     expect(flows.has('run-1')).toBe(true);
   });
 
-  it('sends a page that equals the last one sent to nobody', () => {
+  it('sends only the changed top-level keys and the removed ones, and nothing for a page that equals the last', () => {
     const { flows, told } = setup({});
-    flows.send('run-1', view('a'));
-    flows.send('run-1', view('a'));
-    flows.send('run-1', view('b'));
-    expect(told.map(([, , sent]) => sent)).toEqual([view('a'), view('b')]);
+    const page = (fields: Record<string, unknown>) => ({ key: 'run-1', ...fields }) as unknown as FlowView;
+    flows.send('run-1', page({ status: 'running', metrics: { tokens: 1 }, gone: 1 }));
+    flows.send('run-1', page({ status: 'running', metrics: { tokens: 1 }, gone: 1 }));
+    flows.send('run-1', page({ status: 'running', metrics: { tokens: 2 }, added: 1 }));
+    expect(told.map(([, , sent]) => sent)).toEqual([
+      { key: 'run-1', view: page({ status: 'running', metrics: { tokens: 1 }, gone: 1 }) },
+      { key: 'run-1', changed: { metrics: { tokens: 2 }, added: 1 }, removed: ['gone'] },
+    ]);
   });
 
-  it('sends a page to the room of the joiner when it has no record or the page changed', async () => {
-    const { flows, told, joiner, client } = setup({ 'run-1': view('a') });
+  it('gives the joiner the whole page and the rest of the room only what changed', async () => {
+    const { flows, told, joiner, client } = setup({ 'run-1': view('b') });
+    flows.send('run-1', view('a'));
+    told.length = 0;
     await flows.watch(client, 'run-1');
-    expect(told).toEqual([['run:run-1', 'flow', view('a')]]);
-    expect(joiner).toEqual([]);
+    expect(told).toEqual([['run:run-1', 'flow', { key: 'run-1', changed: { name: 'b' }, removed: [] }]]);
+    expect(joiner).toEqual([['joiner', 'flow', { key: 'run-1', view: view('b') }]]);
   });
 
-  it('sends an unchanged page to the joining socket only', async () => {
+  it('gives the joiner alone the whole page when the room has it', async () => {
     const { flows, told, joiner, client } = setup({ 'run-1': view('a') });
     flows.send('run-1', view('a'));
     told.length = 0;
     await flows.watch(client, 'run-1');
     expect(told).toEqual([]);
-    expect(joiner).toEqual([['joiner', 'flow', view('a')]]);
+    expect(joiner).toEqual([['joiner', 'flow', { key: 'run-1', view: view('a') }]]);
   });
 
   it('sends nothing for a run that is gone', async () => {
@@ -77,6 +86,7 @@ describe('LiveFlowRooms', () => {
     expect(flows.has('run-1')).toBe(false);
     flows.send('run-1', view('a'));
     expect(told).toHaveLength(2);
+    expect(told[1][2]).toEqual({ key: 'run-1', view: view('a') });
   });
 
   it('keeps the record of a room that still has a socket', () => {

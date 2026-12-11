@@ -51,7 +51,7 @@ import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { launchView, liveVisit } from '../run-view/visits/live';
 import { commandViewsOf, latestCommandViews, reviewChecks } from '../run-view/visits/visit-parts';
 import { eventPaging, requireRun, runState, stepMeta } from './run';
-import { outputsOf, readCheckLog, readStepLog } from './log';
+import { type LogRead, outputsOf, readCheckLog, readStepLog } from './log';
 import { openItems } from '../../steps/shared/questions/open-items';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { viewTitle } from '../run-view/run-title';
@@ -285,7 +285,7 @@ export class RunQueriesService {
     step: string,
     attempt: string | null,
     query: { tail?: string; from?: string; command?: string } = {},
-  ): Promise<string> {
+  ): Promise<LogRead> {
     const at = attempt || null;
     return query.command === undefined
       ? readStepLog(this.runs, this.visits, this.config, key, step, at, query)
@@ -309,7 +309,7 @@ export class RunQueriesService {
     const outputs = await outputsOf(this.config, run, runStats, false);
     const visits = storedVisits({ run, name, stats, documents, exchanges, samples, outputs, kinds });
     if (run.status === 'running' && run.currentStep === name) {
-      visits.push(this.runningVisit(run, name, stats.at(-1)?.attempt ?? 0));
+      visits.push(this.runningVisit(run, name, stats.at(-1)?.attempt ?? 0, this.live?.samplesOf(run.key, name)));
     }
     const report = name === 'code-review' ? await this.runReport.renderForPage(run) : null;
     return {

@@ -2,17 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getRunLog, getStep } from '../../lib/endpoints/endpoints';
-import { useLiveBridge } from '../shell';
+import { type ShownLog, useLiveBridge } from '../shell';
 import { liveLogStep } from './status/phases';
 import { fileView, withFileUsage, withLog, withSamples } from './status/step-view';
-import type { LiveLog, LiveUsage } from '@contract/views/live';
+import type { LiveUsage } from '@contract/views/live';
 import type { StepView } from '@contract/api';
 
 export function useStep(
   runKey: string,
   step: string,
   live: boolean,
-  revision: string,
+  /** Moves when a visit of the step starts or ends: the step is read again then, not on every revision of the run. */
+  visitMark: string,
   attempts: number,
   chosen: number | null,
 ): {
@@ -30,7 +31,7 @@ export function useStep(
   const logs = useLiveBridge((snapshot) => snapshot.logs);
   // The load effect reads the current logs without refetching each time one arrives.
   const currentLogs = useRef(logs);
-  const seenLogs = useRef(new WeakSet<LiveLog>());
+  const seenLogs = useRef(new WeakSet<ShownLog>());
   const latestLog = useRef<{
     body: string;
     samples: StepView['visits'][number]['samples'];
@@ -84,22 +85,22 @@ export function useStep(
     return () => {
       stopped = true;
     };
-  }, [runKey, step, live, revision, attempts, reload]);
+  }, [runKey, step, live, visitMark, attempts, reload]);
 
   useEffect(() => {
     const fresh = logs.filter((entry) => !seenLogs.current.has(entry));
     fresh.forEach((entry) => seenLogs.current.add(entry));
     const own = fresh.filter((item) => item.key === runKey && liveLogStep(item.step, step));
     // The output of a check command belongs to its row; only its samples belong to the step.
-    const sampled = own.filter((item) => item.command !== undefined).at(-1);
-    if (sampled) {
-      setView((current) => (current ? withSamples(current, sampled.samples ?? []) : current));
+    const sampled = own.filter((item) => item.command !== undefined).flatMap((item) => item.samples);
+    if (sampled.length > 0) {
+      setView((current) => (current ? withSamples(current, sampled) : current));
     }
     const entry = own.filter((item) => item.command === undefined).at(-1);
     if (!entry) {
       return;
     }
-    const samples = entry.samples ?? [];
+    const samples = entry.samples;
     latestLog.current = { body: entry.body, samples, usage: entry.usage };
     setView((current) => (current ? withLog(current, entry.body, samples, entry.usage) : current));
   }, [logs, runKey, step]);

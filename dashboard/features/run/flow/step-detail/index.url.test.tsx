@@ -40,9 +40,12 @@ const checks = [
 
 function open(path: string) {
   window.history.pushState(null, '', path);
-  render(<StepDetail runKey="run-1" step="code-review" live={false} revision="r1" now={0} attempts={2} />, {
-    wrapper: Wrapper,
-  });
+  render(
+    <StepDetail runKey="run-1" step="code-review" live={false} revision="r1" visitMark="2:done" now={0} attempts={2} />,
+    {
+      wrapper: Wrapper,
+    },
+  );
 }
 
 describe('StepDetail and the run path', () => {

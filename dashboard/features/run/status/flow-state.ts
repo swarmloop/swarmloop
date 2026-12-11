@@ -1,5 +1,5 @@
 import type { FlowView } from '@contract/api';
-import type { LiveLog } from '@contract/views/live';
+import type { ShownLog } from '@contract/views/live-parts';
 import { reviewChipStatus } from '@contract/readable-log/review';
 import { visitStored } from '../../../lib/format/elapsed';
 import { keepOpenReviews, markReviewFinished, markReviewLive, reviewChipName } from './phases';
@@ -45,7 +45,11 @@ export function applyFlow(current: FlowView | null, body: FlowView, memory: Flow
   return { flow: { ...body, phases }, memory: { ...next, openReviews: [...openReviews] } };
 }
 
-export function applyReviewLog(current: FlowView | null, memory: FlowMemory, entry: LiveLog): FlowResult {
+export function applyReviewLog(
+  current: FlowView | null,
+  memory: FlowMemory,
+  entry: Pick<ShownLog, 'key' | 'step' | 'body'>,
+): FlowResult {
   const chip = reviewChipName(entry.step);
   const status = reviewChipStatus(entry.body);
   const trimmed = entry.body.trim();

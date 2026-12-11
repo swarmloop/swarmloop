@@ -130,20 +130,20 @@ describe('the run page follows its run', () => {
   it('shows the lines of a check command from its log, each command on its own', async () => {
     const { page, socket } = await start();
 
-    hub().log({ key: KEY, step: 'checks', command: 0, body: 'lint ok\n' });
+    hub().log({ key: KEY, step: 'checks', command: 0, at: 0, text: 'lint ok\n' });
 
     await pass();
-    hub().log({ key: KEY, step: 'checks', command: 1, body: 'tests start\n' });
+    hub().log({ key: KEY, step: 'checks', command: 1, at: 0, text: 'tests start\n' });
     await pass();
-    hub().log({ key: KEY, step: 'checks', command: 1, body: 'tests pass\n' });
+    hub().log({ key: KEY, step: 'checks', command: 1, at: 12, text: 'tests pass\n' });
     await pass();
     expect(page.logOf('checks', 0)?.body).toBe('lint ok\n');
-    expect(page.logOf('checks', 1)?.body).toBe('tests pass\n');
+    expect(page.logOf('checks', 1)?.body).toBe('tests start\ntests pass\n');
 
     await awayDuring(socket, async () => undefined);
-    hub().log({ key: KEY, step: 'checks', command: 1, body: 'tests pass again\n' });
+    hub().log({ key: KEY, step: 'checks', command: 1, at: 23, text: 'tests pass again\n' });
     await pass();
-    expect(page.logOf('checks', 1)?.body).toBe('tests pass again\n');
+    expect(page.logOf('checks', 1)?.body).toBe('tests start\ntests pass\ntests pass again\n');
   });
 
   it('shows the latest line of a waiting check command, which replaces the one before', async () => {
@@ -187,15 +187,15 @@ describe('the run page follows its run', () => {
   it('shows the latest log of a step at once, and goes on showing logs after a reconnect', async () => {
     const { page, socket } = await start();
 
-    hub().log({ key: KEY, step: 'implement', body: 'one\n' });
+    hub().log({ key: KEY, step: 'implement', at: 0, text: 'one\n' });
 
     await pass();
-    hub().log({ key: KEY, step: 'implement', body: 'one\ntwo\n' });
+    hub().log({ key: KEY, step: 'implement', at: 4, text: 'two\n' });
     await pass();
     expect(page.logs.map((entry) => entry.body)).toEqual(['one\ntwo\n']);
 
     await awayDuring(socket, async () => undefined);
-    hub().log({ key: KEY, step: 'implement', body: 'one\ntwo\nthree\n' });
+    hub().log({ key: KEY, step: 'implement', at: 8, text: 'three\n' });
     await pass();
     expect(page.logOf('implement')?.body).toBe('one\ntwo\nthree\n');
   });

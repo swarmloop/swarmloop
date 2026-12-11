@@ -152,7 +152,7 @@ describe('AgentProcessRunner wait line', () => {
       live as unknown as LiveHub,
     );
     await runner.run(input(root, outputFile, { resumeChatId: null }));
-    const bodies = live.log.mock.calls.map(([entry]: [{ body: string }]) => entry.body);
+    const bodies = live.log.mock.calls.map(([entry]: [{ body?: string }]) => entry.body ?? '');
     expect(bodies.some((body) => body.startsWith('waiting for machine resources'))).toBe(false);
   });
 });
