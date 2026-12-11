@@ -63,9 +63,9 @@ describe('a person’s Stop of an epic while its subtasks run', () => {
     await flow.tick();
     await settle(flow.app);
 
-    // The parts the Stop stopped start again; the part that had not started was never stopped, so it is not started twice.
+    // The parts the Stop stopped start again. The part that had not started was never stopped, so no Resume takes it; its run never started, so the pass starts it, as it does any running task whose run never started.
     expect((await state(KEY)).state).not.toBe('stopped');
-    expect(flow.launched.slice(PARTS.length)).toEqual([`${KEY}-a`, `${KEY}-b`]);
+    expect(flow.launched.slice(PARTS.length)).toEqual([`${KEY}-a`, `${KEY}-b`, `${KEY}-c`]);
     await assertSettled(flow.app);
   });
 });
