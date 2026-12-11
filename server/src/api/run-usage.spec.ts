@@ -44,7 +44,8 @@ describe('RunUsageReader', () => {
       hub.log({
         key: 'proj-u1',
         step: 'implement',
-        body: '',
+        at: 0,
+        text: '',
         samples: [{ at: '2026-01-01T00:00:00Z', cpu: 40, memory: 300, source: 'agent' }],
       });
       const { metrics } = await queries.flow('proj-u1');

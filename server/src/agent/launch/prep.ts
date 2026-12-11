@@ -75,7 +75,8 @@ export class AgentLaunchPrep {
       this.live?.log({
         key: input.runKey,
         step: input.liveStep ?? input.step,
-        body: 'waiting for output\n',
+        at: 0,
+        text: '',
         samples: [],
         usage: { tokensIn: 0, tokensOut: 0, usd: 0 },
       });

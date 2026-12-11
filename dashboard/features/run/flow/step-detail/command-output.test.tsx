@@ -119,7 +119,7 @@ describe('CommandOutput', () => {
   it('brings the live lines of a running command into the same view', () => {
     show(command({ status: 'running', endedAt: null }));
 
-    act(() => receive('log', { key: 'run-1', step: 'checks', command: 0, body: 'compiling\nlinking\n' }));
+    act(() => receive('log', { key: 'run-1', step: 'checks', command: 0, at: 0, text: 'compiling\nlinking\n' }));
 
     expect(screen.getByText('linking')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();

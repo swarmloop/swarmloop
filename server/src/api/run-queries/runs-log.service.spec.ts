@@ -45,9 +45,9 @@ describe('step log api', () => {
       await attempt(visits, run, 'rev-1', 'code-review');
       await log(root, 'proj-1-implement-att-1-output.txt', 'first\n');
       await log(root, 'proj-1-code-review-security-rev-1-output.txt', 'reviewer\n');
-      expect(await queries.stepLog('proj-1', 'implement', 'att-1')).toBe('first\n');
-      expect(await queries.stepLog('proj-1', 'implement', null)).toBe('first\n');
-      expect(await queries.stepLog('proj-1', 'code-review-security', 'rev-1')).toBe('reviewer\n');
+      expect((await queries.stepLog('proj-1', 'implement', 'att-1')).text).toBe('first\n');
+      expect((await queries.stepLog('proj-1', 'implement', null)).text).toBe('first\n');
+      expect((await queries.stepLog('proj-1', 'code-review-security', 'rev-1')).text).toBe('reviewer\n');
     });
   });
 
@@ -57,7 +57,7 @@ describe('step log api', () => {
       await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
       await log(root, 'proj-4-implement-att-1-output.txt', 'work\n');
       await log(root, 'proj-4-chat-talk-9-output.txt', 'answer\n');
-      expect(await queries.stepLog('proj-4', 'chat', null)).toBe('answer\n');
+      expect((await queries.stepLog('proj-4', 'chat', null)).text).toBe('answer\n');
     });
   });
 
@@ -68,7 +68,7 @@ describe('step log api', () => {
       await log(root, 'proj-5-implement-att-1-output.txt', 'work\n');
       const listing = jest.spyOn(fsPromises, 'readdir');
       try {
-        expect(await queries.stepLog('proj-5', 'implement', 'att-1')).toBe('work\n');
+        expect((await queries.stepLog('proj-5', 'implement', 'att-1')).text).toBe('work\n');
         expect((await queries.step('proj-5', 'implement')).visits[0].logBytes).toBe(5);
         expect(listing).not.toHaveBeenCalled();
         await queries.stepLog('proj-5', 'implement', null);
@@ -86,7 +86,7 @@ describe('step log api', () => {
       run.activeAttempt = 'live-1';
       await storeRun(runs, run);
       await log(root, 'proj-2-plan-live-1-output.txt', 'push ghp_abcdef123456 done\n');
-      expect(await queries.stepLog('proj-2', 'plan', 'live-1')).toBe('push *** done\n');
+      expect((await queries.stepLog('proj-2', 'plan', 'live-1')).text).toBe('push *** done\n');
     });
   });
 
@@ -94,7 +94,7 @@ describe('step log api', () => {
     await withApp(async (queries, app, root) => {
       await save(app.get(RunRepository), 'proj-3', 'plan', 'waiting');
       await log(root, 'proj-3-plan-output.txt', '');
-      expect(await queries.stepLog('proj-3', 'plan', null)).toBe('');
+      expect((await queries.stepLog('proj-3', 'plan', null)).text).toBe('');
     });
   });
 
@@ -136,13 +136,14 @@ describe('step log api', () => {
 
     it('answers the last lines for tail, the lines from a 1-based line for from, and both together', async () => {
       await seeded(async (queries) => {
-        const read = (paging: { tail?: string; from?: string }) =>
-          queries.stepLog('proj-5', 'implement', 'att-1', paging);
+        const read = async (paging: { tail?: string; from?: string }) =>
+          (await queries.stepLog('proj-5', 'implement', 'att-1', paging)).text;
         expect(await read({ tail: '2' })).toBe('line 9\nline 10\n');
         expect(await read({ tail: '50' })).toBe(numbered);
         expect(await read({ from: '9' })).toBe('line 9\nline 10\n');
         expect(await read({ from: '3', tail: '2' })).toBe('line 3\nline 4\n');
         expect(await read({})).toBe(numbered);
+        expect((await queries.stepLog('proj-5', 'implement', 'att-1', { tail: '2' })).length).toBe(numbered.length);
       });
     });
 
@@ -151,7 +152,9 @@ describe('step log api', () => {
         const run = await save(app.get(RunRepository), 'proj-6', 'implement', 'waiting');
         await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
         await log(root, 'proj-6-implement-att-1-output.txt', 'a\nBearer\nabc123\nb\n');
-        expect(await queries.stepLog('proj-6', 'implement', 'att-1', { tail: '2' })).toBe('Bearer ***\nb\n');
+        const tail = await queries.stepLog('proj-6', 'implement', 'att-1', { tail: '2' });
+        expect(tail.text).toBe('Bearer ***\nb\n');
+        expect(tail.length).toBe('a\nBearer\nabc123\nb\n'.length);
         await expect(queries.stepLog('proj-6', 'implement', 'att-1', { tail: '-1' })).rejects.toBeInstanceOf(
           BadRequestException,
         );
@@ -179,8 +182,8 @@ describe('step log api', () => {
       await withApp(async (queries, app, root) => {
         const body = `${Array.from({ length: 50_000 }, (_, line) => `line ${line}`).join('\n')}\n`;
         await checksRun(app, root, 'proj-8', body);
-        expect(await queries.stepLog('proj-8', 'checks', 'att-1', { command: '0' })).toBe(body);
-        expect(await queries.stepLog('proj-8', 'checks', null, { command: '0', tail: '2' })).toBe(
+        expect((await queries.stepLog('proj-8', 'checks', 'att-1', { command: '0' })).text).toBe(body);
+        expect((await queries.stepLog('proj-8', 'checks', null, { command: '0', tail: '2' })).text).toBe(
           'line 49998\nline 49999\n',
         );
       });
