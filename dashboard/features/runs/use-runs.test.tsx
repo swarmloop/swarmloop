@@ -157,7 +157,7 @@ describe('useRuns pages', () => {
     state: 'done' as const,
     outcome: 'merged' as const,
   });
-  const counts = { active: 0, done: 2, planned: 0, all: 2 };
+  const counts = { active: 0, 'needs-you': 0, working: 0, done: 2, planned: 0, all: 2 };
 
   function PagesProbe({ part = 'done', q = '' }: { part?: 'active' | 'done'; q?: string }) {
     const { runs, next, loadingMore, loadMore, listing } = useRuns();
@@ -183,7 +183,7 @@ describe('useRuns pages', () => {
     let finish: ((value: RunsPage) => void) | undefined;
     vi.mocked(listRuns).mockImplementation(({ cursor }) =>
       cursor === undefined
-        ? Promise.resolve({ runs: [merged('m-1')], counts, otherMatches: 0, next: 'c1' })
+        ? Promise.resolve({ runs: [merged('m-1')], counts, otherMatches: 0, next: 'c1', previous: null })
         : new Promise((resolve) => {
             finish = resolve;
           }),
@@ -195,7 +195,7 @@ describe('useRuns pages', () => {
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByText('loading more')).toBeInTheDocument();
-    await act(async () => finish?.({ runs: [merged('m-2')], counts, otherMatches: 0, next: null }));
+    await act(async () => finish?.({ runs: [merged('m-2')], counts, otherMatches: 0, next: null, previous: null }));
 
     expect(await screen.findByText('last page')).toBeInTheDocument();
     expect(screen.getByText('m-1')).toBeInTheDocument();
@@ -205,12 +205,12 @@ describe('useRuns pages', () => {
   });
 
   it('lists again when the counts change while a filter finds nothing', async () => {
-    vi.mocked(listRuns).mockResolvedValue({ runs: [], counts, otherMatches: 1, next: null });
+    vi.mocked(listRuns).mockResolvedValue({ runs: [], counts, otherMatches: 1, next: null, previous: null });
     render(<PagesProbe part="active" q="zzz" />, { wrapper: LiveBridgeProvider });
     await screen.findByText('listed');
     const before = vi.mocked(listRuns).mock.calls.length;
 
-    act(() => receive('run', { rows: [], removed: [], counts: { active: 0, done: 3, planned: 0, all: 3 } }));
+    act(() => receive('run', { rows: [], removed: [], counts: { active: 0, 'needs-you': 0, working: 0, done: 3, planned: 0, all: 3 } }));
 
     await waitFor(() => expect(vi.mocked(listRuns).mock.calls.length).toBeGreaterThan(before));
   });

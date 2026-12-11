@@ -7,7 +7,7 @@ import Paper from '@mui/material/Paper';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import type { SettingsBody } from '@contract/api';
-import { paidUseUnseenNote, paysPastLimit } from '@contract/views/paid-use';
+import { paidUseUnseenNote, paysPastLimit } from '@contract/views/agent/paid-use';
 import type { SettingsView } from '@contract/views/settings';
 
 /** Whether the person's agents may use paid usage past their plan's limit, one switch per runtime. A runtime whose paid use cannot be seen is on and locked. */

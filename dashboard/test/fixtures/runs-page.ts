@@ -9,7 +9,7 @@ export function runsPage(rows: RunSummary[], query: { part: Part; q?: string; cu
   const { visible, otherMatches } = filterRuns(rows, query.q ?? '', query.part);
   const { counts } = filterRuns(rows, '', 'all');
   if (query.part === 'active') {
-    return { runs: visible, counts, otherMatches, next: null };
+    return { runs: visible, counts, otherMatches, next: null, previous: null };
   }
   const { tops, children } = nested(visible);
   const from = query.cursor === undefined ? 0 : Number(query.cursor);
@@ -20,6 +20,7 @@ export function runsPage(rows: RunSummary[], query: { part: Part; q?: string; cu
     counts,
     otherMatches,
     next: more ? String(from + PAGE_SIZE) : null,
+    previous: from > 0 ? String(Math.max(0, from - PAGE_SIZE)) : null,
   };
 }
 

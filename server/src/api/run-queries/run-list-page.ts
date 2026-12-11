@@ -5,22 +5,25 @@ import { filterRuns, nested, type Part, type RunsPage } from '../../contract/vie
 /** Top-level runs a `done`, `planned` or `all` page holds. */
 const PAGE_SIZE = 20;
 
+type Direction = 'older' | 'newer';
+
 interface Cursor {
   createdAt: string;
   key: string;
+  dir: Direction;
 }
 
-function encode(top: RunSummary): string {
-  const cursor: Cursor = { createdAt: top.createdAt, key: top.key };
+function encode(top: RunSummary, dir: Direction): string {
+  const cursor: Cursor = { createdAt: top.createdAt, key: top.key, dir };
   return Buffer.from(JSON.stringify(cursor)).toString('base64url');
 }
 
 function decode(value: string): Cursor {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
-    const { createdAt, key } = (parsed ?? {}) as Partial<Cursor>;
+    const { createdAt, key, dir } = (parsed ?? {}) as Partial<Cursor>;
     if (typeof createdAt === 'string' && typeof key === 'string') {
-      return { createdAt, key };
+      return { createdAt, key, dir: dir === 'newer' ? 'newer' : 'older' };
     }
   } catch {
     // falls through to the same answer as any other foreign cursor
@@ -38,22 +41,39 @@ function startAfter(tops: RunSummary[], cursor: Cursor): number {
   return older >= 0 ? older : tops.length;
 }
 
-/** One page of the run list: `active` whole, `done`, `planned` and `all` 20 top-level runs from the cursor, each with its subtasks. */
+/** The tops before the cursor, at most one page; a run that left the part is replaced by the first run not newer than it. */
+function rangeBefore(tops: RunSummary[], cursor: Cursor): [number, number] {
+  const at = tops.findIndex((top) => top.key === cursor.key);
+  const end = at >= 0 ? at : startAfter(tops, cursor);
+  return end > 0 ? [Math.max(0, end - PAGE_SIZE), end] : [0, PAGE_SIZE];
+}
+
+/** The tops a page holds: the first page, a page after an older cursor, or the tops before a newer cursor. */
+function pageRange(tops: RunSummary[], cursor: string | undefined): [number, number] {
+  if (cursor === undefined) return [0, PAGE_SIZE];
+  const decoded = decode(cursor);
+  if (decoded.dir === 'newer') return rangeBefore(tops, decoded);
+  const from = startAfter(tops, decoded);
+  return [from, from + PAGE_SIZE];
+}
+
+/** One page of the run list: `active` and `needs-you` whole, `done`, `planned` and `all` 20 top-level runs from the cursor, each with its subtasks. */
 export function pageOf(rows: RunSummary[], query: { part: Part; q: string; cursor?: string }): RunsPage {
   const { visible, otherMatches } = filterRuns(rows, query.q, query.part);
   const { counts } = filterRuns(rows, '', 'all');
   const { tops, children } = nested(visible);
   const groupOf = (top: RunSummary): RunSummary[] => [top, ...(children.get(top.key) ?? [])];
-  if (query.part === 'active') {
-    return { runs: visible, counts, otherMatches, next: null };
+  if (query.part === 'active' || query.part === 'needs-you') {
+    return { runs: visible, counts, otherMatches, next: null, previous: null };
   }
-  const from = query.cursor === undefined ? 0 : startAfter(tops, decode(query.cursor));
-  const page = tops.slice(from, from + PAGE_SIZE);
-  const more = from + PAGE_SIZE < tops.length;
+  const [from, to] = pageRange(tops, query.cursor);
+  const page = tops.slice(from, to);
+  const more = from + page.length < tops.length;
   return {
     runs: page.flatMap(groupOf),
     counts,
     otherMatches,
-    next: more ? encode(page[page.length - 1]) : null,
+    next: more && page.length > 0 ? encode(page[page.length - 1], 'older') : null,
+    previous: from > 0 && page.length > 0 ? encode(page[0], 'newer') : null,
   };
 }

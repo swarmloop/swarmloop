@@ -96,9 +96,10 @@ describe('the run list by part and page', () => {
   it('the tab counts come from the server', async () => {
     vi.mocked(listRuns).mockResolvedValue({
       runs: [run('Working')],
-      counts: { active: 3, done: 232, planned: 7, all: 235 },
+      counts: { active: 3, 'needs-you': 0, working: 3, done: 232, planned: 7, all: 235 },
       otherMatches: 0,
       next: null,
+      previous: null,
     });
     show('active');
 

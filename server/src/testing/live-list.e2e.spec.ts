@@ -179,6 +179,6 @@ describe('the run list follows a run to the end', () => {
     expect(active.keys()).toEqual([]);
     expect(all.keys()).toEqual([]);
     const counts = ((await (await fetch(`${app.url}/runs?part=all`, { headers: app.auth })).json()) as RunsPage).counts;
-    expect(counts).toEqual({ active: 0, done: 0, planned: 1, all: 0 });
+    expect(counts).toEqual({ active: 0, 'needs-you': 0, working: 0, done: 0, planned: 1, all: 0 });
   });
 });

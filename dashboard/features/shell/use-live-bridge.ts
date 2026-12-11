@@ -92,7 +92,7 @@ function createStore(): LiveStore {
     loaded: false,
     connected: false,
     connects: 0,
-    counts: { active: 0, done: 0, planned: 0, all: 0 },
+    counts: { active: 0, 'needs-you': 0, working: 0, done: 0, planned: 0, all: 0 },
     view: { part: 'active', q: '' },
     next: null,
     otherMatches: 0,

@@ -218,7 +218,7 @@ describe('useLiveBridge', () => {
   });
 
   it('a run event replaces its rows in the held list and the list renders as after a full runs', () => {
-    const counts = { active: 2, done: 0, planned: 0, all: 2 };
+    const counts = { active: 2, 'needs-you': 0, working: 2, done: 0, planned: 0, all: 2 };
     const row = (key: string, name: string, createdAt: string): RunSummary => ({
       ...runSummary(),
       key,
@@ -229,7 +229,7 @@ describe('useLiveBridge', () => {
     const first = row('r-1', 'First', '2026-11-02T10:00:00.000Z');
     const second = row('r-2', 'Second', '2026-11-01T10:00:00.000Z');
     const { unmount } = render(<Probe />, { wrapper: LiveBridgeProvider });
-    act(() => receive('runs', { runs: [first, second], counts, otherMatches: 0, next: null }));
+    act(() => receive('runs', { runs: [first, second], counts, otherMatches: 0, next: null, previous: null }));
 
     act(() =>
       receive('run', { rows: [{ ...second, name: 'Second renamed', title: 'Second renamed' }], removed: [], counts }),
@@ -244,6 +244,7 @@ describe('useLiveBridge', () => {
         counts,
         otherMatches: 0,
         next: null,
+        previous: null,
       }),
     );
     const afterRuns = screen.getAllByText(/^(First|Second)/).map((node) => node.textContent);
@@ -253,10 +254,10 @@ describe('useLiveBridge', () => {
   });
 
   it('moves the status stamp when a run the list does not hold changes status', () => {
-    const counts = { active: 1, done: 0, planned: 0, all: 1 };
+    const counts = { active: 1, 'needs-you': 0, working: 1, done: 0, planned: 0, all: 1 };
     const outside = { ...runSummary(), key: 'r-9', status: 'running' as const };
     render(<Probe />, { wrapper: LiveBridgeProvider });
-    act(() => receive('runs', { runs: [], counts, otherMatches: 0, next: null }));
+    act(() => receive('runs', { runs: [], counts, otherMatches: 0, next: null, previous: null }));
     act(() => receive('run', { rows: [outside], removed: [], counts }));
     const before = screen.getByText(/^stamp/).textContent;
     act(() => receive('run', { rows: [outside], removed: [], counts }));
@@ -289,7 +290,7 @@ describe('useLiveBridge', () => {
   });
 
   it('moves the stamp of one backlog on a backlog event and on a run row with its label', () => {
-    const counts = { active: 1, done: 0, planned: 0, all: 1 };
+    const counts = { active: 1, 'needs-you': 0, working: 1, done: 0, planned: 0, all: 1 };
     const labelled = (name: string) => ({ ...runSummary(), backlog: { name, milestone: 3 } });
     render(<Probe />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('backlogs {}')).toBeInTheDocument();

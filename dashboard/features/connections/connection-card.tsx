@@ -8,7 +8,7 @@ import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import type { ConnectionCard as Card, ConnectionFlow } from '@contract/people/connections';
-import { paidUseUnseenNote } from '@contract/views/paid-use';
+import { paidUseUnseenNote } from '@contract/views/agent/paid-use';
 import { ConfirmDialog } from '../shell';
 import { CardHeading } from './card-heading';
 import { FlowDialog } from './flows/flow-dialog';

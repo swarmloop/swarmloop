@@ -4,7 +4,7 @@ import type { RunChange } from '@contract/views/run-list';
 import { runSummary } from '../../../test/fixtures/fixtures';
 import { applyRunChange } from './apply-run-change';
 
-const COUNTS = { active: 0, done: 0, planned: 0, all: 0 };
+const COUNTS = { active: 0, 'needs-you': 0, working: 0, done: 0, planned: 0, all: 0 };
 const run = (key: string, day: number, overrides: Partial<RunSummary> = {}): RunSummary => ({
   ...runSummary(),
   key,

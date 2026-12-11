@@ -30,7 +30,7 @@ const NOW = '2026-11-21T10:00:00Z';
  * conversation or a labelled run's shown state changes, and the pause flag.
  */
 class HeldShell {
-  counts: PartCounts = { active: 0, done: 0, planned: 0, all: 0 };
+  counts: PartCounts = { active: 0, 'needs-you': 0, working: 0, done: 0, planned: 0, all: 0 };
   statusStamp = 0;
   backlogStamps: Record<string, number> = {};
   /** Per backlog, the time of the newest message a `backlog` event carried: what the Planner dot compares with the last open. */
@@ -156,18 +156,18 @@ describe('the shell follows the server', () => {
   it('follows the part counts as runs come and finish, and after a reconnect reads what a fresh read counts', async () => {
     const shell = new HeldShell(app);
     const socket = await shell.open(sockets);
-    expect(shell.counts).toEqual({ active: 0, done: 0, planned: 0, all: 0 });
+    expect(shell.counts).toEqual({ active: 0, 'needs-you': 0, working: 0, done: 0, planned: 0, all: 0 });
 
     await start();
     await pass();
-    expect(shell.counts).toEqual({ active: 1, done: 0, planned: 0, all: 1 });
+    expect(shell.counts).toEqual({ active: 1, 'needs-you': 0, working: 1, done: 0, planned: 0, all: 1 });
 
     await moveTo('done', 'done');
-    expect(shell.counts).toEqual({ active: 0, done: 1, planned: 0, all: 1 });
+    expect(shell.counts).toEqual({ active: 0, 'needs-you': 0, working: 0, done: 1, planned: 0, all: 1 });
 
     await awayDuring(socket, () => start('PROJ-931'));
     expect(shell.counts).toEqual((await read('all')).counts);
-    expect(shell.counts).toEqual({ active: 1, done: 1, planned: 0, all: 2 });
+    expect(shell.counts).toEqual({ active: 1, 'needs-you': 0, working: 1, done: 1, planned: 0, all: 2 });
   });
 
   it('shows a run that finishes in the held done items with no HTTP read, and after a reconnect GET /overview/done answers the same', async () => {

@@ -1,6 +1,6 @@
 import type { RunSummary } from '../api';
 import { REASON } from '../reasons/reason-words';
-import { filterRuns, isListedDone, parsePart } from './run-list';
+import { filterRuns, isListedDone, needsYou, parsePart } from './run-list';
 
 describe('isListedDone', () => {
   const ready = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
@@ -46,7 +46,14 @@ describe('filterRuns with planned runs', () => {
   });
 
   it('counts a planned group only as planned, and leaves it out of all', () => {
-    expect(filterRuns(runs, '', 'all').counts).toEqual({ active: 1, done: 1, planned: 1, all: 2 });
+    expect(filterRuns(runs, '', 'all').counts).toEqual({
+      active: 1,
+      'needs-you': 0,
+      working: 1,
+      done: 1,
+      planned: 1,
+      all: 2,
+    });
   });
 
   it('offers the matches of the part the list can offer, never planned ones to active or done', () => {
@@ -60,5 +67,44 @@ describe('filterRuns with planned runs', () => {
   it('parses planned as a part', () => {
     expect(parsePart('planned')).toBe('planned');
     expect(parsePart('nope')).toBe('active');
+  });
+});
+
+describe('the needs-you part', () => {
+  const person = { code: 'NEEDS_ANSWERS', message: 'x', on: 'person' as const };
+  const run = (
+    key: string,
+    state: RunSummary['state'],
+    reason: RunSummary['stateReason'] = null,
+    parentKey: string | null = null,
+  ) => ({ key, name: key, title: key, state, parentKey, stateReason: reason }) as unknown as RunSummary;
+  const runs = [
+    run('w', 'working'),
+    run('ask', 'waiting', person),
+    run('bad', 'failed'),
+    run('d', 'done'),
+    run('ask-sub', 'waiting', person, 'w'),
+  ];
+
+  it('is a run that waits for a person or has failed, never a working, done or nested one', () => {
+    expect(needsYou(runs[1])).toBe(true);
+    expect(needsYou(runs[2])).toBe(true);
+    expect(needsYou(runs[0])).toBe(false);
+    expect(needsYou(runs[3])).toBe(false);
+  });
+
+  it('lists those groups, counts them apart from the working ones, and leaves all as active plus done', () => {
+    const { visible, counts } = filterRuns(runs, '', 'needs-you');
+    expect(visible.map((r) => r.key)).toEqual(['ask', 'bad']);
+    expect(counts).toEqual({ active: 3, 'needs-you': 2, working: 1, done: 1, planned: 0, all: 4 });
+  });
+
+  it('offers the working matches when the search finds none among the needs-you ones', () => {
+    expect(filterRuns(runs, 'w', 'needs-you').otherMatches).toBe(1);
+    expect(filterRuns(runs, 'bad', 'needs-you').otherMatches).toBe(0);
+  });
+
+  it('parses needs-you as a part', () => {
+    expect(parsePart('needs-you')).toBe('needs-you');
   });
 });
