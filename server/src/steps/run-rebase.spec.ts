@@ -71,6 +71,7 @@ function rebaseOf(run: RunEntity, backToDraft: () => Promise<void> = async () =>
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 }
 
@@ -214,6 +215,7 @@ function movingRun(
     { branchOf: async () => 'feature/x', commitMessageOf: async () => 'msg' } as never,
     { of: async () => ({}) } as never,
     publisher as never,
+    { originOf: async () => null } as never,
   );
   return { rebase, run, seen };
 }

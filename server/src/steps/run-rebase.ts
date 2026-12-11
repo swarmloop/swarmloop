@@ -3,6 +3,7 @@ import { AppConfig } from '../config/env/env';
 import { Clock } from '../core/clock';
 import type { SandboxMount } from '../core/files/sandbox-mount';
 import type { RunEntity } from '../history/entities';
+import { CheckoutRepository } from '../history/accounts/checkout.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { FlowRepository } from '../history/documents/flow.repository';
@@ -58,6 +59,7 @@ export class RunRebase {
     private readonly names: RunNames,
     private readonly author: RunAuthor,
     private readonly publisher: RebasedPublisher,
+    private readonly checkouts: CheckoutRepository,
   ) {
     this.tips = new BaseTips(runs, documents);
   }
@@ -292,6 +294,7 @@ export class RunRebase {
       message: await this.names.commitMessageOf(run, names),
       author: await this.author.of(run),
       hosts,
+      originOf: (repo) => this.checkouts.originOf(repo),
       journal,
       tips: await this.tips.known(run, names),
       onBase: (repo, sha) => {

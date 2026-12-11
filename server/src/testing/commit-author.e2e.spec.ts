@@ -13,6 +13,7 @@ import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { createFlowHarness } from './flow-harness';
 import type { FakeHostSettings } from './fakes/fake-host-rules';
 import { featureWorktree, git } from './runs.spec-helpers';
+import { storedOrigin } from './stored-origins.spec-helpers';
 
 const KEY = 'PROJ-620';
 const FEATURE = `feature/${KEY}-ship-the-field`;
@@ -114,6 +115,7 @@ describe('the commit of a rebase', () => {
         clock: new FakeClock(),
         readerFor: () => null,
       },
+      originOf: storedOrigin(tree),
       journal: memoryJournal(),
     });
     expect(stop.kind).toBe('clean');

@@ -7,7 +7,7 @@ import { StepName } from '../../contract/steps/steps';
 import { assignCodeHost, type CodeHostName } from '../../integrations/code-host/code-host.registry';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { reportFailure } from '../shared/visits/step-failure';
-import { gitDetail } from '../../git/git';
+import { gitDetail, originUrl } from '../../git/git';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
 import { CheckoutService } from '../shared/git-work/checkout.service';
@@ -110,7 +110,8 @@ export class PrepareStep extends BaseStep<typeof INPUTS> {
     const located = { name: trimmed, path };
     this.worktrees.assertCheckout(located);
     await this.worktrees.assertGit(located);
-    await this.checkouts.saveCheckout(trimmed, '');
+    const origin = await originUrl(path, trimmed, 'origin failed');
+    await this.checkouts.saveCheckout(trimmed, '', origin ?? '');
     return { name: trimmed };
   }
 }

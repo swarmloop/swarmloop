@@ -17,6 +17,7 @@ import { GitRulesWriter } from '../shared/git-work/git-rules-writer';
 import { isPipelineReturn, withAddedRepos } from '../follow-up';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import {
   pipelineAnswers,
@@ -110,6 +111,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     private readonly runNames: RunNames,
     private readonly runAuthor: RunAuthor,
     private readonly gitRules: GitRulesWriter,
+    private readonly checkouts: CheckoutRepository,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() @Inject(SCREEN_CAPTURE) private readonly capture?: ScreenCapture,
   ) {
@@ -342,6 +344,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       documents: this.documents,
       flows: this.flows,
       publisher: this.publisher,
+      checkouts: this.checkouts,
       tips: new BaseTips(this.runs, this.documents),
       names: this.runNames,
       author: this.runAuthor,

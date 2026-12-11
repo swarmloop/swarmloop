@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { RunStop } from '../../agent/run/stop';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepKernel } from '../step-kernel';
 import { writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
@@ -62,6 +63,7 @@ describe('commit step golden traces', () => {
       app.get(RunNames),
       new RunStop(),
       app.get(CommitPublish),
+      app.get(CheckoutRepository),
     );
     const result = await step.execute(KEY);
     expectGolden(`commit.${name}`, {

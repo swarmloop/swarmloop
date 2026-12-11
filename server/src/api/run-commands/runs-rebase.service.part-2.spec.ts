@@ -32,6 +32,7 @@ import { RunRebaseService } from './run-rebase.service';
 import { httpStatus } from '../runs.controller';
 
 import { remember, featureWorktree, git } from '../../testing/runs.spec-helpers';
+import { storedOrigin } from '../../testing/stored-origins.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 
 // These specs diff the temp folder, so they use a folder of their own: jest workers share the real one.
@@ -88,6 +89,7 @@ describe('runs api', () => {
         clock: new FakeClock(),
         readerFor: () => null,
       },
+      originOf: storedOrigin(tree),
       journal: memoryJournal(),
     };
     try {
@@ -216,6 +218,7 @@ describe('runs api', () => {
         clock: new FakeClock(),
         readerFor: () => null,
       },
+      originOf: storedOrigin(tree),
       journal: memoryJournal(),
     };
     try {
@@ -291,6 +294,7 @@ describe('runs api', () => {
           denied: [],
           message: 'feat(proj-a): Ship the field',
           hosts,
+          originOf: storedOrigin(tree),
           journal: memoryJournal(),
         }),
         rebaseFeatureRepos({
@@ -302,6 +306,7 @@ describe('runs api', () => {
           denied: [],
           message: 'feat(proj-b): Ship the field',
           hosts,
+          originOf: storedOrigin(tree),
           journal: memoryJournal(),
         }),
       ]);
@@ -339,6 +344,7 @@ describe('runs api', () => {
     expect(git(clone, ['rev-parse', 'origin/main'])).not.toBe(tip);
     const previous = process.env.CHECKOUTS_ROOT;
     process.env.CHECKOUTS_ROOT = root;
+    const origin = git(clone, ['remote', 'get-url', 'origin']);
     const hosts = {
       GITLAB_BASE_URL: '',
       GITLAB_TOKEN: '',
@@ -349,8 +355,8 @@ describe('runs api', () => {
     };
     try {
       const refs = await Promise.all([
-        storedBase(clone, 'demo', null, hosts, 'prepare'),
-        storedBase(clone, 'demo', null, hosts, 'prepare'),
+        storedBase(clone, 'demo', origin, null, hosts, 'prepare'),
+        storedBase(clone, 'demo', origin, null, hosts, 'prepare'),
       ]);
       expect(refs).toEqual(['origin/main', 'origin/main']);
       expect(git(clone, ['rev-parse', 'origin/main'])).toBe(tip);
@@ -408,6 +414,7 @@ describe('runs api', () => {
       denied: ['.env'],
       message: `feat(${key}): Ship the field`,
       hosts,
+      originOf: storedOrigin(tree),
       journal: memoryJournal(),
     });
     try {
@@ -467,6 +474,7 @@ describe('runs api', () => {
           clock: new FakeClock(),
           readerFor: () => null,
         },
+        originOf: storedOrigin(tree),
         journal: memoryJournal(),
       });
       expect(stop.kind).toBe('clean');

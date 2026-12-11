@@ -19,6 +19,8 @@ export interface DefaultBranchDeps {
   rebase: Pick<RunRebase, 'rebase'>;
   halted: (key: string) => boolean;
   hosts: (run: RunEntity) => Promise<RebaseHosts>;
+  /** The stored origin of a checkout name; null or '' when it has none. */
+  originOf: (repo: string) => Promise<string | null>;
   root: string;
 }
 
@@ -69,7 +71,7 @@ async function fetchDefault(
   const candidates = named ? [named] : [remoteHead.replace(/^origin\//, ''), 'main', 'master'].filter(Boolean);
   const hosts = await deps.hosts(run);
   for (const name of candidates) {
-    if (await fetchBranch(cwd, repo, name, hosts)) return originRef(name);
+    if (await fetchBranch(cwd, repo, await deps.originOf(repo), name, hosts)) return originRef(name);
   }
   return null;
 }

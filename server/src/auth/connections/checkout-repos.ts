@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
-import { listGitProjects, resolveCheckoutPath } from '../../config/agents/checkout-path';
-import { git, GIT_LIMITS } from '../../git/git';
+import { listGitProjects } from '../../config/agents/checkout-path';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { root } from '../../history/files/run-paths';
 import { remoteProject } from '../../integrations/code-host/remote-project';
 import { codeHostAdapters, codeHostBaseUrl } from '../../integrations/code-host/adapters';
@@ -19,6 +19,7 @@ export class CheckoutRepos {
   constructor(
     private readonly config: AppConfig,
     private readonly clock: Clock,
+    private readonly checkouts: CheckoutRepository,
   ) {}
 
   /** A checkout with no readable origin, or on another host than a code host, is left out. */
@@ -38,11 +39,11 @@ export class CheckoutRepos {
     const names = listGitProjects(root(this.config), env.CHECKOUTS_ROOT, env.SWARMLOOP_REPOS);
     const refs: RepoRef[] = [];
     for (const name of names) {
-      const path = resolveCheckoutPath(root(this.config), env.CHECKOUTS_ROOT, name, '');
       try {
-        const origin = await git(['-C', path, 'remote', 'get-url', 'origin'], undefined, {
-          timeoutMs: GIT_LIMITS.query,
-        });
+        const origin = await this.checkouts.originOf(name);
+        if (!origin) {
+          continue;
+        }
         const { host, project } = remoteProject(origin);
         const provider = hosts.find(([, hostname]) => hostname === host)?.[0];
         const cut = project.lastIndexOf('/');

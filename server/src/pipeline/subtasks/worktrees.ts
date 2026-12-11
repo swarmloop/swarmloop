@@ -10,6 +10,7 @@ import { mergeConflicts } from '../../git/merge-tree';
 import { worktreePath } from '../../git/repo-names';
 import { root } from '../../history/files/run-paths';
 import { originProject } from '../../steps/pipeline/report/report';
+import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { BaseTips } from '../../steps/shared/prompts/base-tips';
@@ -24,6 +25,7 @@ export class SubtaskWorktrees {
     private readonly config: AppConfig,
     private readonly clock: Clock,
     private readonly tips: BaseTips,
+    private readonly origins: CheckoutRepository,
     private readonly publisher?: RebasedPublisher,
     private readonly documents?: DocumentRepository,
   ) {}
@@ -61,7 +63,9 @@ export class SubtaskWorktrees {
       if (!existsSync(path)) continue;
       const ready = await withWorktree(
         path,
-        async () => (await this.hasEdits({ repo, path })) && (await fetchBranch(path, repo, branch, hosts)),
+        async () =>
+          (await this.hasEdits({ repo, path })) &&
+          (await fetchBranch(path, repo, await this.origins.originOf(repo), branch, hosts)),
       );
       if (!ready) continue;
       // The message and the author cost document reads and host calls: only a repository with edits needs them.
@@ -93,7 +97,7 @@ export class SubtaskWorktrees {
       const path = worktreePath(root(this.config), parent.key, repo);
       if (!existsSync(path)) continue;
       await withWorktree(path, async () => {
-        if (!(await fetchBranch(path, repo, branch, hosts))) return;
+        if (!(await fetchBranch(path, repo, await this.origins.originOf(repo), branch, hosts))) return;
         try {
           await git(['-C', path, 'merge', '--ff-only', originRef(branch)]);
         } catch (error) {
@@ -129,7 +133,7 @@ export class SubtaskWorktrees {
       const path = worktreePath(root(this.config), run.key, repo);
       if (!existsSync(path)) return this.tipOf(parent, repo, branch);
       const tip = await withWorktree(path, async () => {
-        if (!(await fetchBranch(path, repo, branch, hosts)))
+        if (!(await fetchBranch(path, repo, await this.origins.originOf(repo), branch, hosts)))
           throw new FetchFailed(`${branch} of ${repo} could not be fetched`);
         try {
           await git(['-C', path, 'merge-base', '--is-ancestor', originRef(branch), 'HEAD']);
@@ -148,7 +152,7 @@ export class SubtaskWorktrees {
     const path = worktreePath(root(this.config), parent.key, repo);
     const hosts = await this.hostsFor(parent);
     return withWorktree(path, async () => {
-      if (!existsSync(path) || !(await fetchBranch(path, repo, branch, hosts))) {
+      if (!existsSync(path) || !(await fetchBranch(path, repo, await this.origins.originOf(repo), branch, hosts))) {
         throw new FetchFailed(`${branch} of ${repo} could not be fetched`);
       }
       return git(['-C', path, 'rev-parse', originRef(branch)]);
@@ -169,7 +173,9 @@ export class SubtaskWorktrees {
       const path = worktreePath(root(this.config), run.key, repo);
       if (!existsSync(path)) continue;
       const found = await withWorktree(path, async () =>
-        (await fetchBranch(path, repo, branch, hosts)) ? mergeConflicts(path, originRef(branch)) : [],
+        (await fetchBranch(path, repo, await this.origins.originOf(repo), branch, hosts))
+          ? mergeConflicts(path, originRef(branch))
+          : [],
       );
       files.push(...found);
     }

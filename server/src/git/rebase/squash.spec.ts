@@ -6,6 +6,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { featureWorktree, git } from '../../testing/runs.spec-helpers';
+import { storedOrigin } from '../../testing/stored-origins.spec-helpers';
 import { git as gitAsync } from '../git';
 import { withWorktree } from '../worktree-lock';
 import { rebaseFeatureRepos } from '.';
@@ -65,6 +66,7 @@ async function setup(key: string): Promise<Setup> {
         denied: [],
         message: `feat(${key}): Ship the field`,
         hosts,
+        originOf: storedOrigin(tree),
         journal,
       }),
   };
@@ -254,6 +256,7 @@ describe('a move after the base branch was rewritten', () => {
           denied: [],
           message: `feat(${key}): Ship the field`,
           hosts,
+          originOf: storedOrigin(tree),
           journal,
           tips: { demo: [epicTip] },
         }),

@@ -61,7 +61,8 @@ function world() {
     clock: new FakeClock(),
     readerFor: () => null,
   } as RebaseHosts;
-  const entry = { tree: { repo: 'demo', path: clone }, branch: BRANCH, base, hosts };
+  const origin = git(clone, ['remote', 'get-url', 'origin']);
+  const entry = { tree: { repo: 'demo', path: clone }, branch: BRANCH, base, hosts, origin };
   return { clone, entry };
 }
 
@@ -94,7 +95,9 @@ describe('unchangedOutcome', () => {
     const { clone, entry } = world();
     git(clone, ['remote', 'remove', 'origin']);
     const base = git(clone, ['rev-parse', 'HEAD']);
-    expect(await unchangedOutcome(passing, RUN, [{ ...entry, base }])).toEqual({ delivered: 'src/readme.ts' });
+    expect(await unchangedOutcome(passing, RUN, [{ ...entry, base, origin: '' }])).toEqual({
+      delivered: 'src/readme.ts',
+    });
   });
 
   it('is not delivered when a reviewer did not find the work, before any git runs', async () => {
