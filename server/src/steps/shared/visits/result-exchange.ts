@@ -1,5 +1,5 @@
 import { readResult } from '../../../agent-result/read-result';
-import { resultFollowUp } from '../../../agent-result/result-follow-up';
+import { refusedResultFollowUp, resultFollowUp } from '../../../agent-result/result-follow-up';
 import type { AgentRunResult } from '../../../agent/run/runner';
 import { ResultInvalid } from '../questions/answer-errors';
 import { combineAgentResults } from '../agent-start/agent-result';
@@ -13,15 +13,18 @@ interface ResultExchange {
 }
 
 /** The errors of one answer: the result block against the schema, then the checks the server makes on the value. */
-async function errorsOf(request: AgentLaunchRequest, text: string): Promise<{ value?: unknown; errors: string[] }> {
+async function errorsOf(
+  request: AgentLaunchRequest,
+  text: string,
+): Promise<{ value?: unknown; errors: string[]; refused: boolean }> {
   if (!request.result) {
-    return { errors: [] };
+    return { errors: [], refused: false };
   }
   const read = readResult(request.result, text);
   if (!read.ok) {
-    return { errors: read.errors };
+    return { errors: read.errors, refused: false };
   }
-  return { value: read.value, errors: (await request.check?.(read.value)) ?? [] };
+  return { value: read.value, errors: (await request.check?.(read.value)) ?? [], refused: true };
 }
 
 /** An answer of a clean exit is read; a limit, an outage of the model host, a kill or a bad exit is handled by the caller. */
@@ -32,8 +35,10 @@ export function answerIsReadable(request: AgentLaunchRequest, result: AgentRunRe
 }
 
 /**
- * Reads the result block of the answer. A missing or invalid block, or a failed check, sends every error back in the
- * same chat, each with the part of the definition it is about, at most twice; after that the step fails with the errors of the last answer.
+ * Reads the result block of the answer. A block that cannot be read or breaks its schema gets the follow-up that lists
+ * its errors; a block the server's check refuses gets the follow-up that says nothing was applied and asks for the
+ * whole block. Each error comes with the part of the definition it is about, at most twice in the same chat; after
+ * that the step fails with the errors of the last answer.
  */
 export async function exchangeResult(
   request: AgentLaunchRequest,
@@ -43,7 +48,7 @@ export async function exchangeResult(
   const results = [first];
   for (let sent = 0; ; sent += 1) {
     const last = results[results.length - 1];
-    const { value, errors } = await errorsOf(request, last.responseText);
+    const { value, errors, refused } = await errorsOf(request, last.responseText);
     if (errors.length === 0) {
       return { result: combineAgentResults(results) ?? last, value };
     }
@@ -51,7 +56,9 @@ export async function exchangeResult(
       const result = combineAgentResults(results) ?? last;
       throw new ResultInvalid(errors, result.output, result);
     }
-    const next = await again(resultFollowUp(errors, request.result));
+    const next = await again(
+      refused ? refusedResultFollowUp(errors, request.result) : resultFollowUp(errors, request.result),
+    );
     results.push(next);
     if (!answerIsReadable(request, next)) {
       return { result: combineAgentResults(results) ?? next, value: undefined };
