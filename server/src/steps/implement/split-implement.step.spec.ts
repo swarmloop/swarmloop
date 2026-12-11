@@ -282,6 +282,23 @@ describe('split implement', () => {
     expect(await statuses(app)).toEqual({ a: 'green', b: 'waiting' });
   });
 
+  it('launches the new run of a running task whose run was removed, and keeps the task running', async () => {
+    const built = await world();
+    app = built.app;
+    await seedParent(app, [task('a')]);
+    await pass(app);
+    await app.app.get(RunCommandsService).remove(`${KEY}-a`);
+
+    await pass(app);
+
+    expect(built.launched).toEqual([`${KEY}-a`, `${KEY}-a`]);
+    expect(await statuses(app)).toEqual({ a: 'running' });
+
+    await pass(app);
+
+    expect(built.launched).toEqual([`${KEY}-a`, `${KEY}-a`]);
+  });
+
   it('is started by the reconciler timer for a parent that waits', async () => {
     const built = await world();
     app = built.app;
@@ -307,6 +324,9 @@ describe('split implement', () => {
     await commands.submit('replay', KEY, { step: 'checks', prompt: 'again' });
     expect(await runs.children((await runs.findRun(KEY))!)).toHaveLength(2);
 
+    // A replay at plan keeps the runs of the tasks that have started, as the plan keeps those tasks.
+    await setStatus(app, 'a', 'waiting');
+    await setStatus(app, 'b', 'waiting');
     await commands.submit('replay', KEY, { step: 'plan', prompt: 'again' });
     expect(await runs.children((await runs.findRun(KEY))!)).toEqual([]);
     expect((await runs.listRuns()).map((run) => run.key)).toEqual([KEY]);
@@ -716,6 +736,9 @@ describe('split merge', () => {
     await opened(app, built.host, 'a', { demo: 1 });
     await opened(app, built.host, 'b', { demo: 2 });
     jest.spyOn(app.pipeline, 'replay').mockResolvedValue({ exitCode: 0, message: 'started' });
+    // A replay at plan keeps the runs of the tasks that have started, as the plan keeps those tasks.
+    await setStatus(app, 'a', 'waiting');
+    await setStatus(app, 'b', 'waiting');
 
     await app.app.get(CommandService).submit('replay', KEY, { step: 'plan', prompt: 'again' });
 

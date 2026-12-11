@@ -2,9 +2,11 @@ import 'reflect-metadata';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { SUBTASKS_KIND, type Subtask } from '../../contract/steps/subtask';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
 import { etaPhase } from '../../contract/views/eta';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
 import { CommandService } from '../../pipeline/commands/command.service';
@@ -14,59 +16,160 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunCommandsService } from './run-commands.service';
 
+const task = (id: string, status: Subtask['status']): Subtask => ({
+  id,
+  title: `Task ${id}`,
+  description: `Do ${id}.`,
+  depends: [],
+  files: [],
+  proof: '',
+  status,
+});
+
+/** An epic at implement whose stored plan has the tasks, each with a part at its step. The parent stays as the pass left it. */
+async function seedEpic(app: Awaited<ReturnType<typeof seededBoot>>, parts: [Subtask, string][]) {
+  const runs = app.get(RunRepository);
+  const parent = await save(runs, 'proj-mark', 'implement', 'waiting');
+  parent.epicAt = '2026-01-01T00:00:00.000Z';
+  writeRunState(parent, {
+    status: 'waiting',
+    currentStep: 'implement',
+    reason: { code: ERROR_CODES.SUBTASKS_RUNNING, message: 'waits for its subtasks' },
+  });
+  await storeRun(runs, parent);
+  await app.get(DocumentRepository).putDocument(parent, SUBTASKS_KIND, JSON.stringify(parts.map(([part]) => part)));
+  for (const [part, step] of parts) {
+    const child = await save(runs, `proj-mark-${part.id}`, step, 'waiting');
+    child.parentRunId = parent.id;
+    child.taskId = part.id;
+    await storeRun(runs, child);
+  }
+}
+
+/** The parent's state each time `record` runs, which the replay's own steps call: the epic is never a stopped one. */
+function recorder(runs: () => RunRepository) {
+  const seen: { state: string; code?: string; phase: string }[] = [];
+  const record = async (): Promise<void> => {
+    const parent = await runs().findRun('proj-mark');
+    if (!parent) return;
+    const { state, reason } = storedState(parent);
+    seen.push({ state, code: reason?.code, phase: etaPhase(state, reason) });
+  };
+  const expectNeverStopped = (): void => {
+    for (const held of seen) {
+      expect(held.state).not.toBe('stopped');
+      expect(held.code).not.toBe(REASON.stopped);
+      expect(held.phase).not.toBe('person');
+    }
+  };
+  return { seen, record, expectNeverStopped };
+}
+
+async function boot(): Promise<{
+  app: Awaited<ReturnType<typeof seededBoot>>;
+  pipeline: ReturnType<typeof fakePipeline>;
+}> {
+  const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-epic-replay-'));
+  const pipeline = fakePipeline();
+  return { app: await seededBoot(root, pipeline), pipeline };
+}
+
+function fakePipeline() {
+  return {
+    startDetached: jest.fn(),
+    halt: jest.fn().mockResolvedValue(null),
+    stop: jest.fn().mockResolvedValue({ exitCode: 0, message: 'ok' }),
+    replay: jest.fn(),
+  };
+}
+
 describe('replaying an epic from plan-improve', () => {
   it.each<[string, SubtaskStart | undefined]>([
     ['the run’s own planner', { by: 'person', level: null }],
     ['the backlog planner', undefined],
   ])('never records the epic as stopped by a person for %s', async (_name, start) => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-epic-replay-'));
-    const seen: { state: string; code?: string; phase: string }[] = [];
-    const record = async (runs: RunRepository): Promise<void> => {
-      const parent = await runs.findRun('proj-mark');
-      if (!parent) return;
-      const { state, reason } = storedState(parent);
-      seen.push({ state, code: reason?.code, phase: etaPhase(state, reason) });
-    };
-    const pipeline = {
-      startDetached: jest.fn(),
-      halt: jest.fn().mockResolvedValue(null),
-      stop: jest.fn().mockResolvedValue({ exitCode: 0, message: 'ok' }),
-      replay: jest.fn(),
-    };
-    const app = await seededBoot(root, pipeline);
+    const { app, pipeline } = await boot();
     try {
       const runs = app.get(RunRepository);
+      const moments = recorder(() => runs);
       pipeline.replay.mockImplementation(async () => {
-        await record(runs);
+        await moments.record();
         return { exitCode: 0, message: 'proj-mark started' };
       });
-      const parent = await save(runs, 'proj-mark', 'implement', 'waiting');
-      parent.epicAt = '2026-01-01T00:00:00.000Z';
-      writeRunState(parent, {
-        status: 'waiting',
-        currentStep: 'implement',
-        reason: { code: ERROR_CODES.SUBTASKS_RUNNING, message: 'waits for its subtasks' },
-      });
-      await storeRun(runs, parent);
-      const child = await save(runs, 'proj-mark-a', 'implement', 'waiting');
-      child.parentRunId = parent.id;
-      child.taskId = 'a';
-      await storeRun(runs, child);
+      await seedEpic(app, [[task('a', 'running'), 'implement']]);
       const commands = app.get(RunCommandsService);
       app.get(CommandService).register('remove', async (key) => {
-        await record(runs);
+        await moments.record();
         return commands.remove(key);
       });
 
       await commands.replay('proj-mark', 'plan-improve', 'Split it again', undefined, start);
 
-      expect(seen).toHaveLength(2);
-      for (const held of seen) {
-        expect(held.state).not.toBe('stopped');
-        expect(held.code).not.toBe(REASON.stopped);
-        expect(held.phase).not.toBe('person');
-      }
+      expect(moments.seen).toHaveLength(1);
+      moments.expectNeverStopped();
+      expect(await runs.findRun('proj-mark-a')).not.toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('keeps the run of a started task at checks and removes the run of a task that has not started', async () => {
+    const { app, pipeline } = await boot();
+    try {
+      const runs = app.get(RunRepository);
+      const moments = recorder(() => runs);
+      pipeline.replay.mockImplementation(async () => {
+        await moments.record();
+        return { exitCode: 0, message: 'proj-mark started' };
+      });
+      await seedEpic(app, [
+        [task('a', 'running'), 'checks'],
+        [task('b', 'waiting'), 'requirements'],
+      ]);
+      const commands = app.get(RunCommandsService);
+      app.get(CommandService).register('remove', async (key) => {
+        await moments.record();
+        return commands.remove(key);
+      });
+
+      await commands.replay('proj-mark', 'plan-improve', 'Split it again', undefined, { by: 'person', level: null });
+
+      expect((await runs.findRun('proj-mark-a'))?.currentStep).toBe('checks');
+      expect(await runs.findRun('proj-mark-b')).toBeNull();
+      expect(moments.seen).toHaveLength(2);
+      moments.expectNeverStopped();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('replaying an epic from research', () => {
+  it('removes the run of every part on a replay from research, started ones included', async () => {
+    const { app, pipeline } = await boot();
+    try {
+      const runs = app.get(RunRepository);
+      const moments = recorder(() => runs);
+      pipeline.replay.mockImplementation(async () => {
+        await moments.record();
+        return { exitCode: 0, message: 'proj-mark started' };
+      });
+      await seedEpic(app, [
+        [task('a', 'running'), 'implement'],
+        [task('b', 'waiting'), 'requirements'],
+      ]);
+      const commands = app.get(RunCommandsService);
+      app.get(CommandService).register('remove', async (key) => {
+        await moments.record();
+        return commands.remove(key);
+      });
+
+      await commands.replay('proj-mark', 'research', 'Split it again', undefined, { by: 'person', level: null });
+
       expect(await runs.findRun('proj-mark-a')).toBeNull();
+      expect(await runs.findRun('proj-mark-b')).toBeNull();
+      expect(moments.seen).toHaveLength(3);
+      moments.expectNeverStopped();
     } finally {
       await app.close();
     }
