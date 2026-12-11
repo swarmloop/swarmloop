@@ -343,8 +343,8 @@ export class SubtaskPort extends SubtaskOps {
     return this.wakes.stopAll(parent, by);
   }
 
-  removeAll(parent: RunEntity): Promise<void> {
-    return this.wakes.removeAll(parent);
+  removeAll(parent: RunEntity, keep?: ReadonlySet<string>): Promise<void> {
+    return this.wakes.removeAll(parent, keep);
   }
 
   notifyParent(key: string, idempotencyKey?: string): Promise<void> {

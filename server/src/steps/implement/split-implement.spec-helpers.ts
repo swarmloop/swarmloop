@@ -7,6 +7,8 @@ import type { CodeHost } from '../../integrations/code-host/code-host';
 import { renderMergeRequest } from '../merge-request/record';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
+import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { storedState, writeRunState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { createTestApp, type TestApp } from '../../testing/test-app';
@@ -46,10 +48,13 @@ export async function world(env: Record<string, string> = {}) {
 function instrument(app: TestApp) {
   const launched: string[] = [];
   const original = app.pipeline.startDetached.bind(app.pipeline);
-  jest.spyOn(app.pipeline, 'startDetached').mockImplementation((key, ...rest) => {
+  jest.spyOn(app.pipeline, 'startDetached').mockImplementation(async (key, ...rest) => {
     if (key === KEY) return original(key, ...rest);
     launched.push(key);
-    return Promise.resolve({ exitCode: 0, message: `${key} started` });
+    // A real start leaves an attempt on the run, which is how a pass knows the run has started.
+    const child = await app.app.get(RunRepository).findRun(key);
+    if (child) await app.app.get(VisitRepository).finishVisit(child, { ...repositoryVisit(), step: 'requirements' });
+    return { exitCode: 0, message: `${key} started` };
   });
   return { launched };
 }

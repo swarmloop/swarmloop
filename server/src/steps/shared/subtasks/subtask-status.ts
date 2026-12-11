@@ -15,8 +15,17 @@ export function taskStatusOf(task: Subtask, child: RunEntity, move: TaskMove | n
   if (outcome === 'merged') return 'merged';
   if (child.status === 'done' && outcome !== 'skipped') return 'green';
   if (blockedOnPerson(state, reason) || state === 'failed') return 'blocked';
-  const launched = child.status !== 'waiting' || child.currentStep !== 'requirements';
-  return task.status === 'running' || launched ? 'running' : 'waiting';
+  return task.status === 'running' || !waitsAtRequirements(child) ? 'running' : 'waiting';
+}
+
+/** A run that waits at requirements is one that no start has taken yet. */
+function waitsAtRequirements(child: RunEntity): boolean {
+  return child.status === 'waiting' && child.currentStep === 'requirements';
+}
+
+/** True when the run has never started: it waits at requirements and has no attempt, which a started run leaves as a visit. */
+export function neverStarted(child: RunEntity, visited: boolean): boolean {
+  return waitsAtRequirements(child) && !visited;
 }
 
 /** The merge commit per repository that the merge outcome of a run records; a merge without a sha gives ''. */

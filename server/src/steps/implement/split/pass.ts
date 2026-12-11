@@ -21,7 +21,7 @@ import type { OwnEdits, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { refusedRoute } from '../../shared/agent-start/start-refused';
 import { withoutSkipped } from '../../shared/subtasks/subtask-question-line';
 import { skippedByEpic } from '../../shared/subtasks/subtask-skip-reason';
-import { mergedOf, moveNote, taskStatusOf } from '../../shared/subtasks/subtask-status';
+import { mergedOf, moveNote, neverStarted, taskStatusOf } from '../../shared/subtasks/subtask-status';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -251,6 +251,7 @@ export class SplitPass {
 
   private async follow(parent: RunEntity, task: Subtask): Promise<Subtask> {
     const child = await this.deps.subtasks.open(parent, task);
+    await this.launchUnstarted(parent, task, child);
     const { state, reason } = storedState(child);
     if (state === 'stopped') {
       // A Stop of the parent stopped this run. Resume goes on where it stopped.
@@ -271,6 +272,18 @@ export class SplitPass {
     const rebased = status !== 'green' && task.note?.startsWith(REBASED_PREFIX) ? task.note : undefined;
     const note = status === 'green' && (await this.deps.subtasks.withoutCi(child)) ? NO_CI_NOTE : rebased;
     return { ...task, status, note };
+  }
+
+  /**
+   * A task marked running whose run never started, as when a replay removed its run and `open` made a new one, has
+   * that run started now: the task is running, so `start` would never take it. A part that is held is sent by its own pass.
+   */
+  private async launchUnstarted(parent: RunEntity, task: Subtask, child: RunEntity): Promise<void> {
+    if (task.status !== 'running') return;
+    const visited = (await this.deps.visits.latestVisits([child.id])).has(child.id);
+    if (neverStarted(child, visited) && !(await this.deps.subtasks.held(child))) {
+      await this.deps.subtasks.launch(parent, task);
+    }
   }
 
   /** The tasks that may run at once. A task that waits for a sibling holds no slot, or the sibling could never start. */
