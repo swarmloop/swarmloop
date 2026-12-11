@@ -13,8 +13,9 @@ import { StatsRepository } from '../../../history/stats/stats.repository';
 import { seededBoot } from '../../runs-boot.spec-helpers';
 import { meterDatabase } from '../../sqlite-meter.spec-helpers';
 import { AllTimeFactsService } from '../all-time-facts';
-import { NOW, WARSAW, seedMilestone, seedRun, sendBack, spend } from '../overview.spec-helpers';
+import { NO_BACKLOGS, NOW, WARSAW, seedMilestone, seedRun, sendBack, spend } from '../overview.spec-helpers';
 import { OverviewService } from '../overview.service';
+import type { BacklogFacts } from '../scopes/backlog-facts';
 import { KeptOverview, type OverviewQuery } from './kept-overview';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;
@@ -66,12 +67,19 @@ async function keeperOn(
   const facts = await new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(VIEW);
   const stats = app.get(StatsRepository);
   const runs = app.get(RunRepository);
-  const overview = new OverviewService(clock, stats, { of: async () => facts } as unknown as AllTimeFactsService, runs);
+  const backlogs = { read: async () => NO_BACKLOGS } as unknown as BacklogFacts;
+  const overview = new OverviewService(
+    clock,
+    stats,
+    { of: async () => facts } as unknown as AllTimeFactsService,
+    runs,
+    backlogs,
+  );
   const kept = new KeptOverview(clock, stats, runs, wrap(overview));
   await kept.seed(query, await overview.figuresOf(query.range, query.tz), kept.begin());
-  const answer = (): OverviewView | undefined => kept.figures(query)?.answer(VIEW, facts, clock.now());
+  const answer = (): OverviewView | undefined => kept.figures(query)?.answer(VIEW, facts, NO_BACKLOGS, clock.now());
   const fresh = async (): Promise<OverviewView> =>
-    (await overview.figuresOf(query.range, query.tz)).answer(VIEW, facts, clock.now());
+    (await overview.figuresOf(query.range, query.tz)).answer(VIEW, facts, NO_BACKLOGS, clock.now());
   return { kept, stats, runs, overview, answer, fresh };
 }
 
@@ -299,7 +307,7 @@ describe('KeptOverview', () => {
       const seeded = await kept.seed(QUERY, counted, window);
 
       expect(seeded).toBe(kept.figures(QUERY));
-      expect(seeded.answer(VIEW, await facts(app), clock.now())).toEqual(await fresh());
+      expect(seeded.answer(VIEW, await facts(app), NO_BACKLOGS, clock.now())).toEqual(await fresh());
     }));
 
   it('keeps the figures a query already has, which every change moved, in place of a count that began earlier', () =>
