@@ -38,10 +38,10 @@ export class RunFolders {
    */
   async removeLeftTmp(): Promise<void> {
     const base = root(this.config);
-    const names = await entries(join(base, 'worktrees', '.tmp'));
-    const keys = new Set((await this.runs.listRuns()).map((run) => run.key));
+    const names = (await entries(join(base, 'worktrees', '.tmp'))).filter(isStateName);
+    const keys = new Set((await this.runs.listByKeys(names)).map((run) => run.key));
     for (const name of names) {
-      if (!isStateName(name) || keys.has(name)) {
+      if (keys.has(name)) {
         continue;
       }
       try {

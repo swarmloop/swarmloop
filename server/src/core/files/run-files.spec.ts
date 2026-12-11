@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, basename } from 'path';
 import { attemptOutputPath, outputFileFor } from '../output/attempt-output';
-import { listRunEntries, OUTPUT_STEPS, runFileName, runFileOwner } from './run-files';
+import { listRunEntries, OUTPUT_STEPS, runFileKeys, runFileName, runFileOwner } from './run-files';
 
 describe('run files', () => {
   it('matches every file name the writers produce for a run', () => {
@@ -62,6 +62,32 @@ describe('run files', () => {
       key: 'PROJ-1--2',
       kind: 'session',
     });
+  });
+
+  it('names the keys an entry may belong to, so that reading those runs gives every owner', () => {
+    const known = new Set(['PROJ-1', 'PROJ-1-a', 'PROJ-1--2', 'agent', 'price']);
+    const entries = [
+      'PROJ-1-implement-abc-output.txt',
+      'PROJ-1-a-implement-abc-output.txt',
+      'PROJ-1-a-setup-output.txt',
+      'PROJ-1-a-checks-att-command-0-log.txt',
+      'run-logs/PROJ-1-a',
+      'run-logs',
+      'agent-state',
+      'price-cache-x.json',
+      'swarmloop.sqlite',
+    ];
+    for (const entry of entries) {
+      const read = new Set(runFileKeys([entry]).filter((key) => known.has(key)));
+      expect([entry, runFileOwner(entry, read)]).toEqual([entry, runFileOwner(entry, known)]);
+    }
+    expect(
+      runFileKeys(['run-logs/PROJ-2', 'PROJ-1-plan-output.txt', 'PROJ-3-checks-att-command-0-log.txt']).sort(),
+    ).toEqual(['PROJ-1', 'PROJ-2', 'PROJ-3']);
+    expect(
+      runFileKeys(['PROJ-1-a-plan-session.json', 'PROJ-1--2-plan-session.json', 'PROJ-1-plan-launches.txt']),
+    ).toEqual([]);
+    expect(runFileKeys(['agent-state', 'price-cache-x.json'])).toEqual([]);
   });
 
   it('lists the data names and the log folders, and none for a missing data folder', async () => {

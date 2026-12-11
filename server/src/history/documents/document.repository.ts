@@ -5,7 +5,7 @@ import { Clock } from '../../core/clock';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, DocumentEntity } from '../entities';
 import type { GateStamp } from '../visits/gate-stamp';
-import { latestDocumentsOf } from './latest-document';
+import { latestDocumentsOf, latestNonEmptyOfKind } from './latest-document';
 import { OpenItemRules } from '../runs/open-item-rules';
 import { RunOpenItems } from '../runs/run-open-items';
 import { transaction } from '../database/transaction';
@@ -115,6 +115,11 @@ export class DocumentRepository {
   /** The latest document of each of `kinds` for each of the runs, in two reads whatever the number of runs. */
   async latestDocuments(runIds: number[], kinds: string[]): Promise<DocumentEntity[]> {
     return latestDocumentsOf(this.documents, runIds, kinds);
+  }
+
+  /** The latest document of `kind` of each run whose body is not blank. */
+  async latestNonEmptyOfKind(kind: string): Promise<DocumentEntity[]> {
+    return latestNonEmptyOfKind(this.documents, kind);
   }
 
   async hasDocument(key: string, kind: string): Promise<boolean> {

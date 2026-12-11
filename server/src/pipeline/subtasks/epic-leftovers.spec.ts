@@ -19,6 +19,7 @@ import { SubtaskOps } from '../../steps/shared/subtasks/subtask-ops';
 import { SubtaskPort } from './port';
 import type { TestApp } from '../../testing/test-app';
 import { EpicLeftovers } from './epic-leftovers';
+import { watchRunReads } from '../../testing/run-reads.spec-helpers';
 
 const MERGED: MergeOutcome = { merged: { demo: { sha: 'abc', by: 'queue', at: '2026-05-01T10:00:00Z', url: null } } };
 const CLOSED: MergeOutcome = { closed: { repo: 'demo', by: 'grace', at: '2026-05-02T08:00:00Z' } };
@@ -146,5 +147,25 @@ describe('EpicLeftovers', () => {
 
     expect([await child(app, 'a'), await child(app, 'b')].map((run) => run.revision)).toEqual(before);
     expect(host.closed).toEqual([1, 2]);
+  });
+
+  it('reads an epic that has a subtask to close, and no longer once every subtask is closed and freed', async () => {
+    await endedEpic(MERGED);
+    const runs = app.app.get(RunRepository);
+    const readKeys = watchRunReads(runs);
+
+    await pass();
+
+    const first = await readKeys();
+    for (const key of [KEY, `${KEY}-a`, `${KEY}-b`]) expect(first).toContain(key);
+
+    // Retention frees the workspace of the merged subtask, as it does on its next pass.
+    await runs.markWorkspaceRemoved(`${KEY}-c`);
+    jest.restoreAllMocks();
+    const second = watchRunReads(runs);
+    await pass();
+    await pass();
+
+    expect((await second()).filter((key) => key.startsWith(KEY))).toEqual([]);
   });
 });

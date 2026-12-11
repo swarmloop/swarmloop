@@ -62,7 +62,6 @@ import { StepRegistry } from '../steps/step.registry';
 import { EnvironmentService } from '../environment/environment.service';
 import { DiskGuard } from './housekeeping/disk-guard';
 import { Housekeeping } from './housekeeping/housekeeping';
-import { OwnUseMeter } from './housekeeping/own-use-meter';
 import { RunFolders } from './lifecycle/run-folders';
 import { RunRetention } from './housekeeping/run-retention';
 import { WorkspaceGuard } from './lifecycle/workspace-guard';
@@ -154,7 +153,6 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     RunFolders,
     RunRetention,
     DiskGuard,
-    OwnUseMeter,
     Housekeeping,
     MergeRequestStep,
     MergeRequestTemplate,
@@ -279,7 +277,6 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     Housekeeping,
     WorkspaceGuard,
     DiskGuard,
-    OwnUseMeter,
     RunRebase,
     PrepareStep,
     ProjectAppendService,
