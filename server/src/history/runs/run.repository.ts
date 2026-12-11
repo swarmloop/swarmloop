@@ -2,14 +2,22 @@ import { agentFor } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, FindOptionsWhere, IsNull, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, changedColumns, readValue } from './run-read';
-import { claimedColumns, stampWaitSince, storedState, stateColumns, titleColumns, unseenStartWait } from '../run-state';
+import {
+  claimedColumns,
+  skippedRunSql,
+  stampWaitSince,
+  storedState,
+  stateColumns,
+  titleColumns,
+  unseenStartWait,
+} from '../run-state';
 import { claimedRow, waitingRow } from './run-new-rows';
 import { conditionalUpdate } from './conditional-write';
 import { RunOpenItems } from './run-open-items';
@@ -30,6 +38,8 @@ import { RunEntity, StepStatEntity } from '../entities';
 
 /** SQLite refuses to write on a read that another connection wrote under: the try lost, as a conditional update does. */
 const SNAPSHOT_BUSY = 'database is locked';
+/** The most keys one read names: SQLite binds a limited number of variables in a statement. */
+const KEY_CHUNK = 500;
 const LOST = Symbol('lost');
 /** The try found the run's backlog paused: it wrote nothing. */
 const REFUSED = Symbol('refused');
@@ -370,13 +380,32 @@ export class RunRepository {
     this.live?.changed(key);
   }
 
-  async listRuns(where?: FindOptionsWhere<RunEntity>): Promise<RunEntity[]> {
+  /** The runs that match `where`, newest first; an array of filters matches a run that fits any of them. */
+  async listRuns(where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[]): Promise<RunEntity[]> {
     return this.runs.find({ where, order: { createdAt: 'DESC', id: 'DESC' } });
   }
 
-  /** The epics (top-level runs whose plan split) in the given status, newest first. */
-  async listEpics(status: string): Promise<RunEntity[]> {
-    return this.listRuns({ parentRunId: IsNull(), epicAt: Not(IsNull()), status });
+  /** The runs with these keys, newest first within each chunk of keys. Reads in chunks, so a long list stays under the bound-variable limit. */
+  async listByKeys(keys: readonly string[]): Promise<RunEntity[]> {
+    const found: RunEntity[] = [];
+    for (let at = 0; at < keys.length; at += KEY_CHUNK) {
+      found.push(...(await this.listRuns({ key: In(keys.slice(at, at + KEY_CHUNK)) })));
+    }
+    return found;
+  }
+
+  /** The merged or closed epics that still have a subtask to close: one not done, or one done whose workspace is not freed. Newest first. */
+  async listDoneEpicsWithOpenSubtasks(): Promise<RunEntity[]> {
+    return this.runs
+      .createQueryBuilder('epic')
+      .where('epic.parent_run_id IS NULL AND epic.epic_at IS NOT NULL AND epic.status = :status', { status: 'done' })
+      .andWhere(`NOT ${skippedRunSql('epic')}`)
+      .andWhere(
+        `EXISTS (SELECT 1 FROM runs child WHERE child.parent_run_id = epic.id AND (child.state IS NULL OR child.state != 'done' OR child.workspace IS NULL))`,
+      )
+      .orderBy('epic.created_at', 'DESC')
+      .addOrderBy('epic.id', 'DESC')
+      .getMany();
   }
 
   /** Drop this run's rows and the files swarmloop stored for it. The worktrees, agent state and /tmp folders go through RunFolders. */

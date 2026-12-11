@@ -1,8 +1,9 @@
 import { join } from 'path';
 import { Injectable, Logger } from '@nestjs/common';
+import { In, IsNull } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
-import { listRunEntries, runFileOwner } from '../../core/files/run-files';
+import { isKeptKind, listRunEntries, runFileKeys, runFileOwner } from '../../core/files/run-files';
 import { CommandRepository } from '../../history/commands/command.repository';
 import type { RunEntity } from '../../history/entities';
 import { removeTreeAsync, root } from '../../history/files/run-paths';
@@ -11,6 +12,9 @@ import { RunFolders } from '../lifecycle/run-folders';
 import { runFinish } from '../lifecycle/run-finished';
 
 const DAY_MS = 86_400_000;
+
+/** The states a run can be finished in: done, a wait on its merge or on a person, and a stopped or failed subtask of a finished epic. */
+const FINISHABLE_STATES = ['done', 'waiting', 'stopped', 'failed'];
 
 /** What one pass does for a run: whether its files go, and the entries of `data/` that are its files. */
 interface Pass {
@@ -43,7 +47,8 @@ export class RunRetention {
    * Frees every merged, closed or skipped run at once, frees every other finished run that finished more than `days`
    * ago, and removes the files of finished runs that finished more than `days` ago. 0 keeps the done runs and all files.
    * Removes the ended commands of no run that ended more than `days` ago, then the /tmp folder of a run that no longer
-   * exists. Lists the runs where something was removed.
+   * exists. Lists the runs where something was removed. It reads the runs that own files and the finished runs whose
+   * workspace is still there, so it is the daily pass; `freeSettled` is the one of every few minutes.
    */
   async apply(days: number, except?: string): Promise<string[]> {
     const cleaned: string[] = [];
@@ -52,15 +57,27 @@ export class RunRetention {
         cleaned.push(pass.run.key);
       }
     }
-    if (days > 0) {
-      await this.removeEndedCommands(days);
-    }
+    await this.removeEndedCommands(days);
     await this.folders.removeLeftTmp();
     return cleaned;
   }
 
-  /** A failure is logged, so the sweep of the /tmp folders still runs. */
-  private async removeEndedCommands(days: number): Promise<void> {
+  /** Frees the workspace of every merged, closed or skipped run that still has one, by a read of those runs only. Lists the runs it freed. */
+  async freeSettled(): Promise<string[]> {
+    const freed: string[] = [];
+    for (const run of await this.runs.listRuns({ state: 'done', workspace: IsNull() })) {
+      if (!this.runs.held(run) && runFinish(run, new Map())?.settled && (await this.clean(run, false, []))) {
+        freed.push(run.key);
+      }
+    }
+    return freed;
+  }
+
+  /** Removes the ended commands of no run that ended more than `days` ago; none when `days` is 0. A failure is logged, so the sweep that follows still runs. */
+  async removeEndedCommands(days: number): Promise<void> {
+    if (days <= 0) {
+      return;
+    }
     try {
       await this.commands.removeEndedOfNoRun(new Date(this.clock.now() - days * DAY_MS).toISOString());
     } catch (error) {
@@ -92,8 +109,8 @@ export class RunRetention {
    */
   private async passes(days: number, except?: string): Promise<Pass[]> {
     const entries = days > 0 ? await listRunEntries(root(this.config)) : [];
-    const runs = await this.runs.listRuns();
-    const byId = new Map(runs.map((run) => [run.id, run]));
+    const byId = await this.readable(runFileKeys(entries));
+    const runs = [...byId.values()].sort(newestFirst);
     const files = ownedFiles(entries, new Set(runs.map((run) => run.key)));
     const limit = this.clock.now() - days * DAY_MS;
     const passes: Pass[] = [];
@@ -105,6 +122,23 @@ export class RunRetention {
       }
     }
     return passes.sort((a, b) => a.at - b.at);
+  }
+
+  /**
+   * The runs a pass can act on, by id: the runs the file names may belong to, the finished runs whose workspace is still
+   * there, and every parent of those, since the finish of a subtask is its epic's. A freed run with no file left is not read.
+   */
+  private async readable(keys: readonly string[]): Promise<Map<number, RunEntity>> {
+    const byId = new Map<number, RunEntity>();
+    const add = (rows: RunEntity[]) => rows.forEach((row) => byId.set(row.id, row));
+    add(await this.runs.listByKeys(keys));
+    add(await this.runs.listRuns({ workspace: IsNull(), state: In(FINISHABLE_STATES) }));
+    const asked = new Set<number>();
+    for (let ids = unreadParents(byId, asked); ids.length > 0; ids = unreadParents(byId, asked)) {
+      ids.forEach((id) => asked.add(id));
+      add(await this.runs.listRuns({ id: In(ids) }));
+    }
+    return byId;
   }
 
   /**
@@ -131,12 +165,28 @@ export class RunRetention {
   }
 }
 
+/** The ids of the parents of these runs that are not read yet and were not asked for. */
+function unreadParents(byId: ReadonlyMap<number, RunEntity>, asked: ReadonlySet<number>): number[] {
+  const ids = new Set<number>();
+  for (const { parentRunId } of byId.values()) {
+    if (parentRunId !== null && !byId.has(parentRunId) && !asked.has(parentRunId)) {
+      ids.add(parentRunId);
+    }
+  }
+  return [...ids];
+}
+
+/** The order of `RunRepository.listRuns`. */
+function newestFirst(a: RunEntity, b: RunEntity): number {
+  return b.createdAt.localeCompare(a.createdAt) || b.id - a.id;
+}
+
 /** The output files, check outputs and log folders of each run, by the one matcher. Sessions and launches stay. */
 function ownedFiles(entries: readonly string[], keys: ReadonlySet<string>): Map<string, string[]> {
   const files = new Map<string, string[]>();
   for (const entry of entries) {
     const owner = runFileOwner(entry, keys);
-    if (owner && owner.kind !== 'session' && owner.kind !== 'launches') {
+    if (owner && !isKeptKind(owner.kind)) {
       files.set(owner.key, [...(files.get(owner.key) ?? []), entry]);
     }
   }

@@ -25,6 +25,8 @@ import {
 } from '../lifecycle/workspace.spec-helpers';
 import { git } from '../../steps/prepare/prepare.step.spec-helpers';
 import { WorkspaceGuard } from '../lifecycle/workspace-guard';
+import { watchRunReads } from '../../testing/run-reads.spec-helpers';
+import { RunRepository } from '../../history/runs/run.repository';
 
 const age = (world: World, days: number, status = 'done') => ageRun(world.app, world.key, status, days);
 
@@ -41,6 +43,7 @@ describe('RunRetention', () => {
   let world: World;
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     await world.app.close();
   });
 
@@ -272,6 +275,57 @@ describe('RunRetention', () => {
     expect(await retention.apply(3)).toEqual(['PROJ-14']);
     expect(existsSync(files.output)).toBe(false);
     expect(await retention.apply(3)).toEqual([]);
+  });
+
+  it('freeSettled frees the workspace of a merged run, leaves its files and the run that is not settled', async () => {
+    world = await makeWorld('PROJ-16');
+    const files = leaveFiles(world.swarm, 'PROJ-16');
+    await seedRun(world.app, 'PROJ-17', 'done', 10);
+    const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
+    await table.update({ key: 'PROJ-16' }, MERGED);
+    await table.update({ key: 'PROJ-17' }, READY);
+    await age(world, 10);
+
+    expect(await world.app.get(RunRetention).freeSettled()).toEqual(['PROJ-16']);
+
+    expect(existsSync(world.worktree)).toBe(false);
+    expect(existsSync(files.state)).toBe(false);
+    expect(existsSync(files.output)).toBe(true);
+    expect((await freshRun(world)).workspace).toBe('removed');
+    expect(await world.app.get(RunRetention).freeSettled()).toEqual([]);
+  });
+
+  it('reads no freed run that has no file left, and reads one that still has files, to remove them', async () => {
+    world = await makeWorld('PROJ-18');
+    const files = leaveFiles(world.swarm, 'PROJ-18');
+    const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
+    const freed = { ...MERGED, workspace: 'removed' as const };
+    for (let at = 0; at < 8; at++) {
+      await seedRun(world.app, `OLD-${at}`, 'done', 10);
+      await table.update({ key: `OLD-${at}` }, freed);
+      // Retention keeps the session and launches files of a run, so a freed run always has some left.
+      writeFileSync(join(world.swarm, 'data', `OLD-${at}-implement-session.json`), '{}\n');
+      writeFileSync(join(world.swarm, 'data', `OLD-${at}-implement-launches.txt`), 'x\n');
+    }
+    await age(world, 10);
+    await table.update({ key: 'PROJ-18' }, freed);
+    const runs = world.app.get(RunRepository);
+    const readKeys = watchRunReads(runs);
+    const retention = world.app.get(RunRetention);
+
+    expect(await retention.freeSettled()).toEqual([]);
+    expect(await readKeys()).toEqual([]);
+    expect(await retention.apply(3)).toEqual(['PROJ-18']);
+
+    expect(await readKeys()).toEqual(['PROJ-18']);
+    expect(existsSync(files.output)).toBe(false);
+
+    jest.restoreAllMocks();
+    const later = watchRunReads(runs);
+    expect(await retention.apply(3)).toEqual([]);
+    expect(await retention.cleanOldest('other')).toBeNull();
+    expect(await later()).toEqual([]);
+    expect(existsSync(files.session)).toBe(true);
   });
 
   it('cleanOldest skips a freed merged run that has only files left', async () => {

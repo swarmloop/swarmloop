@@ -5,6 +5,8 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { boot, git, repoWithMain } from '../../steps/prepare/prepare.step.spec-helpers';
+import { RunRepository } from '../../history/runs/run.repository';
+import { watchRunReads } from '../../testing/run-reads.spec-helpers';
 import { RunFolders } from './run-folders';
 
 describe('run folders', () => {
@@ -44,6 +46,28 @@ describe('run folders', () => {
       await app.get(RunFolders).remove('PROJ-71');
       expect(existsSync(join(swarm, 'worktrees', 'PROJ-71'))).toBe(false);
     } finally {
+      await app.close();
+    }
+  });
+
+  it('removes the /tmp folder of a missing run, keeps one of an existing run and reads only the runs its folders name', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'swarmloop-prepare-left-tmp-'));
+    const swarm = join(parent, 'swarm');
+    mkdirSync(swarm);
+    const app = await boot(swarm, '..');
+    try {
+      const runs = app.get(RunRepository);
+      for (const key of ['LIVE-1', 'OTHER-1', 'OTHER-2', 'OTHER-3']) await runs.openWaiting(key, '/target');
+      const tmp = (key: string) => join(swarm, 'worktrees', '.tmp', key);
+      for (const key of ['LIVE-1', 'GONE-1']) mkdirSync(tmp(key), { recursive: true });
+      const readKeys = watchRunReads(runs);
+
+      await app.get(RunFolders).removeLeftTmp();
+
+      expect([existsSync(tmp('LIVE-1')), existsSync(tmp('GONE-1'))]).toEqual([true, false]);
+      expect(await readKeys()).toEqual(['LIVE-1']);
+    } finally {
+      jest.restoreAllMocks();
       await app.close();
     }
   });

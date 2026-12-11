@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { In } from 'typeorm';
 import type { AppConfig } from '../../config/env/env';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
@@ -20,11 +21,9 @@ export class StoppedCleanup {
   ) {}
 
   async run(): Promise<void> {
-    const runs = await this.runs.listRuns();
-    const marks = await this.documents.latestDocuments(
-      runs.map(({ id }) => id),
-      [STOP_CLEANUP],
-    );
+    const marks = await this.documents.latestNonEmptyOfKind(STOP_CLEANUP);
+    if (marks.length === 0) return;
+    const runs = await this.runs.listRuns({ id: In(marks.map(({ runId }) => runId)) });
     for (const mark of marks) {
       const step = mark.body.trim();
       const run = runs.find(({ id }) => id === mark.runId);

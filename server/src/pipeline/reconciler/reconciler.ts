@@ -1,6 +1,7 @@
 import type { OnModuleDestroy } from '@nestjs/common';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
+import { IsNull } from 'typeorm';
 import { ConnectionsService } from '../../auth/connections/connections.service';
 import { AppConfig } from '../../config/env/env';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
@@ -247,9 +248,7 @@ export class Reconciler implements OnModuleDestroy {
    * left alone while a command of it is pending or a step of this process holds it, and when it moved since it was read.
    */
   async settleEndedRelaunches(): Promise<void> {
-    const idle = (await this.runs.listRuns()).filter(
-      (run) => run.status === 'waiting' && run.stateReason === null && run.activeAttempt === null,
-    );
+    const idle = await this.runs.listRuns({ status: 'waiting', stateReason: IsNull(), activeAttempt: IsNull() });
     const latest = await this.visits.latestVisits(idle.map((run) => run.id));
     for (const run of idle) {
       const cut = latest.get(run.id);
