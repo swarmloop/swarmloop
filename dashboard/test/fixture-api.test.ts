@@ -74,7 +74,7 @@ describe('the fixture API', () => {
     expect(all.state).toEqual({ kind: 'moving' });
     expect(all.sinceMergeMs).toBe(153 * 60_000);
     expect(all.main).toMatchObject({ repositories: 4, green: 4, red: [] });
-    expect(all.working.more).toBe(2);
+    expect(all.working.count).toBe(4);
     expect(all.working.runs.map((run) => [run.sentBack, run.steps?.names[run.steps.current], run.subtasks])).toEqual([
       [7, 'implement', null],
       [2, undefined, { merged: 5, running: 1, waiting: 1, total: 7 }],

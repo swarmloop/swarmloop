@@ -116,8 +116,8 @@ export interface OverviewScope {
   /** Now minus lastMergeAt; null before the first merge. */
   sinceMergeMs: number | null;
   main: OverviewMain;
-  /** The running top-level runs of the scope, newest first, at most two, and how many more there are. */
-  working: { runs: OverviewWorking[]; more: number };
+  /** The running top-level runs of the scope, newest first, at most two, and how many there are in all, the shown ones included. */
+  working: { runs: OverviewWorking[]; count: number };
   /** Every milestone but the proposed, by number; empty for All backlogs. */
   milestones: OverviewMilestonePick[];
   /** The same blocks summed over the scope's milestones. */

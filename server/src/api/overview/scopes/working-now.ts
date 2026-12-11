@@ -26,14 +26,14 @@ function workingOf(row: RunSummary, sentBack: number): OverviewWorking {
   };
 }
 
-/** The running top-level runs of a scope, newest first: at most two, and how many more there are. */
+/** The running top-level runs of a scope, newest first: at most two, and how many there are in all. */
 export function workingNowOf(
   runs: RunSummary[],
   sentBackOf: (runKey: string) => number,
-): { runs: OverviewWorking[]; more: number } {
+): { runs: OverviewWorking[]; count: number } {
   const running = runs.filter(isRunningTopLevel).sort(byNewest);
   return {
     runs: running.slice(0, SHOWN).map((row) => workingOf(row, sentBackOf(row.key))),
-    more: Math.max(0, running.length - SHOWN),
+    count: running.length,
   };
 }

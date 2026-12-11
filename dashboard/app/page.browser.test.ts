@@ -12,11 +12,18 @@ async function clippedBlocks(page: Page): Promise<string[]> {
   );
 }
 
+/** Opens the page and waits for the Overview's answer, which the heading is drawn from. */
+async function openOverview(page: Page, path: string): Promise<void> {
+  const answered = page.waitForResponse((response) => response.url().includes('/swarmloop-api/overview'));
+  await page.goto(path);
+  await answered;
+}
+
 async function expectOverviewFits(page: Page): Promise<void> {
-  // The page draws from its API answers, so it is judged once they have all arrived.
-  await page.waitForLoadState('networkidle');
   const title = page.getByRole('heading', { level: 1 });
   await expect(title).toBeVisible();
+  // The rest of the page draws from its other API answers, so it is judged once they have all arrived.
+  await page.waitForLoadState('networkidle');
   // The fixture API's active milestone of its first backlog.
   await expect(title).toHaveText('Sales pipeline');
   expect(await clippedBlocks(page)).toEqual([]);
@@ -27,7 +34,7 @@ test('the overview heading is the milestone title and nothing is clipped at 1440
 }) => {
   const responses = collectApiAnswers(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/?planner=');
+  await openOverview(page, '/?planner=');
   await expectOverviewFits(page);
   expect(await failedAnswers(responses)).toEqual([]);
 });
@@ -35,7 +42,7 @@ test('the overview heading is the milestone title and nothing is clipped at 1440
 test('the overview heading is the milestone title and nothing is clipped at phone width', async ({ page }) => {
   const responses = collectApiAnswers(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await openOverview(page, '/');
   await expectOverviewFits(page);
   expect(await failedAnswers(responses)).toEqual([]);
 });
