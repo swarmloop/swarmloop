@@ -5,18 +5,22 @@ import { workingNowOf } from './working-now';
 const none = (): number => 0;
 
 describe('workingNowOf', () => {
-  it('shows at most two running runs, newest first, and counts the rest', () => {
+  it('shows at most two running runs, newest first, and counts them all', () => {
     const runs = ['a', 'b', 'c', 'd'].map((key, index) =>
       runRow(key, { createdAt: `2026-11-30T0${index}:00:00.000Z` }),
     );
     const working = workingNowOf(runs, none);
     expect(working.runs.map(({ key }) => key)).toEqual(['d', 'c']);
-    expect(working.more).toBe(2);
+    expect(working.count).toBe(4);
+  });
+
+  it('gives no run and the count 0 when nothing runs', () => {
+    expect(workingNowOf([runRow('stopped', { state: 'stopped' })], none)).toEqual({ runs: [], count: 0 });
   });
 
   it('leaves out the runs that do not run', () => {
     const runs = [runRow('stopped', { state: 'stopped' }), runRow('sub', { parentKey: 'a' }), runRow('a')];
-    expect(workingNowOf(runs, none)).toMatchObject({ runs: [{ key: 'a' }], more: 0 });
+    expect(workingNowOf(runs, none)).toMatchObject({ runs: [{ key: 'a' }], count: 1 });
   });
 
   it('gives a task its step ids and the index of its current step', () => {

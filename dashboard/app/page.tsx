@@ -62,7 +62,6 @@ export default function HomePage(): ReactElement {
   const { scope, milestone, setBacklog, setMilestone } = useScope(view?.scopes ?? []);
   const block = milestone?.block ?? scope?.all ?? null;
   const ready = view !== undefined;
-  const running = scope ? scope.working.runs.length + scope.working.more : 0;
 
   return (
     <Box sx={PAGE_SX}>
@@ -86,7 +85,7 @@ export default function HomePage(): ReactElement {
             <SentBack sentBack={block.sentBack} />
             <Box component="section" aria-label="Working now" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
               <Typography variant="subtitle2" component="h2">
-                {`Working now · ${running} ${running === 1 ? 'task' : 'tasks'} · `}
+                {`Working now · ${scope.working.count} ${scope.working.count === 1 ? 'task' : 'tasks'} · `}
                 <SeeAllLink />
               </Typography>
               <WorkingNow runs={scope.working.runs} />

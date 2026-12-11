@@ -259,6 +259,9 @@ describe('OverviewService scopes', () => {
       expect(shop.main).toEqual({ repositories: 2, red: ['web'], green: 1, unchecked: 0 });
       expect(shop.state).toEqual({ kind: 'moving' });
       expect(shop.working.runs.map(({ key }) => key)).toEqual(['live']);
+      expect(shop.working.count).toBe(1);
+      expect(blog.working).toEqual({ runs: [], count: 0 });
+      expect(all.working.count).toBe(1);
 
       expect(blog.state).toEqual({ kind: 'waits', count: 1 });
       expect(blog.main).toEqual({ repositories: 1, red: [], green: 0, unchecked: 1 });
@@ -573,15 +576,15 @@ describe('OverviewService', () => {
             ['step_stats', 'agent_exchanges', 'loop_events', 'backlog_turns', 'backlog_milestones', 'backlogs'].map(
               (table) => reads(sources, table).length,
             ),
-          ).toEqual([2, 1, 1, 2, 2, 3]);
+          ).toEqual([1, 1, 1, 2, 2, 3]);
           expect(runRows(sources)).toHaveLength(1);
           expect(new Set(sources).size).toBe(sources.length);
         }
         // The runs, the steps with their log rows, the loop rows and the planner's turns: one statement each, and one more
-        // for the last turn id the kept figures start from (the second read of backlog_turns). The backlog facts add twelve:
+        // for the last turn id the kept figures start from (the second read of backlog_turns). The backlog facts add ten:
         // the backlogs, the milestones, the latest main events and the latest merges, the active milestones' tasks with their dependencies, and
-        // the waits and the finished runs the one milestone estimate reads; none grows with the backlogs.
-        expect(before.statements).toBe(17);
+        // the waits the one milestone estimate reads (its step numbers are kept in memory, read once); none grows with the backlogs.
+        expect(before.statements).toBe(15);
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);
       }));

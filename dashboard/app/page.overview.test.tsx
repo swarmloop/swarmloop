@@ -97,6 +97,14 @@ describe('Overview page', () => {
     expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute('href', '/?backlog=swarmloop&show=active');
   });
 
+  it('says "1 task" when the server counts one running task', async () => {
+    const next = answer();
+    next.scopes[1].working = { ...next.scopes[1].working, count: 1 };
+    vi.mocked(getOverview).mockResolvedValue(next);
+    open('?backlog=swarmloop');
+    expect(await screen.findByRole('heading', { name: /^Working now · 1 task · see all$/ })).toBeInTheDocument();
+  });
+
   it('links All backlogs to the backlog list and the planner without a name', async () => {
     open('?backlog=all');
     await screen.findByRole('heading', { level: 1, name: 'All backlogs' });

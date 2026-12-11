@@ -147,7 +147,7 @@ function scope(overrides: Partial<OverviewScope>): OverviewScope {
     lastMergeAt: LAST_MERGE_AT,
     sinceMergeMs: SINCE_MERGE_MS,
     main: MAIN,
-    working: { runs: WORKING, more: 2 },
+    working: { runs: WORKING, count: 4 },
     milestones: [],
     all: sumBlock(),
     ...overrides,
