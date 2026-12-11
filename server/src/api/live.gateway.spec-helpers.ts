@@ -101,7 +101,7 @@ export function rowsOf(runs: Array<{ key: string; parentKey?: string; state?: Ru
 
 /** A run row with the fields the counts read. */
 export function summaryOf(row: { key: string; parentKey?: string; state?: RunState }) {
-  return { title: '', name: '', state: 'running', createdAt: '2026-01-01T00:00:00Z', ...row };
+  return { title: '', name: '', state: 'working', createdAt: '2026-01-01T00:00:00Z', ...row };
 }
 
 /** A server with `connected` sockets, and the rooms with a socket in them. */

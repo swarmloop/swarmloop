@@ -12,7 +12,7 @@ describe('ShowControl', () => {
   });
 
   it('shows each count with its label once they are there', () => {
-    render(<ShowControl part="active" counts={{ active: 3, done: 5, planned: 2, all: 8 }} onPart={vi.fn()} />);
+    render(<ShowControl part="active" counts={{ active: 3, 'needs-you': 0, working: 3, done: 5, planned: 2, all: 8 }} onPart={vi.fn()} />);
 
     expect(screen.queryByTestId('count-placeholder')).toBeNull();
     expect(screen.getByRole('button', { name: 'Active 3' })).toHaveAttribute('aria-pressed', 'true');
@@ -21,7 +21,7 @@ describe('ShowControl', () => {
   });
 
   it('puts Planned after All', () => {
-    render(<ShowControl part="active" counts={{ active: 3, done: 5, planned: 2, all: 8 }} onPart={vi.fn()} />);
+    render(<ShowControl part="active" counts={{ active: 3, 'needs-you': 0, working: 3, done: 5, planned: 2, all: 8 }} onPart={vi.fn()} />);
 
     expect(screen.getAllByRole('button').map((button) => button.textContent?.split(' ')[0])).toEqual([
       'Active',
@@ -33,7 +33,7 @@ describe('ShowControl', () => {
 
   it('asks for the part that was clicked', async () => {
     const onPart = vi.fn();
-    render(<ShowControl part="active" counts={{ active: 3, done: 5, planned: 2, all: 8 }} onPart={onPart} />);
+    render(<ShowControl part="active" counts={{ active: 3, 'needs-you': 0, working: 3, done: 5, planned: 2, all: 8 }} onPart={onPart} />);
 
     await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Done 5' }));
 

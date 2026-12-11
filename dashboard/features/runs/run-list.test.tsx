@@ -26,6 +26,7 @@ function list(overrides: Partial<ComponentProps<typeof RunList>> = {}) {
     otherMatches: 0,
     total: 1,
     next: null,
+    previous: null,
     onLoadMore: vi.fn(),
     onPart: vi.fn(),
     selected: '',
@@ -712,7 +713,7 @@ describe('RunList at 375 px', () => {
   it('has the Planned tab after All, and shows the planned run only under it', () => {
     const planned = listRun({ key: 'f95-x', name: 'f95-x', title: 'Planned task' });
     const control = (part: 'active' | 'planned') => (
-      <ShowControl part={part} counts={{ active: 1, done: 0, planned: 1, all: 1 }} onPart={vi.fn()} />
+      <ShowControl part={part} counts={{ active: 1, 'needs-you': 0, working: 1, done: 0, planned: 1, all: 1 }} onPart={vi.fn()} />
     );
     renderList([STATE_RUNS[0].run], { control: control('active'), part: 'active' });
     const tabs = screen.getAllByRole('button', { name: /^(Active|Done|All|Planned) \d/ });

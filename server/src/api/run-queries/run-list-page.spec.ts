@@ -104,6 +104,62 @@ describe('pageOf', () => {
       expect(page.counts).toEqual(filterRuns(runs, '', 'all').counts);
     }));
 
+  it('goes back to the first page from the older page, and gives no previous cursor on the first', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 64);
+      await finishPlain(app, 64);
+      const { runs } = await freshView(app);
+      const first = pageOf(runs, { part: 'done', q: '' });
+      const second = pageOf(runs, { part: 'done', q: '', cursor: first.next! });
+      const third = pageOf(runs, { part: 'done', q: '', cursor: second.next! });
+      expect(first.previous).toBeNull();
+      expect(third.next).toBeNull();
+      expect(pageOf(runs, { part: 'done', q: '', cursor: second.previous! })).toEqual(first);
+      expect(pageOf(runs, { part: 'done', q: '', cursor: third.previous! })).toEqual(second);
+      const back = pageOf(runs, { part: 'done', q: '', cursor: second.previous! });
+      expect(pageOf(runs, { part: 'done', q: '', cursor: back.next! })).toEqual(second);
+    }));
+
+  it('stops the newer page at the cursor when fewer than a page of runs are newer', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 64);
+      await finishPlain(app, 64);
+      const { runs } = await freshView(app);
+      const tops = nested(filterRuns(runs, '', 'done').visible).tops;
+      const cursor = (key: string, dir: string) => {
+        const top = tops.find((run) => run.key === key)!;
+        return Buffer.from(JSON.stringify({ createdAt: top.createdAt, key, dir })).toString('base64url');
+      };
+      const newer = pageOf(runs, { part: 'done', q: '', cursor: cursor(tops[5].key, 'newer') });
+      expect(nested(newer.runs).tops.map((run) => run.key)).toEqual(tops.slice(0, 5).map((run) => run.key));
+      expect(newer.previous).toBeNull();
+      expect(newer.next).not.toBeNull();
+    }));
+
+  it('reads a cursor without a direction as older', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 64);
+      await finishPlain(app, 64);
+      const { runs } = await freshView(app);
+      const first = pageOf(runs, { part: 'done', q: '' });
+      const given = JSON.parse(Buffer.from(first.next!, 'base64url').toString('utf8')) as Record<string, unknown>;
+      delete given.dir;
+      const old = Buffer.from(JSON.stringify(given)).toString('base64url');
+      expect(pageOf(runs, { part: 'done', q: '', cursor: old })).toEqual(
+        pageOf(runs, { part: 'done', q: '', cursor: first.next! }),
+      );
+    }));
+
+  it('answers the needs-you part whole, like the active part', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 50);
+      const { runs } = await freshView(app);
+      const page = pageOf(runs, { part: 'needs-you', q: '' });
+      expect(page.next).toBeNull();
+      expect(page.previous).toBeNull();
+      expect(page.runs.map((run) => run.key)).toEqual(filterRuns(runs, '', 'needs-you').visible.map((run) => run.key));
+    }));
+
   it('answers a cursor this list did not give with 400', () =>
     withApp(async (app) => {
       await seedRuns(app, 10);

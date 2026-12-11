@@ -2,6 +2,7 @@ import type { AgentCallView } from './steps/agent-call';
 import type { Effort } from './steps/effort';
 import type { RunEta } from './views/eta';
 import type { RunBrief, RunDependencyChip } from './views/run-brief';
+import type { StepProgress } from './views/run-progress';
 import type { MergeOutcome, RunAction, RunOutcome, RunState, StateReason } from './states/run-state';
 import type { InterruptionNote } from './states/interruption';
 import type { TaskEntry } from './steps/task-entry';
@@ -64,6 +65,10 @@ export interface RunSummary {
   createdAt: string;
   updatedAt: string;
   stepStartedAt: string | null;
+  /** When the run reached done or failed; absent until then. */
+  endedAt?: string;
+  /** The flow's steps by state, for the step bar; absent for an epic. */
+  steps?: StepProgress;
   durationMs: number;
   usd: number;
   /** Set on a done run whose merge requests were merged or closed. */
