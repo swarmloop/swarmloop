@@ -60,10 +60,12 @@ describe('HomePage run line', () => {
   it('shows a skeleton and no empty text or connect button until the runs are loaded', async () => {
     renderPage();
 
-    expect(screen.getAllByTestId('period-chart-placeholder')).not.toHaveLength(0);
+    expect(screen.getAllByTestId('overview-placeholder')).not.toHaveLength(0);
     expect(screen.queryByText(/No runs yet/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Connect / })).not.toBeInTheDocument();
-    await screen.findByText('shop · Checkout');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' })).toBeInTheDocument();
+    expect(screen.queryByTestId('overview-placeholder')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'At a glance' })).not.toBeInTheDocument();
   });
 
   it('counts runs the way the list does: a subtask is never counted on its own', async () => {
@@ -90,7 +92,7 @@ describe('HomePage run line', () => {
     renderPage();
     act(() => receive('runs', runsPage(runs, { part: 'active' })));
 
-    await screen.findByText('shop · Checkout');
+    await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' });
     expect(screen.queryByText('epic-task')).not.toBeInTheDocument();
     expect(screen.queryByText(/No runs yet/)).not.toBeInTheDocument();
   });

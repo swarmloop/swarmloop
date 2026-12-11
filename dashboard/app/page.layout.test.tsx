@@ -1,125 +1,97 @@
-import { render, screen, within } from '@testing-library/react';
-import { createTheme, ThemeProvider } from '@mui/material/styles';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ReadinessProvider } from '../features/readiness';
+import { Shell } from '../features/shell';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import {
-  getDoneLately,
-  getFlow,
-  getReadiness,
-  getSession,
-  getOverview,
-  listProjects,
-  listRuns,
-} from '../lib/endpoints/endpoints';
-import { activeMilestoneBacklog, proposedMilestoneBacklog, summaryOf } from '../test/fixtures/backlog-fixtures';
-import {
-  doneItemsOf,
-  mergedRun,
-  overviewView,
-  questionRun,
-  returnsFlow,
-  workingRun,
-} from '../test/fixtures/overview-fixtures';
-import { QueryWrapper } from '../test/render/query-wrapper';
-
+import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
+import { overviewView } from '../test/fixtures/overview-fixtures';
+import { overviewScopes } from '../test/fixtures/overview-scopes';
 import { listRunsFrom } from '../test/fixtures/runs-page';
-import { DashboardShell } from './dashboard-shell';
+import { QueryWrapper } from '../test/render/query-wrapper';
 import HomePage from './page';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
-  getStats: vi.fn(),
   listRuns: vi.fn(),
   getFlow: vi.fn(),
   getDoneLately: vi.fn(),
   getOverview: vi.fn(),
-  getSession: vi.fn(),
-  listProjects: vi.fn(),
-  removeRun: vi.fn(),
-  createRun: vi.fn(),
-  setRunProjects: vi.fn(),
-  logout: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
-const item = (status: 'ok' | 'warn' | 'fail') => ({
-  id: 'docker' as const,
-  status,
-  line: 'docker says so',
-  short: 'running',
-  action: 'start Docker',
-});
-
-/** The fullest Overview: three needs, six working items, five finished lines. */
-function fullest(): void {
-  const runs = [
-    ...Array.from({ length: 3 }, (_, index) => questionRun(`ask-${index}`)),
-    ...Array.from({ length: 6 }, (_, index) => workingRun(`work-${index}`)),
-    ...Array.from({ length: 5 }, (_, index) => mergedRun(`done-${index}`)),
-  ];
-  vi.mocked(listRuns).mockImplementation(listRunsFrom(runs));
-  vi.mocked(getDoneLately).mockResolvedValue(doneItemsOf(runs));
-  vi.mocked(listBacklogs).mockResolvedValue(
-    [activeMilestoneBacklog('shop'), proposedMilestoneBacklog('lab')].map(summaryOf),
-  );
-}
+const LONG_TITLE = 'A milestone title that is much longer than any column and must wrap instead of being cut '.repeat(
+  3,
+);
 
 beforeEach(() => {
   window.localStorage.clear();
   window.innerWidth = 1440;
   window.innerHeight = 900;
-  vi.mocked(getSession).mockResolvedValue({ user: null });
-  vi.mocked(listProjects).mockResolvedValue({ projects: [] });
-  vi.mocked(getOverview).mockResolvedValue(overviewView());
-  vi.mocked(getFlow).mockImplementation((key) => Promise.resolve(returnsFlow(key, [])));
-  fullest();
+  const scopes = overviewScopes();
+  scopes[0].milestones[1].title = LONG_TITLE;
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
+  vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
+  vi.mocked(getFlow).mockReset();
+  vi.mocked(getDoneLately).mockResolvedValue([]);
+  vi.mocked(listBacklogs).mockResolvedValue([]);
+  vi.mocked(getOverview).mockResolvedValue({ ...overviewView(), range: 'all', scopes });
 });
 
-/** A one-line title may end in an ellipsis and a progress bar or a stacked bar (an image) trims its fill, an alert keeps MUI's own auto overflow on text that wraps; no other box may clip or scroll. */
-function expectNothingClipped(root: HTMLElement): void {
-  const clipped: string[] = [];
-  for (const element of [
-    root,
-    ...root.querySelectorAll<HTMLElement>(
-      '*:not(.MuiTypography-noWrap):not(.MuiLinearProgress-root):not([role="img"]):not(title):not(.MuiAlert-message)',
-    ),
-  ]) {
-    const style = getComputedStyle(element);
-    // The label of an element is built only for one that fails: serializing every subtree costs more than the checks.
-    if (style.overflow !== '' && style.overflow !== 'visible') {
-      clipped.push(`overflow ${style.overflow}: ${element.outerHTML.slice(0, 80)}`);
-    }
-    if (style.display === 'none') {
-      clipped.push(`display none: ${element.outerHTML.slice(0, 120)}`);
-    }
-  }
-  expect(clipped).toEqual([]);
-  expect(getComputedStyle(root).height).toBe('');
+function renderPage(): void {
+  render(
+    <Shell onNewRun={vi.fn()}>
+      <HomePage />
+    </Shell>,
+    { wrapper: QueryWrapper },
+  );
 }
 
-describe('Overview layout at 1440x900', () => {
-  it('fits the page with a failing readiness report into the real frame at 1440x900', async () => {
-    vi.mocked(getReadiness).mockResolvedValue({ items: [item('fail')], checkedAt: null });
-    render(
-      <ThemeProvider theme={createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } })}>
-        <ReadinessProvider>
-          <DashboardShell>
-            <HomePage />
-          </DashboardShell>
-        </ReadinessProvider>
-      </ThemeProvider>,
-      { wrapper: QueryWrapper },
+/** The page's own box: the container its blocks are laid out by. */
+async function pageRoot(): Promise<HTMLElement> {
+  const heading = await screen.findByRole('heading', { level: 1 });
+  return heading.closest('.overview-heading')?.parentElement?.parentElement as HTMLElement;
+}
+
+/** The CSS the page's styles wrote into the document, which jsdom keeps as text. */
+function pageCss(): string {
+  return Array.from(document.querySelectorAll('style'))
+    .map((style) => style.textContent ?? '')
+    .join('\n');
+}
+
+describe('Overview layout', () => {
+  it('sets the ring beside the heading from the md width of its own area, one column below it', async () => {
+    renderPage();
+    const page = await pageRoot();
+    const heading = await screen.findByRole('heading', { level: 1 });
+    const row = heading.closest('.overview-heading') as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(row.querySelector('[role="img"]')).not.toBeNull();
+    expect(getComputedStyle(row).gridTemplateColumns).toBe('minmax(0, 1fr)');
+    expect(getComputedStyle(page).containerType).toBe('inline-size');
+    const css = pageCss();
+    expect(css).toContain('@container (min-width: 900px)');
+    expect(css).toMatch(
+      /@container \(min-width: 900px\)\{[^}]*\.overview-heading\{grid-template-columns:minmax\(0, 1fr\) auto/,
     );
-    const root = (await screen.findByRole('heading', { name: 'Overview' })).parentElement?.parentElement as HTMLElement;
-    // The drawer lists the same runs, so each part is read inside its own region.
-    const done = screen.getByRole('region', { name: 'Done lately' });
-    await within(done).findByText('Title of done-0');
-    await screen.findByText('shop · Checkout');
-    expect(within(done).getAllByRole('listitem')).toHaveLength(5);
-    expect(await within(screen.getByRole('contentinfo')).findByText('A run cannot start yet')).toBeInTheDocument();
-    expect(getComputedStyle(root).minHeight).toBe('calc(100vh - 112px)');
-    expectNothingClipped(root);
+    expect(css).not.toMatch(/@media[^{]*\{[^}]*overview-heading/);
+  });
+
+  it('has no fixed height, and a long title wraps', async () => {
+    renderPage();
+    const page = await pageRoot();
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent(LONG_TITLE.trim());
+    expect(getComputedStyle(heading).overflowWrap).toBe('anywhere');
+    const column = page.firstElementChild as HTMLElement;
+    // The page's own boxes: the root, the column of blocks and each block. A part draws its own sizes (a ring, a pill).
+    for (const element of [page, column, ...column.children]) {
+      const style = getComputedStyle(element);
+      expect(style.height).toBe('');
+      expect(style.maxHeight).toBe('');
+      expect(style.minHeight).toBe('');
+    }
+    expect(getComputedStyle(page).overflowWrap).toBe('');
+    expect(pageCss()).toContain('overflow-wrap:anywhere');
   });
 });
