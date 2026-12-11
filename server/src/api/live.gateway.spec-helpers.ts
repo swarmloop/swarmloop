@@ -82,6 +82,8 @@ export function clientOf(told: Array<[string, unknown]> = []) {
     rooms: new Set<string>(),
     join: async () => undefined,
     emit: (name: string, entry: unknown) => told.push([name, entry]),
+    /** The rest of the room: the sockets that watched before. */
+    to: () => ({ emit: () => undefined }),
   } as never;
 }
 

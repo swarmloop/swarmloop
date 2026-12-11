@@ -6,7 +6,6 @@ import { PassThrough } from 'stream';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
-import type { SampleDraft } from '../../history/visits/visit';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { heldSpawn } from '../../sandbox/containers/container-gate.spec-helpers';
 import { SERVER_PAUSE_NOTE } from '../../contract/states/server-pause';
@@ -38,7 +37,6 @@ function setup(options: {
   limit?: { value: number };
   /** How far the fake clock moves each time a container ends. */
   tick?: number;
-  samples?: SampleDraft[];
   /** Wraps the fake spawn the way the real sandbox holds a container while the gate is paused. */
   gate?: ContainerGate;
   readCores?: () => Promise<{ cpus: number } | undefined>;
@@ -95,7 +93,7 @@ function setup(options: {
   };
   const commands = { save: jest.fn((row: CheckCommandEntity) => Promise.resolve(row)) };
   const clock = new FakeClock();
-  const logs: { key: string; step: string; command?: number; body: string; samples?: unknown[] }[] = [];
+  const logs: { key: string; step: string; command?: number; body?: string }[] = [];
   const limit = options.limit ?? { value: 2 };
   const live = options.live ?? {
     changed: () => undefined,
@@ -125,7 +123,6 @@ function setup(options: {
       step: 'checks',
       mounts: [],
       runtime: 'codex' as const,
-      samples: options.samples,
     }) as EnvironmentInput;
   const input = inputOf('r1');
   const repoOf = (names: string[], checks: CheckEntry[] = names): CheckedRepo => {
@@ -302,19 +299,15 @@ describe('CheckPool', () => {
   });
 
   it('shows a waiting command its place in the line and starts it when a place frees', async () => {
-    const samples = [
-      { sampledAt: '2026-01-01T00:00:00.000Z', cpuPercent: 7, rssBytes: 2048, source: '0' },
-    ] as SampleDraft[];
-    const { pool, input, repoOf, logs } = setup({ exits: () => 0, limit: { value: 1 }, tick: 1000, samples });
+    const { pool, input, repoOf, logs } = setup({ exits: () => 0, limit: { value: 1 }, tick: 1000 });
     const repo = repoOf(['a', 'b', 'c']);
     const queued = Date.UTC(2026, 0, 1);
     await pool.runAll(input, 'a1', [repo]);
-    const waiting = logs.filter((entry) => entry.body.startsWith('waiting for a free check slot'));
+    const waiting = logs.filter((entry) => entry.body?.startsWith('waiting for a free check slot'));
     expect(waiting.filter((entry) => entry.command === 2).map((entry) => entry.body)).toEqual([
       'waiting for a free check slot (1 ahead)\n',
       'waiting for a free check slot (0 ahead)\n',
     ]);
-    expect(waiting[0]?.samples).toEqual([{ at: '2026-01-01T00:00:00.000Z', cpu: 7, memory: 2048, source: '0' }]);
     expect(repo.results).toHaveLength(3);
     expect(repo.rows.map((row) => row.startedAt)).toEqual(
       [0, 1000, 2000].map((ms) => new Date(queued + ms).toISOString()),
@@ -531,7 +524,7 @@ describe('CheckPool', () => {
         pool.runAll(inputOf('r3'), 'a3', [repoOf(['c1', 'c2'])]),
       ]);
       expect(spawned.map((launch) => launch.project?.shell)).toEqual(['a1', 'b1', 'npx e2e run', 'b2', 'c1', 'c2']);
-      const first = logs.find((entry) => entry.key === 'r1' && entry.command === 1);
+      const first = logs.find((entry) => entry.key === 'r1' && entry.command === 1 && entry.body);
       expect(first?.body).toBe('waiting for a free check slot (0 ahead)\n');
     });
 

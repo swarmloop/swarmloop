@@ -52,7 +52,7 @@ describe('useRunFlow', () => {
 
     const { rerender } = render(<ReviewProbe runKey="run-1" />, { wrapper: LiveBridgeProvider });
     await screen.findByText('Original review: running');
-    act(() => receive('log', { key: 'run-1', step, body: 'working' }));
+    act(() => receive('log', { key: 'run-1', step, at: 0, text: 'working' }));
     rerender(<ReviewProbe runKey="run-2" />);
     await screen.findByText('Other run: running');
     rerender(<ReviewProbe runKey="run-1" />);
@@ -80,7 +80,7 @@ describe('useRunFlow', () => {
     render(<Probe runKey="run-1" />, { wrapper: LiveBridgeProvider });
     await screen.findByText('Flow one');
 
-    act(() => receive('flow', flowView({ name: 'Flow two' })));
+    act(() => receive('flow', { key: 'run-1', view: flowView({ name: 'Flow two' }) }));
 
     expect(await screen.findByText('Flow two')).toBeInTheDocument();
   });
@@ -90,7 +90,7 @@ describe('useRunFlow', () => {
     render(<Probe runKey="run-1" />, { wrapper: LiveBridgeProvider });
     await screen.findByText('Flow one');
 
-    act(() => receive('flow', flowView({ key: 'run-2', name: 'Other run' })));
+    act(() => receive('flow', { key: 'run-2', view: flowView({ key: 'run-2', name: 'Other run' }) }));
 
     expect(screen.queryByText('Other run')).not.toBeInTheDocument();
     expect(screen.getByText('Flow one')).toBeInTheDocument();
@@ -178,7 +178,7 @@ describe('useRunFlow', () => {
       expect(await screen.findByText('selected: implement')).toBeInTheDocument();
       expect(window.history.length).toBe(entries);
 
-      act(() => receive('flow', flowView({ currentStep: 'checks' })));
+      act(() => receive('flow', { key: 'run-1', view: flowView({ currentStep: 'checks' }) }));
       expect(await screen.findByText('selected: checks')).toBeInTheDocument();
       expect(window.history.length).toBe(entries);
       expect(window.location.pathname).toBe('/runs/run-1');

@@ -8,9 +8,7 @@ import { runFileName } from '../../core/files/run-files';
 import { markedTail, runLogPath } from '../../core/output/run-logs';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { startCommandSpan } from '../../core/output/step-event-scope';
-import type { LiveSample } from '../../contract/views/live';
-import { SERVER_PAUSE_NOTE } from '../../contract/states/server-pause';
-import type { SampleDraft } from '../../history/visits/visit';
+import { LIVE_CHECK_LINES } from '../../contract/views/live-parts';
 import type { LiveHub } from '../../live/live.hub';
 import { containerSampler } from '../../sandbox/containers/container-sampler';
 import type { ManifestHosts, ProjectLaunch } from '../../sandbox/launch/launch';
@@ -20,11 +18,10 @@ import { agentStateDir, sandboxUserId } from '../../sandbox/launch/launch';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { CpuSlice } from '../../sandbox/launch/types';
 import { startShell, type ShellInput } from './shell-launch';
+import { ShellLive } from './shell-live';
 
 const SETUP_TIMEOUT_MS = 30 * 60_000;
 const TAIL_LINES = 80;
-/** The lines the live view shows of a running command. */
-const LIVE_LINES = 200;
 const TAIL_CHARS = 6000;
 
 export interface ShellDeps {
@@ -64,7 +61,7 @@ export async function runShell(
   // Setup and checks never see what an earlier command left in /tmp, so a verdict does not depend on it.
   const tmp = await prepareRunTmp(runTmpDir(root, input.key, `${phase}-${unit}`), userId, true);
   // Every command streams to its file, so memory keeps only the window the live view and the tail read.
-  const keep = check ? LIVE_LINES : 2000;
+  const keep = check ? LIVE_CHECK_LINES : 2000;
   const lines: string[] = [`$ ${command}`];
   let total = 1;
   const digest = createHash('sha1').update(command).digest('hex').slice(0, 8);
@@ -75,29 +72,21 @@ export async function runShell(
     mkdirSync(dirname(check.file), { recursive: true });
   }
   const file = createWriteStream(logFile, { flags: 'w' });
-  file.write(`${lines[0]}\n`);
+  const view = new ShellLive(clock, live, { key: input.key, step: input.step, command: check?.index }, lines);
+  const write = (text: string) => {
+    file.write(text);
+    view.written(text);
+  };
+  write(`${lines[0]}\n`);
   const add = (...added: string[]) => {
     lines.push(...added);
     total += added.length;
-    file.write(added.map((line) => `${line}\n`).join(''));
+    write(added.map((line) => `${line}\n`).join(''));
     if (lines.length > keep) {
       lines.splice(1, lines.length - keep);
     }
   };
-  let shown = 0;
-  const show = (force = false) => {
-    const now = clock.now();
-    if (force || now - shown >= 1000) {
-      shown = now;
-      live?.log({
-        key: input.key,
-        step: input.step,
-        body: `${lines.slice(-LIVE_LINES).join('\n')}\n`,
-        ...(check ? { command: check.index, samples: liveSamples(input.samples ?? []) } : {}),
-      });
-    }
-  };
-  show(true);
+  view.show(true);
   const outputFile = join(root, 'data', runFileName(input.key, phase, 'output'));
   const finish = startCommandSpan({
     actor: 'server',
@@ -107,18 +96,10 @@ export async function runShell(
     args: [command],
   });
   let timedOut = false;
-  const onPaused = () => {
-    live?.log({
-      key: input.key,
-      step: input.step,
-      body: `${SERVER_PAUSE_NOTE}\n`,
-      ...(check ? { command: check.index, samples: liveSamples(input.samples ?? []) } : {}),
-    });
-  };
   const child = await startShell(
     sandbox,
     { input, launch, command, mount, phase, check, place, cpuSlice, manifest, statePath, userId, tmp },
-    onPaused,
+    () => view.paused(),
     async () => {
       finish({ exitCode: null });
       await new Promise<void>((done) => file.end(done));
@@ -132,7 +113,8 @@ export async function runShell(
     (sample) => {
       input.samples?.push(sample);
       if (check) {
-        show(true);
+        view.sampled(sample);
+        view.show(true);
       }
     },
   );
@@ -144,7 +126,7 @@ export async function runShell(
     const parts = text.split(/\r?\n/);
     partial = parts.pop() ?? '';
     add(...parts);
-    show();
+    view.show();
   };
   child.stdout?.on('data', read);
   child.stderr?.on('data', read);
@@ -172,7 +154,7 @@ export async function runShell(
     add(partial);
   }
   add(`exit ${exitCode}`);
-  show(true);
+  view.show(true);
   finish({ exitCode, timedOut, output: lines.join('\n'), outputLines: total });
   await new Promise<void>((done) => file.end(done));
   if (!check) {
@@ -188,13 +170,4 @@ export async function runShell(
   })
     ? { exitCode, tail, outOfMemoryBytes: child.memoryCapBytes }
     : { exitCode, tail };
-}
-
-export function liveSamples(samples: readonly SampleDraft[]): LiveSample[] {
-  return samples.map((sample) => ({
-    at: sample.sampledAt,
-    cpu: sample.cpuPercent,
-    memory: sample.rssBytes,
-    source: sample.source,
-  }));
 }

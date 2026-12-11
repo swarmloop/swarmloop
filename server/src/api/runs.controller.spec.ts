@@ -60,7 +60,7 @@ describe('RunsController', () => {
   });
 
   it('passes the key, step and attempt of a log to the queries', async () => {
-    const queries = { stepLog: jest.fn().mockResolvedValue('log') };
+    const queries = { stepLog: jest.fn().mockResolvedValue({ text: 'log', length: 3 }) };
     const controller = new RunsController(
       queries as unknown as RunQueriesService,
       {} as RunCommandsService,

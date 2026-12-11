@@ -1,7 +1,8 @@
 import { EventEmitter } from 'events';
 import { Injectable } from '@nestjs/common';
 import type { LiveBacklog } from '../contract/backlog/chat';
-import { LiveCommand, LiveEvents, LiveLog, LiveSample, LiveUsage } from '../contract/views/live';
+import { LiveCommand, LiveEvents, LiveLog, LiveLogPart, LiveSample, LiveUsage } from '../contract/views/live';
+import { isLogPart, mergeSamples } from '../contract/views/live-parts';
 
 interface LivePeaks {
   cpuPeak: number;
@@ -12,7 +13,8 @@ interface LivePeaks {
 export class LiveHub {
   private readonly events = new EventEmitter();
   private readonly spend = new Map<string, Map<string, LiveUsage>>();
-  private readonly samples = new Map<string, Map<string, LiveSample[]>>();
+  /** The samples of a run by step and, inside a step, by check command ('' for the step's own). */
+  private readonly samples = new Map<string, Map<string, Map<string, LiveSample[]>>>();
 
   constructor() {
     this.events.setMaxListeners(20);
@@ -35,20 +37,35 @@ export class LiveHub {
         this.events.emit('spend', entry.key);
       }
     }
-    if (entry.samples) {
-      let steps = this.samples.get(entry.key);
-      if (!steps) {
-        steps = new Map();
-        this.samples.set(entry.key, steps);
-      }
-      const before = peakOf(this.samples.get(entry.key));
-      steps.set(entry.step, entry.samples);
-      const after = peakOf(steps);
-      if (after.cpuPeak > before.cpuPeak || after.memPeak > before.memPeak) {
-        this.events.emit('spend', entry.key);
-      }
+    if (isLogPart(entry)) {
+      this.keepSamples(entry);
     }
     this.events.emit('log', entry);
+  }
+
+  /** A part at 0 starts its command's samples over; any other adds its own to those kept. */
+  private keepSamples(entry: LiveLogPart): void {
+    if (entry.at !== 0 && !entry.samples?.length) {
+      return;
+    }
+    let steps = this.samples.get(entry.key);
+    if (!steps) {
+      steps = new Map();
+      this.samples.set(entry.key, steps);
+    }
+    const before = peakOf(steps);
+    let commands = steps.get(entry.step);
+    if (!commands) {
+      commands = new Map();
+      steps.set(entry.step, commands);
+    }
+    const command = String(entry.command ?? '');
+    const kept = entry.at === 0 ? [] : (commands.get(command) ?? []);
+    commands.set(command, mergeSamples(kept, entry.samples ?? []));
+    const after = peakOf(steps);
+    if (after.cpuPeak > before.cpuPeak || after.memPeak > before.memPeak) {
+      this.events.emit('spend', entry.key);
+    }
   }
 
   appended(entry: LiveEvents): void {
@@ -82,7 +99,8 @@ export class LiveHub {
   }
 
   samplesOf(key: string, step: string): LiveSample[] {
-    return this.samples.get(key)?.get(step) ?? [];
+    const commands = this.samples.get(key)?.get(step);
+    return commands ? mergeSamples([], [...commands.values()].flat()) : [];
   }
 
   clearSpend(key: string): void {
@@ -163,16 +181,18 @@ function sameSpend(left: LiveUsage | undefined, right: LiveUsage): boolean {
   );
 }
 
-function peakOf(steps: Map<string, LiveSample[]> | undefined): LivePeaks {
+function peakOf(steps: Map<string, Map<string, LiveSample[]>> | undefined): LivePeaks {
   let cpuPeak = 0;
   let memPeak = 0;
   if (!steps) {
     return { cpuPeak, memPeak };
   }
-  for (const samples of steps.values()) {
-    for (const sample of samples) {
-      cpuPeak = Math.max(cpuPeak, sample.cpu);
-      memPeak = Math.max(memPeak, sample.memory);
+  for (const commands of steps.values()) {
+    for (const samples of commands.values()) {
+      for (const sample of samples) {
+        cpuPeak = Math.max(cpuPeak, sample.cpu);
+        memPeak = Math.max(memPeak, sample.memory);
+      }
     }
   }
   return { cpuPeak, memPeak };

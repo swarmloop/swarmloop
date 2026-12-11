@@ -12,6 +12,7 @@ import {
   windowLabel,
   withFileUsage,
   withLog,
+  withSamples,
 } from './step-view.ts';
 import type { StepView } from '@contract/api';
 import { reviewLog } from '../../../test/fixtures/review-log.ts';
@@ -415,5 +416,33 @@ void describe('windowLabel', () => {
     assert.equal(windowLabel(false, 'again', done, true, 'waiting', 'commit'), 'Will run again');
     assert.equal(windowLabel(false, 'idle', done, true, 'waiting', 'commit'), 'Not started');
     assert.equal(windowLabel(false, 'done', done, true, 'waiting', 'commit'), 'done');
+  });
+});
+
+describe('withSamples and withLog samples', () => {
+  const sample = (at: string, source = 'agent', cpu = 1) => ({ at, cpu, memory: 10, source });
+  const base = (samples: StepView['visits'][number]['samples']): StepView => ({
+    step: 'implement',
+    checks: [],
+    ...recorded,
+    visits: [visit({ status: 'running', samples })],
+  });
+
+  it('merges new samples with those the step view read, one per time and source', () => {
+    const next = withSamples(base([sample('t1'), sample('t2')]), [sample('t2'), sample('t3')]);
+    assert.deepEqual(
+      next.visits[0]?.samples.map((item) => item.at),
+      ['t1', 't2', 't3'],
+    );
+    assert.equal(next.visits[0]?.cpuPeak, 1);
+  });
+
+  it('merges the samples a log brings with the stored ones of a running visit', () => {
+    const next = withLog(base([sample('t1')]), 'body', [sample('t2', 'agent', 9)]);
+    assert.deepEqual(
+      next.visits[0]?.samples.map((item) => item.at),
+      ['t1', 't2'],
+    );
+    assert.equal(next.visits[0]?.cpuPeak, 9);
   });
 });

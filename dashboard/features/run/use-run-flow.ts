@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { getFlow, getRunLog } from '../../lib/endpoints/endpoints';
 import { openElapsed, visitStored } from '../../lib/format/elapsed';
-import { useLiveActions, useLiveBridge } from '../shell';
+import { type ShownLog, useLiveActions, useLiveBridge } from '../shell';
 import { runPath, runViewOf } from '../../lib/view-paths';
 import { useViewUrl } from '../../lib/view-url';
 import { useRunCommands } from './use-run-commands';
@@ -14,7 +14,7 @@ import { applyFlow, applyReviewLog, type FlowMemory } from './status/flow-state'
 import type { PhaseName } from '@contract/steps/steps';
 import { reviewChipStatus } from '@contract/readable-log/review';
 import type { FlowView } from '@contract/api';
-import type { LiveLog, LiveRunUsage } from '@contract/views/live';
+import type { LiveRunUsage } from '@contract/views/live';
 
 export function useRunFlow(runKey: string): {
   flow: FlowView | null;
@@ -54,7 +54,7 @@ export function useRunFlow(runKey: string): {
 
   const generation = useRef(0);
   const seenFlow = useRef<FlowView | null>(null);
-  const seenLogs = useRef(new WeakSet<LiveLog>());
+  const seenLogs = useRef(new WeakSet<ShownLog>());
   const seenUsage = useRef(new WeakSet<LiveRunUsage>());
 
   const applyBody = (body: FlowView | null): void => {

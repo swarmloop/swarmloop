@@ -18,15 +18,34 @@ export interface LiveSample {
   source: string;
 }
 
-export interface LiveLog {
+/** The text a log file got since the last part, and where it starts in the file (in characters). */
+export interface LiveLogPart {
   key: string;
   step: string;
-  body: string;
-  /** The index of the check command the body belongs to. Only the checks step sets it. */
+  /** The index of the check command the part belongs to. Only the checks step sets it. */
   command?: number;
+  /** Where `text` starts in the log file. A part at 0 starts the log over. */
+  at: number;
+  text: string;
+  /** Only the samples taken since the last part. */
   samples?: LiveSample[];
   usage?: LiveUsage;
 }
+
+/** A line of words shown in place of the log until its next part. */
+export interface LiveLogNote {
+  key: string;
+  step: string;
+  command?: number;
+  body: string;
+  usage?: LiveUsage;
+}
+
+export type LiveLog = LiveLogPart | LiveLogNote;
+
+/** The whole page of a run, or only the top-level parts of it that changed since the last one sent to the room. */
+export type LiveFlow =
+  { key: string; view: FlowView } | { key: string; changed: Partial<FlowView>; removed: (keyof FlowView)[] };
 
 /** The last event a step appended; the client reads what is new with `after`. */
 export interface LiveEvents {
@@ -56,7 +75,7 @@ export interface LiveCommand {
 export type ServerToClientEvents = {
   runs: (page: RunsPage) => void;
   run: (change: RunChange) => void;
-  flow: (view: FlowView) => void;
+  flow: (entry: LiveFlow) => void;
   log: (entry: LiveLog) => void;
   events: (entry: LiveEvents) => void;
   server: (state: ServerState) => void;

@@ -168,7 +168,7 @@ describe('the epic page follows its subtasks', () => {
       await seedCall(app.app.get(AgentCallRepository), { runKey: A, step: 'implement', usd, input: 10, output: 5 });
       app.app
         .get(LiveHub)
-        .log({ key: A, step: 'implement', body: 'working\n', usage: { tokensIn: 10, tokensOut: 5, usd } });
+        .log({ key: A, step: 'implement', at: 0, text: 'working\n', usage: { tokensIn: 10, tokensOut: 5, usd } });
     };
     const before = page.flow!.epic!.usd;
 

@@ -1,17 +1,7 @@
-import { mkdir, rename, writeFile } from 'fs/promises';
+import { appendFile, mkdir, writeFile } from 'fs/promises';
 import { dirname } from 'path';
 import type { SampleDraft } from '../../history/visits/visit';
 import type { LiveHub } from '../../live/live.hub';
-
-let nextLogTemp = 0;
-
-/** Whole body, then rename, so a reader never sees an empty or partial log. The temp name is not another output file. */
-export async function replaceLogFile(destination: string, body: string): Promise<void> {
-  const temporary = `${destination}.${++nextLogTemp}.tmp`;
-  await mkdir(dirname(destination), { recursive: true });
-  await writeFile(temporary, body);
-  await rename(temporary, destination);
-}
 
 export { liveLogFinished, logStillOpen } from '../../core/output/live-output';
 
@@ -28,6 +18,11 @@ export class AttemptLog {
   private publishTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private writing: Promise<void> = Promise.resolve();
+  /** What the file and the live view have not been given yet, and where in the log the live view is. */
+  private unwritten = '';
+  private unsent = '';
+  private sentTo = 0;
+  private sentSamples = 0;
 
   constructor(
     private readonly file: string,
@@ -38,14 +33,17 @@ export class AttemptLog {
     private readonly live?: LiveHub,
   ) {}
 
-  /** Writes the baseline to the file and tells the live view that the attempt has started. */
+  /** Starts the file with the baseline and tells the live view that the attempt has started. */
   async begin(): Promise<void> {
-    await replaceLogFile(this.file, this.baseline);
+    await mkdir(dirname(this.file), { recursive: true });
+    await writeFile(this.file, this.baseline);
+    this.sentTo = this.baseline.length;
     this.live?.changed(this.key);
     this.live?.log({
       key: this.key,
       step: this.step,
-      body: this.baseline,
+      at: 0,
+      text: this.baseline,
       samples: [],
       usage: { tokensIn: 0, tokensOut: 0, usd: 0 },
     });
@@ -56,6 +54,8 @@ export class AttemptLog {
       return;
     }
     this.output += chunk;
+    this.unwritten += chunk;
+    this.unsent += chunk;
     if (!this.publishTimer) {
       this.publishTimer = setTimeout(() => this.publish(), 80);
       this.publishTimer.unref();
@@ -66,17 +66,19 @@ export class AttemptLog {
     this.samples.push(sample);
   }
 
+  /** Appends what is new to the file and sends the live view only that and the samples taken since the last send. */
   publish(): void {
     this.publishTimer = null;
-    const body = this.visible();
     if (!this.closed) {
-      this.writing = this.writing.then(() => replaceLogFile(this.file, body)).catch(() => undefined);
+      this.append();
     }
+    const text = this.unsent;
     this.live?.log({
       key: this.key,
       step: this.step,
-      body: body === '' ? 'waiting for output\n' : body,
-      samples: this.samples.map((sample) => ({
+      at: this.sentTo,
+      text,
+      samples: this.samples.slice(this.sentSamples).map((sample) => ({
         at: sample.sampledAt,
         cpu: sample.cpuPercent,
         memory: sample.rssBytes,
@@ -84,6 +86,9 @@ export class AttemptLog {
       })),
       usage: this.usage(),
     });
+    this.sentTo += text.length;
+    this.unsent = '';
+    this.sentSamples = this.samples.length;
   }
 
   /** Stops new writes and waits for the ones already queued. */
@@ -93,18 +98,26 @@ export class AttemptLog {
     await this.writing;
   }
 
-  /** Appends the ending line, queues the whole-body write and returns the attempt output. The caller awaits close() for that write. */
+  /** Appends the ending line, queues its write and returns the attempt output. The caller awaits close() for that write. */
   finish(ending: string): string {
+    const before = this.output.length;
     this.output = appendLine(this.output, ending);
-    const body = this.visible();
-    this.writing = this.writing.then(() => replaceLogFile(this.file, body)).catch(() => undefined);
+    const added = this.output.slice(before);
+    this.unwritten += added;
+    this.unsent += added;
+    this.append();
     this.clearTimer();
     this.publish();
     return this.output;
   }
 
-  private visible(): string {
-    return `${this.baseline}${this.output}`;
+  /** Queues the characters the file has not been given yet, after the writes already queued. */
+  private append(): void {
+    const text = this.unwritten;
+    this.unwritten = '';
+    if (text !== '') {
+      this.writing = this.writing.then(() => appendFile(this.file, text)).catch(() => undefined);
+    }
   }
 
   private clearTimer(): void {

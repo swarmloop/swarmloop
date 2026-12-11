@@ -140,8 +140,8 @@ describe('LiveGateway', () => {
           room: 'run:run-1',
           entry: {
             key: 'run-1',
-            metrics: { ...figures, status: 'running' },
-            tasks: [{ key: 'run-1-a' }],
+            changed: { metrics: { ...figures, status: 'running' }, tasks: [{ key: 'run-1-a' }] },
+            removed: [],
           },
         },
       ]);
@@ -237,7 +237,7 @@ describe('LiveGateway', () => {
       });
       expect(unwatched.sent).toEqual([]);
       const watched = await publishOf({ connected: 1, watched: ['run:run-1'] });
-      expect(watched.sent).toEqual([{ room: 'run:run-1', entry: { key: 'run-1' } }]);
+      expect(watched.sent).toEqual([{ room: 'run:run-1', entry: { key: 'run-1', view: { key: 'run-1' } } }]);
     });
 
     it('logs a publish over one second with its duration, phases and runs read', async () => {
@@ -271,7 +271,11 @@ describe('LiveGateway', () => {
       expect(sent).toEqual([
         {
           room: 'run:epic',
-          entry: { key: 'epic', taskLine: 'line', metrics: { tokens: 1, usd: 2, cpuPeak: 3, memPeak: 4 } },
+          entry: {
+            key: 'epic',
+            changed: { taskLine: 'line', metrics: { tokens: 1, usd: 2, cpuPeak: 3, memPeak: 4 } },
+            removed: [],
+          },
         },
       ]);
     });
@@ -292,7 +296,6 @@ describe('LiveGateway', () => {
       );
       const joined: string[] = [];
       const told: Array<[string, unknown]> = [];
-      // The joining socket is in the room, so a page sent to the room reaches it.
       gateway.server = {
         to: () => ({ emit: (name: string, entry: unknown) => told.push([name, entry]) }),
       } as unknown as LiveGateway['server'];
@@ -300,10 +303,11 @@ describe('LiveGateway', () => {
         rooms: new Set<string>(),
         join: async (name: string) => joined.push(name),
         emit: (name: string, entry: unknown) => told.push([name, entry]),
+        to: () => ({ emit: () => undefined }),
       };
       await gateway.watch(client as never, 'run-1');
       expect(joined).toEqual(['run:run-1']);
-      expect(told).toEqual([['flow', { key: 'run-1' }]]);
+      expect(told).toEqual([['flow', { key: 'run-1', view: { key: 'run-1' } }]]);
     });
   });
 

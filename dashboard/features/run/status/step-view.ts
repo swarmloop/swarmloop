@@ -1,6 +1,7 @@
 import { usageFromLog } from '@contract/readable-log/readable-log';
 import { reviewChipStatus } from '@contract/readable-log/review';
 import type { LiveUsage } from '@contract/views/live';
+import { mergeSamples } from '@contract/views/live-parts';
 import type { StepView } from '@contract/api';
 import { stepState } from '@contract/states/step-state';
 import { liveVisitKey } from '@contract/steps/visit-key';
@@ -65,14 +66,15 @@ export function withFileUsage(view: StepView): StepView {
   return { ...view, visits };
 }
 
-/** The samples of the containers the running visit has started so far. */
+/** Adds the samples of the containers the running visit has started to those it holds: one per time and source. */
 export function withSamples(view: StepView, samples: StepView['visits'][number]['samples']): StepView {
   const visit = view.visits.at(-1);
   if (!visit || visit.status !== 'running') {
     return view;
   }
   const visits = view.visits.slice();
-  visits[visits.length - 1] = { ...visit, samples, ...usage(samples) };
+  const merged = mergeSamples(visit.samples, samples);
+  visits[visits.length - 1] = { ...visit, samples: merged, ...usage(merged) };
   return { ...view, visits };
 }
 
@@ -99,16 +101,17 @@ export function withLog(
   const documents = visit.documents.some((item) => item.kind === 'log')
     ? visit.documents.map((item) => (item.kind === 'log' ? { ...item, body } : item))
     : [...visit.documents, { kind: 'log', attempt: visit.attempt, body, createdAt: new Date().toISOString() }];
+  const merged = mergeSamples(visit.samples, samples);
   const visits = view.visits.slice();
   visits[index] = {
     ...visit,
     documents,
-    samples,
+    samples: merged,
     status:
       visit.decision === 'decision: ok' && reviewChipStatus(body) === 'returned'
         ? 'done'
         : (reviewChipStatus(body) ?? visit.status),
-    ...usage(samples),
+    ...usage(merged),
     ...tokenUsage(body, reported),
   };
   return { ...view, visits };

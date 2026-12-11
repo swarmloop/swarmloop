@@ -52,11 +52,11 @@ const entry: LiveRunUsage = { key: 'run-1', tokens: 30, usd: 0.5, cpuPeak: 10, m
 describe('what the gateway builds and sends for one change', () => {
   it('builds no flow for a log line', async () => {
     const { built, toRooms, emitted } = await scenario((hub) =>
-      hub.log({ key: 'run-1', step: 'implement', body: 'hello' }),
+      hub.log({ key: 'run-1', step: 'implement', at: 0, text: 'hello' }),
     );
     expect(built).toEqual([]);
     expect(emitted).toEqual([]);
-    expect(toRooms).toEqual([{ room: 'run:run-1', entry: { key: 'run-1', step: 'implement', body: 'hello' } }]);
+    expect(toRooms).toEqual([{ room: 'run:run-1', entry: { key: 'run-1', step: 'implement', at: 0, text: 'hello' } }]);
   });
 
   it('sends one usage event and builds no flow for a usage change of a run without a parent', async () => {
@@ -143,7 +143,9 @@ describe('what the gateway sends to the room of an epic', () => {
     expect(tasked).toEqual(['epic']);
     expect(runEvents).toHaveLength(1);
     expect(runEvents[0][1].rows?.map((row) => row.key)).toContain('sub-1');
-    expect(toRooms).toEqual([{ room: 'run:epic', entry: { ...page, taskLine: 'one running' } }]);
+    expect(toRooms).toEqual([
+      { room: 'run:epic', entry: { key: 'epic', changed: { taskLine: 'one running' }, removed: [] } },
+    ]);
   });
 
   it('builds the task section once for two subtasks of one parent that change in one batch', async () => {
