@@ -1,6 +1,5 @@
 import type { OverviewBlock, OverviewMilestonePick, OverviewScope, RunsView, RunSummary } from '../../../contract/api';
 import type { BacklogRecord } from '../../../history/backlog/writers';
-import { statusOf } from '../../../history/backlog/task-rows';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import { sumBlocks } from '../milestones/block';
 import type { BacklogFactsRead } from './backlog-facts';
@@ -20,23 +19,22 @@ interface ScopeInput {
 /** One scope's own part of the input: its milestones, repositories, rows and runs. */
 interface ScopeParts {
   backlog: string | null;
+  backlogIds: number[];
   picks: OverviewMilestonePick[];
   repositories: BacklogRepositoryName[];
   rows: StatsTaskRow[];
   runs: RunSummary[];
 }
 
-/** The latest merge of a task of the scope; null before the first. */
-function lastMergeOf(rows: StatsTaskRow[]): string | null {
-  const merged = rows.flatMap((row) =>
-    row.doneAt !== null && statusOf(row.taskState) === 'merged' ? [row.doneAt] : [],
-  );
+/** The latest merge of a task of the backlogs, in a milestone or not; null before the first. */
+function lastMergeOf(backlogIds: number[], { lastMerges }: BacklogFactsRead): string | null {
+  const merged = lastMerges.filter(({ backlogId }) => backlogIds.includes(backlogId)).map(({ doneAt }) => doneAt);
   return merged.length === 0 ? null : merged.reduce((last, at) => (at > last ? at : last));
 }
 
 function scopeOf(parts: ScopeParts, input: ScopeInput, active: OverviewMilestonePick | undefined): OverviewScope {
   const { facts, now, sentBackOf } = input;
-  const lastMergeAt = lastMergeOf(parts.rows);
+  const lastMergeAt = lastMergeOf(parts.backlogIds, facts);
   return {
     backlog: parts.backlog,
     activePercent: active?.block.tasks.percent ?? null,
@@ -81,6 +79,7 @@ export function scopesOf(input: ScopeInput): OverviewScope[] {
     const own = picks.get(backlog.id as number) ?? [];
     const parts: ScopeParts = {
       backlog: backlog.name,
+      backlogIds: [backlog.id as number],
       picks: own,
       repositories: repositoriesOf(backlog),
       rows: rows.filter(({ backlogId }) => backlogId === backlog.id),
@@ -94,6 +93,7 @@ export function scopesOf(input: ScopeInput): OverviewScope[] {
   });
   const everyone: ScopeParts = {
     backlog: null,
+    backlogIds: facts.backlogs.map(({ id }) => id as number),
     picks: [...picks.values()].flat(),
     repositories: facts.backlogs.flatMap(repositoriesOf),
     rows,

@@ -184,7 +184,7 @@ describe('LivePush', () => {
 
     kept.set('week|0', answering(5));
     listeners.kept.forEach((listener) => listener());
-    await push.refresh(VIEW, []);
+    await push.onModuleDestroy(); // waits for the pass the listener started
     expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 5 } }]);
   });
 
@@ -200,7 +200,7 @@ describe('LivePush', () => {
 
     state.facts = FACTS;
     listeners.allTime.forEach((listener) => listener());
-    await push.refresh(VIEW, []);
+    await push.onModuleDestroy(); // waits for the pass the listener started
     expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
   });
 

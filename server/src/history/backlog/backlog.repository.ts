@@ -17,6 +17,7 @@ import {
 } from './backlog.entities';
 import type { MilestoneStatus } from '../../contract/backlog/backlog';
 import { LiveHub } from '../../live/live.hub';
+import { mergedRunSql } from '../run-state';
 import { isPlannedRun, isStartedRun } from './task-rows';
 import {
   freeKey,
@@ -60,6 +61,12 @@ export interface LatestMainEvent {
   backlogId: number;
   repository: string;
   kind: 'main-red' | 'main-green';
+}
+
+/** When a backlog's latest task merged, as `lastMerges` reads it. */
+export interface LastMerge {
+  backlogId: number;
+  doneAt: string;
 }
 
 /** `touched` hears the key of each run whose label a task write may change. */
@@ -282,6 +289,21 @@ export class BacklogRepository implements BacklogWriters {
            WHERE later.backlog_id = event.backlog_id AND ${main('later')}
              AND ${repository('later')} = ${repository('event')})
          ORDER BY event.backlog_id, event.id`,
+    );
+  }
+
+  /**
+   * When the latest task of each backlog merged, in one statement: its top-level runs that merged, in a milestone or
+   * not, as the status a task shows tells it (the settled status it keeps, else its run's own outcome). A backlog with
+   * no merged task gives no entry.
+   */
+  lastMerges(): Promise<LastMerge[]> {
+    return this.dataSource.manager.query(
+      `SELECT run.backlog_id AS backlogId, MAX(run.done_at) AS doneAt FROM runs run
+         WHERE run.backlog_id IS NOT NULL AND run.parent_run_id IS NULL AND run.done_at IS NOT NULL
+           AND CASE WHEN run.task_status IN ('merged', 'skipped') THEN run.task_status = 'merged'
+             ELSE ${mergedRunSql('run')} END
+         GROUP BY run.backlog_id ORDER BY run.backlog_id`,
     );
   }
 

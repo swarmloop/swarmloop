@@ -21,6 +21,7 @@ export function task(backlogId: number, slug: string, overrides: Partial<Backlog
     attachments: [],
     manual: false,
     fixesMain: null,
+    fixesFlaky: null,
     status: 'pending',
     runKey: null,
     runState: null,

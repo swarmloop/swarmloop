@@ -45,6 +45,10 @@ const FACTS: BacklogFactsRead = {
     milestone(2, 21, 1, 'queued'),
   ],
   mainEvents: [{ backlogId: 1, repository: 'web', kind: 'main-red' }],
+  lastMerges: [
+    { backlogId: 1, doneAt: '2026-11-10T10:30:00.000Z' },
+    { backlogId: 2, doneAt: '2026-11-09T09:00:00.000Z' },
+  ],
   readiness: [],
   leftMs: new Map(),
 };
@@ -93,10 +97,11 @@ describe('scopesOf', () => {
     ]);
   });
 
-  it('gives the latest merge of the scope and the time since it', () => {
+  it('gives the latest merge of the scope, in a milestone or not, and the time since it', () => {
     const [shop, blog, all] = scopes();
     expect([shop.lastMergeAt, shop.sinceMergeMs]).toEqual(['2026-11-10T10:30:00.000Z', 3_600_000]);
-    expect([blog.lastMergeAt, blog.sinceMergeMs]).toEqual([null, null]);
+    // The blog's only merge is a task of no milestone: no milestone row holds it.
+    expect([blog.lastMergeAt, blog.sinceMergeMs]).toEqual(['2026-11-09T09:00:00.000Z', 95_400_000]);
     expect(all.lastMergeAt).toBe('2026-11-10T10:30:00.000Z');
   });
 

@@ -163,6 +163,7 @@ export const NO_BACKLOGS: BacklogFactsRead = {
   backlogs: [],
   milestones: [],
   mainEvents: [],
+  lastMerges: [],
   readiness: [],
   leftMs: new Map(),
 };
