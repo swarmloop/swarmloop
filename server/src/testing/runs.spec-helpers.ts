@@ -61,7 +61,13 @@ const descriptors = [
 
 export async function boot(
   root: string,
-  pipeline: { startDetached: jest.Mock; stop?: jest.Mock; replay?: jest.Mock; claimed?: (key: string) => boolean } = {
+  pipeline: {
+    startDetached: jest.Mock;
+    stop?: jest.Mock;
+    halt?: jest.Mock;
+    replay?: jest.Mock;
+    claimed?: (key: string) => boolean;
+  } = {
     startDetached: jest.fn(),
   },
   folders?: { remove: jest.Mock },
