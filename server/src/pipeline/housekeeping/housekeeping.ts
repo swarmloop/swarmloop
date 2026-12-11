@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { Injectable, Logger } from '@nestjs/common';
@@ -11,11 +11,9 @@ import { root } from '../../history/files/run-paths';
 import { listGitProjects, resolveCheckoutPath, resolveCheckoutsRoot } from '../../config/agents/checkout-path';
 import { CheckoutService } from '../../steps/shared/git-work/checkout.service';
 import { DiskGuard } from './disk-guard';
-import { OwnUseMeter } from './own-use-meter';
 import { RunRetention } from './run-retention';
 
 const DAY_MS = 86_400_000;
-const MEASURE_MS = 600_000;
 const CATCH_UP_MARKER = 'retention-catch-up';
 
 /** What the API process does on its own: at startup, and once a day. */
@@ -24,7 +22,6 @@ export class Housekeeping implements OnModuleDestroy {
   private readonly logger = new Logger(Housekeeping.name);
   private timer: NodeJS.Timeout | null = null;
   private freeTimer: NodeJS.Timeout | null = null;
-  private measureTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly config: AppConfig,
@@ -32,16 +29,15 @@ export class Housekeeping implements OnModuleDestroy {
     private readonly retention: RunRetention,
     private readonly disk: DiskGuard,
     private readonly clock: Clock,
-    private readonly meter: OwnUseMeter,
     private readonly uploads: AttachmentStore,
   ) {}
 
   /**
-   * Prunes the registrations whose worktree is gone in this container, locks the live ones, and, the first time,
-   * applies retention to the runs that finished before it existed.
+   * Prunes the registrations whose worktree is gone in this container, locks the live ones, and applies retention when
+   * the last time it ran, which the marker holds, is a day ago or more, or is not known: the first start, and a server
+   * that restarts more often than once a day still cleans.
    */
   async startup(): Promise<void> {
-    void this.measureSizes();
     await this.sweepUploads();
     this.logCheckouts();
     try {
@@ -49,13 +45,30 @@ export class Housekeeping implements OnModuleDestroy {
     } catch (error) {
       this.logger.warn(`worktree registrations were not tidied: ${String(error)}`);
     }
-    const marker = join(root(this.config), 'data', CATCH_UP_MARKER);
-    if (existsSync(marker)) {
-      return;
+    if (this.retentionDue()) {
+      await this.applyRetention();
     }
-    await this.retention.apply(this.config.env.RETAIN_DONE_DAYS);
-    mkdirSync(join(root(this.config), 'data'), { recursive: true });
-    writeFileSync(marker, `${this.clock.iso()}\n`);
+  }
+
+  /** True when no retention time is stored, it does not read as a time, or it is a day old or more by the clock. */
+  private retentionDue(): boolean {
+    const marker = join(root(this.config), 'data', CATCH_UP_MARKER);
+    if (!existsSync(marker)) {
+      return true;
+    }
+    const last = Date.parse(readFileSync(marker, 'utf8').trim());
+    return Number.isNaN(last) || this.clock.now() - last >= DAY_MS;
+  }
+
+  /** Removes the files of runs that finished more than `RETAIN_DONE_DAYS` ago and stores the time. A failure is logged and the work goes on. */
+  private async applyRetention(): Promise<void> {
+    try {
+      await this.retention.apply(this.config.env.RETAIN_DONE_DAYS);
+      mkdirSync(join(root(this.config), 'data'), { recursive: true });
+      writeFileSync(join(root(this.config), 'data', CATCH_UP_MARKER), `${this.clock.iso()}\n`);
+    } catch (error) {
+      this.logger.warn(`retention pass failed: ${String(error)}`);
+    }
   }
 
   /** Says which folder the checkouts come from and which projects it offers, so a wide default shows at once. Never throws. */
@@ -76,7 +89,7 @@ export class Housekeeping implements OnModuleDestroy {
     }
   }
 
-  /** Every 10 minutes: the sizes for readiness. Once a day: dangling images, old build cache and staged uploads older than a day. Every `MERGE_WATCH_MIN` minutes: the workspaces of merged and closed runs. */
+  /** Once a day: dangling images, old build cache, staged uploads older than a day, the files of old runs and the left /tmp folders. Every `MERGE_WATCH_MIN` minutes: the workspaces of merged, closed and skipped runs. */
   schedule(): void {
     this.stop();
     this.timer = markedInterval(
@@ -84,6 +97,7 @@ export class Housekeeping implements OnModuleDestroy {
       () => {
         void this.disk.pruneDocker();
         void this.sweepUploads();
+        void this.applyRetention();
       },
       DAY_MS,
     );
@@ -92,7 +106,6 @@ export class Housekeeping implements OnModuleDestroy {
       () => void this.freeSettledRuns(),
       this.config.env.MERGE_WATCH_MIN * 60_000,
     );
-    this.measureTimer = markedInterval('housekeeping sizes', () => void this.measureSizes(), MEASURE_MS);
   }
 
   /** Removes the staged uploads that no message or run took within a day. */
@@ -104,18 +117,10 @@ export class Housekeeping implements OnModuleDestroy {
     }
   }
 
-  /** The sizes readiness shows, measured here so that no request walks the disk. */
-  private async measureSizes(): Promise<void> {
-    try {
-      await this.meter.measure();
-    } catch (error) {
-      this.logger.warn(`sizes were not measured: ${String(error)}`);
-    }
-  }
-
   private async freeSettledRuns(): Promise<void> {
     try {
-      await this.retention.apply(this.config.env.RETAIN_DONE_DAYS);
+      await this.retention.freeSettled();
+      await this.retention.removeEndedCommands(this.config.env.RETAIN_DONE_DAYS);
     } catch (error) {
       this.logger.warn(`retention pass failed: ${String(error)}`);
     }
@@ -130,8 +135,6 @@ export class Housekeeping implements OnModuleDestroy {
     this.timer = null;
     if (this.freeTimer) clearInterval(this.freeTimer);
     this.freeTimer = null;
-    if (this.measureTimer) clearInterval(this.measureTimer);
-    this.measureTimer = null;
   }
 
   private async tidyRegistrations(): Promise<void> {

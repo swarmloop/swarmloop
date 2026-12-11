@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { Not, IsNull, type FindOptionsWhere } from 'typeorm';
 import type { ConnectionsService } from '../../auth/connections/connections.service';
 import type { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { agentsFor } from '../../config/agents/agents';
@@ -23,6 +24,16 @@ import { RENDERER_WAIT_LIMIT_MS, rendererGaveUp, type RendererProbe } from './re
 import type { StallWatch } from './stall-watch';
 import type { StartGate } from '../commands/start-gate';
 import type { SubtaskPort } from '../subtasks/port';
+
+/**
+ * The runs `resumeWaits` acts on: the waiting runs, which wake by their wait, and every run that is neither running nor
+ * done, which can take a person's message after a model-host wait. A run with no state waits.
+ */
+const WAKE_OR_MESSAGE: FindOptionsWhere<RunEntity>[] = [
+  { status: 'waiting' },
+  { status: Not('running'), state: IsNull() },
+  { status: Not('running'), state: Not('done') },
+];
 
 function stillWaitingOnDocker(run: RunEntity): boolean {
   return run.status === 'waiting' && storedState(run).reason?.code === ERROR_CODES.DOCKER_UNAVAILABLE;
@@ -65,7 +76,7 @@ export class ReconcilerResumes {
    * the model host is taken in the same pass.
    */
   async resumeWaits(): Promise<void> {
-    for (const run of await this.runs.listRuns()) {
+    for (const run of await this.runs.listRuns(WAKE_OR_MESSAGE)) {
       const wait = run.status === 'waiting' ? waitOf(storedState(run).reason?.code) : null;
       switch (wait?.end) {
         case 'cooldown':
@@ -332,7 +343,7 @@ export class ReconcilerResumes {
    * the last pass (an event was lost) or when no pass recorded them yet.
    */
   async resumeSubtaskParents(): Promise<void> {
-    for (const run of await this.runs.listRuns()) {
+    for (const run of await this.runs.listRuns({ state: 'waiting', currentStep: 'implement' })) {
       if (!this.subtasks.passDue(run)) continue;
       try {
         if (!(await this.subtasks.subtasksChanged(run))) continue;

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import type { FindOperator } from 'typeorm';
 import type { AppConfig } from '../../config/env/env';
 import { stateOfStatus } from '../../history/run-state';
 import { StoppedCleanup } from './stopped-cleanup';
@@ -16,9 +17,12 @@ function world(marks: Record<string, string>, answers: Record<string, Answer>, r
   const cleared: string[] = [];
   const stopped: string[] = [];
   const cleanup = new StoppedCleanup(
-    { listRuns: async () => runs } as never,
     {
-      latestDocuments: async () => runs.map(({ id, key }) => ({ runId: id, body: marks[key] })),
+      listRuns: async (where: { id: FindOperator<number[]> }) => runs.filter(({ id }) => where.id.value.includes(id)),
+    } as never,
+    {
+      latestNonEmptyOfKind: async () =>
+        runs.filter(({ key }) => marks[key].trim() !== '').map(({ id, key }) => ({ runId: id, body: marks[key] })),
       putDocument: async (run: { key: string }, _kind: string, body: string) => {
         if (body === '') cleared.push(run.key);
       },

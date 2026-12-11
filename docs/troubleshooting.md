@@ -29,7 +29,7 @@ Settings named here are in [Configuration](configuration.md). For how the server
 
 ## Disk
 
-**What it checks.** The free disk space of the volumes swarmloop writes to, against `MIN_FREE_GB`. The line also says what swarmloop's own data uses and how long ago that was measured.
+**What it checks.** The free disk space of the volumes swarmloop writes to, against `MIN_FREE_GB`.
 
 - **Warning**: free space is below one and a half times `MIN_FREE_GB`. Free some space before long runs.
 - **Problem**: free space is below `MIN_FREE_GB`. Old runs are cleaned first, and then steps are blocked until there is room. Free some disk space, or lower `MIN_FREE_GB`.
