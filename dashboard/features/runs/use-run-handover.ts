@@ -10,18 +10,10 @@ import { nextActiveKey, workIsOver } from './next-active';
  * A run first seen already over never hands over, and neither does one that waits for a person or a place.
  * The read of the Active part or the opening of a run that fails leaves the page where it is.
  */
-export function useRunHandover({
-  selected,
-  q,
-  open,
-}: {
-  selected: string;
-  q: string;
-  open: (key: string) => void;
-}): void {
+export function useRunHandover({ selected, open }: { selected: string; open: (key: string) => void }): void {
   const flow = useLiveBridge((snapshot) => snapshot.flow);
-  const latest = useRef({ q, open });
-  latest.current = { q, open };
+  const latest = useRef(open);
+  latest.current = open;
   const watch = useRef({ key: selected, sawWork: false });
   const mounted = useRef(true);
   useEffect(() => {
@@ -46,11 +38,11 @@ export function useRunHandover({
       return;
     }
     watch.current.sawWork = false;
-    void listRuns({ part: 'active', q: latest.current.q }).then(
+    void listRuns({ part: 'active', q: '' }).then(
       (page) => {
         const key = nextActiveKey(page.runs, Date.now(), selected);
         if (key !== null && watch.current.key === selected && mounted.current) {
-          latest.current.open(key);
+          latest.current(key);
         }
       },
       () => undefined,

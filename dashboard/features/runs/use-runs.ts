@@ -17,9 +17,6 @@ export function useRuns(): {
   next: string | null;
   /** True while the list of a newly chosen part has not arrived. */
   listing: boolean;
-  loadingMore: boolean;
-  /** Loads the page after the last one shown; one request at a time. */
-  loadMore: () => void;
   loaded: boolean;
   now: number;
   error: string | null;
@@ -40,9 +37,7 @@ export function useRuns(): {
   const { setRuns, setPage } = useLiveActions();
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const mounted = useRef(true);
-  const loadingMoreNow = useRef(false);
 
   const fail = useCallback((cause: unknown): void => {
     if (mounted.current) {
@@ -62,28 +57,6 @@ export function useRuns(): {
       .catch(fail);
   }, [part, q, setPage, fail]);
 
-  const loadMore = (): void => {
-    if (next === null || loadingMoreNow.current) {
-      return;
-    }
-    loadingMoreNow.current = true;
-    setLoadingMore(true);
-    const view = { part, q };
-    listRuns({ ...view, cursor: next })
-      .then((page) => {
-        if (mounted.current) {
-          setPage(page, view, true);
-        }
-      })
-      .catch(fail)
-      .finally(() => {
-        loadingMoreNow.current = false;
-        if (mounted.current) {
-          setLoadingMore(false);
-        }
-      });
-  };
-
   useEffect(() => {
     mounted.current = true;
     reload();
@@ -100,19 +73,6 @@ export function useRuns(): {
     }
     seenConnects.current = connects;
   }, [connects, reload]);
-
-  // While a filter finds nothing, the hint of how many runs the other part holds follows the counts.
-  const countsKey = `${counts.active}/${counts.done}/${counts.planned}/${counts.all}`;
-  const seenCounts = useRef(countsKey);
-  useEffect(() => {
-    if (seenCounts.current === countsKey) {
-      return;
-    }
-    seenCounts.current = countsKey;
-    if (q !== '' && runs.length === 0) {
-      reload();
-    }
-  }, [countsKey, q, runs.length, reload]);
 
   useEffect(() => {
     setError(null);
@@ -137,8 +97,6 @@ export function useRuns(): {
     otherMatches,
     next,
     listing,
-    loadingMore,
-    loadMore,
     loaded,
     now,
     error,

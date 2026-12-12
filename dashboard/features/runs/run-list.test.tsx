@@ -1,265 +1,77 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { ERROR_CODES } from '@contract/reasons/error-codes';
 import type { RunSummary } from '@contract/api';
 import { epicFigures } from '@contract/steps/epic-figures';
-import { ERROR_CODES } from '@contract/reasons/error-codes';
-import { duration, localTime, money } from '../../lib/format/format';
-import { READY_TO_MERGE, runSummary } from '../../test/fixtures/fixtures';
-import { fakeIntersectionObserver } from '../../test/environment/intersection-observer';
+import { duration, money } from '../../lib/format/format';
+import { runSummary } from '../../test/fixtures/fixtures';
 import { mediaWidth } from '../../test/environment/viewport';
-import { ShowControl } from './rows/show-control';
-import { RunList } from './run-list';
-import { epicOfThree, listRun, NOW, renderList, STATE_RUNS, TODAY, YESTERDAY } from './run-list.spec-helpers';
+import { epicOfThree, listCounts, listRun, renderList, STATE_RUNS, YESTERDAY } from './run-list.spec-helpers';
 
-const intersection = fakeIntersectionObserver();
-const NOT_TITLE = { ignore: 'script, style, title' };
-
-function list(overrides: Partial<ComponentProps<typeof RunList>> = {}) {
-  const run = runSummary();
-  const props = {
-    query: '',
-    onQuery: vi.fn(),
-    visible: [run],
-    part: 'active' as const,
-    otherMatches: 0,
-    total: 1,
-    next: null,
-    previous: null,
-    onLoadMore: vi.fn(),
-    onPart: vi.fn(),
-    selected: '',
-    now: 0,
-    loaded: true,
-    error: null,
-    onRetry: vi.fn(),
-    onOpen: vi.fn(),
-    onRemove: vi.fn(),
-    ...overrides,
-  };
-  render(<RunList {...props} />);
-  return props;
+function list(overrides: Parameters<typeof renderList>[1] = {}) {
+  return renderList([runSummary()], overrides);
 }
 
 describe('RunList', () => {
-  it('reports the filter text through onQuery', async () => {
-    const user = userEvent.setup({ delay: null });
-    const props = list();
+  it('shows the header with the active count and the link to every run', () => {
+    renderList([STATE_RUNS[0].run], { counts: listCounts([], { active: 7 }) });
 
-    await user.type(screen.getByRole('textbox'), 'r');
-
-    expect(props.onQuery).toHaveBeenCalledWith('r');
+    expect(screen.getByRole('heading', { name: 'Active runs 7' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All runs →' })).toHaveAttribute('href', '/runs?show=all');
   });
 
-  it('commits the filter on Enter and when the field loses focus', async () => {
-    const user = userEvent.setup({ delay: null });
-    const onCommit = vi.fn();
-    list({ onCommit });
-
-    await user.type(screen.getByRole('textbox'), '{Enter}');
-    expect(onCommit).toHaveBeenCalledTimes(1);
-    await user.tab();
-    expect(onCommit).toHaveBeenCalledTimes(2);
-  });
-
-  it('labels a done run Ready to merge, Merged with who, when and the commit, or Closed', () => {
-    const done = {
-      ...runSummary(),
-      status: 'done',
-      currentStep: 'done',
-      state: 'waiting' as const,
-      stateReason: READY_TO_MERGE,
-    };
-    const merged = {
-      ...done,
-      key: 'run-2',
-      name: 'Merged run',
-      state: 'done' as const,
-      outcome: 'merged' as const,
-      merge: {
-        merged: {
-          'acme/demo': {
-            sha: 'abcdef123456',
-            by: 'ada',
-            at: '2026-05-01T10:00:00.000Z',
-            url: 'https://github.com/acme/demo/commit/abcdef123456',
-          },
-        },
-      },
-    };
-    const closed = {
-      ...done,
-      key: 'run-3',
-      name: 'Closed run',
-      state: 'done' as const,
-      outcome: 'closed' as const,
-      merge: { closed: { repo: 'acme/demo', by: 'grace', at: '2026-05-02T08:00:00.000Z' } },
-    };
-    const open = { ...done, key: 'run-4', name: 'Open run' };
-    list({ visible: [merged, closed, open] });
-
-    expect(screen.getByText('Ready to merge', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByText('Merged', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByText('Closed', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Merged by ada/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Closed by grace/)).toBeInTheDocument();
-    expect(screen.queryByText(/by ada|by grace/, NOT_TITLE)).not.toBeInTheDocument();
-    expect(screen.queryByText(/abcdef1/, NOT_TITLE)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  });
-
-  it('labels a green subtask Queued to merge into the epic with its wait reason, never Ready to merge', () => {
-    const queued = {
-      ...runSummary(),
-      status: 'done',
-      currentStep: 'done',
-      state: 'waiting' as const,
-      stateReason: READY_TO_MERGE,
-      parentKey: 'run-0',
-      taskId: 'a',
-      mergeWait: 'waiting for b, which is blocked',
-    };
-    list({ visible: [queued] });
-
-    expect(screen.getByText('Queued to merge into the epic', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByLabelText('waiting for b, which is blocked')).toBeInTheDocument();
-    expect(screen.queryByText('waiting for b, which is blocked', NOT_TITLE)).not.toBeInTheDocument();
-    expect(screen.queryByText('Ready to merge')).not.toBeInTheDocument();
-  });
-
-  it('labels a merged subtask Merged', async () => {
-    const user = userEvent.setup({ delay: null });
-    const parent = { ...runSummary(), key: 'run-0', name: 'Parent run', title: 'Parent run' };
-    const merged = {
-      ...runSummary(),
-      status: 'done',
-      state: 'done' as const,
-      outcome: 'merged' as const,
-      parentKey: 'run-0',
-      merge: { merged: { 'acme/demo': { sha: 'abcdef123', by: null, at: '2026-05-01T10:00:00.000Z', url: null } } },
-    };
-    list({ visible: [parent, merged] });
-
-    await user.click(screen.getByRole('button', { name: 'Expand subtasks of Parent run' }));
-    await user.click(screen.getByRole('button', { name: /^✓ 1 merged/ }));
-
-    expect(screen.getByRole('img', { name: /^Merged/ })).toBeInTheDocument();
-    expect(screen.queryByText('Queued to merge into the epic')).not.toBeInTheDocument();
-  });
-
-  it('shows no merge label on a run that is not done', () => {
+  it('has no filter field and no tabs', () => {
     list();
 
-    expect(screen.queryByText('Ready to merge')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Filter runs')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Active|Done|All|Planned) \d/ })).not.toBeInTheDocument();
   });
 
-  it('says No runs yet. when there are no runs', () => {
-    list({ total: 0, visible: [] });
+  it('puts the runs that need you first, then the working ones, with the server counts', () => {
+    const working = STATE_RUNS[0].run;
+    const asking = STATE_RUNS[1].run;
+    const failed = STATE_RUNS[5].run;
+    renderList([working, asking, failed], { counts: listCounts([], { 'needs-you': 5, working: 9 }) });
 
-    expect(screen.getByText('No runs yet.')).toBeInTheDocument();
+    const sections = screen.getAllByRole('region').map((section) => section.getAttribute('aria-label'));
+    expect(sections).toEqual(['Needs you', 'Working']);
+    const needs = within(screen.getByRole('region', { name: 'Needs you' }));
+    expect(screen.getByText('Needs you 5')).toBeInTheDocument();
+    expect(screen.getByText('Working 9')).toBeInTheDocument();
+    expect(needs.getAllByText(/ run$/).map((node) => node.textContent)).toEqual(['Answer run', 'Failed run']);
+    expect(within(screen.getByRole('region', { name: 'Working' })).getByText('Working run')).toBeInTheDocument();
   });
 
-  it('shows a quiet Loading row while there is a next page, and asks for it when the row scrolls into view', () => {
-    const props = list({ next: 'c1' });
+  it('links Planned and Done with the server counts to the Runs page', () => {
+    list({ counts: listCounts([], { planned: 4, done: 12 }) });
 
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /load/i })).not.toBeInTheDocument();
-    intersection.scrollIntoView();
-
-    expect(props.onLoadMore).toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Planned 4' })).toHaveAttribute('href', '/runs?show=planned');
+    expect(screen.getByRole('link', { name: 'Done 12' })).toHaveAttribute('href', '/runs?show=done');
   });
 
-  it('shows no Loading row on the last page and stops watching when the list goes', () => {
-    list();
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+  it('says Nothing running with a link to the done runs', () => {
+    renderList([]);
 
-    cleanup();
-    list({ next: 'c1' });
-    expect(intersection.watching()).toBe(1);
-    cleanup();
-
-    expect(intersection.watching()).toBe(0);
-  });
-
-  it('says No runs yet. only when the server counts no run at all', () => {
-    list({ total: 3, visible: [] });
-
-    expect(screen.queryByText('No runs yet.')).not.toBeInTheDocument();
+    expect(screen.getByText(/^Nothing running/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Show done runs' })).toHaveAttribute('href', '/runs?show=done');
   });
 
   it('shows skeleton rows and no empty text while the list loads', () => {
-    list({ total: 0, visible: [], loaded: false });
+    renderList([], { loaded: false });
 
     expect(screen.getByLabelText('Loading runs')).toBeInTheDocument();
-    expect(screen.queryByText(/No runs yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Nothing running/)).not.toBeInTheDocument();
   });
 
   it('says what failed with Retry instead of a skeleton that never ends', async () => {
     const user = userEvent.setup({ delay: null });
-    const props = list({ total: 0, visible: [], loaded: false, error: 'api is down' });
+    const props = renderList([], { loaded: false, error: 'boom' });
 
-    expect(screen.getByText('Runs could not be loaded: api is down')).toBeInTheDocument();
+    expect(screen.getByText('Runs could not be loaded: boom')).toBeInTheDocument();
     expect(screen.queryByLabelText('Loading runs')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-
     expect(props.onRetry).toHaveBeenCalled();
-  });
-
-  it('shows the title of a run, not its name', () => {
-    const run = { ...runSummary(), name: '# 03 — Applier and command', title: 'Applier and command' };
-    list({ visible: [run] });
-
-    expect(screen.getByText('Applier and command')).toBeInTheDocument();
-    expect(screen.queryByText(/^# 03/)).not.toBeInTheDocument();
-  });
-
-  it('says No key matches. when the filter matches nothing', () => {
-    list({ query: 'zzz', visible: [] });
-
-    expect(screen.getByText('No active run matches')).toBeInTheDocument();
-  });
-
-  it('says Nothing in progress with a link to the done runs', async () => {
-    const props = list({ visible: [] });
-
-    expect(screen.getByText(/Nothing in progress/)).toBeInTheDocument();
-    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Show done runs' }));
-
-    expect(props.onPart).toHaveBeenCalledWith('done');
-  });
-
-  it('offers the matches of the other part when the search finds none', async () => {
-    const props = list({ query: 'zzz', visible: [], otherMatches: 2 });
-
-    await userEvent
-      .setup({ delay: null })
-      .click(screen.getByRole('button', { name: 'No active run matches · 2 in Done' }));
-
-    expect(props.onPart).toHaveBeenCalledWith('done');
-  });
-
-  it('says No planned runs. under Planned when nothing is planned', () => {
-    list({ part: 'planned', visible: [], total: 3 });
-
-    expect(screen.getByText('No planned runs.')).toBeInTheDocument();
-  });
-
-  it('offers the active matches when a search under Planned finds none', async () => {
-    const props = list({ part: 'planned', query: 'zzz', visible: [], otherMatches: 2 });
-
-    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'No planned run matches · 2 in Active' }));
-
-    expect(props.onPart).toHaveBeenCalledWith('active');
-  });
-
-  it('puts the control under the search box', () => {
-    list({ control: <p>the control</p> });
-
-    const box = screen.getByRole('textbox');
-    expect(
-      box.compareDocumentPosition(screen.getByText('the control')) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
 
   it('opens a run by its key when its row is clicked', async () => {
@@ -297,7 +109,7 @@ describe('RunList', () => {
 
     it('lists a subtask under its parent, indented, with its own cost', async () => {
       const user = userEvent.setup({ delay: null });
-      list({ visible: [parent, child] });
+      renderList([parent, child]);
 
       await user.click(screen.getByRole('button', { name: 'Expand subtasks of Parent run' }));
 
@@ -315,7 +127,7 @@ describe('RunList', () => {
         state: 'waiting' as const,
         stateReason: { code: 'NEEDS_ANSWERS', message: 'Open questions', on: 'person' as const },
       };
-      list({ visible: [parent, waiting] });
+      renderList([parent, waiting]);
 
       expect(screen.getByRole('img', { name: /^Waiting for you/ })).toBeInTheDocument();
       expect(screen.queryByText('waiting')).not.toBeInTheDocument();
@@ -323,14 +135,14 @@ describe('RunList', () => {
 
     it('expands the subtasks while the parent is not done and collapses them once it is', () => {
       const done = { ...parent, status: 'done' };
-      list({ visible: [done, child] });
+      renderList([done, child]);
 
       expect(screen.queryByText('Child one')).not.toBeInTheDocument();
     });
 
     it('toggles the subtasks from the arrow, over the default', async () => {
       const user = userEvent.setup({ delay: null });
-      list({ visible: [parent, child] });
+      renderList([parent, child]);
       expect(screen.queryByText('Child one')).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Expand subtasks of Parent run' }));
@@ -343,7 +155,7 @@ describe('RunList', () => {
     it('opens a collapsed done parent from the arrow', async () => {
       const user = userEvent.setup({ delay: null });
       const done = { ...parent, status: 'done' };
-      list({ visible: [done, child] });
+      renderList([done, child]);
 
       await user.click(screen.getByRole('button', { name: 'Expand subtasks of Parent run' }));
 
@@ -351,81 +163,15 @@ describe('RunList', () => {
     });
 
     it('shows a subtask whose parent is not in the list as a top-level run', () => {
-      list({ visible: [child] });
+      renderList([child]);
 
       expect(screen.getByText('Child one')).toBeInTheDocument();
-      expect(screen.getByText('Working', { selector: 'span' })).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: 'Working' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /subtasks of/ })).not.toBeInTheDocument();
     });
   });
 
-  describe('colors', () => {
-    const color = (element: HTMLElement) => getComputedStyle(element).color;
-    const icon = (word: RegExp) => screen.getByRole('img', { name: word });
-
-    it('gives a parent waiting for its subtasks and a working subtask the working color, with no color on implement', () => {
-      const [, , , , subtasks] = STATE_RUNS;
-      const working = listRun({ key: 'w-1', name: 'Working subtask', parentKey: 'gone', state: 'working' });
-      renderList([subtasks.run, working]);
-
-      expect(color(icon(/^Waiting for subtasks/))).toBe(color(icon(/^Working/)));
-      const steps = screen.getAllByText(/implement/, { selector: 'div' });
-      expect(steps).toHaveLength(2);
-      for (const step of steps) {
-        expect(color(step)).not.toBe(color(icon(/^Working/)));
-      }
-    });
-
-    it('uses the warning color only for a run waiting for an answer', () => {
-      renderList(STATE_RUNS.map(({ run }) => run));
-
-      const warning = color(icon(/^Waiting for you/));
-      const sharing = STATE_RUNS.filter(({ word }) => color(icon(new RegExp(`^${word}`))) === warning);
-      expect(sharing.map(({ word }) => word)).toEqual(['Waiting for you']);
-    });
-  });
-
   describe('every state', () => {
-    const WORDS =
-      /^(Working|Waiting for you|Paused until|Retrying at|Waiting for subtasks|Queued to merge into the epic|Blocked|Failed|Stopped|Ready to merge|Merged|Closed)/;
-
-    it.each(STATE_RUNS)('shows $word once, with no commit or login outside a tooltip', ({ word, run }) => {
-      renderList([run]);
-
-      const words = screen.getAllByText(WORDS, { selector: 'span' });
-      expect(words).toHaveLength(1);
-      expect(words[0]).toHaveTextContent(new RegExp(`^${word}`));
-      expect(screen.queryByText('waiting')).not.toBeInTheDocument();
-      expect(screen.queryByText(/abcdef|by ada|by grace/, NOT_TITLE)).not.toBeInTheDocument();
-    });
-
-    it('writes the line 2 of a merged run as the state, time and cost', () => {
-      const merged = STATE_RUNS.find(({ word }) => word === 'Merged')?.run ?? runSummary();
-      renderList([merged]);
-
-      expect(screen.getByText('Merged', { selector: 'span' }).parentElement).toHaveTextContent(
-        /^Merged · 56m 0s · \$4\.06$/,
-      );
-    });
-
-    it('counts the step a working run is in on line 2, and no step of a run that does not work', () => {
-      const stepStartedAt = new Date(NOW - 5 * 60_000).toISOString();
-      const working = listRun({ key: 'w-1', name: 'Working run', state: 'working', status: 'running', stepStartedAt });
-      const waiting = listRun({
-        key: 'w-2',
-        name: 'Waiting run',
-        state: 'waiting',
-        stateReason: { code: 'NEEDS_ANSWERS', message: 'Open questions', on: 'person' as const },
-        status: 'waiting',
-        stepStartedAt,
-      });
-      renderList([working, waiting]);
-
-      const line = (word: string) => screen.getByText(word, { selector: 'span' }).parentElement;
-      expect(line('Working')).toHaveTextContent(/^Working · implement · 5m 0s · \$/);
-      expect(line('Waiting for you')).toHaveTextContent(/^Waiting for you · 0s · \$/);
-    });
-
     it('keeps the delete out of the accessible tree until the row is hovered or focused', async () => {
       const user = userEvent.setup({ delay: null });
       renderList([STATE_RUNS[0].run]);
@@ -476,37 +222,24 @@ describe('RunList', () => {
       }
     });
 
-    it('groups the rows under Today and Yesterday, keeping the incoming order in a day', () => {
-      const older = listRun({ key: 'o-1', name: 'Older run', updatedAt: YESTERDAY });
-      const first = listRun({ key: 't-1', name: 'First today', updatedAt: TODAY });
-      const second = listRun({ key: 't-2', name: 'Second today', updatedAt: TODAY });
-      renderList([older, first, second]);
-
-      const headers = screen.getAllByText(/^(Today|Yesterday)$/).map((node) => node.textContent);
-      expect(headers).toEqual(['Today', 'Yesterday']);
-      const today = within(screen.getByRole('region', { name: 'Today' }));
-      expect(today.getAllByText(/ today$/).map((node) => node.textContent)).toEqual(['First today', 'Second today']);
-      expect(within(screen.getByRole('region', { name: 'Yesterday' })).getByText('Older run')).toBeInTheDocument();
-    });
-
     it('moves focus with the arrow keys across rows and opens the focused one with Enter', async () => {
-      const user = userEvent.setup({ delay: null });
       const { parent, running, blocked, merged } = epicOfThree();
       const other = listRun({ key: 'x-1', name: 'Other run', updatedAt: YESTERDAY });
       const props = renderList([parent, blocked, running, merged, other]);
+      const press = (key: string, times = 1) => {
+        for (let count = 0; count < times; count += 1) fireEvent.keyDown(document.activeElement!, { key });
+      };
 
-      await user.click(screen.getByRole('button', { name: 'Collapse subtasks of Epic parent' }));
-      await user.click(screen.getByRole('button', { name: 'Expand subtasks of Epic parent' }));
       screen.getByText('Epic parent').closest<HTMLElement>('[data-nav]')?.focus();
-      await user.keyboard('{ArrowDown}');
+      press('ArrowDown');
       expect(screen.getByText('Task C').closest('[data-nav]')).toHaveFocus();
-      await user.keyboard('{ArrowDown}{ArrowDown}');
+      press('ArrowDown', 2);
       expect(screen.getByRole('button', { name: /^✓ 1 merged/ })).toHaveFocus();
-      await user.keyboard('{ArrowDown}');
+      press('ArrowDown');
       expect(screen.getByText('Other run').closest('[data-nav]')).toHaveFocus();
-      await user.keyboard('{Enter}');
+      press('Enter');
       expect(props.onOpen).toHaveBeenCalledWith('x-1');
-      await user.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
+      press('ArrowUp', 3);
       expect(screen.getByText('Task C').closest('[data-nav]')).toHaveFocus();
     });
   });
@@ -519,10 +252,10 @@ describe('RunList', () => {
     it('shows the epic total and the task summary, with one bar segment per group', () => {
       renderList(epic);
 
-      const line = screen.getByText('Waiting for subtasks', { selector: 'span' }).parentElement;
+      const line = screen.getByText('2h 6m').parentElement;
       expect(line).toHaveTextContent('$14.88');
       expect(line).toHaveTextContent('3 tasks · 1 merged · 1 blocked');
-      expect(screen.getAllByTestId('progress-segment')).toHaveLength(3);
+      expect(screen.getByRole('img', { name: '1 of 3 tasks merged' })).toHaveStyle({ height: '3px' });
     });
 
     it("takes an epic row's figures from epicFigures, with their parts in the tooltips and no total or this run", async () => {
@@ -533,7 +266,7 @@ describe('RunList', () => {
       );
       renderList(epic);
 
-      const line = screen.getByText('Waiting for subtasks', { selector: 'span' }).parentElement;
+      const line = screen.getByText(figures.time).parentElement;
       expect(line).toHaveTextContent(`${figures.time} · ${figures.money}`);
       await user.hover(within(line as HTMLElement).getByText(figures.money));
       expect(await screen.findByRole('tooltip')).toHaveTextContent(figures.moneyTip);
@@ -664,68 +397,10 @@ describe('RunList', () => {
       expect(getComputedStyle(toggle.querySelector('svg')!).transform).toBe('rotate(90deg)');
     });
   });
-
-  describe('the estimate', () => {
-    const MIN = 60_000;
-    const line = (word: string) => screen.getByText(word, { selector: 'span' }).parentElement;
-    const doneIn = (ms: number) => ({ leftMs: ms, doneAt: new Date(NOW + ms).toISOString() });
-
-    it('adds the time left after the step and counts it down as the clock moves', () => {
-      const run = listRun({ key: 'eta-1', state: 'working', currentStep: 'code-review', eta: doneIn(25 * MIN) });
-      renderList([run], { now: NOW });
-      expect(line('Working')).toHaveTextContent(/^Working · code review · ~25m left · /);
-
-      cleanup();
-      renderList([run], { now: NOW + 10 * MIN });
-      expect(line('Working')).toHaveTextContent(/^Working · code review · ~15m left · /);
-    });
-
-    it('says in the tooltip when it should be done and that it is a rough estimate', async () => {
-      const user = userEvent.setup({ delay: null });
-      renderList([listRun({ key: 'eta-2', state: 'working', eta: doneIn(25 * MIN) })], { now: NOW });
-
-      await user.hover(screen.getByText('~25m left'));
-
-      expect(await screen.findByRole('tooltip')).toHaveTextContent(
-        `done around ${localTime(new Date(NOW + 25 * MIN).toISOString())} · rough estimate`,
-      );
-    });
-
-    it('reads waits for you for a run that waits for a person', () => {
-      const answer = STATE_RUNS.find(({ word }) => word === 'Waiting for you')!.run;
-      renderList([{ ...answer, eta: { leftMs: null, doneAt: null } }], { now: NOW });
-
-      expect(line('Waiting for you')).toHaveTextContent(/^Waiting for you · waits for you · /);
-    });
-
-    it('shows an epic parent its time left next to its totals', () => {
-      const { parent } = epicOfThree();
-      renderList([{ ...parent, eta: doneIn(135 * MIN) }], { now: NOW });
-
-      expect(screen.getByText('~2h 15m left')).toBeInTheDocument();
-    });
-  });
 });
 
 describe('RunList at 375 px', () => {
   mediaWidth(375);
-
-  it('has the Planned tab after All, and shows the planned run only under it', () => {
-    const planned = listRun({ key: 'f95-x', name: 'f95-x', title: 'Planned task' });
-    const control = (part: 'active' | 'planned') => (
-      <ShowControl part={part} counts={{ active: 1, 'needs-you': 0, working: 1, done: 0, planned: 1, all: 1 }} onPart={vi.fn()} />
-    );
-    renderList([STATE_RUNS[0].run], { control: control('active'), part: 'active' });
-    const tabs = screen.getAllByRole('button', { name: /^(Active|Done|All|Planned) \d/ });
-
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Active 1', 'Done 0', 'All 1', 'Planned 1']);
-    expect(screen.queryByText('Planned task')).not.toBeInTheDocument();
-    cleanup();
-    renderList([planned], { control: control('planned'), part: 'planned' });
-
-    expect(screen.getByText('Planned task')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Planned 1' })).toHaveAttribute('aria-pressed', 'true');
-  });
 
   it('offers the ⋯ menu without a hover query, as a touch-sized button, and Remove asks to remove', async () => {
     const user = userEvent.setup({ delay: null });

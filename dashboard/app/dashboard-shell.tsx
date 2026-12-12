@@ -68,12 +68,11 @@ function DashboardFrame({
 }): ReactElement {
   const pathname = usePathname();
   const router = useRouter();
-  const { runs, counts, otherMatches, next, listing, loadMore, loaded, now, error, retry, connected, removeRun } =
-    useRuns();
+  const { runs, counts, loaded, now, error, retry, connected, removeRun } = useRuns();
   const openNewRun = useNewRun();
   const { contentRef, minHeight, hold } = usePageHold();
   const { blocker } = useReadiness();
-  const [pendingRemove, setPendingRemove] = useState<{ run: RunSummary; search: string } | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<RunSummary | null>(null);
   const matched = pathname.match(/^\/runs\/([^/]+)/)?.[1] ?? '';
   const selected = decodePart(matched);
 
@@ -89,17 +88,16 @@ function DashboardFrame({
     if (!pendingRemove) {
       return;
     }
-    const { run, search } = pendingRemove;
-    await removeRun(run.key);
-    if (selected === run.key) {
-      router.push(`/${search}` as Route);
+    await removeRun(pendingRemove.key);
+    if (selected === pendingRemove.key) {
+      router.push('/');
     }
   }
 
-  function openRun(key: string, search: string): void {
+  function openRun(key: string): void {
     hold();
     setListOpen(false);
-    router.push(`/runs/${key}${search}` as Route, { scroll: false });
+    router.push(`/runs/${key}` as Route, { scroll: false });
   }
 
   return (
@@ -154,17 +152,13 @@ function DashboardFrame({
               <RunColumn
                 runs={runs}
                 counts={counts}
-                otherMatches={otherMatches}
-                next={next}
-                onLoadMore={loadMore}
-                listing={listing}
                 selected={selected}
                 now={now}
                 loaded={loaded}
                 error={error}
                 onRetry={retry}
                 onOpen={openRun}
-                onRemove={(run, search) => setPendingRemove({ run, search })}
+                onRemove={setPendingRemove}
               />
             </Suspense>
           )}
@@ -191,11 +185,7 @@ function DashboardFrame({
       <SidePanelHost />
       <PlannerPanel />
       <BriefPanel />
-      <RemoveRunDialog
-        run={pendingRemove?.run ?? null}
-        onClose={() => setPendingRemove(null)}
-        onConfirm={confirmRemove}
-      />
+      <RemoveRunDialog run={pendingRemove} onClose={() => setPendingRemove(null)} onConfirm={confirmRemove} />
       <NewRunDialog
         open={open}
         onClose={() => setOpen(false)}

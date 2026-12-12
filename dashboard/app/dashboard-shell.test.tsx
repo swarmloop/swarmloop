@@ -155,7 +155,7 @@ describe('Shell', () => {
     expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument();
   });
 
-  describe('run filter', () => {
+  describe('the run column', () => {
     const fixture = () => [
       runSummary(),
       ...[1, 2].map((n) => ({
@@ -176,142 +176,28 @@ describe('Shell', () => {
       })),
     ];
 
-    it('opens on Active with the counts and shows only the active runs', async () => {
+    it('shows only the active runs, with the counts of every part from the server', async () => {
       vi.mocked(listRuns).mockImplementation(listRunsFrom(fixture()));
       renderShell();
 
-      expect(await screen.findByRole('button', { name: 'Active 3' })).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByRole('button', { name: 'Done 134' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'All 137' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Active runs 3' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Done 134' })).toHaveAttribute('href', '/runs?show=done');
       expect(screen.getByText('Run one')).toBeInTheDocument();
       expect(screen.getByText('Failed 2')).toBeInTheDocument();
       expect(screen.queryByText('Merged 0')).not.toBeInTheDocument();
+      expect(listRuns).toHaveBeenCalledWith({ part: 'active', q: '' });
     });
 
-    it('opens on Done when the address says ?show=done', async () => {
-      vi.mocked(listRuns).mockImplementation(listRunsFrom(fixture()));
-      window.history.pushState(null, '', '/?show=done');
-      renderShell();
-
-      expect(await screen.findByText('Merged 0')).toBeInTheDocument();
-      expect(screen.queryByText('Run one')).not.toBeInTheDocument();
-    });
-
-    it('shows every run on ?show=all', async () => {
-      vi.mocked(listRuns).mockImplementation(listRunsFrom(fixture()));
-      window.history.pushState(null, '', '/?show=all');
-      renderShell();
-
-      expect(await screen.findByText('Merged 0')).toBeInTheDocument();
-      expect(screen.getByText('Run one')).toBeInTheDocument();
-    });
-
-    it('writes the chosen part to the address', async () => {
+    it('opens a run at /runs/<key> with no query, without scrolling the page', async () => {
       const user = userEvent.setup({ delay: null });
-      vi.mocked(listRuns).mockImplementation(listRunsFrom(fixture()));
       renderShell();
+      await screen.findByText('Run one');
+      scrollPageDown();
 
-      await user.click(await screen.findByRole('button', { name: 'Done 134' }));
-      expect(window.location.search).toBe('?show=done');
-      await user.click(screen.getByRole('button', { name: 'All 137' }));
-      expect(window.location.search).toBe('?show=all');
-    });
+      await user.click(screen.getByText('Run one'));
 
-    describe('keeps the chosen part when it leaves the list page', () => {
-      const merged = {
-        ...runSummary(),
-        key: 'm-0',
-        name: 'Merged 0',
-        title: 'Merged 0',
-        state: 'done' as const,
-        outcome: 'merged' as const,
-      };
-      const showing = (show: string) => window.history.pushState(null, '', `/?${show}`);
-
-      it('opens a run with ?show= in the address, so the run stays in the list', async () => {
-        const user = userEvent.setup({ delay: null });
-        vi.mocked(listRuns).mockImplementation(listRunsFrom([merged]));
-        showing('show=done');
-        renderShell();
-
-        await user.click(await screen.findByText('Merged 0'));
-
-        expect(window.location.pathname + window.location.search).toBe('/runs/m-0?show=done');
-      });
-
-      it('picks a run without scrolling the page', async () => {
-        const user = userEvent.setup({ delay: null });
-        vi.mocked(listRuns).mockImplementation(listRunsFrom([merged]));
-        showing('show=done');
-        renderShell();
-        await screen.findByText('Merged 0');
-        scrollPageDown();
-
-        await user.click(screen.getByText('Merged 0'));
-
-        expect(window.location.pathname + window.location.search).toBe('/runs/m-0?show=done');
-        expect(pageScroll()).toBeGreaterThan(0);
-      });
-
-      const authRun = { ...merged, key: 'm-1', name: 'Auth fix', title: 'Auth fix' };
-
-      it('opens a run with the filter kept next to the part', async () => {
-        const user = userEvent.setup({ delay: null });
-        vi.mocked(listRuns).mockImplementation(listRunsFrom([authRun]));
-        showing('show=done&filter=auth');
-        renderShell();
-
-        await user.click(await screen.findByText('Auth fix'));
-
-        expect(window.location.pathname + window.location.search).toBe('/runs/m-1?show=done&filter=auth');
-      });
-
-      it('goes back to the list with the part and filter after the open run is removed', async () => {
-        const user = userEvent.setup({ delay: null });
-        vi.mocked(listRuns).mockImplementation(listRunsFrom([authRun]));
-        vi.mocked(removeRun).mockResolvedValue({ key: 'm-1' });
-        window.history.pushState(null, '', '/runs/m-1?show=done&filter=auth');
-        renderShell();
-
-        fireEvent.mouseEnter(await screen.findByText('Auth fix'));
-        await user.click(await screen.findByRole('button', { name: 'Remove Auth fix' }));
-        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove run' }));
-
-        await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/?show=done&filter=auth'));
-      });
-
-      it('opens a run with nothing added while the address has no part', async () => {
-        const user = userEvent.setup({ delay: null });
-        renderShell();
-
-        await user.click(await screen.findByText('Run one'));
-
-        expect(window.location.pathname + window.location.search).toBe('/runs/run-1');
-      });
-
-      it('goes back to the list with ?show= in the address after the open run is removed', async () => {
-        const user = userEvent.setup({ delay: null });
-        vi.mocked(listRuns).mockImplementation(listRunsFrom([merged]));
-        vi.mocked(removeRun).mockResolvedValue({ key: 'm-0' });
-        window.history.pushState(null, '', '/runs/m-0?show=done');
-        renderShell();
-
-        fireEvent.mouseEnter(await screen.findByText('Merged 0'));
-        await user.click(await screen.findByRole('button', { name: 'Remove Merged 0' }));
-        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove run' }));
-
-        await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/?show=done'));
-      });
-
-      it('keeps only a known part of the address, never another query', async () => {
-        const user = userEvent.setup({ delay: null });
-        showing('show=nope&q=secret');
-        renderShell();
-
-        await user.click(await screen.findByText('Run one'));
-
-        expect(window.location.pathname + window.location.search).toBe('/runs/run-1?show=active');
-      });
+      expect(window.location.pathname + window.location.search).toBe('/runs/run-1');
+      expect(pageScroll()).toBeGreaterThan(0);
     });
 
     it('counts an epic with a running task once, in Active', async () => {
@@ -323,19 +209,7 @@ describe('Shell', () => {
       );
       renderShell();
 
-      expect(await screen.findByRole('button', { name: 'Active 1' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'All 1' })).toBeInTheDocument();
-    });
-
-    it('finds a run by a word of its name', async () => {
-      const user = userEvent.setup({ delay: null });
-      vi.mocked(listRuns).mockImplementation(listRunsFrom(fixture()));
-      renderShell();
-
-      await user.type(await screen.findByPlaceholderText('Filter runs'), 'failed 2');
-
-      expect(screen.getByText('Failed 2')).toBeInTheDocument();
-      expect(screen.queryByText('Failed 1')).not.toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Active runs 1' })).toBeInTheDocument();
     });
   });
 });
@@ -439,11 +313,11 @@ describe('hands over to the next active run', () => {
   });
   const person = { code: 'NEEDS_ANSWERS', message: 'Needs answers', on: 'person' as const };
 
-  async function openA(rows: RunSummary[], show = 'show=done&filter=fix'): Promise<void> {
+  async function openA(rows: RunSummary[]): Promise<void> {
     vi.mocked(listRuns).mockImplementation(listRunsFrom(rows));
-    window.history.pushState(null, '', `/runs/a?${show}`);
+    window.history.pushState(null, '', '/runs/a');
     renderShell(<OpenRunPage />);
-    await screen.findByText('Fix a');
+    await screen.findByRole('heading', { name: /^Active runs/ });
     scrollPageDown();
   }
 
@@ -456,23 +330,23 @@ describe('hands over to the next active run', () => {
     stamp('other', 'Other', '2026-03-01T10:00:00.000Z'),
   ];
 
-  it('opens the top active run that matches the filter when the open run is done, and keeps the page where it is', async () => {
+  it('opens the top active run when the open run is done, and keeps the page where it is', async () => {
     await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'done'), ...others]);
 
     flowOfA('working');
     flowOfA('done');
 
-    await waitFor(() => expect(address()).toBe('/runs/new?show=done&filter=fix'));
+    await waitFor(() => expect(address()).toBe('/runs/other'));
     expect(pageScroll()).toBeGreaterThan(0);
   });
 
   it('opens the next run when the open run failed and is still at the top of Active', async () => {
-    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'failed'), ...others], 'show=all&filter=fix');
+    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'failed'), ...others]);
 
     flowOfA('working');
     flowOfA('failed');
 
-    await waitFor(() => expect(address()).toBe('/runs/new?show=all&filter=fix'));
+    await waitFor(() => expect(address()).toBe('/runs/other'));
   });
 
   it('stays on the run when no other run is active', async () => {
@@ -481,29 +355,33 @@ describe('hands over to the next active run', () => {
     flowOfA('working');
     flowOfA('done');
 
-    await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'active', q: 'fix' }));
-    expect(address()).toBe('/runs/a?show=done&filter=fix');
+    await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'active', q: '' }));
+    expect(address()).toBe('/runs/a');
   });
 
   it('never hands over a run that was first seen finished', async () => {
     await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z', 'done'), ...others]);
 
+    await act(async () => {});
+    const reads = vi.mocked(listRuns).mock.calls.length;
     flowOfA('done');
     flowOfA('done');
 
     await act(async () => {});
-    expect(listRuns).not.toHaveBeenCalledWith({ part: 'active', q: 'fix' });
-    expect(address()).toBe('/runs/a?show=done&filter=fix');
+    expect(vi.mocked(listRuns).mock.calls).toHaveLength(reads);
+    expect(address()).toBe('/runs/a');
   });
 
   it('stays on a run that waits for a person', async () => {
-    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z'), ...others], 'show=all&filter=fix');
+    await openA([stamp('a', 'Fix a', '2026-04-01T10:00:00.000Z'), ...others]);
 
+    await act(async () => {});
+    const reads = vi.mocked(listRuns).mock.calls.length;
     flowOfA('working');
     flowOfA('waiting', person);
 
     await act(async () => {});
-    expect(listRuns).not.toHaveBeenCalledWith({ part: 'active', q: 'fix' });
-    expect(address()).toBe('/runs/a?show=all&filter=fix');
+    expect(vi.mocked(listRuns).mock.calls).toHaveLength(reads);
+    expect(address()).toBe('/runs/a');
   });
 });

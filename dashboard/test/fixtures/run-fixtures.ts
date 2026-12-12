@@ -16,6 +16,12 @@ export const LISTED_RUN_KEYS = Array.from(
   (_, index) => `run-listed-${String(index + 1).padStart(2, '0')}`,
 );
 
+/** The keys of the working runs listed besides the two active ones: enough rows for the left column to scroll. */
+export const ACTIVE_RUN_KEYS = Array.from(
+  { length: 18 },
+  (_, index) => `run-active-${String(index + 1).padStart(2, '0')}`,
+);
+
 /** The run of the Overview's working row, with every step of the flow: those before implement are done. */
 export function runFlow(key: string = RUN_KEY): FlowView {
   const { eta, ...summary } = workingRun(key);
