@@ -306,20 +306,23 @@ async function resumeRebase(input: {
   if (held.length > 0) {
     await gitAt(input.cwd, input.repo, ['reset', '-q', 'HEAD', '--', ...held], 'rebase failed', input.hosts);
   }
-  const add = stageSelection(porcelain, input.denied).add;
-  if (add.length > 0) {
-    await gitAt(input.cwd, input.repo, ['add', '--', ...add], 'rebase failed', input.hosts);
+  const selection = stageSelection(porcelain, input.denied);
+  if (selection.add.length > 0) {
+    await gitAt(input.cwd, input.repo, ['add', '--', ...selection.add], 'rebase failed', input.hosts);
   }
-  const identity = await commitIdentity(input.cwd, input.author);
-  await gitAt(
-    input.cwd,
-    input.repo,
-    [...identity.args, 'commit', '--no-verify', '-m', input.state.message],
-    'rebase failed',
-    input.hosts,
-    '',
-    identity.env,
-  );
+  // A move commits only what it stages: a settle that stages nothing stands on its base.
+  if (selection.add.length > 0 || selection.staged.length > 0) {
+    const identity = await commitIdentity(input.cwd, input.author);
+    await gitAt(
+      input.cwd,
+      input.repo,
+      [...identity.args, 'commit', '--no-verify', '-m', input.state.message],
+      'rebase failed',
+      input.hosts,
+      '',
+      identity.env,
+    );
+  }
   await clearRebaseState(input.cwd);
   await restoreHiddenWorktree(input.cwd, input.repo, input.hosts, '');
   return null;

@@ -317,6 +317,32 @@ describe('implement with a parked conflict of a split parent’s own edits', () 
     }
   });
 
+  it('stands on its base with no commit and no failure when the settled conflict leaves nothing to commit', async () => {
+    const key = 'PROJ-709';
+    const tree = { path: '' };
+    const agent = jest.fn(async (input: AgentRunInput) => {
+      // The base's own content: the settled tree equals the base.
+      if (IS_CONFLICT(input)) writeFileSync(join(tree.path, 'src', 'field.ts'), 'export const field = 2;\n');
+      return result(rebaseReply);
+    });
+    const world = await splitWorld(key, agent);
+    tree.path = world.tree;
+    try {
+      const done = await world.app.get(PipelineService).step('implement', key);
+
+      expect(done.exitCode).toBe(0);
+      expect(git(world.tree, ['rev-parse', 'HEAD'])).toBe(git(world.tree, ['rev-parse', 'origin/main']));
+      expect(git(world.tree, ['status', '--porcelain'])).toBe('');
+      const state = git(world.tree, ['rev-parse', '--git-path', 'swarmloop-rebase']);
+      expect(existsSync(isAbsolute(state) ? state : join(world.tree, state))).toBe(false);
+      const run = (await world.runs.findRun(key))!;
+      expect((await runJournal(world.documents, run).entry('billing-api'))?.checkpoint).toBe('completed');
+      expect(run.currentStep).toBe('checks');
+    } finally {
+      await world.app.close();
+    }
+  });
+
   it('leaves a planner answer to another question pending when it settles the conflict', async () => {
     const key = 'PROJ-708';
     const tree = { path: '' };
