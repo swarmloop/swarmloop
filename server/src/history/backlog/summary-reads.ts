@@ -117,4 +117,12 @@ export class BacklogSummaryReads {
     );
     return new Map(rows.map((row) => [row.id, row.at]));
   }
+
+  /** When the newest message of each backlog's planner chat was written, every kind and author, by backlog id. */
+  async lastMessageAt(): Promise<Map<number, string>> {
+    const rows: { id: number; at: string }[] = await this.dataSource.query(
+      'SELECT backlog_id AS id, MAX(created_at) AS at FROM backlog_messages GROUP BY backlog_id',
+    );
+    return new Map(rows.map((row) => [row.id, row.at]));
+  }
 }

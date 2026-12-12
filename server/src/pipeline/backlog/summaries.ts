@@ -21,8 +21,13 @@ export class BacklogSummaries {
   ) {}
 
   async list(phases?: PhaseTimes): Promise<BacklogSummary[]> {
-    const [backlogs, milestones, changedAt] = await timed(phases, 'backlogs', () =>
-      Promise.all([this.backlogs.listBacklogs(), this.reads.milestones(), this.reads.changedAt()]),
+    const [backlogs, milestones, changedAt, lastMessageAt] = await timed(phases, 'backlogs', () =>
+      Promise.all([
+        this.backlogs.listBacklogs(),
+        this.reads.milestones(),
+        this.reads.changedAt(),
+        this.reads.lastMessageAt(),
+      ]),
     );
     const active = milestones.filter((milestone) => milestone.status === 'active');
     const ids = active.map((milestone) => milestone.id);
@@ -48,6 +53,7 @@ export class BacklogSummaries {
                 etaMs: etaMs.get(current.id) ?? null,
               }),
         changedAt: changedAt.get(backlog.id as number) ?? backlog.createdAt,
+        lastMessageAt: lastMessageAt.get(backlog.id as number) ?? null,
       };
     });
   }
