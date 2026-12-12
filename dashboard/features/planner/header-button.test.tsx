@@ -7,10 +7,8 @@ import { receive } from '../../test/environment/fake-socket';
 import { backlogChatView, backlogView, chatMessage, summaryOf } from '../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
-import { useBacklog } from '../backlogs';
 import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
 import { PlannerButton } from './header-button';
-import { usePlannerTarget } from './use-planner-dot';
 
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
@@ -29,17 +27,6 @@ function Panel(): React.ReactElement {
   return <button onClick={close}>{`panel ${panel?.kind ?? 'closed'}`}</button>;
 }
 
-/** Says when the chat read the button shares has arrived; it reads nothing while there is no backlog. */
-function Loaded(): React.ReactElement | null {
-  const name = usePlannerTarget();
-  return name === null ? null : <LoadedChat name={name} />;
-}
-
-function LoadedChat({ name }: { name: string }): React.ReactElement | null {
-  const { chat } = useBacklog(name);
-  return chat ? <p>chat loaded</p> : null;
-}
-
 function show(phone = false): void {
   render(
     <QueryWrapper>
@@ -47,7 +34,6 @@ function show(phone = false): void {
         <SidePanelProvider>
           <PlannerButton phone={phone} />
           <Panel />
-          <Loaded />
         </SidePanelProvider>
       </LiveBridgeProvider>
     </QueryWrapper>,
@@ -57,7 +43,7 @@ function show(phone = false): void {
 beforeEach(() => {
   window.localStorage.clear();
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
-  vi.mocked(listBacklogs).mockResolvedValue([summaryOf(backlogView())]);
+  vi.mocked(listBacklogs).mockResolvedValue([{ ...summaryOf(backlogView()), lastMessageAt: OLD }]);
   vi.mocked(getBacklog).mockResolvedValue(backlogView());
   vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView({ messages: [chatMessage({ createdAt: OLD })] }));
 });
@@ -91,12 +77,26 @@ describe('PlannerButton', () => {
   it('shows no dot for a message older than the last open, and lights it for a newer one', async () => {
     window.localStorage.setItem('swarmloop.planner.opened', JSON.stringify({ swarmloop: NEW }));
     show();
-    await screen.findByText('chat loaded');
+    await waitFor(() => expect(listBacklogs).toHaveBeenCalled());
+    await screen.findByRole('button', { name: 'Planner' });
     expect(screen.getByRole('button', { name: 'Planner' })).toBeInTheDocument();
 
     act(() => receive('backlog', { backlog: 'swarmloop', message: chatMessage({ id: 2, createdAt: NEWER }) }));
 
     expect(await screen.findByRole('button', { name: 'Planner, new message' })).toBeInTheDocument();
+  });
+
+  it('reads no backlog page and no chat, however often the backlog changes', async () => {
+    show();
+    await screen.findByRole('button', { name: 'Planner, new message' });
+
+    for (let index = 0; index < 10; index += 1) {
+      const createdAt = new Date(Date.parse(NEW) + index * 60_000).toISOString();
+      act(() => receive('backlog', { backlog: 'swarmloop', message: chatMessage({ id: index + 2, createdAt }) }));
+    }
+
+    expect(getBacklog).not.toHaveBeenCalled();
+    expect(getBacklogChat).not.toHaveBeenCalled();
   });
 
   it('shows no dot without a backlog', async () => {
@@ -105,6 +105,7 @@ describe('PlannerButton', () => {
 
     await waitFor(() => expect(listBacklogs).toHaveBeenCalled());
     expect(screen.getByRole('button', { name: 'Planner' })).toBeInTheDocument();
+    expect(getBacklog).not.toHaveBeenCalled();
     expect(getBacklogChat).not.toHaveBeenCalled();
   });
 });
