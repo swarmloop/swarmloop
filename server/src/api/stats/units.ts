@@ -71,6 +71,11 @@ function exactMedian(values: number[]): number | null {
   return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+/** The mean of the values rounded to cents; 0 for none. */
+export function average(values: number[]): number {
+  return values.length === 0 ? 0 : round(values.reduce((sum, value) => sum + value, 0) / values.length);
+}
+
 /** The median in whole numbers. */
 export function median(values: number[]): number | null {
   const exact = exactMedian(values);

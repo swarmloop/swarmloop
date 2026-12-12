@@ -62,7 +62,7 @@ function GridRows({
   );
 }
 
-const COLORS = ['#2f5d73', '#8a5a2a', '#5a7a3a', '#7a3a6a', '#3a6a7a', '#7a5a3a'];
+const COLORS = ['#2f5d73', '#8a5a2a', '#5a7a3a', '#6a6a3a', '#3a6a7a', '#7a5a3a'];
 
 /** CPU and memory over time: CPU in cores on the left axis, scaled to the peak, memory on the right (dashed). With `lines` each line has its own colour and the x axis is time; else one line by sample. */
 export function SeriesChart({ samples, lines }: { samples: Point[]; lines?: SeriesLine[] }): React.ReactElement {

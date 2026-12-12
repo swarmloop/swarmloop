@@ -1,4 +1,5 @@
 import type { OverviewMilestone, OverviewRun } from './progress';
+import type { OverviewScope } from './scopes';
 
 /** The range of the Overview: today, the last 7 days, the last 30 days, or everything. */
 export type OverviewRange = 'day' | 'week' | '30d' | 'all';
@@ -90,4 +91,6 @@ export interface OverviewView {
   returns: OverviewReturnSource[];
   money: OverviewMoney;
   facts: OverviewFacts;
+  /** One entry per backlog in backlog id order, then All backlogs with `backlog: null`. */
+  scopes: OverviewScope[];
 }

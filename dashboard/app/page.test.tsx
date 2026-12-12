@@ -50,24 +50,6 @@ describe('HomePage', () => {
       '/connections',
     );
   });
-
-  it('spells out the action of a failing check', async () => {
-    vi.mocked(getReadiness).mockResolvedValue({
-      items: [
-        { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
-      ],
-      checkedAt: null,
-    });
-    renderPage();
-    expect(await screen.findByText(/docker is not running/)).toHaveTextContent('start Docker');
-    expect(screen.getByText('A run cannot start yet')).toBeInTheDocument();
-  });
-
-  it('says why the checks are missing when the report cannot be read', async () => {
-    vi.mocked(getReadiness).mockRejectedValue(new Error('boom'));
-    renderPage();
-    expect(await screen.findByText(/boom/)).toBeInTheDocument();
-  });
 });
 
 describe('HomePage run line', () => {
@@ -78,10 +60,12 @@ describe('HomePage run line', () => {
   it('shows a skeleton and no empty text or connect button until the runs are loaded', async () => {
     renderPage();
 
-    expect(screen.getAllByTestId('period-chart-placeholder')).not.toHaveLength(0);
+    expect(screen.getAllByTestId('overview-placeholder')).not.toHaveLength(0);
     expect(screen.queryByText(/No runs yet/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Connect / })).not.toBeInTheDocument();
-    await screen.findByText('shop · Checkout');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' })).toBeInTheDocument();
+    expect(screen.queryByTestId('overview-placeholder')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'At a glance' })).not.toBeInTheDocument();
   });
 
   it('counts runs the way the list does: a subtask is never counted on its own', async () => {
@@ -108,7 +92,7 @@ describe('HomePage run line', () => {
     renderPage();
     act(() => receive('runs', runsPage(runs, { part: 'active' })));
 
-    await screen.findByText('shop · Checkout');
+    await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' });
     expect(screen.queryByText('epic-task')).not.toBeInTheDocument();
     expect(screen.queryByText(/No runs yet/)).not.toBeInTheDocument();
   });

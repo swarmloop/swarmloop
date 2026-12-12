@@ -264,6 +264,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     QuestionPassOn,
     BacklogActions,
     BacklogQueries,
+    TaskFigures,
     EtaSummary,
     BacklogScheduler,
     RedMainWait,
