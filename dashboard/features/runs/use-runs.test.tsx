@@ -279,3 +279,101 @@ describe('useRuns on a reconnect', () => {
     expect(listRuns).toHaveBeenCalledWith({ part: 'done', q: 'nine' });
   });
 });
+
+describe('useRuns on a held query with filters', () => {
+  const query = {
+    part: 'done' as const,
+    q: 'nine',
+    cursor: 'c1',
+    backlog: 'shop',
+    outcome: 'merged' as const,
+    ended: { from: '2026-11-01T00:00:00.000Z', to: null },
+  };
+  const row = { ...runSummary(), key: 'run-9', name: 'Run nine', state: 'done' as const, outcome: 'merged' as const };
+
+  function QueryProbe() {
+    const { runs, counts, previous, next } = useRuns();
+    const { showList } = useLiveActions();
+    useEffect(() => {
+      const { part, q, cursor, ...filters } = query;
+      showList(part, q, filters, cursor);
+    }, [showList]);
+    return (
+      <div>
+        <p>
+          done {counts.done} previous {previous ?? 'none'} next {next ?? 'none'}
+        </p>
+        {runs.map((run) => (
+          <p key={run.key}>{run.name}</p>
+        ))}
+      </div>
+    );
+  }
+
+  const answer = (done: number, rows = [row]) => ({
+    ...runsPage(rows, { part: 'done' }),
+    counts: { ...runsPage(rows, { part: 'done' }).counts, done },
+    previous: 'newer',
+    next: 'older',
+  });
+
+  async function shown(): Promise<void> {
+    vi.mocked(listRuns).mockReset();
+    vi.mocked(listRuns).mockResolvedValue(answer(7));
+    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
+    expect(await screen.findByText('Run nine')).toBeInTheDocument();
+    vi.mocked(listRuns).mockClear();
+  }
+
+  it('asks for the whole held query and exposes both cursors', async () => {
+    await shown();
+    act(() => receive('connect'));
+
+    await waitFor(() => expect(listRuns).toHaveBeenCalledWith(query));
+    expect(screen.getByText('done 7 previous newer next older')).toBeInTheDocument();
+  });
+
+  it('reads the page again after a live change and shows the counts of the server', async () => {
+    await shown();
+    vi.mocked(listRuns).mockResolvedValue(answer(6, []));
+
+    act(() => receive('run', { rows: [], removed: [row.key], counts: runsPage([], { part: 'done' }).counts }));
+
+    await waitFor(() => expect(screen.getByText(/done 6/)).toBeInTheDocument());
+    expect(listRuns).toHaveBeenCalledWith(query);
+    expect(screen.queryByText('Run nine')).not.toBeInTheDocument();
+  });
+
+  it('makes one more request, not two, for the changes that come during one request', async () => {
+    await shown();
+    const release: Array<() => void> = [];
+    vi.mocked(listRuns).mockImplementation(
+      () => new Promise((resolve) => release.push(() => resolve(answer(5)))),
+    );
+    const change = { rows: [], removed: [], counts: runsPage([], { part: 'done' }).counts };
+
+    act(() => receive('run', change));
+    act(() => receive('run', change));
+    act(() => receive('run', change));
+    expect(listRuns).toHaveBeenCalledTimes(1);
+    await act(async () => release[0]?.());
+    await waitFor(() => expect(listRuns).toHaveBeenCalledTimes(2));
+    await act(async () => release[1]?.());
+
+    await act(async () => {});
+    expect(listRuns).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not read again for a live change of the plain active view', async () => {
+    vi.mocked(listRuns).mockReset();
+    vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
+    render(<Probe />, { wrapper: LiveBridgeProvider });
+    await screen.findByText('Run one');
+    vi.mocked(listRuns).mockClear();
+
+    act(() => receive('run', { rows: [], removed: [], counts: runsPage([], { part: 'active' }).counts }));
+    await act(async () => {});
+
+    expect(listRuns).not.toHaveBeenCalled();
+  });
+});

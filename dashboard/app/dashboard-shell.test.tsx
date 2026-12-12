@@ -10,6 +10,7 @@ import { getSession, listProjects, listRemote, listRuns, removeRun } from '../li
 import { pageScroll, scrollPageDown } from '../test/environment/fake-navigation';
 import { receive } from '../test/environment/fake-socket';
 import { flowView, runSummary } from '../test/fixtures/fixtures';
+import { useRunsList } from '../features/runs';
 import { useLiveActions } from '../features/shell';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import { listRunsFrom } from '../test/fixtures/runs-page';
@@ -383,5 +384,66 @@ describe('hands over to the next active run', () => {
     await act(async () => {});
     expect(vi.mocked(listRuns).mock.calls).toHaveLength(reads);
     expect(address()).toBe('/runs/a');
+  });
+});
+
+describe('Shell on /runs at 1280 px', () => {
+  mediaWidth(1280);
+
+  function ListConsumer() {
+    const { openRun, askRemove, runs } = useRunsList();
+    return (
+      <div>
+        <button type="button" onClick={() => openRun('run-1')}>
+          Open through the list
+        </button>
+        <button type="button" onClick={() => runs[0] && askRemove(runs[0])}>
+          Ask to remove through the list
+        </button>
+      </div>
+    );
+  }
+
+  beforeEach(() => {
+    window.history.pushState(null, '', '/runs');
+  });
+
+  it('has no run column and no left margin, keeps the nav in the header and opens the drawer with the menu button', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(getSession).mockResolvedValue({ user: 'octocat' });
+    renderShell();
+
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+    expect(screen.queryByText('Active runs')).not.toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveStyle({ marginLeft: '0px' });
+
+    await user.click(screen.getByRole('button', { name: 'Open the main menu' }));
+
+    const drawer = await screen.findByRole('presentation');
+    expect(within(drawer).getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: /octocat/ })).toBeInTheDocument();
+    expect(within(drawer).queryByRole('heading', { name: /Active runs/ })).not.toBeInTheDocument();
+  });
+
+  it('gives the page the shell openRun, which lands on /runs/<key> without scrolling the page', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderShell(<ListConsumer />);
+    scrollPageDown();
+
+    await user.click(await screen.findByRole('button', { name: 'Open through the list' }));
+
+    expect(window.location.pathname).toBe('/runs/run-1');
+    expect(pageScroll()).toBeGreaterThan(0);
+  });
+
+  it('opens the one remove dialog from askRemove', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderShell(<ListConsumer />);
+    await waitFor(() => expect(vi.mocked(listRuns)).toHaveBeenCalled());
+    await screen.findByRole('button', { name: 'Ask to remove through the list' });
+
+    await user.click(screen.getByRole('button', { name: 'Ask to remove through the list' }));
+
+    expect(await screen.findByRole('heading', { name: 'Remove run Run one?' })).toBeInTheDocument();
   });
 });

@@ -406,3 +406,80 @@ describe('useLiveBridge', () => {
     expect(screen.getByText('range day')).toBeInTheDocument();
   });
 });
+
+describe('useLiveBridge held query', () => {
+  const filters = { backlog: 'shop', outcome: 'merged' as const };
+  let actions: ReturnType<typeof useLiveActions>;
+
+  function QueryProbe() {
+    const view = useLiveBridge((snapshot) => snapshot.view);
+    const { runs, previous, next, listStamp, listing } = useLiveBridge((snapshot) => snapshot);
+    actions = useLiveActions();
+    return (
+      <div>
+        <p>view {JSON.stringify(view)}</p>
+        <p>
+          {listing ? 'listing' : 'listed'} previous {previous ?? 'none'} next {next ?? 'none'} stamp {listStamp}
+        </p>
+        {runs.map((run) => (
+          <p key={run.key}>{run.name}</p>
+        ))}
+      </div>
+    );
+  }
+  const finishedRun = { ...runSummary(), state: 'done' as const, outcome: 'merged' as const };
+  const page = (rows: RunSummary[]) => ({ ...runsPage(rows, { part: 'done' }), previous: 'newer', next: 'older' });
+
+  it('holds the filters and the cursor, and stores both cursors of the answer', () => {
+    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
+    act(() => actions.showList('done', 'one', filters, 'c1'));
+    expect(screen.getByText(/^listing/)).toBeInTheDocument();
+
+    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: 'one', cursor: 'c1', ...filters }));
+
+    expect(
+      screen.getByText(`view ${JSON.stringify({ part: 'done', q: 'one', cursor: 'c1', ...filters })}`),
+    ).toBeInTheDocument();
+    expect(screen.getByText('listed previous newer next older stamp 0')).toBeInTheDocument();
+    expect(screen.getByText('Run one')).toBeInTheDocument();
+  });
+
+  it('drops an answer for another filter or cursor, and an identical showList changes nothing', () => {
+    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
+    act(() => actions.showList('done', '', filters));
+
+    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: '', backlog: 'blog', outcome: 'merged' }));
+    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: '', cursor: 'c1', ...filters }));
+    expect(screen.queryByText('Run one')).not.toBeInTheDocument();
+
+    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: '', ...filters }));
+    act(() => actions.showList('done', '', { ...filters }));
+    expect(screen.getByText('Run one')).toBeInTheDocument();
+  });
+
+  it('takes a runs event only for the plain active view', () => {
+    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
+    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
+    expect(screen.getByText('Run one')).toBeInTheDocument();
+
+    act(() => actions.showList('active', '', { backlog: 'shop' }));
+    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
+
+    expect(screen.queryByText('Run one')).not.toBeInTheDocument();
+  });
+
+  it('moves the list stamp on a run event and keeps the filtered view filtered', () => {
+    const shop = { name: 'shop', task: 'task', milestone: null };
+    const mine = { ...runSummary(), state: 'done' as const, outcome: 'merged' as const, backlog: shop };
+    const elsewhere = { ...mine, key: 'r-2', name: 'Run two', backlog: { ...shop, name: 'blog' } };
+    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
+    act(() => actions.showList('done', '', { backlog: 'shop' }));
+    act(() => actions.setPage(page([mine]), { part: 'done', q: '', backlog: 'shop' }));
+
+    act(() => receive('run', { rows: [elsewhere], removed: [], counts: page([mine]).counts }));
+
+    expect(screen.getByText(/stamp 1/)).toBeInTheDocument();
+    expect(screen.queryByText('Run two')).not.toBeInTheDocument();
+    expect(screen.getByText('Run one')).toBeInTheDocument();
+  });
+});

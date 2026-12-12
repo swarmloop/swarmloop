@@ -71,4 +71,35 @@ describe('applyRunChange', () => {
 
     expect(keys(result)).toEqual(['b']);
   });
+
+  it('keeps a held filtered view filtered', () => {
+    const shop = { name: 'shop', task: 'task', milestone: null };
+    const held = [
+      run('a', 3, { ...finished, backlog: shop, endedAt: '2026-11-03T12:00:00.000Z' }),
+      run('b', 2, { ...finished, backlog: shop, endedAt: '2026-11-02T12:00:00.000Z' }),
+    ];
+    const other = run('c', 4, { ...finished, backlog: { ...shop, name: 'blog' }, endedAt: '2026-11-04T12:00:00.000Z' });
+    const mine = run('d', 1, { ...finished, backlog: shop, endedAt: '2026-11-01T12:00:00.000Z' });
+
+    const byBacklog = applyRunChange(
+      { runs: held, ...done, backlog: 'shop' },
+      change([other, mine, run('b', 2, { ...finished, backlog: { ...shop, name: 'blog' } })]),
+    );
+    const byEnded = applyRunChange(
+      { runs: held, ...done, ended: { from: '2026-11-02T00:00:00.000Z', to: null } },
+      change([mine]),
+    );
+
+    expect(keys(byBacklog)).toEqual(['a', 'd']);
+    expect(keys(byEnded)).toEqual(['a', 'b']);
+  });
+
+  it('keeps only the held outcome', () => {
+    const merged = run('a', 3, { ...finished });
+    const closed = run('b', 2, { ...finished, outcome: 'closed' as const });
+
+    const result = applyRunChange({ runs: [merged], ...done, outcome: 'merged' }, change([closed]));
+
+    expect(keys(result)).toEqual(['a']);
+  });
 });

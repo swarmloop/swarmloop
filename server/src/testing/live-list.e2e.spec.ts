@@ -181,4 +181,64 @@ describe('the run list follows a run to the end', () => {
     const counts = ((await (await fetch(`${app.url}/runs?part=all`, { headers: app.auth })).json()) as RunsPage).counts;
     expect(counts).toEqual({ active: 0, 'needs-you': 0, working: 0, done: 0, planned: 1, all: 0 });
   });
+
+  it('(f) part, search, the three filters and both cursors meet on real rows', async () => {
+    const backlogs = app.app.get(BacklogRepository);
+    const named = (name: string) =>
+      backlogs.saveBacklog({
+        name,
+        owner: 'ada',
+        repositories: ['demo'],
+        mergeMode: 'ok',
+        paused: false,
+        createdAt: '2026-11-30T10:00:00Z',
+      });
+    const shop = await named('shop');
+    const blog = await named('blog');
+    const merged = { merged: { demo: { sha: 'abc', by: 'person', at: '2026-11-10T10:00:00.000Z', url: null } } };
+    const closed = { closed: { repo: 'demo', by: 'person', at: '2026-11-10T10:00:00.000Z' } };
+    const inRange = '2026-11-10T12:00:00.000Z';
+
+    async function seed(n: number, spec: { backlog: number; merge: typeof merged | typeof closed; endedAt: string }) {
+      const key = `PROJ-${n}`;
+      await remember(runs(), app.app.get(DocumentRepository), key, 'implement', 'running');
+      const run = (await runs().findRun(key))!;
+      writeRunState(run, { status: 'done', currentStep: 'done', doneAt: spec.endedAt, merge: spec.merge });
+      run.createdAt = new Date(Date.UTC(2026, 10, 1, 10, n % 1000)).toISOString();
+      run.backlogId = spec.backlog;
+      run.taskId = `t${n}`;
+      await storeRun(runs(), run);
+    }
+    // 22 runs match everything; each other run misses exactly one thing, so each filter and the search matter.
+    for (let n = 1001; n <= 1022; n++) await seed(n, { backlog: shop.id as number, merge: merged, endedAt: inRange });
+    await seed(1101, { backlog: blog.id as number, merge: merged, endedAt: inRange });
+    await seed(1201, { backlog: shop.id as number, merge: closed, endedAt: inRange });
+    await seed(1301, { backlog: shop.id as number, merge: merged, endedAt: '2026-10-01T12:00:00.000Z' });
+    await seed(2001, { backlog: shop.id as number, merge: merged, endedAt: inRange });
+    const read = async (cursor?: string): Promise<RunsPage> => {
+      const query = new URLSearchParams({
+        part: 'done',
+        q: 'PROJ-1',
+        backlog: 'shop',
+        outcome: 'merged',
+        ended: '2026-11-01T00:00:00.000Z..2026-11-30T23:59:59.999Z',
+      });
+      if (cursor) query.set('cursor', cursor);
+      return (await (await fetch(`${app.url}/runs?${query}`, { headers: app.auth })).json()) as RunsPage;
+    };
+
+    const first = await read();
+
+    const newest = Array.from({ length: 20 }, (_, i) => `PROJ-${1022 - i}`);
+    expect(first.runs.map((run) => run.key)).toEqual(newest);
+    expect(first.runs.every((run) => run.endedAt === inRange && run.steps !== undefined)).toBe(true);
+    // The counts follow the three filters and not the search: PROJ-2001 is counted, PROJ-1101, -1201 and -1301 are not.
+    expect(first.counts.done).toBe(23);
+    expect(first.counts.all).toBe(23);
+    expect(first.previous).toBeNull();
+    const older = await read(first.next as string);
+    expect(older.runs.map((run) => run.key)).toEqual(['PROJ-1002', 'PROJ-1001']);
+    expect(older.next).toBeNull();
+    expect((await read(older.previous as string)).runs.map((run) => run.key)).toEqual(newest);
+  });
 });
