@@ -3,7 +3,12 @@ import type { AppConfig } from '../../config/env/env';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
 import { RunStop } from '../../agent/run/stop';
-import { storedState } from '../../history/run-state';
+import type { RunStateChange } from '../../history/run-state';
+import { storedState, writeRunState } from '../../history/run-state';
+import { REASON } from '../../contract/states/run-state';
+import { waitOf } from '../../contract/states/waits';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { waitsForMain } from '../backlog/main/readings';
 import type { PipelineResult } from '../../core/errors/pipeline-result';
 import type { VisitDraft } from '../../history/visits/visit';
 import { SandboxService } from '../../sandbox/sandbox.service';
@@ -115,13 +120,15 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
     findRun: jest.fn(async () => state),
     held: async () => false,
     notify: jest.fn(),
-    release: jest.fn(async (_run: RunEntity, change: { status: string; reason?: { code: string } }) => {
+    release: jest.fn(async (_run: RunEntity, change: RunStateChange) => {
       onRelease();
+      writeRunState(state, { status: change.status, reason: change.reason });
       released.push({ status: change.status, code: change.reason?.code });
       return state;
     }),
   };
   const visits = {
+    latestVisits: async () => new Map(),
     finalize: jest.fn(async (attemptId: string | null, closed: RunEntity, visit: VisitDraft) => {
       finalized.push({
         attemptId,
@@ -141,7 +148,14 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
   const clock = new FakeClock();
   const runStop = new RunStop();
   const driverGate = deferred();
-  const driver = { missingInput: async () => null, drive: () => driverGate.promise };
+  const driven: string[] = [];
+  const driver = {
+    missingInput: async () => null,
+    drive: (step: string) => {
+      driven.push(step);
+      return driverGate.promise;
+    },
+  };
   const lifecycle = new RunLifecycle(
     runs as never,
     documents as never,
@@ -164,7 +178,7 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
     driverGate.resolve();
     await new Promise<void>((done) => setImmediate(done));
   };
-  return { lifecycle, runStop, state, released, finalized, written, clock, claim, leave };
+  return { lifecycle, runStop, state, released, finalized, written, driven, clock, claim, leave };
 }
 
 const RUNNING = { key: 'KEY-1', status: 'running', currentStep: 'implement', activeAttempt: 'a1' } as const;
@@ -243,8 +257,8 @@ describe('RunLifecycle.stop', () => {
 
     const stopping = world.lifecycle.stop('KEY-1');
     await Promise.resolve();
-    // The step closes as waiting and the driver leaves, then the kill returns.
-    world.state.status = 'waiting';
+    // The step closes as done and the driver leaves, then the kill returns.
+    world.state.status = 'done';
     await world.leave();
     gate.resolve();
     await stopping;
@@ -273,10 +287,85 @@ describe('RunLifecycle.stop', () => {
 
   it('leaves a run that is not running and has no intent alone', async () => {
     const stopRun = jest.fn();
-    const world = lifecycleWith({ ...RUNNING, status: 'waiting' }, stopRun);
+    const world = lifecycleWith({ ...RUNNING, status: 'done' }, stopRun);
 
     expect(await world.lifecycle.stop('KEY-1')).toEqual({ exitCode: 0, message: 'KEY-1 is stopped' });
     expect(stopRun).not.toHaveBeenCalled();
+    expect(world.released).toEqual([]);
+  });
+
+  it('turns a step that closed into a wait while the Stop waited for it into stopped', async () => {
+    const gate = deferred();
+    const world = lifecycleWith(
+      RUNNING,
+      jest.fn(async () => (await gate.promise, 'gone')),
+    );
+    await world.claim();
+
+    const stopping = world.lifecycle.stop('KEY-1');
+    await Promise.resolve();
+    world.state.status = 'waiting';
+    await world.leave();
+    gate.resolve();
+    await stopping;
+
+    expect(world.released).toEqual([{ status: 'stopped', code: 'STOPPED' }]);
+  });
+
+  it('leaves a run that no start has taken yet alone', async () => {
+    const stopRun = jest.fn();
+    const world = lifecycleWith({ key: 'KEY-1', status: 'waiting', currentStep: 'requirements' }, stopRun);
+
+    expect(await world.lifecycle.stop('KEY-1', 'ana')).toEqual({ exitCode: 0, message: 'KEY-1 is stopped' });
+    expect(world.released).toEqual([]);
+  });
+
+  describe('a run in a wait', () => {
+    const waits = [
+      ['CI', 'pipeline', REASON.ciTimeout],
+      ['main', 'implement', REASON.waitsForMain],
+      ['another task', 'implement', ERROR_CODES.SUBTASKS_RUNNING],
+      ['a planner', 'implement', REASON.asksPlanner],
+      ['no reason', 'implement', undefined],
+    ] as const;
+
+    function waitingRun(step: string, code: string | undefined, stopRun = jest.fn()) {
+      const world = lifecycleWith({ key: 'KEY-1', currentStep: step }, stopRun);
+      writeRunState(world.state, {
+        status: 'waiting',
+        reason: code ? { code, message: 'waits' } : null,
+      });
+      return world;
+    }
+
+    it.each(waits)(
+      'is stored stopped when it waits on %s, and the end of the wait starts nothing',
+      async (_name, step, code) => {
+        const stopRun = jest.fn();
+        const world = waitingRun(step, code, stopRun);
+
+        expect(await world.lifecycle.stop('KEY-1', 'ana')).toEqual({ exitCode: 0, message: 'KEY-1 stopped' });
+
+        expect(stopRun).not.toHaveBeenCalled();
+        const stored = storedState(world.state);
+        expect(stored.state).toBe('stopped');
+        expect(stored.reason?.by).toBe('ana');
+        expect(world.state.currentStep).toBe(step);
+        expect(waitOf(stored.reason?.code)).toBeNull();
+        expect(waitsForMain(world.state)).toBe(false);
+      },
+    );
+
+    it("continues its step on a person's Resume", async () => {
+      const world = waitingRun('pipeline', REASON.ciTimeout);
+
+      await world.lifecycle.stop('KEY-1', 'ana');
+      expect(storedState(world.state).state).toBe('stopped');
+      await world.lifecycle.startDetached('KEY-1', { startBy: 'person' });
+
+      expect(world.driven).toEqual(['pipeline']);
+      await world.leave();
+    });
   });
 
   it('finishes a Stop whose intent survived a restart, even though the run is no longer running', async () => {

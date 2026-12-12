@@ -17,9 +17,8 @@ import { storedState, writeRunState } from '../../history/run-state';
 import { PhaseName, pipelineStepOf, STEPS, type StepName } from '../../contract/steps/steps';
 import { isEpic } from '../../contract/steps/subtask';
 import { REASON } from '../../contract/states/run-state';
-import { stoppedReason } from '../../pipeline/commands/stop-close';
 import { checkBlockResumeStep } from '../../steps/shared/visits/check-block-resume';
-import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../contract/reasons/error-codes';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { RunFolders } from '../../pipeline/lifecycle/run-folders';
 import { ProjectAppendService } from '../../steps/prepare/project-append.service';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -190,25 +189,9 @@ export class RunCommandsService {
       throw new ConflictException(result.message);
     }
     if (isEpic(run)) {
-      await this.holdParent(key, by);
       await this.subtasks.stopAll(run, by);
     }
     return { key, status: 'stopped' };
-  }
-
-  /** A parent that waits between passes, or that a blocked subtask holds, is stopped for good: no pass starts a subtask until Resume. */
-  private async holdParent(key: string, by?: string): Promise<void> {
-    const fresh = await this.runs.findRun(key);
-    const code = fresh ? storedState(fresh).reason?.code : undefined;
-    const held = fresh && storedState(fresh).state === 'waiting';
-    const between = held && SUBTASK_WAIT_CODES.some((wait) => wait === code);
-    if (fresh && (between || (held && code === ERROR_CODES.SUBTASK_BLOCKED))) {
-      await this.runs.release(fresh, {
-        status: 'stopped',
-        reason: stoppedReason(by),
-        stepStartedAt: null,
-      });
-    }
   }
 
   /**
@@ -236,7 +219,6 @@ export class RunCommandsService {
       throw new ConflictException(stopped.message);
     }
     if (isEpic(run)) {
-      await this.holdParent(key);
       await this.closing.removeAll(run);
     }
     await this.folders.remove(key);
