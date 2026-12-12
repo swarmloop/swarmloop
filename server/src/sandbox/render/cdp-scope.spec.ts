@@ -368,6 +368,34 @@ describe('two connections on one relay', () => {
     expect(fromBrowser(worker, b)).toEqual(worker);
   });
 
+  it('forgets a target no connection made once another connection claims it, and can no longer close it', () => {
+    const [a, b] = twoScopes();
+    for (const [scope, sessionId] of [
+      [a, 'S-A'],
+      [b, 'S-B'],
+    ] as const) {
+      const shown = attachEvent(sessionId, 'P1');
+      expect(fromBrowser(shown, scope)).toEqual(shown);
+    }
+    fromBrowser({ sessionId: 'S-A', ...attachEvent('S-A2', 'P1') }, a);
+
+    expect(takeReleased(b)).toEqual([
+      { method: 'Target.detachedFromTarget', params: { sessionId: 'S-B', targetId: 'P1' } },
+    ]);
+    expect(takeUpstream(b).map((m) => [m.method, m.params])).toEqual([
+      ['Target.detachFromTarget', { sessionId: 'S-B' }],
+    ]);
+    const browserDetach = { method: 'Target.detachedFromTarget', params: { sessionId: 'S-B' } };
+    expect(fromBrowser(browserDetach, b)).toBeNull();
+    const close = fromClient({ id: 30, method: 'Target.closeTarget', params: { targetId: 'P1' } }, b);
+    expect(close.upstream).toEqual([]);
+    expect(close.reply?.error?.message).toContain('The target is not one of this connection');
+    const dispose = { id: 31, method: 'Target.disposeBrowserContext', params: { browserContextId: CONTEXT } };
+    expect(fromClient(dispose, b).upstream).toEqual([]);
+    expect(takeReleased(a)).toEqual([]);
+    expect(fromClient(dispose, a).upstream.map((m) => m.params)).toEqual([{ targetId: 'P1' }]);
+  });
+
   it('shows a held target no connection made to both connections when the create fails', () => {
     const [a, b] = twoScopes();
     fromClient({ id: 1, method: 'Target.createTarget', params: {} }, a);

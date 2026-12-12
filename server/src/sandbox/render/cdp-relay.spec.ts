@@ -152,6 +152,59 @@ describe('CdpRelay', () => {
     await browser.noConnections();
   });
 
+  it('never lets a connection close or keep a page another connection claimed after both were shown it', async () => {
+    const browser = await startBrowser((message) => {
+      const result: Reply = { id: message.id, result: {} };
+      if (message.method === 'Target.setDiscoverTargets') {
+        const shown: Reply = (connection) => ({
+          method: 'Target.attachedToTarget',
+          params: { sessionId: `S-${connection}`, waitingForDebugger: false, ...targetInfo('PAGE-1', 'CTX-A') },
+        });
+        return [shown, result];
+      }
+      if (message.method === 'Page.enable' && message.sessionId === 'S-0') {
+        // The page's own session reports it: the connection of that session claims the page.
+        const claimed = {
+          method: 'Target.attachedToTarget',
+          sessionId: 'S-0',
+          params: { sessionId: 'S-0-child', waitingForDebugger: false, ...targetInfo('PAGE-1', 'CTX-A') },
+        };
+        return [claimed, result];
+      }
+      return [result];
+    });
+    const relay = await openRelay(browser, 'CTX-A');
+    const clientA = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    clientA.send({ id: 1, method: 'Browser.getVersion' });
+    await clientA.reply(1);
+    const clientB = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    clientB.send({ id: 1, method: 'Browser.getVersion' });
+    await clientB.reply(1);
+
+    clientA.send({ id: 2, method: 'Target.setDiscoverTargets', params: { discover: true } });
+    await Promise.all([clientA.event('Target.attachedToTarget'), clientB.event('Target.attachedToTarget')]);
+    clientA.send({ id: 3, method: 'Page.enable', sessionId: 'S-0' });
+    await clientA.reply(3);
+
+    expect(await clientB.event('Target.detachedFromTarget')).toEqual({
+      method: 'Target.detachedFromTarget',
+      params: { sessionId: 'S-1', targetId: 'PAGE-1' },
+    });
+    await browser.receivedMatching(
+      (m) => m.method === 'Target.detachFromTarget' && (m.params as { sessionId?: string }).sessionId === 'S-1',
+    );
+    clientB.send({ id: 2, method: 'Target.closeTarget', params: { targetId: 'PAGE-1' } });
+    expect(((await clientB.reply(2)).error as { message: string }).message).toContain('not one of this connection');
+    clientB.send({ id: 3, method: 'Target.disposeBrowserContext', params: { browserContextId: 'CTX-A' } });
+    await clientB.reply(3);
+    clientB.send({ id: 4, method: 'Browser.getVersion' });
+    await clientB.reply(4);
+    expect(browser.received.filter((message) => message.method === 'Target.closeTarget')).toEqual([]);
+
+    expect(clientA.messages.filter((message) => message.method === 'Target.detachedFromTarget')).toEqual([]);
+    expect(clientA.messages.filter((message) => message.method === 'Target.attachedToTarget')).toHaveLength(2);
+  });
+
   it('resumes and detaches a target of another context that the browser attached to the client', async () => {
     const browser = await startBrowser((message) =>
       message.method === 'Target.setAutoAttach'

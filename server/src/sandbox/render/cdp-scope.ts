@@ -350,12 +350,33 @@ export function fromBrowser(message: CdpMessage, scope: CdpScope): CdpMessage | 
   return event(message, scope);
 }
 
-/** The held events whose owner is known now, as the client is to see them, in the order they came. */
+/**
+ * A target shown to this connection while it had no owner, and claimed by another connection since: the scope forgets it
+ * and its sessions, so it can no longer name, close or dispose the page. The client is told its sessions detached.
+ */
+function forgetClaimedByOthers(scope: CdpScope): CdpMessage[] {
+  const detached: CdpMessage[] = [];
+  for (const targetId of [...scope.targets]) {
+    const owner = scope.owners.ownerOf({ targetId });
+    if (owner === undefined || owner === scope) continue;
+    scope.targets.delete(targetId);
+    for (const [sessionId, sessionTarget] of [...scope.sessions]) {
+      if (sessionTarget !== targetId) continue;
+      scope.sessions.delete(sessionId);
+      scope.owed.push(relayCommand(scope, 'Target.detachFromTarget', { sessionId }));
+      detached.push({ method: 'Target.detachedFromTarget', params: { sessionId, targetId } });
+    }
+  }
+  return detached;
+}
+
+/** The events to pass to the client now: the targets it must forget, then the held events whose owner is known, in the order they came. */
 export function takeReleased(scope: CdpScope): CdpMessage[] {
+  const forgotten = forgetClaimedByOthers(scope);
   const held = scope.held.splice(0);
   scope.heldTargets.clear();
   scope.heldSessions.clear();
-  return held.flatMap((message) => fromBrowser(message, scope) ?? []);
+  return [...forgotten, ...held.flatMap((message) => fromBrowser(message, scope) ?? [])];
 }
 
 /** The commands owed to the browser by what fromBrowser has seen, once. */
