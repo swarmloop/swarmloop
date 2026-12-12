@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -9,6 +9,7 @@ import {
   EGRESS_NETWORK,
   EGRESS_SUBNET,
   RENDER_NETWORK,
+  RENDER_PROXY_IP,
   Egress,
   egressEnv,
   egressMode,
@@ -73,7 +74,9 @@ function fakeDocker(state: State) {
     if (first === 'logs') {
       return Promise.resolve(
         state.proxy?.running
-          ? ['3128', '3129', String(CDP_DOOR_PORT)].map((port) => `{"event":"listening","port":${port}}\n`).join('')
+          ? ['3128', '3129', String(CDP_DOOR_PORT), ...Array.from({ length: 32 }, (_, at) => String(3200 + at))]
+              .map((port) => `{"event":"listening","port":${port}}\n`)
+              .join('')
           : '',
       );
     }
@@ -139,6 +142,9 @@ describe('Egress', () => {
     expect(run.join(' ')).toContain(`type=bind,src=/host${policyDir},dst=/policies`);
     expect(run.join(' ')).not.toContain('readonly=true');
     expect(run).toContain('swarmloop.policies=rw');
+    expect(run).toEqual(
+      expect.arrayContaining(['EGRESS_LEASE_PORTS=3200-3231', `EGRESS_RENDER_ADDRESS=${RENDER_PROXY_IP}`]),
+    );
     expect(run.join(' ')).toContain('swarmloop.image=sha256:abc');
     expect(calls).toContainEqual(['network', 'connect', 'bridge', EGRESS_CONTAINER]);
   });
@@ -291,44 +297,108 @@ describe('Egress', () => {
     expect(readdirSync(policyDir)).toHaveLength(19);
   });
 
-  it('writes a private policy named for a credential lease, and release returns its log and removes both files', async () => {
+  it('gives two leases at once two ports, each with a private policy of its hosts and run', async () => {
     const { egress, policyDir } = setup({ image: 'sha256:abc' });
-    const lease = await egress.leaseByCredentials({ hosts: ['fonts.example'], run: 'run-1' });
-    const file = join(policyDir, `${lease.username}.json`);
+    const [first, second] = await Promise.all([
+      egress.leasePort({ hosts: ['fonts.example'], run: 'run-1' }),
+      egress.leasePort({ hosts: ['cdn.example'], run: 'run-2' }),
+    ]);
+    expect([first.proxy, second.proxy].sort()).toEqual([
+      `http://${RENDER_PROXY_IP}:3200`,
+      `http://${RENDER_PROXY_IP}:3201`,
+    ]);
+    const file = join(policyDir, `port-${first.proxy.endsWith(':3200') ? 3200 : 3201}.json`);
     expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
-      hosts: ['fonts.example'],
-      run: 'run-1',
-      password: lease.password,
-    });
-    expect(lease.password.length).toBeGreaterThanOrEqual(24);
-    writeFileSync(join(policyDir, `${lease.username}.log`), '{"verdict":"refused"}\n');
-    expect(lease.release()).toBe('{"verdict":"refused"}\n');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject(
+      first.proxy.endsWith(':3200')
+        ? { hosts: ['fonts.example'], run: 'run-1' }
+        : { hosts: ['cdn.example'], run: 'run-2' },
+    );
+    expect(readdirSync(policyDir).sort()).toEqual(['port-3200.json', 'port-3201.json']);
+  });
+
+  /** What the proxy appends to the log of the lease that holds port 3200 now: one line of a request. */
+  function proxyLine(policyDir: string, verdict: string, lease = leaseIdOf(policyDir)): string {
+    return `${JSON.stringify({ verdict, run: 'run-1', leaseId: lease })}\n`;
+  }
+
+  function leaseIdOf(policyDir: string): string {
+    return (JSON.parse(readFileSync(join(policyDir, 'port-3200.json'), 'utf8')) as { id: string }).id;
+  }
+
+  it('releases a port lease with its log, removes both files and frees the port for the next lease', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const lease = await egress.leasePort({ hosts: ['fonts.example'], run: 'run-1' });
+    writeFileSync(join(policyDir, 'port-3200.log'), proxyLine(policyDir, 'refused'));
+    expect(lease.release()).toBe('{"verdict":"refused","run":"run-1"}\n');
+    expect(readdirSync(policyDir)).toEqual([]);
+    const next = await egress.leasePort({ hosts: [], run: 'run-2' });
+    expect(next.proxy).toBe(`http://${RENDER_PROXY_IP}:3200`);
+  });
+
+  it('keeps a request that ended after its lease was released out of the log of the next lease of that port', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const first = await egress.leasePort({ hosts: [], run: 'run-1' });
+    const firstId = leaseIdOf(policyDir);
+    first.release();
+    writeFileSync(join(policyDir, 'port-3200.log'), proxyLine(policyDir, 'late', firstId));
+    const second = await egress.leasePort({ hosts: [], run: 'run-2' });
+    appendFileSync(join(policyDir, 'port-3200.log'), proxyLine(policyDir, 'own'));
+    expect(second.release()).toBe('{"verdict":"own","run":"run-1"}\n');
     expect(readdirSync(policyDir)).toEqual([]);
   });
 
-  it('releases a credential lease that has no log as empty text', async () => {
+  it('releases a port lease that has no log as empty text', async () => {
     const { egress, policyDir } = setup({ image: 'sha256:abc' });
-    const lease = await egress.leaseByCredentials({ hosts: [], run: 'run-1' });
+    const lease = await egress.leasePort({ hosts: [], run: 'run-1' });
     expect(lease.release()).toBe('');
     expect(readdirSync(policyDir)).toEqual([]);
   });
 
-  it('sweeps an expired credential policy with its log, and keeps a live one past the idle time', async () => {
+  it('makes a lease wait while every port is held, and gives it the port that a release frees', async () => {
+    const { egress } = setup({ image: 'sha256:abc' });
+    const held = await Promise.all(Array.from({ length: 32 }, () => egress.leasePort({ hosts: [], run: 'r' })));
+    expect(held.map((lease) => lease.proxy)).toContain(`http://${RENDER_PROXY_IP}:3231`);
+    let resolved: string | null = null;
+    const waiting = egress.leasePort({ hosts: [], run: 'r' }).then((lease) => (resolved = lease.proxy));
+    await egress.ensure();
+    expect(resolved).toBeNull();
+    held[5]?.release();
+    await waiting;
+    expect(resolved).toBe(`http://${RENDER_PROXY_IP}:${3200 + 5}`);
+  });
+
+  it('removes the port leases an earlier server left when it starts, and keeps an address policy', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const address = await egress.lease({ hosts: [] });
+    await egress.leasePort({ hosts: [], run: 'r' });
+    writeFileSync(join(policyDir, 'port-3200.log'), 'x\n');
+    const restarted = setup({ image: 'sha256:abc' });
+    const second = new Egress({
+      docker: restarted.docker,
+      policyDir,
+      daemonPath: (dir) => Promise.resolve(`/host${dir}`),
+      now: () => 1_000,
+      uid: 501,
+      own: 501,
+    });
+    expect(readdirSync(policyDir)).toEqual([`${address.ip}.json`]);
+    expect((await second.leasePort({ hosts: [], run: 'r' })).proxy).toBe(`http://${RENDER_PROXY_IP}:3200`);
+  });
+
+  it('sweeps an expired port lease with its log, and keeps a live one past the idle time', async () => {
     const { egress, policyDir, tick } = setup({ image: 'sha256:abc' });
-    const live = await egress.leaseByCredentials({ hosts: [], run: 'a' });
-    const old = await egress.leaseByCredentials({ hosts: [], run: 'b' });
-    writeFileSync(join(policyDir, `${old.username}.log`), 'x\n');
+    await egress.leasePort({ hosts: [], run: 'a' });
+    await egress.leasePort({ hosts: [], run: 'b' });
+    writeFileSync(join(policyDir, 'port-3201.log'), 'x\n');
     tick(11 * 60_000);
     await egress.lease({ hosts: [] });
-    writeFileSync(join(policyDir, `${live.username}.log`), '{"verdict":"allowed"}\n');
-    await egress.lease({ hosts: [] });
-    expect(readdirSync(policyDir)).toContain(`${live.username}.json`);
-    expect(readdirSync(policyDir)).toContain(`${live.username}.log`);
+    expect(readdirSync(policyDir)).toEqual(
+      expect.arrayContaining(['port-3200.json', 'port-3201.json', 'port-3201.log']),
+    );
     tick(27 * 60 * 60_000);
     await egress.lease({ hosts: [] });
-    const left = readdirSync(policyDir);
-    expect(left.filter((name) => name.startsWith('lease-'))).toEqual([]);
+    expect(readdirSync(policyDir).filter((name) => name.startsWith('port-'))).toEqual([]);
   });
 
   it('writes the door of a check network with its target and expiry, and release removes it', async () => {

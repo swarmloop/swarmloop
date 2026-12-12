@@ -1,7 +1,7 @@
-import { randomBytes, randomInt } from 'crypto';
-import { chownSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { randomInt } from 'crypto';
+import { chownSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 /** A policy that is still valid but old enough that its container should be on the network by now. */
 interface IdlePolicy {
@@ -10,7 +10,7 @@ interface IdlePolicy {
 }
 
 /** Writes a policy that does not exist yet, readable by `reader` only. Returns false when the file is taken. */
-function writePolicyFile(file: string, body: string, reader: number, own: number): boolean {
+export function writePolicyFile(file: string, body: string, reader: number, own: number): boolean {
   try {
     writeFileSync(file, body, { flag: 'wx', mode: 0o600 });
   } catch {
@@ -51,33 +51,6 @@ export function writeAddressLease(
   throw new SwarmloopError('no free sandbox address');
 }
 
-/** A lease that the client names with credentials. Releasing it returns the proxy's log of its requests. */
-export function writeCredentialLease(
-  files: LeaseFiles,
-  policy: object,
-  now: number,
-  ttlMs: number,
-): { username: string; password: string; release: () => string } {
-  const username = `lease-${randomBytes(9).toString('base64url')}`;
-  const password = randomBytes(24).toString('base64url');
-  const body = `${JSON.stringify({ ...policy, password, issued: now, expires: now + ttlMs })}\n`;
-  const file = join(files.dir, `${username}.json`);
-  if (!writePolicyFile(file, body, files.reader, files.own)) {
-    throw new SwarmloopError('the egress lease already exists');
-  }
-  const log = join(files.dir, `${username}.log`);
-  return {
-    username,
-    password,
-    release: () => {
-      const text = existsSync(log) ? readFileSync(log, 'utf8') : '';
-      removePolicyFile(file);
-      removePolicyFile(log);
-      return text;
-    },
-  };
-}
-
 /**
  * The door of a check network: `cdp-<door>.json` names the browser that the proxy's address on that network leads to.
  * An address can come back (Docker reuses subnets, a dead server leaves its file), so a file of the same door is replaced.
@@ -101,7 +74,7 @@ export function writeDoorFile(
 /**
  * Drops the policies that expired, and returns those that outlived their grace time: a server killed mid-step leaves
  * its files behind. A fresh file is kept, because its container may not have started yet. A request log goes with
- * its expired policy.
+ * its expired policy; a port lease file is swept the same way.
  */
 export function dropExpired(dir: string, now: number, ttlMs: number, graceMs: number): IdlePolicy[] {
   const idle: IdlePolicy[] = [];
@@ -135,7 +108,7 @@ function isDoorFile(name: string): boolean {
   return name.startsWith('cdp-');
 }
 
-/** Only a policy named for an address can be idle; a credential policy has no container address. */
+/** Only a policy named for an address can be idle; a port lease or a door has no container address. */
 function isIpPolicy(name: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}\.json$/.test(name);
 }

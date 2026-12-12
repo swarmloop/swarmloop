@@ -3,14 +3,8 @@ import { chownSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { imageMissing, imageName } from '../images/image-resolver';
-import {
-  dropExpired,
-  removePolicyFile,
-  writeAddressLease,
-  writeCredentialLease,
-  writeDoorFile,
-  type LeaseFiles,
-} from './egress-lease-files';
+import { dropExpired, removePolicyFile, writeAddressLease, writeDoorFile, type LeaseFiles } from './leases/lease-files';
+import { RenderLeases } from './leases/render-leases';
 
 /** The internal network every sandbox lives on. It has no route out: the egress proxy is the only way. */
 export const EGRESS_NETWORK = 'swarmloop-sandbox';
@@ -23,8 +17,11 @@ const EGRESS_PROXY = `http://${EGRESS_IP}:3128`;
  * joins it at the address below, so the renderer's only way out is the proxy.
  */
 export const RENDER_NETWORK = 'swarmloop-render';
-const RENDER_PROXY_IP = '198.19.0.2';
-export const RENDER_PROXY_URL = `http://${RENDER_PROXY_IP}:3128`;
+export const RENDER_PROXY_IP = '198.19.0.2';
+/** The ports of the proxy that name a render lease, each held by one lease at a time. */
+const LEASE_PORT_FIRST = 3200;
+const LEASE_PORT_LAST = 3231;
+const LEASE_PORTS = Array.from({ length: LEASE_PORT_LAST - LEASE_PORT_FIRST + 1 }, (_, at) => LEASE_PORT_FIRST + at);
 /** The model API on the proxy. A CLI pointed here sends a placeholder key; the proxy sends the real one. */
 export const EGRESS_API = `http://${EGRESS_IP}:3129`;
 /** The port of the proxy's browser door on a check network. */
@@ -33,7 +30,7 @@ export const CDP_DOOR_PORT = 9222;
 const POLICY_TTL_MS = 26 * 60 * 60_000;
 /** Time between writing a policy and its container joining the network, with room for a slow image pull. */
 const POLICY_GRACE_MS = 10 * 60_000;
-/** The proxy writes the request log of a credential lease next to its policy, so the mount is writable. */
+/** The proxy writes the request log of a port lease next to its policy, so the mount is writable. */
 const POLICIES_MOUNT = 'rw';
 
 type EgressMode = 'proxy' | 'open';
@@ -52,13 +49,6 @@ export interface EgressPolicy {
 interface EgressLease {
   ip: string;
   release: () => void;
-}
-
-interface CredentialLease {
-  username: string;
-  password: string;
-  /** Removes the lease and returns the proxy's log of its requests, one line each. */
-  release: () => string;
 }
 
 type Docker = (args: string[], timeoutMs?: number) => Promise<string>;
@@ -119,8 +109,12 @@ export class Egress {
   private ready: Promise<void> | null = null;
   /** Who reads the policies: `uid`, or root when the policy directory cannot be handed over. */
   private reader = 0;
+  /** The leases of the renderer. A new server removes the port leases of the one before it. */
+  private readonly renderLeases: RenderLeases;
 
-  constructor(private readonly deps: EgressDeps) {}
+  constructor(private readonly deps: EgressDeps) {
+    this.renderLeases = new RenderLeases({ dir: deps.policyDir, address: RENDER_PROXY_IP, ports: LEASE_PORTS });
+  }
 
   /** Checked before every lease, so a proxy that was removed or stopped comes back for the next step. */
   ensure(): Promise<void> {
@@ -150,13 +144,14 @@ export class Egress {
   }
 
   /**
-   * A lease for a client that sends proxy credentials, such as the renderer's browser, instead of having an address
-   * of its own. The proxy logs each request of the lease; release returns that log and removes the lease.
+   * A lease for a client with no address of its own, such as the renderer's browser, keyed by a port of the proxy on the
+   * render network: the proxy URL to give the browser context. Waits while every port is held. The proxy logs each
+   * request of the lease; release returns that log and removes the lease.
    */
-  async leaseByCredentials(policy: { hosts: string[]; run: string }): Promise<CredentialLease> {
+  async leasePort(policy: { hosts: string[]; run: string }): Promise<{ proxy: string; release: () => string }> {
     await this.ensure();
     await this.dropStale();
-    return writeCredentialLease(this.files(), policy, this.deps.now(), POLICY_TTL_MS);
+    return this.renderLeases.lease(this.files(), policy, this.deps.now(), POLICY_TTL_MS);
   }
 
   private files(): LeaseFiles {
@@ -233,6 +228,10 @@ export class Egress {
         `swarmloop.user=${this.reader}`,
         '--label',
         `swarmloop.policies=${POLICIES_MOUNT}`,
+        '-e',
+        `EGRESS_LEASE_PORTS=${LEASE_PORT_FIRST}-${LEASE_PORT_LAST}`,
+        '-e',
+        `EGRESS_RENDER_ADDRESS=${RENDER_PROXY_IP}`,
         '--mount',
         `type=bind,src=${policies},dst=/policies`,
         '--network',
@@ -285,7 +284,7 @@ export class Egress {
     let logs = '';
     for (let waited = 0; waited < (this.deps.startMs ?? 15_000); waited += 200) {
       logs = await this.deps.docker(['logs', EGRESS_CONTAINER]).catch(() => '');
-      if ([3128, 3129, CDP_DOOR_PORT].every((port) => logs.includes(`"port":${port}`))) {
+      if ([3128, 3129, CDP_DOOR_PORT, ...LEASE_PORTS].every((port) => logs.includes(`"port":${port}`))) {
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 200));
