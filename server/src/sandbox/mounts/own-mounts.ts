@@ -35,10 +35,6 @@ export class OwnMounts {
 
   constructor(private readonly docker: () => DockerRunner) {}
 
-  async resolveBind(path: string): Promise<string> {
-    return resolveDaemonPath(path, (await this.read()).binds);
-  }
-
   async withDaemonPaths(mounts: SandboxMount[]): Promise<SandboxMount[]> {
     const own = await this.read();
     return mounts.map((mount) => (mount.volume || mount.daemonPath ? mount : resolveOwnMount(mount, own)));

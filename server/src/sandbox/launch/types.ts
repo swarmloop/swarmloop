@@ -29,7 +29,8 @@ export interface SandboxLaunch {
   unsetEnv?: string[];
   /** Durable home for the vendor session. Replaces the /home/sandbox tmpfs. */
   statePath?: string;
-  stateDaemonPath?: string;
+  /** The state folder as the daemon mounts it at /home/sandbox, resolved through the server's own mounts. */
+  stateMount?: SandboxMount;
   /** Run in the project's own image, with the agent CLI mounted read-only from a volume. */
   project?: ProjectLaunch;
   /** The run folder mounted at /tmp of a project container. Every project container has one; no other does. */
@@ -69,7 +70,7 @@ export interface ProjectLaunch {
   /** The image has no CA bundle of its own, so OpenSSL tools use the one from the CLI volume. */
   certFile: boolean;
   /** Package-manager caches below /home/sandbox, kept between runs. */
-  caches: { daemonPath: string; containerPath: string }[];
+  caches: SandboxMount[];
   /** A shell command to run instead of the agent CLI, for the setup of the environment. */
   shell?: string;
 }

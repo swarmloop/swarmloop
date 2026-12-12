@@ -26,8 +26,14 @@ export function assertProject(project: ProjectLaunch, command: string[], home: s
     if (!path.startsWith('/home/sandbox/') || path.split('/').includes('..') || path.endsWith('/')) {
       throw new SwarmloopError(`cache path ${path} is not allowed`);
     }
-    assertDaemonPath(cache.daemonPath, home);
+    assertStateMount(cache, home);
   }
+}
+
+/** A folder of the server's data mounted writable: its place on the daemon is allowed and its mount text is valid. */
+export function assertStateMount(mount: SandboxMount, home: string): void {
+  assertDaemonPath(mount.daemonPath ?? mount.hostPath, home);
+  sandboxMount(mount);
 }
 
 /** The empty `/work` folder of a container with no checkout: that exact host path at `/work`, never a prefix. */

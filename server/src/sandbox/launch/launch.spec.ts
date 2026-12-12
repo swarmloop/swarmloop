@@ -304,6 +304,32 @@ describe('sandbox launch', () => {
     expect(() => sandboxArgs(launch({ statePath: home }), home)).toThrow(SwarmloopError);
   });
 
+  it('mounts the feature home from a volume subpath or a daemon path of its state mount', () => {
+    const statePath = '/app/data/agent-state/PROJ-1';
+    const state = { hostPath: statePath, containerPath: '/home/sandbox', readonly: false };
+    const volume = sandboxArgs(
+      launch({
+        statePath,
+        stateMount: { ...state, volume: 'swarmloop-data', volumeSubpath: 'agent-state/PROJ-1' },
+      }),
+      home,
+    );
+    expect(volume.join(' ')).toContain(
+      'type=volume,src=swarmloop-data,volume-subpath=agent-state/PROJ-1,dst=/home/sandbox,readonly=false',
+    );
+    const bind = sandboxArgs(
+      launch({ statePath, stateMount: { ...state, daemonPath: '/Users/dev/agent-state/PROJ-1' } }),
+      home,
+    );
+    expect(bind.join(' ')).toContain('type=bind,src=/Users/dev/agent-state/PROJ-1,dst=/home/sandbox,readonly=false');
+    expect(() =>
+      sandboxArgs(launch({ statePath, stateMount: { ...state, volume: 'bad name', volumeSubpath: 'a' } }), home),
+    ).toThrow(SwarmloopError);
+    expect(() => sandboxArgs(launch({ statePath, stateMount: { ...state, daemonPath: home } }), home)).toThrow(
+      SwarmloopError,
+    );
+  });
+
   it('mounts only the target directory for a third-party path', () => {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-mounts-'));
     mkdirSync(join(root, 'beta'));
