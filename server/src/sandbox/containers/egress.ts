@@ -30,8 +30,8 @@ export const CDP_DOOR_PORT = 9222;
 const POLICY_TTL_MS = 26 * 60 * 60_000;
 /** Time between writing a policy and its container joining the network, with room for a slow image pull. */
 const POLICY_GRACE_MS = 10 * 60_000;
-/** The proxy writes the request log of a port lease next to its policy, so the mount is writable. */
-const POLICIES_MOUNT = 'rw';
+/** The label that holds the arguments a proxy was started with. */
+const ARGS_LABEL = 'swarmloop.args';
 
 type EgressMode = 'proxy' | 'open';
 
@@ -199,55 +199,17 @@ export class Egress {
     } catch {
       throw imageMissing(image);
     }
-    if (await this.proxyUp(imageId)) {
+    const policies = await this.deps.daemonPath(this.deps.policyDir);
+    const { args, label } = proxyRunArgs({ image, imageId, user: this.reader, policies });
+    if (await this.proxyUp(label)) {
       return;
     }
     await this.deps.docker(['rm', '-f', EGRESS_CONTAINER]).catch(() => '');
-    const policies = await this.deps.daemonPath(this.deps.policyDir);
     try {
-      await this.deps.docker([
-        'run',
-        '-d',
-        '--name',
-        EGRESS_CONTAINER,
-        '--restart',
-        'unless-stopped',
-        '--user',
-        `${this.reader}:${this.reader}`,
-        '--read-only',
-        '--cap-drop',
-        'ALL',
-        '--security-opt',
-        'no-new-privileges',
-        '--pids-limit',
-        '256',
-        '--memory',
-        '512m',
-        '--log-opt',
-        'max-size=10m',
-        '--log-opt',
-        'max-file=3',
-        '--label',
-        `swarmloop.image=${imageId}`,
-        '--label',
-        `swarmloop.user=${this.reader}`,
-        '--label',
-        `swarmloop.policies=${POLICIES_MOUNT}`,
-        '-e',
-        `EGRESS_LEASE_PORTS=${LEASE_PORT_FIRST}-${LEASE_PORT_LAST}`,
-        '-e',
-        `EGRESS_RENDER_ADDRESS=${RENDER_PROXY_IP}`,
-        '--mount',
-        `type=bind,src=${policies},dst=/policies`,
-        '--network',
-        EGRESS_NETWORK,
-        '--ip',
-        EGRESS_IP,
-        image,
-      ]);
+      await this.deps.docker(args);
       await this.deps.docker(['network', 'connect', 'bridge', EGRESS_CONTAINER]);
     } catch (error) {
-      if (await this.proxyUp(imageId)) {
+      if (await this.proxyUp(label)) {
         return;
       }
       throw new SwarmloopError(`egress proxy cannot start: ${error instanceof Error ? error.message : String(error)}`);
@@ -298,8 +260,11 @@ export class Egress {
     throw new Error(`it does not listen: ${tail || 'no output'} (docker logs ${EGRESS_CONTAINER})`);
   }
 
-  /** Running, from the current image, on the sandbox network at its address, and with a way out. */
-  private async proxyUp(imageId: string): Promise<boolean> {
+  /**
+   * Running, started with the arguments this server would start it with now (`expected` is their label), on the
+   * sandbox network at its address, and with a way out.
+   */
+  private async proxyUp(expected: string): Promise<boolean> {
     try {
       const raw = await this.deps.docker([
         'inspect',
@@ -311,9 +276,7 @@ export class Egress {
       const nets = (networks ?? {}) as Record<string, { IPAddress?: string }>;
       return (
         running === true &&
-        (labels as Record<string, string> | null)?.['swarmloop.image'] === imageId &&
-        (labels as Record<string, string>)['swarmloop.user'] === String(this.reader) &&
-        (labels as Record<string, string>)['swarmloop.policies'] === POLICIES_MOUNT &&
+        (labels as Record<string, string> | null)?.[ARGS_LABEL] === expected &&
         nets[EGRESS_NETWORK]?.IPAddress === EGRESS_IP &&
         nets.bridge !== undefined
       );
@@ -360,6 +323,52 @@ export class Egress {
       );
     }
   }
+}
+
+/**
+ * The `docker run` arguments of the proxy and their label. The label holds the image id and every argument but
+ * itself, so a running proxy is the one this server would start exactly when its label equals this one.
+ */
+function proxyRunArgs(start: { image: string; imageId: string; user: number; policies: string }): {
+  args: string[];
+  label: string;
+} {
+  const options = [
+    'run',
+    '-d',
+    '--name',
+    EGRESS_CONTAINER,
+    '--restart',
+    'unless-stopped',
+    '--user',
+    `${start.user}:${start.user}`,
+    '--read-only',
+    '--cap-drop',
+    'ALL',
+    '--security-opt',
+    'no-new-privileges',
+    '--pids-limit',
+    '256',
+    '--memory',
+    '512m',
+    '--log-opt',
+    'max-size=10m',
+    '--log-opt',
+    'max-file=3',
+    '-e',
+    `EGRESS_LEASE_PORTS=${LEASE_PORT_FIRST}-${LEASE_PORT_LAST}`,
+    '-e',
+    `EGRESS_RENDER_ADDRESS=${RENDER_PROXY_IP}`,
+    // The proxy writes the request log of a port lease next to its policy, so the mount is writable.
+    '--mount',
+    `type=bind,src=${start.policies},dst=/policies`,
+    '--network',
+    EGRESS_NETWORK,
+    '--ip',
+    EGRESS_IP,
+  ];
+  const label = JSON.stringify([start.imageId, ...options, start.image]);
+  return { args: [...options, '--label', `${ARGS_LABEL}=${label}`, start.image], label };
 }
 
 /** `docker inspect --format` with several `json` values separated by spaces. */
