@@ -277,7 +277,6 @@ export function epicMainKit(flow: () => Flow) {
     childKey,
     seedEpic,
     seedBacklog,
-    commitIn,
     landOnMain,
     backlogPass,
     settleAll,
