@@ -1,3 +1,4 @@
+import type { RunSummary } from '../../contract/api';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { BadRequestException } from '@nestjs/common';
 import { mkdtemp } from 'fs/promises';
@@ -168,4 +169,38 @@ describe('pageOf', () => {
         expect(() => pageOf(runs, { part: 'done', q: '', cursor })).toThrow(BadRequestException);
       }
     }));
+});
+
+describe('pageOf with filters', () => {
+  const rows = Array.from({ length: 50 }, (_, n) => {
+    const key = `r-${String(n).padStart(2, '0')}`;
+    return {
+      key,
+      name: key,
+      title: key,
+      state: 'done',
+      parentKey: null,
+      stateReason: null,
+      outcome: n % 2 === 0 ? 'merged' : 'closed',
+      createdAt: `2026-12-01T10:${String(59 - n).padStart(2, '0')}:00.000Z`,
+    };
+  }) as unknown as RunSummary[];
+
+  it('pages a filtered done part older and newer, and keeps the filtered counts', () => {
+    const query = { part: 'done' as const, q: '', outcome: 'merged' as const };
+    const first = pageOf(rows, query);
+    expect(first.runs).toHaveLength(20);
+    expect(first.counts.done).toBe(25);
+    const second = pageOf(rows, { ...query, cursor: first.next! });
+    expect(second.runs).toHaveLength(5);
+    expect(second.next).toBeNull();
+    expect(second.counts.done).toBe(25);
+    expect(pageOf(rows, { ...query, cursor: second.previous! })).toEqual(first);
+  });
+
+  it('answers an empty page with zero counts when nothing matches', () => {
+    const page = pageOf(rows, { part: 'done', q: '', backlog: 'nowhere' });
+    expect(page.runs).toEqual([]);
+    expect(page.counts.all).toBe(0);
+  });
 });

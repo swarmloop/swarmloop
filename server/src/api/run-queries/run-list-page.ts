@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { RunSummary } from '../../contract/api';
-import { filterRuns, nested, type Part, type RunsPage } from '../../contract/views/run-list';
+import { filterRuns, nested, type RunsPage, type RunsQuery } from '../../contract/views/run-list';
 
 /** Top-level runs a `done`, `planned` or `all` page holds. */
 const PAGE_SIZE = 20;
@@ -58,9 +58,10 @@ function pageRange(tops: RunSummary[], cursor: string | undefined): [number, num
 }
 
 /** One page of the run list: `active` and `needs-you` whole, `done`, `planned` and `all` 20 top-level runs from the cursor, each with its subtasks. */
-export function pageOf(rows: RunSummary[], query: { part: Part; q: string; cursor?: string }): RunsPage {
-  const { visible, otherMatches } = filterRuns(rows, query.q, query.part);
-  const { counts } = filterRuns(rows, '', 'all');
+export function pageOf(rows: RunSummary[], query: RunsQuery): RunsPage {
+  const { backlog, outcome, ended } = query;
+  const { visible, otherMatches } = filterRuns(rows, query.q, query.part, { backlog, outcome, ended });
+  const { counts } = filterRuns(rows, '', 'all', { backlog, outcome, ended });
   const { tops, children } = nested(visible);
   const groupOf = (top: RunSummary): RunSummary[] => [top, ...(children.get(top.key) ?? [])];
   if (query.part === 'active' || query.part === 'needs-you') {

@@ -46,6 +46,43 @@ describe('RunsController', () => {
     }
   });
 
+  it('answers 400 when backlog, outcome or ended is given twice, before it reads their values', () => {
+    const controller = controllerWith();
+    const repeated = ['a', 'b'] as unknown as string;
+    expect(() => controller.list(undefined, undefined, undefined, repeated)).toThrow(/each given once/);
+    expect(() => controller.list(undefined, undefined, undefined, undefined, repeated)).toThrow(/each given once/);
+    expect(() => controller.list(undefined, undefined, undefined, undefined, undefined, repeated)).toThrow(
+      /each given once/,
+    );
+  });
+
+  it('answers 400 in plain words for an unknown outcome and an unreadable ended', () => {
+    const controller = controllerWith();
+    expect(() => controller.list(undefined, undefined, undefined, undefined, 'done')).toThrow(/outcome is one of/);
+    expect(() => controller.list(undefined, undefined, undefined, undefined, undefined, 'x..y')).toThrow(/ended is/);
+  });
+
+  it('passes the filters to the queries, and none when they are absent or empty', async () => {
+    const list = jest.fn().mockResolvedValue({});
+    const controller = new RunsController(
+      { list } as unknown as RunQueriesService,
+      {} as RunCommandsService,
+      {} as CommandService,
+      {} as UserSettingRepository,
+    );
+    await controller.list('done', 'x', undefined, 'core', 'failed', '2026-12-01T00:00:00.000Z..');
+    expect(list).toHaveBeenLastCalledWith({
+      part: 'done',
+      q: 'x',
+      cursor: undefined,
+      backlog: 'core',
+      outcome: 'failed',
+      ended: { from: '2026-12-01T00:00:00.000Z', to: null },
+    });
+    await controller.list('all', undefined, undefined, '', '', '');
+    expect(list).toHaveBeenLastCalledWith({ part: 'all', q: '', cursor: undefined });
+  });
+
   it('passes the paging of the events to the queries', async () => {
     const page = { events: [], next: null };
     const queries = { stepEventPage: jest.fn().mockResolvedValue(page) };

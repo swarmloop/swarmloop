@@ -30,7 +30,7 @@ import {
   TicketKeysView,
 } from '../contract/api';
 import { Actor } from '../auth/guard/actor.decorator';
-import { parsePart, type RunsPage } from '../contract/views/run-list';
+import { isRunOutcomeFilter, parseEnded, parsePart, type RunsPage, type RunsQuery } from '../contract/views/run-list';
 import type { CommandInput, CommandReceipt } from '../contract/commands/command';
 import type { AgentCallTextsView } from '../contract/steps/agent-call';
 import type { StepEventPage } from '../contract/steps/step-events';
@@ -56,13 +56,33 @@ export class RunsController {
   ) {}
 
   @Get('runs')
-  list(@Query('part') part?: string, @Query('q') q?: string, @Query('cursor') cursor?: string): Promise<RunsPage> {
-    for (const value of [part, q, cursor]) {
+  list(
+    @Query('part') part?: string,
+    @Query('q') q?: string,
+    @Query('cursor') cursor?: string,
+    @Query('backlog') backlog?: string,
+    @Query('outcome') outcome?: string,
+    @Query('ended') ended?: string,
+  ): Promise<RunsPage> {
+    for (const value of [part, q, cursor, backlog, outcome, ended]) {
       if (value !== undefined && typeof value !== 'string') {
-        throw new BadRequestException('part, q and cursor are each given once');
+        throw new BadRequestException('part, q, cursor, backlog, outcome and ended are each given once');
       }
     }
-    return this.queries.list({ part: parsePart(part ?? null), q: q ?? '', cursor });
+    const query: RunsQuery = { part: parsePart(part ?? null), q: q ?? '', cursor };
+    if (backlog) query.backlog = backlog;
+    if (outcome) {
+      if (!isRunOutcomeFilter(outcome)) {
+        throw new BadRequestException('outcome is one of merged, closed, skipped or failed');
+      }
+      query.outcome = outcome;
+    }
+    if (ended) {
+      const range = parseEnded(ended);
+      if (!range) throw new BadRequestException('ended is two dates joined by "..", either side may be empty');
+      query.ended = range;
+    }
+    return this.queries.list(query);
   }
 
   @Get('runs/:key/history')
