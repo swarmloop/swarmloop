@@ -4,37 +4,28 @@ import { ConnectionsService } from '../../auth/connections/connections.service';
 import { AppConfig } from '../../config/env/env';
 import { assertRepoAllowed, isProjectName, repoAllowed } from '../../config/agents/checkout-path';
 import { repositoryPick } from '../../config/agents/repository-pick';
-import type { CreateRepositoryBody, RemoteEntry, RemoteListView, RemoteRepository } from '../../contract/api';
+import type {
+  CreateRepositoryBody,
+  RemoteEntry,
+  RemoteListView,
+  RemoteRepository,
+  RepositoryOwner,
+} from '../../contract/api';
 import { Clock } from '../../core/clock';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { git, gitDetail } from '../../git/git';
 import { withGitHostRetries } from '../../git/host-retry';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { RemoteListsRepository } from '../../history/catalogs/remote-lists.repository';
+import { refreshDue } from '../../history/catalogs/refresh-due';
 import { codeHostAdapter, codeHostAdapters } from '../../integrations/code-host/adapters';
 import { CodeHostRegistry, type CodeHostName } from '../../integrations/code-host/code-host.registry';
-import type { CodeHost } from '../../integrations/code-host/code-host';
 import type { RunHosts } from '../../integrations/code-host/run-hosts';
-import { CheckoutPlacement, type Placement } from './checkout-placement';
-import { type HostSnapshot, RemoteCache } from './remote-cache';
+import { CheckoutPlacement } from './checkout-placement';
+import { entryOf, type HostList, named, readHost } from './remote-entries';
+import { RemoteWrites } from './remote-writes';
 
-const MAX_PAGES = 20;
-
-/** The listed repositories a value names: `owner/name` by its label, a bare name by its name. */
-function named(repositories: RemoteEntry[], value: string): RemoteEntry[] {
-  if (repositoryPick(value) === null) {
-    return repositories.filter((repository) => repository.name === value);
-  }
-  return repositories.filter(
-    (repository) => `${repository.owner}/${repository.name}`.toLowerCase() === value.toLowerCase(),
-  );
-}
-
-/** The listed form of a repository in the place it was given. */
-function entryOf(repository: RemoteRepository, placed: Placement): RemoteEntry {
-  return 'blocked' in placed
-    ? { ...repository, cloned: false, blocked: placed.blocked }
-    : { ...repository, cloned: placed.cloned };
-}
+const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * The repositories of the connected code hosts, and the clone and create that put them under the checkouts root.
@@ -43,8 +34,7 @@ function entryOf(repository: RemoteRepository, placed: Placement): RemoteEntry {
 @Injectable()
 export class RemoteRepositories {
   private readonly logger = new Logger(RemoteRepositories.name);
-  /** By person and host: each person sees the repositories their own token reaches. */
-  private readonly cache: RemoteCache;
+  private readonly writes = new RemoteWrites();
   private readonly placement: CheckoutPlacement;
 
   constructor(
@@ -52,89 +42,79 @@ export class RemoteRepositories {
     private readonly clock: Clock,
     private readonly hosts: CodeHostRegistry,
     private readonly checkouts: CheckoutRepository,
+    private readonly lists: RemoteListsRepository,
     @Optional() private readonly connections?: ConnectionsService,
   ) {
-    this.cache = new RemoteCache(clock);
-    this.placement = new CheckoutPlacement(config, hosts);
+    this.placement = new CheckoutPlacement(config, hosts, checkouts);
   }
 
-  async list(actor: string | null = null): Promise<RemoteListView> {
-    const hosts = await this.hosts.forRun(actor);
-    const names = this.configured(hosts);
-    if (names.length === 0) {
-      return this.noToken();
-    }
-    const snapshots = await Promise.all(names.map((name) => this.snapshot(hosts, name, actor)));
-    return this.view(snapshots, false, null);
-  }
-
-  /** The list from the cached snapshots only. */
+  /** The list from the stored rows of this person's hosts. It never calls a host or git; a host with no row adds nothing. */
   async cachedList(actor: string | null): Promise<RemoteListView> {
     const names = this.configured(await this.hosts.forRun(actor));
     if (names.length === 0) {
       return this.noToken();
     }
-    const snapshots: HostSnapshot[] = [];
+    const stored: HostList[] = [];
     const errors: string[] = [];
     let loading = false;
     for (const name of names) {
-      const snapshot = this.cache.snapshot(actor, name);
-      const failure = this.cache.failure(actor, name);
-      if (snapshot) {
-        snapshots.push(snapshot);
+      const row = await this.lists.find(await this.rowLogin(actor, name), name);
+      if (row) {
+        stored.push({
+          repositories: JSON.parse(row.repositories) as RemoteRepository[],
+          owners: JSON.parse(row.owners) as RepositoryOwner[],
+        });
+        if (row.failure !== null) {
+          errors.push(
+            `${codeHostAdapter(name)?.label ?? name}: ${row.failure} (tried at ${row.triedAt ?? 'an unknown time'})`,
+          );
+        }
       }
-      if (failure !== undefined) {
-        errors.push(`${codeHostAdapter(name)?.label ?? name}: ${failure}`);
-      } else if (!snapshot) {
-        loading = true;
-      }
+      loading ||= this.writes.has(actor ?? '', name);
     }
-    return this.view(snapshots, loading, errors.length > 0 ? errors.join('; ') : null);
+    return this.view(stored, loading, errors.length > 0 ? errors.join('; ') : null);
   }
 
-  /**
-   * The hosts a refresh is due for: a missing or stale snapshot, no refresh pending, no failure kept.
-   * Each one is marked pending in the same step that finds it, so two reads never claim the same host.
-   */
-  async claimDue(actor: string | null): Promise<CodeHostName[]> {
+  /** Marks each configured host of the person as being refreshed, and returns those hosts. */
+  async markPending(actor: string | null): Promise<CodeHostName[]> {
     const names = this.configured(await this.hosts.forRun(actor));
-    const due = names.filter(
-      (name) =>
-        this.cache.failure(actor, name) === undefined &&
-        !this.cache.fresh(actor, name) &&
-        !this.cache.isPending(actor, name),
-    );
-    for (const name of due) {
-      this.cache.markPending(actor, name);
+    for (const name of names) {
+      this.writes.mark(actor ?? '', name);
     }
-    return due;
+    return names;
   }
 
   clearPending(actor: string | null, host: CodeHostName): void {
-    this.cache.clearPending(actor, host);
+    this.writes.clear(actor ?? '', host);
   }
 
-  /** Reads one host again and keeps the result: the snapshot, or the failure, which is thrown on. */
+  /** Reads one host again and stores the list in the person's row, or the failure, which is thrown on. */
   async refresh(actor: string | null, host: CodeHostName): Promise<void> {
     try {
-      const hosts = await this.hosts.forRun(actor, host);
-      this.cache.store(actor, host, await this.read(hosts.byName(host)));
-    } catch (error) {
-      this.cache.fail(actor, host, error instanceof Error ? error.message : String(error));
-      throw error;
+      await this.refreshRow(actor, host, await this.rowLogin(actor, host));
     } finally {
-      this.cache.clearPending(actor, host);
+      this.clearPending(actor, host);
     }
   }
 
-  /** Drops the failures kept for a person, so the next read refreshes those hosts again. */
-  retry(actor: string | null): void {
-    this.cache.dropFailures(actor);
+  /**
+   * The daily refresh: for each code host, the server's own row when its token is set, and the row of each connected
+   * login whose last try is a day old or more. A failure is stored and the next row goes on.
+   */
+  async refreshDue(): Promise<void> {
+    for (const host of this.hosts.names) {
+      if (this.hosts.credentials(host).token.trim() !== '') {
+        await this.refreshRowWhenDue(null, host, '');
+      }
+      for (const login of (await this.connections?.loginsOn(host)) ?? []) {
+        await this.refreshRowWhenDue(login, host, login);
+      }
+    }
   }
 
   /** True when the value, an `owner/name` or a bare name, is a repository of a connected host. */
   async offers(value: string, actor: string | null = null): Promise<boolean> {
-    return named((await this.list(actor)).repositories, value).length > 0;
+    return named((await this.cachedList(actor)).repositories, value).length > 0;
   }
 
   /** True when a folder of that name is under the checkouts root. A name that cannot be a project or a missing root is left for prepare to report. */
@@ -160,7 +140,7 @@ export class RemoteRepositories {
     if (repositoryPick(value) === null) {
       assertRepoAllowed(this.config.env.SWARMLOOP_REPOS, value);
     }
-    const listed = await this.list(actor);
+    const listed = await this.cachedList(actor);
     if (listed.reason) {
       throw new SwarmloopError(
         `${listed.reason}: Connect ${codeHostAdapters()
@@ -202,21 +182,24 @@ export class RemoteRepositories {
     if (this.hasFolder(name)) {
       throw new SwarmloopError(`${name} already exists as a folder`);
     }
-    const { owners } = await this.snapshot(hosts, body.host, actor);
-    const owner = owners.find((item) => item.login === body.owner);
+    const login = await this.rowLogin(actor, body.host);
+    const stored = await this.lists.find(login, body.host);
+    if (!stored) {
+      throw new SwarmloopError(`The owners of ${body.host} are not listed yet: press Refresh, then create again`);
+    }
+    const owner = (JSON.parse(stored.owners) as RepositoryOwner[]).find((item) => item.login === body.owner);
     if (!owner) {
       throw new SwarmloopError(`${body.owner} cannot create repositories`);
     }
     const { repository } = await hosts
       .byName(body.host)
       .createRepository({ owner, name, isPublic: body.public === true });
-    this.cache.add(actor, body.host, repository);
+    await this.writes.serial(login, body.host, () => this.lists.addRepository(login, body.host, repository));
     if (actor && codeHostAdapter(repository.host)?.ownerFromActor === true) {
       await this.connections?.addRepository(actor, `${repository.owner}/${repository.name}`);
     }
     this.logger.log(`${actor ?? 'nobody'} created ${repository.owner}/${repository.name} on ${repository.host}`);
     await this.cloneInto(hosts, repository, name, actor);
-    await this.checkouts.saveCheckout(repository.name, '');
     return { ...repository, cloned: true };
   }
 
@@ -243,6 +226,7 @@ export class RemoteRepositories {
       }
       throw new SwarmloopError(`clone of ${project} failed: ${gitDetail(error)}`);
     }
+    await this.checkouts.saveCheckout(folder, '', url);
     this.logger.log(`${actor ?? 'nobody'} cloned ${project} from ${repository.host}`);
   }
 
@@ -254,29 +238,40 @@ export class RemoteRepositories {
     return `${this.hosts.names.map((name) => this.hosts.credentials(name).tokenKey).join(' or ')} is missing`;
   }
 
-  /** The repositories and owners of one host, kept for a minute. */
-  private async snapshot(hosts: RunHosts, name: string, actor: string | null): Promise<HostSnapshot> {
-    const cached = this.cache.fresh(actor, name);
-    if (cached) {
-      return cached;
+  /** A person's row on a host: their login's row when they are connected there, else the server's own token's row (login ''). */
+  private async rowLogin(actor: string | null, host: string): Promise<string> {
+    if (!actor || !this.connections) {
+      return '';
     }
-    const fresh = await this.read(hosts.byName(name));
-    this.cache.store(actor, name, fresh);
-    return fresh;
+    return (await this.connections.health(host, actor)) === null ? '' : actor;
   }
 
-  /** Reads every page of a host's repositories and its owners. */
-  private async read(host: CodeHost): Promise<HostSnapshot> {
-    const repositories: RemoteRepository[] = [];
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const read = await host.listRepositories(page);
-      repositories.push(...read.repositories);
-      if (!read.more) {
-        break;
-      }
+  private async refreshRowWhenDue(actor: string | null, host: CodeHostName, login: string): Promise<void> {
+    if (!refreshDue((await this.lists.find(login, host))?.triedAt ?? null, this.clock.now())) {
+      return;
     }
-    const { owners } = await host.listOwners();
-    return { at: this.clock.now(), repositories, owners };
+    try {
+      await this.refreshRow(actor, host, login);
+    } catch (error) {
+      this.logger.warn(
+        `the daily refresh of ${host} for ${login || 'the server token'} failed: ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  /** Reads the host with the person's token and stores the list or the failure in the row, one write after another. */
+  private async refreshRow(actor: string | null, host: CodeHostName, login: string): Promise<void> {
+    try {
+      const hosts = await this.hosts.forRun(actor, host);
+      const read = await readHost(hosts.byName(host));
+      const list = { repositories: JSON.stringify(read.repositories), owners: JSON.stringify(read.owners) };
+      await this.writes.serial(login, host, () => this.lists.saveList(login, host, list, this.clock.iso()));
+    } catch (error) {
+      await this.writes.serial(login, host, () =>
+        this.lists.saveFailure(login, host, errorMessage(error), this.clock.iso()),
+      );
+      throw error;
+    }
   }
 
   private noToken(): RemoteListView {
@@ -290,10 +285,10 @@ export class RemoteRepositories {
     };
   }
 
-  private async view(snapshots: HostSnapshot[], loading: boolean, error: string | null): Promise<RemoteListView> {
+  private async view(stored: HostList[], loading: boolean, error: string | null): Promise<RemoteListView> {
     const allowedNames = this.config.env.SWARMLOOP_REPOS;
     const repositories: RemoteEntry[] = [];
-    for (const repository of snapshots.flatMap((snapshot) => snapshot.repositories)) {
+    for (const repository of stored.flatMap((list) => list.repositories)) {
       // A name the checkouts root would not list as a project cannot be cloned into it.
       if (!isProjectName(repository.name)) {
         continue;
@@ -305,7 +300,7 @@ export class RemoteRepositories {
     }
     return {
       repositories,
-      owners: snapshots.flatMap((snapshot) => snapshot.owners),
+      owners: stored.flatMap((list) => list.owners),
       reason: null,
       allowedNames,
       loading,
