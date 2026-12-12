@@ -1,5 +1,5 @@
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
-import { useViewUrl } from '../../../lib/view-url';
+import { useViewUrl } from '../../lib/view-url';
 
 interface SelectedScope {
   /** The selected backlog's scope, or All backlogs; null when the answer holds no scope. */

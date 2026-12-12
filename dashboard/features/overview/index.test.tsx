@@ -2,10 +2,8 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { overviewScopes } from '../../test/fixtures/overview-scopes';
 import {
-  BacklogSwitch,
   Links,
   MilestoneHeading,
-  MilestoneSwitch,
   MoneyTiles,
   SeeAllLink,
   SentBack,
@@ -15,6 +13,8 @@ import {
   useScope,
   WorkingNow,
 } from './index';
+import { BacklogSwitch } from '../../components/ui/progress/backlog-switch';
+import { MilestoneSwitch } from '../../components/ui/progress/milestone-switch';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',

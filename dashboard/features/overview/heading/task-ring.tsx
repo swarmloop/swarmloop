@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import type { OverviewTaskCounts } from '@contract/api';
 import Typography from '@mui/material/Typography';
 import { figureSx } from '../figure-style';
-import { Segments } from '../segments';
+import { Segments } from '../../../components/ui/progress/segments';
 
 /** The milestone's tasks as one ring: merged, running and waiting, with the percent merged in its middle. */
 export function TaskRing({ tasks }: { tasks: OverviewTaskCounts }): ReactElement {
