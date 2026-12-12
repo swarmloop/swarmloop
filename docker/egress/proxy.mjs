@@ -4,6 +4,8 @@
 //
 // :3128  forward proxy. CONNECT host:443 (and plain http:// requests) only to the hosts of the policy.
 // :3129  model API. Requests are sent to the policy's upstream with the real key in place of the placeholder.
+// lease ports (EGRESS_LEASE_PORTS, a first-last range)  the same proxy for the renderer: each port is one render lease,
+//        taken only on the render address (EGRESS_RENDER_ADDRESS), with the policy of the lease that holds the port.
 import { lookup as resolveName } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
@@ -71,7 +73,7 @@ function splitHostPort(target, fallbackPort) {
   return match ? { host: match[1], port: Number(match[2] ?? fallbackPort) } : null;
 }
 
-// With no policy for the caller the answer asks for credentials: a browser sends them only after a 407.
+// With no policy for the caller the request is refused with 403, as for any host outside the policy.
 const NO_POLICY = 'no policy';
 
 // A name that does not resolve is not a refusal: the client is told the gateway could not reach it.
@@ -79,12 +81,7 @@ const NO_ADDRESS = 'no address';
 
 function deny(socket, address, host, reason) {
   log('denied', { from: address, host, reason });
-  let status = 'HTTP/1.1 403 Forbidden';
-  if (reason === NO_POLICY) {
-    status = 'HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm="swarmloop egress"';
-  } else if (reason === NO_ADDRESS) {
-    status = 'HTTP/1.1 502 Bad Gateway';
-  }
+  const status = reason === NO_ADDRESS ? 'HTTP/1.1 502 Bad Gateway' : 'HTTP/1.1 403 Forbidden';
   socket.end(`${status}\r\ncontent-type: text/plain\r\n\r\nswarmloop egress: ${host} is not allowed (${reason})\n`);
 }
 
@@ -110,12 +107,8 @@ async function reach(host, lookup, networks) {
 
 function refuseHttp(res, address, host, reason) {
   log('denied', { from: address, host, reason });
-  const headers = { 'content-type': 'text/plain' };
-  if (reason === NO_POLICY) {
-    headers['proxy-authenticate'] = 'Basic realm="swarmloop egress"';
-  }
-  const status = { [NO_POLICY]: 407, [NO_ADDRESS]: 502 }[reason] ?? 403;
-  res.writeHead(status, headers).end(`swarmloop egress: ${host} is not allowed (${reason})\n`);
+  const status = reason === NO_ADDRESS ? 502 : 403;
+  res.writeHead(status, { 'content-type': 'text/plain' }).end(`swarmloop egress: ${host} is not allowed (${reason})\n`);
 }
 
 function forwardHttp(req, res, url, pinned) {
@@ -165,6 +158,10 @@ function tunnelTo(socket, head, target, pinned) {
   socket.on('error', close);
 }
 
+/**
+ * The forward proxy. With `options.lease` (`{ renderAddress }`) it is the proxy of a lease port: it takes only the
+ * requests that arrive on the render address, with the policy of the lease that holds its port.
+ */
 export function createProxyServer(options = {}) {
   const dir = options.policyDir ?? POLICY_DIR;
   const lookup = options.lookup ?? resolveName;
@@ -178,8 +175,8 @@ export function createProxyServer(options = {}) {
       res.writeHead(400).end('swarmloop egress: absolute URL expected\n');
       return;
     }
-    const { policy, lease, refused } = resolvePolicy(req.headers, address, dir);
-    let reason = refused ? 'credentials' : policy ? 'host' : NO_POLICY;
+    const { policy, lease, refused } = resolvePolicy(req.headers, req.socket, dir, options.lease);
+    let reason = refused ?? (policy ? 'host' : NO_POLICY);
     let reached = { reason };
     if (url.protocol === 'http:' && allowed(policy, url.hostname)) {
       reached = await reach(url.hostname, lookup, networks);
@@ -195,13 +192,13 @@ export function createProxyServer(options = {}) {
   server.on('connect', async (req, socket, head) => {
     const address = socket.remoteAddress;
     const target = splitHostPort(req.url, 443);
-    const { policy, lease, refused } = resolvePolicy(req.headers, address, dir);
+    const { policy, lease, refused } = resolvePolicy(req.headers, socket, dir, options.lease);
     if (!target) {
       deny(socket, address, req.url, 'bad target');
       return;
     }
     if (refused) {
-      deny(socket, address, target.host, 'credentials');
+      deny(socket, address, target.host, refused);
       return;
     }
     if (!policy) {
@@ -320,8 +317,22 @@ export function createApiServer(options = {}) {
   return server;
 }
 
+/** The ports of a `first-last` range, such as the lease ports the server names; none when it is not set. */
+export function leasePortsFrom(text) {
+  const match = /^(\d+)-(\d+)$/.exec(String(text ?? ''));
+  if (!match) {
+    return [];
+  }
+  const [first, last] = [Number(match[1]), Number(match[2])];
+  return Array.from({ length: Math.max(last - first + 1, 0) }, (_, at) => first + at);
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   createProxyServer().listen(PROXY_PORT, '0.0.0.0', () => log('listening', { port: PROXY_PORT }));
   createApiServer().listen(API_PORT, '0.0.0.0', () => log('listening', { port: API_PORT }));
   createDoorServer().listen(CDP_DOOR_PORT, '0.0.0.0', () => log('listening', { port: CDP_DOOR_PORT }));
+  const lease = { renderAddress: process.env.EGRESS_RENDER_ADDRESS };
+  for (const port of leasePortsFrom(process.env.EGRESS_LEASE_PORTS)) {
+    createProxyServer({ lease }).listen(port, '0.0.0.0', () => log('listening', { port }));
+  }
 }
