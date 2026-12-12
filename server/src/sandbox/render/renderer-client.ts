@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'fs/promises';
 import { basename, dirname } from 'path';
 import { chromium } from 'playwright-core';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { RENDER_PROXY_URL, type Egress } from '../containers/egress';
+import { RENDER_PROXY_IP, type Egress } from '../containers/egress';
 import { loadingFailure, type BusyPage } from './busy-page';
 import { CdpRelay } from './cdp-relay';
 import { missingFonts, type FontFace } from './font-check';
@@ -45,7 +45,7 @@ interface RenderContext {
 export interface RenderBrowser {
   isConnected(): boolean;
   newContext(options: {
-    proxy: { server: string; username: string; password: string };
+    proxy: { server: string };
     /** A browser session saved earlier: cookies and local storage. */
     storageState?: StorageState;
     reducedMotion: 'reduce';
@@ -89,8 +89,8 @@ interface RenderResult {
 }
 
 interface Lease {
-  username: string;
-  password: string;
+  /** The proxy URL of the lease: a port of the egress proxy that names it, so the browser sends no credentials. */
+  proxy: string;
 }
 
 const defaultConnect: ConnectBrowser = (cdpUrl) => chromium.connectOverCDP(cdpUrl);
@@ -174,7 +174,7 @@ export class RendererClient {
         return { ok: false, log: `refused before rendering: ${target.reason}` };
       }
     }
-    const lease = await egress.leaseByCredentials({ hosts: request.hosts, run: request.run });
+    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run });
     let outcome: RenderResult;
     let requests = '';
     try {
@@ -200,7 +200,7 @@ export class RendererClient {
     if (!egress) {
       throw new SwarmloopError('the renderer needs the egress proxy: set SANDBOX_EGRESS to proxy');
     }
-    const lease = await egress.leaseByCredentials({ hosts: request.hosts, run: request.run });
+    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run });
     try {
       const browser = await this.connect();
       try {
@@ -209,7 +209,7 @@ export class RendererClient {
           const relay = await (this.deps.openRelay ?? CdpRelay.open)({
             browserUrl: this.deps.cdpUrl,
             contextId,
-            allowFrom: new URL(RENDER_PROXY_URL).hostname,
+            allowFrom: RENDER_PROXY_IP,
           });
           try {
             return await use({ target: relay.target });
@@ -323,7 +323,7 @@ async function newSteadyContext(
   request: { fonts: string[]; session?: StorageState },
 ): Promise<RenderContext> {
   const context = await browser.newContext({
-    proxy: { server: RENDER_PROXY_URL, username: lease.username, password: lease.password },
+    proxy: { server: lease.proxy },
     ...(request.session ? { storageState: request.session } : {}),
     ...steadyContextOptions,
   });

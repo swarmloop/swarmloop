@@ -170,11 +170,10 @@ function setup(options: FakeOptions = {}, connectError?: Error) {
   const fake = fakeBrowser(options);
   const lease = { leased: [] as { hosts: string[]; run: string }[], released: 0 };
   const egress = {
-    leaseByCredentials: (policy: { hosts: string[]; run: string }) => {
+    leasePort: (policy: { hosts: string[]; run: string }) => {
       lease.leased.push(policy);
       return Promise.resolve({
-        username: 'lease-a',
-        password: 'secret',
+        proxy: 'http://198.19.0.2:3200',
         release: () => {
           lease.released += 1;
           return '2026-11-30T10:00:00Z CONNECT localhost:3921 allowed run-1\n';
@@ -229,7 +228,7 @@ describe('RendererClient', () => {
     expect(fake.seen.html).toEqual(['<h1>Overview</h1>', '<h1>Overview</h1>']);
   });
 
-  it('opens a URL of the lease in a context whose proxy carries the lease credentials', async () => {
+  it('opens a URL of the lease in a context whose proxy is the lease port and carries no credentials', async () => {
     const { client, fake, lease, dir } = setup();
     const result = await client.render({
       run: 'run-1',
@@ -242,7 +241,7 @@ describe('RendererClient', () => {
     expect(fake.seen.opened).toEqual(['http://localhost:3921/', 'http://localhost:3921/']);
     expect(fake.seen.contexts).toEqual([
       {
-        proxy: { server: 'http://198.19.0.2:3128', username: 'lease-a', password: 'secret' },
+        proxy: { server: 'http://198.19.0.2:3200' },
         reducedMotion: 'reduce',
         timezoneId: 'UTC',
       },
@@ -344,7 +343,7 @@ describe('RendererClient', () => {
       await client.render(request(dir, { session }));
       expect(fake.seen.contexts).toEqual([
         {
-          proxy: { server: 'http://198.19.0.2:3128', username: 'lease-a', password: 'secret' },
+          proxy: { server: 'http://198.19.0.2:3200' },
           storageState: session,
           reducedMotion: 'reduce',
           timezoneId: 'UTC',
@@ -533,7 +532,11 @@ describe('RendererClient', () => {
         { browserUrl: 'http://198.19.0.3:9222', contextId: 'context-1', allowFrom: '198.19.0.2' },
       ]);
       expect(lease.leased).toEqual([{ hosts: ['10.9.0.7:3921'], run: 'run-1' }]);
-      expect(fake.seen.contexts[0]).toMatchObject({ reducedMotion: 'reduce', timezoneId: 'UTC' });
+      expect(fake.seen.contexts[0]).toEqual({
+        proxy: { server: 'http://198.19.0.2:3200' },
+        reducedMotion: 'reduce',
+        timezoneId: 'UTC',
+      });
       expect(fake.seen.clock).toEqual([{ time: STEADY_NOW }]);
       expect(relays.closed).toBe(1);
       expect(fake.seen.closes).toEqual(['context context-1', 'browser']);

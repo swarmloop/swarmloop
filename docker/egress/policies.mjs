@@ -1,18 +1,13 @@
-// The policies the server writes for the proxy: by caller address, or by the credentials of a lease.
-import { timingSafeEqual } from 'node:crypto';
+// The policies the server writes for the proxy: by caller address, or by the port of a render lease.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const POLICY_DIR = process.env.EGRESS_POLICY_DIR ?? '/policies';
 
-/** The policy of the container at this address, or null when there is none or it has expired. */
-export function policyFor(address, dir = POLICY_DIR, now = Date.now()) {
-  const ip = String(address ?? '').replace(/^::ffff:/, '');
-  if (!/^[0-9.]+$/.test(ip) && !/^[0-9a-f:]+$/i.test(ip)) {
-    return null;
-  }
+/** The policy in a file, or null when there is none or it has expired. */
+function readPolicy(file, now) {
   try {
-    const policy = JSON.parse(readFileSync(join(dir, `${ip}.json`), 'utf8'));
+    const policy = JSON.parse(readFileSync(file, 'utf8'));
     if (typeof policy.expires === 'number' && policy.expires < now) {
       return null;
     }
@@ -20,6 +15,20 @@ export function policyFor(address, dir = POLICY_DIR, now = Date.now()) {
   } catch {
     return null;
   }
+}
+
+/** The policy of the container at this address, or null when there is none or it has expired. */
+export function policyFor(address, dir = POLICY_DIR, now = Date.now()) {
+  const ip = String(address ?? '').replace(/^::ffff:/, '');
+  if (!/^[0-9.]+$/.test(ip) && !/^[0-9a-f:]+$/i.test(ip)) {
+    return null;
+  }
+  return readPolicy(join(dir, `${ip}.json`), now);
+}
+
+/** The policy of the lease that holds this port, or null when no lease does or it has expired. */
+export function portPolicyFor(port, dir = POLICY_DIR, now = Date.now()) {
+  return Number.isInteger(port) ? readPolicy(join(dir, `port-${port}.json`), now) : null;
 }
 
 /** An entry is a host name, or `*.domain` for the domain and every name below it. */
@@ -38,59 +47,36 @@ export function allowed(policy, host) {
 }
 
 /**
- * Whether the secret a request sent is the lease's. The secret is a random token of a fixed length, so its length is no
- * secret; equal lengths are compared in constant time.
+ * The policy of a request, from where it arrived. A request that sends proxy credentials is refused: nothing is a
+ * lease by credentials. On a lease port (`lease` names the render address) a request is taken only when it arrived on
+ * that address, and its policy is the lease of the port. Anywhere else the policy of the caller's address applies.
  */
-function sameSecret(expected, given) {
-  const a = Buffer.from(expected);
-  const b = Buffer.from(given);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
-/** The lease named by `Proxy-Authorization: Basic` and its policy, or null when it is unknown, expired or wrong. */
-function leaseFor(header, dir, now) {
-  const match = /^Basic\s+(\S+)$/i.exec(String(header));
-  const text = match ? Buffer.from(match[1], 'base64').toString('utf8') : '';
-  const cut = text.indexOf(':');
-  const name = text.slice(0, Math.max(cut, 0));
-  if (!/^[A-Za-z0-9_-]+$/.test(name)) {
-    return null;
+export function resolvePolicy(headers, socket, dir, lease) {
+  if (headers['proxy-authorization'] !== undefined) {
+    return { refused: 'credentials' };
   }
-  try {
-    const policy = JSON.parse(readFileSync(join(dir, `${name}.json`), 'utf8'));
-    const expired = typeof policy.expires === 'number' && policy.expires < now;
-    if (expired || typeof policy.password !== 'string') {
-      return null;
+  if (lease) {
+    const local = String(socket.localAddress ?? '').replace(/^::ffff:/, '');
+    if (local !== lease.renderAddress) {
+      return { refused: 'address' };
     }
-    return sameSecret(policy.password, text.slice(cut + 1)) ? { name, policy } : null;
-  } catch {
-    return null;
+    const policy = portPolicyFor(socket.localPort, dir);
+    return policy ? { policy, lease: `port-${socket.localPort}` } : { policy };
   }
-}
-
-/**
- * The policy of a request. Credentials name a lease and never fall back to the address: a request that sends some
- * and gets them wrong is refused. Without credentials the policy of the caller's address applies, as before.
- */
-export function resolvePolicy(headers, address, dir) {
-  const header = headers['proxy-authorization'];
-  if (header === undefined) {
-    return { policy: policyFor(address, dir) };
-  }
-  const lease = leaseFor(header, dir, Date.now());
-  return lease ? { policy: lease.policy, lease: lease.name } : { refused: true };
+  return { policy: policyFor(socket.remoteAddress, dir) };
 }
 
 export function log(event, fields) {
   process.stdout.write(`${JSON.stringify({ event, ...fields })}\n`);
 }
 
-/** One line per request of a credential lease, allowed or refused, for the run's capture log. */
+/** One line per request of a port lease, allowed or refused, for the run's capture log. */
 export function record(dir, lease, policy, method, host, verdict) {
   if (!lease) {
     return;
   }
-  const line = { time: new Date().toISOString(), method, host, verdict, run: policy.run };
+  // A request can end after its lease did, and the next lease of the port reads this log: each line names its lease.
+  const line = { time: new Date().toISOString(), method, host, verdict, run: policy.run, leaseId: policy.id };
   try {
     appendFileSync(join(dir, `${lease}.log`), `${JSON.stringify(line)}\n`);
   } catch (error) {
