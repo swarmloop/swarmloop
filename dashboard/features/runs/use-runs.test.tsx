@@ -1,7 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import type { RunsPage } from '@contract/views/run-list';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listRuns, removeRun } from '../../lib/endpoints/endpoints';
 import { receive } from '../../test/environment/fake-socket';
@@ -145,74 +144,6 @@ describe('useRuns', () => {
 
     await waitFor(() => expect(screen.queryByText('Run one')).not.toBeInTheDocument());
     expect(screen.getByText('Run two')).toBeInTheDocument();
-  });
-});
-
-describe('useRuns pages', () => {
-  const merged = (key: string) => ({
-    ...runSummary(),
-    key,
-    name: key,
-    title: key,
-    state: 'done' as const,
-    outcome: 'merged' as const,
-  });
-  const counts = { active: 0, 'needs-you': 0, working: 0, done: 2, planned: 0, all: 2 };
-
-  function PagesProbe({ part = 'done', q = '' }: { part?: 'active' | 'done'; q?: string }) {
-    const { runs, next, loadingMore, loadMore, listing } = useRuns();
-    const { showList } = useLiveActions();
-    useEffect(() => showList(part, q), [showList, part, q]);
-    return (
-      <div>
-        <p>{listing ? 'listing' : 'listed'}</p>
-        <p>{loadingMore ? 'loading more' : 'idle'}</p>
-        <p>{next === null ? 'last page' : `next ${next}`}</p>
-        {runs.map((run) => (
-          <p key={run.key}>{run.name}</p>
-        ))}
-        <button type="button" onClick={loadMore}>
-          More
-        </button>
-      </div>
-    );
-  }
-
-  it('loads the first page of the chosen view, and the next page appended with one request at a time', async () => {
-    const user = userEvent.setup({ delay: null });
-    let finish: ((value: RunsPage) => void) | undefined;
-    vi.mocked(listRuns).mockImplementation(({ cursor }) =>
-      cursor === undefined
-        ? Promise.resolve({ runs: [merged('m-1')], counts, otherMatches: 0, next: 'c1', previous: null })
-        : new Promise((resolve) => {
-            finish = resolve;
-          }),
-    );
-    render(<PagesProbe />, { wrapper: LiveBridgeProvider });
-    expect(await screen.findByText('next c1')).toBeInTheDocument();
-    expect(listRuns).toHaveBeenCalledWith({ part: 'done', q: '' });
-
-    await user.click(screen.getByRole('button', { name: 'More' }));
-    await user.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getByText('loading more')).toBeInTheDocument();
-    await act(async () => finish?.({ runs: [merged('m-2')], counts, otherMatches: 0, next: null, previous: null }));
-
-    expect(await screen.findByText('last page')).toBeInTheDocument();
-    expect(screen.getByText('m-1')).toBeInTheDocument();
-    expect(screen.getByText('m-2')).toBeInTheDocument();
-    expect(screen.getByText('idle')).toBeInTheDocument();
-    expect(vi.mocked(listRuns).mock.calls.filter(([query]) => query.cursor === 'c1')).toHaveLength(1);
-  });
-
-  it('lists again when the counts change while a filter finds nothing', async () => {
-    vi.mocked(listRuns).mockResolvedValue({ runs: [], counts, otherMatches: 1, next: null, previous: null });
-    render(<PagesProbe part="active" q="zzz" />, { wrapper: LiveBridgeProvider });
-    await screen.findByText('listed');
-    const before = vi.mocked(listRuns).mock.calls.length;
-
-    act(() => receive('run', { rows: [], removed: [], counts: { active: 0, 'needs-you': 0, working: 0, done: 3, planned: 0, all: 3 } }));
-
-    await waitFor(() => expect(vi.mocked(listRuns).mock.calls.length).toBeGreaterThan(before));
   });
 });
 

@@ -41,15 +41,8 @@ const openSettled = async (): Promise<void> =>
 function renderRunList(runs: RunSummary[]): void {
   render(
     <RunList
-      query=""
-      onQuery={vi.fn()}
-      visible={runs}
-      part="active"
-      otherMatches={0}
-      total={runs.length}
-      next={null}
-      onLoadMore={vi.fn()}
-      onPart={vi.fn()}
+      runs={runs}
+      counts={{ active: runs.length, 'needs-you': 0, working: runs.length, done: 0, planned: 0, all: runs.length }}
       selected=""
       now={0}
       loaded
