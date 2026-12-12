@@ -7,6 +7,7 @@ import type { BetterSqlite3ConnectionOptions } from 'typeorm/driver/better-sqlit
 import { AppConfig } from '../config/env/env';
 import { resolveRepoRoot } from '../config/env/repo-root';
 import { compactAfterLogMigration } from './database/compact-database';
+import { assertDataMoved } from './database/data-move-guard';
 import { GuardedDataSource } from './database/guarded-data-source';
 import { CommandRepository } from './commands/command.repository';
 import { CheckCommandRepository } from './commands/check-command.repository';
@@ -59,6 +60,7 @@ export function configureDatabase(db: { pragma: (statement: string) => unknown }
 }
 
 function databaseFile(root: string): string {
+  assertDataMoved(root);
   const directory = join(root, 'data');
   mkdirSync(directory, { recursive: true });
   return join(directory, 'swarmloop.sqlite');

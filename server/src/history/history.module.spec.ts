@@ -1,8 +1,23 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import Database from 'better-sqlite3';
-import { configureDatabase } from './history.module';
+import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { configureDatabase, historyDatabaseOptions } from './history.module';
+
+describe('historyDatabaseOptions', () => {
+  it('refuses a root whose data volume is empty while host-data holds the database, and creates no database', () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-root-'));
+    try {
+      mkdirSync(join(root, 'host-data'));
+      writeFileSync(join(root, 'host-data', 'swarmloop.sqlite'), '');
+      expect(() => historyDatabaseOptions(root)).toThrow(SwarmloopError);
+      expect(existsSync(join(root, 'data', 'swarmloop.sqlite'))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 function statusIn(path: string): string {
   const opened = new Database(path);
