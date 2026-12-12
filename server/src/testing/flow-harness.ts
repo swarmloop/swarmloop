@@ -5,6 +5,7 @@ import type { StepName } from '../contract/steps/steps';
 import { readDefaultSettings } from '../config/env/load-env';
 import { DiskGuard } from '../pipeline/housekeeping/disk-guard';
 import { CommandService } from '../pipeline/commands/command.service';
+import { CommandRepository } from '../history/commands/command.repository';
 import { PERSON_RESUME } from '../pipeline/commands/resume-sender';
 import * as delays from '../core/runtime/delay';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
@@ -45,6 +46,20 @@ const RECONCILE_MS = Number(readDefaultSettings().RECONCILE_MS);
  * A fake agent whose conflict launches (the implement step's agent, given a rebase conflict) run `onConflict` on the
  * prompt, as the agent edits the worktree. Every other launch is answered as `BlockAgentRunner` answers it.
  */
+/** Waits until every command is done or has handed its run to a step: the run is claimed, however long the step then runs. */
+async function commandsStarted(commands: CommandRepository, claimed: (key: string) => boolean): Promise<void> {
+  const unstarted = async (): Promise<boolean> => {
+    for (const command of [...(await commands.listAccepted()), ...(await commands.listExecuting())]) {
+      const key = await commands.keyOf(command);
+      if (key === null || !claimed(key)) return true;
+    }
+    return false;
+  };
+  while (await unstarted()) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
 export class ConflictAgent extends BlockAgentRunner {
   constructor(
     private readonly onConflict: (prompt: string) => void,
@@ -80,6 +95,8 @@ interface FlowHarness {
   recommit(): Promise<string>;
   /** One reconciler pass: the fake clock moves by the reconcile interval, then every pass of a tick runs. */
   tick(): Promise<void>;
+  /** Waits until the commands a tick accepted are done or have handed their run to a step. A spec that holds starts does not call it. */
+  settle(): Promise<void>;
   /** The backlog services of the booted app, with the start of a task's run and the code host reaching the fake. */
   backlog(): { actions: BacklogActions; scheduler: BacklogScheduler };
   /** The server stops and starts again on the same root and database. The host and sandbox stay. */
@@ -216,6 +233,7 @@ export async function createFlowHarness(
       await reconciler.reconcileCommands();
       await harness.app.app.get(BacklogPlanner).whenIdle();
     },
+    settle: () => commandsStarted(harness.app.app.get(CommandRepository), (key) => harness.app.pipeline.claimed(key)),
     backlog: () => {
       backlogWired = true;
       wireBacklog(harness);

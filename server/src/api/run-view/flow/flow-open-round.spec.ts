@@ -10,11 +10,11 @@ const ANGLES = ['requirements', 'code', 'behavior'];
 type Chip = { status: string; current: boolean; note?: string };
 
 /** The code-review chips of a running round that began after the stored answers, by chip name. */
-function board(
+async function board(
   round: OpenReviewRound | undefined,
   logs: Record<string, string> = {},
   stored: Record<string, 'ok' | 'return'> = {},
-): Record<string, Chip> {
+): Promise<Record<string, Chip>> {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-open-round-'));
   mkdirSync(join(root, 'data'));
   for (const [name, body] of Object.entries(logs)) {
@@ -35,7 +35,9 @@ function board(
     activeAttempt: 'two',
     stepStartedAt: new Date(5000).toISOString(),
   } as RunEntity;
-  const steps = phases(run, stats, documents, root, [], round).find((phase) => phase.phase === 'code-review')!.steps;
+  const steps = (await phases(run, stats, documents, root, [], round)).find(
+    (phase) => phase.phase === 'code-review',
+  )!.steps;
   return Object.fromEntries(steps.map((step) => [step.name, step as Chip]));
 }
 
@@ -48,54 +50,56 @@ describe('chips of an open code-review round', () => {
   const only: OpenReviewRound = { reviewers: ['requirements'], reportDue: false, reportStarted: false };
   const stored = { code: 'ok', behavior: 'return' } as const;
 
-  it('shows a Run again reviewer as preparing, then running, and the others as stored', () => {
-    expect(shown(board(only, {}, stored), 'code-review-requirements')).toEqual(['preparing', true]);
-    const chips = board(only, { 'code-review-requirements': 'starting\n' }, stored);
+  it('shows a Run again reviewer as preparing, then running, and the others as stored', async () => {
+    expect(shown(await board(only, {}, stored), 'code-review-requirements')).toEqual(['preparing', true]);
+    const chips = await board(only, { 'code-review-requirements': 'starting\n' }, stored);
     expect(shown(chips, 'code-review-requirements')).toEqual(['running', true]);
     expect(shown(chips, 'code-review-code')).toEqual(['done', false]);
     expect(shown(chips, 'code-review-behavior')).toEqual(['done', false]);
   });
 
-  it('shows the stored status of the report when the round does not write it', () => {
-    expect(shown(board(only, { 'code-review-requirements': 'starting\n' }, stored), 'code-review')).toEqual([
+  it('shows the stored status of the report when the round does not write it', async () => {
+    expect(shown(await board(only, { 'code-review-requirements': 'starting\n' }, stored), 'code-review')).toEqual([
       'done',
       false,
     ]);
   });
 
-  it('shows reviewers kept from stored answers as stored and the others as running', () => {
+  it('shows reviewers kept from stored answers as stored and the others as running', async () => {
     const round: OpenReviewRound = {
       reviewers: ['requirements', 'code'],
       reportDue: true,
       reportStarted: false,
     };
-    const chips = board(round, { 'code-review-code': 'starting\n' }, { behavior: 'return' });
+    const chips = await board(round, { 'code-review-code': 'starting\n' }, { behavior: 'return' });
     expect(shown(chips, 'code-review-behavior')).toEqual(['done', false]);
     for (const name of ['requirements', 'code']) {
       expect(shown(chips, `code-review-${name}`)).toEqual(['running', true]);
     }
   });
 
-  it("shows today's chips when the server has no open round", () => {
+  it("shows today's chips when the server has no open round", async () => {
     const logs = { 'code-review-code': 'starting\n' };
-    const chips = board(undefined, logs, stored);
+    const chips = await board(undefined, logs, stored);
     for (const name of ANGLES) {
       expect(shown(chips, `code-review-${name}`)).toEqual(['running', true]);
     }
     expect(shown(chips, 'code-review')).toEqual(['running', true]);
   });
 
-  it('shows a due report as waiting for the running reviewers until its agent starts, then running', () => {
+  it('shows a due report as waiting for the running reviewers until its agent starts, then running', async () => {
     const round: OpenReviewRound = { reviewers: ['code', 'behavior'], reportDue: true, reportStarted: false };
-    const waiting = board(round, { 'code-review-code': 'starting\n' }, { requirements: 'ok' })['code-review'];
+    const waiting = (await board(round, { 'code-review-code': 'starting\n' }, { requirements: 'ok' }))['code-review'];
     expect(waiting).toMatchObject({ status: 'waiting', current: false, note: 'waits for code and behavior' });
-    const started = board({ ...round, reportStarted: true }, { 'code-review-report': 'starting\n' })['code-review'];
+    const started = (await board({ ...round, reportStarted: true }, { 'code-review-report': 'starting\n' }))[
+      'code-review'
+    ];
     expect(started).toMatchObject({ status: 'running', current: true });
   });
 
-  it('shows the three reviewers of a new round on a run the retired five reviewed before', () => {
+  it('shows the three reviewers of a new round on a run the retired five reviewed before', async () => {
     const round: OpenReviewRound = { reviewers: ANGLES, reportDue: true, reportStarted: false };
-    const chips = board(round, {}, { quality: 'return', security: 'ok' });
+    const chips = await board(round, {}, { quality: 'return', security: 'ok' });
     expect(Object.keys(chips)).toEqual([
       'code-review-requirements',
       'code-review-code',
@@ -103,6 +107,6 @@ describe('chips of an open code-review round', () => {
       'code-review',
     ]);
     expect(shown(chips, 'code-review-code')).toEqual(['preparing', true]);
-    expect(Object.keys(board(undefined, {}, { quality: 'return' }))).toContain('code-review-quality');
+    expect(Object.keys(await board(undefined, {}, { quality: 'return' }))).toContain('code-review-quality');
   });
 });

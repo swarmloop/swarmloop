@@ -200,8 +200,18 @@ describe('reconciler waits and automatic tries', () => {
 
     /** A reconcile pass that probes a silent docker three times, with the settler's backoff between the probes. */
     async function reconcileThroughBackoff(world: TestApp, run: Awaited<ReturnType<RunRepository['begin']>>) {
-      const pass = world.app.get(Reconciler).reconcile(run);
-      await jest.advanceTimersByTimeAsync(3_000);
+      let settled = false;
+      const pass = world.app
+        .get(Reconciler)
+        .reconcile(run)
+        .finally(() => {
+          settled = true;
+        });
+      // The settler reads the attempt's output from the disk before it probes, so its backoff timers start later.
+      while (!settled) {
+        await jest.advanceTimersByTimeAsync(1_000);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
       await pass;
     }
     it('waits with DOCKER_UNAVAILABLE, keeps the attempt and starts nothing', async () => {

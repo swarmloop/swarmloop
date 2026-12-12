@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'fs';
 import { resolve, sep } from 'path';
+import { readIfPresent } from '../files/read-if-present';
 import { runFileName } from '../files/run-files';
 import { runLogPath } from './run-logs';
 
@@ -28,17 +28,17 @@ function flatCheckOutputPath(root: string, key: string, step: string, attemptId:
 }
 
 /** What the command wrote, in the run's log folder or, for an older run, flat in `data/`. Null when no file exists. */
-export function readCheckOutput(
+export async function readCheckOutput(
   root: string,
   key: string,
   step: string,
   attemptId: string,
   index: number,
-): string | null {
+): Promise<string | null> {
   const path = checkOutputPath(root, key, step, attemptId, index);
-  if (existsSync(path)) {
-    return readFileSync(path, 'utf8');
+  const own = await readIfPresent(path);
+  if (own !== null) {
+    return own;
   }
-  const flat = flatCheckOutputPath(root, key, step, attemptId, index);
-  return existsSync(flat) ? readFileSync(flat, 'utf8') : null;
+  return readIfPresent(flatCheckOutputPath(root, key, step, attemptId, index));
 }

@@ -23,13 +23,13 @@ describe('agent launches', () => {
     await recordLaunch(output, 'proj-1', 'code-review-requirements');
     await recordLaunch(output, 'proj-1', 'code-review-requirements');
     await writeFile(output, 'process exited 0\n');
-    expect(launchCount(root, 'proj-1', 'code-review-requirements')).toBe(3);
-    expect(launchOpen(root, 'proj-1', 'code-review-requirements')).toBe(false);
+    expect(await launchCount(root, 'proj-1', 'code-review-requirements')).toBe(3);
+    expect(await launchOpen(root, 'proj-1', 'code-review-requirements')).toBe(false);
     await writeFile(output, 'process killed: time\nprocess started\n');
-    expect(launchOpen(root, 'proj-1', 'code-review-requirements')).toBe(true);
+    expect(await launchOpen(root, 'proj-1', 'code-review-requirements')).toBe(true);
     await writeFile(output, 'process killed: time\nprocess exited 0\nprocess exited 0\n');
-    expect(launchOpen(root, 'proj-1', 'code-review-requirements')).toBe(false);
-    expect(launchCount(root, 'proj-1', 'research')).toBe(0);
+    expect(await launchOpen(root, 'proj-1', 'code-review-requirements')).toBe(false);
+    expect(await launchCount(root, 'proj-1', 'research')).toBe(0);
   });
 
   it('does not count an older attempt that is still open', async () => {
@@ -41,8 +41,8 @@ describe('agent launches', () => {
     await writeFile(newer, 'process exited 0\n');
     utimesSync(older, new Date(1000), new Date(1000));
     utimesSync(newer, new Date(2000), new Date(2000));
-    expect(launchOpen(root, 'proj-1', 'implement')).toBe(false);
-    expect(launchOpen(root, 'proj-1', 'implement', 'aaa')).toBe(false);
-    expect(launchOpen(root, 'proj-1', 'implement', 'zzz')).toBe(true);
+    expect(await launchOpen(root, 'proj-1', 'implement')).toBe(false);
+    expect(await launchOpen(root, 'proj-1', 'implement', 'aaa')).toBe(false);
+    expect(await launchOpen(root, 'proj-1', 'implement', 'zzz')).toBe(true);
   });
 });
