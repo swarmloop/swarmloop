@@ -16,7 +16,7 @@ RUN apt-get update \
  && apt-get purge -y $(dpkg-query -W -f='${Package}\n' 'fonts-*' 'xfonts-*' | grep -vx 'fonts-liberation') \
  && rm -rf /var/lib/apt/lists/* \
  && fc-cache -f
-# The proxy on the render network (its address is RENDER_PROXY_URL in server/src/sandbox/containers/egress.ts).
+# The proxy on the render network (its address is RENDER_PROXY_IP in server/src/sandbox/containers/egress.ts).
 # Chromium has no other way out: no bypass list, and WebRTC sends nothing outside the proxy.
 ENV RENDERER_PROXY=http://198.19.0.2:3128
 COPY serve.mjs /app/serve.mjs
