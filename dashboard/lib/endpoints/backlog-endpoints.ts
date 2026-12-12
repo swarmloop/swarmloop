@@ -8,6 +8,7 @@ import type {
 } from '@contract/commands/backlog-actions';
 import type { BacklogSummary, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
+import type { BacklogFiguresView } from '@contract/backlog/figures';
 import type { RepositoryMainView } from '@contract/views/repository-main';
 
 const backlog = (name: string): string => `/backlogs/${encodeURIComponent(name)}`;
@@ -19,6 +20,8 @@ const post = (body?: unknown, headers?: Record<string, string>): RequestInit => 
 });
 
 export const listBacklogs = (): Promise<BacklogSummary[]> => api<BacklogSummary[]>('/backlogs');
+export const getBacklogFigures = (tz: number): Promise<BacklogFiguresView> =>
+  api<BacklogFiguresView>(`/backlog-figures?tz=${tz}`);
 export const getBacklog = (name: string): Promise<BacklogView> => api<BacklogView>(backlog(name));
 export const createBacklog = (body: CreateBacklogBody): Promise<BacklogView> =>
   api<BacklogView>('/backlogs', post(body));
