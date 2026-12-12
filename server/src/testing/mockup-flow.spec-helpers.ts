@@ -23,7 +23,7 @@ import type {
 import { testEnv } from '../config/env/env.spec-helpers';
 import { FakeScreenCapture } from './fakes/fake-screen-capture';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
-import { createFlowHarness } from './flow-harness';
+import { createFlowHarness, setOrigin } from './flow-harness';
 import { gitWorktree } from './git-worktree.spec-helpers';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { git, remember } from './runs.spec-helpers';
@@ -138,7 +138,7 @@ export async function bootMockupFlow(
   });
   capture.inner = new FakeScreenCapture(new AppConfig(testEnv({ SWARMLOOP_ROOT: flow.app.root })));
   const url = `file://${join(flow.app.root, 'demo.git')}`;
-  git(join(flow.app.root, 'demo'), ['remote', 'set-url', 'origin', url]);
+  await setOrigin(flow.app, 'demo', url);
   remoteProject(url);
   flow.host.defaultBranchPasses();
   const get = <T>(token: new (...args: never[]) => T): T => flow.app.app.get(token);

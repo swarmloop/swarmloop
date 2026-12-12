@@ -14,7 +14,7 @@ import { branchName, summaryForBranch } from '../git/naming/git-names';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { EventFacts } from '../pipeline/backlog/planner/facts/event-facts';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
-import { createFlowHarness } from './flow-harness';
+import { createFlowHarness, setOrigin } from './flow-harness';
 import { git, save } from './runs.spec-helpers';
 
 const KEY = 'PROJ-480';
@@ -210,7 +210,7 @@ describe('a task merges with the method the repository allows', () => {
         fakeHost: { mergeMethods: ['merge'] },
       });
       const url = `file://${join(flow.app.root, 'demo.git')}`;
-      git(clone(), ['remote', 'set-url', 'origin', url]);
+      await setOrigin(flow.app, 'demo', url);
       const project = remoteProject(url).project;
       flow.host.defaultBranchPasses();
       const { actions, scheduler } = flow.backlog();

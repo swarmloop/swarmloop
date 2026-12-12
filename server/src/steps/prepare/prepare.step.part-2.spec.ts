@@ -14,6 +14,7 @@ import type { Repository } from 'typeorm';
 
 import { CheckoutEntity } from '../../history/entities';
 
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -51,7 +52,9 @@ describe('prepare step', () => {
       seeded.currentStep = 'prepare';
       await storeRun(runs, seeded);
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+      await checkouts.save(
+        checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+      );
       const result = await app.get(PipelineService).step('prepare', 'PROJ-14');
       expect(result.exitCode).toBe(0);
       expect(result.message).not.toContain('already running');
@@ -71,7 +74,9 @@ describe('prepare step', () => {
     try {
       await seedRequirements(app, 'PROJ-18');
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+      await checkouts.save(
+        checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+      );
       const result = await app.get(PipelineService).step('prepare', 'PROJ-18');
       expect(result.exitCode).toBe(0);
       const worktree = join(root, 'worktrees', 'PROJ-18', 'demo');
@@ -89,6 +94,7 @@ describe('prepare step', () => {
     const clone = repoWithBranch(parent, 'app');
     const base = git(clone, ['rev-parse', 'origin/feature/other']);
     const app = await boot(swarm, '..');
+    await app.get(CheckoutRepository).saveCheckout('app', '', git(clone, ['remote', 'get-url', 'origin']));
     try {
       await seedRequirements(app, 'PROJ-19');
       const runs = app.get(RunRepository);
@@ -135,6 +141,7 @@ describe('prepare step', () => {
     const clone = repoWithBranch(parent, 'app');
     const base = git(clone, ['rev-parse', 'origin/feature/other']);
     const app = await boot(swarm, '..');
+    await app.get(CheckoutRepository).saveCheckout('app', '', git(clone, ['remote', 'get-url', 'origin']));
     try {
       await seedRequirements(app, 'PROJ-40');
       const runs = app.get(RunRepository);
@@ -194,7 +201,9 @@ describe('prepare step', () => {
       try {
         await seedRequirements(app, 'PROJ-30');
         const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-        await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+        await checkouts.save(
+          checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+        );
         const result = await app.get(PipelineService).step('prepare', 'PROJ-30');
         expect(result.exitCode).toBe(0);
         expect(result.message).not.toContain(token);
@@ -220,7 +229,9 @@ describe('prepare step', () => {
       try {
         await seedRequirements(app, 'PROJ-32');
         const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-        await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+        await checkouts.save(
+          checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+        );
         const result = await app.get(PipelineService).step('prepare', 'PROJ-32');
         expect(result.exitCode).toBe(0);
         expect(result.message).not.toContain(token);
@@ -261,8 +272,12 @@ describe('prepare step', () => {
         run.codeHost = 'github';
         await storeRun(runs, run);
         const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-        await checkouts.save(checkouts.create({ name: 'web', path: web }));
-        await checkouts.save(checkouts.create({ name: 'api', path: api }));
+        await checkouts.save(
+          checkouts.create({ name: 'web', path: web, origin: git(web, ['remote', 'get-url', 'origin']) }),
+        );
+        await checkouts.save(
+          checkouts.create({ name: 'api', path: api, origin: git(api, ['remote', 'get-url', 'origin']) }),
+        );
         const result = await app.get(PipelineService).step('prepare', 'PROJ-31');
         expect(result.exitCode).toBe(1);
         expect(result.message).toContain('origins use github and gitlab');
@@ -296,7 +311,9 @@ describe('prepare step', () => {
         run.codeHost = 'gitlab';
         await storeRun(runs, run);
         const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-        await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+        await checkouts.save(
+          checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+        );
         const result = await app.get(PipelineService).step('prepare', 'PROJ-33');
         expect(result.exitCode).toBe(0);
         expect(result.message).not.toContain(token);
@@ -326,6 +343,7 @@ describe('prepare step', () => {
         gitlabToken: token,
       });
       try {
+        await app.get(CheckoutRepository).saveCheckout('other', '', git(clone, ['remote', 'get-url', 'origin']));
         await seedRequirements(app, 'PROJ-34');
         const runs = app.get(RunRepository);
         const run = await runs.findRun('PROJ-34');

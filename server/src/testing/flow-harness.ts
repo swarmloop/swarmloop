@@ -321,6 +321,13 @@ export function useGitlabOrigin(root: string, tree: string): void {
   git(tree, ['config', '--add', `url.${bare}.insteadOf`, withToken]);
 }
 
+/** Points a checkout's origin at `url`, in its folder and in the stored row, as a person's change of remote would once it is stored. */
+export async function setOrigin(app: TestApp, repo: string, url: string): Promise<void> {
+  const clone = join(app.root, repo);
+  git(clone, ['remote', 'set-url', 'origin', url]);
+  await app.app.get(CheckoutRepository).saveCheckout(repo, clone, url);
+}
+
 /** The checkout is stored with the origin git shows for it, as the server stores it when it clones a folder. */
 async function storeOrigin(app: TestApp, tree: string, clone: string): Promise<void> {
   await app.app.get(CheckoutRepository).saveCheckout(REPO, clone, git(tree, ['remote', 'get-url', 'origin']));
