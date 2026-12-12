@@ -1,6 +1,6 @@
 import { backlogTurn } from './definitions/backlog-turn';
 import { readResult } from './read-result';
-import { resultFollowUp } from './result-follow-up';
+import { refusedResultFollowUp, resultFollowUp } from './result-follow-up';
 import { RESULT_AS_BEFORE, resultPrompt, resultPromptFor } from './result-prompt';
 import { sample } from './result.spec-helpers';
 
@@ -26,6 +26,27 @@ describe('resultPromptFor', () => {
   });
 });
 
+describe('refusedResultFollowUp', () => {
+  it('says nothing was applied, names a refused planner action and asks for the whole result', () => {
+    const text = refusedResultFollowUp(['change task t1: t1 waits for t2: it stays below it'], backlogTurn);
+    expect(text.startsWith('Nothing of the result block of your last answer was applied.')).toBe(true);
+    expect(text).toContain('- change task t1: t1 waits for t2: it stays below it');
+    expect(text).toContain('Answer with the whole result block again');
+    expect(text).toContain('each refused item fixed or left out');
+    expect(text).not.toContain('change nothing else in it');
+  });
+
+  it('keeps each refusal of another step and shows the definition part under its line', () => {
+    const text = refusedResultFollowUp(['R1 is not covered: x', 'decision: bad'], sample);
+    expect(text.startsWith('Nothing of the result block of your last answer was applied.')).toBe(true);
+    expect(text).toContain('- R1 is not covered: x');
+    expect(text).toContain('- decision: bad');
+    expect(text).toContain('  - decision (one of "ok", "return", required)');
+    expect(text).toContain('Answer with the whole result block again');
+    expect(text).not.toContain('change nothing else in it');
+  });
+});
+
 describe('resultFollowUp', () => {
   it('holds every error and the one line, and no schema', () => {
     const text = resultFollowUp(['a: bad', 'b: worse'], sample);
@@ -33,6 +54,16 @@ describe('resultFollowUp', () => {
     expect(text).toContain('- b: worse');
     expect(text).toContain('Answer with the result block only');
     expect(text).not.toContain('(string');
+  });
+
+  it('keeps the opening and the closing line of a block that was not accepted', () => {
+    const text = resultFollowUp(['a: bad'], sample);
+    expect(text.startsWith('The result block of your last answer was not accepted:')).toBe(true);
+    expect(
+      text.endsWith(
+        'Answer with the result block only, with nothing before or after it, and change nothing else in it.',
+      ),
+    ).toBe(true);
   });
 
   it('shows the field of a wrong value under its error', () => {
