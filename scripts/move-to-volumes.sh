@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# One-time move of an installation's worktrees and checkouts into the Docker volumes.
+# One-time move of an installation's data, worktrees and checkouts into the Docker volumes.
 # Run it from the installation folder (or pass that folder) with the server stopped.
+# A rerun, as an update does, changes nothing: a data folder is copied only while the volume holds no database,
+# and a run folder only while it is not in the volume.
 # `inside` is the part that runs in the throwaway container; its paths come from env.
 set -eu
 
@@ -9,15 +11,30 @@ inside() {
   old_checkouts="${OLD_CHECKOUTS:-/old/checkouts}"
   old_data="${OLD_DATA:-/old/data}"
   worktrees="${WORKTREES:-/app/worktrees}"
+  data="${DATA:-/app/data}"
   checkouts="${CHECKOUTS:-/checkouts}"
   host_checkouts="${HOST_CHECKOUTS_ROOT:-$old_checkouts}"
   names="$(mktemp)"
   trap 'rm -f "$names"' EXIT
 
+  if [ ! -d "$old_data" ]; then
+    echo "There is no data folder to copy."
+  elif [ -e "$data/swarmloop.sqlite" ]; then
+    echo "The data volume already holds a database; the data folder is not copied."
+  else
+    cp -a "$old_data/." "$data/"
+    echo "Copied the data folder"
+  fi
+
   if [ -d "$old_worktrees" ]; then
-    cp -a "$old_worktrees/." "$worktrees/"
-    for run in "$old_worktrees"/*/; do
-      [ -d "$run" ] && echo "Copied run folder $(basename "$run")"
+    for run in "$old_worktrees"/* "$old_worktrees"/.[!.]*; do
+      [ -e "$run" ] || continue
+      if [ -e "$worktrees/$(basename "$run")" ]; then
+        echo "Skipped run folder $(basename "$run"): it is already in the volume"
+        continue
+      fi
+      cp -a "$run" "$worktrees/"
+      echo "Copied run folder $(basename "$run")"
     done
     for link in "$worktrees"/*/*/.git; do
       [ -f "$link" ] || continue
@@ -53,6 +70,7 @@ inside() {
   done
 
   echo "The host folders are left as they are; delete them when you no longer need them."
+  echo "The host data folder can be deleted once swarmloop runs from the volume."
   echo "Run these in your own clones to drop the old worktree registrations:"
   sort -u "$names" | while IFS= read -r name; do
     [ -d "$old_checkouts/$name/.git" ] || continue
@@ -82,7 +100,7 @@ outside() {
   host_home="$(cd "${swarmloop_home:-.}" && pwd)"
   project="${COMPOSE_PROJECT_NAME:-swarmloop}"
   image="$(docker compose config --images server)"
-  for volume in worktrees checkouts; do
+  for volume in data worktrees checkouts; do
     docker volume create \
       --label "com.docker.compose.project=$project" \
       --label "com.docker.compose.volume=$volume" \
@@ -92,6 +110,7 @@ outside() {
     -v "$host_home/worktrees:/old/worktrees:ro" \
     -v "$host_checkouts:/old/checkouts:ro" \
     -v "$host_home/data:/old/data:ro" \
+    -v swarmloop-data:/app/data \
     -v swarmloop-worktrees:/app/worktrees \
     -v swarmloop-checkouts:/checkouts \
     -v "$script:/move-to-volumes.sh:ro" \

@@ -41,6 +41,8 @@ function installation() {
   const origin = join(base, 'origin.git');
   mkdirSync(checkouts);
   mkdirSync(join(worktrees, 'run1'), { recursive: true });
+  mkdirSync(join(worktrees, '.tmp'));
+  writeFileSync(join(worktrees, '.tmp', 'x'), 'tmp\n');
   git(base, 'init', '-q', '--bare', origin);
   git(base, 'clone', '-q', origin, join(checkouts, 'demo'));
   writeFileSync(join(checkouts, 'demo', 'a.txt'), 'one\n');
@@ -59,6 +61,11 @@ function installation() {
   db.exec('CREATE TABLE checkouts (id integer PRIMARY KEY, name varchar NOT NULL, path text NOT NULL)');
   db.prepare('INSERT INTO checkouts (name, path) VALUES (?, ?)').run('tableonly', '/checkouts/tableonly');
   db.close();
+  mkdirSync(join(data, 'run-logs', 'run1'), { recursive: true });
+  writeFileSync(join(data, 'run-logs', 'run1', 'log'), 'log line\n');
+  mkdirSync(join(data, 'backups'));
+  writeFileSync(join(data, 'backups', 'b1.sqlite.gz'), 'backup\n');
+  writeFileSync(join(data, 'swarmloop.sqlite.sessions'), 'session\n');
   chmodSync(data, 0o555);
   const old = join(base, 'old');
   mkdirSync(old);
@@ -66,7 +73,27 @@ function installation() {
   renameSync(worktrees, join(old, 'worktrees'));
   mkdirSync(checkouts);
   mkdirSync(worktrees);
-  return { base, checkouts, worktrees, old, data };
+  const volumeData = join(base, 'volume-data');
+  mkdirSync(volumeData);
+  return { base, checkouts, worktrees, old, data, volumeData };
+}
+
+// cp -a copies the read-only mode of the old data folder onto the volume folder.
+function restoreModes(site) {
+  chmodSync(site.data, 0o755);
+  chmodSync(site.volumeData, 0o755);
+}
+
+function rowsOf(file) {
+  const db = new DatabaseSync(file);
+  try {
+    return db
+      .prepare('SELECT name FROM checkouts')
+      .all()
+      .map((row) => row.name);
+  } finally {
+    db.close();
+  }
 }
 
 function runInside(site) {
@@ -77,6 +104,7 @@ function runInside(site) {
       OLD_WORKTREES: join(site.old, 'worktrees'),
       OLD_CHECKOUTS: join(site.old, 'checkouts'),
       OLD_DATA: site.data,
+      DATA: site.volumeData,
       WORKTREES: site.worktrees,
       CHECKOUTS: site.checkouts,
       HOST_CHECKOUTS_ROOT: '/host/code',
@@ -108,6 +136,15 @@ test('copies worktrees and clones into the volumes, leaves the old folders alone
     );
 
     assert.match(output, /Copied run folder run1/);
+    assert.match(output, /Copied run folder \.tmp/);
+    assert.equal(readFileSync(join(site.worktrees, '.tmp', 'x'), 'utf8'), 'tmp\n');
+    assert.match(output, /Copied the data folder/);
+    assert.equal(readFileSync(join(site.volumeData, 'run-logs', 'run1', 'log'), 'utf8'), 'log line\n');
+    assert.equal(readFileSync(join(site.volumeData, 'backups', 'b1.sqlite.gz'), 'utf8'), 'backup\n');
+    assert.equal(readFileSync(join(site.volumeData, 'swarmloop.sqlite.sessions'), 'utf8'), 'session\n');
+    chmodSync(site.volumeData, 0o755);
+    assert.deepEqual(rowsOf(join(site.volumeData, 'swarmloop.sqlite')), ['tableonly']);
+    assert.match(output, /host data folder can be deleted/);
     assert.match(output, /Copied repository demo/);
     assert.match(output, /Copied repository tableonly/);
     assert.match(output, /host folders are left/);
@@ -116,7 +153,7 @@ test('copies worktrees and clones into the volumes, leaves the old folders alone
     assert.ok(output.includes('git -C /host/code/tableonly worktree prune'));
     assert.ok(!output.includes('/host/code/tableonly worktree unlock'));
   } finally {
-    chmodSync(site.data, 0o755);
+    restoreModes(site);
     rmSync(site.base, { recursive: true, force: true });
   }
 });
@@ -129,7 +166,47 @@ test('skips and reports a repository that is already in the volume', () => {
     assert.match(output, /Skipped repository tableonly: it is already in the volume/);
     assert.match(output, /Copied repository demo/);
   } finally {
-    chmodSync(site.data, 0o755);
+    restoreModes(site);
+    rmSync(site.base, { recursive: true, force: true });
+  }
+});
+
+test('a second run copies nothing and overwrites nothing changed in the volumes', () => {
+  const site = installation();
+  try {
+    runInside(site);
+    restoreModes(site);
+    writeFileSync(join(site.worktrees, 'run1', 'mine'), 'changed in the volume\n');
+    writeFileSync(join(site.volumeData, 'run-logs', 'run1', 'log'), 'new line\n');
+    const db = new DatabaseSync(join(site.volumeData, 'swarmloop.sqlite'));
+    db.prepare('INSERT INTO checkouts (name, path) VALUES (?, ?)').run('later', '/checkouts/later');
+    db.close();
+    const before = [snapshot(site.worktrees), snapshot(site.checkouts)];
+
+    const output = runInside(site);
+
+    assert.ok(!/^Copied/m.test(output), output);
+    assert.match(output, /Skipped run folder run1: it is already in the volume/);
+    assert.match(output, /The data volume already holds a database; the data folder is not copied\./);
+    assert.deepEqual([snapshot(site.worktrees), snapshot(site.checkouts)], before);
+    assert.equal(readFileSync(join(site.volumeData, 'run-logs', 'run1', 'log'), 'utf8'), 'new line\n');
+    assert.deepEqual(rowsOf(join(site.volumeData, 'swarmloop.sqlite')), ['tableonly', 'later']);
+  } finally {
+    restoreModes(site);
+    rmSync(site.base, { recursive: true, force: true });
+  }
+});
+
+test('skips the data folder when the volume already holds a database', () => {
+  const site = installation();
+  try {
+    writeFileSync(join(site.volumeData, 'swarmloop.sqlite'), 'volume database');
+    const output = runInside(site);
+    assert.match(output, /The data volume already holds a database; the data folder is not copied\./);
+    assert.equal(readFileSync(join(site.volumeData, 'swarmloop.sqlite'), 'utf8'), 'volume database');
+    assert.deepEqual(readdirSync(site.volumeData), ['swarmloop.sqlite']);
+  } finally {
+    restoreModes(site);
     rmSync(site.base, { recursive: true, force: true });
   }
 });
