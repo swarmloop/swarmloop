@@ -80,6 +80,16 @@
       "artifacts": "dashboard/test-results/"
     }
   ],
+  "docs": [
+    "architecture/",
+    "docs/",
+    "AGENTS.md",
+    "ARCHITECTURE.md",
+    "CONTRIBUTING.md",
+    "DESIGN.md",
+    "README.md",
+    "SECURITY.md"
+  ],
   "cache": ["/home/sandbox/.npm"],
   "screens": {
     "build": "A=$(hostname -i | cut -d' ' -f1) && cd dashboard && export SWARMLOOP_API_URL=http://$A:3922 SWARMLOOP_SOCKET_URL=http://$A:3922 SWARMLOOP_PUBLIC_URL=http://$A:3921 && npx next build",
