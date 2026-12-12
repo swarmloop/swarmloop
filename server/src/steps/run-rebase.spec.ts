@@ -7,6 +7,7 @@ import { HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error'
 import type { RunEntity } from '../history/entities';
 import { rebaseFeatureRepos } from '../git/rebase';
 import { ARTIFACTS } from './contract/artifacts';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
 
 jest.mock('../git/rebase', () => ({ rebaseFeatureRepos: jest.fn(), completeRebase: async () => undefined }));
 jest.mock('../git/worktree-lock', () => ({ withWorktrees: (_paths: string[], fn: () => unknown) => fn() }));
@@ -169,10 +170,22 @@ function movingRun(
   currentStep: string,
   status: string,
   stop: 'clean' | 'conflict',
-  { epicAt = null, publisher = {} }: { epicAt?: string | null; publisher?: object } = {},
+  {
+    epicAt = null,
+    publisher = {},
+    parentRunId = null,
+    reason,
+  }: { epicAt?: string | null; publisher?: object; parentRunId?: number | null; reason?: string } = {},
 ) {
-  const run = { key: 'f36-1', epicAt, generation: 1, currentStep, mergeOutcome: null } as unknown as RunEntity;
-  writeRunState(run, { status, currentStep });
+  const run = {
+    key: 'f36-1',
+    epicAt,
+    parentRunId,
+    generation: 1,
+    currentStep,
+    mergeOutcome: null,
+  } as unknown as RunEntity;
+  writeRunState(run, { status, currentStep, reason: reason ? { code: reason, message: 'why' } : undefined });
   const bodies: Record<string, string> = {
     [ARTIFACTS.repos.kind]: 'demo',
     [ARTIFACTS.requirements.kind]: 'req',
@@ -274,6 +287,58 @@ describe('run rebase outcomes', () => {
     expect(run.currentStep).toBe('implement');
     expect(seen.documents).toContainEqual([ARTIFACTS.rebaseConflict.kind, 'pending\n']);
     expect(seen.stamps).toEqual([]);
+  });
+
+  describe('a subtask its parent moves', () => {
+    const MOVED_BY_PARENT = [false, true, false, false, null] as const;
+
+    it('goes on at its checks when a check blocked it and the move is clean', async () => {
+      const { rebase } = movingRun('checks', 'failed', 'clean', { parentRunId: 7, reason: ERROR_CODES.CHECK_FAILED });
+
+      expect(await rebase.rebase('f36-1', ...MOVED_BY_PARENT)).toBe('resume');
+    });
+
+    it('goes to implement when a check blocked it and the move conflicts', async () => {
+      const { rebase, run, seen } = movingRun('checks', 'failed', 'conflict', {
+        parentRunId: 7,
+        reason: ERROR_CODES.CHECK_FAILED,
+      });
+
+      expect(await rebase.rebase('f36-1', ...MOVED_BY_PARENT)).toBe('resolve');
+
+      expect(run.currentStep).toBe('implement');
+      expect(storedState(run).state).not.toBe('blocked');
+      expect(seen.documents).toContainEqual([ARTIFACTS.rebaseConflict.kind, 'pending\n']);
+    });
+
+    it.each([
+      ['waits on a person for another reason', ERROR_CODES.PIPELINE_UNFIXED, 'waiting', 'pipeline', false],
+      ['waits on a sibling', ERROR_CODES.SUBTASK_WAITING, 'waiting', 'research', true],
+    ])('stays as it was when it %s', async (_name, reason, status, step, keepsWait) => {
+      const { rebase, run } = movingRun(step, status, 'clean', { parentRunId: 7, reason });
+      const before = storedState(run);
+
+      expect(await rebase.rebase('f36-1', false, true, false, keepsWait, null)).toBe('stay');
+
+      expect(storedState(run)).toEqual(before);
+      expect(run.currentStep).toBe(step);
+    });
+  });
+
+  it('starts an epic between passes at implement after a main move, still waiting there', async () => {
+    const published: string[] = [];
+    const publisher = { publishRebased: async (key: string) => void published.push(key) };
+    const { rebase, run } = movingRun('implement', 'waiting', 'clean', {
+      epicAt: EPIC_AT,
+      publisher,
+      reason: ERROR_CODES.SUBTASK_WAITING,
+    });
+
+    expect(await rebase.rebase('f36-1', false, false, true, false, null)).toBe('start');
+
+    expect(published).toEqual(['f36-1']);
+    expect(run.currentStep).toBe('implement');
+    expect(storedState(run).state).toBe('waiting');
   });
 
   it.each([
