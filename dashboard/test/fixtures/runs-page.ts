@@ -1,14 +1,28 @@
 import type { RunSummary } from '@contract/api';
-import { filterRuns, nested } from '@contract/views/run-list';
-import type { Part, RunsPage } from '@contract/views/run-list';
+import { filterRuns, isRunOutcomeFilter, nested, parseEnded, parsePart } from '@contract/views/run-list';
+import type { RunsPage, RunsQuery } from '@contract/views/run-list';
 
 const PAGE_SIZE = 20;
 
-/** What the server answers for a part, a filter text and a cursor: `done` and `all` come 20 top-level runs a page. */
-export function runsPage(rows: RunSummary[], query: { part: Part; q?: string; cursor?: string }): RunsPage {
-  const { visible, otherMatches } = filterRuns(rows, query.q ?? '', query.part);
-  const { counts } = filterRuns(rows, '', 'all');
-  if (query.part === 'active') {
+/** The query a `GET /runs` URL asks; a filter it cannot read is left out, as the server's fallback does for the part. */
+export function queryOf(search: URLSearchParams): Omit<RunsQuery, 'q'> & { q?: string } {
+  const outcome = search.get('outcome') ?? '';
+  return {
+    part: parsePart(search.get('part')),
+    q: search.get('q') ?? undefined,
+    cursor: search.get('cursor') ?? undefined,
+    backlog: search.get('backlog') || undefined,
+    outcome: isRunOutcomeFilter(outcome) ? outcome : undefined,
+    ended: parseEnded(search.get('ended') ?? '') ?? undefined,
+  };
+}
+
+/** What the server answers for a query: `done` and `all` come 20 top-level runs a page, and the filters narrow rows and counts. */
+export function runsPage(rows: RunSummary[], query: Omit<RunsQuery, 'q'> & { q?: string }): RunsPage {
+  const filters = { backlog: query.backlog, outcome: query.outcome, ended: query.ended };
+  const { visible, otherMatches } = filterRuns(rows, query.q ?? '', query.part, filters);
+  const { counts } = filterRuns(rows, '', 'all', filters);
+  if (query.part === 'active' || query.part === 'needs-you') {
     return { runs: visible, counts, otherMatches, next: null, previous: null };
   }
   const { tops, children } = nested(visible);
@@ -25,8 +39,6 @@ export function runsPage(rows: RunSummary[], query: { part: Part; q?: string; cu
 }
 
 /** A fake `listRuns` that answers from the given rows like the server would. */
-export function listRunsFrom(
-  rows: RunSummary[],
-): (query: { part: Part; q: string; cursor?: string }) => Promise<RunsPage> {
+export function listRunsFrom(rows: RunSummary[]): (query: RunsQuery) => Promise<RunsPage> {
   return (query) => Promise.resolve(runsPage(rows, query));
 }

@@ -1,9 +1,9 @@
-import type { CheckCommandView, FlowView, HistoryView, StepView } from '@contract/api';
+import type { CheckCommandView, FlowView, HistoryView, RunSummary, StepView } from '@contract/api';
 import type { RunFilesView } from '@contract/documents/run-files';
 import type { StepEvent, StepEventPage } from '@contract/steps/step-events';
 import { PHASE_STEPS, PHASES, STEPS } from '@contract/steps/steps';
 import { flowView, historyView, runFilesView, stepView } from './fixtures';
-import { workingRun } from './overview-fixtures';
+import { mergedRun, workingRun } from './overview-fixtures';
 import { reviewLog } from './review-log';
 import { commandEvents, stepEvent } from './step-events';
 
@@ -15,6 +15,12 @@ export const LISTED_RUN_KEYS = Array.from(
   { length: 18 },
   (_, index) => `run-listed-${String(index + 1).padStart(2, '0')}`,
 );
+
+/** A run of the Done list: it ended three hours after the one before it, so the table has several days, in a backlog with a milestone. */
+export function listedRun(key: string, index: number): RunSummary {
+  const endedAt = new Date(Date.UTC(2026, 0, 1, 12) - index * 3 * 3_600_000).toISOString();
+  return mergedRun(key, { endedAt, backlog: { name: 'swarmloop', milestone: 3 } });
+}
 
 /** The keys of the working runs listed besides the two active ones: enough rows for the left column to scroll. */
 export const ACTIVE_RUN_KEYS = Array.from(
