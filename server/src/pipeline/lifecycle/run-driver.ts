@@ -304,7 +304,7 @@ export class RunDriver {
         let failing = false;
         const failed = await this.runs.change(key, (row) => {
           failing = row.status !== 'running';
-          if (failing) writeRunState(row, { status: 'failed' });
+          if (failing) writeRunState(row, { status: 'failed', at: this.clock.iso() });
         });
         if (failing) await this.documents.putDocument(failed, 'error', `${message}\n`);
       }

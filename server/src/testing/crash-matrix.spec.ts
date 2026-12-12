@@ -517,7 +517,7 @@ describe('crash matrix', () => {
     }
 
     expect(await relaunchKeys(app)).toEqual([`relaunch-${attempts[0]}`, `relaunch-${attempts[1]}`].sort());
-    expect((await runs.findRun(KEY))?.status).toBe('failed');
+    expect(await runs.findRun(KEY)).toMatchObject({ status: 'failed', endedAt: expect.any(String) });
   });
 
   it('two passes started together over one dead attempt make one relaunch command', async () => {
