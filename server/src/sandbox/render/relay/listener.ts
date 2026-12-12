@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http';
 import type { Duplex } from 'stream';
 import {
@@ -17,7 +16,6 @@ import { acceptKey, encodeFrame, FrameDecoder, FrameTooLarge, OPCODE } from './w
 export const RENDER_SERVER_ADDRESS = '198.19.0.4';
 
 const BROWSER_PATH = '/devtools/browser/';
-const logger = new Logger('CdpRelay');
 
 interface BrowserVersion {
   webSocketDebuggerUrl: string;
@@ -63,6 +61,7 @@ class RelayConnection {
     browserUrl: string,
     contextId: string,
     private readonly owners: TargetOwners,
+    private readonly warn: (text: string) => void,
   ) {
     this.scope = createScope(contextId, owners);
     this.unsubscribe = owners.onChange(() => this.flush());
@@ -70,7 +69,7 @@ class RelayConnection {
     socket.on('close', () => this.stop());
     socket.on('error', () => this.stop());
     this.connectUpstream(browserUrl).catch((error: unknown) => {
-      logger.warn(
+      this.warn(
         `The renderer's browser could not be reached: ${error instanceof Error ? error.message : String(error)}`,
       );
       this.stop();
@@ -87,8 +86,10 @@ class RelayConnection {
 
   private closeUpstream(): void {
     this.stopped = true;
-    if (this.upstream) this.upstream.close();
-    else this.settle();
+    // An upstream closed while it is still connecting fails with an error and never sends a close event.
+    const neverOpened = !this.upstream || this.upstream.readyState === WebSocket.CONNECTING;
+    this.upstream?.close();
+    if (neverOpened) this.settle();
   }
 
   private async connectUpstream(browserUrl: string): Promise<void> {
@@ -105,7 +106,7 @@ class RelayConnection {
       this.settle();
       this.stop();
     };
-    upstream.onerror = () => logger.warn('The renderer closed the connection of a client with an error');
+    upstream.onerror = () => this.warn('The renderer closed the connection of a client with an error');
   }
 
   private fromSocket(chunk: Buffer): void {
@@ -170,7 +171,7 @@ class RelayConnection {
   }
 }
 
-interface CdpRelayRequest {
+export interface CdpRelayRequest {
   /** The renderer's browser: its /json/version names the endpoint. */
   browserUrl: string;
   /** The browser context the clients of this relay work in; each sees only its own targets in it. */
@@ -179,25 +180,19 @@ interface CdpRelayRequest {
   allowFrom: string;
 }
 
-/**
- * A listening relay of one browser context. Each connection sees the targets of its own in that context.
- * It answers with the address `host:port` on the render network.
- */
-export class CdpRelay {
+/** The listening side of a relay of one browser context: each connection sees the targets of its own in that context. */
+export class RelayListener {
   private readonly owners = new TargetOwners();
   private readonly connections = new Set<RelayConnection>();
   private server: Server = createServer();
   private port = 0;
 
-  private constructor(private readonly request: CdpRelayRequest) {}
+  constructor(
+    private readonly request: CdpRelayRequest,
+    private readonly warn: (text: string) => void,
+  ) {}
 
-  static async open(request: CdpRelayRequest): Promise<{ target: string; close(): Promise<void> }> {
-    const relay = new CdpRelay(request);
-    const port = await relay.listen();
-    return { target: `${RENDER_SERVER_ADDRESS}:${port}`, close: () => relay.close() };
-  }
-
-  private listen(): Promise<number> {
+  listen(): Promise<number> {
     this.server.on('request', (req, res) => this.answerHttp(req, res));
     this.server.on('upgrade', (req, socket: Duplex, head: Buffer) => this.upgrade(req, socket, head));
     return new Promise((resolve, reject) => {
@@ -210,7 +205,7 @@ export class CdpRelay {
     });
   }
 
-  private async close(): Promise<void> {
+  async close(): Promise<void> {
     const closing = [...this.connections].map((connection) => connection.closed);
     for (const connection of this.connections) connection.stop();
     this.connections.clear();
@@ -243,7 +238,7 @@ export class CdpRelay {
         res.writeHead(200, { 'content-type': 'application/json' }).end(body);
       })
       .catch((error: unknown) => {
-        logger.warn(`/json/version failed: ${error instanceof Error ? error.message : String(error)}`);
+        this.warn(`/json/version failed: ${error instanceof Error ? error.message : String(error)}`);
         res.writeHead(502).end();
       });
   }
@@ -262,7 +257,13 @@ export class CdpRelay {
       `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
     );
     if (head.length > 0) socket.unshift(head);
-    const connection = new RelayConnection(socket, this.request.browserUrl, this.request.contextId, this.owners);
+    const connection = new RelayConnection(
+      socket,
+      this.request.browserUrl,
+      this.request.contextId,
+      this.owners,
+      this.warn,
+    );
     this.connections.add(connection);
     connection.closed.then(
       () => this.connections.delete(connection),

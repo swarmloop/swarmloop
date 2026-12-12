@@ -1,5 +1,6 @@
-import { CdpRelay, RENDER_SERVER_ADDRESS } from './cdp-relay';
-import { FakeBrowser, get, TestClient, type Reply } from './cdp-relay.spec-helpers';
+import { CdpRelay } from './cdp-relay';
+import { FakeBrowser, get, startThreadFromSource, TestClient, ThreadAsker, type Reply } from './cdp-relay.spec-helpers';
+import { RENDER_SERVER_ADDRESS } from './listener';
 
 function portOf(target: string): number {
   return Number(target.slice(target.lastIndexOf(':') + 1));
@@ -41,6 +42,7 @@ function createsPageForAll(message: Record<string, unknown>): Reply[] {
 describe('CdpRelay', () => {
   const browsers: FakeBrowser[] = [];
   const relays: { close(): Promise<void> }[] = [];
+  const askers: ThreadAsker[] = [];
 
   async function startBrowser(respond?: ConstructorParameters<typeof FakeBrowser>[0]): Promise<FakeBrowser> {
     const browser = new FakeBrowser(respond);
@@ -54,12 +56,13 @@ describe('CdpRelay', () => {
     contextId: string,
     allowFrom = '127.0.0.1',
   ): Promise<{ target: string; close(): Promise<void> }> {
-    const relay = await CdpRelay.open({ browserUrl: browser.url, contextId, allowFrom });
+    const relay = await CdpRelay.open({ browserUrl: browser.url, contextId, allowFrom }, startThreadFromSource);
     relays.push(relay);
     return relay;
   }
 
   afterEach(async () => {
+    await Promise.all(askers.splice(0).map((asker) => asker.stop()));
     await Promise.all(relays.splice(0).map((relay) => relay.close()));
     await Promise.all(browsers.splice(0).map((browser) => browser.stop()));
   });
@@ -358,5 +361,24 @@ describe('CdpRelay', () => {
     await client.closed;
     await browser.noConnections();
     await expect(get(portOf(relay.target), '/json/version')).rejects.toThrow();
+  });
+
+  it('ends a connection whose upstream is still being opened before close() returns', async () => {
+    const browser = await startBrowser();
+    browser.stallUpgrades();
+    const relay = await openRelay(browser, 'CTX-A');
+    const client = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    await browser.upgradeRequested();
+    await relay.close();
+    await client.closed;
+  });
+
+  it("answers a client while the server's main thread is blocked", async () => {
+    const relay = await openRelay(await startBrowser(), 'CTX-A');
+    const asker = new ThreadAsker(portOf(relay.target));
+    askers.push(asker);
+    await asker.ready();
+    expect(asker.askWhileBlocked(5_000)).toBe('answered');
+    expect(JSON.parse(asker.answer())).toEqual({ id: 1, result: { browserContextIds: ['CTX-A'] } });
   });
 });

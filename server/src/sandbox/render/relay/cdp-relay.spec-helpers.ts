@@ -1,6 +1,11 @@
+import { readdirSync, readFileSync } from 'fs';
 import { request as httpRequest, createServer, type IncomingMessage, type Server } from 'http';
 import type { AddressInfo } from 'net';
+import { join } from 'path';
 import type { Duplex } from 'stream';
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
+import { Worker } from 'worker_threads';
+import type { CdpRelayRequest } from './listener';
 import { acceptKey, encodeFrame, FrameDecoder, OPCODE } from './ws-frames';
 import { clientFrame } from './ws-frames.spec-helpers';
 
@@ -15,10 +20,25 @@ export class FakeBrowser {
   private readonly sockets = new Set<Duplex>();
   private readonly onDrop: (() => void)[] = [];
   private readonly onReceive: (() => void)[] = [];
+  private readonly onUpgrade: (() => void)[] = [];
+  private upgrades = 0;
+  private stalling = false;
   private server: Server = createServer();
 
   /** Answers each message; the replies are sent to the connection it came from. */
   constructor(private readonly respond: (message: Json) => Reply[] = () => []) {}
+
+  /** From now on a connection to the browser endpoint is asked for but never answered. */
+  stallUpgrades(): void {
+    this.stalling = true;
+  }
+
+  /** Resolves when a connection to the browser endpoint has been asked for. */
+  async upgradeRequested(): Promise<void> {
+    while (this.upgrades === 0) {
+      await new Promise<void>((resolve) => this.onUpgrade.push(resolve));
+    }
+  }
 
   get url(): string {
     return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
@@ -53,15 +73,18 @@ export class FakeBrowser {
 
   private accept(req: IncomingMessage, socket: Duplex): void {
     const key = req.headers['sec-websocket-key'] as string;
-    socket.write(
-      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
-    );
+    this.upgrades++;
+    for (const wake of this.onUpgrade.splice(0)) wake();
     this.sockets.add(socket);
     socket.on('close', () => {
       this.sockets.delete(socket);
       for (const wake of this.onDrop.splice(0)) wake();
     });
     socket.on('error', () => undefined);
+    if (this.stalling) return;
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
+    );
     const decoder = new FrameDecoder();
     socket.on('data', (chunk: Buffer) => {
       for (const message of decoder.push(chunk)) {
@@ -175,4 +198,110 @@ export function get(
     req.on('error', reject);
     req.end();
   });
+}
+
+let threadScript: string | undefined;
+
+/** The script of a relay thread: the relay's sources compiled once for every thread of the spec, and its entry. */
+function threadScriptFromSource(): string {
+  if (threadScript) return threadScript;
+  const compiled: Record<string, string> = {};
+  for (const name of readdirSync(__dirname).filter((file) => file.endsWith('.ts') && !file.includes('.spec'))) {
+    const path = join(__dirname, name);
+    compiled[path] = transpileModule(readFileSync(path, 'utf8'), {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, esModuleInterop: true },
+    }).outputText;
+  }
+  threadScript = [
+    `const compiled = ${JSON.stringify(compiled)};`,
+    `require.extensions['.ts'] = (module, filename) => module._compile(compiled[filename], filename);`,
+    `require(${JSON.stringify(join(__dirname, 'thread-entry.ts'))});`,
+  ].join('\n');
+  return threadScript;
+}
+
+/** Starts the relay's thread from the TypeScript source, as the specs run without a build. */
+export function startThreadFromSource(request: CdpRelayRequest): Worker {
+  return new Worker(threadScriptFromSource(), { eval: true, workerData: request });
+}
+
+const ASKER_SCRIPT = `
+const { parentPort, workerData } = require('worker_threads');
+const { connect } = require('net');
+const flag = new Int32Array(workerData.flag);
+const text = new Uint8Array(workerData.text);
+const socket = connect(workerData.port, '127.0.0.1');
+let received = Buffer.alloc(0);
+let upgraded = false;
+socket.on('connect', () => {
+  socket.write(
+    'GET /devtools/browser/abc HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: Upgrade\\r\\nUpgrade: websocket\\r\\n' +
+      'Sec-WebSocket-Version: 13\\r\\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\n\\r\\n',
+  );
+});
+socket.on('error', () => undefined);
+socket.on('data', (chunk) => {
+  received = Buffer.concat([received, chunk]);
+  if (!upgraded) {
+    const end = received.indexOf('\\r\\n\\r\\n');
+    if (end < 0) return;
+    upgraded = true;
+    received = received.subarray(end + 4);
+    Atomics.waitAsync(flag, 2, 0).value.then(() => {
+      const payload = Buffer.from(JSON.stringify({ id: 1, method: 'Target.getBrowserContexts' }));
+      socket.write(Buffer.concat([Buffer.from([0x81, 0x80 | payload.length, 0, 0, 0, 0]), payload]));
+    });
+    parentPort.postMessage('ready');
+  }
+  if (received.length >= 2 && received.length >= 2 + received[1]) {
+    const reply = received.subarray(2, 2 + received[1]);
+    text.set(reply);
+    Atomics.store(flag, 1, reply.length);
+    Atomics.store(flag, 0, 1);
+    Atomics.notify(flag, 0);
+    socket.destroy();
+  }
+});
+`;
+
+/**
+ * A client in a thread of its own that opens a connection to the relay, and asks it one command it answers itself when told to.
+ * The thread raises a shared flag when the answer arrives, so the calling thread can be blocked and still learn of it.
+ * Slots of the flag: 0 the answer has arrived, 1 its length, 2 the command may be sent.
+ */
+export class ThreadAsker {
+  private readonly flag = new Int32Array(new SharedArrayBuffer(12));
+  private readonly text = new Uint8Array(new SharedArrayBuffer(1024));
+  private readonly worker: Worker;
+
+  constructor(port: number) {
+    this.worker = new Worker(ASKER_SCRIPT, {
+      eval: true,
+      workerData: { port, flag: this.flag.buffer, text: this.text.buffer },
+    });
+  }
+
+  /** Resolves when the thread has opened its connection to the relay, with the calling thread still free. */
+  ready(): Promise<void> {
+    return new Promise((resolve) => this.worker.once('message', () => resolve()));
+  }
+
+  /**
+   * Sends the command, then blocks the calling thread, as a busy server's thread is, until the answer has arrived or the
+   * bound has passed. Only one message on a connection that is already open crosses while the thread is blocked.
+   */
+  askWhileBlocked(boundMs: number): 'answered' | 'timed-out' {
+    Atomics.store(this.flag, 2, 1);
+    Atomics.notify(this.flag, 2);
+    return Atomics.wait(this.flag, 0, 0, boundMs) === 'timed-out' ? 'timed-out' : 'answered';
+  }
+
+  answer(): string {
+    const length = Atomics.load(this.flag, 1);
+    return Buffer.from(this.text.subarray(0, length)).toString();
+  }
+
+  async stop(): Promise<void> {
+    await this.worker.terminate();
+  }
 }

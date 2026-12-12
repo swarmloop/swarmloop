@@ -13,7 +13,8 @@
         "src/**/*.spec-helpers.ts",
         "test/**/*.ts",
         "src/history/data-source.ts",
-        "src/integrations/code-host/*/index.ts"
+        "src/integrations/code-host/*/index.ts",
+        "src/sandbox/render/relay/thread-entry.ts"
       ],
       "project": ["src/**/*.ts", "test/**/*.ts"]
     },

@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RENDER_PROXY_IP, type Egress } from '../containers/egress';
 import { loadingFailure, type BusyPage } from './busy-page';
-import { CdpRelay } from './cdp-relay';
+import { CdpRelay } from './relay/cdp-relay';
 import { missingFonts, type FontFace } from './font-check';
 import { watchLoadAnswers, type LoadPage } from './load-answers';
 import { submitSignIn, type SignInForm, type SignInPage, type StorageState } from './sign-in-form';
