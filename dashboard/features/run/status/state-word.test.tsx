@@ -58,22 +58,22 @@ describe('RunStateIcon', () => {
 });
 
 describe('RunStateIcon working and retrying', () => {
-  it('renders the turning ring for a working run, not Autorenew', () => {
+  it('renders the pulsing dot for a working run, not Autorenew', () => {
     render(<RunStateIcon view={working} />);
 
     const icon = screen.getByRole('img', { name: 'Working' });
-    expect(icon.querySelector('path')).not.toBeNull();
+    expect(icon.querySelector('circle')?.getAttribute('fill')).toBe('currentColor');
     expect(icon.getAttribute('data-testid')).not.toBe('AutorenewIcon');
   });
 
-  it('renders the dashed circle for a preparing step and the ring for a working one', () => {
+  it('renders the dashed circle for a preparing step and the dot for a working one', () => {
     const state = (icon: 'working' | 'preparing') => ({ icon, tone: 'working' as const, label: icon });
     const { container, rerender } = render(<StepStateIcon state={state('preparing') as never} />);
     expect(container.querySelector('circle')).not.toBeNull();
 
     rerender(<StepStateIcon state={state('working') as never} />);
-    expect(container.querySelector('circle')).toBeNull();
-    expect(container.querySelector('path')).not.toBeNull();
+    expect(container.querySelector('circle')?.getAttribute('stroke-dasharray')).toBeNull();
+    expect(container.querySelector('circle')?.getAttribute('fill')).toBe('currentColor');
   });
 
   it('keeps its own icon for a retrying run', () => {
