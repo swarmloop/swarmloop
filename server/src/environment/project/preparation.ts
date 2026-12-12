@@ -5,6 +5,7 @@ import type { Clock } from '../../core/clock';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
@@ -29,6 +30,7 @@ export interface EnvironmentDeps {
   sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'stateDaemonPath' | 'stats' | 'machine'>;
   documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
   commands: Pick<CheckCommandRepository, 'add' | 'save'>;
+  checkouts: Pick<CheckoutRepository, 'originOf'>;
   live?: Pick<LiveHub, 'log' | 'changed'>;
   halted?: (key: string) => boolean;
   /** Runs a browser check with its browser and app. */
@@ -97,7 +99,7 @@ export class ProjectPreparation {
    * stays for the next use.
    */
   async buildAt(repo: string, repoPath: string, ref: string): Promise<void> {
-    const config = await readEnvironmentConfig(repoPath, ref);
+    const config = await readEnvironmentConfig(repoPath, ref, await this.deps.checkouts.originOf(repo));
     if (config) {
       await resolveProjectImage(this.docker, repoPath, repo, config, ref);
     }
@@ -107,10 +109,17 @@ export class ProjectPreparation {
   protected async prepareForChecks(input: EnvironmentInput): Promise<PreparedEnvironment | null> {
     const found = await this.locate(input);
     if (found) {
-      return this.prepareIn(input, found.record, found.mount, await checksDefinition(found.mount, found.record));
+      return this.prepareIn(
+        input,
+        found.record,
+        found.mount,
+        await checksDefinition(found.mount, found.record, await this.deps.checkouts.originOf(found.record.repo)),
+      );
     }
     const mount = input.mounts[0];
-    const source = mount ? await checksDefinition(mount, null) : null;
+    const source = mount
+      ? await checksDefinition(mount, null, await this.deps.checkouts.originOf(basename(mount.hostPath)))
+      : null;
     if (!mount || !source) {
       return null;
     }
@@ -134,11 +143,14 @@ export class ProjectPreparation {
   /** The agent of a run that changes the environment's files works with no image; any other run records why it waits and stops. */
   private async withoutImage(
     input: EnvironmentInput,
-    { record, mount }: { record: EnvironmentRecord; mount: SandboxMount },
+    { record }: { record: EnvironmentRecord },
     failure: ImageBuildFailed,
   ): Promise<AgentEnvironment> {
     if ((input.files ?? []).some((file) => isEnvironmentFile(record.repo, file, failure.file))) {
-      return { record, origins: record.config.hosts ? await originHosts(mount.hostPath) : [] };
+      return {
+        record,
+        origins: record.config.hosts ? originHosts(await this.deps.checkouts.originOf(record.repo)) : [],
+      };
     }
     const broken: EnvironmentBuildFailure = {
       repository: record.repo,
@@ -194,7 +206,7 @@ export class ProjectPreparation {
     store = true,
   ): Promise<PreparedEnvironment> {
     const { launch, image } = await this.launchFor(input.runtime, record, mount, source);
-    const origins = record.config.hosts ? await originHosts(mount.hostPath) : [];
+    const origins = record.config.hosts ? originHosts(await this.deps.checkouts.originOf(record.repo)) : [];
     const command = record.config.setup;
     const done = record.setup?.exitCode === 0 && record.setup.command === command && record.setup.image === image;
     if (command && !done) {
@@ -224,6 +236,6 @@ export class ProjectPreparation {
 
   /** The run's stored environment of the first repository that has one. */
   protected record(input: { run: RunEntity; key: string; mounts: SandboxMount[] }): Promise<EnvironmentRecord | null> {
-    return readRecord({ documents: this.documents }, input);
+    return readRecord({ documents: this.documents, checkouts: this.deps.checkouts }, input);
   }
 }

@@ -7,6 +7,7 @@ import { writeEnvOverrides } from '../../testing/env.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineModule } from '../../pipeline/pipeline.module';
+import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
 import { git } from '../../testing/git-fixture';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { featureWorktree } from '../../testing/runs.spec-helpers';
@@ -29,6 +30,7 @@ export async function boot(root: string, codeHost = 'gitlab', host: { baseUrl?: 
   const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   }).compile();
+  await storeOrigins(app, root);
   return app;
 }
 

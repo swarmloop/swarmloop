@@ -1,3 +1,4 @@
+import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
 import { Test } from '@nestjs/testing';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -70,7 +71,7 @@ export async function boot(
     SWARMLOOP_ROOT: root,
   });
   seedMigratedDatabase(root);
-  return Test.createTestingModule({
+  const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })
     .overrideProvider(CodeHostRegistry)
@@ -93,6 +94,8 @@ export async function boot(
     .overrideProvider(SandboxService)
     .useValue({ assertReady: jest.fn().mockResolvedValue(undefined) })
     .compile();
+  await storeOrigins(app, root);
+  return app;
 }
 
 export async function seed(

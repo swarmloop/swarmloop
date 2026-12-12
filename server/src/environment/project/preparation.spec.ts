@@ -10,8 +10,9 @@ const DOCKERFILE = '.swarmloop/Dockerfile';
 const dockerfile = (text: string) => ({ [DOCKERFILE]: `FROM node:22\n${text}\n` });
 
 /** A repository whose committed Dockerfile does not build: the fake docker refuses a build of a file that says `RUN false`. */
-function brokenBase() {
+function brokenBase(origin?: string) {
   const made = setup({
+    origin,
     writes: true,
     fresh: true,
     config: { ...manifest, image: undefined, dockerfile: DOCKERFILE, hosts: { agent: ['pub.dev'] } },
@@ -39,6 +40,15 @@ describe('the agent of a run on an environment that does not build', () => {
     });
     expect(spawned).toEqual([]);
     expect(documentOf(ENVIRONMENT_BUILD)).toBeUndefined();
+  });
+
+  it('names the host of the stored origin to the agent, and no host when the checkout has none', async () => {
+    const stored = brokenBase('git@git.corp.example:team/app.git');
+    const withOrigin = await stored.service.prepare({ ...stored.input, files: [DOCKERFILE] });
+    expect(withOrigin?.origins).toEqual(['git.corp.example']);
+    const bare = brokenBase();
+    const without = await bare.service.prepare({ ...bare.input, files: [DOCKERFILE] });
+    expect(without?.origins).toEqual([]);
   });
 
   it('waits for the repository environment, and says which file broke it, when its plan changes no environment file', async () => {

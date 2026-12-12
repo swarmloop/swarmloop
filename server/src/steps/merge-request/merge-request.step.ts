@@ -11,6 +11,7 @@ import { RunNames } from '../shared/reports/run-names';
 import { baseBranch } from '../../git/base-ref';
 import { checkedRepoNames, worktreePath } from '../../git/repo-names';
 import { root } from '../../history/files/run-paths';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
 import { nothingToMergeResult } from './nothing-to-merge';
@@ -59,6 +60,7 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
     private readonly runNames: RunNames,
     private readonly template: MergeRequestTemplate,
     private readonly refusal: GitRefusal,
+    private readonly checkouts: CheckoutRepository,
   ) {
     super(kernel);
   }
@@ -84,7 +86,12 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
     }
     const branch = await this.runNames.branchOf(opened.run, repos);
     const trees = await mergeRequestTrees(
-      { config: this.config, registry: this.registry, names: this.runNames },
+      {
+        config: this.config,
+        registry: this.registry,
+        names: this.runNames,
+        originOf: (repo) => this.checkouts.originOf(repo),
+      },
       opened.run,
       names,
       branch,

@@ -26,11 +26,16 @@ export class HeadEnvironmentUnreadable extends SwarmloopError {
  * A base with no environment (`record` null) has none of those to keep: the head's image, setup and caches are the
  * source, with no hosts, no network and no checks, and null when the head names no environment either.
  */
-export function checksDefinition(mount: SandboxMount, record: EnvironmentRecord): Promise<ImageSource>;
-export function checksDefinition(mount: SandboxMount, record: null): Promise<ImageSource | null>;
+export function checksDefinition(
+  mount: SandboxMount,
+  record: EnvironmentRecord,
+  origin: string | null,
+): Promise<ImageSource>;
+export function checksDefinition(mount: SandboxMount, record: null, origin: string | null): Promise<ImageSource | null>;
 export async function checksDefinition(
   mount: SandboxMount,
   record: EnvironmentRecord | null,
+  origin: string | null,
 ): Promise<ImageSource | null> {
   const captured = await captureTree(mount.hostPath);
   if (!captured) {
@@ -38,7 +43,7 @@ export async function checksDefinition(
   }
   let head: EnvironmentConfig | null;
   try {
-    head = await readEnvironmentConfig(mount.hostPath, captured.tree);
+    head = await readEnvironmentConfig(mount.hostPath, captured.tree, origin);
   } catch (error) {
     throw new HeadEnvironmentUnreadable(error instanceof Error ? error.message : String(error));
   }
