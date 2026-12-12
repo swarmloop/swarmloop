@@ -115,6 +115,9 @@ describe('AgentLauncher result', () => {
     const { launcher, prompts } = launcherOf([ok(['one']), ok(['one', 'two'])]);
     const launched = await launcher.launch(requestOf({ check }));
     expect(prompts()[1]).toContain('- items: need at least two');
+    expect(prompts()[1]).toContain('Nothing of the result block of your last answer was applied.');
+    expect(prompts()[1]).toContain('Answer with the whole result block again');
+    expect(prompts()[1]).not.toContain('change nothing else in it');
     expect(launched.resultValue).toEqual({ items: ['one', 'two'], decision: 'ok' });
   });
 

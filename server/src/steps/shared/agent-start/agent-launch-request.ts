@@ -65,7 +65,7 @@ export interface AgentLaunchRequest extends EffortFields {
   freshPrompt?: string;
   /** The result block the answer must end with. A missing or invalid block gets up to two follow-ups in the same chat. */
   result?: ResultDefinition;
-  /** Checks a validated result. Each message it returns goes into the follow-up like a schema error. */
+  /** Checks a validated result. Each message it returns goes into the refusal follow-up, which says nothing of the result was applied. */
   check?: (value: unknown) => string[] | Promise<string[]>;
   /** The errors of the answer an earlier visit of the step failed on: this launch starts by telling the agent. */
   answerErrors?: string[];

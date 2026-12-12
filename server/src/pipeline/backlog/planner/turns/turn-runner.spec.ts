@@ -117,7 +117,10 @@ describe('BacklogTurnRunner', () => {
       await h.runner.run('one', 'turn-a', 'machine');
 
       expect(h.agent.launches).toHaveLength(2);
+      expect(h.agent.launches[1].prompt).toContain('Nothing of the result block of your last answer was applied.');
       expect(h.agent.launches[1].prompt).toContain('is not a repository of this backlog');
+      expect(h.agent.launches[1].prompt).toContain('Answer with the whole result block again');
+      expect(h.agent.launches[1].prompt).not.toContain('change nothing else in it');
       expect(await h.lines(id)).toEqual(['person: plan it', 'planner: Second try.']);
       expect(await h.backlogs.tasks(id)).toEqual([]);
     }));
