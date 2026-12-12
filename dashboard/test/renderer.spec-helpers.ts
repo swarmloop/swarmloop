@@ -1,4 +1,4 @@
-import { test as base, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
 
 // The renderer's browser is shared by every worker, and in a swarmloop browser check so is its one context, but each
 // worker's connection sees only its own pages there, and disposing the context closes only that worker's pages. So a worker
@@ -20,23 +20,95 @@ async function openInWindowOfItsOwn(context: BrowserContext): Promise<Page> {
   return page;
 }
 
-export const test = base.extend<{ context: BrowserContext; page: Page }, { browser: Browser }>({
-  browser: [
+// Where a test spends its time before its own steps: each phase is timed here and written as one line, so a slow first test
+// of a worker shows which phase it waited in. The attach is a worker's, so only the worker's first test carries it.
+interface Phases {
+  attachMs?: number;
+  contextMs?: number;
+  windowMs?: number;
+  firstAnswerMs?: number;
+  firstApiAnswerMs?: number;
+}
+
+/** A worker's one attach through the CDP door and relay, and whether a test has reported its time yet. */
+interface Attach {
+  browser: Browser;
+  ms: number;
+  reported: boolean;
+}
+
+async function timed<T>(work: () => Promise<T>): Promise<{ result: T; ms: number }> {
+  const start = performance.now();
+  const result = await work();
+  return { result, ms: performance.now() - start };
+}
+
+/** The request's own time to its last byte, from Playwright's request timing. */
+function answerMs(request: Request): number {
+  return request.timing().responseEnd;
+}
+
+/** Takes the first answer of the page's own document and the first answer to a request of the app's code. */
+function watchFirstAnswers(page: Page, phases: Phases): void {
+  page.on('requestfinished', (request) => {
+    const type = request.resourceType();
+    if (type === 'document' && phases.firstAnswerMs === undefined) phases.firstAnswerMs = answerMs(request);
+    if ((type === 'fetch' || type === 'xhr') && phases.firstApiAnswerMs === undefined) {
+      phases.firstApiAnswerMs = answerMs(request);
+    }
+  });
+}
+
+function phaseLine(title: string, phases: Phases): string {
+  const ms = (value: number | undefined): string => (value === undefined ? 'not seen' : `${Math.round(value)} ms`);
+  const attach = phases.attachMs === undefined ? '' : `attach through the CDP door and relay ${ms(phases.attachMs)}, `;
+  return (
+    `phases of ${title}: ${attach}context ${ms(phases.contextMs)}, page in its own window ${ms(phases.windowMs)}, ` +
+    `app's first answer ${ms(phases.firstAnswerMs)}, first API answer ${ms(phases.firstApiAnswerMs)}`
+  );
+}
+
+export const test = base.extend<
+  { context: BrowserContext; page: Page; phases: Phases },
+  { browser: Browser; attach: Attach }
+>({
+  attach: [
     async ({ playwright }, use) => {
-      await use(await playwright.chromium.connectOverCDP(process.env.SWARMLOOP_CDP_URL ?? ''));
+      const { result, ms } = await timed(() => playwright.chromium.connectOverCDP(process.env.SWARMLOOP_CDP_URL ?? ''));
+      await use({ browser: result, ms, reported: false });
     },
     { scope: 'worker' },
   ],
+  browser: [
+    async ({ attach }, use) => {
+      await use(attach.browser);
+    },
+    { scope: 'worker' },
+  ],
+  phases: [
+    async ({ attach }, use) => {
+      await use({ attachMs: attach.reported ? undefined : attach.ms });
+      attach.reported = true;
+    },
+    { scope: 'test' },
+  ],
   context: [
-    async ({ browser, baseURL }, use) => {
-      await use(await browser.newContext({ baseURL }));
+    async ({ browser, baseURL, phases }, use) => {
+      const { result, ms } = await timed(() => browser.newContext({ baseURL }));
+      phases.contextMs = ms;
+      await use(result);
     },
     { scope: 'test' },
   ],
   page: [
-    async ({ context }, use) => {
-      const page = await openInWindowOfItsOwn(context);
+    async ({ context, phases }, use, testInfo) => {
+      const { result: page, ms } = await timed(() => openInWindowOfItsOwn(context));
+      phases.windowMs = ms;
+      watchFirstAnswers(page, phases);
       await use(page);
+      const line = phaseLine(testInfo.title, phases);
+      process.stdout.write(`${line}\n`);
+      testInfo.annotations.push({ type: 'phases', description: line });
       await page.close();
     },
     { scope: 'test' },
