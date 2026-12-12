@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from 'fs/promises';
-import { basename, dirname } from 'path';
+import { dirname } from 'path';
 import { chromium } from 'playwright-core';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RENDER_PROXY_IP, type Egress } from '../containers/egress';
@@ -28,13 +28,7 @@ interface RenderCdpSession {
   detach(): Promise<void>;
 }
 
-interface RenderRoute {
-  request(): { url(): string };
-  fulfill(options: { path: string }): Promise<void>;
-}
-
 interface RenderContext {
-  route(matcher: (url: URL) => boolean, handler: (route: RenderRoute) => Promise<void>): Promise<unknown>;
   newPage(): Promise<RenderPage>;
   clock: { install(options: { time: string }): Promise<unknown> };
   addInitScript(script: string): Promise<unknown>;
@@ -174,7 +168,7 @@ export class RendererClient {
         return { ok: false, log: `refused before rendering: ${target.reason}` };
       }
     }
-    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run });
+    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run, fonts: request.fonts });
     let outcome: RenderResult;
     let requests = '';
     try {
@@ -200,7 +194,7 @@ export class RendererClient {
     if (!egress) {
       throw new SwarmloopError('the renderer needs the egress proxy: set SANDBOX_EGRESS to proxy');
     }
-    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run });
+    const lease = await egress.leasePort({ hosts: request.hosts, run: request.run, fonts: request.fonts });
     try {
       const browser = await this.connect();
       try {
@@ -316,11 +310,11 @@ export class RendererClient {
   }
 }
 
-/** A context behind the lease's proxy with the steady settings and the repository's fonts. */
+/** A context behind the lease's proxy with the steady settings. The lease serves the repository's fonts. */
 async function newSteadyContext(
   browser: RenderBrowser,
   lease: Lease,
-  request: { fonts: string[]; session?: StorageState },
+  request: { session?: StorageState },
 ): Promise<RenderContext> {
   const context = await browser.newContext({
     proxy: { server: lease.proxy },
@@ -329,7 +323,6 @@ async function newSteadyContext(
   });
   try {
     await makeSteady(context);
-    await serveFonts(context, request.fonts);
   } catch (error) {
     await context.close().catch(() => undefined);
     throw error;
@@ -359,17 +352,4 @@ async function open(page: RenderPage, source: RenderRequest['source']): Promise<
     return;
   }
   await page.setContent(await readFile(source.htmlFile, 'utf8'), { waitUntil: 'load' });
-}
-
-/** A request for a file named like one of the repository's font files is answered from that file. */
-async function serveFonts(context: RenderContext, fonts: string[]): Promise<void> {
-  if (fonts.length === 0) {
-    return;
-  }
-  const byName = new Map(fonts.map((file) => [basename(file), file]));
-  const nameOf = (url: URL): string => basename(decodeURIComponent(url.pathname));
-  await context.route(
-    (url) => byName.has(nameOf(url)),
-    (route) => route.fulfill({ path: byName.get(nameOf(new URL(route.request().url()))) ?? '' }),
-  );
 }
