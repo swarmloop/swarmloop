@@ -27,7 +27,7 @@ export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
   const [name, setName] = useState('');
   const [available, setAvailable] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
-  const { remote, error: remoteError, reload, retry } = useRemoteList(open);
+  const { remote, error: remoteError, reload, refresh } = useRemoteList(open);
   const [mergeMode, setMergeMode] = useState<MergeMode>('green');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,7 +70,7 @@ export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
           onChange={setPicked}
           remote={remote}
           remoteError={remoteError}
-          onRetry={retry}
+          onRefresh={refresh}
           onRemoteLost={reload}
           onCreated={created}
         />

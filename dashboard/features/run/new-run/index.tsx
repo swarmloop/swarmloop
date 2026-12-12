@@ -59,7 +59,7 @@ export function NewRunDialog({
   const [picked, setPicked] = useState<PhaseName[]>(selected ?? DEFAULT_PHASES);
   const [available, setAvailable] = useState<string[]>(lockedProjects ?? []);
   const [pickedProjects, setPickedProjects] = useState<string[]>(lockedProjects ?? []);
-  const { remote, error: remoteError, reload, retry } = useRemoteList(open);
+  const { remote, error: remoteError, reload, refresh } = useRemoteList(open);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -226,7 +226,7 @@ export function NewRunDialog({
           onChange={changeProjects}
           remote={remote}
           remoteError={remoteError}
-          onRetry={retry}
+          onRefresh={refresh}
           onRemoteLost={reload}
           onCreated={created}
         />
