@@ -2,7 +2,14 @@ import { randomBytes } from 'crypto';
 import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
-import { removePolicyFile, writePolicyFile, type LeaseFiles } from './lease-files';
+import {
+  copyFontFiles,
+  removeFontFiles,
+  removePolicyFile,
+  writePolicyFile,
+  type LeaseFiles,
+  type LeaseFont,
+} from './lease-files';
 import { PortPool } from './port-pool';
 
 /** A lease of one render call: the proxy address that names it, and the release that returns the proxy's log of it. */
@@ -15,7 +22,8 @@ interface RenderLease {
 
 /**
  * The leases of the renderer, keyed by a port of the egress proxy: `port-<n>.json` holds the hosts and the run, and the
- * proxy writes `port-<n>.log` beside it. No render outlives the server that opened it, so a start removes what is left.
+ * proxy writes `port-<n>.log` beside it. The render's font files are copied beside it as `port-<n>.font-<i>` and named
+ * in the policy, so the proxy answers a request for one from the lease's own copy. No render outlives the server that opened it, so a start removes what is left.
  * A request can end after its lease did and the next lease of the port reuses the file name, so each lease has an id
  * that the proxy writes into every log line, and a release returns only the lines of its own lease.
  */
@@ -30,7 +38,7 @@ export class RenderLeases {
   /** The lowest free port with its policy written before the browser's first request. Waits while every port is held. */
   async lease(
     files: LeaseFiles,
-    policy: { hosts: string[]; run: string },
+    policy: { hosts: string[]; run: string; fonts?: string[] },
     now: number,
     ttlMs: number,
   ): Promise<RenderLease> {
@@ -38,10 +46,19 @@ export class RenderLeases {
     const file = join(this.options.dir, `port-${port}.json`);
     const log = join(this.options.dir, `port-${port}.log`);
     const id = randomBytes(9).toString('base64url');
-    const body = `${JSON.stringify({ ...policy, id, issued: now, expires: now + ttlMs })}\n`;
-    if (!writePolicyFile(file, body, files.reader, files.own)) {
+    const { fonts = [], ...rest } = policy;
+    let copies: LeaseFont[] = [];
+    try {
+      copies = copyFontFiles(files, `port-${port}`, fonts);
+      const lease = { ...rest, ...(copies.length > 0 ? { fonts: copies } : {}), id, issued: now, expires: now + ttlMs };
+      if (!writePolicyFile(file, `${JSON.stringify(lease)}\n`, files.reader, files.own)) {
+        throw new SwarmloopError('the egress lease already exists');
+      }
+    } catch (error) {
+      removeFontFiles(files.dir, copies);
+      removePolicyFile(file);
       this.pool.free(port);
-      throw new SwarmloopError('the egress lease already exists');
+      throw error;
     }
     let released = false;
     return {
@@ -59,6 +76,7 @@ export class RenderLeases {
         }
         removePolicyFile(file);
         removePolicyFile(log);
+        removeFontFiles(files.dir, copies);
         this.pool.free(port);
         return ownLines(text, id);
       },
@@ -73,7 +91,7 @@ export class RenderLeases {
       return;
     }
     for (const name of names) {
-      if (/^port-\d+\.(json|log)$/.test(name)) {
+      if (/^port-\d+\.(json|log|font-\d+)$/.test(name)) {
         removePolicyFile(join(this.options.dir, name));
       }
     }

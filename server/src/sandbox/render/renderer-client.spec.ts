@@ -168,9 +168,9 @@ function fakeBrowser(options: FakeOptions = {}) {
 function setup(options: FakeOptions = {}, connectError?: Error) {
   const state = { connectError };
   const fake = fakeBrowser(options);
-  const lease = { leased: [] as { hosts: string[]; run: string }[], released: 0 };
+  const lease = { leased: [] as { hosts: string[]; run: string; fonts?: string[] }[], released: 0 };
   const egress = {
-    leasePort: (policy: { hosts: string[]; run: string }) => {
+    leasePort: (policy: { hosts: string[]; run: string; fonts?: string[] }) => {
       lease.leased.push(policy);
       return Promise.resolve({
         proxy: 'http://198.19.0.2:3200',
@@ -246,7 +246,7 @@ describe('RendererClient', () => {
         timezoneId: 'UTC',
       },
     ]);
-    expect(lease.leased).toEqual([{ hosts: ['localhost:3921'], run: 'run-1' }]);
+    expect(lease.leased).toEqual([{ hosts: ['localhost:3921'], run: 'run-1', fonts: [] }]);
   });
 
   describe('what the page loads', () => {
@@ -458,38 +458,27 @@ describe('RendererClient', () => {
   });
 
   it('fails with the family name of a font face that did not load', async () => {
-    const { client, dir } = setup({ faces: [{ family: 'IBM Plex Mono', status: 'error' }] });
+    const { client, lease, dir } = setup({ faces: [{ family: 'IBM Plex Mono', status: 'error' }] });
     const htmlFile = join(dir, 'page.html');
     writeFileSync(htmlFile, '<p>x</p>');
     const result = await client.render({ run: 'run-1', source: { htmlFile }, sizes: sizes(dir), hosts: [], fonts: [] });
     expect(result.ok).toBe(false);
     expect(result.log).toContain('IBM Plex Mono');
+    expect(lease.released).toBe(1);
   });
 
-  it('answers a request for a repository font file from that file, and leaves other requests alone', async () => {
-    const { client, fake, dir } = setup();
+  it('routes no requests for a project with font files and gives its lease the font files', async () => {
+    const { client, fake, lease, dir } = setup();
     const htmlFile = join(dir, 'page.html');
     writeFileSync(htmlFile, '<p>x</p>');
-    await client.render({
-      run: 'run-1',
-      source: { htmlFile },
-      sizes: sizes(dir),
-      hosts: [],
-      fonts: ['/work/fonts/IBM Plex Sans.woff2'],
-    });
-    const [route] = fake.seen.routes;
-    expect(fake.seen.routes).toHaveLength(1);
-    expect(route?.matches(new URL('http://localhost:3921/assets/IBM%20Plex%20Sans.woff2'))).toBe(true);
-    expect(route?.matches(new URL('http://localhost:3921/assets/other.woff2'))).toBe(false);
-    const served: string[] = [];
-    await route?.handle({
-      request: () => ({ url: () => 'http://localhost:3921/assets/IBM%20Plex%20Sans.woff2' }),
-      fulfill: (options) => {
-        served.push(options.path);
-        return Promise.resolve();
-      },
-    });
-    expect(served).toEqual(['/work/fonts/IBM Plex Sans.woff2']);
+    const fonts = ['/work/fonts/IBM Plex Sans.woff2'];
+    await client.render({ run: 'run-1', source: { htmlFile }, sizes: sizes(dir), hosts: [], fonts });
+    await client.openCheckBrowser({ run: 'run-1', hosts: [], fonts }, () => Promise.resolve());
+    expect(fake.seen.routes).toEqual([]);
+    expect(lease.leased).toEqual([
+      { hosts: [], run: 'run-1', fonts },
+      { hosts: [], run: 'run-1', fonts },
+    ]);
   });
 
   it('routes no requests when the project names no font files', async () => {
@@ -531,7 +520,7 @@ describe('RendererClient', () => {
       expect(relays.opened).toEqual([
         { browserUrl: 'http://198.19.0.3:9222', contextId: 'context-1', allowFrom: '198.19.0.2' },
       ]);
-      expect(lease.leased).toEqual([{ hosts: ['10.9.0.7:3921'], run: 'run-1' }]);
+      expect(lease.leased).toEqual([{ hosts: ['10.9.0.7:3921'], run: 'run-1', fonts: [] }]);
       expect(fake.seen.contexts[0]).toEqual({
         proxy: { server: 'http://198.19.0.2:3200' },
         reducedMotion: 'reduce',
