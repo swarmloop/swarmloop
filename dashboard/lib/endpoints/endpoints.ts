@@ -29,7 +29,7 @@ import type { ConnectionCard, IntegrationCardsView, SignInView } from '@contract
 import type { CreateTokenBody, CreatedTokenView, TokensView, UseTokenBody } from '@contract/people/people';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { ReadinessView } from '@contract/views/readiness';
-import type { Part, RunsPage } from '@contract/views/run-list';
+import type { RunsPage, RunsQuery } from '@contract/views/run-list';
 import type { SettingsView } from '@contract/views/settings';
 import type { AgentCallTextsView } from '@contract/steps/agent-call';
 import type { StepEventPage } from '@contract/steps/step-events';
@@ -86,14 +86,23 @@ export const saveSettings = (body: SettingsBody): Promise<SettingsView> =>
   api<SettingsView>('/settings', { method: 'PUT', body: JSON.stringify(body) });
 export const logout = (): Promise<unknown> => api('/auth/logout', post());
 export const getReadiness = (): Promise<ReadinessView> => api<ReadinessView>('/readiness');
-/** One page of the run list for a part and a filter text; `cursor` asks for the page after the one that gave it. */
-export const listRuns = (query: { part: Part; q: string; cursor?: string }): Promise<RunsPage> => {
+/** One page of the run list for a query; `cursor` asks for the page after (or before) the one that gave it. A filter is sent only when set. */
+export const listRuns = (query: RunsQuery): Promise<RunsPage> => {
   const params = new URLSearchParams({ part: query.part });
   if (query.q !== '') {
     params.set('q', query.q);
   }
   if (query.cursor !== undefined) {
     params.set('cursor', query.cursor);
+  }
+  if (query.backlog !== undefined) {
+    params.set('backlog', query.backlog);
+  }
+  if (query.outcome !== undefined) {
+    params.set('outcome', query.outcome);
+  }
+  if (query.ended !== undefined) {
+    params.set('ended', `${query.ended.from ?? ''}..${query.ended.to ?? ''}`);
   }
   return api<RunsPage>(`/runs?${params}`);
 };

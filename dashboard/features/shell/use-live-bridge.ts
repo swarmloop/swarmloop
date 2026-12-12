@@ -10,15 +10,23 @@ import type { LiveCommand, LiveEvents, LiveFlow, LiveLog, LiveRunUsage } from '@
 import { applyFlowPart, type ShownLog } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
-import type { Part, PartCounts, RunChange, RunsPage } from '@contract/views/run-list';
+import type { Part, PartCounts, RunChange, RunsPage, RunsQuery } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
 import { applyRunChange } from './live/apply-run-change';
 import { applyUsage } from './live/apply-usage';
 import { LogFollower } from './live/log-follower';
 
-interface ListView {
-  part: Part;
-  q: string;
+/** True for a query with the same part, text, cursor and filters. */
+function sameQuery(a: RunsQuery, b: RunsQuery): boolean {
+  return (
+    JSON.stringify([a.part, a.q, a.cursor, a.backlog, a.outcome, a.ended]) ===
+    JSON.stringify([b.part, b.q, b.cursor, b.backlog, b.outcome, b.ended])
+  );
+}
+
+/** True for the active part with no text, no filter and no cursor: the view the socket's `runs` page and live changes keep whole. */
+function isPlainActive(view: RunsQuery): boolean {
+  return sameQuery(view, { part: 'active', q: '' });
 }
 
 interface LiveSnapshot {
@@ -30,16 +38,20 @@ interface LiveSnapshot {
   connects: number;
   /** The counts of the parts, from the server. */
   counts: PartCounts;
-  /** The part and the filter text the list shows. */
-  view: ListView;
-  /** The cursor of the next page of the view, or null on the last page. */
+  /** The query the list shows: part, text, cursor and filters. */
+  view: RunsQuery;
+  /** The cursor of the next (older) page of the view, or null on the last page. */
   next: string | null;
+  /** The cursor of the previous (newer) page of the view, or null on the first page. */
+  previous: string | null;
   /** The runs of the other part that match the filter text. */
   otherMatches: number;
   /** True while the list of a newly chosen part has not arrived. */
   listing: boolean;
   /** Moves when a run's status changes or a run goes, whether or not the list holds the run. */
   statusStamp: number;
+  /** Moves on every live run change, so a filtered or paged view can read its page again from the server. */
+  listStamp: number;
   /** Per backlog, a number that moves when its conversation or one of its runs changes. */
   backlogStamps: Record<string, number>;
   /** Per backlog, when its newest planner or person message was written, from the `backlog` events that carried one. */
@@ -66,10 +78,15 @@ interface LiveStore {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => LiveSnapshot;
   setRuns: (next: RunSummary[] | ((current: RunSummary[]) => RunSummary[])) => void;
-  /** Sets the part and the filter text the list shows; a new part clears the rows until its page arrives. */
-  showList: (part: Part, q: string) => void;
-  /** Stores a page of the view it was asked for; an answer for an older view is dropped. */
-  setPage: (page: RunsPage, view: ListView, append: boolean) => void;
+  /** Sets the query the list shows; a changed part, text, filter or cursor clears the rows until its page arrives. */
+  showList: (
+    part: Part,
+    q: string,
+    filters?: Pick<RunsQuery, 'backlog' | 'outcome' | 'ended'>,
+    cursor?: string,
+  ) => void;
+  /** Stores a page of the query it was asked for; an answer for another query is dropped. */
+  setPage: (page: RunsPage, query: RunsQuery) => void;
   watchRun: (key: string | null) => void;
   /** Asks the server for the Overview of a range and time zone offset now, and again on every connect. */
   watchOverview: (range: OverviewRange, tz: number) => void;
@@ -95,9 +112,11 @@ function createStore(): LiveStore {
     counts: { active: 0, 'needs-you': 0, working: 0, done: 0, planned: 0, all: 0 },
     view: { part: 'active', q: '' },
     next: null,
+    previous: null,
     otherMatches: 0,
     listing: false,
     statusStamp: 0,
+    listStamp: 0,
     backlogStamps: {},
     lastMessageAt: {},
     flow: null,
@@ -148,25 +167,23 @@ function createStore(): LiveStore {
     },
     getSnapshot: () => snapshot,
     setRuns: (next) => update({ runs: typeof next === 'function' ? next(snapshot.runs) : next, loaded: true }),
-    showList(part, q) {
-      const { view } = snapshot;
-      if (part === view.part) {
-        if (q !== view.q) {
-          update({ view: { part, q } });
-        }
+    showList(part, q, filters = {}, cursor) {
+      const view: RunsQuery = { part, q, ...(cursor === undefined ? {} : { cursor }), ...filters };
+      if (sameQuery(view, snapshot.view)) {
         return;
       }
-      update({ view: { part, q }, runs: [], next: null, listing: true });
+      update({ view, runs: [], next: null, previous: null, listing: true });
     },
-    setPage(page, view, append) {
-      if (view.part !== snapshot.view.part || view.q !== snapshot.view.q) {
+    setPage(page, query) {
+      if (!sameQuery(query, snapshot.view)) {
         return;
       }
       remember(page.runs);
       update({
-        runs: append ? [...snapshot.runs, ...page.runs] : page.runs,
+        runs: page.runs,
         counts: page.counts,
         next: page.next,
+        previous: page.previous,
         otherMatches: page.otherMatches,
         loaded: true,
         listing: false,
@@ -205,7 +222,7 @@ function createStore(): LiveStore {
       const onDisconnect = (): void => update({ connected: false });
       const onRuns = (page: RunsPage): void => {
         remember(page.runs);
-        if (snapshot.view.part === 'active' && snapshot.view.q === '') {
+        if (isPlainActive(snapshot.view)) {
           update({ counts: page.counts, runs: page.runs, loaded: true });
         } else {
           update({ counts: page.counts });
@@ -218,6 +235,7 @@ function createStore(): LiveStore {
         remember(change.rows);
         update({
           statusStamp: snapshot.statusStamp + (moved ? 1 : 0),
+          listStamp: snapshot.listStamp + 1,
           backlogStamps: bumped(snapshot.backlogStamps, changedBacklogs(change)),
           counts: change.counts,
           runs: applyRunChange({ runs: snapshot.runs, ...snapshot.view, next: snapshot.next }, change),

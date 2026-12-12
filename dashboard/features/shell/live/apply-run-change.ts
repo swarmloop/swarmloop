@@ -1,6 +1,6 @@
 import type { RunSummary } from '@contract/api';
 import { filterRuns, nested } from '@contract/views/run-list';
-import type { Part, RunChange } from '@contract/views/run-list';
+import type { Part, RunChange, RunsQuery } from '@contract/views/run-list';
 
 /**
  * The held list after a live change: the changed rows replace or join the held ones, the rows that left are dropped,
@@ -8,7 +8,10 @@ import type { Part, RunChange } from '@contract/views/run-list';
  * with a next page), a group the list had not loaded and that lies beyond the loaded range is ignored.
  */
 export function applyRunChange(
-  held: { runs: RunSummary[]; part: Part; q: string; next: string | null },
+  held: { runs: RunSummary[]; part: Part; q: string; next: string | null } & Pick<
+    RunsQuery,
+    'backlog' | 'outcome' | 'ended'
+  >,
   change: RunChange,
 ): RunSummary[] {
   const removed = new Set(change.removed);
@@ -19,7 +22,8 @@ export function applyRunChange(
   const candidates = [...kept, ...added].sort((a, b) =>
     a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
   );
-  const { tops, children } = nested(filterRuns(candidates, held.q, held.part).visible);
+  const { backlog, outcome, ended } = held;
+  const { tops, children } = nested(filterRuns(candidates, held.q, held.part, { backlog, outcome, ended }).visible);
   const groups = tops.map((top) => ({ top, runs: [top, ...(children.get(top.key) ?? [])] }));
   const paged = held.part !== 'active' && held.next !== null;
   const last = nested(held.runs).tops.at(-1);
