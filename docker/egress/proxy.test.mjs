@@ -180,6 +180,63 @@ test('a lease port allows exactly its hosts over CONNECT and plain http and logs
   }
 });
 
+/** One plain http request through a lease port, with the type of the answer. */
+function plainGetTyped(proxyPort, url, headers = {}) {
+  return new Promise((done) =>
+    http.get({ host: RENDER_ADDRESS, port: proxyPort, path: url, headers, agent: false }, (res) => {
+      let text = '';
+      res.on('data', (chunk) => (text += chunk));
+      res.on('end', () =>
+        done({
+          status: res.statusCode,
+          text,
+          type: res.headers['content-type'],
+          cors: res.headers['access-control-allow-origin'],
+        }),
+      );
+    }),
+  );
+}
+
+test('answers a request for a repository font file from that file, and leaves other requests alone', async () => {
+  const upstream = http.createServer((_req, res) => res.end('upstream'));
+  const upstreamPort = await listen(upstream);
+  const fonts = [{ name: 'IBM Plex Sans.woff2', file: 'copy-of-sans' }];
+  const leased = await leaseProxy({ hosts: ['localhost', 'app.example'], fonts }, { ports: [] });
+  const other = await leaseProxy({ hosts: ['localhost'] }, { ports: [] });
+  writeFileSync(join(leased.dir, 'copy-of-sans'), 'font bytes');
+  writeFileSync(join(other.dir, 'copy-of-sans'), 'font bytes');
+  const font = 'http://app.example/assets/IBM%20Plex%20Sans.woff2';
+  try {
+    assert.deepEqual(await plainGetTyped(leased.port, font), {
+      status: 200,
+      text: 'font bytes',
+      type: 'font/woff2',
+      cors: undefined,
+    });
+    // A font is loaded in CORS mode: a request with an origin, such as a blank page's `null`, gets it allowed.
+    const crossOrigin = await plainGetTyped(leased.port, font, { origin: 'null' });
+    assert.deepEqual([crossOrigin.status, crossOrigin.cors], [200, 'null']);
+    const forwarded = await plainGetTyped(leased.port, `http://localhost:${upstreamPort}/assets/other.woff2`);
+    assert.deepEqual([forwarded.status, forwarded.text], [200, 'upstream']);
+    assert.equal((await plainGetTyped(other.port, font)).status, 403);
+    assert.equal((await plainGet(leased.port, font, { host: '127.0.0.1' })).status, 403);
+    assert.deepEqual(
+      leased.lines().map((line) => [line.method, line.host, line.verdict, line.run, line.leaseId]),
+      [
+        ['GET', 'app.example', 'font', 'run-7', 'lease-1'],
+        ['GET', 'app.example', 'font', 'run-7', 'lease-1'],
+        ['GET', 'localhost', 'allowed', 'run-7', 'lease-1'],
+      ],
+    );
+    assert.equal(existsSync(other.logFile), true);
+  } finally {
+    leased.proxy.close();
+    other.proxy.close();
+    upstream.close();
+  }
+});
+
 test('a lease port answers only on the render address, and logs nothing for any other', async () => {
   const echo = echoServer();
   const echoPort = await listen(echo);

@@ -1,6 +1,6 @@
 // The policies the server writes for the proxy: by caller address, or by the port of a render lease.
 import { appendFileSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 
 export const POLICY_DIR = process.env.EGRESS_POLICY_DIR ?? '/policies';
 
@@ -64,6 +64,29 @@ export function resolvePolicy(headers, socket, dir, lease) {
     return policy ? { policy, lease: `port-${socket.localPort}` } : { policy };
   }
   return { policy: policyFor(socket.remoteAddress, dir) };
+}
+
+const FONT_TYPES = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' };
+
+/**
+ * The copy of a font file that the lease holds for a request, or null. A request names a font by the file name at the
+ * end of its path, percent-decoded; the policy names the render's fonts and the copies the server made beside it.
+ */
+export function fontOf(policy, url, dir) {
+  let name;
+  try {
+    name = basename(decodeURIComponent(url.pathname));
+  } catch {
+    return null;
+  }
+  const entry = (Array.isArray(policy?.fonts) ? policy.fonts : []).findLast((font) => font.name === name);
+  if (!entry) {
+    return null;
+  }
+  return {
+    path: join(dir, basename(entry.file)),
+    type: FONT_TYPES[extname(name).toLowerCase()] ?? 'application/octet-stream',
+  };
 }
 
 export function log(event, fields) {
