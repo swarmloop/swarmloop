@@ -18,6 +18,8 @@ export interface EnvironmentConfig {
   setup?: string;
   cache: string[];
   checks: CheckEntry[];
+  /** Git pathspecs of files no check command reads unless its own `paths` name them. */
+  docs?: string[];
   /** `registries`: the agent may install packages itself. `setup`: only setup reaches the registries. */
   network?: AgentNetwork;
   /** Hosts the project needs besides the built-in registries: for its setup, and for the agent. */

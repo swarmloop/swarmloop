@@ -6,7 +6,7 @@ import type { LiveHub } from '../../live/live.hub';
 import { git } from '../../git/git';
 import { checkNames } from './check-names';
 import { checkRun } from '../project/config';
-import type { CheckEntry } from '../image/manifest-types';
+import type { CheckEntry, EnvironmentConfig } from '../image/manifest-types';
 import { readPasses, type CommandPass, type VisitStart } from './check-passes';
 import type { EnvironmentInput, EnvironmentRecord, FailedCommand, PreparedEnvironment } from '../project/types';
 
@@ -22,23 +22,31 @@ function pathsOf(entry: CheckEntry): string[] | undefined {
   return typeof entry === 'string' ? undefined : entry.paths;
 }
 
-/** The pathspec that leaves out every `paths` list: what it selects lies outside all of them. */
-function outsideLists(entries: CheckEntry[]): string[] {
-  return ['.', ...entries.flatMap((entry) => (pathsOf(entry) ?? []).map((path) => `:(exclude)${path}`))];
+/**
+ * The pathspec that leaves out every `paths` list and every `docs` entry: what it selects lies outside all of them. A
+ * `docs` file is read by no command unless its own `paths` name it, so a change there is not outside the lists.
+ */
+function outsideLists({ checks, docs = [] }: Pick<EnvironmentConfig, 'checks' | 'docs'>): string[] {
+  return [
+    '.',
+    ...checks.flatMap((entry) => (pathsOf(entry) ?? []).map((path) => `:(exclude)${path}`)),
+    ...docs.map((path) => `:(exclude)${path}`),
+  ];
 }
 
 /**
- * True when a change lies outside every `paths` list: a file nothing names may be read by any command, so no path skip
- * applies. `diff` is what `git diff --name-only` compares; `untracked` adds the files git does not track yet.
+ * True when a change lies outside every `paths` list and every `docs` entry: a file nothing names may be read by any
+ * command, so no path skip applies. `diff` is what `git diff --name-only` compares; `untracked` adds the files git does
+ * not track yet.
  */
 async function changedOutsideLists(
   mount: SandboxMount,
-  entries: CheckEntry[],
+  config: Pick<EnvironmentConfig, 'checks' | 'docs'>,
   diff: string[],
   untracked: boolean,
 ): Promise<boolean> {
   const at = ['-C', mount.hostPath];
-  const spec = outsideLists(entries);
+  const spec = outsideLists(config);
   return Boolean(
     (await git([...at, 'diff', '--name-only', ...diff, '--', ...spec])) ||
     (untracked && (await git([...at, 'ls-files', '--others', '--exclude-standard', '--', ...spec]))),
@@ -47,8 +55,8 @@ async function changedOutsideLists(
 
 /**
  * Why a command does not run: its `paths` (git pathspecs) match no change of the run against the base tip it stands on,
- * tracked or untracked, and no change lies outside every list. Null when it runs: no paths, named by the last return,
- * no base, or a change outside the lists.
+ * tracked or untracked, and no change lies outside every list (a change under `docs` is not outside). Null when it runs:
+ * no paths, named by the last return, no base, or a change outside the lists.
  */
 async function untouchedPaths(
   mount: SandboxMount,
@@ -65,16 +73,17 @@ async function untouchedPaths(
   const changed =
     (await git([...at, 'diff', '--name-only', base, '--', ...paths])).trim() ||
     (await git([...at, 'ls-files', '--others', '--exclude-standard', '--', ...paths])).trim();
-  return changed || (await changedOutsideLists(mount, record.config.checks, [base], true))
+  return changed || (await changedOutsideLists(mount, record.config, [base], true))
     ? null
     : `no change under ${paths.join(', ')}`;
 }
 
 /**
- * Why a command does not run: it passed earlier in this run on files that are the same under its `paths`. Every part
- * of that must hold: the same generation, image, command, setup and hosts, not named by the last return, and no
- * difference between the tree it passed on and the tree this visit starts on, under its `paths` or outside every list.
- * Null when it runs, also when any part cannot be read.
+ * Why a command does not run: it passed earlier in this run on files that are the same. Every part of that must hold:
+ * the same generation, image, command, setup and hosts, not named by the last return, and then, for a command with
+ * `paths`, no difference between the tree it passed on and the tree this visit starts on under its `paths` or outside
+ * every list; for a command without `paths`, which covers the whole tree, the very same tree. Null when it runs, also
+ * when any part cannot be read.
  */
 async function passedOnSameFiles(args: {
   input: EnvironmentInput;
@@ -86,8 +95,7 @@ async function passedOnSameFiles(args: {
   pass: CommandPass | undefined;
 }): Promise<string | null> {
   const { input, mount, record, entry, named, start, pass } = args;
-  const paths = pathsOf(entry);
-  if (!paths || named || !start || !pass) {
+  if (named || !start || !pass) {
     return null;
   }
   const same =
@@ -99,10 +107,14 @@ async function passedOnSameFiles(args: {
   if (!same) {
     return null;
   }
+  const paths = pathsOf(entry);
+  if (!paths) {
+    return pass.tree === start.tree ? `passed on these files at ${pass.at}` : null;
+  }
   try {
     const diff = [pass.tree, start.tree];
     const under = await git(['-C', mount.hostPath, 'diff', '--name-only', ...diff, '--', ...paths]);
-    return under || (await changedOutsideLists(mount, record.config.checks, diff, false))
+    return under || (await changedOutsideLists(mount, record.config, diff, false))
       ? null
       : `passed on these files at ${pass.at}`;
   } catch {
@@ -113,9 +125,9 @@ async function passedOnSameFiles(args: {
 /**
  * The rows of one repository's commands, one per entry at `offset + position`. `skipped` marks every row skipped (the
  * fingerprint skip). Otherwise a command is skipped too when its paths the run's own change does not touch (measured
- * from the base tip the run stands on), or when it passed
- * earlier on the same files under its paths, with its reason in a `checks` document and the live log. Those names, and
- * the reasons of the second kind, are stored for the pipeline step. Returns the rows that run and how many commands
+ * from the base tip the run stands on), or when it passed earlier on the same files under its paths (a command without
+ * paths: on the very same tree), with its reason in a `checks` document and the live log. Those names, and the reasons
+ * of the second kind, are stored for the pipeline step. Returns the rows that run and how many commands
  * the paths skipped.
  */
 export async function addCheckRows(
@@ -179,8 +191,8 @@ export async function addCheckRows(
       rows.push(row);
     }
   }
-  // Written on every visit that judges paths, so a later visit that ran the command replaces an older skip.
-  if (!skipped && entries.some((entry) => typeof entry !== 'string' && entry.paths)) {
+  // Written on every visit that judges its commands, so a later visit that ran a command replaces an older skip.
+  if (!skipped) {
     await deps.documents.putDocument(
       input.run,
       `${CHECKS_SKIPPED}:${record.repo}`,
