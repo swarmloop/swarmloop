@@ -8,14 +8,16 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - the image (a base image or a Dockerfile);
 - the setup command;
 - the checks, each with an optional name and the paths it covers, and `browser` and `artifacts` when it is a browser check;
+- `docs`, optional: git pathspecs of files that no check command reads unless its own `paths` name them, such as documentation;
 - the cache folders;
 - the network mode (`setup` keeps the agent off the registries);
 - `screens`, when the project has pages a picture can be taken of: `build`, the optional command that builds the app before `serve` starts it, the command that serves the app in the check image on its own fixture data, its URL, the pages (each with its name, path and sizes), how to sign in (none, a form, or a command that writes the browser's session state), `fonts` (font files of the repository) and `hosts` (outside hosts the pages may reach, never more than `PROJECT_HOSTS_ALLOW`, none by default). Every step reads `screens` from the run's own committed `.swarmloop.json` through the one reader, `repositoryScreens`: the screen captures of plan, implement and checks, research's pages and the browser check, so a run that changes `screens.build` or `screens.serve` is served with its own settings. The rest of the environment (checks, setup, image) is the one the run read from its base;
 - `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`) and `mockups` (the folder of approved mockups, `design/mockups/` by default).
 
 A check runs:
-- only when the change touches its paths;
-- only once per tree: a command that already passed on the same tree, image and server revision (`SWARMLOOP_BUILD_REVISION`) is not run again; a server update runs the checks once more.
+- a command with `paths` runs only when the change touches them. A change outside every `paths` list runs every command with `paths`, because a file nothing names may be read by any of them; a change under `docs` is not outside every list, for the skip by paths and for the skip on the same files alike, but a command whose own `paths` name such a file still runs on its change;
+- a command without `paths` covers the whole tree and runs on every change of it, `docs` included;
+- only once per tree: the checks of a repository that already passed on the same tree, image and server revision (`SWARMLOOP_BUILD_REVISION`) are not run again as a whole; a server update ends that whole skip. Within a run, a command that passed earlier on the same files (a command with `paths`: the same files under its `paths` and outside every list; a command without `paths`: the very same tree this visit starts on), under the same generation, image, command, setup and hosts, and that the last return did not name, is skipped with the reason `passed on these files at <time>`; a command whose start or pass cannot be read runs.
 
 A capture of the pages in `screens`:
 - runs after the other checks are green, and only for the pages the run's brief explicitly asks to check, by their names in `screens.pages`, as research recorded them; none means no capture, no renders and no design rules for that reason;

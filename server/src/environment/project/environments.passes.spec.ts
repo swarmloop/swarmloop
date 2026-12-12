@@ -80,6 +80,77 @@ describe('checks that passed on the same files', () => {
     expect(run.spawned.slice(before).filter((launch) => launch.allowHosts.length === 0)).toHaveLength(2);
   });
 
+  describe('a command without paths', () => {
+    const bare = ['npm test', 'npm run lint'];
+
+    /** A first visit where `npm test` fails and `npm run lint` passes, on a tree no later visit changes. */
+    async function afterFailedVisit() {
+      let failing = true;
+      const made = setup({
+        writes: true,
+        config: { ...manifest, checks: bare },
+        checkExit: (command) => (failing && command === 'npm test' ? 1 : 0),
+      });
+      const repo = made.input.mounts[0].hostPath;
+      const key = basename(repo);
+      await expect(made.service.check(made.input)).rejects.toThrow('required check failed');
+      failing = false;
+      const visit = (run: Partial<RunEntity> = {}, named = [{ repo: key, command: 'npm test', tail: '' }]) =>
+        made.service.check({ ...made.input, run: run as RunEntity }, named);
+      return { ...made, repo, key, visit };
+    }
+
+    it('is skipped when it passed earlier in the run on the very tree this visit starts on', async () => {
+      const run = await afterFailedVisit();
+      const done = await run.visit();
+      expect(done).toEqual({ passed: 2, total: 2, flaky: [] });
+      expect(run.rows.slice(-2).map((row) => [row.command, row.status])).toEqual([
+        ['npm test', 'passed'],
+        ['npm run lint', 'skipped'],
+      ]);
+      const reason = `passed on these files at ${AT}`;
+      expect(run.stored.map((item) => item.body)).toContain(
+        JSON.stringify({
+          repo: run.key,
+          command: 'npm run lint',
+          name: 'npm run lint',
+          skipped: true,
+          exitCode: 0,
+          tail: reason,
+        }),
+      );
+      expect(run.live.log).toHaveBeenCalledWith(expect.objectContaining({ body: `npm run lint: ${reason}\n` }));
+      const skipped = run.stored.filter((item) => item.kind === `checks_skipped:${run.key}`).at(-1);
+      expect(JSON.parse(skipped?.body ?? '{}')).toEqual({
+        names: ['npm run lint'],
+        passed: { 'npm run lint': reason },
+      });
+    });
+
+    it.each([
+      ['the run has a new generation', { generation: 2 }, undefined],
+      ['the last return names it', {}, [{ repo: '', command: 'npm run lint', tail: '' }]],
+    ])('runs again on the same tree when %s', async (_label, current, named) => {
+      const run = await afterFailedVisit();
+      await run.visit(
+        current,
+        named?.map((item) => ({ ...item, repo: run.key })),
+      );
+      expect(run.rows.slice(-2).map((row) => row.status)).toEqual(['passed', 'passed']);
+    });
+
+    it('runs again on the same tree when its kept tree cannot be read', async () => {
+      const run = await afterFailedVisit();
+      const body = JSON.parse(
+        run.stored.filter((item) => item.kind === `command_passes:${run.key}`).at(-1)?.body ?? '{}',
+      );
+      body.commands['npm run lint'].tree = 'not-a-tree';
+      run.stored.push({ kind: `command_passes:${run.key}`, body: JSON.stringify(body) });
+      await run.visit();
+      expect(run.rows.slice(-2).map((row) => row.status)).toEqual(['passed', 'passed']);
+    });
+  });
+
   describe('runs it again when', () => {
     it.each([
       ['the run has a new generation', { generation: 2 }],
@@ -140,6 +211,21 @@ describe('checks that passed on the same files', () => {
       await run.visit();
       expect(run.statuses()).toEqual(['passed', 'passed', 'passed']);
     });
+  });
+
+  describe('a change under docs', () => {
+    it.each([
+      ['with docs', { docs: ['docs/'] }, ['skipped', 'skipped', 'passed']],
+      ['without docs', {}, ['passed', 'passed', 'passed']],
+    ])(
+      'skips by paths and on the same files, and runs the command without paths: %s',
+      async (_label, extra, expected) => {
+        const run = await afterFirstVisit({ config: { ...manifest, checks: entries, ...extra } });
+        writeFiles(run.repo, { 'docs/guide.md': 'guide\n' });
+        await run.visit();
+        expect(run.statuses()).toEqual(expected);
+      },
+    );
   });
 
   describe('a change outside every paths list', () => {
