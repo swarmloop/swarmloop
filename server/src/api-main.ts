@@ -7,7 +7,7 @@ import { AppConfig } from './config/env/env';
 import { applySettings, assertSettings, readSettings } from './config/env/load-env';
 import { RequestTiming } from './api/request/timing';
 import { secureHttp } from './api/request/guard';
-import { Clock } from './core/clock';
+import { StoredModels } from './agent/models/stored-models';
 import { warmRuntimeModelLists } from './pipeline/model-lists.bootstrap';
 import { Housekeeping } from './pipeline/housekeeping/housekeeping';
 import { ServerStallWatch } from './pipeline/housekeeping/server-stall-watch';
@@ -19,7 +19,6 @@ import { bindRefusal } from './auth/guard/bind-check';
 import { HostAppsService } from './auth/oauth/host-apps.service';
 import { codeHostAdapters } from './integrations/code-host/adapters';
 import { allowedOrigins } from './live/origins';
-import { SandboxService } from './sandbox/sandbox.service';
 import { closeOnStop } from './server-close';
 
 async function bootstrap(): Promise<void> {
@@ -52,7 +51,7 @@ async function bootstrap(): Promise<void> {
     closeOnStop(app);
     app.enableCors({ origin: allowedOrigins(env.SWARMLOOP_PUBLIC_URL), credentials: true });
     app.useWebSocketAdapter(new IoAdapter(app));
-    await warmRuntimeModelLists(env, app.get(SandboxService), app.get(Clock));
+    await warmRuntimeModelLists(env, app.get(StoredModels));
     assertAgents(env);
     await app.listen(env.SWARMLOOP_API_PORT, env.SWARMLOOP_API_HOST);
     const housekeeping = app.get(Housekeeping);

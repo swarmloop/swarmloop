@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { loadPriceTable } from '../../agent/models/prices';
-import { useCachedModelList } from '../../agent/models/runtime-model-lists';
 import {
   baseLevelOf,
   knownModels,
@@ -181,7 +180,6 @@ export class SettingsService {
       (await this.connected(login)).map(async (runtime) => {
         const priced = Object.keys(await loadPriceTable(root, runtime, this.clock.now()));
         limited ||= priced.length === 0;
-        await useCachedModelList(root, runtimeFor(runtime), this.clock.now());
         const models = [...new Set([...(named[runtime] ?? []), ...priced])];
         const levels = models.map((model): [string, string[]] => [model, [...runtimeFor(runtime).efforts(model)]]);
         return { runtime, models, efforts: Object.fromEntries(levels.filter(([, found]) => found.length > 0)) };

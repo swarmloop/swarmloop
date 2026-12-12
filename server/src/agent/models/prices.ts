@@ -46,6 +46,23 @@ export function parsePriceMarkdown(markdown: string): Record<string, ModelPrice>
   return prices;
 }
 
+/** Reads a runtime's price page. A page that cannot be read, is not ok or holds no price throws with the reason. */
+export async function fetchPriceTable(
+  runtime: RuntimeName,
+  fetchPage: typeof fetch = fetch,
+): Promise<Record<string, ModelPrice>> {
+  const source = runtimeFor(runtime).priceSource;
+  const response = await fetchPage(source, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) {
+    throw new Error(`the price page ${source} answered ${response.status}`);
+  }
+  const prices = parsePriceMarkdown(await response.text());
+  if (Object.keys(prices).length === 0) {
+    throw new Error(`the price page ${source} holds no price`);
+  }
+  return prices;
+}
+
 export async function loadPriceTable(
   root: string,
   runtime: RuntimeName,

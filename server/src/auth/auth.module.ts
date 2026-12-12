@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD, ModuleRef } from '@nestjs/core';
+import { StoredModels } from '../agent/models/stored-models';
 import { AppConfig } from '../config/env/env';
 import { resolveRepoRoot } from '../config/env/repo-root';
 import { Clock } from '../core/clock';
@@ -30,6 +31,7 @@ import { SignInService } from './sessions/sign-in.service';
   imports: [HistoryModule],
   controllers: [AuthController, ApplicationController, ConnectionsController, TokensController, PeopleController],
   providers: [
+    StoredModels,
     AppReplacePolicy,
     SessionService,
     CheckoutRepos,
@@ -57,6 +59,14 @@ import { SignInService } from './sessions/sign-in.service';
     },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
-  exports: [AuthService, ConnectionsService, HostAppsService, PersonalCredentials, PersonalTokens, PeopleService],
+  exports: [
+    StoredModels,
+    AuthService,
+    ConnectionsService,
+    HostAppsService,
+    PersonalCredentials,
+    PersonalTokens,
+    PeopleService,
+  ],
 })
 export class AuthModule {}
