@@ -205,6 +205,110 @@ describe('CdpRelay', () => {
     expect(clientA.messages.filter((message) => message.method === 'Target.attachedToTarget')).toHaveLength(2);
   });
 
+  it('never passes a connection a message of the session of a page the relay hid from it', async () => {
+    const browser = await startBrowser((message) => {
+      const result: Reply = { id: message.id, result: {} };
+      if (message.method === 'Target.setDiscoverTargets') {
+        const shown: Reply = (connection) => ({
+          method: 'Target.attachedToTarget',
+          params: { sessionId: `S-${connection}`, waitingForDebugger: false, ...targetInfo('PAGE-1', 'CTX-A') },
+        });
+        return [shown, result];
+      }
+      if (message.method === 'Page.enable' && message.sessionId === 'S-0') {
+        const claimed = {
+          method: 'Target.attachedToTarget',
+          sessionId: 'S-0',
+          params: { sessionId: 'S-0-child', waitingForDebugger: false, ...targetInfo('PAGE-1', 'CTX-A') },
+        };
+        return [claimed, result];
+      }
+      if (message.method === 'Network.enable' && message.sessionId === 'S-0') {
+        // The browser answers a session of each connection: the event and a reply that no command of the other asked for.
+        const response: Reply = (connection) => ({
+          method: 'Network.responseReceived',
+          sessionId: `S-${connection}`,
+          params: { requestId: 'R-1', response: { url: 'http://app/swarmloop-api/runs', status: 200 } },
+        });
+        const stray: Reply = (connection) => ({ id: 77, sessionId: `S-${connection}`, result: {} });
+        return [response, stray, result];
+      }
+      return [result];
+    });
+    const relay = await openRelay(browser, 'CTX-A');
+    const clientA = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    clientA.send({ id: 1, method: 'Browser.getVersion' });
+    await clientA.reply(1);
+    const clientB = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    clientB.send({ id: 1, method: 'Browser.getVersion' });
+    await clientB.reply(1);
+
+    clientA.send({ id: 2, method: 'Target.setDiscoverTargets', params: { discover: true } });
+    await Promise.all([clientA.event('Target.attachedToTarget'), clientB.event('Target.attachedToTarget')]);
+    clientA.send({ id: 3, method: 'Page.enable', sessionId: 'S-0' });
+    await clientA.reply(3);
+    await clientB.event('Target.detachedFromTarget');
+
+    clientA.send({ id: 4, method: 'Network.enable', sessionId: 'S-0' });
+    await clientA.reply(4);
+    await clientA.event('Network.responseReceived');
+    await clientA.reply(77);
+    // B's own socket is ordered: the answer to this command comes after everything the browser sent B before it.
+    clientB.send({ id: 5, method: 'Browser.getVersion' });
+    await clientB.reply(5);
+
+    expect(clientB.messages.filter((message) => message.sessionId === 'S-1')).toEqual([]);
+    expect(clientB.messages.filter((message) => message.method === 'Network.responseReceived')).toEqual([]);
+    expect(clientB.messages.filter((message) => message.id === 77)).toEqual([]);
+    expect((await clientA.event('Network.responseReceived')).sessionId).toBe('S-0');
+    expect((await clientA.reply(77)).sessionId).toBe('S-0');
+
+    await relay.close();
+    await browser.noConnections();
+  });
+
+  it('gives the events of a page attached while its create waits only to its creator, in order', async () => {
+    const browser = await startBrowser((message) => {
+      const result: Reply = { id: message.id, result: {} };
+      if (message.method !== 'Target.createTarget') return [result];
+      const attached: Reply = (connection) => ({
+        method: 'Target.attachedToTarget',
+        params: { sessionId: `S-${connection}`, waitingForDebugger: true, ...targetInfo('PAGE-1', 'CTX-A') },
+      });
+      const requested: Reply = (connection) => ({
+        method: 'Network.requestWillBeSent',
+        sessionId: `S-${connection}`,
+        params: { requestId: 'R-1' },
+      });
+      return [attached, requested, { id: message.id, result: { targetId: 'PAGE-1' } }];
+    });
+    const relay = await openRelay(browser, 'CTX-A');
+    const attachParams = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+    const clientA = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    clientA.send({ id: 1, method: 'Target.setAutoAttach', params: attachParams });
+    await clientA.reply(1);
+    const clientB = (await TestClient.connect(portOf(relay.target))) as TestClient;
+    clientB.send({ id: 1, method: 'Target.setAutoAttach', params: attachParams });
+    await clientB.reply(1);
+
+    clientA.send({ id: 2, method: 'Target.createTarget', params: { url: 'about:blank' } });
+    await clientA.reply(2);
+    expect(clientA.messages.slice(1).map((message) => [message.method ?? message.id, message.sessionId])).toEqual([
+      ['Target.attachedToTarget', undefined],
+      ['Network.requestWillBeSent', 'S-0'],
+      [2, undefined],
+    ]);
+
+    // B's own socket is ordered: the answer to this command comes after everything the browser sent B before it.
+    clientB.send({ id: 2, method: 'Browser.getVersion' });
+    await clientB.reply(2);
+    expect(clientB.messages.filter((message) => message.method)).toEqual([]);
+    expect(clientB.messages.filter((message) => message.sessionId === 'S-1')).toEqual([]);
+
+    await relay.close();
+    await browser.noConnections();
+  });
+
   it('resumes and detaches a target of another context that the browser attached to the client', async () => {
     const browser = await startBrowser((message) =>
       message.method === 'Target.setAutoAttach'
