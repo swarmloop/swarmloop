@@ -1,22 +1,42 @@
-import type { Page, Response } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-/** Collects every response of the dashboard's API while the page works. */
-export function collectApiAnswers(page: Page): Response[] {
-  const responses: Response[] = [];
+/** What one answer of the dashboard's API said, read while the page was open. */
+type ApiAnswer = { url: string; status: number } & ({ body: string } | { unreadable: string });
+
+/**
+ * Collects every response of the dashboard's API while the page works. Each body is read as its answer arrives, while
+ * the page is open, so a test that ends later never reads from a page that is gone.
+ */
+export function collectApiAnswers(page: Page): Promise<ApiAnswer>[] {
+  const answers: Promise<ApiAnswer>[] = [];
   page.on('response', (response) => {
-    if (response.url().includes('/swarmloop-api')) responses.push(response);
+    if (!response.url().includes('/swarmloop-api')) return;
+    const { url, status } = { url: response.url(), status: response.status() };
+    answers.push(
+      response.text().then(
+        (body): ApiAnswer => ({ url, status, body }),
+        (error: unknown): ApiAnswer => ({
+          url,
+          status,
+          unreadable: error instanceof Error ? error.message : String(error),
+        }),
+      ),
+    );
   });
-  return responses;
+  return answers;
 }
 
 /** One line for each answer that is an error or empty: the path and what it answered. */
-export async function failedAnswers(responses: Response[]): Promise<string[]> {
+export async function failedAnswers(answers: Promise<ApiAnswer>[]): Promise<string[]> {
   const failed: string[] = [];
-  for (const response of responses) {
-    const body = (await response.text()).trim();
-    const empty = ['', '[]', '{}', 'null'].includes(body);
-    if (response.status() >= 400 || empty) {
-      failed.push(`${response.url()} answered ${response.status()}${empty ? ' with nothing' : ''}`);
+  for (const answer of await Promise.all(answers)) {
+    if ('unreadable' in answer) {
+      failed.push(`${answer.url} answered ${answer.status} and its body could not be read: ${answer.unreadable}`);
+      continue;
+    }
+    const empty = ['', '[]', '{}', 'null'].includes(answer.body.trim());
+    if (answer.status >= 400 || empty) {
+      failed.push(`${answer.url} answered ${answer.status}${empty ? ' with nothing' : ''}`);
     }
   }
   return failed;
