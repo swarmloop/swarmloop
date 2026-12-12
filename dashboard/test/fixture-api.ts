@@ -31,10 +31,10 @@ async function fixtures() {
     overview.questionRun('run-question'),
     overview.mergedRun('run-merged'),
   ];
-  const { ACTIVE_RUN_KEYS, LISTED_RUN_KEYS } = await import('./fixtures/run-fixtures');
+  const { ACTIVE_RUN_KEYS, LISTED_RUN_KEYS, listedRun } = await import('./fixtures/run-fixtures');
   const listed = [
     ...rows,
-    ...LISTED_RUN_KEYS.map((key) => overview.mergedRun(key)),
+    ...LISTED_RUN_KEYS.map((key, index) => listedRun(key, index)),
     ...ACTIVE_RUN_KEYS.map((key) => overview.workingRun(key)),
   ];
   return { overview, runs, base, rows, listed };
@@ -65,14 +65,7 @@ const ok = (body: unknown): Answer => ({ status: 200, body });
 type Fixtures = Awaited<ReturnType<typeof fixtures>>;
 
 function runsAnswer(runs: Fixtures['runs'], listed: Fixtures['listed'], search: URLSearchParams): Answer {
-  const part = search.get('part');
-  return ok(
-    runs.runsPage(listed, {
-      part: part === 'done' || part === 'all' ? part : 'active',
-      q: search.get('q') ?? undefined,
-      cursor: search.get('cursor') ?? undefined,
-    }),
-  );
+  return ok(runs.runsPage(listed, runs.queryOf(search)));
 }
 
 function overviewAnswer(
