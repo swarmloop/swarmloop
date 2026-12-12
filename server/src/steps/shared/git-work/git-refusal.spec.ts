@@ -65,7 +65,7 @@ function setup(answers: ChatAnswer[]) {
     },
   };
   const names = new RunNames(kernel as never);
-  const publisher = new RebasedPublisher(kernel as never, {} as never);
+  const publisher = new RebasedPublisher(kernel as never, {} as never, { originOf: async () => null } as never);
   const refusal = new GitRefusal(kernel as never, chat as never, names, new GitRulesWriter(), publisher, {
     of: async () => null,
   } as never);

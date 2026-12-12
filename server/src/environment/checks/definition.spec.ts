@@ -28,7 +28,7 @@ function runOn(files: Record<string, string>) {
 describe('checksDefinition', () => {
   it('gives back the base definition when the head did not change the environment', async () => {
     const { mount, record } = runOn(manifestFile(base));
-    expect((await checksDefinition(mount, record)).config).toEqual(record.config);
+    expect((await checksDefinition(mount, record, null)).config).toEqual(record.config);
   });
 
   it('takes the image from the head and everything else from the base', async () => {
@@ -37,7 +37,7 @@ describe('checksDefinition', () => {
       repo,
       manifestFile({ ...base, image: 'node:24', checks: ['true'], setup: 'x', hosts: { setup: ['evil.example'] } }),
     );
-    const source = await checksDefinition(mount, record);
+    const source = await checksDefinition(mount, record, null);
     expect(source.config).toMatchObject({
       image: 'node:24',
       setup: 'npm ci',
@@ -53,7 +53,7 @@ describe('checksDefinition', () => {
       ...manifestFile({ version: 1, dockerfile: '.swarmloop/Dockerfile' }),
       '.swarmloop/Dockerfile': 'FROM node:24\n',
     });
-    const { config } = await checksDefinition(mount, record);
+    const { config } = await checksDefinition(mount, record, null);
     expect(config.image).toBeUndefined();
     expect(config).toMatchObject({ dockerfile: '.swarmloop/Dockerfile', context: '.swarmloop', checks: ['npm test'] });
   });
@@ -64,9 +64,9 @@ describe('checksDefinition', () => {
       '.swarmloop/Dockerfile': 'FROM node:22\n',
     };
     const { repo, mount, record } = runOn(files);
-    const first = await checksDefinition(mount, record);
+    const first = await checksDefinition(mount, record, null);
     writeFiles(repo, { '.swarmloop/Dockerfile': 'FROM node:24\n' });
-    const second = await checksDefinition(mount, record);
+    const second = await checksDefinition(mount, record, null);
     expect(second.ref).toMatch(/^[0-9a-f]{40}/);
     expect(second.ref).not.toBe(first.ref);
   });
@@ -74,19 +74,19 @@ describe('checksDefinition', () => {
   it('keeps the base definition when the head names no environment', async () => {
     const { repo, mount, record } = runOn(manifestFile(base));
     writeFiles(repo, manifestFile({ version: 1, git: { target: 'main' } }));
-    expect(await checksDefinition(mount, record)).toEqual({ config: record.config, ref: 'base-ref' });
+    expect(await checksDefinition(mount, record, null)).toEqual({ config: record.config, ref: 'base-ref' });
   });
 
   it('throws HeadEnvironmentUnreadable for a head manifest that is not valid', async () => {
     const { repo, mount, record } = runOn(manifestFile(base));
     writeFiles(repo, { '.swarmloop.json': '{}' });
-    await expect(checksDefinition(mount, record)).rejects.toBeInstanceOf(HeadEnvironmentUnreadable);
+    await expect(checksDefinition(mount, record, null)).rejects.toBeInstanceOf(HeadEnvironmentUnreadable);
   });
 
   it('throws HeadEnvironmentUnreadable for a head manifest whose host the ceiling refuses', async () => {
     const { repo, mount, record } = runOn(manifestFile(base));
     writeFiles(repo, manifestFile({ ...base, hosts: { setup: ['*'] } }));
-    await expect(checksDefinition(mount, record)).rejects.toThrow('cannot be used');
+    await expect(checksDefinition(mount, record, null)).rejects.toThrow('cannot be used');
   });
 
   it('returns a head devcontainer whose Dockerfile path is an option, and builds nothing from it', async () => {
@@ -95,7 +95,7 @@ describe('checksDefinition', () => {
       '.swarmloop.json': JSON.stringify({ version: 1, git: { target: 'main' } }),
       '.devcontainer.json': '{"build":{"dockerfile":"--output=/tmp/x"}}',
     });
-    await expect(checksDefinition(mount, record)).rejects.toBeInstanceOf(HeadEnvironmentUnreadable);
+    await expect(checksDefinition(mount, record, null)).rejects.toBeInstanceOf(HeadEnvironmentUnreadable);
   });
 });
 
@@ -116,13 +116,13 @@ describe('checksDefinition of a base with no environment', () => {
 
   it('gives nothing while the head names no environment either', async () => {
     const { mount } = runOn(none);
-    expect(await checksDefinition(mount, null)).toBeNull();
+    expect(await checksDefinition(mount, null, null)).toBeNull();
   });
 
   it('takes the image, the setup and the caches from the head, with no hosts, network or checks', async () => {
     const { repo, mount } = runOn(none);
     writeFiles(repo, headEnvironment);
-    const source = await checksDefinition(mount, null);
+    const source = await checksDefinition(mount, null, null);
     expect(source?.config).toEqual({
       source: '.swarmloop.json',
       dockerfile: '.swarmloop/Dockerfile',
@@ -137,6 +137,6 @@ describe('checksDefinition of a base with no environment', () => {
   it('throws HeadEnvironmentUnreadable for a head manifest that is not valid', async () => {
     const { repo, mount } = runOn(none);
     writeFiles(repo, { '.swarmloop.json': '{}' });
-    await expect(checksDefinition(mount, null)).rejects.toBeInstanceOf(HeadEnvironmentUnreadable);
+    await expect(checksDefinition(mount, null, null)).rejects.toBeInstanceOf(HeadEnvironmentUnreadable);
   });
 });

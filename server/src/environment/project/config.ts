@@ -1,7 +1,6 @@
 import { posix } from 'path';
 import Joi from 'joi';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { originUrl } from '../../git/git';
 import { committedFile } from '../image/committed-file';
 import { hostRefusal, remoteHost } from '../../sandbox/launch/hosts';
 import type {
@@ -108,36 +107,38 @@ function isGitOnly(raw: unknown): boolean {
   return keys.some((key) => key === 'git') && keys.every((key) => key === 'version' || key === 'git');
 }
 /** Reads a committed revision, so worktree edits cannot redefine the environment. */
-export async function readEnvironmentConfig(repoPath: string, ref = 'HEAD'): Promise<EnvironmentConfig | null> {
+export async function readEnvironmentConfig(
+  repoPath: string,
+  ref = 'HEAD',
+  origin: string | null = null,
+): Promise<EnvironmentConfig | null> {
   const own = await committedFile(repoPath, SWARMLOOP_FILE, ref);
   if (own !== null) {
     const config = fromSwarmloop(own);
     if (config.image || config.dockerfile) {
-      return withCeiling(repoPath, config);
+      return withCeiling(origin, config);
     }
   }
   for (const file of DEVCONTAINER_FILES) {
     const text = await committedFile(repoPath, file, ref);
     if (text !== null) {
-      return withCeiling(repoPath, fromDevcontainer(text, file));
+      return withCeiling(origin, fromDevcontainer(text, file));
     }
   }
   return null;
 }
 
 /** The hosts of the checkout's remotes, or none. Empty when there is no origin. */
-export async function originHosts(repoPath: string): Promise<string[]> {
-  const url = await originUrl(repoPath, repoPath, 'origin failed');
-  return url ? [remoteHost(url)] : [];
+export function originHosts(origin: string | null): string[] {
+  return origin ? [remoteHost(origin)] : [];
 }
 
 /**
- * The ceiling needs the origin host, so it is read only when the manifest names hosts: any other manifest costs no git
- * call. A refused host stops the run, one error for the entries of a manifest.
+ * The ceiling checks the origin host, and only when the manifest names hosts. A refused host stops the run, one error for the entries of a manifest.
  */
-async function withCeiling(repoPath: string, config: EnvironmentConfig): Promise<EnvironmentConfig> {
+function withCeiling(origin: string | null, config: EnvironmentConfig): EnvironmentConfig {
   if (config.hosts) {
-    checkHosts(config, await originHosts(repoPath));
+    checkHosts(config, originHosts(origin));
   }
   return config;
 }

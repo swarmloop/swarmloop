@@ -7,6 +7,7 @@ import { join } from 'path';
 import { DataSource } from 'typeorm';
 import type { Repository } from 'typeorm';
 import { HttpCallEntity } from '../../history/entities';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -471,6 +472,27 @@ describe('merge-request step', () => {
       expect(agent).not.toHaveBeenCalled();
     } finally {
       await app.close();
+    }
+  });
+
+  it.each([
+    ['git@other.example:group/demo.git', 'origin is not GITLAB_BASE_URL'],
+    ['', 'has no origin'],
+  ])('reads the origin the checkout stores, not the one git shows: %p', async (stored, message) => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-stored-'));
+    featureTree(root, 'PROJ-211');
+    const find = jest.fn();
+    const app = await boot(root, { find, open: jest.fn() }, jest.fn());
+    try {
+      await seed(app, 'PROJ-211');
+      await app.get(CheckoutRepository).saveCheckout('demo', '', stored);
+      const result = await app.get(PipelineService).step('merge-request', 'PROJ-211');
+      expect(result.exitCode).toBe(1);
+      expect(result.message).toContain(message);
+      expect(find).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
     }
   });
 

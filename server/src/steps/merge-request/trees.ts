@@ -32,7 +32,12 @@ async function gitAt(repo: string, path: string, args: string[], failure: string
 
 /** One tree per repository the run publishes, each checked to be a pushed feature branch of the host's own origin. */
 export async function mergeRequestTrees(
-  deps: { config: AppConfig; registry: CodeHostRegistry; names: RunNames },
+  deps: {
+    config: AppConfig;
+    registry: CodeHostRegistry;
+    names: RunNames;
+    originOf: (repo: string) => Promise<string | null>;
+  },
   run: Pick<RunEntity, 'key' | 'codeHost' | 'parentRunId' | 'taskId' | 'title'>,
   names: string[],
   branchOf: (repo: string) => string,
@@ -62,7 +67,11 @@ export async function mergeRequestTrees(
       if (!remote || remote !== head) {
         throw new SwarmloopError(`${repo} branch is not pushed`);
       }
-      const project = remoteProject(await gitAt(repo, path, ['remote', 'get-url', 'origin'], 'origin failed'));
+      const stored = await deps.originOf(repo);
+      if (!stored) {
+        throw new SwarmloopError(`${repo} has no origin`);
+      }
+      const project = remoteProject(stored);
       if (project.host.toLowerCase() !== host) {
         throw new SwarmloopError(`${repo} origin is not ${selected.baseKey}`);
       }
