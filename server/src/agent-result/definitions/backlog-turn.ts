@@ -218,7 +218,7 @@ export const backlogTurn = defineResult(
       .empty('')
       .default('')
       .description(
-        'A message for the person in plain words, markdown where it helps. No JSON, no field names, no ids of the system. May be empty',
+        "A message for the person in plain words, markdown where it helps. No JSON, no field names, no ids of the system. May be empty. Written in the person's language: the language of the latest message of the person (author person) in the backlog chat; in English when the chat has no message of a person",
       ),
     actions: Joi.array()
       .items(action)

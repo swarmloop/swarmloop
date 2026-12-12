@@ -50,7 +50,8 @@ export const PLAN_EXECUTION_RULE = [
   'When revising an existing checklist, remove inherited planning-stage execution limits, but preserve explicit restrictions in the original task or later user instructions.',
 ].join(' ');
 
-export const AGENT_LANGUAGE_RULE = 'Always write in English, even when the request is in another language.';
+export const AGENT_LANGUAGE_RULE =
+  "Always write in English, even when the request is in another language, except a field whose description says it is written in the person's language.";
 
 export const AGENT_FOREGROUND_RULE =
   'Run every command in the foreground and wait for it. When your answer ends, the process ends.';
