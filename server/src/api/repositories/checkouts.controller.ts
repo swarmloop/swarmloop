@@ -50,7 +50,7 @@ export class CheckoutsController {
   @Post('remote/refresh')
   @HttpCode(200)
   refreshRemote(@Actor() actor: string | null): Promise<RemoteListView> {
-    return this.badRequest(() => this.remote.retry(actor));
+    return this.badRequest(() => this.remote.refresh(actor));
   }
 
   @Post('repositories')

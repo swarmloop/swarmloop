@@ -1,11 +1,11 @@
 import { existsSync } from 'fs';
-import { join, sep } from 'path';
+import { basename, join, sep } from 'path';
 import type { AppConfig } from '../../config/env/env';
 import { isProjectName, resolveCheckoutPath } from '../../config/agents/checkout-path';
 import { fallbackFolder } from '../../config/agents/repository-pick';
 import type { RemoteRepository } from '../../contract/api';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { git } from '../../git/git';
+import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { root } from '../../history/files/run-paths';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { remoteProject } from '../../integrations/code-host/remote-project';
@@ -18,6 +18,7 @@ export class CheckoutPlacement {
   constructor(
     private readonly config: AppConfig,
     private readonly hosts: CodeHostRegistry,
+    private readonly checkouts: CheckoutRepository,
   ) {}
 
   /** The folder of a project, which is always inside the checkouts root. */
@@ -55,7 +56,7 @@ export class CheckoutPlacement {
     if (!existsSync(join(path, '.git'))) {
       return false;
     }
-    const origin = await git(['-C', path, 'remote', 'get-url', 'origin'], undefined, { answers: [2] }).catch(() => '');
+    const origin = await this.checkouts.originOf(basename(path));
     if (!origin) {
       return false;
     }
