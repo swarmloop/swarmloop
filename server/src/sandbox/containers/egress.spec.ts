@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -315,6 +315,79 @@ describe('Egress', () => {
         : { hosts: ['cdn.example'], run: 'run-2' },
     );
     expect(readdirSync(policyDir).sort()).toEqual(['port-3200.json', 'port-3201.json']);
+  });
+
+  /** Font files of a project's repository, as the server holds them: one real path each. */
+  function fontFiles(): string[] {
+    const dir = join(mkdtempSync(join(tmpdir(), 'swarmloop-fonts-')), 'fonts');
+    mkdirSync(dir);
+    const files = [join(dir, 'IBM Plex Sans.woff2'), join(dir, 'IBM Plex Mono.ttf')];
+    writeFileSync(files[0] ?? '', 'sans bytes');
+    writeFileSync(files[1] ?? '', 'mono bytes');
+    return files;
+  }
+
+  it('copies the fonts of a lease beside its policy, for its own port only, and names them by file name', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const first = await egress.leasePort({ hosts: ['app.example'], run: 'run-1', fonts: fontFiles() });
+    const second = await egress.leasePort({ hosts: ['app.example'], run: 'run-2' });
+    expect(first.proxy).toBe(`http://${RENDER_PROXY_IP}:3200`);
+    expect(second.proxy).toBe(`http://${RENDER_PROXY_IP}:3201`);
+    expect(readdirSync(policyDir).sort()).toEqual([
+      'port-3200.font-0',
+      'port-3200.font-1',
+      'port-3200.json',
+      'port-3201.json',
+    ]);
+    expect(readFileSync(join(policyDir, 'port-3200.font-0'), 'utf8')).toBe('sans bytes');
+    expect(readFileSync(join(policyDir, 'port-3200.font-1'), 'utf8')).toBe('mono bytes');
+    expect(statSync(join(policyDir, 'port-3200.font-0')).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(join(policyDir, 'port-3200.json'), 'utf8'))).toMatchObject({
+      fonts: [
+        { name: 'IBM Plex Sans.woff2', file: 'port-3200.font-0' },
+        { name: 'IBM Plex Mono.ttf', file: 'port-3200.font-1' },
+      ],
+    });
+    expect(JSON.parse(readFileSync(join(policyDir, 'port-3201.json'), 'utf8'))).not.toHaveProperty('fonts');
+  });
+
+  it('removes the copies of a lease with its policy and log when it is released', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const lease = await egress.leasePort({ hosts: [], run: 'run-1', fonts: fontFiles() });
+    writeFileSync(join(policyDir, 'port-3200.log'), proxyLine(policyDir, 'font'));
+    expect(lease.release()).toBe('{"verdict":"font","run":"run-1"}\n');
+    expect(readdirSync(policyDir)).toEqual([]);
+  });
+
+  it('leaves no copy and no policy when a font of a lease cannot be read, and keeps the port free', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const [sans = ''] = fontFiles();
+    await expect(
+      egress.leasePort({ hosts: [], run: 'run-1', fonts: [sans, join(policyDir, 'missing.woff2')] }),
+    ).rejects.toThrow('ENOENT');
+    expect(readdirSync(policyDir)).toEqual([]);
+    expect((await egress.leasePort({ hosts: [], run: 'run-2' })).proxy).toBe(`http://${RENDER_PROXY_IP}:3200`);
+  });
+
+  it('removes the copies an earlier server left when it starts', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    await egress.leasePort({ hosts: [], run: 'r', fonts: fontFiles() });
+    const restarted = setup({ image: 'sha256:abc' });
+    new Egress({
+      docker: restarted.docker,
+      policyDir,
+      daemonPath: (dir) => Promise.resolve(`/host${dir}`),
+      now: () => 1_000,
+      uid: 501,
+      own: 501,
+    });
+    expect(readdirSync(policyDir)).toEqual([]);
+  });
+
+  it('writes a lease without fonts as a policy with no fonts', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    await egress.leasePort({ hosts: ['a.example'], run: 'run-1', fonts: [] });
+    expect(JSON.parse(readFileSync(join(policyDir, 'port-3200.json'), 'utf8'))).not.toHaveProperty('fonts');
   });
 
   /** What the proxy appends to the log of the lease that holds port 3200 now: one line of a request. */

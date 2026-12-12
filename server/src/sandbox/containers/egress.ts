@@ -146,9 +146,14 @@ export class Egress {
   /**
    * A lease for a client with no address of its own, such as the renderer's browser, keyed by a port of the proxy on the
    * render network: the proxy URL to give the browser context. Waits while every port is held. The proxy logs each
-   * request of the lease; release returns that log and removes the lease.
+   * request of the lease; release returns that log and removes the lease. The lease carries the render's font files
+   * (`fonts`, server-side paths): the proxy answers a request for one from the lease's copy, and release removes it.
    */
-  async leasePort(policy: { hosts: string[]; run: string }): Promise<{ proxy: string; release: () => string }> {
+  async leasePort(policy: {
+    hosts: string[];
+    run: string;
+    fonts?: string[];
+  }): Promise<{ proxy: string; release: () => string }> {
     await this.ensure();
     await this.dropStale();
     return this.renderLeases.lease(this.files(), policy, this.deps.now(), POLICY_TTL_MS);

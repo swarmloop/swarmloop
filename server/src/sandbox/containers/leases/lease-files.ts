@@ -1,6 +1,6 @@
 import { randomInt } from 'crypto';
 import { chownSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 /** A policy that is still valid but old enough that its container should be on the network by now. */
@@ -10,7 +10,7 @@ interface IdlePolicy {
 }
 
 /** Writes a policy that does not exist yet, readable by `reader` only. Returns false when the file is taken. */
-export function writePolicyFile(file: string, body: string, reader: number, own: number): boolean {
+export function writePolicyFile(file: string, body: string | Uint8Array, reader: number, own: number): boolean {
   try {
     writeFileSync(file, body, { flag: 'wx', mode: 0o600 });
   } catch {
@@ -24,6 +24,40 @@ export function writePolicyFile(file: string, body: string, reader: number, own:
 
 export function removePolicyFile(file: string): void {
   rmSync(file, { force: true });
+}
+
+/** A font file of a render lease: its name in a request, and the copy of it beside the policy. */
+export interface LeaseFont {
+  name: string;
+  file: string;
+}
+
+/**
+ * Copies each font file beside a port lease's policy as `<base>.font-<i>`, readable by the proxy's user only, so the
+ * proxy can answer a request for it. A copy that cannot be made removes the ones already made and throws.
+ */
+export function copyFontFiles(files: LeaseFiles, base: string, fonts: string[]): LeaseFont[] {
+  const copies: LeaseFont[] = [];
+  try {
+    for (const [index, font] of fonts.entries()) {
+      const file = `${base}.font-${index}`;
+      // Listed before it is written, so a copy that fails half way (its chown) is removed with the others.
+      copies.push({ name: basename(font), file });
+      if (!writePolicyFile(join(files.dir, file), readFileSync(font), files.reader, files.own)) {
+        throw new SwarmloopError('the egress lease already exists');
+      }
+    }
+  } catch (error) {
+    removeFontFiles(files.dir, copies);
+    throw error;
+  }
+  return copies;
+}
+
+export function removeFontFiles(dir: string, fonts: LeaseFont[]): void {
+  for (const font of fonts) {
+    removePolicyFile(join(dir, font.file));
+  }
 }
 
 /** Where the policies are kept and who owns them: the proxy's user reads them, this process writes them. */
