@@ -16,10 +16,12 @@ import {
   isLeaseIp,
 } from './egress';
 
+const ARGS_LABEL_PREFIX = 'swarmloop.args=';
+
 interface State {
   network?: { internal: boolean; subnet: string };
   image?: string;
-  proxy?: { running: boolean; image: string; user: string; ip: string; bridge: boolean; policies?: string };
+  proxy?: { running: boolean; ip: string; bridge: boolean; args?: string };
   attached?: string[];
   /** The render network compose made: whether the proxy is already on it. */
   render?: { proxyOn: boolean };
@@ -68,7 +70,7 @@ function fakeDocker(state: State) {
         networks.bridge = { IPAddress: '172.17.0.5' };
       }
       return Promise.resolve(
-        `${JSON.stringify(state.proxy.running)} ${JSON.stringify({ 'swarmloop.image': state.proxy.image, 'swarmloop.user': state.proxy.user, 'swarmloop.policies': state.proxy.policies })} ${JSON.stringify(networks)}\n`,
+        `${JSON.stringify(state.proxy.running)} ${JSON.stringify(state.proxy.args === undefined ? {} : { 'swarmloop.args': state.proxy.args })} ${JSON.stringify(networks)}\n`,
       );
     }
     if (first === 'logs') {
@@ -87,11 +89,9 @@ function fakeDocker(state: State) {
     if (first === 'run') {
       state.proxy = {
         running: true,
-        image: state.image ?? '',
-        user: (args[args.indexOf('--user') + 1] ?? '').split(':')[0] ?? '',
         ip: args[args.indexOf('--ip') + 1] ?? '',
         bridge: false,
-        policies: args.includes('swarmloop.policies=rw') ? 'rw' : undefined,
+        args: args.find((arg) => arg.startsWith(ARGS_LABEL_PREFIX))?.slice(ARGS_LABEL_PREFIX.length),
       };
       return Promise.resolve('id\n');
     }
@@ -107,18 +107,33 @@ function setup(
   state: State,
   now = 1_000,
   users: { uid: number; own: number; startMs?: number } = { uid: 501, own: 501 },
+  /** The policies directory of an earlier server, and where the daemon sees the server's directories. */
+  place: { policyDir?: string; host?: string } = {},
 ) {
-  const policyDir = join(mkdtempSync(join(tmpdir(), 'swarmloop-egress-')), 'egress');
+  const policyDir = place.policyDir ?? join(mkdtempSync(join(tmpdir(), 'swarmloop-egress-')), 'egress');
   const fake = fakeDocker(state);
   let clock = now;
   const egress = new Egress({
     docker: fake.docker,
     policyDir,
-    daemonPath: (dir) => Promise.resolve(`/host${dir}`),
+    daemonPath: (dir) => Promise.resolve(`/${place.host ?? 'host'}${dir}`),
     now: () => clock,
     ...users,
   });
   return { egress, policyDir, ...fake, tick: (ms: number) => (clock += ms) };
+}
+
+/** The label of a proxy that a first server started, and the policies directory it used. */
+async function startedProxy(): Promise<{ label: string; policyDir: string }> {
+  const state: State = { image: 'sha256:abc' };
+  const first = setup(state);
+  await first.egress.ensure();
+  return { label: state.proxy?.args ?? '', policyDir: first.policyDir };
+}
+
+/** A label of a proxy started with other arguments: the list of the label, changed. */
+function changeArgs(label: string, change: (items: string[]) => string[]): string {
+  return JSON.stringify(change(JSON.parse(label) as string[]));
 }
 
 describe('Egress', () => {
@@ -141,11 +156,17 @@ describe('Egress', () => {
     );
     expect(run.join(' ')).toContain(`type=bind,src=/host${policyDir},dst=/policies`);
     expect(run.join(' ')).not.toContain('readonly=true');
-    expect(run).toContain('swarmloop.policies=rw');
     expect(run).toEqual(
       expect.arrayContaining(['EGRESS_LEASE_PORTS=3200-3231', `EGRESS_RENDER_ADDRESS=${RENDER_PROXY_IP}`]),
     );
-    expect(run.join(' ')).toContain('swarmloop.image=sha256:abc');
+    const labels = run.filter((arg) => arg.startsWith('swarmloop.'));
+    expect(labels).toHaveLength(1);
+    const started = JSON.parse(labels[0]?.slice(ARGS_LABEL_PREFIX.length) ?? '[]') as string[];
+    expect(started[0]).toBe('sha256:abc');
+    expect(started).toEqual(
+      expect.arrayContaining(['EGRESS_LEASE_PORTS=3200-3231', `type=bind,src=/host${policyDir},dst=/policies`]),
+    );
+    expect(started[started.indexOf('--user') + 1]).toBe('501:501');
     expect(calls).toContainEqual(['network', 'connect', 'bridge', EGRESS_CONTAINER]);
   });
 
@@ -178,23 +199,24 @@ describe('Egress', () => {
     expect(calls.some((call) => call.includes(RENDER_NETWORK) && call[1] === 'connect')).toBe(false);
   });
 
-  it('leaves a running proxy of the current image alone', async () => {
-    const { egress, calls } = setup({
-      network: { internal: true, subnet: EGRESS_SUBNET },
-      image: 'sha256:abc',
-      proxy: { running: true, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: true, policies: 'rw' },
-    });
-    await egress.ensure();
-    expect(calls.some((call) => call[0] === 'run' || call[0] === 'rm')).toBe(false);
+  it("leaves a running proxy started with this server's arguments alone", async () => {
+    const state: State = { image: 'sha256:abc' };
+    const first = setup(state);
+    await first.egress.ensure();
+    const second = setup(state, 1_000, undefined, { policyDir: first.policyDir });
+    await second.egress.ensure();
+    expect(second.calls.some((call) => call[0] === 'run' || call[0] === 'rm')).toBe(false);
   });
 
   it('runs the proxy unprivileged when a root server hands it the policies', async () => {
     const me = process.getuid?.() ?? 0;
-    const { egress, calls, policyDir } = setup({ image: 'sha256:abc' }, 1_000, { uid: me, own: 0 });
+    const state: State = { image: 'sha256:abc' };
+    const { egress, calls, policyDir } = setup(state, 1_000, { uid: me, own: 0 });
     const lease = await egress.lease({ hosts: ['api.openai.com'] });
     const run = calls.find((call) => call[0] === 'run') ?? [];
     expect(run[run.indexOf('--user') + 1]).toBe(`${me}:${me}`);
-    expect(run).toContain(`swarmloop.user=${me}`);
+    const started = JSON.parse(state.proxy?.args ?? '[]') as string[];
+    expect(started[started.indexOf('--user') + 1]).toBe(`${me}:${me}`);
     expect(statSync(join(policyDir, `${lease.ip}.json`)).uid).toBe(me);
   });
 
@@ -208,22 +230,53 @@ describe('Egress', () => {
     },
   );
 
-  it('starts the proxy again after a rebuild of its image or when it lost its way out', async () => {
+  it('starts the proxy again after a rebuild of its image, a change of its user, a stop or when it lost its way out', async () => {
+    const { label, policyDir } = await startedProxy();
+    const current = { running: true, ip: EGRESS_IP, bridge: true, args: label };
     for (const proxy of [
-      { running: true, image: 'sha256:old', user: '501', ip: EGRESS_IP, bridge: true, policies: 'rw' },
-      { running: true, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: false, policies: 'rw' },
-      { running: false, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: true, policies: 'rw' },
-      { running: true, image: 'sha256:abc', user: '0', ip: EGRESS_IP, bridge: true, policies: 'rw' },
-      { running: true, image: 'sha256:abc', user: '501', ip: EGRESS_IP, bridge: true },
+      { ...current, args: changeArgs(label, (items) => ['sha256:old', ...items.slice(1)]) },
+      { ...current, bridge: false },
+      { ...current, running: false },
+      { ...current, args: changeArgs(label, (items) => items.map((item) => (item === '501:501' ? '0:0' : item))) },
+      { ...current, args: undefined },
+      { ...current, ip: '198.18.0.9' },
     ]) {
-      const { egress, calls } = setup({
-        network: { internal: true, subnet: EGRESS_SUBNET },
-        image: 'sha256:abc',
-        proxy,
-      });
+      const { egress, calls } = setup({ image: 'sha256:abc', proxy }, 1_000, undefined, { policyDir });
       await egress.ensure();
       expect(calls.filter((call) => call[0] === 'run')).toHaveLength(1);
     }
+  });
+
+  it('starts the proxy again when an older server started it with other arguments of the same image', async () => {
+    const { label, policyDir } = await startedProxy();
+    const older = changeArgs(label, (items) =>
+      items.filter(
+        (item, at) => !(item.startsWith('EGRESS_') || (item === '-e' && items[at + 1]?.startsWith('EGRESS_'))),
+      ),
+    );
+    const state: State = {
+      image: 'sha256:abc',
+      proxy: { running: true, ip: EGRESS_IP, bridge: true, args: older },
+    };
+    const { egress, calls } = setup(state, 1_000, undefined, { policyDir });
+    await egress.ensure();
+    expect(calls.filter((call) => call[0] === 'rm')).toHaveLength(1);
+    const runs = calls.filter((call) => call[0] === 'run');
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toEqual(
+      expect.arrayContaining(['EGRESS_LEASE_PORTS=3200-3231', `EGRESS_RENDER_ADDRESS=${RENDER_PROXY_IP}`]),
+    );
+    expect(state.proxy?.args).toBe(label);
+  });
+
+  it('starts the proxy again when its policies path changed and its image did not', async () => {
+    const state: State = { image: 'sha256:abc' };
+    const first = setup(state);
+    await first.egress.ensure();
+    const second = setup(state, 1_000, undefined, { policyDir: first.policyDir, host: 'other' });
+    await second.egress.ensure();
+    expect(second.calls.filter((call) => call[0] === 'rm')).toHaveLength(1);
+    expect(second.calls.filter((call) => call[0] === 'run')).toHaveLength(1);
   });
 
   it('refuses a network of that name that has a way out', async () => {
