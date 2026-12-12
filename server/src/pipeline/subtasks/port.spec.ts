@@ -819,7 +819,7 @@ describe('SubtaskPort rerun', () => {
 
     const plain = rerunning(false);
     await plain.port.stopAll(plain.run);
-    expect(plain.bodies.epic_stopped_tasks).toBeUndefined();
+    expect(plain.bodies.epic_stopped_tasks).toBe('child');
 
     const stopped = rerunning(true);
     await stopped.port.stopAll(stopped.run);

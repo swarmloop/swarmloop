@@ -128,10 +128,25 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
       run.epicAt = '2026-01-01T00:00:00.000Z';
       const runs = releasing(run);
       const nothing = null as never;
+      const lifecycle = new RunLifecycle(
+        runs as never,
+        nothing,
+        nothing,
+        nothing,
+        nothing,
+        { halted: () => false } as never,
+        nothing,
+        nothing,
+        nothing,
+        nothing,
+        nothing,
+        nothing,
+        nothing,
+      );
       const commands = new RunCommandsService(
         runs as never,
         nothing,
-        { stop: jest.fn().mockResolvedValue({ exitCode: 0, message: 'stopped' }) } as never,
+        { stop: (key: string, by?: string) => lifecycle.stop(key, by) } as never,
         nothing,
         nothing,
         nothing,

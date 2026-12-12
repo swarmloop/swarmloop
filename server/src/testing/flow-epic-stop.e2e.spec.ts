@@ -58,7 +58,7 @@ describe('a person’s Stop and Resume of an epic', () => {
     await documents().putDocument(
       parent,
       'subtasks',
-      `${JSON.stringify([task('a'), task('b'), task('c'), task('d')])}\n`,
+      `${JSON.stringify([task('a'), task('b'), task('c'), task('d'), task('e')])}\n`,
     );
     await flow.app.pipeline.step('implement', KEY);
   }
@@ -67,8 +67,9 @@ describe('a person’s Stop and Resume of an epic', () => {
     run: RunEntity,
     status: string,
     reason?: { code: string; message: string; retryAt?: string },
+    step = 'implement',
   ): Promise<void> {
-    writeRunState(run, { status, currentStep: 'implement', ...(reason ? { reason } : {}) });
+    writeRunState(run, { status, currentStep: step, ...(reason ? { reason } : {}) });
     await storeRun(runs(), run);
   }
 
@@ -82,18 +83,21 @@ describe('a person’s Stop and Resume of an epic', () => {
       message: 'The host is down.',
       retryAt: new Date(flow.app.clock.now() + 60 * 60_000).toISOString(),
     });
-    await setState(await child('d'), 'waiting');
+    await setState(await child('d'), 'waiting', { code: REASON.ciTimeout, message: 'CI did not answer.' }, 'pipeline');
+    // Part e is one its epic has not launched: no start has taken it, so a Stop leaves it alone.
+    await setState(await child('e'), 'waiting', undefined, 'requirements');
     await setState(await child('c'), 'blocked', { code: REASON.stopped, message: STOP_NOTE });
     await storeRun(runs(), (await runs().findRun(KEY))!);
 
     await commands().stop(KEY);
     await flow.tick();
 
-    expect(await documents().latestBody(KEY, 'epic_stopped_tasks')).toBe(`${KEY}-a\n${KEY}-b`);
+    expect(await documents().latestBody(KEY, 'epic_stopped_tasks')).toBe(`${KEY}-a\n${KEY}-b\n${KEY}-d`);
     expect(storedState(await child('a')).reason?.code).toBe(REASON.stopped);
     expect(storedState(await child('b')).reason?.code).toBe(REASON.stopped);
     expect(storedState(await child('c')).reason?.code).toBe(REASON.stopped);
-    expect(storedState(await child('d')).reason?.code).not.toBe(REASON.stopped);
+    expect(storedState(await child('d')).reason?.code).toBe(REASON.stopped);
+    expect(storedState(await child('e')).reason?.code).not.toBe(REASON.stopped);
     await assertInvariants(flow.app);
 
     const record = await documents().latestDocument(KEY, 'epic_stopped_tasks');
@@ -107,7 +111,11 @@ describe('a person’s Stop and Resume of an epic', () => {
       .getRepository(CommandEntity)
       .find({ where: { type: 'resume' } });
     const keys = resumed.map((command) => command.idempotencyKey).filter((key) => key?.startsWith('epic-resume-'));
-    expect(keys.sort()).toEqual([`epic-resume-${KEY}-a-${record?.id}`, `epic-resume-${KEY}-b-${record?.id}`]);
+    expect(keys.sort()).toEqual([
+      `epic-resume-${KEY}-a-${record?.id}`,
+      `epic-resume-${KEY}-b-${record?.id}`,
+      `epic-resume-${KEY}-d-${record?.id}`,
+    ]);
     expect(storedState(await child('c')).reason?.code).toBe(REASON.stopped);
     await assertInvariants(flow.app);
   });
