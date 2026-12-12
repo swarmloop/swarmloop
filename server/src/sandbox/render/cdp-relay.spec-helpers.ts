@@ -141,6 +141,15 @@ export class TestClient {
     this.socket.write(bytes);
   }
 
+  /** Resolves with the first event of this method that has arrived. */
+  async event(method: string): Promise<Json> {
+    for (;;) {
+      const found = this.messages.find((message) => message.method === method);
+      if (found) return found;
+      await new Promise<void>((resolve) => this.waiters.push(resolve));
+    }
+  }
+
   /** Resolves when a message with this id has arrived. */
   async reply(id: number): Promise<Json> {
     for (;;) {
