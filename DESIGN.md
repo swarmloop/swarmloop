@@ -37,7 +37,7 @@ Chart colors, checked for colour-blind separation and contrast against each mode
 | `--chart-active`       | `#3a74b8` | `#5b95e0` |
 | `--chart-failed`       | `#c2453a` | `#e3685b` |
 | `--chart-money`        | `#b5651d` | `#bd7f37` |
-| `--chart-returns`      | `#6250d6` | `#9085e9` |
+| `--chart-returns`      | `#2f5d73` | `#86b7c9` |
 | `--chart-grid`         | `#ebe5da` | `#353028` |
 | `--chart-axis`         | `#8a847a` | `#8f877a` |
 | `--swarmloop-skipped`  | `#8a847a` | `#c4bbae` |
@@ -48,8 +48,8 @@ Chart colors, checked for colour-blind separation and contrast against each mode
 - Running and preparing are info (`--chart-active` in a chart).
 - Merged and done are success (`--chart-done` in a chart).
 - Errors and failed are error (`--chart-failed` in a chart).
-- A run that waits for a person is warning; a returned run is `--chart-returns`; a skipped step is `--swarmloop-skipped`.
-- The run board's return lines are `text.secondary`, a neutral standard color the product owner chose, one equal 16 px gap apart in height and width; a returned run keeps `--chart-returns`.
+- Code review is `--chart-active` (blue); checks are info. A run that waits for a person is warning; a returned run is `--chart-returns`, which is the info colour; a skipped step is `--swarmloop-skipped`. No purple is used.
+- The run board's return lines are `text.secondary`, a neutral standard color the product owner chose, one equal 16 px gap apart in height and width; a returned run keeps `--chart-returns` (now the info colour).
 - A color never carries a second meaning, and a state is never told by color alone: its words are next to it.
 
 ## Spacing and shape

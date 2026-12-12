@@ -39,6 +39,7 @@ import { LivePush } from './overview/live-push';
 import { OverviewController } from './overview/overview.controller';
 import { KeptOverview } from './overview/figures/kept-overview';
 import { OverviewService } from './overview/overview.service';
+import { BacklogFacts } from './overview/scopes/backlog-facts';
 import { AgentCallQueries } from '../history/agent-calls/agent-call-queries';
 import { SubtaskClose } from './run-commands/subtask-close';
 import { BacklogStart } from './backlogs/backlog-start';
@@ -89,6 +90,7 @@ import { RequestTiming } from './request/timing';
     DoneFigures,
     AllTimeFactsService,
     OverviewService,
+    BacklogFacts,
     KeptOverview,
     LivePush,
     RunQueriesService,

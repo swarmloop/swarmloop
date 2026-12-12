@@ -162,7 +162,7 @@ export class KeptOverview implements OnModuleDestroy {
     const after = Math.min(...entries.map(({ figures }) => figures.lastTurnId));
     const open = entries.flatMap(({ figures }) => figures.openTurnIds);
     const turns = await this.stats.changedTurns(after, [...new Set(open)]);
-    return { keys, rows, durations, turns, tasks: await this.stats.activeMilestoneTasks() };
+    return { keys, rows, durations, turns, tasks: await this.stats.milestoneTasks() };
   }
 
   private apply(entry: Kept, { keys, rows, durations, turns, tasks }: Reading): void {
