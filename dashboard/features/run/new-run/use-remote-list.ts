@@ -7,14 +7,14 @@ interface RemoteList {
   remote: RemoteListView | null;
   /** The message of the last read that failed; the last list stays. */
   error: string | null;
-  /** Reads the list again. */
+  /** Reads the server's stored list again; it does not reach the code host. */
   reload: () => void;
-  /** Clears the error and asks the server to refresh again. */
-  retry: () => void;
+  /** Clears the error and lists the code host now. */
+  refresh: () => void;
 }
 
 /**
- * The remote repositories: read when the dialog opens, after a reconnect and whenever a command of no run ends
+ * The remote repositories: the stored list is read when the dialog opens, after a reconnect and whenever a command of no run ends
  * (a refresh, or a create that adds a repository). A read that was in flight when a command ended is dropped.
  */
 export function useRemoteList(open: boolean): RemoteList {
@@ -41,7 +41,7 @@ export function useRemoteList(open: boolean): RemoteList {
       });
   }, []);
   const reload = useCallback(() => read(listRemote), [read]);
-  const retry = useCallback(() => {
+  const refresh = useCallback(() => {
     setError(null);
     read(refreshRemote);
   }, [read]);
@@ -68,5 +68,5 @@ export function useRemoteList(open: boolean): RemoteList {
     }, [open, reload]),
   );
 
-  return { remote, error, reload, retry };
+  return { remote, error, reload, refresh };
 }

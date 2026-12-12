@@ -41,7 +41,7 @@ export function ProjectPicker({
   onChange,
   remote = null,
   remoteError = null,
-  onRetry,
+  onRefresh,
   onRemoteLost,
   onCreated,
 }: {
@@ -52,7 +52,7 @@ export function ProjectPicker({
   remote?: RemoteListView | null;
   /** The message of a failed read of the remote list. */
   remoteError?: string | null;
-  onRetry?: () => void;
+  onRefresh?: () => void;
   /** The list may be out of date: a create's answer was lost. */
   onRemoteLost?: () => void;
   onCreated?: (entry: RemoteEntry) => void;
@@ -121,7 +121,7 @@ export function ProjectPicker({
           listbox: { sx: { maxHeight: 220 } },
         }}
       />
-      <RemoteStatus remote={remote} error={remoteError} onRetry={onRetry} />
+      <RemoteStatus remote={remote} error={remoteError} onRefresh={onRefresh} />
       <Box>
         <Tooltip title={createReason ?? ''}>
           <span>
