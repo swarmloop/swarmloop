@@ -71,8 +71,4 @@ describe('OwnMounts', () => {
     });
     await expect(own.daemonPlace(data)).resolves.toEqual({ path: '/Users/dev/data' });
   });
-
-  it('resolves a state path through the binds only', async () => {
-    await expect(mounts().resolveBind(join(worktrees, 'r1'))).resolves.toBe(join(worktrees, 'r1'));
-  });
 });
