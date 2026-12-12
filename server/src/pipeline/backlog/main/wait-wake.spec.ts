@@ -98,6 +98,7 @@ describe('MainWaitWake', () => {
     withHarness(async (h) => {
       const { key } = await waitingRun(h);
       await h.tick();
+      h.fake.setHead('acme/web', 'acme/web-head-1');
       h.setMain('web');
       const head = h.fake.headOf('acme/web');
       await h.tick();

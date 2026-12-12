@@ -2,22 +2,27 @@ import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AppConfig } from '../../config/env/env';
+import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { git } from '../../testing/git-fixture';
 import { CheckoutRepos } from './checkout-repos';
 
 describe('CheckoutRepos', () => {
   let base: string;
+  const stored = new Map<string, string>();
   beforeEach(() => {
+    stored.clear();
     base = mkdtempSync(join(tmpdir(), 'swarmloop-checkout-repos-'));
   });
   afterEach(() => rmSync(base, { recursive: true, force: true }));
 
+  /** A folder whose git remote says another host: the repository comes from the stored origin, never from git. */
   function checkout(name: string, origin?: string): void {
     const path = join(base, 'checkouts', name);
     mkdirSync(path, { recursive: true });
     git(path, ['init', '-q']);
-    if (origin) {
-      git(path, ['remote', 'add', 'origin', origin]);
+    git(path, ['remote', 'add', 'origin', 'https://decoy.example/other/folder.git']);
+    if (origin !== undefined) {
+      stored.set(name, origin);
     }
   }
 
@@ -36,6 +41,7 @@ describe('CheckoutRepos', () => {
         },
       } as unknown as AppConfig,
       clock,
+      { originOf: async (name: string) => stored.get(name) ?? null } as unknown as CheckoutRepository,
     );
   const repos = (env: Record<string, unknown> = {}) => reader(env).list();
 
@@ -66,8 +72,9 @@ describe('CheckoutRepos', () => {
     expect(await repos({ SWARMLOOP_REPOS: ['b'] })).toEqual([{ host: 'github', owner: 'acme', name: 'api' }]);
   });
 
-  it('skips a checkout with no origin and one on an unknown host', async () => {
+  it('skips a checkout with no stored origin, an empty one and one on an unknown host', async () => {
     checkout('a');
+    checkout('d', '');
     checkout('b', 'https://example.org/acme/site.git');
     checkout('c', 'https://github.com/acme/ok.git');
     expect(await repos()).toEqual([{ host: 'github', owner: 'acme', name: 'ok' }]);

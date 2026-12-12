@@ -12,7 +12,7 @@ import { writeRunState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
-import { createFlowHarness } from './flow-harness';
+import { createFlowHarness, setOrigin } from './flow-harness';
 import { git } from './runs.spec-helpers';
 
 const KEY = 'b01';
@@ -42,9 +42,8 @@ describe('a backlog with one milestone carries every task to the default branch'
       return accept(type, key, payload, options);
     });
     // The origin is an url, so the backlog layer reads a project from it; the fake host reads and merges in the same bare repository.
-    const clone = join(flow.app.root, 'demo');
     const url = `file://${join(flow.app.root, 'demo.git')}`;
-    git(clone, ['remote', 'set-url', 'origin', url]);
+    await setOrigin(flow.app, 'demo', url);
     project = remoteProject(url).project;
     flow.host.defaultBranchPasses();
   });

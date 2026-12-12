@@ -9,6 +9,8 @@ import * as fetchModule from '../../git/rebase/fetch';
 import { git as runGit } from '../../git/git';
 import { withWorktree } from '../../git/worktree-lock';
 import { featureWorktree, git } from '../../testing/runs.spec-helpers';
+import { storedOrigin } from '../../testing/stored-origins.spec-helpers';
+import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { BaseTips } from '../../steps/shared/prompts/base-tips';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import { REBASE_JOURNAL } from '../../git/rebase';
@@ -74,6 +76,9 @@ function rewriteEpicOnOrigin(tree: string, clone: string, branch: string): { old
   return { oldTip, newTip: git(clone, ['rev-parse', 'HEAD']) };
 }
 
+/** The table of stored origins, for a worktree of a clone: the origin its folder shows. */
+const checkoutsOf = (tree: string) => ({ originOf: storedOrigin(tree) }) as unknown as CheckoutRepository;
+
 describe('moving the worktree of the parent to the feature branch', () => {
   const branch = 'feature/proj-92-ship-the-field';
   const clock: Clock = { now: () => 0, iso: () => '2026-11-13T00:00:00.000Z' };
@@ -91,7 +96,8 @@ describe('moving the worktree of the parent to the feature branch', () => {
     return {
       tree,
       commit,
-      move: () => new SubtaskWorktrees(config, clock, memoryTips().tips).fastForward(run, ['demo'], branch),
+      move: () =>
+        new SubtaskWorktrees(config, clock, memoryTips().tips, checkoutsOf(tree)).fastForward(run, ['demo'], branch),
     };
   };
 
@@ -135,7 +141,7 @@ describe('moving a parent worktree that holds conflicting edits', () => {
     const head = git(tree, ['rev-parse', 'HEAD']);
     writeFileSync(join(tree, 'a.ts'), 'own\n');
 
-    const note = await new SubtaskWorktrees(config, clock, memoryTips().tips).fastForward(
+    const note = await new SubtaskWorktrees(config, clock, memoryTips().tips, checkoutsOf(tree)).fastForward(
       { key: 'proj-98' } as RunEntity,
       ['demo'],
       branch,
@@ -168,7 +174,14 @@ describe('committing the own edits of the parent before it is brought to the fea
     git(tree, ['reset', '--hard', 'HEAD~1']);
     const memory = memoryDocuments();
     const commit = (park = false) =>
-      new SubtaskWorktrees(config, clock, memoryTips().tips, undefined, memory.documents).commitOwnEdits(
+      new SubtaskWorktrees(
+        config,
+        clock,
+        memoryTips().tips,
+        checkoutsOf(tree),
+        undefined,
+        memory.documents,
+      ).commitOwnEdits(
         { key: 'proj-93' } as RunEntity,
         ['demo'],
         branch,
@@ -270,7 +283,12 @@ describe('asking a subtask worktree for the tip while another operation holds it
       order.push('rebase-end');
     });
     await inside;
-    const behind = new SubtaskWorktrees(config, clock, memoryTips().tips).behindTip(run, run, ['demo'], branch);
+    const behind = new SubtaskWorktrees(config, clock, memoryTips().tips, checkoutsOf(tree)).behindTip(
+      run,
+      run,
+      ['demo'],
+      branch,
+    );
     await hold;
 
     expect(await behind).toBeNull();
@@ -289,7 +307,12 @@ describe('bringing a subtask worktree up to a feature branch that was rewritten'
     const { oldTip, newTip } = rewriteEpicOnOrigin(tree, clone, branch);
     writeFileSync(join(tree, 'src', 'own.ts'), 'own\n');
 
-    const result = await new SubtaskWorktrees(config, clock, memoryTips([oldTip]).tips).commitOwnEdits(
+    const result = await new SubtaskWorktrees(
+      config,
+      clock,
+      memoryTips([oldTip]).tips,
+      checkoutsOf(tree),
+    ).commitOwnEdits(
       { key: 'proj-96' } as RunEntity,
       ['demo'],
       branch,
@@ -314,7 +337,12 @@ describe('bringing a subtask worktree up to a feature branch that was rewritten'
     git(tree, ['commit', '-m', 'local']);
     writeFileSync(join(tree, 'src', 'own.ts'), 'own\n');
 
-    const result = await new SubtaskWorktrees(config, clock, memoryTips([remoteTip]).tips).commitOwnEdits(
+    const result = await new SubtaskWorktrees(
+      config,
+      clock,
+      memoryTips([remoteTip]).tips,
+      checkoutsOf(tree),
+    ).commitOwnEdits(
       { key: 'proj-97' } as RunEntity,
       ['demo'],
       branch,

@@ -12,6 +12,7 @@ import { git, GIT_LIMITS, gitDetail } from '../../../git/git';
 import { storedBase } from '../../../git/rebase';
 import { git as quietGit } from '../../../git/worktree-tree';
 import { assertRepoAllowed, CHECKOUT_NAME, resolveCheckoutPath } from '../../../config/agents/checkout-path';
+import { CheckoutRepository } from '../../../history/accounts/checkout.repository';
 import { StepKernel } from '../../step-kernel';
 
 /** Puts the run's worktrees in place: one detached worktree per project, at the stored base. */
@@ -20,6 +21,7 @@ export class CheckoutService {
   constructor(
     private readonly kernel: StepKernel,
     private readonly registry: CodeHostRegistry,
+    private readonly origins: CheckoutRepository,
   ) {}
 
   async ensureDetached(
@@ -44,7 +46,14 @@ export class CheckoutService {
     codeHost?: string,
   ): Promise<{ name: string; path: string }> {
     const { located, hosts } = await this.locate(checkout, startedBy, codeHost);
-    const ref = await storedBase(located.path, located.name, prompt, hosts, 'prepare');
+    const ref = await storedBase(
+      located.path,
+      located.name,
+      await this.origins.originOf(located.name),
+      prompt,
+      hosts,
+      'prepare',
+    );
     const worktree = join(root(this.kernel.config), 'worktrees', key, located.name);
     if (!existsSync(worktree)) {
       mkdirSync(join(root(this.kernel.config), 'worktrees', key), { recursive: true });
@@ -74,7 +83,17 @@ export class CheckoutService {
    */
   async mainOf(name: string, owner: string | null): Promise<{ path: string; ref: string }> {
     const { located, hosts } = await this.locate({ name, path: '' }, owner);
-    return { path: located.path, ref: await storedBase(located.path, located.name, null, hosts, 'prepare') };
+    return {
+      path: located.path,
+      ref: await storedBase(
+        located.path,
+        located.name,
+        await this.origins.originOf(located.name),
+        null,
+        hosts,
+        'prepare',
+      ),
+    };
   }
 
   /** The checked checkout of `checkout.name` and the hosts its fetch uses: the one start of every use of a checkout. */
@@ -102,22 +121,8 @@ export class CheckoutService {
   }
 
   async classified(checkout: { name: string; path: string }): Promise<CodeHostName | null> {
-    const origin = await this.originOf(checkout);
+    const origin = await this.origins.originOf(checkout.name);
     return origin ? this.registry.forOrigin(origin) : null;
-  }
-
-  private async originOf(checkout: { name: string; path: string }): Promise<string | null> {
-    try {
-      const url = (
-        await git(['-C', checkout.path, 'remote', 'get-url', 'origin'], undefined, { timeoutMs: GIT_LIMITS.query })
-      ).trim();
-      return url || null;
-    } catch (error) {
-      if (gitDetail(error).includes('No such remote')) {
-        return null;
-      }
-      throw new SwarmloopError(`${checkout.name} origin failed: ${gitDetail(error)}`);
-    }
   }
 
   async assertGit(checkout: { name: string; path: string }): Promise<void> {

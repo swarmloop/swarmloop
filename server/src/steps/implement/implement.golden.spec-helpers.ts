@@ -12,6 +12,7 @@ import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-res
 import { EnvironmentService } from '../../environment/environment.service';
 import { RunNames } from '../shared/reports/run-names';
 import { runGit } from '../../git/repo.spec-helpers';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -86,6 +87,7 @@ export async function goldenRun(input: GoldenCase): Promise<PipelineResult> {
             app.get(RunNames),
             app.get(RunAuthor),
             app.get(GitRulesWriter),
+            app.get(CheckoutRepository),
           )
         : new ImplementImproveStep(
             ...common,

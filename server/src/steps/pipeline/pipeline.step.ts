@@ -6,6 +6,7 @@ import { missingPipeline, missingRuns } from './ci/missing-pipeline';
 import { backToReview, staleGates } from './delivery/stale-gates';
 import { type SwarmloopEnv } from '../../config/env/env';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { root } from '../../history/files/run-paths';
 import { AwakeTime } from '../../core/runtime/awake-time';
@@ -81,6 +82,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     private readonly runStop: RunStop,
     private readonly environments: EnvironmentService,
     private readonly flaky: FlakyRecorder,
+    private readonly checkouts: CheckoutRepository,
   ) {
     super(kernel);
   }
@@ -100,6 +102,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
           ...(await this.registry.gitAccessFor(run.startedBy, run.codeHost)),
           clock: this.clock,
         }),
+        originOf: (repo) => this.checkouts.originOf(repo),
         root: root(this.config),
       },
     };

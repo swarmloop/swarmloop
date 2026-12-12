@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { featureWorktree, git } from '../../../testing/runs.spec-helpers';
+import { storedOrigin } from '../../../testing/stored-origins.spec-helpers';
 import { writeFileSync } from 'fs';
 import { rebaseFeatureRepos } from '..';
 import { isBeforeBranch } from './before-branch';
@@ -73,6 +74,7 @@ describe('a worktree before its branch step', () => {
       denied: [],
       message: 'feat(proj-before-b): Ship the field',
       hosts,
+      originOf: storedOrigin(run.tree),
       journal,
     });
     await completeRebase(journal, 'proj-before-b');

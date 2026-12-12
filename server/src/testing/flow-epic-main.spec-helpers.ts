@@ -17,7 +17,7 @@ import { agentStateDir } from '../sandbox/launch/launch';
 import { handoffText } from '../steps/shared/visits/handoff';
 import type { checkDocker } from './check-docker.spec-helpers';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
-import { createFlowHarness } from './flow-harness';
+import { createFlowHarness, setOrigin } from './flow-harness';
 import type { BlockAgentRunner } from './result-answer';
 import { git, save } from './runs.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
@@ -80,7 +80,7 @@ export async function bootEpicFlow(
     return accept(type, key, payload, options);
   });
   // The origin is an url, so the backlog layer reads a project from it; main is the default branch of the repository.
-  git(join(flow.app.root, 'demo'), ['remote', 'set-url', 'origin', `file://${join(flow.app.root, 'demo.git')}`]);
+  await setOrigin(flow.app, 'demo', `file://${join(flow.app.root, 'demo.git')}`);
   flow.host.defaultBranchIs('main');
   if (greenMain) flow.host.defaultBranchPasses();
   return flow;

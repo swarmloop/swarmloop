@@ -34,6 +34,8 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import { resultAnswer } from '../../testing/result-answer';
 
 import { git, repoTemplate } from '../../testing/git-fixture';
+import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
+import { AppConfig } from '../../config/env/env';
 
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 
@@ -80,7 +82,7 @@ export function result(responseText: string): AgentRunResult {
 
 export async function boot(root: string, agent: jest.Mock) {
   seedMigratedDatabase(root);
-  return Test.createTestingModule({
+  const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })
     .overrideProvider(AGENT_RUNNER)
@@ -88,6 +90,8 @@ export async function boot(root: string, agent: jest.Mock) {
     .overrideProvider(SandboxService)
     .useValue({ assertReady: jest.fn().mockResolvedValue(undefined) })
     .compile();
+  await storeOrigins(app, root);
+  return app;
 }
 
 /**
@@ -144,6 +148,7 @@ export async function seed(
     `${JSON.stringify({ prompt: 'Ship the field\n', tickets: [{ key, summary: 'Ship the field' }], plan }, null, 2)}\n`,
   );
   await documents.putDocument(seeded, 'repos', repos);
+  await storeOrigins(app, join(app.get(AppConfig).env.SWARMLOOP_ROOT ?? '', 'clones', key));
 }
 
 export async function bootLive(root: string, spawn: jest.Mock): ReturnType<typeof boot> {
@@ -153,7 +158,7 @@ export async function bootLive(root: string, spawn: jest.Mock): ReturnType<typeo
     join(root, 'data', 'price-cache-cursor.json'),
     `${JSON.stringify({ fetchedAt: new Date().toISOString(), prices: {} })}\n`,
   );
-  return Test.createTestingModule({
+  const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })
     .overrideProvider(SandboxService)
@@ -164,6 +169,8 @@ export async function bootLive(root: string, spawn: jest.Mock): ReturnType<typeo
       kill: jest.fn().mockResolvedValue(undefined),
     })
     .compile();
+  await storeOrigins(app, root);
+  return app;
 }
 
 export function scripted(chunks: string[]): jest.Mock {

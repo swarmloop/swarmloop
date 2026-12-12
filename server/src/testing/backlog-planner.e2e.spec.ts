@@ -26,7 +26,7 @@ import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/commands/command.service';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
-import { createFlowHarness } from './flow-harness';
+import { createFlowHarness, setOrigin } from './flow-harness';
 import { BlockAgentRunner } from './result-answer';
 import { git } from './runs.spec-helpers';
 import { scriptedBacklogTurns } from './test-app-steps';
@@ -92,7 +92,7 @@ describe('a backlog of two repositories is planned, run and accepted through the
     // The two checkouts share one origin, which the fake host reads and merges in.
     const url = `file://${join(flow.app.root, 'demo.git')}`;
     git(flow.app.root, ['clone', url, 'api']);
-    for (const name of REPOSITORIES) git(join(flow.app.root, name), ['remote', 'set-url', 'origin', url]);
+    for (const name of REPOSITORIES) await setOrigin(flow.app, name, url);
     project = remoteProject(url).project;
     flow.host.defaultBranchPasses();
     flow.backlog();
@@ -266,7 +266,7 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
       blocks,
     });
     const url = `file://${join(flow.app.root, 'demo.git')}`;
-    git(join(flow.app.root, 'demo'), ['remote', 'set-url', 'origin', url]);
+    await setOrigin(flow.app, 'demo', url);
     remoteProject(url);
     flow.host.defaultBranchPasses();
   });
@@ -407,7 +407,7 @@ describe('a message that comes while the planner works is answered in that turn'
       blocks,
     });
     const url = `file://${join(flow.app.root, 'demo.git')}`;
-    git(join(flow.app.root, 'demo'), ['remote', 'set-url', 'origin', url]);
+    await setOrigin(flow.app, 'demo', url);
     remoteProject(url);
     flow.host.defaultBranchPasses();
   });
@@ -464,7 +464,7 @@ describe('a task a person changes while the planner works is not overwritten by 
       blocks,
     });
     const url = `file://${join(flow.app.root, 'demo.git')}`;
-    git(join(flow.app.root, 'demo'), ['remote', 'set-url', 'origin', url]);
+    await setOrigin(flow.app, 'demo', url);
     remoteProject(url);
     flow.host.defaultBranchPasses();
   });

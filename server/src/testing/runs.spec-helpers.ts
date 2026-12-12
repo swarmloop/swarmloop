@@ -8,6 +8,7 @@ import { writeEnvOverrides } from './env.spec-helpers';
 import { SwarmloopConfigModule } from '../config/config.module';
 import { AuthModule } from '../auth/auth.module';
 import { HistoryModule } from '../history/history.module';
+import { storeOrigins } from './stored-origins.spec-helpers';
 import { AppConfig } from '../config/env/env';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
@@ -79,7 +80,7 @@ export async function boot(
     SWARMLOOP_ROOT: root,
     ...env,
   });
-  return Test.createTestingModule({
+  const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), HistoryModule, LiveModule, AuthModule],
     providers: [
       RunQueriesService,
@@ -154,6 +155,8 @@ export async function boot(
       },
     ],
   }).compile();
+  await storeOrigins(app, root);
+  return app;
 }
 
 export function visit(step: string, status: string): VisitDraft {

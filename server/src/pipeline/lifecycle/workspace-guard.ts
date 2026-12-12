@@ -10,6 +10,7 @@ import { git, GIT_LIMITS, gitDetail, gitUnrecorded } from '../../git/git';
 import { ignoredDirectories } from '../../git/ignored-entries';
 import { fetchBranch, parseJournal, REBASE_JOURNAL, unfinished } from '../../git/rebase';
 import { repoNames } from '../../git/repo-names';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import type { RunEntity } from '../../history/entities';
@@ -69,6 +70,7 @@ export class WorkspaceGuard {
     private readonly events: EventRepository,
     private readonly config: AppConfig,
     private readonly publisher: RebasedPublisher,
+    private readonly origins: CheckoutRepository,
   ) {}
 
   async ensure(run: RunEntity): Promise<void> {
@@ -177,7 +179,7 @@ export class WorkspaceGuard {
   /** True when origin has the branch. A fetch that fails counts as a branch that is gone. */
   private async fetched(checkout: Checkout, branch: string, hosts: RebaseHosts): Promise<boolean> {
     try {
-      return await fetchBranch(checkout.path, checkout.name, branch, hosts);
+      return await fetchBranch(checkout.path, checkout.name, await this.origins.originOf(checkout.name), branch, hosts);
     } catch {
       return false;
     }

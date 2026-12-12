@@ -9,10 +9,10 @@ import { BacklogQueries } from '../pipeline/backlog/queries';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/commands/command.service';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
-import { createFlowHarness } from './flow-harness';
+import { createFlowHarness, setOrigin } from './flow-harness';
 import { DEFAULT_RESEARCH, BlockAgentRunner } from './result-answer';
 import { DocumentRepository } from '../history/documents/document.repository';
-import { git, remember } from './runs.spec-helpers';
+import { remember } from './runs.spec-helpers';
 
 const KEY = 'b03';
 const OWNER = 'owner';
@@ -38,7 +38,7 @@ describe('a backlog whose run waits for a person', () => {
     });
     // The origin is an url, so the backlog layer reads a project from it.
     const url = `file://${join(flow.app.root, 'demo.git')}`;
-    git(join(flow.app.root, 'demo'), ['remote', 'set-url', 'origin', url]);
+    await setOrigin(flow.app, 'demo', url);
     remoteProject(url);
     flow.host.defaultBranchPasses();
   });

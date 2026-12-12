@@ -14,6 +14,7 @@ import type { Repository } from 'typeorm';
 
 import { LoopEventEntity } from '../../history/entities';
 
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -206,6 +207,7 @@ describe('pipeline step', () => {
       jest.fn(),
     );
     try {
+      await app.get(CheckoutRepository).saveCheckout('demo', clone, 'git@gitlab.example:group/demo.git');
       jest.spyOn(app.get(EnvironmentService), 'refreshAfterRebase').mockResolvedValue(undefined);
       await seed(app, key, `project: group/demo\nref: ${branch}\nsha: ${sha}\n`);
       const documents = app.get(DocumentRepository);

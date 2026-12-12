@@ -206,6 +206,7 @@ describe('the agents of an epic parent and of its subtasks', () => {
       new AppConfig(env),
       new FakeClock(),
       {} as never,
+      { originOf: async () => null } as never,
     );
 
     await port.answer(

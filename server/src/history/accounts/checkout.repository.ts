@@ -20,14 +20,21 @@ export class CheckoutRepository {
     return this.checkouts.find({ order: { name: 'ASC' } });
   }
 
-  async saveCheckout(name: string, path: string): Promise<void> {
+  /** Saves the checkout; an origin that is given is stored, and one that is absent leaves the stored origin as it is. */
+  async saveCheckout(name: string, path: string, origin?: string): Promise<void> {
     const existing = await this.checkouts.findOne({ where: { name } });
     if (existing) {
       existing.path = path;
+      if (origin !== undefined) existing.origin = origin;
       await this.checkouts.save(existing);
       return;
     }
-    await this.checkouts.save(this.checkouts.create({ name, path }));
+    await this.checkouts.save(this.checkouts.create({ name, path, origin: origin ?? null }));
+  }
+
+  /** The stored origin url of a checkout: null with no row or none stored yet, '' for a checkout with no origin remote. */
+  async originOf(name: string): Promise<string | null> {
+    return (await this.checkouts.findOne({ where: { name } }))?.origin ?? null;
   }
 
   async listPastes(runKey: string): Promise<PasteEntity[]> {

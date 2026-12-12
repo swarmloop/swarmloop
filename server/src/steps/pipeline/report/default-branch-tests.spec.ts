@@ -53,6 +53,7 @@ function world(): World {
         GITLAB_BASE_URL: 'https://gitlab.example',
         GITLAB_TOKEN: 'token',
       } as unknown as Awaited<ReturnType<DefaultBranchDeps['hosts']>>),
+    originOf: async () => 'https://gitlab.example/group/demo.git',
     root,
   };
   return {
