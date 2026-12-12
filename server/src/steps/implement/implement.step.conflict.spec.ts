@@ -92,6 +92,7 @@ describe('implement with a parked conflict of an epic whose tasks are open', () 
       expect((await world.documents.latestBody(key, REBASE_CONFLICT))?.trim()).toBe('review');
       expect((await world.documents.latestBody(key, 'epic_round'))?.trim()).toBe('open');
       expect(rebase).not.toHaveBeenCalled();
+      expect((await world.app.get(PlanChatStore).read(key)).entries).toEqual([]);
     } finally {
       await world.app.close();
     }

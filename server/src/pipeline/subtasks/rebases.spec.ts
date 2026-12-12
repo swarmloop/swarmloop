@@ -6,6 +6,7 @@ import type { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
 import type { RebaseEvent, SubtaskMergeRequest } from '../../steps/shared/subtasks/subtask-ops';
 import type { RunRebase } from '../../steps/run-rebase';
+import { handoffText } from '../../steps/shared/visits/handoff';
 import type { CommandService } from '../commands/command.service';
 import { SubtaskRebases } from './rebases';
 
@@ -119,6 +120,12 @@ describe('SubtaskRebases', () => {
       expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, keepsWait: true }]);
       expect(documents.has(ARTIFACTS.handoff.kind)).toBe(event !== undefined);
     }
+  });
+
+  it("gives an idle part with a merge request the event's note in its handoff", async () => {
+    const { rebases, documents } = setup({ requests: [REQUEST] });
+    expect(await rebases.rebase(part({ status: 'done', currentStep: 'pipeline' }), EVENT)).toBe(true);
+    expect(handoffText(documents.get(ARTIFACTS.handoff.kind) ?? null)).toContain(EVENT.note);
   });
 
   it('moves no part that waits when it has no worktrees yet', async () => {
