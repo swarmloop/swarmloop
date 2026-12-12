@@ -17,7 +17,15 @@ import type { VisitDraft } from '../../../history/visits/visit';
 import type { SandboxService } from '../../../sandbox/sandbox.service';
 import { AgentLauncher } from './agent-launcher';
 import { recordedEvents, spawnedChildren, type Child } from './agent-launcher.spec-helpers';
+import { pricedModels } from '../../../agent/models/stored-models.spec-helpers';
 import { LimitFailover } from '../limits/limit-failover';
+
+/** Prices come from the stored table: a launch that fetched a price page would fail here. */
+let fetchSpy: jest.SpyInstance;
+beforeEach(() => {
+  fetchSpy = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network'));
+});
+afterEach(() => fetchSpy.mockRestore());
 
 const CHAT = JSON.stringify({ session_id: 'chat-9' });
 const THINKING = JSON.stringify({ type: 'thinking', text: 'working' });
@@ -46,20 +54,6 @@ describe('AgentLauncher relaunch', () => {
   async function relaunch(first: (child: Child, clock: FakeClock) => Promise<void>) {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-launcher-'));
     mkdirSync(join(root, 'data'), { recursive: true });
-    for (const runtime of ['cursor', 'claude']) {
-      const price = {
-        inputPerMillion: 1,
-        outputPerMillion: 1,
-        cacheReadPerMillion: 0,
-        cacheWritePerMillion: 0,
-        cacheWrite5mPerMillion: null,
-        cacheWrite1hPerMillion: null,
-      };
-      writeFileSync(
-        join(root, 'data', `price-cache-${runtime}.json`),
-        JSON.stringify({ fetchedAt: new Date().toISOString(), prices: { m: price } }),
-      );
-    }
     const clock = new FakeClock();
     const { children, spawn, nth } = spawnedChildren();
     let sampled!: () => void;
@@ -77,7 +71,7 @@ describe('AgentLauncher relaunch', () => {
     const config = new AppConfig(
       testEnv({ CURSOR_API_KEY: 'k', ANTHROPIC_API_KEY: 'k', AGENTS_IMPLEMENT: 'cursor:m', SWARMLOOP_ROOT: root }),
     );
-    const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop());
+    const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop(), pricedModels(clock).stored);
     const launcher = new AgentLauncher(runner, new RunStop());
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
     const { events, sink, next } = recordedEvents();
@@ -154,18 +148,6 @@ describe('AgentLauncher loop', () => {
   async function loop() {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-loop-'));
     mkdirSync(join(root, 'data'), { recursive: true });
-    const price = {
-      inputPerMillion: 1,
-      outputPerMillion: 1,
-      cacheReadPerMillion: 0,
-      cacheWritePerMillion: 0,
-      cacheWrite5mPerMillion: null,
-      cacheWrite1hPerMillion: null,
-    };
-    writeFileSync(
-      join(root, 'data', 'price-cache-cursor.json'),
-      JSON.stringify({ fetchedAt: new Date().toISOString(), prices: { m: price } }),
-    );
     const clock = new FakeClock();
     const { children, spawn, nth } = spawnedChildren();
     const sandbox = {
@@ -177,7 +159,7 @@ describe('AgentLauncher loop', () => {
     const config = new AppConfig(
       testEnv({ CURSOR_API_KEY: 'k', AGENTS_IMPLEMENT: 'cursor:m', SWARMLOOP_ROOT: root, LOOP_REPEAT: 2 }),
     );
-    const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop());
+    const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop(), pricedModels(clock).stored);
     const launcher = new AgentLauncher(runner, new RunStop(), undefined, config);
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
     const { events, sink } = recordedEvents();
@@ -227,18 +209,6 @@ describe('AgentLauncher host sleep', () => {
   async function launched() {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-sleep-'));
     mkdirSync(join(root, 'data'), { recursive: true });
-    const price = {
-      inputPerMillion: 1,
-      outputPerMillion: 1,
-      cacheReadPerMillion: 0,
-      cacheWritePerMillion: 0,
-      cacheWrite5mPerMillion: null,
-      cacheWrite1hPerMillion: null,
-    };
-    writeFileSync(
-      join(root, 'data', 'price-cache-cursor.json'),
-      JSON.stringify({ fetchedAt: new Date().toISOString(), prices: { m: price } }),
-    );
     const clock = new FakeClock();
     const { children, spawn, nth } = spawnedChildren();
     const sandbox = {
@@ -248,7 +218,7 @@ describe('AgentLauncher host sleep', () => {
       kill: jest.fn().mockResolvedValue(undefined),
     } as unknown as SandboxService;
     const config = new AppConfig(testEnv({ CURSOR_API_KEY: 'k', AGENTS_IMPLEMENT: 'cursor:m', SWARMLOOP_ROOT: root }));
-    const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop());
+    const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop(), pricedModels(clock).stored);
     const launcher = new AgentLauncher(runner, new RunStop());
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
     const { events, sink, next } = recordedEvents();
@@ -473,6 +443,7 @@ describe('AgentLaunch credential of a launch', () => {
       new FakeClock(),
       {} as never,
       new RunStop(),
+      {} as never,
       {} as never,
       {} as never,
       {} as never,

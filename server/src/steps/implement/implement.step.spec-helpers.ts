@@ -154,10 +154,6 @@ export async function seed(
 export async function bootLive(root: string, spawn: jest.Mock): ReturnType<typeof boot> {
   seedMigratedDatabase(root);
   mkdirSync(join(root, 'data'), { recursive: true });
-  writeFileSync(
-    join(root, 'data', 'price-cache-cursor.json'),
-    `${JSON.stringify({ fetchedAt: new Date().toISOString(), prices: {} })}\n`,
-  );
   const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })

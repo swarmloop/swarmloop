@@ -3,7 +3,7 @@ import 'reflect-metadata';
 import { EventEmitter } from 'events';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -561,10 +561,6 @@ async function researchOutcome(answer: AgentRunResult) {
 
 async function bootLive(root: string, spawn: jest.Mock): ReturnType<typeof boot> {
   mkdirSync(join(root, 'data'), { recursive: true });
-  writeFileSync(
-    join(root, 'data', 'price-cache-cursor.json'),
-    `${JSON.stringify({ fetchedAt: new Date().toISOString(), prices: {} })}\n`,
-  );
   seedMigratedDatabase(root);
   return Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],

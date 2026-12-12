@@ -8,7 +8,7 @@ import { ContainerDropped, ContainerGate } from '../../sandbox/containers/contai
 import { heldSpawn } from '../../sandbox/containers/container-gate.spec-helpers';
 import { AgentProcessRunner } from '../run/runner';
 import { RunStop } from '../run/stop';
-import { config, fakeChild, input, sandbox, stubbornChild, writePriceCache } from '../run/runner.spec-helpers';
+import { config, fakeChild, input, pricedStored, sandbox, stubbornChild } from '../run/runner.spec-helpers';
 
 type Child = EventEmitter;
 
@@ -20,12 +20,11 @@ async function setup(
 ) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-places-'));
   mkdirSync(join(root, 'data'), { recursive: true });
-  writePriceCache(root);
   const cfg = config(root, { AGENTS_PARALLEL: 1, ...env });
   const gate = new ContainerGate(cfg);
   const spawn = jest.fn(heldSpawn(gate, () => (children.shift() as () => Promise<Child>)()));
   const clock = new FakeClock();
-  const runner = new AgentProcessRunner(cfg, clock, sandbox(spawn), new RunStop());
+  const runner = new AgentProcessRunner(cfg, clock, sandbox(spawn), new RunStop(), pricedStored());
   const run = (name: string, outputFile = join(root, 'data', `run1-${name}-output.txt`)) =>
     runner.run(input(root, outputFile, { resumeChatId: null, ...patch }));
   return { root, gate, run, clock };

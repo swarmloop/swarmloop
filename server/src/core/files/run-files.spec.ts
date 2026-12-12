@@ -51,7 +51,6 @@ describe('run files', () => {
     for (const name of [
       'agent-state',
       'swarmloop-empty-env',
-      'price-cache-x.json',
       'swarmloop.sqlite',
       'run-logs',
       'PROJ-1--2-plan-session.json',
@@ -74,7 +73,6 @@ describe('run files', () => {
       'run-logs/PROJ-1-a',
       'run-logs',
       'agent-state',
-      'price-cache-x.json',
       'swarmloop.sqlite',
     ];
     for (const entry of entries) {
@@ -87,7 +85,7 @@ describe('run files', () => {
     expect(
       runFileKeys(['PROJ-1-a-plan-session.json', 'PROJ-1--2-plan-session.json', 'PROJ-1-plan-launches.txt']),
     ).toEqual([]);
-    expect(runFileKeys(['agent-state', 'price-cache-x.json'])).toEqual([]);
+    expect(runFileKeys(['agent-state'])).toEqual([]);
   });
 
   it('lists the data names and the log folders, and none for a missing data folder', async () => {
