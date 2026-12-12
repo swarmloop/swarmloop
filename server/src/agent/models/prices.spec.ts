@@ -1,8 +1,9 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { priceTokens } from '../limits/limits';
-import { loadPriceTable, parsePriceMarkdown } from './prices';
+import { fetchPriceTable, loadPriceTable, parsePriceMarkdown } from './prices';
 
 const PAGE = `
 | Plan | Price |
@@ -152,5 +153,26 @@ describe('prices', () => {
     });
     expect(fetched).toBe(1);
     expect(loaded['claude-opus-5.5']).toMatchObject({ cacheWrite1hPerMillion: 8, cacheReadPerMillion: 0.2 });
+  });
+
+  describe('fetchPriceTable', () => {
+    it('returns the parsed table of the runtime page', async () => {
+      const urls: string[] = [];
+      const fetchPage = (url: unknown) => {
+        urls.push(String(url));
+        return Promise.resolve(new Response(PAGE, { status: 200 }));
+      };
+      expect(await fetchPriceTable('cursor', fetchPage)).toEqual(table);
+      expect(urls).toEqual([runtimeFor('cursor').priceSource]);
+    });
+
+    it('throws on a page that is not ok, holds no price or cannot be fetched', async () => {
+      const page = (response: () => Promise<Response>) => fetchPriceTable('cursor', response);
+      await expect(page(() => Promise.resolve(new Response('no', { status: 503 })))).rejects.toThrow('503');
+      await expect(page(() => Promise.resolve(new Response('nothing here', { status: 200 })))).rejects.toThrow(
+        'no price',
+      );
+      await expect(page(() => Promise.reject(new Error('network down')))).rejects.toThrow('network down');
+    });
   });
 });

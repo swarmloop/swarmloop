@@ -1,63 +1,28 @@
 import { runtimesNamingEffort } from '../../config/agents/agents';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import type { AgentRuntime } from '../../integrations/agent-runtime/agent-runtime';
 import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
-import { loadModelList } from './model-list';
+import type { StoredModels } from './stored-models';
 
 /**
- * Reads the model list of a runtime (cache, else its CLI) and hands it to the runtime. A runtime whose levels do not
- * depend on a list reads none. A list that stays empty fails.
- */
-export async function loadRuntimeModelIds(
-  root: string,
-  runtime: AgentRuntime,
-  now: number,
-  list: () => Promise<string>,
-): Promise<void> {
-  if (runtime.modelListArgs() === null) {
-    return;
-  }
-  const output = await loadModelList(root, runtime, now, list);
-  if (output.trim() === '') {
-    throw new SwarmloopError(`the model list of ${runtime.name} is empty and no cached list exists`);
-  }
-  runtime.useModelList(output);
-}
-
-/**
- * Start-up of every process that resolves agents (API and CLI). Each cached model list goes to its runtime first, so a
- * level saved earlier still counts. Then the list of each runtime the env agents name is read, from the
- * cache else its CLI, so the levels can be checked. A runtime with no lister (no
- * credential) is not read: that is a readiness item, not a refusal to start. A failure names the runtime and its reason.
+ * Start-up of every process that resolves agents (API and CLI). Each stored model list goes to its runtime, so a level
+ * saved earlier still counts. A runtime the env agents name, whose levels depend on a list, must have one stored: the
+ * failure names the runtime. A runtime with no model list needs none.
  */
 export async function warmModelLists(
   env: Parameters<typeof runtimesNamingEffort>[0],
-  root: string,
-  now: number,
-  listerFor: (runtime: AgentRuntime) => (() => Promise<string>) | null,
+  stored: StoredModels,
 ): Promise<void> {
   for (const name of RUNTIME_NAMES) {
-    await useCachedModelList(root, runtimeFor(name), now);
+    const output = await stored.modelList(name);
+    if (output.trim() !== '') {
+      runtimeFor(name).useModelList(output);
+    }
   }
   for (const name of runtimesNamingEffort(env)) {
-    const runtime = runtimeFor(name);
-    const lister = listerFor(runtime);
-    if (!lister) {
-      continue;
+    if (runtimeFor(name).modelListArgs() !== null && (await stored.modelList(name)).trim() === '') {
+      throw new SwarmloopError(
+        `agents of ${name} run at a level, but its models cannot be read: no model list is stored for ${name} yet`,
+      );
     }
-    try {
-      await loadRuntimeModelIds(root, runtime, now, lister);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new SwarmloopError(`agents of ${name} run at a level, but its models cannot be read: ${reason}`);
-    }
-  }
-}
-
-/** Hands a runtime the cached model list only. It never starts the CLI, so a request stays fast. */
-export async function useCachedModelList(root: string, runtime: AgentRuntime, now: number): Promise<void> {
-  const output = await loadModelList(root, runtime, now, () => Promise.resolve(''));
-  if (output.trim() !== '') {
-    runtime.useModelList(output);
   }
 }
