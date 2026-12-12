@@ -68,7 +68,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
           const failure = reportFailure(run?.currentStep ?? key, error);
           if (run?.status === 'running' && run.ownerPid === process.pid) {
             const now = this.clock.iso();
-            writeRunState(run, { status: 'failed', ownerPid: null });
+            writeRunState(run, { status: 'failed', ownerPid: null, at: now });
             await this.visits.finalize(run.activeAttempt, run, {
               step: run.currentStep,
               model: null,

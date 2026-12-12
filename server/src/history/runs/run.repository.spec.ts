@@ -96,6 +96,22 @@ describe('RunRepository', () => {
     }
   });
 
+  it.each(['done', 'failed'])('stamps the ended time of a run a change ends as %s without a time', async (status) => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      await runs.openWaiting('run-1', '/target');
+      db.clock.advance(1000);
+      const ended = await runs.change('run-1', (run) => writeRunState(run, { status }));
+      expect(ended.endedAt).toBe(db.clock.iso());
+      db.clock.advance(1000);
+      const again = await runs.change('run-1', (run) => writeRunState(run, { status }));
+      expect(again.endedAt).toBe(ended.endedAt);
+    } finally {
+      await db.close();
+    }
+  });
+
   describe('changeUnlessBacklogPaused', () => {
     async function ofBacklog(paused: boolean) {
       const db = await repositoryDatabase();

@@ -31,6 +31,7 @@ import { requirementBodies, viewTitle } from '../run-view/run-title';
 import { listExtras } from '../run-view/status';
 import { EtaSummary } from '../../pipeline/eta-summary';
 import { relaunchSteps } from '../run-view/flow/relaunch';
+import { stepProgress } from './run-list-figures';
 import { liveRunOf, runViewEta } from '../run-view/run-eta';
 
 /** What is read from the database for one run, and the claim its state was worked out with. */
@@ -328,6 +329,10 @@ export class RunListRows implements OnModuleDestroy {
         ...(label ? { backlog: label } : {}),
         ...waits.get(run.key),
         ...states[run.key],
+        ...(run.endedAt ? { endedAt: run.endedAt } : {}),
+        ...(children.length === 0
+          ? { steps: stepProgress({ status: run.status, currentStep: run.currentStep, state: states[run.key].state }) }
+          : {}),
         ...epicTotal(run, children, usdOf, this.clock.now()),
         ...(eta ? { eta } : {}),
       };
