@@ -100,10 +100,11 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
   const backlog = await import('./fixtures/backlog-fixtures');
   switch (pathname) {
     case '/backlogs':
-      return ok([
-        backlog.summaryOf(backlog.boardBacklog()),
-        ...backlog.LISTED_BACKLOG_NAMES.map((name) => backlog.summaryOf(backlog.listedBacklog(name))),
-      ]);
+      return ok(
+        [backlog.boardBacklog(), ...backlog.LISTED_BACKLOG_NAMES.map((name) => backlog.listedBacklog(name))].map(
+          (view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.backlogChatView()) }),
+        ),
+      );
     case '/backlogs/swarmloop':
       return ok(backlog.boardBacklog());
     case '/backlogs/swarmloop/messages':
@@ -114,6 +115,14 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
         repositoryAnswer(pathname)
       );
   }
+}
+
+/** When the newest message of a chat was written, as the list gives it for the header's dot. */
+function newestMessageAt(chat: BacklogChatView): string | null {
+  return chat.messages.reduce<string | null>(
+    (newest, message) => (newest === null || message.createdAt > newest ? message.createdAt : newest),
+    null,
+  );
 }
 
 /** A listed backlog opens like the board's: its page and its chat. */

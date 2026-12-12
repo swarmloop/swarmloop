@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import type { BacklogChatView } from '@contract/backlog/chat';
 import { useBacklogs } from '../backlogs';
 import { useBacklogLastMessage, useSidePanel } from '../shell';
 
@@ -39,11 +38,6 @@ export function rememberBacklog(name: string): void {
   write(CHOSEN_KEY, name);
 }
 
-/** The newest time of a chat's messages, or null for none. */
-export function lastMessageOf(chat: BacklogChatView | null): string | null {
-  return chat?.messages.reduce<string | null>((newest, message) => laterOf(newest, message.createdAt), null) ?? null;
-}
-
 function laterOf(first: string | null, second: string | null): string | null {
   if (first === null || second === null) return first ?? second;
   return Date.parse(second) > Date.parse(first) ? second : first;
@@ -67,17 +61,16 @@ export function usePlannerTarget(): string | null {
 }
 
 /**
- * Whether a backlog has a message newer than the last time the person opened the planner on it. `chatLastAt` is the newest
- * message the chat read holds; the `backlog` socket event raises it live. While the panel is open on the backlog, what
- * arrives counts as seen. `markOpened` records the time of the newest message as seen.
+ * Whether a backlog has a message newer than the last time the person opened the planner on it. The newest message
+ * time comes from the backlog list, which the planner target already loads, and the `backlog` socket event raises it
+ * live; neither reads the backlog page or its chat. While the panel is open on the backlog, what arrives counts as seen.
+ * `markOpened` records the time of the newest message as seen.
  */
-export function usePlannerDot(
-  name: string | null,
-  chatLastAt: string | null,
-): { dot: boolean; markOpened: () => void } {
+export function usePlannerDot(name: string | null): { dot: boolean; markOpened: () => void } {
   const { panel } = useSidePanel();
-  const live = useBacklogLastMessage(name ?? '');
-  const last = laterOf(chatLastAt, live);
+  const { backlogs } = useBacklogs();
+  const listed = backlogs.find((backlog) => backlog.name === name)?.lastMessageAt ?? null;
+  const last = laterOf(listed, useBacklogLastMessage(name ?? ''));
   const [opened, setOpened] = useState<string | null>(null);
   const [stamp, setStamp] = useState(0);
   const open = panel?.kind === 'planner' && name !== null;
