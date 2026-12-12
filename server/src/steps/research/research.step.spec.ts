@@ -1,3 +1,4 @@
+import { AGENT_LANGUAGE_RULE } from '../shared/prompts/skill-prompt';
 import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 import { EventEmitter } from 'events';
@@ -439,7 +440,7 @@ describe('research step', () => {
       const done = await app.get(PipelineService).step('research', 'PROJ-30');
       expect(done.exitCode).toBe(0);
       expect(launchedPrompt(spawn.mock.calls[1])).toContain('You were interrupted before the summary');
-      expect(launchedPrompt(spawn.mock.calls[1])).not.toContain('Always write in English');
+      expect(launchedPrompt(spawn.mock.calls[1])).not.toContain(AGENT_LANGUAGE_RULE);
       expect(launchedPrompt(spawn.mock.calls[2])).toContain('You were interrupted before the summary');
       expect(resumeArg(spawn.mock.calls[1])).toBe('research-chat');
       expect(resumeArg(spawn.mock.calls[2])).toBe('research-chat');
