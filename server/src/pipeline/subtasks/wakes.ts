@@ -1,26 +1,20 @@
 import type { Logger } from '@nestjs/common';
-import { TIMED_RETRY_CODES } from '../../contract/commands/run-actions';
 import { isSubtask, isEpic } from '../../contract/steps/subtask';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
-import { blockedOnPerson, stepRuns } from '../../contract/states/waits';
+import { blockedOnPerson } from '../../contract/states/waits';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { CommandService } from '../commands/command.service';
 import type { StartGate } from '../commands/start-gate';
+import { stopReaches } from '../commands/stop-close';
 import { betweenPasses } from '../../steps/shared/epics/epic-between-passes';
 import type { PartDelivery } from '../merges/part-delivery';
 import type { Delivery } from '../../steps/shared/subtasks/subtask-ops';
 
 /** The document of an epic that lists, one task key a line, the tasks its Stop stopped. Empty once a Resume used it. */
 const EPIC_STOPPED_TASKS = 'epic_stopped_tasks';
-
-/** A Stop reaches a task that runs, or that waits for a timed retry. Any other task stays as it is, so it is not recorded. */
-function stopReaches(run: RunEntity): boolean {
-  const { state, reason } = storedState(run);
-  return stepRuns(state, reason) || (state === 'waiting' && TIMED_RETRY_CODES.includes(reason?.code ?? ''));
-}
 
 const keysOf = (body: string | null | undefined): string[] =>
   (body ?? '')
@@ -72,12 +66,13 @@ export class SubtaskWakes {
   }
 
   /**
-   * Stops every subtask of the parent that is still going. The tasks it is about to stop are recorded first, with
-   * those an earlier Stop recorded, so the person's Resume of the epic reaches exactly them.
+   * Stops every subtask of the parent. The tasks it stops, every task that has started and not ended, are recorded
+   * first, with those an earlier Stop recorded, so the person's Resume of the epic reaches exactly them.
    */
   async stopAll(parent: RunEntity, by?: string): Promise<void> {
     const children = (await this.runs.children(parent)).filter((child) => storedState(child).outcome !== 'skipped');
-    const going = children.filter(stopReaches).map((child) => child.key);
+    const going: string[] = [];
+    for (const child of children) if (await stopReaches(child, this.visits)) going.push(child.key);
     const known = keysOf((await this.documents.latestBody(parent.key, EPIC_STOPPED_TASKS)) ?? '');
     const keys = [...new Set([...known, ...going])];
     if (keys.length > known.length) await this.documents.putDocument(parent, EPIC_STOPPED_TASKS, keys.join('\n'));
