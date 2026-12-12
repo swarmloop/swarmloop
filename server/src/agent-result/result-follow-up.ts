@@ -51,21 +51,42 @@ function groupLine(group: ErrorGroup): string {
 }
 
 /**
- * The one follow-up for an answer the server could not accept: every error, those that say the same of one key in
- * several places as one line with all the places, and under each line the part of the definition it is about, shown
- * once. Nothing of the skill or the rules, and no line is cut. An error that names no part keeps its line alone.
+ * The lines of the errors: those that say the same of one key in several places as one line with all the places, and
+ * under each line the part of the definition it is about, shown once. No line is cut. An error that names no part keeps
+ * its line alone.
  */
-export function resultFollowUp(errors: string[], definition: ResultDefinition | undefined): string {
+function errorLines(errors: string[], definition: ResultDefinition | undefined): string[] {
   const shown = new Set<string>();
-  const lines = groupErrors(errors).flatMap((group) => {
+  return groupErrors(errors).flatMap((group) => {
     const part = (definition ? partOf(group.errors[0], definition) : []).filter((line) => !shown.has(line));
     part.forEach((line) => shown.add(line));
     return [groupLine(group), ...part.map((line) => `  ${line}`)];
   });
+}
+
+/**
+ * The follow-up for a result block that cannot be read or breaks its schema: every error with the part of the
+ * definition it is about, and nothing of the skill or the rules.
+ */
+export function resultFollowUp(errors: string[], definition: ResultDefinition | undefined): string {
   return [
     'The result block of your last answer was not accepted:',
-    ...lines,
+    ...errorLines(errors, definition),
     '',
     'Answer with the result block only, with nothing before or after it, and change nothing else in it.',
+  ].join('\n');
+}
+
+/**
+ * The follow-up for a result block that reads but that the server's check refused. It says nothing of the block was
+ * applied and asks for the whole block again, because the next block replaces the refused one whole: an item the
+ * answer leaves out is not applied.
+ */
+export function refusedResultFollowUp(refusals: string[], definition: ResultDefinition | undefined): string {
+  return [
+    'Nothing of the result block of your last answer was applied. The server refused:',
+    ...errorLines(refusals, definition),
+    '',
+    'Answer with the whole result block again, with nothing before or after it: everything you still want from your last answer, each refused item fixed or left out.',
   ].join('\n');
 }
