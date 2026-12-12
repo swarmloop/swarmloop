@@ -55,7 +55,7 @@ import { type LogRead, outputsOf, readCheckLog, readStepLog } from './log';
 import { openItems } from '../../steps/shared/questions/open-items';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { viewTitle } from '../run-view/run-title';
-import type { Part, RunsPage } from '../../contract/views/run-list';
+import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
 import { RunListRows } from './run-list-rows';
 import { EtaSummary } from '../../pipeline/eta-summary';
 import { tasksAndEta, type TaskSection, type TaskSources } from './tasks';
@@ -117,7 +117,7 @@ export class RunQueriesService {
 
   private readonly reviewers: ReviewerSteps;
 
-  async list(query: { part: Part; q: string; cursor?: string } = { part: 'active', q: '' }): Promise<RunsPage> {
+  async list(query: RunsQuery = { part: 'active', q: '' }): Promise<RunsPage> {
     return pageOf((await this.rows.read()).view.runs, query);
   }
 
