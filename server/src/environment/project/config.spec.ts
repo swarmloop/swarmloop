@@ -60,6 +60,25 @@ describe('fromSwarmloop', () => {
     );
   });
 
+  it('reads the docs as given, and has no key without them', () => {
+    const base = { version: 1, image: 'a', checks: ['npm test'] };
+    expect(fromSwarmloop(JSON.stringify({ ...base, docs: ['docs/', 'README.md'] })).docs).toEqual([
+      'docs/',
+      'README.md',
+    ]);
+    expect(fromSwarmloop(JSON.stringify(base))).not.toHaveProperty('docs');
+  });
+
+  it.each([
+    ['not an array', 'docs/', '"docs" must be an array'],
+    ['an empty array', [], '"docs" must contain at least 1 items'],
+    ['an empty entry', [''], '"docs[0]" is not allowed to be empty'],
+  ])('rejects docs that are %s', (_label, docs, message) => {
+    expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', docs }))).toThrow(
+      `.swarmloop.json: ${message}`,
+    );
+  });
+
   it('names the new key for a key of the first format', () => {
     expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', install: 'x', verify: ['y'] }))).toThrow(
       '.swarmloop.json: "install" is now "setup", "verify" is now "checks"',

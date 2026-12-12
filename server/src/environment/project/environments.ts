@@ -77,7 +77,9 @@ export class ProjectEnvironments extends ProjectPreparation {
    * Server-owned completion gate. Each repository uses its own frozen commands, in the image its changed files define. Every command runs, up to
    * CHECKS_PARALLEL at once, and a failure of one does not stop the others: the error names all of them. A command
    * with `paths` is skipped, unless the last return named it (`named`), when the run's diff does not touch them or when
-   * it passed earlier in this run on the same files under them; a change outside every `paths` list runs all.
+   * it passed earlier in this run on the same files under them; a change outside every `paths` list runs all, but a
+   * change under `docs` (files no command reads unless its own `paths` name them) is not outside every list. A command
+   * without `paths` is skipped when it passed earlier in this run on the very tree this visit starts on.
    */
   async check(
     input: EnvironmentInput,

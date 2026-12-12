@@ -89,6 +89,7 @@ const swarmloopKeys = {
   dockerfile: dockerfilePath,
   setup: Joi.string().min(1),
   checks: Joi.array().items(checkEntry),
+  docs: Joi.array().items(Joi.string().min(1)).min(1),
   cache: Joi.array().items(cachePath),
   network: Joi.string().valid(...NETWORKS),
   hosts: hostsSchema,
@@ -176,6 +177,7 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     dockerfile?: string;
     setup?: string;
     checks?: CheckEntry[];
+    docs?: string[];
     cache?: string[];
     network?: AgentNetwork;
     hosts?: ProjectHosts;
@@ -198,6 +200,7 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     ...(value.setup ? { setup: value.setup } : {}),
     cache: value.cache ?? [],
     checks,
+    ...(value.docs ? { docs: value.docs } : {}),
     ...(value.network ? { network: value.network } : {}),
     ...(hosts ? { hosts } : {}),
     ...(value.git ? { git: value.git } : {}),
