@@ -35,10 +35,7 @@ export function backlogSummariesOn(app: { get<T>(token: Type<T>): T }, clock: Cl
     app.get(BacklogRepository),
     app.get(BacklogSummaryReads),
     app.get(BacklogChatRepository),
-    app.get(RunWaitLog),
-    new EtaSummary(app.get(EtaHistoryRepository), app.get(FinalFiguresStore)),
-    app.get(AppConfig),
-    clock,
+    taskFiguresOn(app, clock),
   );
 }
 

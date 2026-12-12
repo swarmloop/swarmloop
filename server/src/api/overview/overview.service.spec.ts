@@ -5,6 +5,10 @@ import { join } from 'path';
 import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { OverviewRange, OverviewView } from '../../contract/api';
+import { NEEDS_ANSWERS } from '../../contract/reasons/reason-words';
+import type { ReadinessItem } from '../../contract/views/readiness';
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
@@ -20,9 +24,11 @@ import { OverviewController } from './overview.controller';
 import {
   NOW,
   WARSAW,
+  backlogFactsOn,
   overviewOn,
   plannedSeed,
   seedMilestone,
+  seedMilestoneOf,
   seedRun,
   seedTurn,
   sendBack,
@@ -109,6 +115,193 @@ async function overviewOf(app: App, range: OverviewRange, tz = WARSAW): Promise<
 }
 
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
+
+/**
+ * Two backlogs. `shop` (repositories web and api): M0 accepted with one merged task, M1 active with `solo` merged after
+ * a return from each kind, an epic merged with two subtasks, `live` working and `later` planned, M2 queued with a planned
+ * task, M3 empty. `blog` (site): M1 active with `post` waiting for a person, M2 accepted. web is red, api is green.
+ */
+async function seedScopes(app: App): Promise<void> {
+  const data = app.get(DataSource);
+  const shop = await seedMilestone(app, { name: 'shop', repositories: ['web', 'api'] });
+  const task = (backlogId: number, milestoneId: number, slug: string, position: number, depends: string[] = []) => ({
+    backlogId,
+    milestoneId,
+    slug,
+    position,
+    depends,
+  });
+  const accepted = await seedMilestoneOf(app, shop.backlogId, 0, 'accepted');
+  const queued = await seedMilestoneOf(app, shop.backlogId, 2, 'queued');
+  await seedMilestoneOf(app, shop.backlogId, 3, 'queued');
+  const old = await seedRun(data, {
+    key: 'old',
+    createdAt: '2026-11-02T09:00:00.000Z',
+    mergedAt: '2026-11-03T09:00:00.000Z',
+    task: task(shop.backlogId, accepted, 'old', 1),
+  });
+  await spend(app, old, 2, '2026-11-03T08:00:00.000Z');
+  const solo = await seedRun(data, {
+    key: 'solo',
+    createdAt: '2026-11-08T09:00:00.000Z',
+    mergedAt: '2026-11-10T08:15:00.000Z',
+    task: task(shop.backlogId, shop.milestoneId, 'solo', 1),
+  });
+  await spend(app, solo, 2, '2026-11-10T08:00:00.000Z');
+  for (const counter of ['review', 'checks', 'pipeline'])
+    await sendBack(app, solo, counter, '2026-11-09T11:30:00.000Z');
+  const epic = await seedRun(data, {
+    key: 'epic',
+    createdAt: '2026-11-08T09:00:00.000Z',
+    mergedAt: '2026-11-10T10:00:00.000Z',
+    task: task(shop.backlogId, shop.milestoneId, 'epic', 2),
+  });
+  await spend(app, epic, 1, '2026-11-08T10:00:00.000Z', 'plan');
+  for (const [key, usd] of [
+    ['epic-a', 2],
+    ['epic-b', 4],
+  ] as const) {
+    const child = await seedRun(data, {
+      key,
+      createdAt: '2026-11-08T09:30:00.000Z',
+      mergedAt: '2026-11-10T09:00:00.000Z',
+      parent: epic.id,
+    });
+    await spend(app, child, usd, '2026-11-09T08:00:00.000Z');
+  }
+  await seedRun(data, {
+    key: 'live',
+    createdAt: '2026-11-10T09:00:00.000Z',
+    task: task(shop.backlogId, shop.milestoneId, 'live', 3),
+  });
+  await seedRun(data, {
+    ...plannedSeed({ key: 'later', createdAt: '2026-11-08T09:00:00.000Z' }),
+    task: task(shop.backlogId, shop.milestoneId, 'later', 4, ['solo']),
+  });
+  await seedRun(data, {
+    ...plannedSeed({ key: 'next', createdAt: '2026-11-08T09:00:00.000Z' }),
+    task: task(shop.backlogId, queued, 'next', 1),
+  });
+  await seedTurn(app, {
+    backlogId: shop.backlogId,
+    milestoneId: shop.milestoneId,
+    usd: 5,
+    finishedAt: '2026-11-10T07:00:00.000Z',
+  });
+
+  const blog = await seedMilestone(app, { name: 'blog', repositories: ['site'] });
+  const done = await seedMilestoneOf(app, blog.backlogId, 2, 'accepted');
+  await seedRun(data, {
+    key: 'post',
+    createdAt: '2026-11-10T08:00:00.000Z',
+    state: 'waiting',
+    stateReason: JSON.stringify({ code: NEEDS_ANSWERS, message: 'Asks', on: 'person' }),
+    task: task(blog.backlogId, blog.milestoneId, 'post', 1),
+  });
+  await seedRun(data, {
+    key: 'earlier',
+    createdAt: '2026-11-01T09:00:00.000Z',
+    mergedAt: '2026-11-02T09:00:00.000Z',
+    task: task(blog.backlogId, done, 'earlier', 1),
+  });
+
+  const backlogs = app.get(BacklogRepository);
+  await backlogs.recordEvent(shop.backlogId, 'main-red:web:abc', 'main-red', { repository: 'web', head: 'abc' });
+  await backlogs.recordEvent(shop.backlogId, 'main-green:api:def', 'main-green', { repository: 'api', head: 'def' });
+}
+
+const FAILING_DOCKER: ReadinessItem = {
+  id: 'docker',
+  status: 'fail',
+  line: 'Docker is not running',
+  short: 'Docker is down',
+  action: 'Start Docker',
+};
+
+describe('OverviewService scopes', () => {
+  it('gives one scope per backlog and one for All backlogs, each with its figures', () =>
+    withApp(async (app) => {
+      await seedScopes(app);
+      const { scopes } = await overviewOf(app, 'all');
+      const [shop, blog, all] = scopes;
+
+      expect(scopes.map(({ backlog }) => backlog)).toEqual(['shop', 'blog', null]);
+      expect(shop.milestones.map(({ number, status }) => [number, status])).toEqual([
+        [0, 'accepted'],
+        [1, 'active'],
+        [2, 'queued'],
+        [3, 'queued'],
+      ]);
+      const [first, active, queued, empty] = shop.milestones;
+      expect(active).toMatchObject({ title: 'Checkout', goal: 'The goal of milestone 1, word for word.' });
+      expect(active.block.tasks).toMatchObject({
+        merged: 2,
+        running: 1,
+        waiting: 1,
+        total: 4,
+        percent: 50,
+        epics: 1,
+        subtasks: 2,
+      });
+      expect(active.block.sentBack).toEqual({ review: 1, checks: 1, pipeline: 1, total: 3 });
+      expect(active.block.time).toMatchObject({ finished: false, startedAt: '2026-11-08T09:00:00.000Z' });
+      expect(active.block.money.epic).toMatchObject({ finished: 1, subtasks: 2 });
+      expect(active.block.money.total.plannerUsd).toBe(5);
+      expect(first.block.time).toMatchObject({ finished: true, endAt: '2026-11-03T09:00:00.000Z' });
+      expect(queued.block.tasks).toMatchObject({ merged: 0, total: 1, percent: 0 });
+      expect(queued.block.time.startedAt).toBeNull();
+      expect(empty.block.tasks).toMatchObject({ total: 0, percent: 0 });
+
+      expect(shop.activePercent).toBe(50);
+      expect(shop.all.tasks).toMatchObject({ merged: 3, total: 6, repositories: 2 });
+      expect(shop.lastMergeAt).toBe('2026-11-10T10:00:00.000Z');
+      expect(shop.sinceMergeMs).toBe(NOW - Date.parse('2026-11-10T10:00:00.000Z'));
+      expect(shop.main).toEqual({ repositories: 2, red: ['web'], green: 1, unchecked: 0 });
+      expect(shop.state).toEqual({ kind: 'moving' });
+      expect(shop.working.runs.map(({ key }) => key)).toEqual(['live']);
+      expect(shop.working.count).toBe(1);
+      expect(blog.working).toEqual({ runs: [], count: 0 });
+      expect(all.working.count).toBe(1);
+
+      expect(blog.state).toEqual({ kind: 'waits', count: 1 });
+      expect(blog.main).toEqual({ repositories: 1, red: [], green: 0, unchecked: 1 });
+      expect(blog.milestones.map(({ number }) => number)).toEqual([1, 2]);
+      expect(all.state).toEqual({ kind: 'waits', count: 1 });
+      expect(all.milestones).toEqual([]);
+      expect(all.all.tasks).toMatchObject({ merged: 4, total: 8, repositories: 3 });
+      expect(all.all.sentBack.total).toBe(3);
+      expect(all.activePercent).toBeNull();
+    }));
+
+  it('shows a failing readiness item as the blocked state of every scope', () =>
+    withApp(async (app) => {
+      await seedScopes(app);
+      const rows = app.get(RunListRows);
+      try {
+        const { scopes } = await overviewOn(app, [FAILING_DOCKER]).answer((await rows.read()).view, 'all', WARSAW);
+        expect(scopes.map(({ state }) => state)).toEqual(Array(3).fill({ kind: 'blocked', why: 'Docker is down' }));
+      } finally {
+        rows.onModuleDestroy();
+      }
+    }));
+
+  it('answers from figuresOf as it answers directly', () =>
+    withApp(async (app) => {
+      await seedScopes(app);
+      const rows = app.get(RunListRows);
+      try {
+        const { view } = await rows.read();
+        const service = overviewOn(app);
+        const figures = await service.figuresOf('all', WARSAW);
+        const allTime = await new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(view);
+        const answer = figures.answer(view, allTime, await backlogFactsOn(app, new FakeClock(NOW)).read(), NOW);
+        expect(answer.scopes).toHaveLength(3);
+        expect(answer).toEqual(await service.answer(view, 'all', WARSAW));
+      } finally {
+        rows.onModuleDestroy();
+      }
+    }));
+});
 
 describe('OverviewService', () => {
   it('counts the day by hour and holds the day equal to its bucket in GET /stats', () =>
@@ -334,6 +527,7 @@ describe('OverviewService', () => {
         const answer = figures.answer(
           view,
           await new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(view),
+          await backlogFactsOn(app, new FakeClock(NOW)).read(),
           NOW,
         );
         expect(figures.day).toBe('2026-11-10');
@@ -347,8 +541,7 @@ describe('OverviewService', () => {
     const reads = (sources: string[], table: string): string[] =>
       sources.filter((source) => new RegExp(`\\b(FROM|JOIN)\\s+["\`]?${table}["\`]?\\b`, 'i').test(source));
     // The statement that selects the runs' own rows; the step statement only joins a run for its runtime.
-    const runRows = (sources: string[]): string[] =>
-      sources.filter((source) => /\bFROM\s+["`]?runs["`]?\b/i.test(source));
+    const runRows = (sources: string[]): string[] => sources.filter((source) => /\) earliest\b/.test(source));
 
     async function measured(app: App, meter: SqliteMeter, range: OverviewRange) {
       const rows = app.get(RunListRows);
@@ -374,6 +567,8 @@ describe('OverviewService', () => {
           const run = await seedRun(data, { key: `old-${index}`, createdAt: '2026-09-01T09:00:00.000Z' });
           await spend(app, run, 1, '2026-09-01T10:00:00.000Z');
         }
+        // More backlogs, each with a milestone and a repository: the backlog facts are read in the same statements.
+        for (const name of ['blog', 'docs']) await seedMilestone(app, { name });
         const after = await measured(app, meter, 'day');
 
         for (const { sources } of [before, after]) {
@@ -381,13 +576,15 @@ describe('OverviewService', () => {
             ['step_stats', 'agent_exchanges', 'loop_events', 'backlog_turns', 'backlog_milestones', 'backlogs'].map(
               (table) => reads(sources, table).length,
             ),
-          ).toEqual([1, 1, 1, 2, 1, 1]);
+          ).toEqual([1, 1, 1, 2, 2, 3]);
           expect(runRows(sources)).toHaveLength(1);
           expect(new Set(sources).size).toBe(sources.length);
         }
         // The runs, the steps with their log rows, the loop rows and the planner's turns: one statement each, and one more
-        // for the last turn id the kept figures start from (the second read of backlog_turns).
-        expect(before.statements).toBe(5);
+        // for the last turn id the kept figures start from (the second read of backlog_turns). The backlog facts add ten:
+        // the backlogs, the milestones, the latest main events and the latest merges, the active milestones' tasks with their dependencies, and
+        // the waits the one milestone estimate reads (its step numbers are kept in memory, read once); none grows with the backlogs.
+        expect(before.statements).toBe(15);
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);
       }));

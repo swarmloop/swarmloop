@@ -4,6 +4,7 @@ export { RunStateIcon, toneColor } from './status/state-word';
 export { StepStateIcon } from './status/step-state-icon';
 export { WorkingIcon } from './status/working-icon';
 export { runWord } from './status/word';
+export { stepLabel } from './status/phases';
 export { isLong } from './conversation/words';
 export { FeedLog } from './conversation/feed-log';
 export { InfoLine } from './conversation/entries/info-line';

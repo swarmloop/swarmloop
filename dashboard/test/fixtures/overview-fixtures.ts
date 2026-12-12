@@ -3,6 +3,7 @@ import { DONE_SHOWN, type DoneLatelyItem } from '@contract/views/overview/done';
 import { WAITS_FOR_YOU } from '@contract/views/eta';
 import { NEEDS_ANSWERS } from '@contract/states/run-state';
 import { flowView, runSummary } from './fixtures';
+import { overviewScopes } from './overview-scopes';
 
 function run(key: string, overrides: Partial<RunSummary>): RunSummary {
   return { ...runSummary(), key, name: key, title: `Title of ${key}`, ...overrides };
@@ -224,5 +225,6 @@ export function overviewView(): OverviewView {
         usd: 58.7,
       },
     },
+    scopes: overviewScopes(),
   };
 }

@@ -1,7 +1,6 @@
 import type { OverviewUnits } from '../../../contract/api';
 import type { StatsRunRow } from '../../../history/stats/stats.repository';
-import { round } from '../../stats/groups';
-import { countedRunsOf, endedBy, epicMs, median, medianMs, sumOver, taskMs } from '../../stats/units';
+import { average, countedRunsOf, endedBy, epicMs, median, medianMs, sumOver, taskMs } from '../../stats/units';
 
 /** What a unit's figures are read from, by run id: its spend and the time its agents worked. No planner turn is in a spend. */
 interface UnitReads {
@@ -39,10 +38,6 @@ export function mergedTaskIds(runs: StatsRunRow[]): number[] {
 
 function dollars(values: number[]): number {
   return (median(values.map((usd) => Math.round(usd * 100))) ?? 0) / 100;
-}
-
-function average(values: number[]): number {
-  return values.length === 0 ? 0 : round(values.reduce((sum, value) => sum + value, 0) / values.length);
 }
 
 /** What each task merged and each epic merged in the range cost and took, before any count, average or median. */

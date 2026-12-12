@@ -96,6 +96,7 @@ function run(id: number, extra: Partial<StatsRunRow> = {}): StatsRunRow {
     status: 'done',
     runtime: 'claude',
     createdAt: '2026-11-10T00:00:00.000Z',
+    milestoneId: null,
     state: 'done',
     mergeOutcome: MERGED,
     doneAt: '2026-11-10T04:00:00.000Z',
