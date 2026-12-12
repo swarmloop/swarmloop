@@ -12,7 +12,7 @@ import Typography from '@mui/material/Typography';
 import type { SettingsBody } from '@contract/api';
 import type { SettingsView } from '@contract/views/settings';
 import { ConnectionsPage } from '../connections';
-import { Placeholders } from '../overview';
+import { Placeholders } from '../stats';
 import { getSettings, saveSettings } from '../../lib/endpoints/endpoints';
 import { usePhone } from '../../lib/appearance/use-phone';
 import { settingsPath, settingsSectionOf } from '../../lib/view-paths';

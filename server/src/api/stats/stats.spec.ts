@@ -40,8 +40,17 @@ function rows(): StatsRows {
         status: 'done',
         runtime: 'claude',
         createdAt: '2026-11-08T10:00:00.000Z',
+        milestoneId: null,
       },
-      { id: 2, key: 'run-b', prompt: null, status: 'failed', runtime: 'codex', createdAt: '2026-11-09T23:30:00.000Z' },
+      {
+        id: 2,
+        key: 'run-b',
+        prompt: null,
+        status: 'failed',
+        runtime: 'codex',
+        createdAt: '2026-11-09T23:30:00.000Z',
+        milestoneId: null,
+      },
       {
         id: 3,
         key: 'run-c',
@@ -49,6 +58,7 @@ function rows(): StatsRows {
         status: 'waiting',
         runtime: 'claude',
         createdAt: '2026-11-10T08:00:00.000Z',
+        milestoneId: null,
       },
       {
         id: 4,
@@ -57,6 +67,7 @@ function rows(): StatsRows {
         status: 'done',
         runtime: 'cursor',
         createdAt: '2026-11-10T09:00:00.000Z',
+        milestoneId: null,
       },
     ],
     doneRuns: [],
@@ -296,6 +307,7 @@ describe('buildStats', () => {
       status: 'done',
       runtime: 'claude',
       createdAt: '2026-11-08T15:00:00.000Z',
+      milestoneId: null,
       state: 'done',
       doneAt: '2026-11-08T16:00:00.000Z',
       mergeOutcome: JSON.stringify({ closed: { repo: 'acme/demo', by: 'grace', at: '2026-11-09T08:00:00.000Z' } }),
@@ -405,6 +417,7 @@ describe('stats range', () => {
       status: 'done',
       runtime: 'claude',
       createdAt: at,
+      milestoneId: null,
       ...extra,
     });
     const stats = buildStats(
@@ -435,6 +448,7 @@ describe('stats range', () => {
       status: 'done',
       runtime: 'claude',
       createdAt: at,
+      milestoneId: null,
       ...extra,
     });
     const view = (loops: StatsRows['loops'], runs = [run(1)], steps: StatsRows['steps'] = []) =>
@@ -697,6 +711,7 @@ describe('the backlog planner turns in the report', () => {
     status: 'done',
     runtime: 'claude',
     createdAt: '2026-11-08T08:00:00.000Z',
+    milestoneId: null,
     ...extra,
   });
   const inside = {
