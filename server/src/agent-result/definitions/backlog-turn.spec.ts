@@ -160,4 +160,12 @@ describe('backlog turn result', () => {
   it('tells the agent that say is plain words', () => {
     expect(resultPrompt(backlogTurn)).toContain('- say (string, optional): A message for the person in plain words');
   });
+
+  it("asks for say in the language of the person's latest message, and no other field", () => {
+    const lines = resultPrompt(backlogTurn).split('\n');
+    const said = lines.filter((line) => line.includes("the person's language"));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('- say (string, optional)');
+    expect(said[0]).toContain('the latest message of the person (author person) in the backlog chat; in English when');
+  });
 });
