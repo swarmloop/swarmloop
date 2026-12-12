@@ -13,12 +13,11 @@ import type { StepRegistry } from '../../steps/step.registry';
 import type { RunStop } from '../../agent/run/stop';
 import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import { assertKey, busyResult, isStep } from '../../core/errors/pipeline-result';
-import { storedState, writeRunState } from '../../history/run-state';
-import { TIMED_RETRY_CODES } from '../../contract/commands/run-actions';
+import { writeRunState } from '../../history/run-state';
 import { reportFailure } from '../../steps/shared/visits/step-failure';
 import { flagError } from '../commands/flag-error';
 import { STOP_CLEANUP } from '../commands/stopped-cleanup';
-import { closeStopped, stepElapsed, stoppedReason } from '../commands/stop-close';
+import { closeStopped, stepElapsed, stopReaches, stoppedReason } from '../commands/stop-close';
 import type { Reconciler } from '../reconciler/reconciler';
 import type { RunDriver } from './run-driver';
 import type { StartGate } from '../commands/start-gate';
@@ -148,7 +147,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
     if (!run) {
       return { exitCode: 1, message: `${key} is missing` };
     }
-    if (this.waitsOnOutage(run)) {
+    if (await this.waitsUnheld(run)) {
       await this.releaseStopped(run, by);
       return { exitCode: 0, message: `${key} stopped` };
     }
@@ -159,9 +158,10 @@ export class RunLifecycle implements OnApplicationBootstrap {
     if (stopped) {
       return stopped;
     }
-    // The driver has left and no labeled container is listed. A step that closed on its own stays as it ended.
+    // The driver has left and no labeled container is listed. A step that closed into a wait is stopped too; a step
+    // that closed on its own as done stays as it ended.
     const fresh = await this.runs.findRun(key);
-    if (fresh?.status === 'running' || fresh?.status === 'failed') {
+    if (fresh?.status === 'running' || fresh?.status === 'failed' || fresh?.status === 'waiting') {
       await this.runs.release(fresh, {
         status: 'stopped',
         reason: stoppedReason(by),
@@ -172,10 +172,12 @@ export class RunLifecycle implements OnApplicationBootstrap {
     return { exitCode: 0, message: `${key} stopped` };
   }
 
-  /** A run that waits for a host or for docker is stopped for good: no automatic try starts it until Resume. */
-  private waitsOnOutage(run: RunEntity): boolean {
-    const code = run.status === 'waiting' ? storedState(run).reason?.code : undefined;
-    return !!code && TIMED_RETRY_CODES.includes(code) && !this.inflight.has(run.key);
+  /**
+   * A run in any wait (an outside service, main, another task or its parts, a planner, a person) is stopped for good:
+   * no wake, CI answer, main reading or merged dependency starts it, only a person's Resume does.
+   */
+  private async waitsUnheld(run: RunEntity): Promise<boolean> {
+    return !this.inflight.has(run.key) && run.status === 'waiting' && (await stopReaches(run, this.visits));
   }
 
   private async releaseStopped(run: RunEntity, by?: string): Promise<void> {
