@@ -42,7 +42,9 @@ const PLAN_KEYS = Object.keys(PLAN_SCHEMAS);
 const ownKeys = {
   reply: Joi.string()
     .required()
-    .description('A short answer in plain words for a person, markdown where it helps. No JSON, no field names'),
+    .description(
+      "A short answer in plain words for a person, markdown where it helps. No JSON, no field names. Written in the person's language: the language of the latest of The person's words in this prompt; in English when the prompt has none",
+    ),
   escalate: Joi.string().description(
     'What whoever started the run must decide, when you cannot settle it. Never invent a product decision',
   ),

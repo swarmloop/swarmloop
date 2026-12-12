@@ -52,6 +52,20 @@ describe('plan reply result', () => {
     expect(text).toContain('- plan (array of string, optional)');
   });
 
+  it("asks for reply in the language of the latest of The person's words, and no other field", () => {
+    for (const shape of [
+      { split: false, subtask: false },
+      { split: true, subtask: false, answerOnly: true },
+    ]) {
+      const said = resultPrompt(planReplyFor(shape))
+        .split('\n')
+        .filter((line) => line.includes("the person's language"));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain('- reply (string, required)');
+      expect(said[0]).toContain("the latest of The person's words in this prompt; in English when the prompt has none");
+    }
+  });
+
   it('hides the split keys when the run may not split, and shows them when it may', () => {
     expect(fields({ split: false, subtask: false })).not.toEqual(expect.arrayContaining(['tasks']));
     expect(fields({ split: false, subtask: false })).not.toEqual(expect.arrayContaining(['contract', 'keep']));

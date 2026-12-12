@@ -5,7 +5,7 @@ import { BACKLOG_ACTIONS_MARK, backlogActionsText } from './backlog-actions-text
 import { NEAR_TESTS_MARK, NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { PLANNER_CORE_MARK, plannerCore, plannerCoreSection } from '../planning/planner-core';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
-import { readerPrompt, skillPrompt, skillSection, skillText } from './skill-prompt';
+import { AGENT_LANGUAGE_RULE, readerPrompt, skillPrompt, skillSection, skillText } from './skill-prompt';
 
 const skill = (name: string): string =>
   readFileSync(join(__dirname, '../../../../../skills', name, 'SKILL.md'), 'utf8');
@@ -441,6 +441,15 @@ describe('project rules in a skill prompt', () => {
     const skillEnd = prompt.indexOf('Project rules (api):');
     expect(skillEnd).toBeGreaterThan(prompt.indexOf('# '));
     expect(prompt).toContain('Project rules (api):\nKeep it small.\n\nRequirements:');
+  });
+});
+
+describe('the language rule', () => {
+  it("asks for English, except a field written in the person's language", () => {
+    expect(AGENT_LANGUAGE_RULE).toContain('Always write in English, even when the request is in another language');
+    expect(AGENT_LANGUAGE_RULE).toContain(
+      "except a field whose description says it is written in the person's language",
+    );
   });
 });
 
