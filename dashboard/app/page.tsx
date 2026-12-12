@@ -6,10 +6,8 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Link from 'next/link';
 import {
-  BacklogSwitch,
   Links,
   MilestoneHeading,
-  MilestoneSwitch,
   MoneyTiles,
   SeeAllLink,
   SentBack,
@@ -19,6 +17,8 @@ import {
   useScope,
   WorkingNow,
 } from '../features/overview';
+import { BacklogSwitch } from '../components/ui/progress/backlog-switch';
+import { MilestoneSwitch } from '../components/ui/progress/milestone-switch';
 import { useLiveBridge } from '../features/shell';
 import { Placeholders, useOverview } from '../features/stats';
 import { HOSTS } from './login/hosts';
