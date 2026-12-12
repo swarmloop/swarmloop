@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { milestoneWork } from '../../contract/steps/milestone-work';
 import { PhaseTimes } from '../../core/output/phase-times';
@@ -109,6 +110,12 @@ describe('BacklogQueries list', () => {
   it('summarizes each backlog as its full view shows it', () =>
     withHarness(async (h) => {
       await seedShop(h);
+      const changed = h.db.clock.iso();
+      const shopId = (await h.db.app.get(BacklogRepository).findBacklog('shop'))!.id as number;
+      const chat = h.db.app.get(BacklogChatRepository);
+      await chat.addPersonMessage(shopId, 'first', 'message-first', []);
+      h.db.clock.advance(60 * 60 * 1000);
+      const second = await chat.addPersonMessage(shopId, 'second', 'message-second', []);
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
 
       const [shop, lab] = await queries.list();
@@ -125,12 +132,13 @@ describe('BacklogQueries list', () => {
           { number: 2, title: 'M2', status: 'proposed' },
         ],
         active: { number: 1, settled: work.settled, total: work.total, usd: 4.75, etaMs: view.milestones[0].etaMs },
-        changedAt: h.db.clock.iso(),
+        changedAt: changed,
+        lastMessageAt: second!.createdAt,
       });
       expect(work).toMatchObject({ settled: 2, total: 6 });
       expect(shop.active?.usd).toBe(view.milestones[0].cost.usd);
       expect(shop.active?.etaMs).toBeGreaterThan(0);
-      expect(lab).toMatchObject({ name: 'lab', repositories: ['web'], active: null });
+      expect(lab).toMatchObject({ name: 'lab', repositories: ['web'], active: null, lastMessageAt: null });
     }));
 
   it('reads no description, decision, event or requirement', () =>
