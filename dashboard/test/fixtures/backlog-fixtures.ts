@@ -98,6 +98,7 @@ export function summaryOf(view: BacklogView): BacklogSummary {
         }
       : null,
     changedAt: '2026-01-01T10:00:00.000Z',
+    lastMessageAt: null,
   };
 }
 

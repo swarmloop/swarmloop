@@ -174,4 +174,6 @@ export interface BacklogSummary {
   active: ActiveMilestoneSummary | null;
   /** When the backlog last changed, as an ISO time. */
   changedAt: string;
+  /** When the newest message of the backlog's planner chat was written, as an ISO time; null when it has none. */
+  lastMessageAt: string | null;
 }
