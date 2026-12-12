@@ -9,6 +9,7 @@ import * as gitModule from '../../git/git';
 import type { CodeHost } from '../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import type { RunHosts } from '../../integrations/code-host/run-hosts';
+import { FakeRemoteLists } from '../../testing/fakes/fake-remote-lists';
 import { git } from '../../testing/git-fixture';
 import { RemoteRepositories } from './remote-repositories.service';
 
@@ -69,6 +70,8 @@ function harness(options: {
   github?: RemoteRepository[];
   gitlab?: RemoteRepository[];
   token?: string;
+  /** The logins connected on each host. */
+  connected?: Record<string, string[]>;
 }) {
   const base = mkdtempSync(join(tmpdir(), 'swarmloop-remote-'));
   const checkouts = join(base, 'checkouts');
@@ -95,16 +98,29 @@ function harness(options: {
     },
   } as unknown as CodeHostRegistry & { forRun(): Promise<RunHosts> };
   const clock = new FakeClock();
-  const saveCheckout = jest.fn(async () => undefined);
+  const origins = new Map<string, string>();
+  const saveCheckout = jest.fn(async (name: string, _path: string, origin?: string) => {
+    if (origin !== undefined) origins.set(name, origin);
+  });
+  const originOf = async (name: string) => origins.get(name) ?? null;
+  const lists = new FakeRemoteLists();
+  const connected = options.connected ?? {};
+  const connections = {
+    addRepository: async () => undefined,
+    loginsOn: async (host: string) => connected[host] ?? [],
+    health: async (host: string, login: string) => (connected[host]?.includes(login) ? { status: 'ok' } : null),
+  };
   const service = new RemoteRepositories(
     {
       env: testEnv({ CHECKOUTS_ROOT: checkouts, SWARMLOOP_ROOT: base, SWARMLOOP_REPOS: options.repos ?? [] }),
     },
     clock,
     hosts,
-    { saveCheckout } as never,
+    { saveCheckout, originOf } as never,
+    lists as never,
+    connections as never,
   );
-  return { service, checkouts, remotes, clock, github, gitlab, saveCheckout };
+  return { service, checkouts, remotes, clock, github, gitlab, saveCheckout, origins, lists };
 }
 
 const call = (statusCode: number) => ({
@@ -145,7 +161,7 @@ describe('RemoteRepositories', () => {
 
   it('lists nothing and says why when no host has a token', async () => {
     const { service, github } = harness({ token: '' });
-    const view = await service.list();
+    const view = await service.cachedList(null);
     expect(view).toEqual({
       repositories: [],
       owners: [],
@@ -158,16 +174,18 @@ describe('RemoteRepositories', () => {
   });
 
   it('merges both hosts and marks the repositories that are cloned', async () => {
-    const { service, checkouts, github } = harness({
+    const { service, checkouts, github, origins, saveCheckout, remotes } = harness({
       github: [repo('github', 'acme', 'demo'), repo('github', 'acme', 'other')],
       gitlab: [repo('gitlab', 'team', 'tool')],
     });
+    await service.refreshDue();
     github.seed('acme/demo');
     await service.clone('demo', 'ana');
     expect(existsSync(join(checkouts, 'demo', 'README.md'))).toBe(true);
+    expect(saveCheckout).toHaveBeenCalledWith('demo', '', join(remotes, 'github-acme-demo.git'));
     // The fake clones from a path; a real clone's origin is the host's url.
-    sh(join(checkouts, 'demo'), 'remote', 'set-url', 'origin', 'https://github.example/acme/demo.git');
-    const view = await service.list();
+    origins.set('demo', 'https://github.example/acme/demo.git');
+    const view = await service.cachedList(null);
     expect(view.repositories.map((entry) => [entry.owner, entry.name, entry.cloned])).toEqual([
       ['acme', 'demo', true],
       ['acme', 'other', false],
@@ -178,41 +196,63 @@ describe('RemoteRepositories', () => {
 
   it('keeps a token out of the clone config', async () => {
     const { service, checkouts, github } = harness({ github: [repo('github', 'acme', 'demo')] });
+    await service.refreshDue();
     github.seed('acme/demo');
     await service.clone('demo', null);
     expect(readFileSync(join(checkouts, 'demo', '.git', 'config'), 'utf8')).not.toContain(TOKEN);
   });
 
-  /** A folder under the checkouts that is a clone of `url`. */
-  function cloneOf(checkouts: string, folder: string, url: string): void {
-    mkdirSync(join(checkouts, folder));
-    sh(join(checkouts, folder), 'init', '-b', 'main');
-    sh(join(checkouts, folder), 'remote', 'add', 'origin', url);
+  /** A folder under the checkouts that is a git folder with the stored origin `url`, or with none. */
+  function cloneOf(checkouts: string, folder: string, url: string | null, origins?: Map<string, string>): void {
+    mkdirSync(join(checkouts, folder, '.git'), { recursive: true });
+    if (url !== null) origins?.set(folder, url);
   }
 
   it('lists a repository whose bare folder belongs to another remote as not cloned, with no block', async () => {
-    const { service, checkouts } = harness({ github: [repo('github', 'acme', 'demo')] });
-    cloneOf(checkouts, 'demo', 'https://elsewhere.example/x/demo.git');
-    const [entry] = (await service.list()).repositories;
+    const { service, checkouts, origins } = harness({ github: [repo('github', 'acme', 'demo')] });
+    await service.refreshDue();
+    cloneOf(checkouts, 'demo', 'https://elsewhere.example/x/demo.git', origins);
+    const [entry] = (await service.cachedList(null)).repositories;
     expect(entry).toMatchObject({ owner: 'acme', name: 'demo', cloned: false });
     expect(entry?.blocked).toBeUndefined();
   });
 
-  it('lists a repository cloned into its owner folder as cloned', async () => {
+  it('does not take a folder with no stored origin for a clone', async () => {
     const { service, checkouts } = harness({ github: [repo('github', 'acme', 'demo')] });
-    cloneOf(checkouts, 'demo', 'https://elsewhere.example/x/demo.git');
-    cloneOf(checkouts, 'demo-acme', 'https://github.example/acme/demo.git');
-    const [entry] = (await service.list()).repositories;
+    await service.refreshDue();
+    cloneOf(checkouts, 'demo', null);
+    const [entry] = (await service.cachedList(null)).repositories;
+    expect(entry).toMatchObject({ cloned: false });
+    expect(entry?.blocked).toBeUndefined();
+  });
+
+  it('shows a repository as cloned from the stored origin of its folder, with no git call', async () => {
+    const { service, checkouts, origins } = harness({ github: [repo('github', 'acme', 'demo')] });
+    await service.refreshDue();
+    cloneOf(checkouts, 'demo', 'https://github.example/acme/demo.git', origins);
+    const spy = jest.spyOn(gitModule, 'git');
+    const [entry] = (await service.cachedList(null)).repositories;
+    expect(entry).toMatchObject({ cloned: true });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('lists a repository cloned into its owner folder as cloned', async () => {
+    const { service, checkouts, origins } = harness({ github: [repo('github', 'acme', 'demo')] });
+    await service.refreshDue();
+    cloneOf(checkouts, 'demo', 'https://elsewhere.example/x/demo.git', origins);
+    cloneOf(checkouts, 'demo-acme', 'https://github.example/acme/demo.git', origins);
+    const [entry] = (await service.cachedList(null)).repositories;
     expect(entry).toMatchObject({ cloned: true });
     expect(await service.clone('acme/demo', null)).toBe('demo-acme');
   });
 
   it('blocks a repository whose bare folder and owner folder both belong to other remotes, and says why', async () => {
-    const { service, checkouts, github } = harness({ github: [repo('github', 'acme', 'demo')] });
+    const { service, checkouts, github, origins } = harness({ github: [repo('github', 'acme', 'demo')] });
+    await service.refreshDue();
     github.seed('acme/demo');
-    cloneOf(checkouts, 'demo', 'https://elsewhere.example/x/demo.git');
-    cloneOf(checkouts, 'demo-acme', 'https://elsewhere.example/y/demo.git');
-    const [entry] = (await service.list()).repositories;
+    cloneOf(checkouts, 'demo', 'https://elsewhere.example/x/demo.git', origins);
+    cloneOf(checkouts, 'demo-acme', 'https://elsewhere.example/y/demo.git', origins);
+    const [entry] = (await service.cachedList(null)).repositories;
     expect(entry).toMatchObject({ cloned: false });
     expect(entry?.blocked).toBe('acme/demo cannot be cloned: the folders demo and demo-acme hold other remotes');
     await expect(service.clone('acme/demo', null)).rejects.toThrow('acme/demo cannot be cloned: the folders demo and');
@@ -223,6 +263,7 @@ describe('RemoteRepositories', () => {
       github: [repo('github', 'acme', 'demo')],
       gitlab: [repo('gitlab', 'team', 'demo')],
     });
+    await service.refreshDue();
     github.seed('acme/demo');
     gitlab.seed('team/demo');
     await expect(service.clone('demo', null)).rejects.toThrow(
@@ -235,37 +276,41 @@ describe('RemoteRepositories', () => {
   });
 
   it('clones a fork into <name>-<owner> when its upstream holds the bare folder, and finds it cloned there', async () => {
-    const { service, checkouts, github } = harness({
+    const { service, checkouts, github, origins } = harness({
       github: [repo('github', 'alice', 'demo'), repo('github', 'acme', 'demo')],
     });
+    await service.refreshDue();
     github.seed('alice/demo');
-    cloneOf(checkouts, 'demo', 'https://github.example/acme/demo.git');
+    cloneOf(checkouts, 'demo', 'https://github.example/acme/demo.git', origins);
     expect(await service.clone('Alice/demo', null)).toBe('demo-alice');
     expect(existsSync(join(checkouts, 'demo-alice', 'README.md'))).toBe(true);
-    sh(join(checkouts, 'demo-alice'), 'remote', 'set-url', 'origin', 'https://github.example/alice/demo.git');
+    origins.set('demo-alice', 'https://github.example/alice/demo.git');
     // A second clone would fail, so a folder returned here was left alone.
     failClone('fatal: Authentication failed', 99);
     expect(await service.clone('alice/demo', null)).toBe('demo-alice');
   });
 
   it('puts a repository of a nested owner in a folder named by the whole owner path', async () => {
-    const { service, checkouts, gitlab } = harness({
+    const { service, checkouts, gitlab, origins } = harness({
       gitlab: [repo('gitlab', 'acme/team/apps', 'demo'), repo('gitlab', 'alice', 'demo')],
     });
+    await service.refreshDue();
     gitlab.seed('acme/team/apps/demo');
-    cloneOf(checkouts, 'demo', 'https://gitlab.example/alice/demo.git');
+    cloneOf(checkouts, 'demo', 'https://gitlab.example/alice/demo.git', origins);
     expect(await service.clone('acme/team/apps/demo', null)).toBe('demo-acme-team-apps');
     expect(existsSync(join(checkouts, 'demo-acme-team-apps', 'README.md'))).toBe(true);
   });
 
   it('leaves out a repository whose name cannot be a checkout folder', async () => {
     const { service } = harness({ github: [repo('github', 'acme', '.github'), repo('github', 'acme', 'demo')] });
-    expect((await service.list()).repositories.map((entry) => entry.name)).toEqual(['demo']);
+    await service.refreshDue();
+    expect((await service.cachedList(null)).repositories.map((entry) => entry.name)).toEqual(['demo']);
   });
 
   it('leaves out and refuses a name that starts with run-', async () => {
     const { service, github } = harness({ github: [repo('github', 'acme', 'run-foo')] });
-    expect((await service.list()).repositories).toEqual([]);
+    await service.refreshDue();
+    expect((await service.cachedList(null)).repositories).toEqual([]);
     await expect(service.clone('run-foo', null)).rejects.toThrow('run-foo is not a repository');
     await expect(service.create({ host: 'github', owner: 'acme', name: 'run-foo' }, null)).rejects.toThrow(
       'checkout name is invalid',
@@ -279,24 +324,14 @@ describe('RemoteRepositories', () => {
     expect(service.hasFolder('a/b')).toBe(true);
   });
 
-  it('serves the list from the cache for a minute', async () => {
-    const hosted = [repo('github', 'acme', 'demo')];
-    const { service, clock } = harness({ github: hosted });
-    const names = async (): Promise<string[]> => (await service.list()).repositories.map((entry) => entry.name);
-    expect(await names()).toEqual(['demo']);
-    hosted.push(repo('github', 'acme', 'later'));
-    expect(await names()).toEqual(['demo']);
-    clock.advance(61_000);
-    expect(await names()).toEqual(['demo', 'later']);
-  });
-
   it('lists, clones and creates only the names of SWARMLOOP_REPOS', async () => {
     const { service, github } = harness({
       repos: ['demo'],
       github: [repo('github', 'acme', 'demo'), repo('github', 'acme', 'other')],
     });
-    expect((await service.list()).repositories.map((entry) => entry.name)).toEqual(['demo']);
-    expect((await service.list()).allowedNames).toEqual(['demo']);
+    await service.refreshDue();
+    expect((await service.cachedList(null)).repositories.map((entry) => entry.name)).toEqual(['demo']);
+    expect((await service.cachedList(null)).allowedNames).toEqual(['demo']);
     await expect(service.clone('other', null)).rejects.toThrow('other is not in SWARMLOOP_REPOS');
     await expect(service.create({ host: 'github', owner: 'acme', name: 'other' }, null)).rejects.toThrow(
       'other is not in SWARMLOOP_REPOS',
@@ -305,16 +340,19 @@ describe('RemoteRepositories', () => {
   });
 
   it('creates a private repository, clones it and remembers the checkout', async () => {
-    const { service, checkouts, saveCheckout, github } = harness({});
+    const { service, checkouts, saveCheckout, github, remotes } = harness({});
+    await service.refreshDue();
     const entry = await service.create({ host: 'github', owner: 'acme', name: 'fresh' }, 'ana');
     expect(entry).toMatchObject({ owner: 'acme', name: 'fresh', visibility: 'private', cloned: true });
     expect(github.create).toHaveBeenCalledWith(expect.objectContaining({ isPublic: false }));
     expect(existsSync(join(checkouts, 'fresh', 'README.md'))).toBe(true);
-    expect(saveCheckout).toHaveBeenCalledWith('fresh', '');
+    expect(saveCheckout).toHaveBeenCalledWith('fresh', '', join(remotes, 'github-acme-fresh.git'));
+    expect((await service.cachedList('ana')).repositories.map((listed) => listed.name)).toEqual(['fresh']);
   });
 
   it('creates a public repository only when asked and refuses an owner or a folder it cannot use', async () => {
     const { service, github } = harness({});
+    await service.refreshDue();
     await service.create({ host: 'github', owner: 'acme', name: 'open', public: true }, null);
     expect(github.create).toHaveBeenCalledWith(expect.objectContaining({ isPublic: true }));
     await expect(service.create({ host: 'github', owner: 'stranger', name: 'x1' }, null)).rejects.toThrow(
@@ -328,8 +366,17 @@ describe('RemoteRepositories', () => {
     );
   });
 
+  it('asks for a Refresh when the host has no stored list to take the owners from', async () => {
+    const { service, github } = harness({});
+    await expect(service.create({ host: 'github', owner: 'acme', name: 'fresh' }, null)).rejects.toThrow(
+      'press Refresh',
+    );
+    expect(github.create).not.toHaveBeenCalled();
+  });
+
   it('passes the host message of a refused create on', async () => {
     const { service, github } = harness({});
+    await service.refreshDue();
     github.create.mockRejectedValueOnce(new FetchFailed('Resource not accessible (needs repo scope)'));
     await expect(service.create({ host: 'github', owner: 'acme', name: 'fresh' }, null)).rejects.toThrow(
       'Resource not accessible (needs repo scope)',
@@ -340,6 +387,7 @@ describe('RemoteRepositories', () => {
     it('clones again after one transient failure', async () => {
       jest.useFakeTimers();
       const { service, checkouts, github } = harness({ github: [repo('github', 'acme', 'demo')] });
+      await service.refreshDue();
       github.seed('acme/demo');
       failClone('fatal: unable to access: Could not resolve host: github.example', 1);
       const cloned = service.clone('demo', null);
@@ -351,6 +399,7 @@ describe('RemoteRepositories', () => {
     it('ends in HOST_UNAVAILABLE with a next try and no token when the host stays down', async () => {
       jest.useFakeTimers();
       const { service, github } = harness({ github: [repo('github', 'acme', 'demo')] });
+      await service.refreshDue();
       github.seed('acme/demo');
       failClone(`fatal: unable to access 'https://oauth2:${TOKEN}@github.example/acme/demo.git': Connection reset`, 99);
       const cloned = service.clone('demo', null).then(
@@ -374,6 +423,7 @@ describe('RemoteRepositories', () => {
     ])('fails with the host reason when the clone keeps failing and the API %s', async (_name, refusal, reason) => {
       jest.useFakeTimers();
       const { service, github, checkouts } = harness({ github: [repo('github', 'acme', 'demo')] });
+      await service.refreshDue();
       github.seed('acme/demo');
       github.read.mockRejectedValue(refusal());
       failClone('fatal: Authentication failed for https://github.example/acme/demo.git', 99);
@@ -390,6 +440,7 @@ describe('RemoteRepositories', () => {
 
     it('says the clone failed when git answers itself with a failure', async () => {
       const { service, github } = harness({ github: [repo('github', 'acme', 'demo')] });
+      await service.refreshDue();
       github.seed('acme/demo');
       jest
         .spyOn(gitModule, 'git')
@@ -399,62 +450,105 @@ describe('RemoteRepositories', () => {
     });
   });
 
-  describe('cached reads', () => {
-    it('says loading for a host with no snapshot, then lists the stored snapshot', async () => {
+  describe('the stored list', () => {
+    it('answers a host with no row as nothing, not loading, without calling the host', async () => {
       const { service, github } = harness({ github: [repo('github', 'acme', 'one')] });
-      expect(await service.cachedList(null)).toMatchObject({ repositories: [], loading: true, error: null });
+      expect(await service.cachedList(null)).toMatchObject({ repositories: [], loading: false, error: null });
       expect(github.list).not.toHaveBeenCalled();
+    });
+
+    it('lists the stored list after a refresh and shows loading while one is pending', async () => {
+      const { service, github } = harness({ github: [repo('github', 'acme', 'one')] });
+      expect(await service.markPending(null)).toEqual(['github', 'gitlab']);
+      expect((await service.cachedList(null)).loading).toBe(true);
       await service.refresh(null, 'github');
+      await service.refresh(null, 'gitlab');
       const view = await service.cachedList(null);
+      expect(view).toMatchObject({ loading: false, error: null });
+      expect(view.repositories.map((entry) => entry.name)).toEqual(['one']);
+      expect(github.list).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears the pending mark of one host', async () => {
+      const { service } = harness({});
+      await service.markPending(null);
+      service.clearPending(null, 'github');
+      service.clearPending(null, 'gitlab');
+      expect((await service.cachedList(null)).loading).toBe(false);
+    });
+
+    it('stores a failed refresh with the time of its try, rethrows it and keeps the old list', async () => {
+      const { service, github } = harness({ github: [repo('github', 'acme', 'one')] });
+      await service.refresh(null, 'github');
+      github.list.mockRejectedValueOnce(new HostUnavailable('GitHub', 'is down', '2026-01-01T00:01:00.000Z'));
+      await service.markPending(null);
+      await expect(service.refresh(null, 'github')).rejects.toThrow('is down');
+      const view = await service.cachedList(null);
+      expect(view.error).toContain('GitHub: GitHub did not answer: is down; next try at 2026-01-01T00:01:00.000Z');
+      expect(view.error).toContain('tried at');
       expect(view.repositories.map((entry) => entry.name)).toEqual(['one']);
     });
 
-    it('claims each host without a snapshot once, until its refresh ends', async () => {
-      const { service } = harness({});
-      expect(await service.claimDue(null)).toEqual(['github', 'gitlab']);
-      expect(await service.claimDue(null)).toEqual([]);
-      await service.refresh(null, 'github');
-      expect(await service.claimDue(null)).toEqual([]);
-      service.clearPending(null, 'gitlab');
-      expect(await service.claimDue(null)).toEqual(['gitlab']);
+    it('keeps the repository a create added when a refresh of the same row is saving', async () => {
+      const { service, lists, github } = harness({});
+      await service.refreshDue();
+      const held = lists.holdSaves();
+      const refreshing = service.refresh(null, 'github');
+      await held.reached;
+      const creating = service.create({ host: 'github', owner: 'acme', name: 'fresh' }, null);
+      // Let the create reach its write while the save is held.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(github.create).toHaveBeenCalled();
+      held.release();
+      await Promise.all([refreshing, creating]);
+      expect((await service.cachedList(null)).repositories.map((entry) => entry.name)).toEqual(['fresh']);
+    });
+  });
+
+  describe('refreshDue', () => {
+    it('refreshes the env-token row of each host with a token, and a person with no connection reads it', async () => {
+      const { service, github, lists } = harness({ github: [repo('github', 'acme', 'one')] });
+      await service.refreshDue();
+      expect(github.list).toHaveBeenCalledTimes(1);
+      expect(await lists.find('', 'github')).not.toBeNull();
+      expect((await service.cachedList('bob')).repositories.map((entry) => entry.name)).toEqual(['one']);
     });
 
-    it('claims a host once for two reads at the same time', async () => {
-      const { service } = harness({});
-      const claims = await Promise.all([service.claimDue(null), service.claimDue(null)]);
-      expect(claims.flat().sort()).toEqual(['github', 'gitlab']);
+    it('refreshes no host without an env token', async () => {
+      const { service, github } = harness({ token: '' });
+      await service.refreshDue();
+      expect(github.list).not.toHaveBeenCalled();
     });
 
-    it('lists a stale snapshot at once and claims its refresh', async () => {
-      const { service, clock } = harness({ github: [repo('github', 'acme', 'one')] });
-      await service.refresh(null, 'github');
-      await service.refresh(null, 'gitlab');
-      expect(await service.claimDue(null)).toEqual([]);
-      clock.advance(60_000);
-      expect((await service.cachedList(null)).repositories).toHaveLength(1);
-      expect(await service.claimDue(null)).toEqual(['github', 'gitlab']);
+    it('refreshes the row of each connected login, which only that login reads', async () => {
+      const { service, github, lists } = harness({
+        github: [repo('github', 'acme', 'one')],
+        connected: { github: ['ann'] },
+      });
+      await service.refreshDue();
+      expect(github.list).toHaveBeenCalledTimes(2);
+      expect(await lists.find('ann', 'github')).not.toBeNull();
+      github.list.mockResolvedValue({ repositories: [repo('github', 'acme', 'private')], more: false, httpCalls: [] });
+      await service.refresh('ann', 'github');
+      expect((await service.cachedList('ann')).repositories.map((entry) => entry.name)).toEqual(['private']);
+      expect((await service.cachedList('bob')).repositories.map((entry) => entry.name)).toEqual(['one']);
     });
 
-    it('keeps a failed refresh as an error named by the host, rethrows it and clears the pending mark', async () => {
-      const { service, github } = harness({});
+    it('does not read a host again within a day of its try, and stores a failure and goes on', async () => {
+      const { service, github, gitlab, clock } = harness({});
       github.list.mockRejectedValueOnce(new HostUnavailable('GitHub', 'is down', '2026-01-01T00:01:00.000Z'));
-      await service.claimDue(null);
-      await expect(service.refresh(null, 'github')).rejects.toThrow('is down');
-      const view = await service.cachedList(null);
-      expect(view.error).toBe('GitHub: GitHub did not answer: is down; next try at 2026-01-01T00:01:00.000Z');
-      expect(view.loading).toBe(true);
-      expect(await service.claimDue(null)).toEqual([]);
-      service.retry(null);
+      await service.refreshDue();
+      expect(github.list).toHaveBeenCalledTimes(1);
+      expect(gitlab.list).toHaveBeenCalledTimes(1);
+      expect((await service.cachedList(null)).error).toContain('is down');
+      clock.advance(23 * 3_600_000);
+      await service.refreshDue();
+      expect(github.list).toHaveBeenCalledTimes(1);
+      clock.advance(3_600_000);
+      await service.refreshDue();
+      expect(github.list).toHaveBeenCalledTimes(2);
+      expect(gitlab.list).toHaveBeenCalledTimes(2);
       expect((await service.cachedList(null)).error).toBeNull();
-      expect(await service.claimDue(null)).toEqual(['github']);
-    });
-
-    it('lists a created repository in the cached list at once', async () => {
-      const { service } = harness({});
-      await service.refresh(null, 'github');
-      await service.create({ host: 'github', owner: 'acme', name: 'fresh', public: false }, null);
-      const view = await service.cachedList(null);
-      expect(view.repositories.map((entry) => entry.name)).toEqual(['fresh']);
     });
   });
 });
