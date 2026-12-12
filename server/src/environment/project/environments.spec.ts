@@ -238,14 +238,22 @@ describe('ProjectEnvironments', () => {
       expect(ran(spawned)).toBe(2);
     });
 
-    it('runs all checks when another mounted repository changes', async () => {
-      const { service, input, spawned } = setup();
+    /** The whole-repository skip is gone, and the command is skipped on the pass of its own unchanged tree instead. */
+    const skippedByItsOwnPass = (spawned: SandboxLaunch[], stored: { kind: string; body: string }[]) => {
+      expect(ran(spawned)).toBe(1);
+      const last = checkDocs(stored).at(-1);
+      expect(last).toMatchObject({ skipped: true, command: 'npm test' });
+      expect(last).not.toHaveProperty('sameAs');
+    };
+
+    it('does not skip the whole run when another mounted repository changes', async () => {
+      const { service, input, spawned, stored } = setup();
       const other = copiedRepo({ 'README.md': 'x\n' });
       const mounts = [...input.mounts, { hostPath: other, containerPath: '/work/other' }];
       await service.check({ ...input, mounts });
       writeFileSync(join(other, 'edit.txt'), 'x\n');
       await service.check({ ...input, mounts });
-      expect(ran(spawned)).toBe(2);
+      skippedByItsOwnPass(spawned, stored);
     });
 
     it('runs all checks when the image id differs', async () => {
@@ -257,13 +265,13 @@ describe('ProjectEnvironments', () => {
       expect(ran(spawned)).toBe(2);
     });
 
-    it('runs all checks when the server revision differs', async () => {
-      const { service, input, spawned, env } = setup();
+    it('does not skip the whole run when the server revision differs', async () => {
+      const { service, input, spawned, stored, env } = setup();
       env.SWARMLOOP_BUILD_REVISION = 'aaaaaaa';
       await service.check(input);
       env.SWARMLOOP_BUILD_REVISION = 'bbbbbbb';
       await service.check(input);
-      expect(ran(spawned)).toBe(2);
+      skippedByItsOwnPass(spawned, stored);
     });
 
     it('stamps a pass with the generation and runs all checks again in the next generation', async () => {

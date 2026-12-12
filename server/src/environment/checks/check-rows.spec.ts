@@ -7,7 +7,11 @@ import { addCheckRows } from './check-rows';
 const E2E: CheckEntry = { run: 'npx e2e run', name: 'e2e', paths: ['web/'], browser: true };
 const API: CheckEntry = { run: 'npm test api', paths: ['api/'] };
 
-function setup(files: Record<string, string>, moved?: Record<string, string>) {
+function setup(
+  files: Record<string, string>,
+  moved?: Record<string, string>,
+  config: { checks?: CheckEntry[]; docs?: string[] } = {},
+) {
   const repo = makeRepo({ 'README.md': 'x\n', 'web/index.html': '<p>a</p>\n', 'api/main.ts': 'a\n' });
   const ref = runGit(repo, ['rev-parse', 'HEAD']).trim();
   let baseTips: Record<string, string> | undefined;
@@ -28,7 +32,7 @@ function setup(files: Record<string, string>, moved?: Record<string, string>) {
     live: { log: jest.fn() },
   };
   const prepared = {
-    record: { repo: 'web', ref, config: { checks: [E2E, API] } },
+    record: { repo: 'web', ref, config: { checks: [E2E, API], ...config } },
   } as unknown as PreparedEnvironment;
   const input = {
     run: { id: 1, activeAttempt: 'a1', baseTips } as RunEntity,
@@ -95,5 +99,28 @@ describe('a base that moved after the run started', () => {
     const result = await rows();
     expect(result.rows.map((row) => row.command)).toEqual(['npm test api']);
     expect(result.byPaths).toBe(1);
+  });
+});
+
+describe('a change under docs', () => {
+  const docs = ['README.md'];
+
+  it('is not outside every list: the commands with paths it does not touch are skipped', async () => {
+    const { rows, deps } = setup({ 'README.md': 'own\n' }, undefined, { docs });
+    const result = await rows();
+    expect(result.rows).toEqual([]);
+    expect(result.byPaths).toBe(2);
+    expect(deps.live.log).toHaveBeenCalledWith(expect.objectContaining({ body: 'e2e: no change under web/\n' }));
+  });
+
+  it('still runs a command whose own paths name the file, and skips the others', async () => {
+    const readme: CheckEntry = { run: 'npm run readme', name: 'readme', paths: ['README.md'] };
+    const { rows } = setup({ 'README.md': 'own\n' }, undefined, { checks: [E2E, API, readme], docs });
+    expect((await rows()).rows.map((row) => row.command)).toEqual(['npm run readme']);
+  });
+
+  it('does not hide a file outside the docs', async () => {
+    const { rows } = setup({ 'notes.txt': 'own\n' }, undefined, { docs });
+    expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run', 'npm test api']);
   });
 });
