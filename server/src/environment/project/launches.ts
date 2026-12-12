@@ -12,7 +12,7 @@ import { projectSlug } from '../image/project-image';
 
 interface LaunchDeps {
   env: () => Pick<SwarmloopEnv, 'SWARMLOOP_ROOT'>;
-  sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'stateDaemonPath' | 'stats'>;
+  sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'withDaemonPaths' | 'stats'>;
 }
 
 /** The pieces of an agent launch that do not depend on the run: the CLI volume, the image probe and the caches. */
@@ -64,7 +64,7 @@ export class ProjectLaunches {
     for (const containerPath of paths) {
       const dir = join(root, 'data', 'env-cache', projectSlug(repo), containerPath.slice(1).replace(/\//g, '-'));
       prepareStateDir(dir, userId);
-      caches.push({ containerPath, daemonPath: (await this.deps.sandbox.stateDaemonPath(dir)) ?? dir });
+      caches.push(...(await this.deps.sandbox.withDaemonPaths([{ hostPath: dir, containerPath, readonly: false }])));
     }
     return caches;
   }

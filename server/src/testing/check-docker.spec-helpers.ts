@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import type { SandboxLaunch } from '../sandbox/launch/launch';
 
 /**
@@ -34,7 +35,7 @@ export function checkDocker(exitCodeOf: (launch: SandboxLaunch) => number) {
         return Promise.resolve(child);
       },
       stats: () => Promise.resolve({ cpuPercent: 1, rssBytes: 1024 }),
-      stateDaemonPath: (path: string) => Promise.resolve(path),
+      withDaemonPaths: (mounts: SandboxMount[]) => Promise.resolve(mounts),
     },
   };
 }

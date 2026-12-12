@@ -2,6 +2,8 @@ import { Logger } from '@nestjs/common';
 import { chownSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
+import { sandboxMount } from '../launch/checks';
 import { imageMissing, imageName } from '../images/image-resolver';
 import { dropExpired, removePolicyFile, writeAddressLease, writeDoorFile, type LeaseFiles } from './leases/lease-files';
 import { RenderLeases } from './leases/render-leases';
@@ -93,8 +95,8 @@ interface EgressDeps {
   docker: Docker;
   /** Where the server keeps the policies. The proxy container gets this directory, and writes request logs in it. */
   policyDir: string;
-  /** The same directory as the Docker daemon sees it. */
-  daemonPath: (dir: string) => Promise<string>;
+  /** Resolves a mount of a server folder to the place the Docker daemon finds it: a volume with a subpath, or a path. */
+  resolveMount: (mount: SandboxMount) => Promise<SandboxMount>;
   now: () => number;
   /** The unprivileged user the proxy runs as. */
   uid: number;
@@ -199,7 +201,11 @@ export class Egress {
     } catch {
       throw imageMissing(image);
     }
-    const policies = await this.deps.daemonPath(this.deps.policyDir);
+    const policies = await this.deps.resolveMount({
+      hostPath: this.deps.policyDir,
+      containerPath: '/policies',
+      readonly: false,
+    });
     const { args, label } = proxyRunArgs({ image, imageId, user: this.reader, policies });
     if (await this.proxyUp(label)) {
       return;
@@ -329,7 +335,7 @@ export class Egress {
  * The `docker run` arguments of the proxy and their label. The label holds the image id and every argument but
  * itself, so a running proxy is the one this server would start exactly when its label equals this one.
  */
-function proxyRunArgs(start: { image: string; imageId: string; user: number; policies: string }): {
+function proxyRunArgs(start: { image: string; imageId: string; user: number; policies: SandboxMount }): {
   args: string[];
   label: string;
 } {
@@ -361,7 +367,7 @@ function proxyRunArgs(start: { image: string; imageId: string; user: number; pol
     `EGRESS_RENDER_ADDRESS=${RENDER_PROXY_IP}`,
     // The proxy writes the request log of a port lease next to its policy, so the mount is writable.
     '--mount',
-    `type=bind,src=${start.policies},dst=/policies`,
+    sandboxMount(start.policies),
     '--network',
     EGRESS_NETWORK,
     '--ip',

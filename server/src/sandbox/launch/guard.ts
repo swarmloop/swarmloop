@@ -2,7 +2,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { MODEL_HOSTS, REGISTRIES, SETUP_DOWNLOADS, hostName, hostRefusal, isLocalHost, matchesHost } from './hosts';
 import { CHECK_NETWORK_PATTERN } from '../containers/check-network';
 import { EGRESS_API, isLeaseIp } from '../containers/egress';
-import { assertDaemonPath, assertMount, assertProject } from './checks';
+import { assertDaemonPath, assertMount, assertProject, assertStateMount } from './checks';
 import type { SandboxLaunch } from './types';
 import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 
@@ -58,9 +58,10 @@ export function assertLaunchAllowed(launch: SandboxLaunch, home: string): void {
   for (const mount of launch.mounts) {
     assertMount(mount, home, launch.workRoots, launch.emptyWork);
   }
-  const state = launch.stateDaemonPath ?? launch.statePath;
-  if (state) {
-    assertDaemonPath(state, home);
+  if (launch.stateMount) {
+    assertStateMount(launch.stateMount, home);
+  } else if (launch.statePath) {
+    assertDaemonPath(launch.statePath, home);
   }
   if (launch.project) {
     assertProject(launch.project, launch.command, home);

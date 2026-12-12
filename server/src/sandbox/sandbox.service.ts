@@ -106,7 +106,7 @@ export class SandboxService implements OnModuleDestroy {
     this.egressProxy ??= new Egress({
       docker: (args, timeoutMs) => this.docker(args, timeoutMs),
       policyDir: join(root, 'data', 'egress'),
-      daemonPath: async (dir) => (await this.stateDaemonPath(dir)) ?? dir,
+      resolveMount: async (mount) => (await this.withDaemonPaths([mount]))[0] ?? mount,
       now: () => clock.now(),
       uid: sandboxUserId(),
       own: process.getuid?.() ?? 0,
@@ -190,7 +190,9 @@ export class SandboxService implements OnModuleDestroy {
     if (launch.statePath) {
       prepareStateDir(launch.statePath, launch.userId);
     }
-    const stateDaemonPath = await this.stateDaemonPath(launch.statePath, launch.stateDaemonPath);
+    const [stateMount] = launch.statePath
+      ? await this.withDaemonPaths([{ hostPath: launch.statePath, containerPath: '/home/sandbox', readonly: false }])
+      : [];
     const env = rawEnv();
     const root = resolveRepoRoot(env.SWARMLOOP_ROOT, __dirname);
     const workRoots = workRootsAt(root, env.CHECKOUTS_ROOT, splitList(env.SWARMLOOP_REPOS));
@@ -200,7 +202,7 @@ export class SandboxService implements OnModuleDestroy {
       ...(tmp ? { tmp } : {}),
       workRoots,
       emptyWork: emptyWorkPath(root),
-      stateDaemonPath,
+      ...(stateMount ? { stateMount } : {}),
     };
     const args = sandboxArgs(full);
     const network = full.egress ? null : sandboxNetworkName(full.allowHosts);
@@ -310,16 +312,6 @@ export class SandboxService implements OnModuleDestroy {
     } catch {
       return;
     }
-  }
-
-  async stateDaemonPath(path?: string, given?: string): Promise<string | undefined> {
-    if (given) {
-      return given;
-    }
-    if (!path) {
-      return undefined;
-    }
-    return this.ownMounts.resolveBind(path);
   }
 
   withDaemonPaths(mounts: SandboxMount[]): Promise<SandboxMount[]> {
