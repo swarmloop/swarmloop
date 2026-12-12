@@ -1,10 +1,5 @@
-import { mkdir, readFile, writeFile } from 'fs/promises';
-import { dirname, join } from 'path';
 import { runtimeFor, type RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
-import { withDeclaredCacheRates } from './declared-cache-rates';
 import type { ModelPrice } from '../limits/limits';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function parsePriceMarkdown(markdown: string): Record<string, ModelPrice> {
   const prices: Record<string, ModelPrice> = {};
@@ -63,41 +58,6 @@ export async function fetchPriceTable(
   return prices;
 }
 
-export async function loadPriceTable(
-  root: string,
-  runtime: RuntimeName,
-  now: number,
-  fetchPage: typeof fetch = fetch,
-): Promise<Record<string, ModelPrice>> {
-  const file = join(root, 'data', `price-cache-${runtime}.json`);
-  const cached = await readCache(file);
-  const young = cached !== null && now - Date.parse(cached.fetchedAt) < DAY_MS;
-  if (cached && young && hasCacheRates(cached.prices)) {
-    return withDeclaredCacheRates(cached.prices, runtime);
-  }
-  try {
-    const response = await fetchPage(runtimeFor(runtime).priceSource, { signal: AbortSignal.timeout(10_000) });
-    if (!response.ok) {
-      return withDeclaredCacheRates(cached?.prices ?? {}, runtime);
-    }
-    const prices = parsePriceMarkdown(await response.text());
-    if (Object.keys(prices).length === 0) {
-      return withDeclaredCacheRates(cached?.prices ?? {}, runtime);
-    }
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, `${JSON.stringify({ fetchedAt: new Date(now).toISOString(), prices })}\n`);
-    return withDeclaredCacheRates(prices, runtime);
-  } catch {
-    return withDeclaredCacheRates(cached?.prices ?? {}, runtime);
-  }
-}
-
-function hasCacheRates(prices: Record<string, ModelPrice>): boolean {
-  return Object.values(prices).every(
-    (row) => 'cacheReadPerMillion' in row && 'cacheWritePerMillion' in row && 'cacheWrite1hPerMillion' in row,
-  );
-}
-
 function cell(cells: string[], header: string[], pattern: RegExp): string | undefined {
   const index = header.findIndex((name) => pattern.test(name));
   return index < 0 ? undefined : cells[index];
@@ -124,16 +84,4 @@ function slug(name: string): string {
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
   return fast && !base.endsWith('-fast') ? `${base}-fast` : base;
-}
-
-async function readCache(file: string): Promise<{ fetchedAt: string; prices: Record<string, ModelPrice> } | null> {
-  try {
-    const parsed = JSON.parse(await readFile(file, 'utf8')) as { fetchedAt?: unknown; prices?: unknown };
-    if (typeof parsed.fetchedAt !== 'string' || !parsed.prices || typeof parsed.prices !== 'object') {
-      return null;
-    }
-    return { fetchedAt: parsed.fetchedAt, prices: parsed.prices as Record<string, ModelPrice> };
-  } catch {
-    return null;
-  }
 }

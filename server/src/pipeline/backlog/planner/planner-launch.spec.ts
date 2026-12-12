@@ -1,8 +1,6 @@
 import { EventEmitter } from 'events';
-import { mkdirSync, writeFileSync } from 'fs';
-import { join } from 'path';
 import { PassThrough } from 'stream';
-import { root } from '../../../history/files/run-paths';
+import { pricedModels } from '../../../agent/models/stored-models.spec-helpers';
 import { AgentProcessRunner } from '../../../agent/run/runner';
 import { RunStop } from '../../../agent/run/stop';
 import { modelApiHosts } from '../../../sandbox/launch/launch';
@@ -42,20 +40,7 @@ describe('the launch of a planner turn', () => {
         GITLAB_TOKEN: 'host-token',
       },
       (config, clock) => {
-        const price = {
-          inputPerMillion: 1,
-          outputPerMillion: 1,
-          cacheReadPerMillion: 0,
-          cacheWritePerMillion: 0,
-          cacheWrite5mPerMillion: null,
-          cacheWrite1hPerMillion: null,
-        };
-        mkdirSync(join(root(config), 'data'), { recursive: true });
-        writeFileSync(
-          join(root(config), 'data', 'price-cache-cursor.json'),
-          JSON.stringify({ fetchedAt: new Date(clock.now()).toISOString(), prices: { m: price } }),
-        );
-        return new AgentProcessRunner(config, clock, sandbox as never, new RunStop());
+        return new AgentProcessRunner(config, clock, sandbox as never, new RunStop(), pricedModels(clock).stored);
       },
     );
     try {

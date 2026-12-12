@@ -3,6 +3,7 @@ import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.r
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { StoredModels } from './stored-models';
+import { memoryStoredModels, seedPrices } from './stored-models.spec-helpers';
 
 const PRICES = JSON.stringify({
   'grok-4.7': {
@@ -31,6 +32,18 @@ describe('StoredModels', () => {
     } finally {
       await db.close();
     }
+  });
+
+  it('fills the cache rates a seeded row lacks from the runtime', async () => {
+    const { stored, rows } = memoryStoredModels(new FakeClock());
+    const bare = { inputPerMillion: 4, outputPerMillion: 20, cacheReadPerMillion: null, cacheWritePerMillion: null };
+    seedPrices(rows, 'claude', {
+      'claude-opus-5.5': { ...bare, cacheWrite5mPerMillion: null, cacheWrite1hPerMillion: null },
+    });
+    expect((await stored.prices('claude'))['claude-opus-5.5']).toMatchObject({
+      cacheReadPerMillion: 0.2,
+      cacheWritePerMillion: 8,
+    });
   });
 
   it('stores a model list and gives its levels to the runtime', async () => {
