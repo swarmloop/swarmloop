@@ -5,14 +5,16 @@
 // :3128  forward proxy. CONNECT host:443 (and plain http:// requests) only to the hosts of the policy.
 // :3129  model API. Requests are sent to the policy's upstream with the real key in place of the placeholder.
 // lease ports (EGRESS_LEASE_PORTS, a first-last range)  the same proxy for the renderer: each port is one render lease,
-//        taken only on the render address (EGRESS_RENDER_ADDRESS), with the policy of the lease that holds the port.
+//        taken only on the render address (EGRESS_RENDER_ADDRESS), with the policy of the lease that holds the port. A
+//        plain http request for a font file of that lease is answered from the copy the server made beside the policy.
 import { lookup as resolveName } from 'node:dns/promises';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import os from 'node:os';
 import { CDP_DOOR_PORT, createDoorServer } from './door.mjs';
-import { POLICY_DIR, allowed, log, policyFor, record, resolvePolicy } from './policies.mjs';
+import { POLICY_DIR, allowed, fontOf, log, policyFor, record, resolvePolicy } from './policies.mjs';
 
 const PROXY_PORT = Number(process.env.EGRESS_PROXY_PORT ?? 3128);
 const API_PORT = Number(process.env.EGRESS_API_PORT ?? 3129);
@@ -159,6 +161,23 @@ function tunnelTo(socket, head, target, pinned) {
 }
 
 /**
+ * A font file of the lease, answered from its copy; a copy that is gone is a 404. A browser loads a font in CORS mode,
+ * so a request that names an origin (a page of another host, or a blank page's `null`) gets that origin allowed.
+ */
+function answerFont(req, res, font) {
+  try {
+    const bytes = readFileSync(font.path);
+    const origin = req.headers.origin;
+    const cors = origin
+      ? { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true', vary: 'Origin' }
+      : {};
+    res.writeHead(200, { 'content-type': font.type, 'content-length': bytes.length, ...cors }).end(bytes);
+  } catch {
+    res.writeHead(404).end('swarmloop egress: font file gone\n');
+  }
+}
+
+/**
  * The forward proxy. With `options.lease` (`{ renderAddress }`) it is the proxy of a lease port: it takes only the
  * requests that arrive on the render address, with the policy of the lease that holds its port.
  */
@@ -176,6 +195,12 @@ export function createProxyServer(options = {}) {
       return;
     }
     const { policy, lease, refused } = resolvePolicy(req.headers, req.socket, dir, options.lease);
+    const font = lease && url.protocol === 'http:' ? fontOf(policy, url, dir) : null;
+    if (font) {
+      record(dir, lease, policy, req.method, url.hostname, 'font');
+      answerFont(req, res, font);
+      return;
+    }
     let reason = refused ?? (policy ? 'host' : NO_POLICY);
     let reached = { reason };
     if (url.protocol === 'http:' && allowed(policy, url.hostname)) {

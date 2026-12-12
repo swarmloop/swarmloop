@@ -8,7 +8,7 @@ LABEL org.opencontainers.image.source=$SOURCE_URL \
       org.opencontainers.image.revision=$REVISION \
       org.opencontainers.image.version=$VERSION
 # The only fonts are one pinned fallback set, so a page that falls back renders the same everywhere.
-# The font files of a project are served to its pages by the client, never installed here.
+# The font files of a project are served to its pages by the egress proxy's lease, never installed here.
 # The pinned set goes in first: fontconfig depends on some font package, so removing every font before it would
 # remove fontconfig and the libraries Chromium needs with it.
 RUN apt-get update \
