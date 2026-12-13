@@ -1,6 +1,6 @@
 import { ERROR_CODES } from '../reasons/error-codes';
 import { REASON } from '../reasons/reason-words';
-import { WAITS, nextTryAt, outsideWaitOf, outsideWaitOfRun, waitOrFail } from './waits';
+import { WAITS, nextTryAt, outsideWaitOf, outsideWaitOfRun, waitOrFail, waitsOnLimit } from './waits';
 
 const OUTSIDE_CODES = Object.keys(WAITS).filter((code) => WAITS[code].on === 'outside');
 
@@ -31,6 +31,24 @@ describe('WAITS', () => {
     for (const code of [ERROR_CODES.STEP_FAILED, ERROR_CODES.INPUT_MISSING, REASON.checkFailed, REASON.stopped]) {
       expect(WAITS).not.toHaveProperty(code);
     }
+  });
+});
+
+describe('waitsOnLimit', () => {
+  it('says which waits are limits', () => {
+    for (const code of [ERROR_CODES.SPEND_LIMIT, REASON.loopLimit, REASON.didNotFit]) {
+      expect(waitsOnLimit('waiting', { code, message: 'm' })).toBe(true);
+    }
+    for (const code of [
+      ERROR_CODES.PIPELINE_UNFIXED,
+      ERROR_CODES.STEP_FAILED,
+      ERROR_CODES.GIT_RULES,
+      ERROR_CODES.HOST_UNAVAILABLE,
+    ]) {
+      expect(waitsOnLimit('waiting', { code, message: 'm' })).toBe(false);
+    }
+    expect(waitsOnLimit('failed', { code: ERROR_CODES.SPEND_LIMIT, message: 'm' })).toBe(false);
+    expect(waitsOnLimit('waiting', null)).toBe(false);
   });
 });
 

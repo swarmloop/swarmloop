@@ -28,7 +28,7 @@ describe('actionsFor a block that a person can fix', () => {
     ERROR_CODES.TEST_FLAKY,
     ERROR_CODES.GIT_RULES,
   ])('offers Resume after %s', (code) => {
-    expect(actionsFor('waiting', code)).toEqual(['resume', 'replay']);
+    expect(actionsFor('waiting', code)).toEqual(['resume', 'replay', 'rebase']);
   });
 });
 
@@ -59,7 +59,7 @@ describe('WAITS_FOR_MAIN, a run that waits for a green main', () => {
 
 describe('actionsFor a parent whose own edits conflict with a merged task', () => {
   it('offers Resume after PARENT_TREE_CONFLICT', () => {
-    expect(actionsFor('waiting', ERROR_CODES.PARENT_TREE_CONFLICT)).toEqual(['resume', 'replay']);
+    expect(actionsFor('waiting', ERROR_CODES.PARENT_TREE_CONFLICT)).toEqual(['resume', 'replay', 'rebase']);
   });
 });
 
@@ -80,7 +80,7 @@ describe('actionsFor the codes with a next try or a limit', () => {
   it.each([ERROR_CODES.SPEND_LIMIT, ERROR_CODES.PIPELINE_UNFIXED, REASON.loopLimit])(
     'offers Resume after a block on %s',
     (code) => {
-      expect(actionsFor('waiting', code)).toEqual(['resume', 'replay']);
+      expect(actionsFor('waiting', code)).toEqual(['resume', 'replay', 'rebase']);
     },
   );
 });
@@ -107,7 +107,7 @@ describe('actionsFor codes that did not change', () => {
 
   it('keeps Resume and Replay on a wait for the money limit, the one a person resumes past MAX_RUN_USD', () => {
     expect(WAITS[ERROR_CODES.SPEND_LIMIT]).toEqual({ on: 'person', end: 'spend' });
-    expect(actionsFor('waiting', ERROR_CODES.SPEND_LIMIT)).toEqual(['resume', 'replay']);
+    expect(actionsFor('waiting', ERROR_CODES.SPEND_LIMIT)).toEqual(['resume', 'replay', 'rebase']);
   });
 
   it('offers a stopped run Resume, Replay and Rebase, and a working run Stop', () => {
@@ -291,7 +291,7 @@ describe('stateWord', () => {
       tip: reason.message,
     });
     expect(needsPerson('waiting', reason)).toBe(true);
-    expect(actionsFor('waiting', ERROR_CODES.GIT_RULES)).toEqual(['resume', 'replay']);
+    expect(actionsFor('waiting', ERROR_CODES.GIT_RULES)).toEqual(['resume', 'replay', 'rebase']);
     expect(NEEDS_PERSON[ERROR_CODES.GIT_RULES]).toBe('resume');
   });
 
@@ -408,12 +408,16 @@ describe('needsPerson', () => {
 
 describe('actionsFor a rebase conflict that waits on a person', () => {
   it('offers only Replay without the parked-conflict fact', () => {
-    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT)).toEqual(['replay']);
-    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT, { parkedConflict: false })).toEqual(['replay']);
+    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT)).toEqual(['replay', 'rebase']);
+    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT, { parkedConflict: false })).toEqual(['replay', 'rebase']);
   });
 
   it('offers Resume and Replay when the conflict is parked for implement', () => {
-    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT, { parkedConflict: true })).toEqual(['resume', 'replay']);
+    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT, { parkedConflict: true })).toEqual([
+      'resume',
+      'replay',
+      'rebase',
+    ]);
   });
 
   it('ignores the fact for a wait of another code', () => {
