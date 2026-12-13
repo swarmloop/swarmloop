@@ -1,3 +1,5 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { handoffText } from '../shared/visits/handoff';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 import 'reflect-metadata';
@@ -5,7 +7,7 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 
 import { getRepositoryToken } from '@nestjs/typeorm';
 
-import { mkdirSync, realpathSync, writeFileSync } from 'fs';
+import { mkdirSync, realpathSync } from 'fs';
 
 import { mkdtemp } from 'fs/promises';
 
@@ -312,14 +314,14 @@ describe('code-review step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-code-review-session-'));
     await writeEnv(root);
     gitWorktree(join(root, 'worktrees', 'PROJ-86', 'billing-api'));
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-86-code-review-code-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'code-chat', resumed: true, completed: true, killReason: null, usd: 3 })}\n`,
-    );
     const agent = jest.fn(async (input: AgentRunInput) => result(answerFor(input.step), input.step));
     const app = await boot(root, agent);
     try {
+      await seedSession(app.get(AgentStepRepository), 'PROJ-86', 'code-review-code', {
+        runtime: 'cursor',
+        chatId: 'code-chat',
+        usd: 3,
+      });
       await seed(app, 'PROJ-86');
       const run = await app.get(RunRepository).findRun('PROJ-86');
       await app.get(DocumentRepository).putDocument(run!, 'implementation', '- checked the parser\n');
@@ -354,16 +356,16 @@ describe('code-review step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-code-review-fresh-'));
     await writeEnv(root);
     gitWorktree(join(root, 'worktrees', 'PROJ-97', 'billing-api'));
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-97-code-review-code-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'code-chat', resumed: true, completed: true, killReason: null, usd: 3 })}\n`,
-    );
     const agent = jest.fn(async (input: AgentRunInput) =>
       result(input.step.endsWith('report') ? reportReply('The checks are in.') : reply(input.step, 'ok'), input.step),
     );
     const app = await boot(root, agent);
     try {
+      await seedSession(app.get(AgentStepRepository), 'PROJ-97', 'code-review-code', {
+        runtime: 'cursor',
+        chatId: 'code-chat',
+        usd: 3,
+      });
       await seed(app, 'PROJ-97');
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);

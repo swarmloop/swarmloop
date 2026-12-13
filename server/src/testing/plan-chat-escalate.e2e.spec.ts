@@ -1,6 +1,8 @@
+import { seedSession } from './memory-agent-steps';
+import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { RunAnswersService } from '../api/run-commands/run-answers.service';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
@@ -239,7 +241,7 @@ describe('a subtask asks the planner of its parent', () => {
     const runtime = agentFor(app.app.get(AppConfig).env, parent, 'plan').runtime;
     mkdirSync(join(app.root, 'data'), { recursive: true });
     mkdirSync(agentStateDir(app.root, PARENT, 'plan'), { recursive: true });
-    writeFileSync(join(app.root, 'data', `${PARENT}-plan-session.json`), JSON.stringify({ chatId: 'c-1', runtime }));
+    await seedSession(app.app.get(AgentStepRepository), PARENT, 'plan', { chatId: 'c-1', runtime });
     mkdirSync(join(app.root, 'worktrees', PARENT, 'demo'), { recursive: true });
     const prompts: string[] = [];
     const ordered: boolean[] = [];

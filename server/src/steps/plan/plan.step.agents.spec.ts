@@ -55,13 +55,13 @@ describe('plan step agents', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-agents-'));
     await writeEnv(root, undefined, 'auto');
     mkdirSync(join(root, 'worktrees', 'PROJ-73', 'billing-api'), { recursive: true });
-    writeChat(root, 'PROJ-73');
     const agent = jest
       .fn()
       .mockResolvedValueOnce(result(questionsBlock(['which column type?'])))
       .mockResolvedValue(result(planBlock(['add the field'])));
     const app = await boot(root, agent);
     try {
+      await writeChat(app, root, 'PROJ-73');
       await seed(app, 'PROJ-73', '');
       const runs = app.get(RunRepository);
       await storeRun(runs, { ...(await runs.findRun('PROJ-73'))!, agents: AGENTS });

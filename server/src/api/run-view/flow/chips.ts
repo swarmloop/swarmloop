@@ -1,10 +1,7 @@
-import { access, stat } from 'fs/promises';
-import { join } from 'path';
+import { stat } from 'fs/promises';
 import { liveLogFinished, logStillOpen } from '../../../agent/stream/live-output';
 import type { OutputFiles } from '../../../core/output/attempt-output';
-import { runFileName } from '../../../core/files/run-files';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
-import { launchCount } from '../../../agent/launch/launches';
 import { isReviewStep, pipelineStepOf, requireReviewer } from '../../../contract/steps/steps';
 import { reviewLogDecision } from '../../../contract/readable-log/review';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';
@@ -15,6 +12,12 @@ import type { FlowView } from '../../../contract/api';
 import { REVIEW_KINDS } from '../run-view.types';
 import type { OpenReviewRound } from '../../../steps/shared/review-rounds/open-review-rounds';
 import { wordList } from '../../../core/runtime/word-list';
+
+/** How many launches a step of a run had: what the step's row counts. */
+export type LaunchCounts = (key: string, step: string) => Promise<number>;
+
+/** For a caller that has no row to read: no step launched. */
+const noLaunches: LaunchCounts = () => Promise.resolve(0);
 
 /** The log of one reviewer or the report, only when it was written since the open round began. */
 export async function roundLog(outputs: OutputFiles, run: RunEntity, name: string): Promise<string> {
@@ -181,6 +184,7 @@ export async function chipAttempts(
   outputs: OutputFiles,
   round: { attempts: number; status: string } | null,
   serverSteps: ReadonlySet<string> = new Set(),
+  launches: LaunchCounts = noLaunches,
 ): Promise<number> {
   if (isReviewStep(name)) {
     return round ? round.attempts : reviewerAttempts(name, stats, documents);
@@ -193,15 +197,7 @@ export async function chipAttempts(
   if (last === 0 || serverSteps.has(name)) {
     return last;
   }
-  const recorded = join(outputs.root, 'data', runFileName(run.key, name, 'launches'));
-  const hasRecord = await access(recorded).then(
-    () => true,
-    () => false,
-  );
-  if (!hasRecord || (await launchCount(outputs.root, run.key, name, run.activeAttempt)) === 0) {
-    return 0;
-  }
-  return last;
+  return (await launches(run.key, name)) === 0 ? 0 : last;
 }
 
 /**

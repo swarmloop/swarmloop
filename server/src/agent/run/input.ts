@@ -1,16 +1,28 @@
 import type { PricedRequest } from '../stream/request-usage';
 import type { ChatUsage } from '../stream/since-recorded';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { SessionState } from '../limits/limits';
 import type { Effort } from '../../contract/steps/effort';
 import type { AgentHelper } from '../../integrations/agent-runtime/agent-runtime';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { ManifestHosts, ProjectLaunch } from '../../sandbox/launch/launch';
 
+/**
+ * Where a launch keeps its chat and the count of its step's launches. The launcher builds it from the step's row; the
+ * agent layer only calls it. `save` keeps the runtime of the launch with the session.
+ */
+export interface SessionSlot {
+  read(): Promise<SessionState | null>;
+  save(state: SessionState): Promise<void>;
+  drop(): Promise<void>;
+  countLaunch(step: string): Promise<void>;
+}
+
 export interface AgentRunInput {
   prompt: string;
   workspace: string;
   outputFile: string;
-  sessionFile: string;
+  sessionFile: SessionSlot;
   runtime: RuntimeName;
   model: string;
   /** How hard the agent works. Without it the runtime runs at its own default. */

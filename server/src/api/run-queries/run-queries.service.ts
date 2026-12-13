@@ -8,6 +8,7 @@ import { RunDependencyRepository } from '../../history/runs/dependencies/run-dep
 import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { AgentCallTextRepository } from '../../history/agent-calls/agent-call-text.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { CommandRepository } from '../../history/commands/command.repository';
@@ -96,6 +97,7 @@ export class RunQueriesService {
     private readonly calls: AgentCallRepository,
     private readonly dependencies: RunDependencyRepository,
     private readonly callTextRows: AgentCallTextRepository,
+    private readonly agentSteps: AgentStepRepository,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly gate: ContainerGate = new ContainerGate(),
     @Optional() private readonly turns?: PlannerTurns,
@@ -200,6 +202,7 @@ export class RunQueriesService {
             checkCommands,
             openRelaunch(relaunches),
             this.serverSteps(),
+            (key, step) => this.agentSteps.launches(key, step),
           ),
           this.gate.agentWait(run.key),
         ),

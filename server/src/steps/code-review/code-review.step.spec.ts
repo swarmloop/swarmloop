@@ -1,3 +1,5 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
@@ -482,15 +484,18 @@ describe('code-review step', () => {
 
   it('continues an interrupted reviewer and keeps a finished return', async () => {
     gitWorktree(join(root, 'worktrees', 'PROJ-94', 'billing-api'));
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-94-code-review-behavior-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'behavior-chat', resumed: false, completed: false, killReason: 'time', usd: 1 })}\n`,
-    );
     const agent = jest.fn(async (input: AgentRunInput) =>
       result(input.step.endsWith('report') ? reportReply('The checks are in.') : reply(input.step, 'ok'), input.step),
     );
     useAgent(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-94', 'code-review-behavior', {
+      runtime: 'cursor',
+      chatId: 'behavior-chat',
+      resumed: false,
+      completed: false,
+      killReason: 'time',
+      usd: 1,
+    });
     await seed(app, 'PROJ-94');
     const runs = app.get(RunRepository);
     const run = await runs.findRun('PROJ-94');

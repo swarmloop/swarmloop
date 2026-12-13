@@ -1,5 +1,7 @@
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
+import type { SessionSlot } from '../../../agent/run/input';
 import { once } from 'events';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AgentLaunch } from '../../../agent/launch/launch';
@@ -75,7 +77,7 @@ describe('AgentLauncher relaunch', () => {
       testEnv({ CURSOR_API_KEY: 'k', ANTHROPIC_API_KEY: 'k', AGENTS_IMPLEMENT: 'cursor:m', SWARMLOOP_ROOT: root }),
     );
     const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop(), pricedModels(clock).stored);
-    const launcher = new AgentLauncher(runner, new RunStop());
+    const launcher = new AgentLauncher(runner, new RunStop(), memoryAgentSteps());
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
     const { events, sink, next } = recordedEvents();
     const scope = { runId: 1, attemptId: 'attempt-1', step: 'implement' as const, root, clock, sink };
@@ -163,7 +165,7 @@ describe('AgentLauncher loop', () => {
       testEnv({ CURSOR_API_KEY: 'k', AGENTS_IMPLEMENT: 'cursor:m', SWARMLOOP_ROOT: root, LOOP_REPEAT: 2 }),
     );
     const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop(), pricedModels(clock).stored);
-    const launcher = new AgentLauncher(runner, new RunStop(), undefined, config);
+    const launcher = new AgentLauncher(runner, new RunStop(), memoryAgentSteps(), undefined, config);
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
     const { events, sink } = recordedEvents();
     const scope = { runId: 1, attemptId: 'attempt-1', step: 'implement' as const, root, clock, sink };
@@ -222,7 +224,7 @@ describe('AgentLauncher host sleep', () => {
     } as unknown as SandboxService;
     const config = new AppConfig(testEnv({ CURSOR_API_KEY: 'k', AGENTS_IMPLEMENT: 'cursor:m', SWARMLOOP_ROOT: root }));
     const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop(), pricedModels(clock).stored);
-    const launcher = new AgentLauncher(runner, new RunStop());
+    const launcher = new AgentLauncher(runner, new RunStop(), memoryAgentSteps());
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
     const { events, sink, next } = recordedEvents();
     const scope = { runId: 1, attemptId: 'attempt-1', step: 'implement' as const, root, clock, sink };
@@ -302,7 +304,7 @@ describe('AgentLauncher effort', () => {
         return Promise.resolve();
       },
     };
-    const launcher = new AgentLauncher(runner as never, new RunStop());
+    const launcher = new AgentLauncher(runner as never, new RunStop(), memoryAgentSteps());
     await runInStepScope(scope, () =>
       launcher.launch({
         root,
@@ -372,7 +374,7 @@ describe('AgentLauncher for an owner that is not a run', () => {
       } as never,
       { finishVisit } as never,
     );
-    const launcher = new AgentLauncher({ run } as never, new RunStop(), failover);
+    const launcher = new AgentLauncher({ run } as never, new RunStop(), memoryAgentSteps(), failover);
     const owner = {
       id: 7,
       agentCalls: 0,
@@ -489,7 +491,7 @@ describe('AgentLauncher log folder', () => {
         });
       },
     } as unknown as AgentProcessRunner;
-    const launcher = new AgentLauncher(runner, new RunStop());
+    const launcher = new AgentLauncher(runner, new RunStop(), memoryAgentSteps());
     const run = { id: 1, runtime: 'cursor', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
     await launcher.launch({
       root,
@@ -528,23 +530,14 @@ describe('AgentLauncher chat key', () => {
     const begun: { key: string }[] = [];
     const run = jest.fn(
       async (input: {
-        sessionFile: string;
+        sessionFile: SessionSlot;
         runtime: string;
         resumeChatId: string | null;
         runKey: string;
         chatKey?: string;
       }) => {
         mkdirSync(join(root, 'data', 'runs', 'chat-a', 'agent-state', 'implement'), { recursive: true });
-        writeFileSync(
-          input.sessionFile,
-          JSON.stringify({
-            runtime: input.runtime,
-            chatId: 'chat-9',
-            resumed: true,
-            completed: true,
-            killReason: null,
-          }),
-        );
+        await input.sessionFile.save({ chatId: 'chat-9', resumed: true, completed: true, killReason: null });
         return {
           responseText: 'ok',
           chatId: 'chat-9',
@@ -562,12 +555,20 @@ describe('AgentLauncher chat key', () => {
         };
       },
     );
-    const launcher = new AgentLauncher({ run } as never, new RunStop(), undefined, undefined, undefined, {
-      begin: async (request: { key: string }) => {
-        begun.push({ key: request.key });
-        return undefined;
-      },
-    } as never);
+    const launcher = new AgentLauncher(
+      { run } as never,
+      new RunStop(),
+      memoryAgentSteps(),
+      undefined,
+      undefined,
+      undefined,
+      {
+        begin: async (request: { key: string }) => {
+          begun.push({ key: request.key });
+          return undefined;
+        },
+      } as never,
+    );
     const launch = (key: string, patch: object = {}) =>
       launcher.launch({
         root,

@@ -110,7 +110,7 @@ describe('a backlog planner turn sends its commands to a run that waits on a que
     await pass();
     const asked = (await documents().latestBody(KEY, 'subtask_questions')) ?? '';
     expect(asked).toContain('R3 is still missing after gap task gap-1 merged');
-    writeChat(flow.app.root, KEY, 'claude');
+    await writeChat(flow.app.app, flow.app.root, KEY, 'claude');
     // The passes above ran the step by hand: the epic waits where its own question was asked.
     const waiting = (await runs().findRun(KEY))!;
     writeRunState(waiting, { status: 'waiting', currentStep: 'implement' });

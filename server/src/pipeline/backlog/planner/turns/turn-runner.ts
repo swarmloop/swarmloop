@@ -136,7 +136,12 @@ export class BacklogTurnRunner {
       // Before the brief: building it writes into the chat's state folder, which would hide a chat whose state is gone.
       const env = this.config.env;
       const planner = await plannerChatFor(
-        { root: root(this.config), share: env.BACKLOG_CHAT_CONTEXT_SHARE, calls: this.calls },
+        {
+          root: root(this.config),
+          steps: this.door.agentSteps,
+          share: env.BACKLOG_CHAT_CONTEXT_SHARE,
+          calls: this.calls,
+        },
         backlog.id as number,
         agents[0],
       );

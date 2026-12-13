@@ -29,7 +29,7 @@ import {
 } from './session';
 
 export { buildAgentArgs, reviewBriefMount, spillPrompt } from '../launch/args';
-export { AGENT_CONTINUE, readSession } from './session';
+export { AGENT_CONTINUE } from './session';
 
 export const AGENT_RUNNER = Symbol('AGENT_RUNNER');
 

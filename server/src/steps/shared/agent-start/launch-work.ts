@@ -8,12 +8,12 @@ import type { AgentLaunchRequest } from './agent-launch-request';
 import { promptSections } from '../prompts/prompt-manifest';
 
 /**
- * Why a launch starts a new chat. A session file that exists but gave no chat belongs to another runtime.
+ * Why a launch starts a new chat. A stored session that gave no chat belongs to another runtime.
  * `replay` is not told apart here: `PipelineService.replay` starts a run through the instructions document, and no flag reaches the launch.
  */
 function newChatReason(
   resume: boolean | undefined,
-  hasFile: boolean,
+  hasSession: boolean,
   removed: boolean,
 ): 'fresh by step policy' | 'runtime changed' | 'no stored chat' | 'chat state removed' {
   if (resume === false) {
@@ -22,7 +22,7 @@ function newChatReason(
   if (removed) {
     return 'chat state removed';
   }
-  return hasFile ? 'runtime changed' : 'no stored chat';
+  return hasSession ? 'runtime changed' : 'no stored chat';
 }
 
 /** Records what the agent did: a tool call, or its own whole text. */

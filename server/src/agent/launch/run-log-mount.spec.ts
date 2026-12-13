@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync } from 'fs';
+import { memorySlot } from '../../testing/memory-agent-steps';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
@@ -23,7 +24,7 @@ function setup() {
         prompt,
         workspace: worktree,
         outputFile: join(root, 'out.txt'),
-        sessionFile: join(root, 'session.json'),
+        sessionFile: memorySlot(),
         runtime: 'claude',
         model: 'claude-sonnet-5-5',
         agentCalls: 0,

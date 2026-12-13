@@ -20,7 +20,8 @@ import { REASON } from '../contract/reasons/reason-words';
 import type { BacklogTurnResult } from '../agent-result/definitions/backlog-turn';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { plannerChatKey } from '../pipeline/backlog/planner/chat-key';
-import { sessionFileName, sessionHome } from '../history/accounts/session-group';
+import type { SessionState } from '../agent/limits/limits';
+import { sessionHome } from '../history/accounts/session-group';
 import { agentStateDir } from '../sandbox/launch/launch';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/commands/command.service';
@@ -60,7 +61,9 @@ describe('a backlog of two repositories is planned, run and accepted through the
   let launches: {
     prompt: string;
     mount: ReturnType<typeof attachmentsMount>;
-    sessionFile?: string;
+    chatKey?: string;
+    /** The session its chat held when the turn started. */
+    stored: SessionState | null;
   }[];
 
   beforeEach(async () => {
@@ -72,13 +75,14 @@ describe('a backlog of two repositories is planned, run and accepted through the
       tasks: TASKS,
     });
     const scripted = blocks.run.bind(blocks);
-    blocks.run = (input) => {
+    blocks.run = async (input) => {
       if (input.step === 'backlog-plan') {
         const config = flow.app.app.get(AppConfig);
         launches.push({
           prompt: input.prompt ?? '',
           mount: attachmentsMount(attachmentsDir(config, input.runKey ?? '')),
-          sessionFile: input.sessionFile,
+          chatKey: input.chatKey,
+          stored: (await input.sessionFile?.read()) ?? null,
         });
       }
       return scripted(input);
@@ -224,9 +228,9 @@ describe('a backlog of two repositories is planned, run and accepted through the
 
     expect(launches).toHaveLength(2);
     const [first, second] = launches;
-    const session = sessionFileName(plannerChatKey(id), 'backlog-plan');
-    expect(first.sessionFile).toMatch(new RegExp(`${session}$`));
-    expect(second.sessionFile).toBe(first.sessionFile);
+    expect([first.chatKey, second.chatKey]).toEqual([plannerChatKey(id), plannerChatKey(id)]);
+    expect(first.stored).toBeNull();
+    expect(second.stored?.chatId).toBe('chat-backlog-plan');
     expect(first.prompt).toContain('You keep one chat for this backlog');
     expect(second.prompt).toContain('Thanks, carry on.');
     expect(second.prompt).not.toContain('You keep one chat for this backlog');

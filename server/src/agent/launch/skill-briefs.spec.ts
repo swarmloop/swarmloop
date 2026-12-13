@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'fs';
+import { memorySlot } from '../../testing/memory-agent-steps';
 import { tmpdir } from 'os';
 import { dirname, join, relative } from 'path';
 import { AppConfig } from '../../config/env/env';
@@ -97,7 +98,7 @@ describe('AgentLaunchPrep skill briefs', () => {
         prompt: 'short prompt',
         workspace: join(root, 'ws'),
         outputFile: join(root, 'out.txt'),
-        sessionFile: join(root, 'session.json'),
+        sessionFile: memorySlot(),
         runtime: 'cursor',
         model: 'm',
         agentCalls: 0,

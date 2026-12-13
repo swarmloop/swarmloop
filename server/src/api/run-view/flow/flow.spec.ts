@@ -140,19 +140,28 @@ describe('return words', () => {
 
 describe('visits of an epic that waits for its tasks', () => {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-visits-'));
-  mkdirSync(join(root, 'data'));
-  writeFileSync(join(root, 'data', 'K-1-implement-launches.txt'), '1\n');
+  let launched = 1;
   const run = { key: 'K-1', status: 'waiting', currentStep: 'checks', activeAttempt: null } as RunEntity;
   const pass = (attempt: number, model: string | null): StepStatEntity =>
     ({ id: attempt, step: 'implement', attempt, model, status: 'done' }) as StepStatEntity;
   const countOf = async (stats: StepStatEntity[]): Promise<number | undefined> =>
-    (await phases(run, stats, [], root)).flatMap((phase) => phase.steps).find((step) => step.name === 'implement')
-      ?.attempts;
+    (await phases(run, stats, [], root, [], undefined, [], undefined, new Set(), () => Promise.resolve(launched)))
+      .flatMap((phase) => phase.steps)
+      .find((step) => step.name === 'implement')?.attempts;
 
   it('counts only the visits in which an agent ran', async () => {
     expect(await countOf([pass(1, null), pass(2, null), pass(3, 'claude-opus-5-5')])).toBe(1);
     expect(await countOf([pass(1, null), pass(2, null)])).toBe(0);
     expect(await countOf([pass(1, 'm'), pass(2, null), pass(3, 'm')])).toBe(2);
+  });
+
+  it('shows no visit for a step whose row counts no launch', async () => {
+    launched = 0;
+    try {
+      expect(await countOf([pass(1, 'm'), pass(2, 'm')])).toBe(0);
+    } finally {
+      launched = 1;
+    }
   });
 
   it('counts a provider-limit stop and the launch after it as one visit, and a trailing stop as one', async () => {

@@ -1,9 +1,11 @@
 import 'reflect-metadata';
+import { seedSession } from './memory-agent-steps';
+import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import { storeRun } from './store-run.spec-helpers';
-import { mkdirSync, readdirSync, writeFileSync } from 'fs';
+import { mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
 import type { Subtask } from '../contract/steps/subtask';
-import { sessionFileName, sessionHome } from '../history/accounts/session-group';
+import { sessionHome } from '../history/accounts/session-group';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { storedState } from '../history/run-state';
@@ -70,15 +72,13 @@ describe('a return to a split parent whose tasks are merged', () => {
     await documents.putDocument(run, 'implementation', '- the tasks merged\n');
     await documents.putDocument(run, 'subtasks', `${JSON.stringify([merged('a'), merged('b')])}\n`);
     mkdirSync(join(flow.app.root, 'worktrees', KEY, 'demo'), { recursive: true });
-    plannerChat();
+    await plannerChat();
   }
 
   /** The epic's planner chat, as its plan visit left it: the planner is asked in that chat. */
-  function plannerChat(): void {
-    const data = join(flow.app.root, 'data');
-    mkdirSync(join(data, 'runs', KEY, 'agent-state', sessionHome('plan')), { recursive: true });
-    const session = { runtime: 'claude', chatId: 'chat-plan', resumed: true, completed: true, killReason: null };
-    writeFileSync(join(data, sessionFileName(KEY, 'plan')), JSON.stringify(session));
+  async function plannerChat(): Promise<void> {
+    mkdirSync(join(flow.app.root, 'data', 'runs', KEY, 'agent-state', sessionHome('plan')), { recursive: true });
+    await seedSession(flow.app.app.get(AgentStepRepository), KEY, 'plan', { runtime: 'claude', chatId: 'chat-plan' });
   }
 
   afterEach(async () => {
