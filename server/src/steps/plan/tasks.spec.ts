@@ -306,6 +306,24 @@ describe('shared files', () => {
     expect(lines).toEqual(['b depends on a: both change x.ts']);
   });
 
+  it('a folder entry and a file under it tie two tasks, and the decision names the file', () => {
+    const result = stored([task('a', [], ['server/src/agent']), task('b', [], ['server/src/agent/launch/launch.ts'])]);
+    expect(result.depends).toEqual({ a: [], b: ['a'] });
+    expect(result.contract).toContain('- b depends on a: both change server/src/agent/launch/launch.ts');
+  });
+
+  it('a folder with a trailing slash ties a file under it', () => {
+    const result = stored([task('a', [], ['server/src/api/x.ts']), task('b', [], ['server/src/api/'])]);
+    expect(result.depends).toEqual({ a: [], b: ['a'] });
+    expect(result.contract).toContain('- b depends on a: both change server/src/api/x.ts');
+  });
+
+  it('a folder does not tie a file of a sibling folder with the same prefix', () => {
+    const result = stored([task('a', [], ['server/src/agent']), task('b', [], ['server/src/agents/x.ts'])]);
+    expect(result.depends).toEqual({ a: [], b: [] });
+    expect(result.contract).not.toContain('decisions:');
+  });
+
   it('leaves two started tasks that share a file as they are', () => {
     const [a, b] = [plain('a', ['x.ts']), plain('b', ['x.ts'])];
     expect(chainSharedFiles([a, b], new Set(['a', 'b']))).toEqual([]);

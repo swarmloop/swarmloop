@@ -11,6 +11,7 @@ import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { BacklogEvents } from '../events';
 import { BacklogMerge } from '../main/merge';
 import { EpicMainMoves } from '../main/epic-main-moves';
+import { EpicFiles } from './epic-files';
 import { OneActiveMilestone } from './one-active-milestone';
 import { MainWaitWake } from '../main/wait-wake';
 import { TaskRunSkip } from '../actions/task-run-skip';
@@ -68,6 +69,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     private readonly taskRun: TaskRunSkip,
     private readonly mainWake: MainWaitWake,
     private readonly oneActive: OneActiveMilestone,
+    private readonly epicFiles: EpicFiles,
   ) {}
 
   /** Calls `listener` at the end of each events pass, before tasks are chosen. Returns the way to stop. */
@@ -119,6 +121,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     const mains = new Map<string, MainReading>();
     await this.merge.run(backlogs, mains);
     await this.events.observe(backlogs, mains);
+    await this.epicFiles.run(backlogs);
     await this.epicMoves.run(backlogs, mains);
     await this.mainWake.run(backlogs, mains);
     await this.notify();

@@ -1,18 +1,18 @@
 import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
-import { chainSharedFiles } from '../../../steps/plan/tasks';
+import { decisionLine, sharedFileEdges, type SharedFileEdge } from '../../../steps/plan/tasks';
 import type { BacklogWriters, MilestoneRecord } from '../../../history/backlog/writers';
 import { claimOrRefuse } from '../actions/task-claim';
 import { milestoneStartOrder } from './rules';
 import { isStarted } from './task-rules';
 import { mayStart } from './task-readiness';
 
-/** The backlog's tasks with the dependencies the shared files added, the tasks that gained one and one decision line per edge. */
+/** The backlog's tasks with the chain edges the shared files make, the tasks whose chain edges changed and one decision line per new edge. */
 export interface ChainedBacklog {
   tasks: BacklogTaskRecord[];
-  /** The slugs of the tasks that gained a dependency. */
+  /** The slugs of the tasks that gained or lost a chain edge. */
   touched: string[];
-  /** The epic's own line for each edge: `<later> depends on <earlier>: both change <file>`. */
+  /** The epic's own line for each new edge: `<later> depends on <earlier>: both change <file>`. */
   decisions: string[];
 }
 
@@ -21,14 +21,43 @@ function cannotMove(record: BacklogTaskRecord): boolean {
   return isStarted(record) && (record.runState === 'failed' || record.runState === 'stopped');
 }
 
+/** The chain edges a record holds now: the slugs it lists among its depends that the chain made. */
+function chainEdges(record: BacklogTaskRecord): string[] {
+  return (record.chained ?? []).filter((slug) => record.depends.includes(slug));
+}
+
+/** The record as the chain reads it: a task that has not started loses its chain edges, which the chain makes again. */
+function copyOf(record: BacklogTaskRecord, slugs: ReadonlySet<string>): Subtask {
+  const held = isStarted(record) ? [] : chainEdges(record);
+  return {
+    id: record.slug,
+    title: record.title,
+    description: record.description,
+    depends: record.depends.filter((id) => slugs.has(id) && !held.includes(id)),
+    files: record.files,
+    proof: '',
+    status: 'pending',
+  };
+}
+
+/** The record with the chain edges the chain made now in place of the ones it held: what a person or a planner wrote stays. */
+function remade(record: BacklogTaskRecord, edges: SharedFileEdge[]): BacklogTaskRecord {
+  const made = edges.filter((edge) => edge.later === record.slug).map((edge) => edge.earlier);
+  const old = chainEdges(record);
+  if (made.length === old.length && made.every((slug) => old.includes(slug))) return record;
+  return { ...record, depends: [...record.depends.filter((slug) => !old.includes(slug)), ...made], chained: made };
+}
+
 /**
- * Chains every task of the backlog that is not settled by the epic's `chainSharedFiles`: a started task whose run is
+ * Chains every task of the backlog that is not settled by the epic's `sharedFileEdges`: a started task whose run is
  * working or waiting counts as earlier than every task that has not started, the others go in plan order: by the order their milestones start in
  * (the active one, the chain queued behind it, the rest by number; an item with no milestone last), then by position.
  * A task that may start now (the owner asked to run it, or its milestone is active) ranks first, also when no milestone is
  * active, ahead of every milestone that has not started.
  * So a task never waits for one that cannot start before it, and no edge is added to a started task.
- * Every file counts, docs too. A settled task holds nothing up: it gains no edge and gives none; nor does a started task
+ * Every file counts, docs too, and a folder entry counts for the files under it. The chain edges of every task that has not
+ * started are dropped and made again from this order, so an edge never outlives the order it was made in; what a person
+ * or a planner wrote stays. A settled task holds nothing up: it gains no edge and gives none; nor does a started task
  * whose run failed or stopped, which moves onto main as after any merge when it goes on again. Requirement refs among
  * the depends are left out of the chaining, as the dependency check reads them on the chained result.
  */
@@ -43,24 +72,15 @@ export function chainBacklog(records: BacklogTaskRecord[], milestones: Milestone
     .filter((record) => !settled(record) && !cannotMove(record))
     .sort((a, b) => rank(a) - rank(b) || a.position - b.position);
   const slugs = new Set(open.map((record) => record.slug));
-  const copies: Subtask[] = open.map((record) => ({
-    id: record.slug,
-    title: record.title,
-    description: record.description,
-    depends: record.depends.filter((id) => slugs.has(id)),
-    files: record.files,
-    proof: '',
-    status: 'pending',
-  }));
-  const kept = new Map(copies.map((copy) => [copy.id, copy.depends.length]));
-  const started = new Set(open.filter(isStarted).map((record) => record.slug));
-  const decisions = chainSharedFiles(copies, started);
-  const added = new Map(copies.map((copy) => [copy.id, copy.depends.slice(kept.get(copy.id))]));
-  const tasks = records.map((record) => {
-    const gained = added.get(record.slug) ?? [];
-    return gained.length === 0 ? record : { ...record, depends: [...record.depends, ...gained] };
-  });
-  const touched = records.filter((record) => (added.get(record.slug) ?? []).length > 0).map((record) => record.slug);
+  const edges = sharedFileEdges(
+    open.map((record) => copyOf(record, slugs)),
+    new Set(open.filter(isStarted).map((record) => record.slug)),
+  );
+  const tasks = records.map((record) => (open.includes(record) && !isStarted(record) ? remade(record, edges) : record));
+  const touched = tasks.filter((task, index) => task !== records[index]).map((task) => task.slug);
+  const decisions = edges
+    .filter((edge) => !chainEdges(records.find((record) => record.slug === edge.later)!).includes(edge.earlier))
+    .map(decisionLine);
   return { tasks, touched, decisions };
 }
 

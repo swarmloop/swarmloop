@@ -78,8 +78,11 @@ export class BacklogTaskActions {
         const attachments = await this.attachments.claim(task, body[index].attachments ?? []);
         saved.push(await writers.saveTask({ ...task, attachments }));
       }
-      // A task saved before the later ones of its batch could not link to them: saved again, it links to every one.
-      for (const task of saved.filter(({ depends }) => depends.length > 0)) await writers.saveTask(task);
+      // A task saved before the later ones of its batch could not link to them: saved again, it links to every one,
+      // and keeps the chain edges it was given, which the first save could not mark either.
+      for (const [index, task] of saved.entries()) {
+        if (task.depends.length > 0) await writers.saveTask({ ...task, chained: mine[index].chained });
+      }
       await this.moves.writeEdges(writers, backlog, chained, mine, who);
       await this.support.record(writers, backlog.id as number, who, 'add tasks', { tasks: slugs.join(', ') }, context);
     });
