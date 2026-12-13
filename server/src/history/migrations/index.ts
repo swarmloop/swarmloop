@@ -84,6 +84,7 @@ import { BacklogTurnMilestoneIndex1799700000001 } from './1799700000001-backlog-
 import { RunFixesFlaky1799800000000 } from './1799800000000-run-fixes-flaky';
 import { RunFinalFigures1799900000000 } from './1799900000000-run-final-figures';
 import { StoredHostFacts1800000000000 } from './1800000000000-stored-host-facts';
+import { RunEndedAt1800000000000 } from './1800000000000-run-ended-at';
 
 export const migrations = [
   InitialSchema1793664000000,
@@ -169,4 +170,5 @@ export const migrations = [
   RunFixesFlaky1799800000000,
   RunFinalFigures1799900000000,
   StoredHostFacts1800000000000,
+  RunEndedAt1800000000000,
 ];

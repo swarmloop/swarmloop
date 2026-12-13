@@ -4,22 +4,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { listRuns, removeRun as deleteRun } from '../../lib/endpoints/endpoints';
 import { useLiveActions, useLiveBridge } from '../shell';
 import type { RunSummary } from '@contract/api';
-import type { PartCounts } from '@contract/views/run-list';
+import type { PartCounts, RunsQuery } from '@contract/views/run-list';
 
 const WORKING_TICK_MS = 1000;
 const IDLE_TICK_MS = 30_000;
+
+/** True when the held query has a filter or a cursor: its rows and counts are the server's, not the live list's. */
+function isServerPage(view: RunsQuery): boolean {
+  return [view.cursor, view.backlog, view.outcome, view.ended].some((word) => word !== undefined);
+}
 
 export function useRuns(): {
   runs: RunSummary[];
   counts: PartCounts;
   otherMatches: number;
-  /** The cursor of the next page of the shown part, or null on the last page. */
+  /** The cursor of the next (older) page of the shown query, or null on the last page. */
   next: string | null;
+  /** The cursor of the previous (newer) page of the shown query, or null on the first page. */
+  previous: string | null;
   /** True while the list of a newly chosen part has not arrived. */
   listing: boolean;
-  loadingMore: boolean;
-  /** Loads the page after the last one shown; one request at a time. */
-  loadMore: () => void;
   loaded: boolean;
   now: number;
   error: string | null;
@@ -33,16 +37,16 @@ export function useRuns(): {
   const connects = useLiveBridge((snapshot) => snapshot.connects);
   const loaded = useLiveBridge((snapshot) => snapshot.loaded);
   const counts = useLiveBridge((snapshot) => snapshot.counts);
-  const { part, q } = useLiveBridge((snapshot) => snapshot.view);
+  const view = useLiveBridge((snapshot) => snapshot.view);
+  const listStamp = useLiveBridge((snapshot) => snapshot.listStamp);
   const next = useLiveBridge((snapshot) => snapshot.next);
+  const previous = useLiveBridge((snapshot) => snapshot.previous);
   const otherMatches = useLiveBridge((snapshot) => snapshot.otherMatches);
   const listing = useLiveBridge((snapshot) => snapshot.listing);
   const { setRuns, setPage } = useLiveActions();
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const mounted = useRef(true);
-  const loadingMoreNow = useRef(false);
 
   const fail = useCallback((cause: unknown): void => {
     if (mounted.current) {
@@ -52,37 +56,14 @@ export function useRuns(): {
 
   const reload = useCallback((): void => {
     setError(null);
-    const view = { part, q };
     listRuns(view)
       .then((page) => {
         if (mounted.current) {
-          setPage(page, view, false);
+          setPage(page, view);
         }
       })
       .catch(fail);
-  }, [part, q, setPage, fail]);
-
-  const loadMore = (): void => {
-    if (next === null || loadingMoreNow.current) {
-      return;
-    }
-    loadingMoreNow.current = true;
-    setLoadingMore(true);
-    const view = { part, q };
-    listRuns({ ...view, cursor: next })
-      .then((page) => {
-        if (mounted.current) {
-          setPage(page, view, true);
-        }
-      })
-      .catch(fail)
-      .finally(() => {
-        loadingMoreNow.current = false;
-        if (mounted.current) {
-          setLoadingMore(false);
-        }
-      });
-  };
+  }, [view, setPage, fail]);
 
   useEffect(() => {
     mounted.current = true;
@@ -101,18 +82,41 @@ export function useRuns(): {
     seenConnects.current = connects;
   }, [connects, reload]);
 
-  // While a filter finds nothing, the hint of how many runs the other part holds follows the counts.
-  const countsKey = `${counts.active}/${counts.done}/${counts.planned}/${counts.all}`;
-  const seenCounts = useRef(countsKey);
-  useEffect(() => {
-    if (seenCounts.current === countsKey) {
+  // A live change of a held view with a filter or a cursor reads its page again from the server, one request at a
+  // time: a change that comes while one is in flight makes one more request after it.
+  const latestView = useRef(view);
+  latestView.current = view;
+  const reading = useRef<RunsQuery | null>(null);
+  const folded = useRef(false);
+  const readHeld = useCallback(async (): Promise<void> => {
+    if (reading.current === view) {
+      folded.current = true;
       return;
     }
-    seenCounts.current = countsKey;
-    if (q !== '' && runs.length === 0) {
-      reload();
+    reading.current = view;
+    try {
+      do {
+        folded.current = false;
+        const page = await listRuns(view);
+        if (mounted.current) {
+          setPage(page, view);
+        }
+      } while (folded.current && latestView.current === view);
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      if (reading.current === view) {
+        reading.current = null;
+      }
     }
-  }, [countsKey, q, runs.length, reload]);
+  }, [view, setPage, fail]);
+  const seenStamp = useRef(listStamp);
+  useEffect(() => {
+    if (listStamp !== seenStamp.current && isServerPage(view)) {
+      void readHeld();
+    }
+    seenStamp.current = listStamp;
+  }, [listStamp, view, readHeld]);
 
   useEffect(() => {
     setError(null);
@@ -136,9 +140,8 @@ export function useRuns(): {
     counts,
     otherMatches,
     next,
+    previous,
     listing,
-    loadingMore,
-    loadMore,
     loaded,
     now,
     error,

@@ -101,6 +101,29 @@ describe('endpoints', () => {
     expect(vi.mocked(api).mock.calls).toEqual([['/overview/done']]);
   });
 
+  it('sends the backlog, outcome and ended filters only when set, an open side of the range as an empty string', async () => {
+    const from = '2026-11-01T00:00:00.000Z';
+    const to = '2026-11-30T00:00:00.000Z';
+    await listRuns({
+      part: 'done',
+      q: '',
+      cursor: 'c1',
+      backlog: 'shop',
+      outcome: 'merged',
+      ended: { from, to },
+    });
+    await listRuns({ part: 'done', q: '', ended: { from: null, to } });
+    await listRuns({ part: 'done', q: '', ended: { from, to: null } });
+
+    expect(vi.mocked(api).mock.calls).toEqual([
+      [
+        `/runs?${new URLSearchParams({ part: 'done', cursor: 'c1', backlog: 'shop', outcome: 'merged', ended: `${from}..${to}` })}`,
+      ],
+      [`/runs?${new URLSearchParams({ part: 'done', ended: `..${to}` })}`],
+      [`/runs?${new URLSearchParams({ part: 'done', ended: `${from}..` })}`],
+    ]);
+  });
+
   it('reads with GET paths and encodes the key once', async () => {
     await listRuns({ part: 'done', q: 'a b', cursor: 'c1' });
     await listRuns({ part: 'active', q: '' });

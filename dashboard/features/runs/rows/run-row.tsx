@@ -8,12 +8,15 @@ import ListItemButton from '@mui/material/ListItemButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
+import { needsYou } from '@contract/views/run-list';
 import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { openRunMs } from '../../../lib/format/elapsed';
 import type { epicFigures } from '@contract/steps/epic-figures';
 import { etaText } from '../../../lib/format/eta-words';
-import { duration, money, relative, when } from '../../../lib/format/format';
-import { RunStateIcon, runWord } from '../../run';
+import { duration, money, when } from '../../../lib/format/format';
+import { RunStateIcon, runWord, toneColor } from '../../run';
+import { ProgressBar } from '../../../components/ui/progress-bar';
+import { WorkingDot } from './working-dot';
 import { RowDelete, useRowReveal } from './row-delete';
 import { rowButtonSx } from './row-style';
 
@@ -25,7 +28,53 @@ const ELLIPSIS = {
   overflowWrap: 'anywhere',
 } as const;
 
-/** One run as two lines: its state, name and last change, then its state word, step, time and cost. */
+/** The line under the title: a run that needs you says its state in its tone; any other the step, time and cost. */
+function RowFigures({
+  run,
+  view,
+  figures,
+  step,
+  totals,
+}: {
+  run: RunSummary;
+  view: ReturnType<typeof runWord>;
+  figures?: ReturnType<typeof epicFigures>;
+  step: string;
+  totals: { durationMs: number; usd: number };
+}): ReactElement {
+  if (needsYou(run)) {
+    return (
+      <Tooltip title={view.tip}>
+        <Box component="span" sx={{ color: toneColor(view.tone) }}>
+          {view.tone === 'error' ? `${view.word} · waits for you` : view.word}
+        </Box>
+      </Tooltip>
+    );
+  }
+  const parts = [
+    { text: step },
+    { text: figures?.time ?? duration(totals.durationMs), tip: figures?.timeTip },
+    { text: figures?.money ?? money(totals.usd), tip: figures?.moneyTip },
+  ].filter((part) => part.text);
+  return (
+    <>
+      {parts.map((part, index) => (
+        <Fragment key={part.text}>
+          {index > 0 ? ' · ' : null}
+          {part.tip ? (
+            <Tooltip title={part.tip}>
+              <span>{part.text}</span>
+            </Tooltip>
+          ) : (
+            part.text
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** One run: its state icon, title and time left, then its step, time and cost, its backlog and its step bar. */
 export function RunRow({
   run,
   selected,
@@ -54,12 +103,6 @@ export function RunRow({
   // An epic's time is the server's wall clock; any other run adds the step it is in, which `durationMs` leaves out.
   const totals = run.epic ?? { durationMs: run.durationMs + openRunMs(run, now), usd: run.usd };
   const eta = run.eta ? etaText(run.eta, now) : null;
-  const parts = [
-    { text: step },
-    { text: eta?.text ?? '', tip: eta?.tip },
-    { text: figures?.time ?? duration(totals.durationMs), tip: figures?.timeTip },
-    { text: figures?.money ?? money(totals.usd), tip: figures?.moneyTip },
-  ].filter((part) => part.text);
   return (
     <ListItem disablePadding disableGutters sx={{ mb: 0.5 }} {...handlers}>
       <ListItemButton
@@ -73,20 +116,24 @@ export function RunRow({
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, minWidth: 0 }}>
             {toggle}
             <Box sx={{ pt: 0.25, display: 'flex' }}>
-              <RunStateIcon view={view} size={16} />
+              {view.icon === 'working' ? <WorkingDot label={view.word} /> : <RunStateIcon view={view} size={16} />}
             </Box>
-            <Typography variant="body2" sx={{ fontWeight: 500, flex: 1, minWidth: 0, ...ELLIPSIS }}>
-              {run.title}
-            </Typography>
             <Tooltip title={`Started ${when(run.createdAt)} · Last change ${when(run.updatedAt)}`}>
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
-              >
-                {relative(run.updatedAt, new Date(now))}
+              <Typography variant="body2" sx={{ fontWeight: 500, flex: 1, minWidth: 0, ...ELLIPSIS }}>
+                {run.title}
               </Typography>
             </Tooltip>
+            {eta ? (
+              <Tooltip title={eta.tip}>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
+                >
+                  {eta.text}
+                </Typography>
+              </Tooltip>
+            ) : null}
             <RowDelete run={run} shown={shown} onRemove={onRemove} />
           </Box>
           <Typography
@@ -95,29 +142,19 @@ export function RunRow({
             component="div"
             sx={{ pl: toggle ? 3.5 : 0, ml: 2.75, fontVariantNumeric: 'tabular-nums', minWidth: 0 }}
           >
-            <Tooltip title={view.tip}>
-              <span>{view.word}</span>
-            </Tooltip>
-            {parts.map((part) => (
-              <Fragment key={part.text}>
-                {' · '}
-                {part.tip ? (
-                  <Tooltip title={part.tip}>
-                    <span>{part.text}</span>
-                  </Tooltip>
-                ) : (
-                  part.text
-                )}
-              </Fragment>
-            ))}
-            {run.backlog ? (
-              <>
-                {' · '}
-                <BacklogLabel label={run.backlog} />
-              </>
-            ) : null}
+            <RowFigures run={run} view={view} figures={figures} step={step} totals={totals} />
             {extras}
           </Typography>
+          {run.backlog ? (
+            <Box sx={{ pl: toggle ? 3.5 : 0, ml: 2.75, typography: 'caption', color: 'text.secondary' }}>
+              <BacklogLabel label={run.backlog} />
+            </Box>
+          ) : null}
+          {run.steps ? (
+            <Box sx={{ pl: toggle ? 3.5 : 0, ml: 2.75 }}>
+              <ProgressBar counts={run.steps} label={`${run.steps.done} steps done`} size="thin" />
+            </Box>
+          ) : null}
         </Box>
       </ListItemButton>
     </ListItem>

@@ -1,0 +1,137 @@
+'use client';
+
+import { useState } from 'react';
+import type { MouseEvent, ReactElement } from 'react';
+import Link from 'next/link';
+import type { Route } from 'next';
+import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import ListItemButton from '@mui/material/ListItemButton';
+import type { RunSummary } from '@contract/api';
+import { isPlanned } from '@contract/states/planned';
+import { BacklogLabel } from '../../../components/ui/backlog-label';
+import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
+import { clock, duration, money } from '../../../lib/format/format';
+import { RunStateIcon, runWord } from '../../run';
+import { RowDelete, useRowReveal } from '../rows/row-delete';
+
+const MONO = 'var(--font-mono)';
+
+/** The columns of a row: toggle, state icon, title and key, backlog, outcome, time, cost, ended, remove. */
+export const ROW_COLUMNS = '28px 24px minmax(0, 1fr) 180px 130px 80px 70px 80px 28px';
+
+/** The outcome column: how the run ended, the step it is at, or the state word of a planned run. */
+function outcomeWord(run: RunSummary): string {
+  if (run.state === 'failed') return 'failed';
+  if (run.outcome) return run.outcome;
+  if (isPlanned(run.state, run.stateReason)) return runWord(run).word;
+  return run.currentStep.replace(/[-_]/g, ' ');
+}
+
+function isPlainClick(event: MouseEvent): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+/** One run as a table row; a plain click on it opens the run, and its title stays a link for a new tab. */
+function RunTableRow({
+  run,
+  toggle,
+  indent = false,
+  onOpen,
+  onRemove,
+}: {
+  run: RunSummary;
+  toggle?: ReactElement;
+  indent?: boolean;
+  onOpen: (key: string) => void;
+  onRemove: (run: RunSummary) => void;
+}): ReactElement {
+  const { shown, handlers } = useRowReveal();
+  const view = runWord(run);
+  return (
+    <ListItemButton
+      component="li"
+      data-nav
+      {...handlers}
+      onClick={() => onOpen(run.key)}
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: ROW_COLUMNS,
+        columnGap: 1,
+        alignItems: 'center',
+        px: 1,
+        py: 0.5,
+        borderTop: 1,
+        borderColor: 'divider',
+        listStyle: 'none',
+      }}
+    >
+      <Box>{toggle}</Box>
+      <Box sx={{ display: 'flex' }}>
+        <RunStateIcon view={view} size={18} />
+      </Box>
+      <Box sx={{ minWidth: 0, pl: indent ? 2 : 0 }}>
+        <Box
+          component={Link}
+          href={`/runs/${run.key}` as Route}
+          prefetch={false}
+          onClick={(event: MouseEvent) => {
+            if (isPlainClick(event)) {
+              event.preventDefault();
+            } else {
+              event.stopPropagation();
+            }
+          }}
+          sx={{ color: 'inherit', fontSize: 14, textDecoration: 'none', overflowWrap: 'anywhere' }}
+        >
+          {run.title}
+        </Box>
+        <Box sx={{ fontFamily: MONO, fontSize: 12, color: 'text.secondary', overflowWrap: 'anywhere' }}>{run.key}</Box>
+      </Box>
+      <Box sx={{ minWidth: 0 }}>{run.backlog ? <BacklogLabel label={run.backlog} /> : null}</Box>
+      <Box sx={{ fontSize: 13 }}>{outcomeWord(run)}</Box>
+      <Box sx={{ fontFamily: MONO, fontSize: 13 }}>{duration(run.epic?.durationMs ?? run.durationMs)}</Box>
+      <Box sx={{ fontFamily: MONO, fontSize: 13 }}>{money(run.epic?.usd ?? run.usd)}</Box>
+      <Box sx={{ fontFamily: MONO, fontSize: 13 }}>{run.endedAt ? clock(run.endedAt) : ''}</Box>
+      <RowDelete run={run} shown={shown} onRemove={onRemove} />
+    </ListItemButton>
+  );
+}
+
+/** A top-level run; an epic opens to its subtasks as indented rows. */
+export function RunTableGroup({
+  run,
+  tasks,
+  onOpen,
+  onRemove,
+}: {
+  run: RunSummary;
+  tasks: RunSummary[];
+  onOpen: (key: string) => void;
+  onRemove: (run: RunSummary) => void;
+}): ReactElement {
+  const [open, setOpen] = useState(false);
+  const toggle =
+    tasks.length === 0 ? undefined : (
+      <IconButton
+        size="small"
+        aria-label={`${open ? 'Collapse' : 'Expand'} subtasks of ${run.title}`}
+        aria-expanded={open}
+        sx={{ p: 0, width: 22, height: 22 }}
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen(!open);
+        }}
+      >
+        <DisclosureIcon open={open} />
+      </IconButton>
+    );
+  return (
+    <>
+      <RunTableRow run={run} toggle={toggle} onOpen={onOpen} onRemove={onRemove} />
+      {open
+        ? tasks.map((task) => <RunTableRow key={task.key} run={task} indent onOpen={onOpen} onRemove={onRemove} />)
+        : null}
+    </>
+  );
+}

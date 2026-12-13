@@ -10,14 +10,14 @@ import { STEPS } from '@contract/steps/steps';
 import { answer } from './fixture-api';
 import { LISTED_BACKLOG_NAMES } from './fixtures/backlog-fixtures';
 import { reviewLog } from './fixtures/review-log';
-import { LISTED_RUN_KEYS } from './fixtures/run-fixtures';
+import { ACTIVE_RUN_KEYS, LISTED_RUN_KEYS } from './fixtures/run-fixtures';
 
 describe('the fixture API', () => {
-  it('answers the active runs: the working run and the one that waits for a person', async () => {
+  it('answers the active runs: the working run, the one that waits for a person and the listed working ones', async () => {
     const { status, body } = await answer('/runs?part=active');
     expect(status).toBe(200);
     const page = body as RunsPage;
-    expect(page.runs.map((run) => run.state)).toEqual(['working', 'waiting']);
+    expect(page.runs.map((run) => run.state)).toEqual(['working', 'waiting', ...ACTIVE_RUN_KEYS.map(() => 'working')]);
     expect(page.next).toBeNull();
   });
 

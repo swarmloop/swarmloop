@@ -21,6 +21,8 @@ interface DashboardHeaderProps {
   onNewRun: () => void;
   onMenu: () => void;
   phone: boolean;
+  /** Shows the menu button: on a phone, and on a page whose drawer is temporary at every width. */
+  showMenu: boolean;
   menuLabel: string;
 }
 
@@ -31,6 +33,7 @@ export function DashboardHeader({
   onNewRun,
   onMenu,
   phone,
+  showMenu,
   menuLabel,
 }: DashboardHeaderProps): ReactElement {
   return (
@@ -44,7 +47,7 @@ export function DashboardHeader({
       }}
     >
       <Toolbar>
-        {phone ? (
+        {showMenu ? (
           <IconButton edge="start" aria-label={menuLabel} onClick={onMenu}>
             <MenuIcon />
           </IconButton>

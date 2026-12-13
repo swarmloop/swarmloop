@@ -1,6 +1,6 @@
 import type { RunSummary } from '../api';
 import { REASON } from '../reasons/reason-words';
-import { filterRuns, isListedDone, parsePart } from './run-list';
+import { filterRuns, isListedDone, needsYou, parseEnded, parsePart, isRunOutcomeFilter } from './run-list';
 
 describe('isListedDone', () => {
   const ready = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
@@ -46,7 +46,14 @@ describe('filterRuns with planned runs', () => {
   });
 
   it('counts a planned group only as planned, and leaves it out of all', () => {
-    expect(filterRuns(runs, '', 'all').counts).toEqual({ active: 1, done: 1, planned: 1, all: 2 });
+    expect(filterRuns(runs, '', 'all').counts).toEqual({
+      active: 1,
+      'needs-you': 0,
+      working: 1,
+      done: 1,
+      planned: 1,
+      all: 2,
+    });
   });
 
   it('offers the matches of the part the list can offer, never planned ones to active or done', () => {
@@ -60,5 +67,122 @@ describe('filterRuns with planned runs', () => {
   it('parses planned as a part', () => {
     expect(parsePart('planned')).toBe('planned');
     expect(parsePart('nope')).toBe('active');
+  });
+});
+
+describe('the needs-you part', () => {
+  const person = { code: 'NEEDS_ANSWERS', message: 'x', on: 'person' as const };
+  const run = (
+    key: string,
+    state: RunSummary['state'],
+    reason: RunSummary['stateReason'] = null,
+    parentKey: string | null = null,
+  ) => ({ key, name: key, title: key, state, parentKey, stateReason: reason }) as unknown as RunSummary;
+  const runs = [
+    run('w', 'working'),
+    run('ask', 'waiting', person),
+    run('bad', 'failed'),
+    run('d', 'done'),
+    run('ask-sub', 'waiting', person, 'w'),
+  ];
+
+  it('is a run that waits for a person or has failed, never a working, done or nested one', () => {
+    expect(needsYou(runs[1])).toBe(true);
+    expect(needsYou(runs[2])).toBe(true);
+    expect(needsYou(runs[0])).toBe(false);
+    expect(needsYou(runs[3])).toBe(false);
+  });
+
+  it('lists those groups, counts them apart from the working ones, and leaves all as active plus done', () => {
+    const { visible, counts } = filterRuns(runs, '', 'needs-you');
+    expect(visible.map((r) => r.key)).toEqual(['ask', 'bad']);
+    expect(counts).toEqual({ active: 3, 'needs-you': 2, working: 1, done: 1, planned: 0, all: 4 });
+  });
+
+  it('offers the working matches when the search finds none among the needs-you ones', () => {
+    expect(filterRuns(runs, 'w', 'needs-you').otherMatches).toBe(1);
+    expect(filterRuns(runs, 'bad', 'needs-you').otherMatches).toBe(0);
+  });
+
+  it('parses needs-you as a part', () => {
+    expect(parsePart('needs-you')).toBe('needs-you');
+  });
+});
+
+describe('the backlog, outcome and ended filters', () => {
+  const run = (key: string, extra: Partial<RunSummary>): RunSummary =>
+    ({
+      key,
+      name: key,
+      title: key,
+      state: 'done',
+      parentKey: null,
+      stateReason: null,
+      ...extra,
+    }) as unknown as RunSummary;
+  const runs = [
+    run('a', {
+      outcome: 'merged',
+      endedAt: '2026-12-01T10:00:00.000Z',
+      backlog: { name: 'core', milestone: 1, task: 'login' },
+    }),
+    run('b', { outcome: 'closed', endedAt: '2026-12-05T10:00:00.000Z', backlog: { name: 'ui', milestone: 1 } }),
+    run('c', { outcome: 'skipped', endedAt: '2026-12-09T10:00:00.000Z', backlog: { name: 'core', milestone: 2 } }),
+    run('d', {
+      state: 'failed',
+      outcome: null,
+      endedAt: '2026-12-09T12:00:00.000Z',
+      backlog: { name: 'core', milestone: 2 },
+    }),
+    run('e', { state: 'working', outcome: null }),
+  ];
+  const keys = (filters: Parameters<typeof filterRuns>[3], q = '', part: 'all' | 'done' = 'all') =>
+    filterRuns(runs, q, part, filters).visible.map((r) => r.key);
+
+  it('parses an ended range with either side empty and rejects anything else', () => {
+    expect(parseEnded('2026-12-01T00:00:00.000Z..2026-12-05T00:00:00.000Z')).toEqual({
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2026-12-05T00:00:00.000Z',
+    });
+    expect(parseEnded('2026-12-01T00:00:00.000Z..')).toEqual({ from: '2026-12-01T00:00:00.000Z', to: null });
+    expect(parseEnded('..2026-12-05T00:00:00.000Z')).toEqual({ from: null, to: '2026-12-05T00:00:00.000Z' });
+    expect(parseEnded('..')).toEqual({ from: null, to: null });
+    for (const bad of ['', '2026-12-01', 'x..y', '2026-12-01T00:00:00.000Z..2026-12-02T00:00:00.000Z..z']) {
+      expect(parseEnded(bad)).toBeNull();
+    }
+  });
+
+  it('knows the four outcomes', () => {
+    expect(['merged', 'closed', 'skipped', 'failed'].every(isRunOutcomeFilter)).toBe(true);
+    expect(isRunOutcomeFilter('done')).toBe(false);
+  });
+
+  it('matches the text against the backlog task', () => {
+    expect(keys({}, 'login')).toEqual(['a']);
+  });
+
+  it('filters by backlog, by each outcome and by an inclusive ended range', () => {
+    expect(keys({ backlog: 'core' })).toEqual(['a', 'c', 'd']);
+    expect(keys({ outcome: 'merged' })).toEqual(['a']);
+    expect(keys({ outcome: 'closed' })).toEqual(['b']);
+    expect(keys({ outcome: 'skipped' })).toEqual(['c']);
+    expect(keys({ outcome: 'failed' })).toEqual(['d']);
+    expect(keys({ ended: { from: '2026-12-05T10:00:00.000Z', to: '2026-12-09T10:00:00.000Z' } })).toEqual(['b', 'c']);
+    expect(keys({ ended: { from: '2026-12-09T11:00:00.000Z', to: null } })).toEqual(['d']);
+  });
+
+  it('combines the three filters, and counts follow them but not the text', () => {
+    const filters = {
+      backlog: 'core',
+      outcome: 'skipped' as const,
+      ended: { from: '2026-12-08T00:00:00.000Z', to: null },
+    };
+    expect(keys(filters)).toEqual(['c']);
+    const { counts } = filterRuns(runs, 'login', 'done', filters);
+    expect(counts).toEqual({ active: 0, 'needs-you': 0, working: 0, done: 1, planned: 0, all: 1 });
+  });
+
+  it('answers as before without filters', () => {
+    expect(filterRuns(runs, '', 'all').counts.all).toBe(5);
   });
 });
