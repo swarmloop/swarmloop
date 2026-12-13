@@ -4,13 +4,18 @@ import type { MoveMilestoneBody } from '../../../contract/commands/backlog-actio
 import { BacklogActionSupport, type Milestone } from './action-support';
 import { BacklogQueries } from '../queries';
 import { orderByQueue } from '../scheduling/rules';
+import { TaskMoves } from './task-moves';
 
-/** Where a queued or a proposed milestone goes among those of its own status; the order lives in `queuedAfterId`. */
+/**
+ * Where a queued or a proposed milestone goes among those of its own status; the order lives in `queuedAfterId`.
+ * A move changes the order the milestones start in, so the file chain is made again from it in the same write.
+ */
 @Injectable()
 export class MilestoneMoves {
   constructor(
     private readonly queries: BacklogQueries,
     private readonly support: BacklogActionSupport,
+    private readonly moves: TaskMoves,
   ) {}
 
   /**
@@ -50,6 +55,7 @@ export class MilestoneMoves {
         const link = index === 0 ? first : ordered[index - 1].id;
         if ((placed.queuedAfterId ?? null) !== link) await writers.saveMilestone({ ...placed, queuedAfterId: link });
       }
+      await this.moves.rechain(writers, backlog, who);
       await this.support.record(writers, backlog.id as number, who, 'move milestone', {
         milestone: `M${number}`,
         after: after === null ? 'first' : `M${after.number}`,

@@ -35,6 +35,31 @@ describe('MilestoneMoves', () => {
       expect(await links(harness)).toEqual([null, 3, 4, 1]);
     }));
 
+  it('makes the file chain again from the new order: the old edge goes, the reverse one is made and told once', () =>
+    withMilestones(3, async (harness) => {
+      for (const number of [1, 2, 3]) await harness.actions.runMilestone('ada', 'shop', number);
+      const part = (id: string, milestone: number) => ({
+        id,
+        title: id,
+        description: `Do ${id}`,
+        repositories: ['web'],
+        files: ['x.ts'],
+        milestone,
+      });
+      await harness.actions.addTasks('ada', 'shop', [part('two', 2), part('three', 3)]);
+      const dependsOf = async () =>
+        Object.fromEntries((await harness.backlogs.tasks(1)).map((record) => [record.slug, record.depends]));
+      expect(await dependsOf()).toEqual({ two: [], three: ['two'] });
+
+      const view = await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+
+      expect(await dependsOf()).toEqual({ two: ['three'], three: [] });
+      expect(view.decisions.map(({ text }) => text)).toEqual([
+        'three depends on two: both change x.ts',
+        'two depends on three: both change x.ts',
+      ]);
+    }));
+
   it('relinks the proposed milestones among themselves and leaves the first with no link', () =>
     withMilestones(3, async (harness) => {
       await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
