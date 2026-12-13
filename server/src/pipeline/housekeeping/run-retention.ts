@@ -87,6 +87,34 @@ export class RunRetention {
     }
   }
 
+  /**
+   * Removes the Git metadata that containers left in the agent state of a run that is finished or gone. The entries are
+   * listed before the runs are read, so an entry made meanwhile is never taken; a held run's, a working run's and an
+   * ended run's that a person may resume stay. A failure is logged per entry and the next one goes on.
+   */
+  async removeLeftGitMetadata(): Promise<void> {
+    const left = await this.folders.leftGitMetadata();
+    const byId = new Map<number, RunEntity>();
+    for (const run of await this.runs.listByKeys([...left.keys()])) {
+      byId.set(run.id, run);
+    }
+    await this.withParents(byId);
+    const runs = new Map([...byId.values()].map((run) => [run.key, run]));
+    for (const [key, paths] of left) {
+      const run = runs.get(key);
+      if (run && (this.runs.held(run) || runFinish(run, byId) === null)) {
+        continue;
+      }
+      for (const path of paths) {
+        try {
+          await removeTreeAsync(path);
+        } catch (error) {
+          this.logger.warn(`removing ${path} failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }
+  }
+
   /** Cleans the oldest finished run that is at least a day old. Null when there is none. A run with only files left frees no disk. */
   async cleanOldest(except: string): Promise<string | null> {
     for (const pass of await this.passes(1, except)) {
@@ -133,10 +161,15 @@ export class RunRetention {
     const add = (rows: RunEntity[]) => rows.forEach((row) => byId.set(row.id, row));
     add(await this.runs.listByKeys(keys));
     add(await this.runs.listRuns({ workspace: IsNull(), state: In(FINISHABLE_STATES) }));
+    return this.withParents(byId);
+  }
+
+  /** The runs with every parent of them, since the finish of a subtask is its epic's. */
+  private async withParents(byId: Map<number, RunEntity>): Promise<Map<number, RunEntity>> {
     const asked = new Set<number>();
     for (let ids = unreadParents(byId, asked); ids.length > 0; ids = unreadParents(byId, asked)) {
       ids.forEach((id) => asked.add(id));
-      add(await this.runs.listRuns({ id: In(ids) }));
+      (await this.runs.listRuns({ id: In(ids) })).forEach((row) => byId.set(row.id, row));
     }
     return byId;
   }

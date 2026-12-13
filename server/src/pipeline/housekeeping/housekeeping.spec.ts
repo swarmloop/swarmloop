@@ -1,10 +1,23 @@
 import 'reflect-metadata';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import { boot, git, repoWithMain } from '../../steps/prepare/prepare.step.spec-helpers';
+import * as gitModule from '../../git/git';
+import { projectGitMounts } from '../../sandbox/mounts/project-git';
 import { Housekeeping } from './housekeeping';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -15,6 +28,38 @@ import { AttachmentStore } from '../../history/files/attachment-store';
 import { uploadsDir } from '../../history/files/run-paths';
 import { RunRetention } from './run-retention';
 import { ageRun, leaveFiles, makeWorld, type World } from '../lifecycle/workspace.spec-helpers';
+
+const GIT_CONFIG = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/;
+
+/**
+ * The specs turn git's own `gc.auto` off for every git they start, and git's loose-objects maintenance does nothing
+ * when it is off. A later entry of the same key wins: this puts git's default back. Returns what undoes it.
+ */
+function useGitDefaultUpkeep(): () => void {
+  const saved = Object.fromEntries(Object.entries(process.env).filter(([name]) => GIT_CONFIG.test(name)));
+  const first = Number(process.env.GIT_CONFIG_COUNT) || 0;
+  process.env[`GIT_CONFIG_KEY_${first}`] = 'gc.auto';
+  process.env[`GIT_CONFIG_VALUE_${first}`] = '6700';
+  process.env.GIT_CONFIG_COUNT = String(first + 1);
+  return () => {
+    delete process.env[`GIT_CONFIG_KEY_${first}`];
+    delete process.env[`GIT_CONFIG_VALUE_${first}`];
+    Object.assign(process.env, saved);
+  };
+}
+
+/**
+ * Git's loose-objects maintenance looks at one of the 256 object folders only (`objects/17`) and packs when it holds
+ * more than one. These contents put three of the blobs there, so the result is the same on every run.
+ */
+const LOOSE = 600;
+
+/** The loose objects and the packs of a checkout. */
+function objectCounts(clone: string): { loose: number; packs: number } {
+  const counts = git(clone, ['count-objects', '-v']);
+  const read = (name: string) => Number(new RegExp(`^${name}: (\\d+)$`, 'm').exec(counts)?.[1] ?? NaN);
+  return { loose: read('count'), packs: read('packs') };
+}
 
 describe('Housekeeping startup', () => {
   let world: World;
@@ -98,6 +143,97 @@ describe('Housekeeping startup', () => {
   });
 });
 
+describe('Housekeeping packs the checkouts', () => {
+  let world: World;
+  let restoreUpkeep: () => void;
+
+  beforeEach(() => {
+    restoreUpkeep = useGitDefaultUpkeep();
+  });
+
+  afterEach(async () => {
+    restoreUpkeep();
+    await world.app.close();
+  });
+
+  function gatherLooseObjects(clone: string, count: number): void {
+    mkdirSync(join(clone, 'gathered'), { recursive: true });
+    for (let index = 0; index < count; index += 1) {
+      writeFileSync(join(clone, 'gathered', `file-${index}.txt`), `loose ${index}\n`);
+    }
+    git(clone, ['add', '-A']);
+  }
+
+  it('packs the loose objects a checkout gathered at startup', async () => {
+    world = await makeWorld('PROJ-9');
+    gatherLooseObjects(world.clone, LOOSE);
+    const before = objectCounts(world.clone);
+    expect(before.loose).toBeGreaterThanOrEqual(LOOSE);
+
+    await world.app.get(Housekeeping).startup();
+    expect(objectCounts(world.clone).packs).toBe(before.packs + 1);
+
+    // Git's maintenance removes the loose copies of what a pack holds on its next run.
+    await world.app.get(Housekeeping).startup();
+    expect(objectCounts(world.clone).loose).toBe(0);
+  });
+
+  it("removes the Git metadata that a container of a finished run left, and keeps the run's other state", async () => {
+    world = await makeWorld('PROJ-10');
+    await ageRun(world.app, 'PROJ-10', 'done', 10);
+    writeFileSync(
+      join(world.swarm, 'data', 'retention-catch-up'),
+      `${new Date(Date.now() - 3_600_000).toISOString()}\n`,
+    );
+    const state = join(world.swarm, 'data', 'agent-state', 'PROJ-10');
+    mkdirSync(join(state, 'git-metadata', 'git-ab12'), { recursive: true });
+    mkdirSync(join(state, 'implement'), { recursive: true });
+
+    await world.app.get(Housekeeping).startup();
+
+    expect(readdirSync(join(state, 'git-metadata'))).toEqual([]);
+    expect(existsSync(join(state, 'implement'))).toBe(true);
+  });
+
+  it("lets a container read its worktree's diff through its own metadata before and after the checkout is packed", async () => {
+    world = await makeWorld('PROJ-11');
+    gatherLooseObjects(world.clone, LOOSE);
+    const folder = join(world.swarm, 'data', 'agent-state', 'PROJ-11', 'git-metadata');
+    const { mounts, owned } = await projectGitMounts(
+      [{ hostPath: world.worktree, containerPath: '/work/demo' }],
+      folder,
+    );
+    // What the container sees: the metadata folder, with the checkout's objects mounted over `objects/`.
+    const view = join(world.parent, 'view');
+    cpSync(owned[0], view, { recursive: true });
+    rmSync(join(view, 'objects'), { recursive: true });
+    symlinkSync(mounts[1].hostPath, join(view, 'objects'));
+    const read = () => ({
+      diff: git(world.parent, ['--git-dir', view, 'diff', '--stat', 'main...HEAD']),
+      subject: git(world.parent, ['--git-dir', view, 'log', '--format=%s', '-1']),
+    });
+    const before = read();
+    expect(before.diff).toContain('feature.txt');
+    expect(before.subject).toBe('feature');
+    expect(readdirSync(owned[0]).sort()).toEqual([
+      'HEAD',
+      'config',
+      'index',
+      'objects',
+      'packed-refs',
+      'refs',
+      'worktree-link',
+    ]);
+    expect(readdirSync(join(owned[0], 'objects'))).toEqual([]);
+
+    await world.app.get(Housekeeping).startup();
+    await world.app.get(Housekeeping).startup();
+
+    expect(objectCounts(world.clone).loose).toBe(0);
+    expect(read()).toEqual(before);
+  });
+});
+
 describe('Housekeeping startup checkouts log', () => {
   let app: TestingModule | undefined;
   let parent: string;
@@ -163,8 +299,11 @@ describe('Housekeeping startup checkouts log', () => {
 
 describe('Housekeeping schedule', () => {
   let world: World;
+  let restoreUpkeep: (() => void) | undefined;
 
   afterEach(async () => {
+    restoreUpkeep?.();
+    restoreUpkeep = undefined;
     jest.useRealTimers();
     jest.restoreAllMocks();
     await world.app.close();
@@ -184,6 +323,37 @@ describe('Housekeeping schedule', () => {
     await freeSettled.mock.results[0].value;
 
     expect(existsSync(world.worktree)).toBe(false);
+    housekeeping.onModuleDestroy();
+  });
+
+  it('packs the loose objects gathered after the start on the next pass of every few minutes', async () => {
+    world = await makeWorld('PROJ-12');
+    const housekeeping = world.app.get(Housekeeping);
+    await housekeeping.startup();
+    restoreUpkeep = useGitDefaultUpkeep();
+    mkdirSync(join(world.clone, 'gathered'));
+    for (let index = 0; index < LOOSE; index += 1) {
+      writeFileSync(join(world.clone, 'gathered', `file-${index}.txt`), `loose ${index}\n`);
+    }
+    git(world.clone, ['add', '-A']);
+    const packsBefore = objectCounts(world.clone).packs;
+    const actual = gitModule.git;
+    const packed = new Promise<void>((resolve) => {
+      jest.spyOn(gitModule, 'git').mockImplementation(async (args, env, options) => {
+        const output = await actual(args, env, options);
+        if (args.includes('maintenance')) {
+          resolve();
+        }
+        return output;
+      });
+    });
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+
+    housekeeping.schedule();
+    await jest.advanceTimersByTimeAsync(5 * 60_000);
+    await packed;
+
+    expect(objectCounts(world.clone).packs).toBe(packsBefore + 1);
     housekeeping.onModuleDestroy();
   });
 

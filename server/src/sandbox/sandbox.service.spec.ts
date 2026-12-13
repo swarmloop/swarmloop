@@ -1,7 +1,9 @@
 import { EventEmitter } from 'events';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { makeRepo, runGit } from '../git/repo.spec-helpers';
+import { gitOutput } from '../testing/git-fixture';
 import { AppConfig } from '../config/env/env';
 import { testEnv } from '../config/env/env.spec-helpers';
 import { ContainerDropped, ContainerGate } from './containers/container-gate';
@@ -525,5 +527,68 @@ describe('SandboxService hand-over of a volume folder', () => {
       { hostPath: join(root, 'worktrees'), containerPath: '/work' },
     ]);
     expect(handed).toEqual([]);
+  });
+});
+
+describe('SandboxService git metadata of a project container', () => {
+  const saved = { ...process.env };
+  let root: string;
+  let checkout: string;
+  let tree: string;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'swarmloop-meta-')));
+    mkdirSync(join(root, 'checkouts'), { recursive: true });
+    checkout = join(root, 'checkouts', 'demo');
+    renameSync(makeRepo({ 'test.py': 'print(1)\n' }), checkout);
+    tree = join(root, 'worktrees', 'k', 'demo');
+    mkdirSync(join(root, 'worktrees', 'k'), { recursive: true });
+    runGit(checkout, ['worktree', 'add', '--detach', tree]);
+    process.env.SWARMLOOP_ROOT = root;
+    process.env.CHECKOUTS_ROOT = join(root, 'checkouts');
+    process.env.SANDBOX_EGRESS = 'open';
+  });
+
+  afterEach(() => {
+    process.env = { ...saved };
+  });
+
+  it("gives the container its own metadata over the checkout's objects, and removes only that when it ends", async () => {
+    const started: string[][] = [];
+    const child = new EventEmitter() as SandboxChild;
+    child.containerName = 'c';
+    const sandbox = new SandboxService();
+    sandbox.useDocker(async () => '');
+    sandbox.spawnDocker = (args) => {
+      started.push(args);
+      return child;
+    };
+    const metadata = join(root, 'data', 'agent-state', 'k', 'git-metadata');
+
+    await sandbox.spawn({
+      runtime: 'claude',
+      runKey: 'k',
+      step: 'checks-0',
+      attemptId: 'a',
+      mounts: [{ hostPath: tree, containerPath: '/work/demo' }],
+      allowHosts: [],
+      command: [],
+      userId: 501,
+      project: projectLaunch,
+      statePath: join(root, 'data', 'agent-state', 'k', 'checks-0'),
+      tmp: { hostPath: join(root, 'worktrees', '.tmp', 'k', 'checks-0'), containerPath: '/tmp' },
+    });
+
+    const [folder] = readdirSync(metadata);
+    expect(folder).toMatch(/^git-/);
+    expect(started[0].join(' ')).toContain(
+      `type=bind,src=${join(checkout, '.git', 'objects')},dst=/swarmloop-git/${folder}/objects,readonly=true`,
+    );
+
+    child.emit('close');
+    await sandbox.onModuleDestroy();
+
+    expect(readdirSync(metadata)).toEqual([]);
+    expect(gitOutput(checkout, ['cat-file', '-t', 'HEAD']).trim()).toBe('commit');
   });
 });
