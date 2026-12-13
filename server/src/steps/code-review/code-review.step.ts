@@ -31,6 +31,7 @@ import { requiredDocument } from '../step';
 import { MergeMarks } from '../shared/publishing/merge-marks';
 import { writeReviewDiff } from './input/review-diff';
 import { reviewImages } from './input/review-images';
+import { judgedLooks } from '../shared/screens/look-judgement';
 import { approvedPlan, foreignReviewOf, storedCheckout } from './input/review-input';
 import { closeReview } from './report/review-report';
 import { reportDue, runRound } from './round/review-round';
@@ -256,7 +257,17 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       pages,
       returned,
       diff,
-      images: await reviewImages(this.config, key, mounts),
+      images: await reviewImages(
+        this.config,
+        key,
+        mounts,
+        await judgedLooks(
+          { config: this.config, runs: this.runs, documents: this.documents },
+          opened.run,
+          mounts,
+          pages,
+        ),
+      ),
       plan,
       coveredPlan,
       list,

@@ -64,6 +64,38 @@ describe('reviewImages', () => {
     expect(section?.body).not.toContain('notes.txt');
   });
 
+  it('pairs each screenshot of a page judged by look with the mockup render of the same size', async () => {
+    const images = imagesDir(config, 'R-4');
+    touch(images, 'checks/1/overview-20x10.png');
+    touch(images, 'checks/2/overview-20x10.png');
+    const looks = [
+      {
+        page: 'overview',
+        renders: [
+          { width: 20, height: 10, path: '/work/brief/images/plan/3/mockup-overview-20x10.png' },
+          { width: 390, height: 844, path: '/work/brief/images/plan/3/mockup-overview-390x844.png' },
+        ],
+      },
+    ];
+    const section = await reviewImages(config, 'R-4', mountWith('looks', {}), looks);
+    const lines = section?.body.split('\n') ?? [];
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        '- overview, 20x10: /work/brief/images/checks/2/overview-20x10.png against the mockup render /work/brief/images/plan/3/mockup-overview-20x10.png',
+        '- overview, 390x844: no screenshot in the latest round against the mockup render /work/brief/images/plan/3/mockup-overview-390x844.png',
+      ]),
+    );
+    expect(section?.body).toContain('every visible difference is a return');
+    expect(section?.body).toContain('region by region, or that nothing does');
+  });
+
+  it('adds no look lines without a judged page, so the section is today’s', async () => {
+    touch(imagesDir(config, 'R-5'), 'checks/1/overview-20x10.png');
+    const section = await reviewImages(config, 'R-5', mountWith('plain', {}), []);
+    expect(section?.body).not.toContain('mockup render');
+    expect(section?.body).not.toContain('region by region');
+  });
+
   it('takes the design rules of the first repository that names screens', async () => {
     touch(imagesDir(config, 'R-3'), 'checks/1/overview-20x10.png');
     const noScreens = mountWith('no-screens', {}, false);

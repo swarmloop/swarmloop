@@ -1,0 +1,112 @@
+import { readdir, readFile } from 'fs/promises';
+import { join } from 'path';
+import type { AppConfig } from '../../../config/env/env';
+import { briefFolderPath } from '../../../core/files/brief-folders';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
+import { repositoryScreens } from '../../../environment/screens/repository-screens';
+import type { ScreenPage } from '../../../environment/image/manifest-types';
+import { imagesDir } from '../../../history/files/run-paths';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { RunEntity } from '../../../history/entities';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import { plannedFiles } from '../planning/current-plan';
+import { StarterBriefing } from '../starters/starter-briefing';
+import { gitOrNull, meetingWithBase } from './base-git';
+import { checkedPages } from './checked-pages';
+import { designFiles } from './design-files';
+
+/** A page the run builds from a mockup its own work drew, with the render of that mockup at each of the page's sizes. */
+export interface LookPage {
+  page: string;
+  renders: { width: number; height: number; path: string }[];
+}
+
+interface LookDeps {
+  config: AppConfig;
+  runs: Pick<RunRepository, 'findById' | 'children'>;
+  documents: DocumentRepository;
+}
+
+const IMAGES_MOUNT = briefFolderPath('images');
+
+/** The run at the top of a run's parent chain: the run whose prompt names the base. */
+async function rootOf(runs: LookDeps['runs'], run: RunEntity): Promise<RunEntity> {
+  let top = run;
+  while (typeof top.parentRunId === 'number') {
+    const parent = await runs.findById(top.parentRunId);
+    if (!parent) {
+      break;
+    }
+    top = parent;
+  }
+  return top;
+}
+
+/** Whether the mockup in the worktree is not the one on the base: other content, or no file there. No base: never. */
+async function differsFromBase(tree: string, prompt: string | null, path: string): Promise<boolean> {
+  const meeting = await meetingWithBase(tree, prompt);
+  const mine = await readFile(join(tree, path), 'utf8').catch(() => null);
+  if (!meeting || mine === null) {
+    return false;
+  }
+  return (await gitOrNull(tree, ['show', `${meeting.base}:${path}`])) !== mine;
+}
+
+/** The plan rounds of the run, newest first. */
+async function planRounds(config: AppConfig, key: string): Promise<string[]> {
+  const rounds = await readdir(join(imagesDir(config, key), 'plan')).catch(() => [] as string[]);
+  return rounds.sort((a, b) => Number(b) - Number(a));
+}
+
+/** The newest render of the page's mockup, or of its committed mockup as a reference, at each size the page has. */
+async function mockupRenders(config: AppConfig, key: string, page: ScreenPage): Promise<LookPage['renders']> {
+  const rounds = await planRounds(config, key);
+  const renders: LookPage['renders'] = [];
+  for (const { width, height } of page.sizes) {
+    for (const round of rounds) {
+      const files = await readdir(join(imagesDir(config, key), 'plan', round)).catch(() => [] as string[]);
+      const file = ['mockup', 'reference']
+        .map((kind) => `${kind}-${page.name}-${width}x${height}.png`)
+        .find((name) => files.includes(name));
+      if (file) {
+        renders.push({ width, height, path: join(IMAGES_MOUNT, 'plan', round, file) });
+        break;
+      }
+    }
+  }
+  return renders;
+}
+
+/**
+ * The pages whose look is judged in this run: a checked page whose mockup file the run's plan items or its own task
+ * list, while that file differs from the base of the run's root. Every other run judges no look.
+ */
+export async function judgedLooks(
+  deps: LookDeps,
+  run: RunEntity,
+  mounts: SandboxMount[],
+  pageNames: string[],
+): Promise<LookPage[]> {
+  if (pageNames.length === 0) {
+    return [];
+  }
+  const listed = [
+    ...(await plannedFiles(deps.documents, run.key)),
+    ...(await new StarterBriefing(deps.runs, deps.documents).ownFiles(run)),
+  ];
+  const { prompt } = await rootOf(deps.runs, run);
+  const looks: LookPage[] = [];
+  for (const mount of mounts) {
+    const environment = (await repositoryScreens(mount.hostPath))?.environment;
+    if (!environment) {
+      continue;
+    }
+    for (const page of checkedPages(environment.screens, pageNames)) {
+      const path = designFiles(environment).mockupPath(page.name);
+      if (listed.includes(path) && (await differsFromBase(mount.hostPath, prompt, path))) {
+        looks.push({ page: page.name, renders: await mockupRenders(deps.config, run.key, page) });
+      }
+    }
+  }
+  return looks;
+}
