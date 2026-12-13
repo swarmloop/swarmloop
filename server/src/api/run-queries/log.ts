@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync, statSync } from 'fs';
+import { open, stat } from 'fs/promises';
 import { NotFoundException } from '@nestjs/common';
 import type { AppConfig } from '../../config/env/env';
 import { pipelineStepOf } from '../../contract/steps/steps';
@@ -31,16 +31,16 @@ export async function outputsOf(
 }
 
 /** An attempt is known when a stored stat of this step (or its code-review parent), the active attempt, or (for a reviewer, whose own visits store no attempt id) an attempt file of the step names it. */
-function knownAttempt(
+async function knownAttempt(
   outputs: OutputFiles,
   run: RunEntity,
   stats: StepStatEntity[],
   step: string,
   attempt: string,
-): boolean {
+): Promise<boolean> {
   const owner = pipelineStepOf(step);
   return (
-    (step.startsWith('code-review-') && outputs.attemptIds(run.key, step).includes(attempt)) ||
+    (step.startsWith('code-review-') && (await outputs.attemptIds(run.key, step)).includes(attempt)) ||
     stats.some((stat) => stat.attemptId === attempt && (stat.step === step || stat.step === owner)) ||
     (run.activeAttempt === attempt && (run.currentStep === step || run.currentStep === owner))
   );
@@ -65,23 +65,23 @@ interface FileLog {
 const counted = new Map<string, FileLog>();
 
 /** The lines of a file, counted in chunks so a 10 MB log is never decoded or held whole. Same rule as `linesOf`. */
-function countLines(path: string, size: number): number {
+async function countLines(path: string, size: number): Promise<number> {
   const chunk = Buffer.alloc(64 * 1024);
-  const handle = openSync(path, 'r');
+  const handle = await open(path, 'r');
   try {
     let newlines = 0;
     let last = 0;
     for (
-      let read = readSync(handle, chunk, 0, chunk.length, null);
-      read > 0;
-      read = readSync(handle, chunk, 0, chunk.length, null)
+      let { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
+      bytesRead > 0;
+      { bytesRead } = await handle.read(chunk, 0, chunk.length, null)
     ) {
-      newlines += chunk.subarray(0, read).filter((byte) => byte === 10).length;
-      last = chunk[read - 1];
+      newlines += chunk.subarray(0, bytesRead).filter((byte) => byte === 10).length;
+      last = chunk[bytesRead - 1];
     }
     return size === 0 || last === 10 ? newlines : newlines + 1;
   } finally {
-    closeSync(handle);
+    await handle.close();
   }
 }
 
@@ -90,14 +90,14 @@ export function textSize(text: string): { logBytes: number; logLines: number } {
   return { logBytes: Buffer.byteLength(text), logLines: linesOf(text).length };
 }
 
-function fileLog(path: string): FileLog | null {
+async function fileLog(path: string): Promise<FileLog | null> {
   try {
-    const { mtimeMs, size } = statSync(path);
+    const { mtimeMs, size } = await stat(path);
     const known = counted.get(path);
     if (known && known.mtimeMs === mtimeMs && known.logBytes === size) {
       return known;
     }
-    const entry = { mtimeMs, logBytes: size, logLines: countLines(path, size) };
+    const entry = { mtimeMs, logBytes: size, logLines: await countLines(path, size) };
     counted.set(path, entry);
     return entry;
   } catch {
@@ -106,14 +106,14 @@ function fileLog(path: string): FileLog | null {
 }
 
 /** The size of a visit's log: its attempt file, or 0 bytes and 0 lines when there is none. */
-export function logSize(
+export async function logSize(
   outputs: OutputFiles,
   key: string,
   step: string,
   attemptId: string | null,
-): { attemptId: string | null; logBytes: number; logLines: number } {
-  const path = attemptId ? outputs.path(key, step, attemptId) : null;
-  const file = path ? fileLog(path) : null;
+): Promise<{ attemptId: string | null; logBytes: number; logLines: number }> {
+  const path = attemptId ? await outputs.path(key, step, attemptId) : null;
+  const file = path ? await fileLog(path) : null;
   return { attemptId, logBytes: file?.logBytes ?? 0, logLines: file?.logLines ?? 0 };
 }
 
@@ -121,28 +121,28 @@ export function logSize(
  * The attempt whose file is a visit's log. A reviewer's own visit stores no attempt id, so its latest visit takes the
  * active attempt while the review runs, else the newest attempt file of the step.
  */
-function visitAttempt(
+async function visitAttempt(
   outputs: OutputFiles,
   run: RunEntity,
   stat: StepStatEntity,
   latest: boolean,
   reviewRunning: boolean,
-): string | null {
+): Promise<string | null> {
   if (stat.attemptId || !latest || !stat.step.startsWith('code-review-')) {
     return stat.attemptId;
   }
-  return reviewRunning ? run.activeAttempt : (outputs.attemptIds(run.key, stat.step)[0] ?? null);
+  return reviewRunning ? run.activeAttempt : ((await outputs.attemptIds(run.key, stat.step))[0] ?? null);
 }
 
 /** The size of a stored visit's log, from its file. */
-export function visitLogSize(
+export async function visitLogSize(
   outputs: OutputFiles,
   run: RunEntity,
   step: string,
   stat: StepStatEntity,
   { latest = false, reviewRunning = false } = {},
 ): ReturnType<typeof logSize> {
-  return logSize(outputs, run.key, step, visitAttempt(outputs, run, stat, latest, reviewRunning));
+  return logSize(outputs, run.key, step, await visitAttempt(outputs, run, stat, latest, reviewRunning));
 }
 
 /** A log text read for a client: the part asked for, and where the whole log ends (in characters of the unredacted text), so a client can line up the parts it receives live. */
@@ -181,10 +181,10 @@ export async function readStepLog(
   }
   const stats = await visits.listStats(run.id);
   const outputs = await outputsOf(config, run, stats, !attempt || step.startsWith('code-review-'));
-  if (attempt && !knownAttempt(outputs, run, stats, step, attempt)) {
+  if (attempt && !(await knownAttempt(outputs, run, stats, step, attempt))) {
     throw new NotFoundException(`${attempt} is not an attempt of ${step}`);
   }
-  const text = outputs.path(run.key, step, attempt) ? outputs.read(run.key, step, attempt) : null;
+  const text = (await outputs.path(run.key, step, attempt)) ? await outputs.read(run.key, step, attempt) : null;
   if (text === null) {
     throw new NotFoundException(`${step} has no log`);
   }
@@ -212,7 +212,7 @@ export async function readCheckLog(
   if (!stored) {
     throw new NotFoundException(`${command} is not a check command of ${attemptId || 'this run'}`);
   }
-  const text = readCheckOutput(root(config), run.key, 'checks', stored.attemptId, stored.commandIndex);
+  const text = await readCheckOutput(root(config), run.key, 'checks', stored.attemptId, stored.commandIndex);
   if (text === null) {
     throw new NotFoundException(`check command ${command} has no log yet`);
   }

@@ -662,7 +662,7 @@ describe('ProjectEnvironments checks', () => {
   it('writes the full output of a long command to its own file', async () => {
     const { service, input, root } = setup({ checkLines: 50_000 });
     await service.check({ ...input, run: { id: 1, activeAttempt: 'attempt-1' } as RunEntity });
-    const text = readCheckOutput(resolveRepoRoot(root, __dirname), 'r1', 'implement', 'attempt-1', 0);
+    const text = await readCheckOutput(resolveRepoRoot(root, __dirname), 'r1', 'implement', 'attempt-1', 0);
     expect(text?.split('\n').filter((line) => line.startsWith('line '))).toHaveLength(50_000);
   });
 

@@ -6,6 +6,7 @@ import { PassThrough } from 'stream';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
 import type { BrowserRunner } from '../checks/browser/check-run';
@@ -124,7 +125,7 @@ export function setup(
     machine: jest.fn(() => Promise.resolve(options.machine)),
     knownMachine: jest.fn(() => options.machine),
     stats: jest.fn().mockResolvedValue({ cpuPercent: 5, rssBytes: 1024 }),
-    stateDaemonPath: jest.fn((path: string) => Promise.resolve(path)),
+    withDaemonPaths: jest.fn((mounts: SandboxMount[]) => Promise.resolve(mounts)),
     kill: jest.fn().mockResolvedValue(undefined),
     spawn: jest.fn((launch: SandboxLaunch) => {
       spawned.push(launch);

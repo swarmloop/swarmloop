@@ -3,6 +3,7 @@
 Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
 
 **Target.**
+- **Where it lives:** the database and every other file of `data/` live in the `swarmloop-data` volume. The one-time move of an old host data folder is `scripts/move-to-volumes.sh`. The server opens no database while the volume is empty and the old host folder, mounted read-only at `/app/host-data`, still holds one (`assertDataMoved`).
 - **The database** is one SQLite database in WAL mode. Changes come only through additive migrations, behind a guard that backs up the database before it migrates.
 - **What is written once:** documents, events and stalls are appended and never rewritten. A newer document of a kind supersedes the older one.
 - **A write of a run** sets only the columns its writer changed, so a copy read earlier never sets back a change made since; after the write the copy is the stored row.

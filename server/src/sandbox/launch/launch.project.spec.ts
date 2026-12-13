@@ -11,7 +11,14 @@ describe('sandbox launch', () => {
       cliVolume: 'swarmloop-cli-claude-0123456789ab',
       path: '/usr/local/bin:/usr/bin:/bin',
       certFile: true,
-      caches: [{ daemonPath: '/Users/dev/swarmloop/data/env-cache/demo/npm', containerPath: '/home/sandbox/.npm' }],
+      caches: [
+        {
+          hostPath: '/app/data/env-cache/demo/npm',
+          daemonPath: '/Users/dev/swarmloop/data/env-cache/demo/npm',
+          containerPath: '/home/sandbox/.npm',
+          readonly: false,
+        },
+      ],
     };
     const command = ['claude', '--print', 'hello'];
 
@@ -97,6 +104,27 @@ describe('sandbox launch', () => {
       expect(() => sandboxArgs({ ...launch({ runtime: 'claude', command, project }), tmp }, home)).toThrow(message);
     });
 
+    it('mounts an environment cache from a bind or from a volume subpath', () => {
+      const bind = sandboxArgs(launch({ runtime: 'claude', command, project }), home);
+      expect(bind.join(' ')).toContain(
+        'type=bind,src=/Users/dev/swarmloop/data/env-cache/demo/npm,dst=/home/sandbox/.npm,readonly=false',
+      );
+      const cache = {
+        hostPath: '/app/data/env-cache/demo/npm',
+        volume: 'swarmloop-data',
+        volumeSubpath: 'env-cache/demo/npm',
+        containerPath: '/home/sandbox/.npm',
+        readonly: false,
+      };
+      const volume = sandboxArgs(
+        launch({ runtime: 'claude', command, project: { ...project, caches: [cache] } }),
+        home,
+      );
+      expect(volume.join(' ')).toContain(
+        'type=volume,src=swarmloop-data,volume-subpath=env-cache/demo/npm,dst=/home/sandbox/.npm,readonly=false',
+      );
+    });
+
     it('leaves the image CA bundle alone when it has one', () => {
       const args = sandboxArgs(launch({ runtime: 'claude', command, project: { ...project, certFile: false } }), home);
       expect(args.join(' ')).not.toContain('SSL_CERT_FILE');
@@ -106,10 +134,15 @@ describe('sandbox launch', () => {
     it.each([
       ['a strange image', { image: 'x; rm -rf /' }],
       ['a foreign volume', { cliVolume: 'my-volume' }],
-      ['a cache outside the home', { caches: [{ daemonPath: '/Users/dev/c', containerPath: '/etc/x' }] }],
+      [
+        'a cache outside the home',
+        { caches: [{ hostPath: '/Users/dev/c', daemonPath: '/Users/dev/c', containerPath: '/etc/x' }] },
+      ],
       [
         'a cache from the ssh folder',
-        { caches: [{ daemonPath: '/Users/dev/.ssh', containerPath: '/home/sandbox/.npm' }] },
+        {
+          caches: [{ hostPath: '/Users/dev/.ssh', daemonPath: '/Users/dev/.ssh', containerPath: '/home/sandbox/.npm' }],
+        },
       ],
     ])('refuses %s', (_name, patch) => {
       expect(() =>

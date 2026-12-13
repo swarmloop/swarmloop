@@ -41,6 +41,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
   /** One reconciler pass, the hops it starts, and the invariants. */
   async function tick(): Promise<void> {
     await flow.tick();
+    await flow.settle();
     await flow.app.pipeline.whenIdle(KEY);
     await assertInvariants(flow.app);
   }
@@ -309,7 +310,10 @@ describe('a server restart in the middle of the real implement step', () => {
     expect(dead.activeAttempt).not.toBeNull();
 
     await flow.restart();
-    for (let pass = 0; pass < 6; pass++) await flow.tick();
+    for (let pass = 0; pass < 6; pass++) {
+      await flow.tick();
+      await flow.settle();
+    }
     await flow.app.pipeline.whenIdle(RESTART_KEY);
 
     const run = await flow.app.app.get(RunRepository).findRun(RESTART_KEY);

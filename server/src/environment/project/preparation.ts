@@ -26,7 +26,7 @@ import type { AgentEnvironment, EnvironmentInput, EnvironmentRecord, PreparedEnv
 export interface EnvironmentDeps {
   env: () => Pick<SwarmloopEnv, 'SWARMLOOP_ROOT' | 'CHECKS_PARALLEL' | 'SWARMLOOP_BUILD_REVISION'>;
   clock: Clock;
-  sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'stateDaemonPath' | 'stats' | 'machine'>;
+  sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'withDaemonPaths' | 'stats' | 'machine'>;
   documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
   commands: Pick<CheckCommandRepository, 'add' | 'save'>;
   live?: Pick<LiveHub, 'log' | 'changed'>;

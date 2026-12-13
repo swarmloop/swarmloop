@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'fs';
+import { access, stat } from 'fs/promises';
 import { join } from 'path';
 import { liveLogFinished, logStillOpen } from '../../../agent/stream/live-output';
 import type { OutputFiles } from '../../../core/output/attempt-output';
@@ -17,14 +17,14 @@ import type { OpenReviewRound } from '../../../steps/shared/review-rounds/open-r
 import { wordList } from '../../../core/runtime/word-list';
 
 /** The log of one reviewer or the report, only when it was written since the open round began. */
-export function roundLog(outputs: OutputFiles, run: RunEntity, name: string): string {
-  const path = outputs.path(run.key, name, run.activeAttempt);
+export async function roundLog(outputs: OutputFiles, run: RunEntity, name: string): Promise<string> {
+  const path = await outputs.path(run.key, name, run.activeAttempt);
   if (!path) {
     return '';
   }
   const started = Date.parse(run.stepStartedAt ?? '');
   try {
-    if (Number.isFinite(started) && statSync(path).mtimeMs < started) {
+    if (Number.isFinite(started) && (await stat(path)).mtimeMs < started) {
       return '';
     }
   } catch {
@@ -89,12 +89,13 @@ export function hasOutput(body: string): boolean {
 }
 
 /** True while code-review is open and none of its reviewers or its report has written a log in this round: the step is still preparing. */
-export function reviewPreparing(outputs: OutputFiles, run: RunEntity): boolean {
+export async function reviewPreparing(outputs: OutputFiles, run: RunEntity): Promise<boolean> {
   if (!roundOpen(run)) {
     return false;
   }
   const names = [...REVIEW_KINDS.map((kind) => `code-review-${kind.slice('review_'.length)}`), 'code-review-report'];
-  return names.every((name) => roundLog(outputs, run, name).trim() === '');
+  const logs = await Promise.all(names.map((name) => roundLog(outputs, run, name)));
+  return logs.every((log) => log.trim() === '');
 }
 
 /** Where a reviewer or the report stands in the open round, from what it wrote in this round only. */
@@ -128,7 +129,7 @@ function waitingReport(attempts: number, working: string[]): FlowView['phases'][
  * The report is written after the angles. Until its own agent starts in the open round it waits; then it is
  * working until its own decision arrives. A round that does not write it shows what is stored.
  */
-export function reportChip(
+export async function reportChip(
   run: RunEntity,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
@@ -136,14 +137,14 @@ export function reportChip(
   preparing = false,
   round?: OpenReviewRound,
   working: string[] = [],
-): FlowView['phases'][number]['steps'][number] {
+): Promise<FlowView['phases'][number]['steps'][number]> {
   const saved = reportAttempts(stats, documents);
   if (roundOpen(run) && round?.reportDue && !round.reportStarted) {
     return waitingReport(saved, working);
   }
   if (roundOpen(run) && (!round || round.reportDue)) {
     const standing = roundStanding(
-      roundLog(outputs, run, 'code-review-report'),
+      await roundLog(outputs, run, 'code-review-report'),
       saved,
       round ? false : preparing,
       reviewLogDecision,
@@ -172,7 +173,7 @@ export function reportChip(
  * are its agent visits, and a stored one with no launch record stays 0. A server step runs no agent: its visits are the
  * stored ones, and it needs no launch record.
  */
-export function chipAttempts(
+export async function chipAttempts(
   name: string,
   run: RunEntity,
   stats: StepStatEntity[],
@@ -180,7 +181,7 @@ export function chipAttempts(
   outputs: OutputFiles,
   round: { attempts: number; status: string } | null,
   serverSteps: ReadonlySet<string> = new Set(),
-): number {
+): Promise<number> {
   if (isReviewStep(name)) {
     return round ? round.attempts : reviewerAttempts(name, stats, documents);
   }
@@ -193,7 +194,11 @@ export function chipAttempts(
     return last;
   }
   const recorded = join(outputs.root, 'data', runFileName(run.key, name, 'launches'));
-  if (!existsSync(recorded) || launchCount(outputs.root, run.key, name, run.activeAttempt) === 0) {
+  const hasRecord = await access(recorded).then(
+    () => true,
+    () => false,
+  );
+  if (!hasRecord || (await launchCount(outputs.root, run.key, name, run.activeAttempt)) === 0) {
     return 0;
   }
   return last;
@@ -226,7 +231,7 @@ function ownedVisits(stats: StepStatEntity[], documents: DocumentEntity[], kind:
 }
 
 /** This reviewer's chip while the code-review round is open, from this round only. Null when no round is open or the open round does not run it. */
-export function reviewerRound(
+export async function reviewerRound(
   name: string,
   run: RunEntity,
   stats: StepStatEntity[],
@@ -234,7 +239,7 @@ export function reviewerRound(
   outputs: OutputFiles,
   preparing = false,
   round?: OpenReviewRound,
-): { attempts: number; status: string } | null {
+): Promise<{ attempts: number; status: string } | null> {
   if (!roundOpen(run) || (round && !round.reviewers.includes(requireReviewer(name)))) {
     return null;
   }
@@ -243,7 +248,7 @@ export function reviewerRound(
     return { attempts: last.attempt, status: storedReviewerStatus(last, documents, requireReviewer(name)) };
   }
   const prior = reviewerAttempts(name, stats, documents);
-  return roundStanding(roundLog(outputs, run, name), prior, preparing, reviewLogDecision);
+  return roundStanding(await roundLog(outputs, run, name), prior, preparing, reviewLogDecision);
 }
 
 function storedReviewerStatus(stat: StepStatEntity, documents: DocumentEntity[], reviewer: string): string {

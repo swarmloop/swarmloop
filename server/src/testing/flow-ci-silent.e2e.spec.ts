@@ -42,6 +42,7 @@ describe('a commit whose CI does not start is waited for and nudged, never faile
     const until = flow.app.clock.now() + minutes * MINUTE;
     while (flow.app.clock.now() < until) {
       await flow.tick();
+      await flow.settle();
       await flow.app.pipeline.whenIdle(KEY);
       await assertInvariants(flow.app);
     }
@@ -78,6 +79,8 @@ describe('a commit whose CI does not start is waited for and nudged, never faile
     const reads = flow.host.ci.reads;
 
     await flow.tick();
+
+    await flow.settle();
     await flow.app.pipeline.whenIdle(KEY);
     expect(flow.host.ci.reads).toBe(reads);
     expect((await stateNow()).reason?.retryAt).toBe(first);
