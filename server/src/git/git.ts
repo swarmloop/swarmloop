@@ -150,14 +150,10 @@ export function gitMissing(error: unknown): boolean {
 }
 
 /**
- * Trust this checkout only. A root process otherwise refuses a developer-owned .git. The checkout is the `-C` argument
- * unless the caller names it (a clone's source).
+ * Trust this checkout only. A root process otherwise refuses a developer-owned .git. The checkout is the `-C` argument.
  */
-export function withSafeDirectory(
-  args: string[],
-  roots: readonly string[],
-  directory: string | null = directoryArg(args),
-): string[] {
+export function withSafeDirectory(args: string[], roots: readonly string[]): string[] {
+  const directory = directoryArg(args);
   if (!directory) {
     return args;
   }
