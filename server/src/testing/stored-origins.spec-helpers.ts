@@ -9,6 +9,11 @@ export function storedOrigin(cwd: string): () => Promise<string> {
   return async () => origin;
 }
 
+/** What the server stores when a folder is added: the origin it shows, or '' for a folder with no origin remote. */
+function originOrNone(cwd: string): string {
+  return git(cwd, ['remote']).split('\n').includes('origin') ? git(cwd, ['remote', 'get-url', 'origin']) : '';
+}
+
 /** Stores, as the server does when a folder is added, the origin each git folder of `dir` shows. */
 export async function storeOrigins(
   app: { get: (token: typeof CheckoutRepository) => CheckoutRepository },
@@ -16,7 +21,7 @@ export async function storeOrigins(
 ) {
   for (const name of existsSync(dir) ? readdirSync(dir) : []) {
     if (existsSync(join(dir, name, '.git'))) {
-      await app.get(CheckoutRepository).saveCheckout(name, '', git(join(dir, name), ['remote', 'get-url', 'origin']));
+      await app.get(CheckoutRepository).saveCheckout(name, '', originOrNone(join(dir, name)));
     }
   }
 }

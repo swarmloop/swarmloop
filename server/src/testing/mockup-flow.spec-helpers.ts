@@ -146,6 +146,7 @@ export async function bootMockupFlow(
   /** The worktree of a run: a git repository on the run's branch, with the project's manifest committed, as the steps read it. */
   async function baseCommit(run: RunEntity, tree: string): Promise<void> {
     gitWorktree(tree);
+    git(tree, ['remote', 'add', 'origin', url]);
     git(tree, ['config', 'user.email', 'dev@example.com']);
     git(tree, ['config', 'user.name', 'Dev']);
     writeFileSync(join(tree, '.swarmloop.json'), screensManifest(approval));

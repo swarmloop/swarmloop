@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'f
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -109,6 +110,23 @@ describe('commit step', () => {
       const run = await app.get(RunRepository).findRun('PROJ-108');
       expect(run?.currentStep).toBe('commit');
       expect(run?.status).toBe('waiting');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('skips the push when the checkout stores no origin, whatever git shows', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-commit-stored-'));
+    const tree = featureTree(root, 'PROJ-110');
+    writeFileSync(join(tree, 'src', 'field.ts'), 'export const field = 1;\n');
+    const app = await boot(root);
+    try {
+      await seed(app, 'PROJ-110');
+      await app.get(CheckoutRepository).saveCheckout('demo', '', '');
+      const committed = await app.get(PipelineService).step('commit', 'PROJ-110');
+      expect(committed.exitCode).toBe(0);
+      expect(committed.message).toContain(CI_SKIPPED);
+      expect(git(tree, ['ls-remote', 'origin', 'refs/heads/feature/PROJ-110-ship-the-field'])).toBe('');
     } finally {
       await app.close();
     }

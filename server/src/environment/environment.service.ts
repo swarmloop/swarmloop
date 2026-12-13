@@ -8,6 +8,7 @@ import type { RunEntity } from '../history/entities';
 import type { SandboxMount } from '../core/files/sandbox-mount';
 import { checkRun, readEnvironmentConfig } from './project/config';
 import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { CheckoutRepository } from '../history/accounts/checkout.repository';
 import { CheckCommandRepository } from '../history/commands/check-command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { LiveHub } from '../live/live.hub';
@@ -27,6 +28,7 @@ export class EnvironmentService extends ProjectEnvironments {
     sandbox: SandboxService,
     private readonly repository: DocumentRepository,
     commands: CheckCommandRepository,
+    checkouts: CheckoutRepository,
     @Optional() live?: LiveHub,
     @Optional() haltedRuns?: HaltedRuns,
     @Optional() renderer?: RendererClient,
@@ -39,6 +41,7 @@ export class EnvironmentService extends ProjectEnvironments {
       sandbox,
       documents: repository,
       commands,
+      checkouts,
       live,
       halted,
       browser:
@@ -98,7 +101,7 @@ export class EnvironmentService extends ProjectEnvironments {
       if (!ref) throw new SwarmloopError(`${repo}: rebase environment base is missing`);
       const stored = await this.repository.latestBody(run.key, `environment:${repo}`);
       if (stored && (JSON.parse(stored) as { ref?: string } | null)?.ref === ref) continue;
-      const config = await readEnvironmentConfig(mount.hostPath, ref);
+      const config = await readEnvironmentConfig(mount.hostPath, ref, await this.deps.checkouts.originOf(repo));
       const body = JSON.stringify(config ? { repo, ref, config } : null);
       await this.repository.putDocument(run, `environment:${repo}`, body);
       await this.repository.putDocument(run, 'environment', body);
