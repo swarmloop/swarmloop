@@ -1,0 +1,32 @@
+import { Injectable } from '@nestjs/common';
+import { Clock } from '../../core/clock';
+import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.repository';
+import { runtimeFor, type RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
+import type { ModelPrice } from '../limits/limits';
+import { withDeclaredCacheRates } from './declared-cache-rates';
+
+/** The prices and model lists the server stored. It reads the table only and never the network. */
+@Injectable()
+export class StoredModels {
+  constructor(
+    private readonly rows: RuntimeModelsRepository,
+    private readonly clock: Clock,
+  ) {}
+
+  async prices(runtime: RuntimeName): Promise<Record<string, ModelPrice>> {
+    const row = await this.rows.find(runtime);
+    const stored = row ? (JSON.parse(row.prices) as Record<string, ModelPrice>) : {};
+    return withDeclaredCacheRates(stored, runtime);
+  }
+
+  /** The raw output of the runtime's model list, or an empty text when none is stored. */
+  async modelList(runtime: RuntimeName): Promise<string> {
+    return (await this.rows.find(runtime))?.modelList ?? '';
+  }
+
+  /** Stores a list read outside a refresh and gives it to the runtime. */
+  async saveModelList(runtime: RuntimeName, output: string): Promise<void> {
+    await this.rows.saveModelList(runtime, output, this.clock.iso());
+    runtimeFor(runtime).useModelList(output);
+  }
+}

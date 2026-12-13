@@ -1,3 +1,4 @@
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { generateKeyPairSync } from 'crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -411,11 +412,11 @@ describe('login with a connecting app: who may log in when SWARMLOOP_ALLOW is em
   let checkouts: string;
 
   /** A checkout whose origin is `project` on the fake host. */
-  function checkout(name: string, project: string): void {
+  async function checkout(name: string, project: string): Promise<void> {
     const path = join(checkouts, name);
     mkdirSync(path, { recursive: true });
     git(path, ['init', '-q']);
-    git(path, ['remote', 'add', 'origin', `${fake.url}/${project}.git`]);
+    await app.app.get(CheckoutRepository).saveCheckout(name, '', `${fake.url}/${project}.git`);
   }
 
   async function start(host: 'github' | 'gitlab', allow = ''): Promise<void> {
@@ -479,7 +480,7 @@ describe('login with a connecting app: who may log in when SWARMLOOP_ALLOW is em
 
   it('lets in a person who can push, and refuses one with read access only', async () => {
     await start('github');
-    checkout('site', 'acme/site');
+    await checkout('site', 'acme/site');
     fake.pushers.add('ann:acme/site');
     const ok = await signIn('github', 'ann');
     expect(ok.status).toBe(302);
@@ -517,7 +518,7 @@ describe('login with a connecting app: who may log in when SWARMLOOP_ALLOW is em
 
   it('with a checkout the push rule still decides after the first person', async () => {
     await start('github');
-    checkout('site', 'acme/site');
+    await checkout('site', 'acme/site');
     expect((await signIn('github', 'ann')).status).toBe(302);
     fake.pushers.add('bob:acme/site');
     fake.hidden.add('bob:acme/site');
@@ -529,7 +530,7 @@ describe('login with a connecting app: who may log in when SWARMLOOP_ALLOW is em
 
   it('on GitLab asks for Developer access', async () => {
     await start('gitlab');
-    checkout('tool', 'team/dev/tool');
+    await checkout('tool', 'team/dev/tool');
     fake.pushers.add('carol:team/dev/tool');
     expect((await signIn('gitlab', 'carol')).status).toBe(302);
     const refused = await signIn('gitlab', 'dave');
@@ -546,7 +547,7 @@ describe('login with a connecting app: who may log in when SWARMLOOP_ALLOW is em
 
   it('works as today when SWARMLOOP_ALLOW is not empty', async () => {
     await start('github', 'github:bob');
-    checkout('site', 'acme/site');
+    await checkout('site', 'acme/site');
     expect((await signIn('github', 'bob')).status).toBe(302);
     expect(redirectOf(await signIn('github', 'ann')).query.error).toBe('refused');
   });
@@ -557,11 +558,11 @@ describe('first run: the manifest, the owner, the install step and the install r
   let app: TestApp;
   let checkouts: string;
 
-  function checkout(name: string, project: string): void {
+  async function checkout(name: string, project: string): Promise<void> {
     const path = join(checkouts, name);
     mkdirSync(path, { recursive: true });
     git(path, ['init', '-q']);
-    git(path, ['remote', 'add', 'origin', `${fake.url}/${project}.git`]);
+    await app.app.get(CheckoutRepository).saveCheckout(name, '', `${fake.url}/${project}.git`);
   }
 
   beforeEach(async () => {
@@ -601,11 +602,11 @@ describe('first run: the manifest, the owner, the install step and the install r
 
   it('names the owner of the checkouts, the most common first, and the others', async () => {
     expect(await (await fetch(`${app.url}/auth/github/owner`)).json()).toEqual({ owner: '', others: [] });
-    checkout('a', 'acme/site');
+    await checkout('a', 'acme/site');
     app.clock.advance(60_000);
     expect(await (await fetch(`${app.url}/auth/github/owner`)).json()).toEqual({ owner: 'acme', others: [] });
-    checkout('b', 'zed/one');
-    checkout('c', 'zed/two');
+    await checkout('b', 'zed/one');
+    await checkout('c', 'zed/two');
     app.clock.advance(60_000);
     expect(await (await fetch(`${app.url}/auth/github/owner`)).json()).toEqual({ owner: 'zed', others: ['acme'] });
   });

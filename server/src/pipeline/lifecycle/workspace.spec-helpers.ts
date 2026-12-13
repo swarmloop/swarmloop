@@ -6,6 +6,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { RunEntity } from '../../history/entities';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
@@ -41,6 +42,8 @@ export async function makeWorld(key: string, origin: 'path' | 'github' = 'path')
   const remote = join(parent, 'demo.git');
   const app = await boot(swarm, '..');
   await seedRequirements(app, key);
+  const checkouts = app.get(CheckoutRepository);
+  await checkouts.saveCheckout('demo', '', git(clone, ['remote', 'get-url', 'origin']));
   const documents = app.get(DocumentRepository);
   const run = (await app.get(RunRepository).findRun(key))!;
   const requirements = `${JSON.stringify({ prompt: 'ship the field', tickets: [] })}\n`;
@@ -54,6 +57,7 @@ export async function makeWorld(key: string, origin: 'path' | 'github' = 'path')
   const sha = git(worktree, ['rev-parse', 'HEAD']);
   if (origin === 'github') {
     git(clone, ['remote', 'set-url', 'origin', 'git@github.com:acme/demo.git']);
+    await checkouts.saveCheckout('demo', '', 'git@github.com:acme/demo.git');
   }
   await documents.putDocument(run, 'repos', 'demo\n');
   await documents.putDocument(run, 'pipeline_ref', `project: acme/demo\nref: ${branch}\nsha: ${sha}\n`);

@@ -9,7 +9,7 @@ import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { SystemClock } from '../../core/clock';
 import { AgentProcessRunner } from './runner';
 import { RunStop } from './stop';
-import { config, fakeChild, input, sandbox, writePriceCache } from './runner.spec-helpers';
+import { config, fakeChild, input, pricedStored, sandbox } from './runner.spec-helpers';
 
 let writeCalls = 0;
 
@@ -32,7 +32,6 @@ describe('AgentProcessRunner writes', () => {
   it('resolves only after the log ending and the final session state are written', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-writes-'));
     mkdirSync(join(root, 'data'), { recursive: true });
-    writePriceCache(root);
     writeCalls = 0;
     const outputFile = join(root, 'data', 'run1-implement-output.txt');
     const stream = [
@@ -40,7 +39,13 @@ describe('AgentProcessRunner writes', () => {
       `${JSON.stringify({ type: 'result', result: 'done' })}\n`,
     ];
     const spawn = jest.fn(() => Promise.resolve(fakeChild(stream, 0)));
-    const runner = new AgentProcessRunner(config(root), new SystemClock(), sandbox(spawn), new RunStop());
+    const runner = new AgentProcessRunner(
+      config(root),
+      new SystemClock(),
+      sandbox(spawn),
+      new RunStop(),
+      pricedStored(),
+    );
     const request = input(root, outputFile, { resumeChatId: null });
     await runner.run(request);
     expect(await readFile(outputFile, 'utf8')).toMatch(/process exited 0\n$/);
@@ -52,13 +57,18 @@ describe('AgentProcessRunner writes', () => {
   it('keeps the CLI state under the chat key and the run log under the run key', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-chat-'));
     mkdirSync(join(root, 'data'), { recursive: true });
-    writePriceCache(root);
     const launches: SandboxLaunch[] = [];
     const spawn = jest.fn((launch: SandboxLaunch) => {
       launches.push(launch);
       return Promise.resolve(fakeChild([`${JSON.stringify({ type: 'result', result: 'done' })}\n`], 0));
     });
-    const runner = new AgentProcessRunner(config(root), new SystemClock(), sandbox(spawn), new RunStop());
+    const runner = new AgentProcessRunner(
+      config(root),
+      new SystemClock(),
+      sandbox(spawn),
+      new RunStop(),
+      pricedStored(),
+    );
     await runner.run(
       input(root, join(root, 'data', 'turn-output.txt'), { resumeChatId: null, runKey: 'turn-1', chatKey: 'chat-a' }),
     );

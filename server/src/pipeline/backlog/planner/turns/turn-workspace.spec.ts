@@ -26,7 +26,9 @@ function workspace() {
   const clock = new FakeClock();
   // A turn is not a run: the store of base tips finds no run for its key and changes nothing.
   const kernel = { config, clock, runs: { recordBaseTips: async () => undefined } } as unknown as StepKernel;
-  const service = new CheckoutService(kernel, CodeHostRegistry.create(config.env, clock));
+  // The stored origin of a checkout is what its folder shows when the table is asked.
+  const origins = { originOf: async (name: string) => git(join(checkouts, name), ['remote', 'get-url', 'origin']) };
+  const service = new CheckoutService(kernel, CodeHostRegistry.create(config.env, clock), origins as never);
   return { checkouts, turns: new BacklogTurnWorkspace(service, config), root: join(base, 'root') };
 }
 

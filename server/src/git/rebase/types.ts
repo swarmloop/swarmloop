@@ -23,6 +23,8 @@ export interface RebaseRepoInput {
   message: PerRepo<string>;
   author?: CommitAuthor | null;
   hosts: RebaseHosts;
+  /** The stored origin of a checkout name; null or '' when it has none. */
+  originOf: (repo: string) => Promise<string | null>;
   journal: RebaseJournal;
   /** What each repository is known to have stood on. Without it the rule has only the new base to measure from. */
   tips?: KnownTips;

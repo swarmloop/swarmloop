@@ -5,7 +5,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { originRef, promptBase } from '../base-ref';
 import type { RebaseHosts } from './types';
 import { redact } from '../../config/env/redact';
-import { git, GIT_LIMITS, gitDetail, originUrl } from '../git';
+import { git, GIT_LIMITS, gitDetail } from '../git';
 import { withGitHostRetries } from '../host-retry';
 import { cloneSource } from './clone-index';
 import { resolveGitPath } from './hidden-worktree';
@@ -13,12 +13,12 @@ import { resolveGitPath } from './hidden-worktree';
 export async function storedBase(
   cwd: string,
   repo: string,
+  origin: string | null,
   prompt: string | null,
   hosts: RebaseHosts,
   step: 'prepare' | 'rebase',
 ): Promise<string> {
   const wanted = promptBase(prompt);
-  const origin = await originUrl(cwd, repo, `${step} failed`);
   if (!origin) {
     if (wanted.kind === 'named') {
       throw new SwarmloopError(`${repo} has no ${originRef(wanted.name)}`);
@@ -36,8 +36,13 @@ export async function storedBase(
 }
 
 /** Fetches one branch of origin into its remote-tracking ref. False when origin has no such branch. */
-export async function fetchBranch(cwd: string, repo: string, branch: string, hosts: RebaseHosts): Promise<boolean> {
-  const origin = await originUrl(cwd, repo, 'workspace failed');
+export async function fetchBranch(
+  cwd: string,
+  repo: string,
+  origin: string | null,
+  branch: string,
+  hosts: RebaseHosts,
+): Promise<boolean> {
   return origin ? fetchSource(cwd, repo, origin, branch, hosts, 'prepare') : false;
 }
 

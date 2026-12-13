@@ -150,7 +150,7 @@ describe('pipeline step and flaky tests', () => {
     );
     try {
       const cwd = join(root, 'worktrees', KEY, 'demo');
-      gitRepo(cwd, 'https://gitlab.example/group/demo.git');
+      await gitRepo(app, cwd, 'https://gitlab.example/group/demo.git');
       writeFileSync(join(cwd, 'unit.test.ts'), 'expect(1).toBe(1);\n');
       writeFileSync(join(cwd, 'code.ts'), 'export const a = 1;\n');
       const failedSha = commitAll(cwd, 'base');

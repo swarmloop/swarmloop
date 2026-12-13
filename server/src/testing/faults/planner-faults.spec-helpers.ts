@@ -9,9 +9,8 @@ import { writeRunState } from '../../history/run-state';
 import { remoteProject } from '../../integrations/code-host/remote-project';
 import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
 import { FAKE_MODEL_KEY } from '../env.spec-helpers';
-import { createFlowHarness } from '../flow-harness';
+import { createFlowHarness, setOrigin } from '../flow-harness';
 import { BlockAgentRunner, type ScriptedAnswer } from '../result-answer';
-import { git } from '../runs.spec-helpers';
 import { storeRun } from '../store-run.spec-helpers';
 
 export const OWNER = 'owner';
@@ -100,7 +99,7 @@ export async function bootPlanner(scripts: Record<string, ScriptedAnswer[]> = {}
   };
   const flow = await createFlowHarness('b05', { env: ENV, realImplement: false, realReview: false, blocks });
   const url = `file://${join(flow.app.root, 'demo.git')}`;
-  git(join(flow.app.root, 'demo'), ['remote', 'set-url', 'origin', url]);
+  await setOrigin(flow.app, 'demo', url);
   remoteProject(url);
   flow.host.defaultBranchPasses();
   const get = <T>(token: new (...args: never[]) => T): T => flow.app.app.get(token);

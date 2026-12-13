@@ -18,6 +18,7 @@ import type { Repository } from 'typeorm';
 import { DocumentEntity, LoopEventEntity } from '../../history/entities';
 
 import { putStamped } from '../shared/visits/gate.spec-helpers';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -400,6 +401,7 @@ describe('code-review step', () => {
       result(answerFor(input.step, input.step.endsWith('code') ? 'return' : 'ok')),
     );
     const app = await boot(root, agent);
+    await app.get(CheckoutRepository).saveCheckout('app', '', git(clone, ['remote', 'get-url', 'origin']));
     try {
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
@@ -448,6 +450,7 @@ describe('code-review step', () => {
     await writeEnv(root, parent);
     const agent = jest.fn(async (input: AgentRunInput) => result(answerFor(input.step)));
     const app = await boot(root, agent);
+    await app.get(CheckoutRepository).saveCheckout('app', '', git(clone, ['remote', 'get-url', 'origin']));
     try {
       const runs = app.get(RunRepository);
       const flows = app.get(FlowRepository);

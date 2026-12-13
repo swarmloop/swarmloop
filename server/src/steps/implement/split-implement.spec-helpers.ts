@@ -5,6 +5,7 @@ import { FetchFailed, MergeConflict } from '../../core/errors/swarmloop-error';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 import type { CodeHost } from '../../integrations/code-host/code-host';
 import { renderMergeRequest } from '../merge-request/record';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -229,6 +230,7 @@ export async function mergeWorld() {
   const built = await world();
   const { tree, clone } = featureWorktree(built.app.root, KEY);
   git(tree, ['push', 'origin', FEATURE]);
+  await built.app.app.get(CheckoutRepository).saveCheckout('demo', '', git(clone, ['remote', 'get-url', 'origin']));
   const host = new FakeHost(clone);
   jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue(host as unknown as CodeHost);
   jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { SwarmloopError, type HttpCallDraft } from '../../core/errors/swarmloop-error';
 import { baseBranch } from '../../git/base-ref';
-import { commitIdentity, originUrl, type CommitAuthor } from '../../git/git';
+import { commitIdentity, type CommitAuthor } from '../../git/git';
 import { withWorktree } from '../../git/worktree-lock';
 import type { RunEntity } from '../../history/entities';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
@@ -54,7 +54,7 @@ export class CommitPublish {
   ): Promise<boolean> {
     let again = false;
     for (const tree of trees) {
-      const origin = await withWorktree(tree.path, () => originUrl(tree.path, tree.repo, 'origin failed'));
+      const origin = await this.publisher.origin(tree);
       if (!origin || !(await this.publisher.hasOwnWork(tree, baseBranch(run.prompt)))) {
         continue;
       }
@@ -147,7 +147,7 @@ export class CommitPublish {
         identity.env,
       );
     }
-    const origin = await originUrl(cwd, tree.repo, 'origin failed');
+    const origin = await this.publisher.origin(tree);
     if (!origin || !(await this.publisher.hasOwnWork(tree, baseBranch(run.prompt)))) {
       return false;
     }

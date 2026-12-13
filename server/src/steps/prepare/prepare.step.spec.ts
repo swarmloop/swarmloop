@@ -12,6 +12,7 @@ import { join } from 'path';
 
 import type { Repository } from 'typeorm';
 
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { CheckoutEntity, DocumentEntity, StepStatEntity } from '../../history/entities';
 
 import { RunRepository } from '../../history/runs/run.repository';
@@ -142,6 +143,23 @@ describe('prepare step', () => {
       await expect(prepare.addClone('missing')).rejects.toThrow('missing is not a git checkout');
       expect(await prepare.addClone('demo')).toEqual({ name: 'demo' });
       expect(await prepare.listClones()).toEqual([{ name: 'demo' }]);
+      expect(await app.get(CheckoutRepository).originOf('demo')).toBe(
+        git(join(parent, 'demo'), ['remote', 'get-url', 'origin']),
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('stores an empty origin for a folder with no remote', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'swarmloop-prepare-add-none-'));
+    const swarm = join(parent, 'swarm');
+    mkdirSync(swarm);
+    git(repoWithMain(parent, 'demo'), ['remote', 'remove', 'origin']);
+    const app = await boot(swarm, '..');
+    try {
+      await app.get(PrepareStep).addClone('demo');
+      expect(await app.get(CheckoutRepository).originOf('demo')).toBe('');
     } finally {
       await app.close();
     }
@@ -157,7 +175,9 @@ describe('prepare step', () => {
     try {
       await seedRequirements(app, 'PROJ-15');
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'demo', path: '' }));
+      await checkouts.save(
+        checkouts.create({ name: 'demo', path: '', origin: git(clone, ['remote', 'get-url', 'origin']) }),
+      );
       const result = await app.get(PipelineService).step('prepare', 'PROJ-15');
       expect(result.exitCode).toBe(0);
       const worktree = join(swarm, 'worktrees', 'PROJ-15', 'demo');
@@ -182,7 +202,9 @@ describe('prepare step', () => {
     try {
       await seedRequirements(app, 'PROJ-16');
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+      await checkouts.save(
+        checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+      );
       const result = await app.get(PipelineService).step('prepare', 'PROJ-16');
       expect(result.exitCode).toBe(0);
       const worktree = join(swarm, 'worktrees', 'PROJ-16', 'demo');
@@ -217,7 +239,9 @@ describe('prepare step', () => {
     try {
       await seedRequirements(app, 'PROJ-9');
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+      await checkouts.save(
+        checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+      );
       const pipeline = app.get(PipelineService);
       const result = await pipeline.step('prepare', 'PROJ-9');
       expect(result.exitCode).toBe(0);
@@ -274,7 +298,9 @@ describe('prepare step', () => {
       try {
         await seedRequirements(app, 'PROJ-17');
         const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-        await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+        await checkouts.save(
+          checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+        );
         const result = await app.get(PipelineService).step('prepare', 'PROJ-17');
         expect(result.exitCode).toBe(0);
         expect(result.message).not.toContain(token);
@@ -304,7 +330,9 @@ describe('prepare step', () => {
     try {
       await seedRequirements(app, 'PROJ-17');
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+      await checkouts.save(
+        checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+      );
       const result = await app.get(PipelineService).step('prepare', 'PROJ-17');
       expect(result.exitCode).toBe(1);
       expect(result.message).toContain('demo prepare failed: GITLAB_TOKEN is missing');
@@ -331,7 +359,9 @@ describe('prepare step', () => {
       try {
         await seedRequirements(app, 'PROJ-21');
         const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-        await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+        await checkouts.save(
+          checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+        );
         jest.spyOn(Math, 'random').mockReturnValue(0);
         const result = await app.get(PipelineService).step('prepare', 'PROJ-21');
         expect(result.message).toContain('gitlab.example did not answer');
@@ -361,7 +391,7 @@ describe('prepare step', () => {
     try {
       await seedRequirements(app, 'PROJ-22');
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+      await checkouts.save(checkouts.create({ name: 'demo', path: clone, origin: '' }));
       const result = await app.get(PipelineService).step('prepare', 'PROJ-22');
       expect(result.exitCode).toBe(0);
       const worktree = join(root, 'worktrees', 'PROJ-22', 'demo');
@@ -400,7 +430,9 @@ describe('prepare step', () => {
     try {
       await seedRequirements(app, 'PROJ-11');
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'alpha', path: alpha }));
+      await checkouts.save(
+        checkouts.create({ name: 'alpha', path: alpha, origin: git(alpha, ['remote', 'get-url', 'origin']) }),
+      );
       await checkouts.save(checkouts.create({ name: 'beta', path: beta }));
       const pipeline = app.get(PipelineService);
       const first = await pipeline.step('prepare', 'PROJ-11');
@@ -411,7 +443,10 @@ describe('prepare step', () => {
       expect(failed?.status).toBe('failed');
       expect(failed?.currentStep).toBe('prepare');
 
-      repoWithMain(root, 'beta');
+      await checkouts.update(
+        { name: 'beta' },
+        { origin: git(repoWithMain(root, 'beta'), ['remote', 'get-url', 'origin']) },
+      );
       const second = await pipeline.step('prepare', 'PROJ-11');
       expect(second.exitCode).toBe(0);
       expect(existsSync(join(root, 'worktrees', 'PROJ-11', 'beta'))).toBe(true);
@@ -439,7 +474,9 @@ describe('prepare step', () => {
     try {
       await seedRequirements(app, 'PROJ-12');
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+      await checkouts.save(
+        checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+      );
       const pipeline = app.get(PipelineService);
       expect((await pipeline.step('prepare', 'PROJ-12')).exitCode).toBe(0);
       const worktree = join(root, 'worktrees', 'PROJ-12', 'demo');
@@ -496,7 +533,9 @@ describe('prepare step', () => {
         }),
       );
       const checkouts = app.get<Repository<CheckoutEntity>>(getRepositoryToken(CheckoutEntity));
-      await checkouts.save(checkouts.create({ name: 'demo', path: clone }));
+      await checkouts.save(
+        checkouts.create({ name: 'demo', path: clone, origin: git(clone, ['remote', 'get-url', 'origin']) }),
+      );
       const result = await app.get(PipelineService).step('prepare', 'PROJ-13');
       expect(result.exitCode).toBe(0);
       expect(git(join(root, 'worktrees', 'PROJ-13', 'demo'), ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('HEAD');
