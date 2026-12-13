@@ -723,10 +723,6 @@ async function putImpact(app: Awaited<ReturnType<typeof boot>>, key: string, bod
 
 async function bootLive(root: string, spawn: jest.Mock): ReturnType<typeof boot> {
   mkdirSync(join(root, 'data'), { recursive: true });
-  writeFileSync(
-    join(root, 'data', 'price-cache-cursor.json'),
-    `${JSON.stringify({ fetchedAt: new Date().toISOString(), prices: {} })}\n`,
-  );
   seedMigratedDatabase(root);
   return Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],

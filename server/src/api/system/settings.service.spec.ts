@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { StoredModels } from '../../agent/models/stored-models';
+import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.repository';
 import { BadRequestException } from '@nestjs/common';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -50,7 +52,7 @@ async function world(backlog = 'claude:opus') {
   const service = new SettingsService(
     config,
     app.get(UserSettingRepository),
-    clock,
+    new StoredModels(app.get(RuntimeModelsRepository), clock),
     credentials,
     new SettingSources({}),
     new DefaultsLayout(parseDefaultsLayout(DEFAULTS_ENV)),

@@ -44,6 +44,7 @@ describe('prepare step golden traces', () => {
     const clone = repoWithMain(parent, 'app');
     app = await boot(swarm, '..');
     await seedRequirements(app, KEY);
+    await app.get(CheckoutRepository).saveCheckout('app', '', git(clone, ['remote', 'get-url', 'origin']));
     const runs = app.get(RunRepository);
     const run = (await runs.findRun(KEY))!;
     run.projects = 'app\n';
@@ -66,7 +67,7 @@ describe('prepare step golden traces', () => {
     const step = new PrepareStep(
       kernel,
       app.get(CheckoutRepository),
-      new CheckoutService(kernel, app.get(CodeHostRegistry)),
+      new CheckoutService(kernel, app.get(CodeHostRegistry), app.get(CheckoutRepository)),
     );
     const done = await step.execute(KEY);
     const trail = await traceRun(app.get(DataSource), KEY, { prepare: documents.kinds });

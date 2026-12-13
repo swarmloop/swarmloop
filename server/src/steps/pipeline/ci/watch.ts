@@ -5,16 +5,17 @@ import type { RunStop } from '../../../agent/run/stop';
 import { delay } from '../../../core/runtime/delay';
 import { assertNotStopped } from '../../../agent/run/step-stopped';
 import type { StepContext } from '../../step-core';
+import type { StoredOrigins } from '../report/report';
 import { missingRuns } from './missing-pipeline';
 import { externalWork, verdictOf, waitingFor, type Seen, type Verdict } from '../report/report';
 import { loadSeen } from '../delivery/load-seen';
 import { stuckAtStart } from './stuck-start';
 
-/** What the wait for CI needs from its step: the awake clock of this wait, the run's stop and where the worktrees are. */
+/** What the wait for CI needs from its step: the awake clock of this wait, the run's stop and the stored origins. */
 interface WatchDeps {
   awake: AwakeTime;
   runStop: RunStop;
-  root: string;
+  origins: StoredOrigins;
 }
 
 /** The first look at the CI of every ref (the given one, or a new load), then the wait for a run that has not started or has not ended. */
@@ -23,7 +24,7 @@ export async function watchCi(
   records: PipelineRef[],
   env: SwarmloopEnv,
   host: CodeHost,
-  { awake, runStop, root }: WatchDeps,
+  { awake, runStop, origins }: WatchDeps,
   firstLook?: Seen[],
 ): Promise<{ seen: Seen[]; verdict: Verdict }> {
   const { calls } = ctx;
@@ -37,7 +38,7 @@ export async function watchCi(
     awake.elapsedMs() < env.PIPELINE_TIMEOUT_MS &&
     (verdict === 'wait' || verdict === 'absent' || verdict === 'green')
   ) {
-    const missing = verdict === 'wait' ? null : await awake.run(() => missingRuns(ctx, root, seen));
+    const missing = verdict === 'wait' ? null : await awake.run(() => missingRuns(ctx, origins, seen));
     if (verdict === 'green' && !(missing && missing.length > 0)) {
       break;
     }

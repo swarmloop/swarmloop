@@ -166,7 +166,7 @@ describe('pipeline step', () => {
       await seed(app, 'PROJ-307');
       const run = await app.get(RunRepository).findRun('PROJ-307');
       await app.get(DocumentRepository).putDocument(run!, 'repos', 'demo\n');
-      gitRepo(join(root, 'worktrees', 'PROJ-307', 'demo'), 'https://gitlab.example/group/other.git');
+      await gitRepo(app, join(root, 'worktrees', 'PROJ-307', 'demo'), 'https://gitlab.example/group/other.git');
       await stampSettled(app, 'PROJ-307', ['demo']);
       const result = await app.get(PipelineService).step('pipeline', 'PROJ-307');
       expect(result.exitCode).toBe(0);
@@ -211,7 +211,7 @@ describe('pipeline step', () => {
       host.diagnoseMissingPipeline = diagnose;
       await app.get(DocumentRepository).putDocument(run!, 'pipeline_log', 'result: fail\njob: old-test\n');
       await app.get(DocumentRepository).putDocument(run!, 'repos', 'demo\n');
-      gitRepo(join(root, 'worktrees', 'PROJ-311', 'demo'), 'git@gitlab.example:group/demo.git');
+      await gitRepo(app, join(root, 'worktrees', 'PROJ-311', 'demo'), 'git@gitlab.example:group/demo.git');
       const result = await app.get(PipelineService).step('pipeline', 'PROJ-311');
       expect(result.message).toContain('CI has not started for');
       const after = await app.get(RunRepository).findRun('PROJ-311');
@@ -246,7 +246,7 @@ describe('pipeline step', () => {
         const documents = app.get(DocumentRepository);
         await documents.putDocument((await runs.findRun(key))!, 'repos', 'demo\n');
         const tree = join(root, 'worktrees', key, 'demo');
-        gitRepo(tree, 'git@gitlab.example:group/demo.git');
+        await gitRepo(app, tree, 'git@gitlab.example:group/demo.git');
         if (stale === 'review') {
           const run = (await runs.findRun(key))!;
           await documents.putDocument(run, 'review_report', 'Ships the field.\n');
@@ -277,7 +277,7 @@ describe('pipeline step', () => {
       await seed(app, key);
       const documents = app.get(DocumentRepository);
       await documents.putDocument((await app.get(RunRepository).findRun(key))!, 'repos', 'demo\n');
-      gitRepo(join(root, 'worktrees', key, 'demo'), 'git@gitlab.example:group/demo.git');
+      await gitRepo(app, join(root, 'worktrees', key, 'demo'), 'git@gitlab.example:group/demo.git');
       await stampSettled(app, key, ['demo']);
       failGit(['rev-parse', '--show-toplevel'], { stderr: 'fatal: detected dubious ownership in repository' }, 2);
 
@@ -318,7 +318,7 @@ describe('pipeline step', () => {
       await seed(app, 'PROJ-313');
       const run = await app.get(RunRepository).findRun('PROJ-313');
       await app.get(DocumentRepository).putDocument(run!, 'repos', 'demo\n');
-      gitRepo(join(root, 'worktrees', 'PROJ-313', 'demo'), 'git@gitlab.example:group/demo.git');
+      await gitRepo(app, join(root, 'worktrees', 'PROJ-313', 'demo'), 'git@gitlab.example:group/demo.git');
       await stampSettled(app, 'PROJ-313', ['demo']);
       const result = await app.get(PipelineService).step('pipeline', 'PROJ-313');
       expect(result.exitCode).toBe(0);
@@ -383,8 +383,8 @@ describe('pipeline step', () => {
       await seed(app, 'PROJ-312', two);
       const run = await app.get(RunRepository).findRun('PROJ-312');
       await app.get(DocumentRepository).putDocument(run!, 'repos', 'demo\nweb\n');
-      gitRepo(join(root, 'worktrees', 'PROJ-312', 'demo'), 'git@gitlab.example:group/demo.git');
-      gitRepo(join(root, 'worktrees', 'PROJ-312', 'web'), 'git@gitlab.example:group/web.git');
+      await gitRepo(app, join(root, 'worktrees', 'PROJ-312', 'demo'), 'git@gitlab.example:group/demo.git');
+      await gitRepo(app, join(root, 'worktrees', 'PROJ-312', 'web'), 'git@gitlab.example:group/web.git');
       const result = await app.get(PipelineService).step('pipeline', 'PROJ-312');
       expect(result.message).toContain('CI has not started for');
       const after = await app.get(RunRepository).findRun('PROJ-312');
@@ -452,7 +452,7 @@ describe('pipeline step', () => {
         await seed(app, 'PROJ-316');
         const run = await app.get(RunRepository).findRun('PROJ-316');
         await app.get(DocumentRepository).putDocument(run!, 'repos', 'demo\n');
-        gitRepo(join(root, 'worktrees', 'PROJ-316', 'demo'), 'git@gitlab.example:group/demo.git');
+        await gitRepo(app, join(root, 'worktrees', 'PROJ-316', 'demo'), 'git@gitlab.example:group/demo.git');
         const result = await app.get(PipelineService).step('pipeline', 'PROJ-316');
         expect(result.message).toContain('CI has not started for');
         // The suspended gap includes the first poll interval; the full start window follows it.

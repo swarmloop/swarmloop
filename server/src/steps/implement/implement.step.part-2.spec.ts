@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 
 import { tmpdir } from 'os';
+import { storedOrigin } from '../../testing/stored-origins.spec-helpers';
 
 import { isAbsolute, join } from 'path';
 
@@ -257,6 +258,7 @@ describe('implement step', () => {
           clock: new FakeClock(),
           readerFor: () => null,
         },
+        originOf: storedOrigin(clone),
         journal: memoryJournal(),
       });
       expect(stop.kind).toBe('conflict');

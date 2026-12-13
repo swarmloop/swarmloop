@@ -6,6 +6,7 @@ import { missingPipeline, missingRuns } from './ci/missing-pipeline';
 import { backToReview, staleGates } from './delivery/stale-gates';
 import { type SwarmloopEnv } from '../../config/env/env';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { root } from '../../history/files/run-paths';
 import { AwakeTime } from '../../core/runtime/awake-time';
@@ -81,6 +82,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     private readonly runStop: RunStop,
     private readonly environments: EnvironmentService,
     private readonly flaky: FlakyRecorder,
+    private readonly checkouts: CheckoutRepository,
   ) {
     super(kernel);
   }
@@ -100,6 +102,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
           ...(await this.registry.gitAccessFor(run.startedBy, run.codeHost)),
           clock: this.clock,
         }),
+        originOf: (repo) => this.checkouts.originOf(repo),
         root: root(this.config),
       },
     };
@@ -175,7 +178,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       records,
       env,
       host,
-      { awake: this.awakeTime(env), runStop: this.runStop, root: root(this.config) },
+      { awake: this.awakeTime(env), runStop: this.runStop, origins: this.checkouts },
       firstLook,
     );
   }
@@ -252,7 +255,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     const { records, dropped } = scope;
     const verdict = verdictOf(seen);
     const stale = async () => staleGates(ctx, root(this.config), await this.flows.activePhases(opened.run.id));
-    const missing = await missingRuns(ctx, root(this.config), seen);
+    const missing = await missingRuns(ctx, this.checkouts, seen);
     if (missing && missing.length > 0) {
       return missingPipeline({
         ctx,
@@ -261,6 +264,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
         rebase: this.rebase,
         halted: () => this.runStop.halted(opened.run.key),
         root: root(this.config),
+        origins: this.checkouts,
         limit: env.MAX_PIPELINE_RETURNS,
         host,
         records,
@@ -287,7 +291,12 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
         .filter((job) => job.status === 'failed' && job.allowFailure)
         .map((job) => `${item.project} ${job.name}`),
     );
-    const deps = { documents: this.kernel.documents, flaky: this.flaky, root: root(this.config) };
+    const deps = {
+      documents: this.kernel.documents,
+      flaky: this.flaky,
+      root: root(this.config),
+      origins: this.checkouts,
+    };
     await flakyOnPass(deps, ctx, records, seen, host);
     const body = `${renderPass(seen, warnings)}${noCiLog}`;
     await markReady(ctx, this.registry);

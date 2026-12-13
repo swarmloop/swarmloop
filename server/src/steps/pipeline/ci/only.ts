@@ -4,7 +4,7 @@ import { withWorktree } from '../../../git/worktree-lock';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { StepContext } from '../../step-core';
-import { originProject } from '../report/report';
+import { originProject, type StoredOrigins } from '../report/report';
 import type { Failure, Seen } from '../report/report';
 
 /**
@@ -18,6 +18,7 @@ export async function pipelineReturn(
   ctx: StepContext,
   visits: VisitRepository,
   root: string,
+  origins: StoredOrigins,
 ): Promise<{ reason: string; detail: { ciOnly: boolean; jobs: string[] } }> {
   const checked = await visits.latestChecked(ctx.opened.run.id);
   const jobs = failures.map((failure) => failure.name);
@@ -28,7 +29,7 @@ export async function pipelineReturn(
   let ciOnly = checked !== null && repos !== null && failures.length > 0;
   for (const project of projects) {
     const sha = seen.find((item) => item.project === project)?.sha;
-    const tree = ciOnly && sha ? await treeOf(root, ctx.opened.run.key, repos ?? [], project, sha) : null;
+    const tree = ciOnly && sha ? await treeOf(root, ctx.opened.run.key, repos ?? [], project, sha, origins) : null;
     ciOnly = ciOnly && tree !== null && tree === checked?.[project];
   }
   return {
@@ -43,11 +44,12 @@ async function treeOf(
   repos: string[],
   project: string,
   sha: string,
+  origins: StoredOrigins,
 ): Promise<string | null> {
   for (const repo of checkedRepoNames(repos)) {
     const cwd = worktreePath(root, key, repo);
+    if ((await originProject(origins, repo)) !== project) continue;
     const tree = await withWorktree(cwd, async () => {
-      if ((await originProject(cwd)) !== project) return undefined;
       try {
         return (await git(['-C', cwd, 'rev-parse', `${sha}^{tree}`])).trim();
       } catch {

@@ -21,6 +21,8 @@ import { DocumentRepository } from './documents/document.repository';
 import { VisitRepository } from './visits/visit.repository';
 import { FlowRepository } from './documents/flow.repository';
 import { EventRepository } from './documents/event.repository';
+import { RemoteListsRepository } from './catalogs/remote-lists.repository';
+import { RuntimeModelsRepository } from './catalogs/runtime-models.repository';
 import { CheckoutRepository } from './accounts/checkout.repository';
 import { StatsRepository } from './stats/stats.repository';
 import { FactsRepository } from './stats/facts.repository';
@@ -102,6 +104,8 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     FlowRepository,
     EventRepository,
     CheckoutRepository,
+    RuntimeModelsRepository,
+    RemoteListsRepository,
     StepEventLog,
     CommandRepository,
     CheckCommandRepository,
@@ -137,6 +141,8 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     FlowRepository,
     EventRepository,
     CheckoutRepository,
+    RuntimeModelsRepository,
+    RemoteListsRepository,
     StepEventLog,
     CommandRepository,
     CheckCommandRepository,

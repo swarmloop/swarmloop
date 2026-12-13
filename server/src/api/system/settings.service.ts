@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { loadPriceTable } from '../../agent/models/prices';
-import { useCachedModelList } from '../../agent/models/runtime-model-lists';
+import { StoredModels } from '../../agent/models/stored-models';
 import {
   baseLevelOf,
   knownModels,
@@ -11,11 +10,9 @@ import {
 } from '../../config/agents/agents';
 import { DefaultsLayout } from '../../config/defaults/layout';
 import { AppConfig, type SwarmloopEnv } from '../../config/env/env';
-import { resolveRepoRoot } from '../../config/env/repo-root';
 import { rawEnv } from '../../config/env/process-env';
 import { SettingSources } from '../../config/defaults/setting-sources';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
-import { Clock } from '../../core/clock';
 import type { SettingsBody, StoredAgents } from '../../contract/api';
 import type { ServerSetting, SettingsView } from '../../contract/views/settings';
 import { isEffort, type Effort } from '../../contract/steps/effort';
@@ -82,7 +79,7 @@ export class SettingsService {
   constructor(
     private readonly config: AppConfig,
     private readonly stored: UserSettingRepository,
-    private readonly clock: Clock,
+    private readonly storedModels: StoredModels,
     private readonly credentials: PersonalCredentials,
     private readonly sources: SettingSources,
     private readonly layout: DefaultsLayout,
@@ -175,13 +172,11 @@ export class SettingsService {
   private async models(login: string | null): Promise<{ runtimes: SettingsView['runtimes']; limited: boolean }> {
     const env = this.config.env;
     const named = knownModels(env);
-    const root = resolveRepoRoot(env.SWARMLOOP_ROOT, __dirname);
     let limited = false;
     const runtimes = await Promise.all(
       (await this.connected(login)).map(async (runtime) => {
-        const priced = Object.keys(await loadPriceTable(root, runtime, this.clock.now()));
+        const priced = Object.keys(await this.storedModels.prices(runtime));
         limited ||= priced.length === 0;
-        await useCachedModelList(root, runtimeFor(runtime), this.clock.now());
         const models = [...new Set([...(named[runtime] ?? []), ...priced])];
         const levels = models.map((model): [string, string[]] => [model, [...runtimeFor(runtime).efforts(model)]]);
         return { runtime, models, efforts: Object.fromEntries(levels.filter(([, found]) => found.length > 0)) };

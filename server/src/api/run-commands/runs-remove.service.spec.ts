@@ -91,7 +91,6 @@ describe('runs api', () => {
       await writeFile(join(data, 'PROJ-20-plan-launches.txt'), '1\n');
       await writeFile(join(data, 'PROJ-20-plan-session.json'), '{}\n');
       await writeFile(join(data, 'PROJ-20--2-plan-session.json'), '{}\n');
-      await writeFile(join(data, 'price-cache-cursor.json'), '{}\n');
       await writeFile(join(data, 'swarmloop-empty-env'), '');
       await writeFile(join(root, 'runs', 'PROJ-20', 'state.json'), '{}\n');
       await writeFile(join(root, 'worktrees', 'PROJ-20', 'keep.txt'), 'keep\n');
@@ -124,7 +123,6 @@ describe('runs api', () => {
       expect(existsSync(join(data, 'PROJ-20-plan-session.json'))).toBe(false);
       expect(existsSync(join(root, 'runs', 'PROJ-20'))).toBe(false);
       expect(existsSync(join(data, 'PROJ-20--2-plan-session.json'))).toBe(true);
-      expect(existsSync(join(data, 'price-cache-cursor.json'))).toBe(true);
       expect(existsSync(join(data, 'swarmloop-empty-env'))).toBe(true);
       expect(existsSync(join(data, 'swarmloop.sqlite'))).toBe(true);
       expect(existsSync(join(root, 'worktrees', 'PROJ-20', 'keep.txt'))).toBe(true);
@@ -153,7 +151,6 @@ describe('runs api', () => {
       await writeFile(join(data, 'proj-duration-short-plan-launches.txt'), '1\n');
       await writeFile(join(data, 'proj-duration-short-plan-session.json'), '{}\n');
       await writeFile(join(data, 'agent-plan-output.txt'), 'out\n');
-      await writeFile(join(data, 'price-cache-cursor.json'), '{}\n');
       await writeFile(join(data, 'swarmloop-empty-env'), '');
       await runs.remove(duration);
       await runs.remove(agent);
@@ -167,7 +164,6 @@ describe('runs api', () => {
       expect(existsSync(join(data, 'proj-duration-short-plan-launches.txt'))).toBe(true);
       expect(existsSync(join(data, 'proj-duration-short-plan-session.json'))).toBe(true);
       expect(existsSync(join(data, 'agent-state', 'marker', 'keep.txt'))).toBe(true);
-      expect(existsSync(join(data, 'price-cache-cursor.json'))).toBe(true);
       expect(existsSync(join(data, 'swarmloop-empty-env'))).toBe(true);
       expect(await runs.findRun('proj-duration-short')).not.toBeNull();
     } finally {

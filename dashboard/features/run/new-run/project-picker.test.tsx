@@ -172,11 +172,12 @@ describe('ProjectPicker', () => {
     );
 
     expect(screen.getByText('Loading repositories…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
   });
 
-  it('shows a failed read with a Retry, from the read or from the list', async () => {
+  it('shows a failed read with a Refresh, from the read or from the list', async () => {
     const user = userEvent.setup({ delay: null });
-    const onRetry = vi.fn();
+    const onRefresh = vi.fn();
     const { rerender } = renderInto(
       <ProjectPicker
         frozenProjects={false}
@@ -185,14 +186,14 @@ describe('ProjectPicker', () => {
         onChange={vi.fn()}
         remote={view([])}
         remoteError="GitHub is down"
-        onRetry={onRetry}
+        onRefresh={onRefresh}
       />,
       { wrapper: Wrapper },
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent('Repositories could not be loaded: GitHub is down');
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
 
     rerender(
       <ProjectPicker
@@ -201,9 +202,42 @@ describe('ProjectPicker', () => {
         pickedProjects={[]}
         onChange={vi.fn()}
         remote={view([], { error: 'gitlab: timed out' })}
-        onRetry={onRetry}
+        onRefresh={onRefresh}
       />,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Repositories could not be loaded: gitlab: timed out');
+  });
+
+  it('shows a Refresh button beside a listed list', () => {
+    renderInto(
+      <ProjectPicker
+        frozenProjects={false}
+        projectOptions={[]}
+        pickedProjects={[]}
+        onChange={vi.fn()}
+        remote={view([
+          { host: 'github', owner: 'acme', name: 'app', visibility: 'public', defaultBranch: 'main', cloned: false },
+        ])}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+  });
+
+  it('tells an empty list to be refreshed from the code host', () => {
+    renderInto(
+      <ProjectPicker
+        frozenProjects={false}
+        projectOptions={[]}
+        pickedProjects={[]}
+        onChange={vi.fn()}
+        remote={view([])}
+      />,
+      { wrapper: Wrapper },
+    );
+
+    expect(screen.getByText(/No repositories are listed yet.*Refresh/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
   });
 });

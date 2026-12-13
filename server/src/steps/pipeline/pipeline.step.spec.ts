@@ -14,6 +14,7 @@ import type { Repository } from 'typeorm';
 
 import { LoopEventEntity } from '../../history/entities';
 
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -63,7 +64,7 @@ describe('pipeline step', () => {
       try {
         const key = 'PROJ-320';
         const cwd = join(root, 'worktrees', key, 'demo');
-        gitRepo(cwd, 'https://gitlab.example/group/demo.git');
+        await gitRepo(app, cwd, 'https://gitlab.example/group/demo.git');
         mkdirSync(join(cwd, '.github', 'workflows'), { recursive: true });
         await writeFile(join(cwd, '.github', 'workflows', 'ci.yml'), 'name: CI\non: pull_request\n');
         git(cwd, ['checkout', '-b', 'feature/task']);
@@ -131,7 +132,7 @@ describe('pipeline step', () => {
     try {
       const key = 'PROJ-322';
       const cwd = join(root, 'worktrees', key, 'demo');
-      gitRepo(cwd, 'https://gitlab.example/group/demo.git');
+      await gitRepo(app, cwd, 'https://gitlab.example/group/demo.git');
       mkdirSync(join(cwd, '.github', 'workflows'), { recursive: true });
       await writeFile(join(cwd, '.github', 'workflows', 'ci.yml'), 'name: CI\non: pull_request\n');
       git(cwd, ['checkout', '-b', 'feature/task']);
@@ -206,6 +207,7 @@ describe('pipeline step', () => {
       jest.fn(),
     );
     try {
+      await app.get(CheckoutRepository).saveCheckout('demo', clone, 'git@gitlab.example:group/demo.git');
       jest.spyOn(app.get(EnvironmentService), 'refreshAfterRebase').mockResolvedValue(undefined);
       await seed(app, key, `project: group/demo\nref: ${branch}\nsha: ${sha}\n`);
       const documents = app.get(DocumentRepository);

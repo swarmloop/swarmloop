@@ -67,7 +67,7 @@ describe('pipeline step on a branch whose head moved', () => {
       await seed(app, 'PROJ-321', recorded('old'));
       const run = await app.get(RunRepository).findRun('PROJ-321');
       await app.get(DocumentRepository).putDocument(run!, 'repos', 'demo\n');
-      gitRepo(join(root, 'worktrees', 'PROJ-321', 'demo'), 'git@gitlab.example:group/demo.git');
+      await gitRepo(app, join(root, 'worktrees', 'PROJ-321', 'demo'), 'git@gitlab.example:group/demo.git');
       await app.get(PipelineService).step('pipeline', 'PROJ-321');
       const after = await app.get(RunRepository).findRun('PROJ-321');
       expect(after?.status).toBe('waiting');

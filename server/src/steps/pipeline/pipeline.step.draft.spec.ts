@@ -98,7 +98,7 @@ describe('pipeline step and draft merge requests', () => {
       await seed(app, KEY, one);
       const run = await app.get(RunRepository).findRun(KEY);
       await app.get(DocumentRepository).putDocument(run!, 'repos', 'demo\n');
-      gitRepo(join(root, 'worktrees', KEY, 'demo'), 'https://gitlab.example/group/demo.git');
+      await gitRepo(app, join(root, 'worktrees', KEY, 'demo'), 'https://gitlab.example/group/demo.git');
       await stampSettled(app, KEY, ['demo']);
       await storeRequests(app, ['group/demo'], true);
       const result = await app.get(PipelineService).step('pipeline', KEY);
@@ -126,7 +126,7 @@ describe('pipeline step and draft merge requests', () => {
       await seed(app, KEY, one);
       const run = await app.get(RunRepository).findRun(KEY);
       await app.get(DocumentRepository).putDocument(run!, 'repos', 'demo\n');
-      gitRepo(join(root, 'worktrees', KEY, 'demo'), 'https://gitlab.example/group/demo.git');
+      await gitRepo(app, join(root, 'worktrees', KEY, 'demo'), 'https://gitlab.example/group/demo.git');
       await stampSettled(app, KEY, ['demo']);
       await storeRequests(app, ['group/demo'], false);
       const result = await app.get(PipelineService).step('pipeline', KEY);

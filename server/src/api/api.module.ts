@@ -8,6 +8,7 @@ import { RunUsageReader } from './run-usage';
 import { LiveModule } from '../live/live.module';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { RepositoryOrigins } from '../steps/shared/git-work/repository-origins';
+import { StoredModels } from '../agent/models/stored-models';
 import { ProvidersModule } from '../integrations/providers.module';
 import { ReadinessModule } from '../readiness/readiness.module';
 import { SandboxModule } from '../sandbox/sandbox.module';
@@ -85,6 +86,7 @@ import { RequestTiming } from './request/timing';
     SettingsController,
   ],
   providers: [
+    StoredModels,
     AgentCallQueries,
     DoneLatelyService,
     DoneFigures,
