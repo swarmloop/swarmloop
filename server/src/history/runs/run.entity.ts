@@ -1,6 +1,9 @@
 import type { MainAtStart, StoredAgents } from '../../contract/api';
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
+/** The run columns that only the writers of the rows they are summed from set; a run copy never writes them. */
+export const KEPT_RUN_FIELDS = ['spentUsd', 'tokens', 'activeMs', 'cpuPeak', 'memPeak', 'returns'] as const;
+
 @Entity('runs')
 @Index('IDX_runs_parent_run_id', ['parentRunId'])
 @Index('IDX_runs_backlog_task', ['backlogId', 'taskId'], { unique: true, where: '"backlog_id" IS NOT NULL' })
@@ -37,6 +40,26 @@ export class RunEntity {
 
   @Column({ name: 'spent_usd', type: 'float', default: 0 })
   spentUsd!: number;
+
+  /** Kept figure: every token of the run's call rows, written by the one writer of those rows. */
+  @Column({ type: 'integer', default: 0 })
+  tokens!: number;
+
+  /** Kept figure: the active time of the run by the one rule of run-durations.ts. */
+  @Column({ name: 'active_ms', type: 'integer', default: 0 })
+  activeMs!: number;
+
+  /** Kept figure: the highest CPU peak of the run's step rows. */
+  @Column({ name: 'cpu_peak', type: 'float', default: 0 })
+  cpuPeak!: number;
+
+  /** Kept figure: the highest memory peak of the run's step rows. */
+  @Column({ name: 'mem_peak', type: 'integer', default: 0 })
+  memPeak!: number;
+
+  /** Kept figure: the returns of the run's loop rows. */
+  @Column({ type: 'integer', default: 0 })
+  returns!: number;
 
   @Column({ name: 'target_path', type: 'text', nullable: true })
   targetPath!: string | null;

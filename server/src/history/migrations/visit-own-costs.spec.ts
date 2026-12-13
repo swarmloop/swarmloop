@@ -6,6 +6,7 @@ import { GuardedDataSource } from '../database/guarded-data-source';
 import { historyDatabaseOptions } from '../history.module';
 import { VisitCostDeltas1797000000001 } from './1797000000001-visit-cost-deltas';
 import { VisitOwnCosts1797200000001 } from './1797200000001-visit-own-costs';
+import { VisitAttemptCalls1800300000000 } from './1800300000000-visit-attempt-calls';
 import { migrations } from './index';
 import { insert } from './migration-insert.spec-helpers';
 
@@ -196,7 +197,14 @@ describe('VisitOwnCosts', () => {
       ...historyDatabaseOptions(directory),
       migrations: migrations.slice(0, migrations.indexOf(VisitOwnCosts1797200000001)),
     });
-    return { before, after: await snapshot(historyDatabaseOptions(directory)) };
+    return {
+      before,
+      after: await snapshot({
+        ...historyDatabaseOptions(directory),
+        // The kept figures recount spent_usd from the log: this spec is about the migrations before them.
+        migrations: migrations.slice(0, migrations.indexOf(VisitAttemptCalls1800300000000)),
+      }),
+    };
   }
 
   it('writes every visit of a resumed chat as its own part', async () => {

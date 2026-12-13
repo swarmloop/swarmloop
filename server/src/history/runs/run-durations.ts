@@ -1,4 +1,4 @@
-import type { Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { activeDurationMs, toDurationParts } from './active-duration';
 import type { StepStatEntity } from '../entities';
 import type { VisitRepository } from '../visits/visit.repository';
@@ -45,4 +45,17 @@ export async function durationByRun(
   const stats: StepStatEntity[] = await query.orderBy('stat.id', 'ASC').getRawMany();
   const reports = await visitRepository.codeReviewReportMs(...(runIds ?? []));
   return durationsOf({ stats, reportMs: reports });
+}
+
+/** The active time of every run, or only of the runs with these ids, by raw SQL through `manager`; the report time is read from each step row. */
+export async function activeMsOfRuns(manager: EntityManager, runIds?: number[]): Promise<Map<number, number>> {
+  const scope = runIds ? `WHERE run_id IN (${runIds.map(() => '?').join(', ')})` : '';
+  const rows = await manager.query<(DurationRows['stats'][number] & { report_ms: number })[]>(
+    `SELECT id, run_id AS runId, step, duration_ms AS durationMs, step_started_at AS stepStartedAt,
+            started_at AS startedAt, finished_at AS finishedAt, report_ms
+     FROM step_stats ${scope} ORDER BY id ASC`,
+    runIds ?? [],
+  );
+  const reportMs = new Map(rows.map((row) => [row.id, row.report_ms]));
+  return durationsOf({ stats: rows, reportMs });
 }

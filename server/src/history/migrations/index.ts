@@ -86,6 +86,8 @@ import { RunFinalFigures1799900000000 } from './1799900000000-run-final-figures'
 import { StoredHostFacts1800000000000 } from './1800000000000-stored-host-facts';
 import { RunEndedAt1800000000001 } from './1800000000001-run-ended-at';
 import { ChainedDependencies1800100000000 } from './1800100000000-chained-dependencies';
+import { VisitAttemptCalls1800300000000 } from './1800300000000-visit-attempt-calls';
+import { KeptFigures1800300000001 } from './1800300000001-kept-figures';
 
 export const migrations = [
   InitialSchema1793664000000,
@@ -173,4 +175,6 @@ export const migrations = [
   StoredHostFacts1800000000000,
   RunEndedAt1800000000001,
   ChainedDependencies1800100000000,
+  VisitAttemptCalls1800300000000,
+  KeptFigures1800300000001,
 ];
