@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { settled } from '../../../contract/steps/subtask';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { storedState } from '../../../history/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
 import type { RunEntity } from '../../../history/entities';
@@ -8,7 +9,7 @@ import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { MainHeld } from './held';
 import { MainRebaseSend } from './rebase-send';
-import { headOf, readMains, waitsForMain } from './readings';
+import { brokenBuild, headOf, readMainsToWake, waitsForMain } from './readings';
 import {
   backlogTasks,
   dependencyWait,
@@ -30,9 +31,10 @@ interface NewHead {
  * Brings a new green main, or a new main with no CI, into the running epics of the backlogs. An epic whose subtasks are idle is sent the same
  * `rebase` a person's Rebase sends; the key names the epic and the heads, so each head moves an epic once. An epic whose
  * task depends on a task that is not settled is not moved: it is held for that task and moves once it merges. An epic
- * that waits on the main wait, and whose task waits for nothing now, is sent that `rebase` once per wait even when it
- * already holds main's heads (a dependency that was skipped, or one that merged in another repository), so it never
- * stays waiting with words that no longer hold.
+ * that waits on the main wait, or one of whose parts does (not for main's environment, which is tried on a timer), and whose task waits for nothing now (a merged fix of main included, whatever main's CI
+ * reads), is sent that `rebase` once per wait even when it already holds main's heads (a dependency that was skipped,
+ * or one that merged in another repository), so it never stays waiting with words that no longer hold. Its move onto a
+ * new head takes only green or no-CI heads.
  */
 @Injectable()
 export class EpicMainMoves {
@@ -43,6 +45,7 @@ export class EpicMainMoves {
     private readonly held: MainHeld,
     private readonly host: RepositoryHost,
     private readonly rebases: MainRebaseSend,
+    private readonly documents: DocumentRepository,
   ) {}
 
   /**
@@ -59,12 +62,13 @@ export class EpicMainMoves {
         if (dependencyWait(shown, tasks) !== null) continue;
         const epic = await this.runs.findRun(task.runKey);
         if (!epic || !(await this.rebaser.takesMain(epic)) || !(await this.rebaser.subtasksIdle(epic))) continue;
-        await readMains(this.host, task.repositories, backlog.owner, mains);
+        await readMainsToWake(this.host, task.repositories, backlog.owner, mains);
         const heads = await this.newHeads(epic, task, mains);
-        const wakes = heads.length === 0 && waitsForMain(epic) && taskWait(shown, tasks, mains) === null;
+        const held = heads.length === 0 ? await this.heldOnMain(epic) : null;
+        const wakes = held !== null && taskWait(shown, tasks, mains) === null;
         if (heads.length === 0 && !wakes) continue;
         if (!(await this.backlogs.isOpen(backlog.id as number))) break;
-        if (wakes) await this.wake(backlog, task, epic, mains);
+        if (wakes) await this.wake(backlog, task, epic, held, mains);
         else await this.move(backlog, task, epic, heads);
       }
     }
@@ -81,11 +85,29 @@ export class EpicMainMoves {
     return heads;
   }
 
-  /** Sends the epic that waits on the main wait its rebase once per wait: the key names the wait, as the plain wake's does. */
-  private async wake(backlog: Backlog, task: BacklogTaskRecord, epic: RunEntity, mains: Map<string, MainReading>) {
+  /**
+   * The run that holds the epic on the main wait: the epic itself, or one of its parts; null when none does. A part that waits
+   * for main's environment is not one: its wake is the environment try of `MainWaitWake`, which this move does not repeat.
+   */
+  private async heldOnMain(epic: RunEntity): Promise<RunEntity | null> {
+    if (waitsForMain(epic)) return epic;
+    for (const part of (await this.runs.children(epic)).filter(waitsForMain)) {
+      if (!(await brokenBuild(this.documents, part))) return part;
+    }
+    return null;
+  }
+
+  /** Sends the epic held on the main wait its rebase once per wait: the key names the wait of the run that holds it, as the plain wake's does. */
+  private async wake(
+    backlog: Backlog,
+    task: BacklogTaskRecord,
+    epic: RunEntity,
+    held: RunEntity | null,
+    mains: Map<string, MainReading>,
+  ) {
     const named = task.repositories.map((repository) => `${repository}@${headOf(mains.get(repository))}`);
     if (named.length === 0) return;
-    const since = storedState(epic).reason?.since ?? '';
+    const since = storedState(held ?? epic).reason?.since ?? '';
     await this.rebases.send({
       backlogId: backlog.id as number,
       task: task.slug,

@@ -110,7 +110,7 @@ describe('the routes of the flow', () => {
     },
   );
 
-  it('has a run answered under a red main wait for a green main and leave it only through Rebase, never as a wait for a person', () => {
+  it('has a run answered under a red main wait for the fix of main and leave it only through Rebase, never as a wait for a person', () => {
     const leaving = (observed: Observed) =>
       routeGraph(observed, 'split')
         .edges.filter((edge) => edge.from === WAIT_MAIN)
