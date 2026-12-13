@@ -1,7 +1,7 @@
 import { loopHint } from '../../../agent/run/session';
 import type { LoopDetector } from '../../../agent/limits/loop-detector';
 import type { AgentRunInput } from '../../../agent/run/runner';
-import type { AgentWork } from '../../../contract/readable-log/readable-log';
+import type { AgentWork } from '../../../contract/readable-log/work-feed';
 import type { StepEventBody } from '../../../contract/steps/step-events';
 import { recordStepEvent } from '../../../core/output/step-event-scope';
 import type { AgentLaunchRequest } from './agent-launch-request';
@@ -25,14 +25,19 @@ function newChatReason(
   return hasSession ? 'runtime changed' : 'no stored chat';
 }
 
-/** Records what the agent did: a tool call, or its own whole text. */
+/** Records what the agent did: a tool call with its output beside it, its own whole text, or another block of its stream. */
 export function recordWork(work: AgentWork): void {
   if (work.kind === 'message') {
     recordStepEvent({ kind: 'agent.message', text: work.text, chars: work.text.length });
     return;
   }
-  const { kind: _kind, ...tool } = work;
-  recordStepEvent({ kind: 'agent.tool', ...tool });
+  if (work.kind === 'block') {
+    const { kind: _kind, ...block } = work;
+    recordStepEvent({ kind: 'agent.block', ...block });
+    return;
+  }
+  const { kind: _kind, output, ...tool } = work;
+  recordStepEvent({ kind: 'agent.tool', ...tool }, output === '' ? undefined : output);
 }
 
 /** Feeds the tool work of a launch to the loop detector and records what it finds. */

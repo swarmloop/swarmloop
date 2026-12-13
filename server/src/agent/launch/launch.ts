@@ -294,6 +294,8 @@ export class AgentLaunch {
       const end = tail.ending(runtime, buffer, this.clock.now(), paidUse.endedOn(finalKillReason));
       const exit = exitOutcome(finishedByResult, killReason, exitCode);
       const output = log.finish(exit.ending);
+      // The end line goes through the parser too, so it is stored as a status block. A newline first closes a line the stream left open.
+      input.onOutput?.(`\n${exit.ending}\n`);
       await log.close();
       return {
         responseText: meter.answer(),

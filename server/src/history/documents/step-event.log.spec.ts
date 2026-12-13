@@ -149,9 +149,18 @@ describe('StepEventLog', () => {
       expect(row.text).toBe('Authorization: ***');
     });
 
-    it('keeps no event when an output cannot be stored', async () => {
-      await expect(log.append([tool(), tool()], [{ index: 1, text: null as unknown as string }])).rejects.toThrow();
-      expect(await log.lastSeq(1)).toBe(0);
+    it('stores an append with outputs and a plain save that run at the same time', async () => {
+      const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+      const runs = database.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
+      const drafts = Array.from({ length: 5 }, () => tool({ step: 'implement' }));
+      const outputsOf = drafts.map((_, index) => ({ index, text: `out ${index}` }));
+      await Promise.all([
+        log.append(drafts, outputsOf),
+        ...Array.from({ length: 5 }, (_, index) => runs.save({ ...run, id: run.id, key: `run-${index}` })),
+      ]);
+      expect((await outputs().find()).map((row) => row.text).sort()).toEqual(outputsOf.map((out) => out.text));
+      expect(await log.lastSeq(1)).toBe(5);
+      expect(await runs.findOneByOrFail({ id: run.id })).toBeDefined();
     });
 
     it('gives the newest page first and the earlier events below it, with no overlap', async () => {

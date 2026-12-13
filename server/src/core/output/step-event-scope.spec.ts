@@ -44,6 +44,31 @@ describe('step event scope', () => {
     expect(events.some((event) => 'seq' in event)).toBe(false);
   });
 
+  it('hands the output of a tool call to the sink beside its event, in recording order', async () => {
+    const seen: Array<[string, string | undefined]> = [];
+    await runInStepScope(
+      {
+        ...scope(7, []),
+        sink: (event, output) => {
+          seen.push([event.kind, output]);
+          return Promise.resolve();
+        },
+      },
+      () => {
+        recordStepEvent({ kind: 'attempt.finished', route: 'ok', summary: 'one' });
+        recordStepEvent(
+          { kind: 'agent.tool', tool: 'shell', target: 'ls', status: 'ok', durationMs: 1, resultLine: 'exit 0' },
+          'a\nb',
+        );
+        return Promise.resolve();
+      },
+    );
+    expect(seen).toEqual([
+      ['attempt.finished', undefined],
+      ['agent.tool', 'a\nb'],
+    ]);
+  });
+
   it('records a command with its cwd relative to the root, and what ended it', async () => {
     const events: StepEventDraft[] = [];
     await runInStepScope(scope(1, events), () => {

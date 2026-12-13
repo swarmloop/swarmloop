@@ -18,8 +18,8 @@ interface StepEventScope {
   /** The server root, which a command's cwd is made relative to. */
   root: string;
   clock: Clock;
-  /** Stores an event. It must not throw. */
-  sink: (event: StepEventDraft) => Promise<void>;
+  /** Stores an event, and the output of its tool call when it has one. It must not throw. */
+  sink: (event: StepEventDraft, output?: string) => Promise<void>;
   sequence: Sequence;
   /** The activity the code runs in. Its events name it as their parent. */
   activitySpanId: string | null;
@@ -46,8 +46,8 @@ export function bindToStepScope<Args extends unknown[]>(fn: (...args: Args) => v
   return AsyncLocalStorage.bind(fn);
 }
 
-/** Records an event of the current step. Outside a scope it does nothing. */
-export function recordStepEvent(body: StepEventBody): void {
+/** Records an event of the current step, with the output of its tool call beside it. Outside a scope it does nothing. */
+export function recordStepEvent(body: StepEventBody, output?: string): void {
   const scope = storage.getStore();
   if (!scope) {
     return;
@@ -62,7 +62,7 @@ export function recordStepEvent(body: StepEventBody): void {
     parentSpanId: scope.activitySpanId,
     ...body,
   } as StepEventDraft;
-  scope.sequence.tail = scope.sequence.tail.then(() => scope.sink(event));
+  scope.sequence.tail = scope.sequence.tail.then(() => scope.sink(event, output));
 }
 
 /**
