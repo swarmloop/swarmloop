@@ -1,6 +1,7 @@
 import { access, readdir, readFile, stat } from 'fs/promises';
 import { join, resolve, sep } from 'path';
 import { isAttemptId, runFileName } from '../files/run-files';
+import { runLogFile } from './run-logs';
 
 /** The output file of one attempt of a step. A relaunch of the step writes another file. */
 export function attemptOutputPath(root: string, key: string, step: string, attemptId: string): string {
@@ -78,7 +79,10 @@ export class OutputFiles {
     if (files.length > 0) {
       return attemptId ? null : join(this.root, 'data', files[0].name);
     }
-    return this.existing(outputFileFor(this.root, key, step, null));
+    return (
+      (await this.existing(outputFileFor(this.root, key, step, null))) ??
+      this.existing(runLogFile(this.root, key, `${step}-output`))
+    );
   }
 
   /** The file as an absolute path when it exists inside `data/`; a key, step or attempt id that points elsewhere is never looked up. */

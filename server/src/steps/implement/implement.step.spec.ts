@@ -236,7 +236,7 @@ describe('implement step', () => {
     const root = once.root();
     once.tree('PROJ-691', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-691', 'implement'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-691', 'agent-state', 'implement'), { recursive: true });
     writeFileSync(
       join(root, 'data', 'PROJ-691-implement-session.json'),
       `${JSON.stringify({ runtime: 'cursor', chatId: 'plan-chat', resumed: true, completed: true, killReason: null, usd: 1.2 })}\n`,
@@ -269,7 +269,7 @@ describe('implement step', () => {
     const root = once.root();
     once.tree('PROJ-95', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-95', 'implement'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-95', 'agent-state', 'implement'), { recursive: true });
     writeFileSync(
       join(root, 'data', 'PROJ-95-implement-session.json'),
       `${JSON.stringify({ runtime: 'cursor', chatId: 'plan-chat', resumed: true, completed: true, killReason: null, usd: 1.2 })}\n`,
@@ -290,7 +290,7 @@ describe('implement step', () => {
     const root = once.root();
     once.tree('PROJ-68', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-68', 'plan'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-68', 'agent-state', 'plan'), { recursive: true });
     writeFileSync(
       join(root, 'data', 'PROJ-68-plan-session.json'),
       `${JSON.stringify({ runtime: 'cursor', chatId: 'plan-chat', resumed: true, completed: true, killReason: null, usd: 1.2 })}\n`,

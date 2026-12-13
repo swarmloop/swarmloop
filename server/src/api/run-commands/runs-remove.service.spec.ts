@@ -291,7 +291,7 @@ describe('runs api', () => {
       const leave = async (key: string) => {
         const folders = [
           join(root, 'worktrees', key, 'demo'),
-          join(data, 'agent-state', key, 'implement'),
+          join(data, 'runs', key, 'agent-state', 'implement'),
           join(root, 'worktrees', '.tmp', key, 'implement'),
         ];
         for (const folder of folders) {
@@ -311,7 +311,7 @@ describe('runs api', () => {
       expect(own.map((path) => existsSync(path))).toEqual(own.map(() => false));
       expect(other.map((path) => existsSync(path))).toEqual(other.map(() => true));
       expect(existsSync(join(root, 'worktrees', 'PROJ-30'))).toBe(false);
-      expect(existsSync(join(data, 'agent-state', 'PROJ-30'))).toBe(false);
+      expect(existsSync(join(data, 'runs', 'PROJ-30', 'agent-state'))).toBe(false);
       expect(existsSync(join(root, 'worktrees', '.tmp', 'PROJ-30'))).toBe(false);
     } finally {
       await app.close();

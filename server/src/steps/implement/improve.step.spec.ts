@@ -270,7 +270,7 @@ describe('implement-improve step', () => {
     const root = once.root();
     once.tree('PROJ-732', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-732', 'implement'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-732', 'agent-state', 'implement'), { recursive: true });
     writeFileSync(
       join(root, 'data', 'PROJ-732-implement-session.json'),
       `${JSON.stringify({ runtime: 'cursor', chatId: 'implement-chat', resumed: true, completed: true, killReason: null, usd: 1 })}\n`,
@@ -297,7 +297,7 @@ describe('implement-improve step', () => {
 
     async function chat(root: string, key: string): Promise<void> {
       mkdirSync(join(root, 'data'), { recursive: true });
-      mkdirSync(join(root, 'data', 'agent-state', key, 'implement'), { recursive: true });
+      mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'implement'), { recursive: true });
       writeFileSync(
         join(root, 'data', `${key}-implement-session.json`),
         `${JSON.stringify({ runtime: 'cursor', chatId: 'implement-chat', resumed: true, completed: true, killReason: null, usd: 1 })}\n`,

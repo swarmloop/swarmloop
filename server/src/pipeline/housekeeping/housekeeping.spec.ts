@@ -218,7 +218,7 @@ describe('Housekeeping packs the checkouts', () => {
       join(world.swarm, 'data', 'retention-catch-up'),
       `${new Date(Date.now() - 3_600_000).toISOString()}\n`,
     );
-    const state = join(world.swarm, 'data', 'agent-state', 'PROJ-10');
+    const state = join(world.swarm, 'data', 'runs', 'PROJ-10', 'agent-state');
     mkdirSync(join(state, 'git-metadata', 'git-ab12'), { recursive: true });
     mkdirSync(join(state, 'implement'), { recursive: true });
 
@@ -231,7 +231,7 @@ describe('Housekeeping packs the checkouts', () => {
   it("lets a container read its worktree's diff through its own metadata before and after the checkout is packed", async () => {
     world = await makeWorld('PROJ-11');
     gatherLooseObjects(world.clone, LOOSE);
-    const folder = join(world.swarm, 'data', 'agent-state', 'PROJ-11', 'git-metadata');
+    const folder = join(world.swarm, 'data', 'runs', 'PROJ-11', 'agent-state', 'git-metadata');
     const { mounts, owned } = await projectGitMounts(
       [{ hostPath: world.worktree, containerPath: '/work/demo' }],
       folder,

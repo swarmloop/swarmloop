@@ -152,7 +152,7 @@ describe('plan-improve step', () => {
     await writeEnv(root);
     mkdirSync(join(root, 'worktrees', 'PROJ-53', 'billing-api'), { recursive: true });
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-53', 'plan'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-53', 'agent-state', 'plan'), { recursive: true });
     writeFileSync(
       join(root, 'data', 'PROJ-53-plan-session.json'),
       `${JSON.stringify({ runtime: 'cursor', chatId: 'chat-1', resumed: true, completed: true, killReason: null, usd: 1 })}\n`,
@@ -438,7 +438,7 @@ describe('plan-improve step agents', () => {
     await writeEnv(root, { SPLIT: options.split ? 'auto' : 'off' });
     mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
     if (options.chat) {
-      mkdirSync(join(root, 'data', 'agent-state', key, 'plan'), { recursive: true });
+      mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'plan'), { recursive: true });
       writeFileSync(
         join(root, 'data', `${key}-plan-session.json`),
         `${JSON.stringify({ runtime: 'cursor', chatId: 'chat-1', resumed: true, completed: true, killReason: null, usd: 0 })}\n`,

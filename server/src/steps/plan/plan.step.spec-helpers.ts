@@ -99,7 +99,7 @@ export async function writeEnv(root: string, planTimeout = 1200000, split: 'auto
 }
 
 export function writeChat(root: string, key: string, runtime = 'cursor'): void {
-  mkdirSync(join(root, 'data', 'agent-state', key, 'plan'), { recursive: true });
+  mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'plan'), { recursive: true });
   writeFileSync(
     join(root, 'data', `${key}-plan-session.json`),
     `${JSON.stringify({ runtime, chatId: 'chat-1', resumed: true, completed: true, killReason: null, usd: 0 })}\n`,

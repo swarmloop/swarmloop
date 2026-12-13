@@ -1,4 +1,5 @@
 import { join } from 'path';
+import { runFolder } from '../../core/files/run-folder';
 import { listRunEntries, runFileOwner } from '../../core/files/run-files';
 import { removeTreeAsync } from './run-paths';
 
@@ -10,5 +11,6 @@ export async function removeStoredFiles(root: string, key: string, keys: readonl
       await removeTreeAsync(join(root, 'data', entry));
     }
   }
+  await removeTreeAsync(runFolder(root, key));
   await removeTreeAsync(join(root, 'runs', key));
 }

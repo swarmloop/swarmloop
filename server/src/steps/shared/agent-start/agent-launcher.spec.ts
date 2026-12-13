@@ -534,7 +534,7 @@ describe('AgentLauncher chat key', () => {
         runKey: string;
         chatKey?: string;
       }) => {
-        mkdirSync(join(root, 'data', 'agent-state', 'chat-a', 'implement'), { recursive: true });
+        mkdirSync(join(root, 'data', 'runs', 'chat-a', 'agent-state', 'implement'), { recursive: true });
         writeFileSync(
           input.sessionFile,
           JSON.stringify({

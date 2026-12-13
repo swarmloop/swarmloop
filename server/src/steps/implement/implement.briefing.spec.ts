@@ -55,7 +55,7 @@ async function subtask(key: string, parentContract = CONTRACT) {
 }
 
 function resumeChat(key: string): void {
-  mkdirSync(join(once.root(), 'data', 'agent-state', key, 'implement'), { recursive: true });
+  mkdirSync(join(once.root(), 'data', 'runs', key, 'agent-state', 'implement'), { recursive: true });
   writeFileSync(
     join(once.root(), 'data', `${key}-implement-session.json`),
     // A subtask's implement runs on the agent of the subtask tier, which this setup leaves at its default runtime.

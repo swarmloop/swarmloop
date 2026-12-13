@@ -151,7 +151,7 @@ describe('implement step', () => {
       const root = once.root();
       const worktree = once.tree(key, 'billing-api');
       if (resumed) {
-        mkdirSync(join(root, 'data', 'agent-state', key, 'implement'), { recursive: true });
+        mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'implement'), { recursive: true });
         writeFileSync(
           join(root, 'data', `${key}-implement-session.json`),
           JSON.stringify({ runtime: 'cursor', chatId: 'impl-chat', completed: true, usd: 0 }),
@@ -214,7 +214,7 @@ describe('implement step', () => {
     const root = once.root();
     once.tree('PROJ-1482', 'other');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-1482', 'implement'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-1482', 'agent-state', 'implement'), { recursive: true });
     writeFileSync(
       join(root, 'data', 'PROJ-1482-implement-session.json'),
       JSON.stringify({ runtime: 'cursor', chatId: 'impl-chat', completed: true, usd: 0 }),
@@ -255,7 +255,7 @@ describe('implement step', () => {
     once.tree('PROJ-142', 'billing-api');
     const agent = jest.fn(async (_input: AgentRunInput) => {
       mkdirSync(join(root, 'data'), { recursive: true });
-      mkdirSync(join(root, 'data', 'agent-state', 'PROJ-142', 'implement'), { recursive: true });
+      mkdirSync(join(root, 'data', 'runs', 'PROJ-142', 'agent-state', 'implement'), { recursive: true });
       writeFileSync(
         join(root, 'data', 'PROJ-142-implement-session.json'),
         `${JSON.stringify({ runtime: 'cursor', chatId: 'impl-chat', resumed: true, completed: true, killReason: null, usd: 0 })}\n`,

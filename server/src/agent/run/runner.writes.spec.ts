@@ -73,7 +73,7 @@ describe('AgentProcessRunner writes', () => {
       input(root, join(root, 'data', 'turn-output.txt'), { resumeChatId: null, runKey: 'turn-1', chatKey: 'chat-a' }),
     );
     expect(launches[0].runKey).toBe('turn-1');
-    expect(launches[0].statePath).toBe(join(root, 'data', 'agent-state', 'chat-a', sessionHome('implement')));
+    expect(launches[0].statePath).toBe(join(root, 'data', 'runs', 'chat-a', 'agent-state', sessionHome('implement')));
     expect(launches[0].mounts).toContainEqual(runLogMount(root, 'turn-1'));
   });
 });

@@ -110,9 +110,11 @@ describe('RunRetention', () => {
 
   it('removes the output files of the check commands with the run, and not the files of another run', async () => {
     world = await makeWorld('PROJ-1');
-    const mine = checkOutputPath(world.swarm, 'PROJ-1', 'checks', 'attempt1', 3);
-    const other = checkOutputPath(world.swarm, 'PROJ-1-sub', 'checks', 'attempt1', 3);
-    mkdirSync(join(world.swarm, 'data'), { recursive: true });
+    const legacy = (key: string) => join(world.swarm, 'data', 'run-logs', key, 'checks-attempt1-command-3-log.txt');
+    const mine = legacy('PROJ-1');
+    const other = legacy('PROJ-1-sub');
+    mkdirSync(join(mine, '..'), { recursive: true });
+    mkdirSync(join(other, '..'), { recursive: true });
     writeFileSync(mine, 'out\n');
     writeFileSync(other, 'out\n');
     await age(world, 10);
@@ -495,7 +497,7 @@ describe('RunRetention', () => {
     await seedRun(world.app, 'WORK-1', 'running', 1);
     const epic = (await table.findOneBy({ key: 'PROJ-1' }))!;
     await table.update({ key: 'PROJ-1-sub' }, { parentRunId: epic.id });
-    const state = (key: string) => join(world.swarm, 'data', 'agent-state', key);
+    const state = (key: string) => join(world.swarm, 'data', 'runs', key, 'agent-state');
     const keys = ['PROJ-1', 'PROJ-1-sub', 'WORK-1', 'PAUSED-1', 'GONE-1'];
     for (const key of keys) {
       mkdirSync(join(state(key), 'git-metadata', 'git-ab12'), { recursive: true });
