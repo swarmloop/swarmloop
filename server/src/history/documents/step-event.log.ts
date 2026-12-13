@@ -1,13 +1,34 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, In, MoreThan, Repository } from 'typeorm';
+import { EntityManager, FindOptionsWhere, In, LessThan, MoreThan, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import type { StepEvent, StepEventDraft, StepEventKind, StepEventPage } from '../../contract/steps/step-events';
 import { Clock } from '../../core/clock';
 import { redact } from '../../config/env/redact';
 import { LiveHub } from '../../live/live.hub';
+import { transaction } from '../database/transaction';
 import { RunEntity, StepEventEntity } from '../entities';
+import { StepEventOutputEntity } from './step-event-output.entity';
 
+/** The output of the tool call that is the event at `index` of a batch. */
+interface StepEventOutput {
+  index: number;
+  text: string;
+}
+
+/** An agent event of an attempt with the output of its tool call, when it had one. */
+interface RawEvent {
+  event: StepEvent;
+  output: string | null;
+}
+
+/** The newest agent events below a seq, oldest first; `before` is the lowest seq held, or null when no earlier event exists. */
+interface RawPage {
+  events: RawEvent[];
+  before: number | null;
+}
+
+const AGENT_KINDS = ['agent.message', 'agent.tool', 'agent.block', 'agent.relaunched'];
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
 
@@ -49,26 +70,47 @@ export class StepEventLog {
   ) {}
 
   /**
-   * Stores events. The log gives each its `seq` in the statement that inserts it: the run's highest `seq` plus one.
-   * The statement is one atomic write, so no transaction stays open across awaits and every event is kept; the
-   * events go one after another, so `seq` follows the order of recording.
+   * Stores events, and the output of the tool calls among them. The log gives each event its `seq` in the
+   * statement that inserts it: the run's highest `seq` plus one. The events go one after another, so `seq`
+   * follows the order of recording. Without outputs each event is one atomic statement and no transaction is
+   * opened, so no other write on the connection can overlap one. With outputs all events and outputs of the call
+   * go in one transaction. An output names its event by its position in `events`; it is kept in its own table,
+   * never in the payload. The push goes out after the write.
    */
-  async append(events: StepEventDraft[]): Promise<void> {
+  async append(events: StepEventDraft[], outputs: StepEventOutput[] = []): Promise<void> {
     if (events.length === 0) {
       return;
     }
+    const outputOf = new Map(outputs.map(({ index, text }) => [index, text]));
+    const seq =
+      outputOf.size === 0
+        ? await this.store(this.events.manager, events, outputOf)
+        : await transaction(this.events.manager.connection, (manager) => this.store(manager, events, outputOf));
+    await this.notify(events[events.length - 1], seq);
+  }
+
+  /** Inserts the events one after another with their outputs; gives the `seq` of the last. */
+  private async store(
+    manager: EntityManager,
+    events: StepEventDraft[],
+    outputOf: Map<number, string>,
+  ): Promise<number> {
     const recordedAt = this.clock.iso();
-    let seq = 0;
-    for (const { runId, attemptId, step, kind, occurredAt, ...rest } of events) {
+    let last = 0;
+    for (const [index, { runId, attemptId, step, kind, occurredAt, ...rest }] of events.entries()) {
       const payload = JSON.stringify(redactStrings(rest));
-      const stored: Array<{ seq: number }> = await this.events.query(
+      const stored: Array<{ id: number; seq: number }> = await manager.query(
         `INSERT INTO step_events (run_id, attempt_id, step, seq, kind, payload, occurred_at, recorded_at)
-         SELECT ?, ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ? FROM step_events WHERE run_id = ? RETURNING seq`,
+         SELECT ?, ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ? FROM step_events WHERE run_id = ? RETURNING id, seq`,
         [runId, attemptId, step, kind, payload, occurredAt, recordedAt, runId],
       );
-      seq = stored[0].seq;
+      last = stored[0].seq;
+      const output = outputOf.get(index);
+      if (output !== undefined) {
+        await manager.insert(StepEventOutputEntity, { eventId: stored[0].id, text: redact(output) });
+      }
     }
-    await this.notify(events[events.length - 1], seq);
+    return last;
   }
 
   /** Tells the live hub which event came last, with the `seq` it was stored under. The run key is found from the run id; a run without a row is not announced. */
@@ -136,5 +178,54 @@ export class StepEventLog {
     const resolved = new Set((await this.ofKind(runId, 'issue.resolved')).map((event) => event.issueId));
     const opened = (await this.ofKind(runId, 'issue.opened')).filter((event) => event.step === step);
     return [...new Set(opened.map((event) => event.issueId))].filter((id) => !resolved.has(id));
+  }
+
+  /** The newest `limit` agent events of an attempt below `before`, oldest first, each with its output, redacted. */
+  async rawPage(runId: number, step: string, attemptId: string, before?: number, limit?: number): Promise<RawPage> {
+    const size = Math.min(Math.max(limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
+    const query = this.events
+      .createQueryBuilder('event')
+      .leftJoinAndMapOne('event.out', StepEventOutputEntity, 'output', 'output.eventId = event.id')
+      .where('event.runId = :runId AND event.step = :step AND event.attemptId = :attemptId', { runId, step, attemptId })
+      .andWhere('event.kind IN (:...kinds)', { kinds: AGENT_KINDS })
+      .orderBy('event.seq', 'DESC')
+      .take(size);
+    if (before !== undefined) {
+      query.andWhere('event.seq < :before', { before });
+    }
+    const rows = (await query.getMany()) as Array<StepEventEntity & { out?: StepEventOutputEntity }>;
+    const events = rows
+      .reverse()
+      .map((row) => ({ event: toEvent(row), output: row.out ? redact(row.out.text) : null }));
+    const lowest = events.length > 0 ? events[0].event.seq : null;
+    return {
+      events,
+      before: lowest !== null && (await this.hasAgentEventBelow(runId, step, attemptId, lowest)) ? lowest : null,
+    };
+  }
+
+  private async hasAgentEventBelow(runId: number, step: string, attemptId: string, seq: number): Promise<boolean> {
+    return this.events.exists({
+      where: { runId, step, attemptId, kind: In(AGENT_KINDS as StepEventKind[]), seq: LessThan(seq) },
+    });
+  }
+
+  /** The texts of the messages an attempt's agent said, in order, redacted. */
+  async agentText(runId: number, step: string, attemptId: string): Promise<string[]> {
+    const rows = await this.events.find({
+      where: { runId, step, attemptId, kind: 'agent.message' },
+      order: { seq: 'ASC' },
+    });
+    return rows.map((row) => redact((toEvent(row) as Extract<StepEvent, { kind: 'agent.message' }>).text));
+  }
+
+  /** Whether an attempt stored a final result block. */
+  async hasResult(runId: number, step: string, attemptId: string): Promise<boolean> {
+    const found: unknown[] = await this.events.query(
+      `SELECT 1 FROM step_events WHERE run_id = ? AND step = ? AND attempt_id = ? AND kind = 'agent.block'
+       AND json_extract(payload, '$.block') = 'result' LIMIT 1`,
+      [runId, step, attemptId],
+    );
+    return found.length > 0;
   }
 }

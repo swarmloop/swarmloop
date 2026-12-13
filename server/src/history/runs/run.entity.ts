@@ -210,4 +210,8 @@ export class RunEntity {
   /** The merged commit of each repository, as a JSON map. */
   @Column({ type: 'text', default: '{}' })
   merged!: string;
+
+  /** When the retention pass removed the run's folder and heavy rows; null until then. */
+  @Column({ name: 'files_removed_at', type: 'text', nullable: true })
+  filesRemovedAt!: string | null;
 }
