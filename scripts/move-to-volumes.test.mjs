@@ -66,6 +66,10 @@ function installation() {
   mkdirSync(join(data, 'backups'));
   writeFileSync(join(data, 'backups', 'b1.sqlite.gz'), 'backup\n');
   writeFileSync(join(data, 'swarmloop.sqlite.sessions'), 'session\n');
+  mkdirSync(join(data, 'agent-state', 'run1', 'implement'), { recursive: true });
+  writeFileSync(join(data, 'agent-state', 'run1', 'implement', '.profile'), 'profile\n', { mode: 0o644 });
+  writeFileSync(join(data, 'agent-state', 'run1', 'implement', '.claude.json'), '{}\n', { mode: 0o600 });
+  writeFileSync(join(data, 'agent-state', 'run1', 'note'), 'note\n');
   chmodSync(data, 0o555);
   const old = join(base, 'old');
   mkdirSync(old);
@@ -75,7 +79,22 @@ function installation() {
   mkdirSync(worktrees);
   const volumeData = join(base, 'volume-data');
   mkdirSync(volumeData);
-  return { base, checkouts, worktrees, old, data, volumeData };
+  const chownLog = join(base, 'chown.log');
+  const bin = fakeCommands(join(base, 'bin'), { chown: 'echo "$*" >> "$CHOWN_LOG"' });
+  return { base, checkouts, worktrees, old, data, volumeData, chownLog, bin };
+}
+
+// Executable bash fakes, one per command name, in a new folder to put first on PATH.
+function fakeCommands(folder, bodies) {
+  mkdirSync(folder, { recursive: true });
+  for (const [name, body] of Object.entries(bodies)) {
+    writeFileSync(join(folder, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+  }
+  return folder;
+}
+
+function chownsOf(site) {
+  return existsSync(site.chownLog) ? readFileSync(site.chownLog, 'utf8').trim().split('\n') : [];
 }
 
 // cp -a copies the read-only mode of the old data folder onto the volume folder.
@@ -96,11 +115,14 @@ function rowsOf(file) {
   }
 }
 
-function runInside(site) {
-  const result = spawnSync('bash', [script, 'inside'], {
+function startInside(site, env = {}) {
+  return spawnSync('bash', [script, 'inside'], {
     encoding: 'utf8',
     env: {
       ...process.env,
+      PATH: `${site.bin}:${process.env.PATH}`,
+      CHOWN_LOG: site.chownLog,
+      SWARMLOOP_UID: '4321',
       OLD_WORKTREES: join(site.old, 'worktrees'),
       OLD_CHECKOUTS: join(site.old, 'checkouts'),
       OLD_DATA: site.data,
@@ -108,8 +130,13 @@ function runInside(site) {
       WORKTREES: site.worktrees,
       CHECKOUTS: site.checkouts,
       HOST_CHECKOUTS_ROOT: '/host/code',
+      ...env,
     },
   });
+}
+
+function runInside(site, env) {
+  const result = startInside(site, env);
   assert.equal(result.status, 0, result.stderr);
   return result.stdout;
 }
@@ -144,6 +171,13 @@ test('copies worktrees and clones into the volumes, leaves the old folders alone
     assert.equal(readFileSync(join(site.volumeData, 'swarmloop.sqlite.sessions'), 'utf8'), 'session\n');
     chmodSync(site.volumeData, 0o755);
     assert.deepEqual(rowsOf(join(site.volumeData, 'swarmloop.sqlite')), ['tableonly']);
+    assert.match(output, /Agent homes given to user 4321: 1/);
+    assert.deepEqual(chownsOf(site), [`-R 4321:4321 ${site.volumeData}/agent-state/run1/implement`]);
+    const home = join(site.volumeData, 'agent-state', 'run1', 'implement');
+    assert.equal(readFileSync(join(home, '.profile'), 'utf8'), 'profile\n');
+    assert.equal(statSync(join(home, '.profile')).mode & 0o777, 0o644);
+    assert.equal(readFileSync(join(home, '.claude.json'), 'utf8'), '{}\n');
+    assert.equal(statSync(join(home, '.claude.json')).mode & 0o777, 0o600);
     assert.match(output, /host data folder can be deleted/);
     assert.match(output, /Copied repository demo/);
     assert.match(output, /Copied repository tableonly/);
@@ -191,6 +225,8 @@ test('a second run copies nothing and overwrites nothing changed in the volumes'
     assert.deepEqual([snapshot(site.worktrees), snapshot(site.checkouts)], before);
     assert.equal(readFileSync(join(site.volumeData, 'run-logs', 'run1', 'log'), 'utf8'), 'new line\n');
     assert.deepEqual(rowsOf(join(site.volumeData, 'swarmloop.sqlite')), ['tableonly', 'later']);
+    assert.equal(chownsOf(site).length, 1, 'only the first run gave the agent homes away');
+    assert.ok(!output.includes('Agent homes given'), output);
   } finally {
     restoreModes(site);
     rmSync(site.base, { recursive: true, force: true });
@@ -205,8 +241,89 @@ test('skips the data folder when the volume already holds a database', () => {
     assert.match(output, /The data volume already holds a database; the data folder is not copied\./);
     assert.equal(readFileSync(join(site.volumeData, 'swarmloop.sqlite'), 'utf8'), 'volume database');
     assert.deepEqual(readdirSync(site.volumeData), ['swarmloop.sqlite']);
+    assert.deepEqual(chownsOf(site), []);
+    assert.ok(!output.includes('Agent homes given'), output);
   } finally {
     restoreModes(site);
     rmSync(site.base, { recursive: true, force: true });
+  }
+});
+
+test('takes the sandbox user from the defaults file when the server uid is not a positive number', () => {
+  const site = installation();
+  try {
+    const defaults = join(site.base, 'defaults.env');
+    writeFileSync(defaults, 'SWARMLOOP_UID=1000\nSWARMLOOP_UID=2468\nOTHER=1\n');
+    const output = runInside(site, { SWARMLOOP_UID: '0', DEFAULTS_FILE: defaults });
+    assert.match(output, /Agent homes given to user 2468: 1/);
+    assert.deepEqual(chownsOf(site), [`-R 2468:2468 ${site.volumeData}/agent-state/run1/implement`]);
+  } finally {
+    restoreModes(site);
+    rmSync(site.base, { recursive: true, force: true });
+  }
+});
+
+test('stops before copying when no sandbox user id is known', () => {
+  const site = installation();
+  try {
+    const result = startInside(site, { SWARMLOOP_UID: '0', DEFAULTS_FILE: join(site.base, 'missing.env') });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /No sandbox user id: set SWARMLOOP_UID, then run this again\./);
+    assert.deepEqual(readdirSync(site.volumeData), []);
+    assert.deepEqual(chownsOf(site), []);
+  } finally {
+    restoreModes(site);
+    rmSync(site.base, { recursive: true, force: true });
+  }
+});
+
+test("starts the throwaway container from the server image alone with the server's sandbox user", () => {
+  const base = mkdtempSync(join(tmpdir(), 'swarmloop-outside-'));
+  try {
+    const installFolder = join(base, 'install');
+    mkdirSync(installFolder);
+    const runLog = join(base, 'run.log');
+    const images = ['agent-claude', 'agent-codex', 'agent-cursor', 'egress'];
+    const bin = fakeCommands(join(base, 'bin'), {
+      docker: `case "$1 $2" in
+  "compose ps") ;;
+  "compose config")
+    if [ "$3" = --images ]; then
+      printf '%s\\n' swarmloop-agent-codex swarmloop-egress swarmloop-server swarmloop-agent-cursor swarmloop-agent-claude
+    else
+      cat <<'YAML'
+name: swarmloop
+services:
+${images.map((name) => `  ${name}:\n    image: swarmloop-${name}`).join('\n')}
+  server:
+    depends_on:
+      egress:
+        condition: service_started
+    environment:
+      SWARMLOOP_HOME: /app
+      SWARMLOOP_UID: "1234"
+    image: swarmloop-server
+    pull_policy: build
+volumes:
+  data:
+    name: swarmloop-data
+YAML
+    fi ;;
+  "volume create") eval "echo \\"\\\${$#}\\"" ;;
+  run*) shift; printf '%s\\n' "$@" > "$RUN_LOG" ;;
+esac`,
+    });
+    const result = spawnSync('bash', [script, installFolder], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUN_LOG: runLog },
+    });
+    assert.equal(result.status, 0, result.stderr);
+
+    const args = readFileSync(runLog, 'utf8').trim().split('\n');
+    assert.equal(args[args.indexOf('/move-to-volumes.sh') - 1], 'swarmloop-server');
+    assert.equal(args[args.indexOf('SWARMLOOP_UID=1234') - 1], '-e');
+    for (const name of images) assert.ok(!args.includes(`swarmloop-${name}`), args.join(' '));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });
