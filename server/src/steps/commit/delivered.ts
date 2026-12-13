@@ -26,12 +26,14 @@ export interface BranchOnOrigin {
   branch: string;
   base: string;
   hosts: RebaseHosts;
+  /** The stored origin of the tree's checkout; null or '' when it has none. */
+  origin: string | null;
 }
 
 /** The issue text for a branch on origin that holds a change its base lacks; null when it holds none or was never pushed. */
-async function ownChangeOn({ tree, branch, base, hosts }: BranchOnOrigin): Promise<string | null> {
+async function ownChangeOn({ tree, branch, base, hosts, origin }: BranchOnOrigin): Promise<string | null> {
   return withWorktree(tree.path, async () => {
-    if (!(await fetchBranch(tree.path, tree.repo, branch, hosts))) {
+    if (!(await fetchBranch(tree.path, tree.repo, origin, branch, hosts))) {
       return null;
     }
     const ref = `refs/remotes/origin/${branch}`;

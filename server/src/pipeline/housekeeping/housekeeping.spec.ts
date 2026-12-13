@@ -27,6 +27,12 @@ import { Clock } from '../../core/clock';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { uploadsDir } from '../../history/files/run-paths';
 import { RunRetention } from './run-retention';
+import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
+import { StoredModels } from '../../agent/models/stored-models';
+import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.repository';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { ageRun, leaveFiles, makeWorld, type World } from '../lifecycle/workspace.spec-helpers';
 
 const GIT_CONFIG = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/;
@@ -323,7 +329,7 @@ describe('Housekeeping schedule', () => {
     await freeSettled.mock.results[0].value;
 
     expect(existsSync(world.worktree)).toBe(false);
-    housekeeping.onModuleDestroy();
+    await housekeeping.onModuleDestroy();
   });
 
   it('packs the loose objects gathered after the start on the next pass of every few minutes', async () => {
@@ -354,7 +360,7 @@ describe('Housekeeping schedule', () => {
     await packed;
 
     expect(objectCounts(world.clone).packs).toBe(packsBefore + 1);
-    housekeeping.onModuleDestroy();
+    await housekeeping.onModuleDestroy();
   });
 
   it('removes the files of an old run once a day and not on the pass of every few minutes', async () => {
@@ -376,7 +382,7 @@ describe('Housekeeping schedule', () => {
     await jest.advanceTimersByTimeAsync(86_400_000 - 5 * 60_000);
     await Promise.all([...freeSettled.mock.results, ...apply.mock.results].map((result) => result.value));
     expect(existsSync(files.output)).toBe(false);
-    housekeeping.onModuleDestroy();
+    await housekeeping.onModuleDestroy();
   });
 
   it('starts one timer for the daily work and one for the workspaces, and stop clears both', async () => {
@@ -387,7 +393,137 @@ describe('Housekeeping schedule', () => {
     housekeeping.schedule();
     expect(jest.getTimerCount()).toBe(2);
 
-    housekeeping.onModuleDestroy();
+    await housekeeping.onModuleDestroy();
     expect(jest.getTimerCount()).toBe(0);
+  });
+});
+
+const PRICE_PAGE = `
+| Model | Provider | Input | Cache write | Cache read | Output |
+| --- | --- | --- | --- | --- | --- |
+| Grok 4.7 | Cursor | $2 | - | $0.5 | $6 |
+`;
+
+describe('Housekeeping refreshes', () => {
+  let app: TestingModule;
+  let parent: string;
+  let fetches: number;
+  let hostCalls: number;
+  let hostDown: boolean;
+  let pageDown: boolean;
+  let hostGate: Promise<void>;
+
+  beforeEach(async () => {
+    parent = mkdtempSync(join(tmpdir(), 'swarmloop-refreshes-'));
+    hostGate = Promise.resolve();
+    const swarm = join(parent, 'swarm');
+    mkdirSync(swarm);
+    const clone = repoWithMain(parent, 'demo');
+    git(clone, ['remote', 'set-url', 'origin', 'https://github.com/acme/demo.git']);
+    app = await boot(swarm, '..', { githubToken: 'token', github: 'https://github.com' });
+    fetches = 0;
+    hostCalls = 0;
+    hostDown = false;
+    pageDown = false;
+    jest.spyOn(global, 'fetch').mockImplementation(() => {
+      fetches += 1;
+      return Promise.resolve(pageDown ? new Response('', { status: 500 }) : new Response(PRICE_PAGE, { status: 200 }));
+    });
+    const repositories = [
+      { host: 'github', owner: 'acme', name: 'demo', visibility: 'private', defaultBranch: 'main' },
+      { host: 'github', owner: 'acme', name: 'other', visibility: 'private', defaultBranch: 'main' },
+    ];
+    const fake = {
+      listRepositories: async () => {
+        hostCalls += 1;
+        await hostGate;
+        if (hostDown) throw new Error('host down');
+        return { repositories, more: false };
+      },
+      listOwners: () => Promise.resolve({ owners: [] }),
+    };
+    const registry = app.get(CodeHostRegistry);
+    const forRun = registry.forRun.bind(registry);
+    jest.spyOn(registry, 'forRun').mockImplementation(async (...args) => {
+      const hosts = await forRun(...args);
+      jest.spyOn(hosts, 'byName').mockReturnValue(fake as never);
+      return hosts;
+    });
+  });
+
+  afterEach(async () => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+    runtimeFor('cursor').useModelList('');
+    await app.close();
+  });
+
+  it('a first start fills the rows and the origin, and then everything answers with no fetch and no host call', async () => {
+    const housekeeping = app.get(Housekeeping);
+
+    await housekeeping.prepare();
+    await housekeeping.startup();
+    await housekeeping.remoteRefreshed();
+
+    expect(await app.get(CheckoutRepository).originOf('demo')).toBe('https://github.com/acme/demo.git');
+    expect(await app.get(RuntimeModelsRepository).find('cursor')).toMatchObject({ failure: null });
+    fetches = 0;
+    hostCalls = 0;
+    hostDown = true;
+    pageDown = true;
+    expect(Object.keys(await app.get(StoredModels).prices('cursor'))).toContain('grok-4.7');
+    const view = await app.get(RemoteRepositories).cachedList(null);
+    expect(view.repositories.map((entry) => [entry.name, entry.cloned])).toEqual([
+      ['demo', true],
+      ['other', false],
+    ]);
+    expect([fetches, hostCalls]).toEqual([0, 0]);
+  });
+
+  it('a start does not wait for a slow code host before it ends', async () => {
+    const housekeeping = app.get(Housekeeping);
+    let release: () => void = () => undefined;
+    hostGate = new Promise<void>((resolve) => (release = resolve));
+
+    await housekeeping.startup();
+
+    expect(await app.get(RemoteRepositories).cachedList(null)).toMatchObject({ repositories: [] });
+    release();
+    await housekeeping.remoteRefreshed();
+    expect((await app.get(RemoteRepositories).cachedList(null)).repositories).toHaveLength(2);
+  });
+
+  it('a failing daily pass stores the failure, and a pass within a day makes no call', async () => {
+    const housekeeping = app.get(Housekeeping);
+    await housekeeping.prepare();
+    await housekeeping.startup();
+    await housekeeping.remoteRefreshed();
+    hostDown = true;
+    pageDown = true;
+    fetches = 0;
+    hostCalls = 0;
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    const clock = app.get(Clock);
+    jest.spyOn(clock, 'now').mockReturnValue(Date.now() + 2 * 86_400_000);
+    jest.spyOn(clock, 'iso').mockReturnValue(new Date(Date.now() + 2 * 86_400_000).toISOString());
+
+    housekeeping.schedule();
+    await jest.advanceTimersByTimeAsync(86_400_000);
+    await jest.advanceTimersByTimeAsync(0);
+    await housekeeping.remoteRefreshed();
+
+    expect(await app.get(RuntimeModelsRepository).find('cursor')).toMatchObject({ failure: expect.any(String) });
+    expect(fetches).toBeGreaterThan(0);
+    expect(hostCalls).toBeGreaterThan(0);
+    const view = await app.get(RemoteRepositories).cachedList(null);
+    expect(view.error).toContain('host down');
+    fetches = 0;
+    hostCalls = 0;
+
+    await housekeeping.startup();
+    await housekeeping.remoteRefreshed();
+
+    expect([fetches, hostCalls]).toEqual([0, 0]);
+    await housekeeping.onModuleDestroy();
   });
 });

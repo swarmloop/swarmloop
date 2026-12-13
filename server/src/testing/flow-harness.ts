@@ -16,6 +16,7 @@ import { AgentCallRepository } from '../history/agent-calls/agent-call.repositor
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
+import { CheckoutRepository } from '../history/accounts/checkout.repository';
 import { Clock } from '../core/clock';
 import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { BacklogStart } from '../api/backlogs/backlog-start';
@@ -180,6 +181,7 @@ export async function createFlowHarness(
   rootOf = first.root;
   const { tree, clone } = featureWorktree(first.root, key, REPO);
   git(tree, ['push', 'origin', feature]);
+  await storeOrigin(first, tree, clone);
   const host = new FakeCodeHost(clone, feature, () => harness.app.clock.now());
   if (options.repoFiles) commitFiles(tree, options.repoFiles, feature);
   if (options.fakeHost) host.configure(options.fakeHost);
@@ -193,7 +195,7 @@ export async function createFlowHarness(
     sandbox,
     launched: [],
     begin: async (step, begun = {}) => {
-      useGitlabOrigin(first.root, tree);
+      await useGitlabOrigin(harness.app, tree);
       const { app } = harness;
       await remember(app.app.get(RunRepository), app.app.get(DocumentRepository), key, step, 'waiting');
       const run = await app.app.get(RunRepository).change(key, (row) => {
@@ -326,14 +328,27 @@ function wireBacklog(harness: FlowHarness): void {
  * The origin becomes a gitlab url, which `remoteProject` parses. A push still reaches the local bare repository through
  * `pushInsteadOf`; `insteadOf` on the plain url would show the bare path in `remote get-url`, so it names only the url with the token.
  */
-export function useGitlabOrigin(root: string, tree: string): void {
-  const bare = join(root, `${REPO}.git`);
+export async function useGitlabOrigin(app: TestApp, tree: string): Promise<void> {
+  const bare = join(app.root, `${REPO}.git`);
   git(tree, ['remote', 'set-url', 'origin', ORIGIN]);
   git(tree, ['config', '--add', `url.${bare}.pushInsteadOf`, ORIGIN]);
   const withToken = ORIGIN.replace('https://', 'https://oauth2:token@');
   git(tree, ['config', '--add', `url.${bare}.pushInsteadOf`, withToken]);
   // A fetch names the url with the token, never `origin`, so only that url reaches the bare repository.
   git(tree, ['config', '--add', `url.${bare}.insteadOf`, withToken]);
+  await app.app.get(CheckoutRepository).saveCheckout(REPO, join(app.root, REPO), ORIGIN);
+}
+
+/** Points a checkout's origin at `url`, in its folder and in the stored row, as a person's change of remote would once it is stored. */
+export async function setOrigin(app: TestApp, repo: string, url: string): Promise<void> {
+  const clone = join(app.root, repo);
+  git(clone, ['remote', 'set-url', 'origin', url]);
+  await app.app.get(CheckoutRepository).saveCheckout(repo, clone, url);
+}
+
+/** The checkout is stored with the origin git shows for it, as the server stores it when it clones a folder. */
+async function storeOrigin(app: TestApp, tree: string, clone: string): Promise<void> {
+  await app.app.get(CheckoutRepository).saveCheckout(REPO, clone, git(tree, ['remote', 'get-url', 'origin']));
 }
 
 /** The pipeline ref of the worktree head and the review report, stamped for the worktree as the steps before them leave them. */

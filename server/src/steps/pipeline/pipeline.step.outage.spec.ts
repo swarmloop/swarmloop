@@ -140,7 +140,7 @@ describe('pipeline step while the host is down', () => {
     try {
       const key = 'PROJ-505';
       const cwd = join(root, 'worktrees', key, 'demo');
-      gitRepo(cwd, 'https://gitlab.example/group/demo.git');
+      await gitRepo(app, cwd, 'https://gitlab.example/group/demo.git');
       mkdirSync(join(cwd, '.github', 'workflows'), { recursive: true });
       await writeFile(join(cwd, '.github', 'workflows', 'ci.yml'), 'name: CI\non: pull_request\n');
       git(cwd, ['checkout', '-b', 'feature/task']);

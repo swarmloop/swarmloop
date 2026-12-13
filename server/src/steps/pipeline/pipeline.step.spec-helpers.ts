@@ -1,12 +1,13 @@
 import 'reflect-metadata';
 
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 
 import { mkdirSync } from 'fs';
 
 import { appendFile } from 'fs/promises';
 
-import { join } from 'path';
+import { basename, join } from 'path';
 
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { writeEnvOverrides } from '../../testing/env.spec-helpers';
@@ -38,10 +39,12 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 
 export const TOKEN = 'super-secret-token';
 
-export function gitRepo(dir: string, origin: string): void {
+/** A git folder on `origin`; the checkout of the same name stores that origin, as the server does when a folder is added. */
+export async function gitRepo(app: TestingModule, dir: string, origin: string): Promise<void> {
   mkdirSync(dir, { recursive: true });
   git(dir, ['init']);
   git(dir, ['remote', 'add', 'origin', origin]);
+  await app.get(CheckoutRepository).saveCheckout(basename(dir), '', origin);
 }
 
 /** Stages everything in `cwd`, commits it as a test author and returns the new commit's sha. */

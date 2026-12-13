@@ -6,7 +6,7 @@ import { codeHostAdapters } from '../../integrations/code-host/adapters';
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
 import { acceptCommand } from '../run-commands/run-command-dispatch';
 
-/** The remote list from the cache, and the commands of no run that refresh it and create a repository. */
+/** The remote list from the table, and the commands of no run that refresh it and create a repository. */
 @Injectable()
 export class RemoteListService {
   constructor(
@@ -14,27 +14,26 @@ export class RemoteListService {
     private readonly commands: CommandService,
   ) {}
 
-  /** Answers the cached list at once and starts one refresh for each host that is due. */
-  async view(actor: string | null): Promise<RemoteListView> {
-    const due = await this.remote.claimDue(actor);
-    for (const [index, host] of due.entries()) {
+  /** Answers the stored list at once. It sends no command and calls no host. */
+  view(actor: string | null): Promise<RemoteListView> {
+    return this.remote.cachedList(actor);
+  }
+
+  /** Lists each host of the person now: one remote-refresh command per host, then the stored list with its pending marks. */
+  async refresh(actor: string | null): Promise<RemoteListView> {
+    const hosts = await this.remote.markPending(actor);
+    for (const [index, host] of hosts.entries()) {
       try {
         await acceptCommand(this.commands, 'remote-refresh', this.scope(actor), { host }, undefined, actor);
       } catch (error) {
         // The failed host and the hosts not sent yet have no command to end their mark.
-        for (const unsent of due.slice(index)) {
+        for (const unsent of hosts.slice(index)) {
           this.remote.clearPending(actor, unsent);
         }
         throw error;
       }
     }
     return this.remote.cachedList(actor);
-  }
-
-  /** Drops the kept failures, then reads again like any list. */
-  retry(actor: string | null): Promise<RemoteListView> {
-    this.remote.retry(actor);
-    return this.view(actor);
   }
 
   create(

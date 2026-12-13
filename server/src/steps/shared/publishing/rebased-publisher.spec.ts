@@ -24,9 +24,11 @@ async function setup() {
     readerFor: () => () => Promise.resolve(),
     forRun: () => Promise.resolve(registry),
   };
-  const publisher = new RebasedPublisher({ clock: new FakeClock() } as never, registry as never);
+  const stored: { origin: string | null } = { origin };
+  const checkouts = { originOf: async () => stored.origin };
+  const publisher = new RebasedPublisher({ clock: new FakeClock() } as never, registry as never, checkouts as never);
   const remoteTip = () => git(tree, ['ls-remote', origin, `refs/heads/${branch}`]).split(/\s/)[0];
-  return { tree: { repo: 'demo', path: tree }, origin, publisher, remoteTip };
+  return { tree: { repo: 'demo', path: tree }, origin, publisher, remoteTip, stored };
 }
 
 /** Records one line per push the bare repository at `origin` receives, and returns how many it has received. */
@@ -184,15 +186,17 @@ describe('RebasedPublisher changed projects only', () => {
         putDocument: (_run: unknown, _kind: string, body: string) => Promise.resolve(void written.push(body)),
       },
     };
-    const publisher = new RebasedPublisher(kernel as never, registry as never);
+    const stored: { origin: string | null } = { origin };
+    const checkouts = { originOf: async () => stored.origin };
+    const publisher = new RebasedPublisher(kernel as never, registry as never, checkouts as never);
     jest.spyOn(publisher, 'stampRefs').mockResolvedValue();
     const remoteTip = () => git(tree, ['ls-remote', origin, `refs/heads/${branch}`]).split(/\s/)[0];
-    return { tree: { repo: 'demo', path: tree }, publisher, written, remoteTip };
+    return { tree: { repo: 'demo', path: tree }, publisher, written, remoteTip, stored };
   }
 
   it('records no pipeline ref for a tree whose head is its base', async () => {
-    const { tree, publisher } = await unchangedWorld();
-    git(tree.path, ['remote', 'set-url', 'origin', HOST_ORIGIN]);
+    const { tree, publisher, stored } = await unchangedWorld();
+    stored.origin = HOST_ORIGIN;
     const written: string[] = [];
 
     const recorded = await publisher.rememberRefs({ prompt: null }, [tree], branch, (body) =>
@@ -204,8 +208,8 @@ describe('RebasedPublisher changed projects only', () => {
   });
 
   it('records the pipeline ref of a tree with a commit beyond its base', async () => {
-    const { tree, publisher } = await setup();
-    git(tree.path, ['remote', 'set-url', 'origin', HOST_ORIGIN]);
+    const { tree, publisher, stored } = await setup();
+    stored.origin = HOST_ORIGIN;
     const written: string[] = [];
 
     const recorded = await publisher.rememberRefs({ prompt: null }, [tree], branch, (body) =>
@@ -214,6 +218,17 @@ describe('RebasedPublisher changed projects only', () => {
 
     expect(recorded).toBe(true);
     expect(written.join('')).toContain('project: group/demo');
+  });
+
+  it.each([null, ''])('records no pipeline ref and pushes nothing for a stored origin of %p', async (none) => {
+    const { tree, publisher, stored, remoteTip } = await setup();
+    stored.origin = none;
+    const written: string[] = [];
+
+    await expect(publisher.origin(tree)).resolves.toBeNull();
+    await publisher.rememberRefs({ prompt: null }, [tree], branch, (body) => Promise.resolve(void written.push(body)));
+    expect(written).toEqual([]);
+    expect(remoteTip()).toBe('');
   });
 
   it('measures a tree against the branch the prompt names', async () => {
@@ -232,6 +247,18 @@ describe('RebasedPublisher changed projects only', () => {
 
     expect(remoteTip()).toBe('');
     expect(written).toEqual([]);
+  });
+
+  it.each([null, ''])('publishes nothing when the stored origin is %p, whatever git shows', async (none) => {
+    const { tree, publisher, remoteTip, stored } = await unchangedWorld();
+    writeFileSync(join(tree.path, 'src', 'field.ts'), 'export const field = 1;\n');
+    git(tree.path, ['add', 'src/field.ts']);
+    git(tree.path, ['commit', '-m', 'field']);
+    stored.origin = none;
+
+    await publisher.publishRebased('proj-80', branch, [{ repo: tree.repo, tip: null }]);
+
+    expect(remoteTip()).toBe('');
   });
 
   it('pushes a tree with a commit beyond its base', async () => {

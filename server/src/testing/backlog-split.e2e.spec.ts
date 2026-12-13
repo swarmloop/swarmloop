@@ -7,8 +7,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import { storeRun } from './store-run.spec-helpers';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
-import { createFlowHarness } from './flow-harness';
-import { git } from './runs.spec-helpers';
+import { createFlowHarness, setOrigin } from './flow-harness';
 
 const KEY = 'b02';
 const OWNER = 'owner';
@@ -33,7 +32,7 @@ describe('a backlog task offers the planner a split by the server SPLIT', () => 
       realImplement: false,
       realReview: false,
     });
-    git(join(flow.app.root, 'demo'), ['remote', 'set-url', 'origin', `file://${join(flow.app.root, 'demo.git')}`]);
+    await setOrigin(flow.app, 'demo', `file://${join(flow.app.root, 'demo.git')}`);
     flow.host.defaultBranchPasses();
     const { actions, scheduler } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });

@@ -5,7 +5,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { markedInterval } from '../../core/output/entered-marks';
 import { Clock } from '../../core/clock';
-import { git } from '../../git/git';
+import { git, originUrl } from '../../git/git';
+import { RuntimeModelRefresh } from '../../agent/models/runtime-model-refresh';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { root } from '../../history/files/run-paths';
 import { listGitProjects, resolveCheckoutPath, resolveCheckoutsRoot } from '../../config/agents/checkout-path';
@@ -22,6 +25,8 @@ export class Housekeeping implements OnModuleDestroy {
   private readonly logger = new Logger(Housekeeping.name);
   private timer: NodeJS.Timeout | null = null;
   private freeTimer: NodeJS.Timeout | null = null;
+  /** The remote list refreshes that were started and not yet ended, one after another. */
+  private remoteRefresh: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly config: AppConfig,
@@ -30,7 +35,43 @@ export class Housekeeping implements OnModuleDestroy {
     private readonly disk: DiskGuard,
     private readonly clock: Clock,
     private readonly uploads: AttachmentStore,
+    private readonly runtimeModels: RuntimeModelRefresh,
+    private readonly remotes: RemoteRepositories,
+    private readonly checkoutRows: CheckoutRepository,
   ) {}
+
+  /**
+   * Before the server serves requests: refreshes the runtime rows that are due, then stores the origin of each checkout
+   * folder that has none yet. A failure is logged and never stops the start.
+   */
+  async prepare(): Promise<void> {
+    await this.attempt('runtime models were not refreshed', () => this.runtimeModels.refreshDue());
+    await this.attempt('checkout origins were not filled', () => this.fillOrigins());
+  }
+
+  /** Runs one piece of work; a failure is logged and the next piece goes on. */
+  private async attempt(what: string, work: () => Promise<void>): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      this.logger.warn(`${what}: ${String(error)}`);
+    }
+  }
+
+  /** Reads the origin of each folder with no stored origin once, and stores it, with '' for a folder with no remote. */
+  private async fillOrigins(): Promise<void> {
+    const base = root(this.config);
+    const { CHECKOUTS_ROOT, SWARMLOOP_REPOS } = this.config.env;
+    for (const name of listGitProjects(base, CHECKOUTS_ROOT, SWARMLOOP_REPOS)) {
+      if ((await this.checkoutRows.originOf(name)) !== null) {
+        continue;
+      }
+      const path = resolveCheckoutPath(base, CHECKOUTS_ROOT, name, '');
+      await this.attempt(`origin of ${name} was not read`, async () => {
+        await this.checkoutRows.saveCheckout(name, '', (await originUrl(path, name, 'origin is unreadable')) ?? '');
+      });
+    }
+  }
 
   /**
    * Prunes the registrations whose worktree is gone in this container, locks the live ones, and applies retention when
@@ -47,9 +88,26 @@ export class Housekeeping implements OnModuleDestroy {
     }
     await this.packCheckouts();
     await this.removeLeftGitMetadata();
+    void this.refreshRemotes();
     if (this.retentionDue()) {
       await this.applyRetention();
     }
+  }
+
+  /**
+   * Refreshes the due remote repository lists after the one in progress, never delaying what starts next: a host that is
+   * slow to list holds no run or backlog pass. A failure is logged.
+   */
+  private refreshRemotes(): Promise<void> {
+    this.remoteRefresh = this.remoteRefresh.then(() =>
+      this.attempt('remote repository lists were not refreshed', () => this.remotes.refreshDue()),
+    );
+    return this.remoteRefresh;
+  }
+
+  /** Waits for the remote list refreshes that were started and not yet ended. */
+  remoteRefreshed(): Promise<void> {
+    return this.remoteRefresh;
   }
 
   /** True when no retention time is stored, it does not read as a time, or it is a day old or more by the clock. */
@@ -100,6 +158,8 @@ export class Housekeeping implements OnModuleDestroy {
         void this.disk.pruneDocker();
         void this.sweepUploads();
         void this.applyRetention();
+        void this.attempt('runtime models were not refreshed', () => this.runtimeModels.refreshDue());
+        void this.refreshRemotes();
       },
       DAY_MS,
     );
@@ -173,8 +233,9 @@ export class Housekeeping implements OnModuleDestroy {
     }
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     this.stop();
+    await this.remoteRefresh;
   }
 
   private stop(): void {

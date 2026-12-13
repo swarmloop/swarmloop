@@ -11,7 +11,7 @@ import type { StepContext } from '../../step-core';
 import { git } from '../../../git/git';
 import { checkedRepoNames, worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
-import { originProject, type Seen } from '../report/report';
+import { originProject, type Seen, type StoredOrigins } from '../report/report';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { automaticRebase } from '../delivery/rebase';
 import { waitForCi } from './not-started';
@@ -25,6 +25,7 @@ export async function missingPipeline(input: {
   rebase: Pick<RunRebase, 'rebase' | 'subtasksIdle'>;
   halted: () => boolean;
   root: string;
+  origins: StoredOrigins;
   limit: number;
   host: CodeHost;
   records: PipelineRef[];
@@ -75,7 +76,7 @@ export async function missingPipeline(input: {
       REASON.loopLimit,
     );
   }
-  const changed = await changedWorktree(input.root, run.key, ctx, records);
+  const changed = await changedWorktree(input.root, run.key, ctx, records, input.origins);
   if (changed) return end('waiting', changed);
   if (!(await rebase.subtasksIdle(run))) {
     const { code, message, retryAt } = subtasksWait(ctx.clock.now());
@@ -102,12 +103,13 @@ async function changedWorktree(
   key: string,
   ctx: StepContext,
   refs: PipelineRef[],
+  origins: StoredOrigins,
 ): Promise<string | null> {
   const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
   for (const repo of names) {
     const cwd = worktreePath(root, key, repo);
+    const project = await originProject(origins, repo);
     const unchanged = await withWorktree(cwd, async () => {
-      const project = await originProject(cwd);
       const ref = refs.find((ref) => ref.project === project);
       const [head, branch, dirty] = await Promise.all([
         git(['-C', cwd, 'rev-parse', 'HEAD']),
@@ -128,8 +130,8 @@ async function changedWorktree(
  * no run and no check. A repository with no origin project, or whose project is not watched (the run did not change
  * it), is left out. Null when the repo list is missing.
  */
-export async function missingRuns(ctx: StepContext, root: string, seen: Seen[]): Promise<string[] | null> {
-  const repos = await checkedRepos(ctx, root);
+export async function missingRuns(ctx: StepContext, origins: StoredOrigins, seen: Seen[]): Promise<string[] | null> {
+  const repos = await checkedRepos(ctx, origins);
   if (!repos) {
     return null;
   }
@@ -144,7 +146,7 @@ export async function missingRuns(ctx: StepContext, root: string, seen: Seen[]):
 /** The run's checked repositories, with the origin project of each (null when it has none). Null when the repo list is missing or unreadable. */
 async function checkedRepos(
   ctx: StepContext,
-  root: string,
+  origins: StoredOrigins,
 ): Promise<{ name: string; project: string | null }[] | null> {
   const lines = await ctx.reread(ARTIFACTS.repos);
   if (!lines || lines.length === 0) {
@@ -156,10 +158,5 @@ async function checkedRepos(
   } catch {
     return null;
   }
-  return Promise.all(
-    names.map(async (name) => {
-      const dir = worktreePath(root, ctx.opened.run.key, name);
-      return { name, project: await withWorktree(dir, () => originProject(dir)) };
-    }),
-  );
+  return Promise.all(names.map(async (name) => ({ name, project: await originProject(origins, name) })));
 }

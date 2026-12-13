@@ -38,6 +38,7 @@ export async function rebaseFeatureRepos(input: RebaseRepoInput): Promise<Rebase
     const entry = stored[repo];
     const branch = forRepo(input.branch, repo);
     const tip = entry ? entry.expectedRemoteTip : await publishedTip(cwd, branch);
+    const origin = await input.originOf(repo);
     const outcome = await withWorktree(cwd, () =>
       rebaseFeatureRepo({
         cwd,
@@ -49,6 +50,7 @@ export async function rebaseFeatureRepos(input: RebaseRepoInput): Promise<Rebase
         message: forRepo(input.message, repo),
         author: input.author,
         hosts: input.hosts,
+        origin,
         journal: input.journal,
         tips: input.tips?.[repo] ?? [],
         tip,
@@ -100,6 +102,7 @@ interface RepoMove {
   message: string;
   author?: CommitAuthor | null;
   hosts: RebaseHosts;
+  origin: string | null;
   journal: RebaseJournal;
   tips: string[];
   tip: string | null;
@@ -194,7 +197,7 @@ async function resolveBase(input: RepoMove, stored: string): Promise<{ base: str
   const { cwd, repo } = input;
   const base = stored
     ? await baseRefFor(cwd, input.prompt, stored)
-    : await storedBase(cwd, repo, input.prompt, input.hosts, 'rebase');
+    : await storedBase(cwd, repo, input.origin, input.prompt, input.hosts, 'rebase');
   const baseSha = await gitAt(cwd, repo, ['rev-parse', '--verify', `${stored || base}^{commit}`], 'base failed');
   if (base !== 'HEAD') {
     input.onBase?.(repo, baseSha);

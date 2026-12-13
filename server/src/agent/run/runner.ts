@@ -14,6 +14,7 @@ import { stoppedFromOutside, type AgentRunResult } from './result';
 export type { AgentRunResult } from './result';
 import { NO_USAGE, type ChatUsage } from '../stream/since-recorded';
 import { RunStop } from './stop';
+import { StoredModels } from '../models/stored-models';
 import { AgentLaunch } from '../launch/launch';
 import { AgentLaunchEnv } from '../launch/env';
 import { AgentLaunchPrep } from '../launch/prep';
@@ -62,6 +63,7 @@ export class AgentProcessRunner {
     private readonly clock: Clock,
     private readonly sandbox: SandboxService,
     private readonly runStop: RunStop,
+    private readonly stored: StoredModels,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly credentials?: PersonalCredentials,
     @Optional() private readonly runs?: RunRepository,
@@ -76,6 +78,7 @@ export class AgentProcessRunner {
       this.logger,
       this.launchPrep,
       new AgentLaunchEnv(clock),
+      stored,
       live,
       credentials,
       runs,

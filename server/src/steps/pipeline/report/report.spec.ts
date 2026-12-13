@@ -199,17 +199,41 @@ describe('unchangedSincePipeline', () => {
     clearGitFaults();
   });
 
-  it('says unchanged when the tree is the one CI ran on', async () => {
-    const { record, mounts } = repoWithRecord();
+  /** The stored origins of the checkouts, by name. */
+  function stored(origins: Record<string, string | null>) {
+    return { originOf: async (repo: string) => origins[repo] ?? null };
+  }
 
-    expect(await unchangedSincePipeline(record, mounts)).toBe(true);
+  it('says unchanged when the tree is the one CI ran on', async () => {
+    const { path, record, mounts } = repoWithRecord();
+
+    expect(
+      await unchangedSincePipeline(
+        record,
+        mounts,
+        stored({ [basename(path)]: 'https://gitlab.example/group/demo.git' }),
+      ),
+    ).toBe(true);
   });
 
-  it("fails with git's text when the remote cannot be read", async () => {
-    const { record, mounts } = repoWithRecord();
+  it('reads the project from the stored origin, never from git', async () => {
+    const { path, record, mounts } = repoWithRecord();
     failGit(['remote', 'get-url'], { stderr: 'fatal: detected dubious ownership in repository' });
+    git(path, ['remote', 'set-url', 'origin', 'https://gitlab.example/other/elsewhere.git']);
 
-    await expect(unchangedSincePipeline(record, mounts)).rejects.toThrow('dubious ownership');
+    expect(
+      await unchangedSincePipeline(
+        record,
+        mounts,
+        stored({ [basename(path)]: 'https://gitlab.example/group/demo.git' }),
+      ),
+    ).toBe(true);
+  });
+
+  it('compares nothing for a tree with no stored origin', async () => {
+    const { record, mounts } = repoWithRecord();
+
+    expect(await unchangedSincePipeline(record, mounts, stored({}))).toBeNull();
   });
 
   it('fails with the name and the path for a worktree with a record but no git tree', async () => {
@@ -217,9 +241,13 @@ describe('unchangedSincePipeline', () => {
     const nested = join(path, 'sub');
     mkdirSync(nested);
 
-    await expect(unchangedSincePipeline(record, [{ hostPath: nested, containerPath: '/work' }])).rejects.toThrow(
-      `${basename(nested)}: no git tree at ${nested}`,
-    );
+    await expect(
+      unchangedSincePipeline(
+        record,
+        [{ hostPath: nested, containerPath: '/work' }],
+        stored({ sub: 'https://gitlab.example/group/demo.git' }),
+      ),
+    ).rejects.toThrow(`${basename(nested)}: no git tree at ${nested}`);
   });
 });
 

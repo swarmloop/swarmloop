@@ -1,6 +1,7 @@
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { FlowRepository } from '../../../history/documents/flow.repository';
+import type { CheckoutRepository } from '../../../history/accounts/checkout.repository';
 import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
@@ -29,6 +30,7 @@ export interface RebaseDeps {
   documents: DocumentRepository;
   flows: FlowRepository;
   publisher: RebasedPublisher;
+  checkouts: CheckoutRepository;
   /** What each repository of a run stood on: the base its own change is measured from. */
   tips: BaseTips;
   names: RunNames;

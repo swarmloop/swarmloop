@@ -1,69 +1,7 @@
 import { EventEmitter } from 'events';
-import { mkdtemp, readFile } from 'fs/promises';
-import { tmpdir } from 'os';
-import { join } from 'path';
-import { ClaudeRuntime } from '../../integrations/agent-runtime/claude/claude.runtime';
 import { CursorRuntime } from '../../integrations/agent-runtime/cursor/cursor.runtime';
 import type { SandboxService } from '../../sandbox/sandbox.service';
-import { loadModelList, sandboxModelLister } from './model-list';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const NOW = Date.parse('2026-11-13T10:00:00Z');
-
-describe('loadModelList', () => {
-  const cursor = new CursorRuntime();
-
-  it('reads once and reuses the cache within a day', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'model-list-'));
-    const reads: string[] = [];
-    const list = () => {
-      reads.push('initial');
-      return Promise.resolve('grok-4.7 - Grok 4.7\n');
-    };
-    expect(await loadModelList(root, cursor, NOW, list)).toBe('grok-4.7 - Grok 4.7\n');
-    expect(reads).toHaveLength(1);
-    const again = () => {
-      reads.push('cached');
-      return Promise.resolve('other - Other\n');
-    };
-    expect(await loadModelList(root, cursor, NOW + DAY_MS - 1, again)).toBe('grok-4.7 - Grok 4.7\n');
-    expect(reads).toHaveLength(1);
-    const file = JSON.parse(await readFile(join(root, 'data', 'model-list-cursor.json'), 'utf8')) as { output: string };
-    expect(file.output).toBe('grok-4.7 - Grok 4.7\n');
-  });
-
-  it('refreshes a cache that is a day old', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'model-list-'));
-    await loadModelList(root, cursor, NOW, () => Promise.resolve('old - Old\n'));
-    expect(await loadModelList(root, cursor, NOW + DAY_MS, () => Promise.resolve('new - New\n'))).toBe('new - New\n');
-  });
-
-  it('keeps the old cache when a read fails or prints nothing', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'model-list-'));
-    await loadModelList(root, cursor, NOW, () => Promise.resolve('old - Old\n'));
-    const later = NOW + 2 * DAY_MS;
-    expect(await loadModelList(root, cursor, later, () => Promise.reject(new Error('docker is down')))).toBe(
-      'old - Old\n',
-    );
-    expect(await loadModelList(root, cursor, later, () => Promise.resolve('  \n'))).toBe('old - Old\n');
-  });
-
-  it('gives an empty text when there is no cache and the read fails', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'model-list-'));
-    expect(await loadModelList(root, cursor, NOW, () => Promise.reject(new Error('down')))).toBe('');
-  });
-
-  it('does not read for a runtime without a model list', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'model-list-'));
-    const reads: string[] = [];
-    const list = () => {
-      reads.push('read');
-      return Promise.resolve('x');
-    };
-    expect(await loadModelList(root, new ClaudeRuntime(), NOW, list)).toBe('');
-    expect(reads).toHaveLength(0);
-  });
-});
+import { sandboxModelLister } from './model-list';
 
 describe('sandboxModelLister', () => {
   const mount = { hostPath: '/tmp/state', containerPath: '/work' };

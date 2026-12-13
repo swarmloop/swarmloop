@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { RunStop } from '../../agent/run/stop';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepKernel } from '../step-kernel';
 import { writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
@@ -19,6 +20,7 @@ import { FlowRepository } from '../../history/documents/flow.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { RunNames } from '../shared/reports/run-names';
+import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
@@ -46,6 +48,7 @@ describe('commit step golden traces', () => {
   async function trace(name: string, tree: string, stub?: () => void | Promise<void>) {
     await seed(app);
     await stub?.();
+    await storeOrigins(app, root);
     const documents = recordingDocuments(app.get(DocumentRepository));
     const kernel = new StepKernel(
       app.get(RunRepository),
@@ -62,6 +65,7 @@ describe('commit step golden traces', () => {
       app.get(RunNames),
       new RunStop(),
       app.get(CommitPublish),
+      app.get(CheckoutRepository),
     );
     const result = await step.execute(KEY);
     expectGolden(`commit.${name}`, {

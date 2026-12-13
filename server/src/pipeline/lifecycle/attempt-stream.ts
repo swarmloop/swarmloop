@@ -1,13 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { loadPriceTable } from '../../agent/models/prices';
+import { StoredModels } from '../../agent/models/stored-models';
 import type { PricedRequest } from '../../agent/stream/request-usage';
 import { requestsOfStream } from '../../agent/stream/requests';
 import { AppConfig } from '../../config/env/env';
 import { agentFor } from '../../config/agents/agents';
 import { REVIEW_STEPS } from '../../contract/steps/steps';
-import { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
-import { root } from '../../history/files/run-paths';
 import type { AgentLaunchRequest } from '../../steps/shared/agent-start/agent-launch-request';
 import type { CallSubject } from '../../steps/shared/agent-start/call-context';
 
@@ -34,7 +32,7 @@ interface StreamedRequests {
 export class AttemptStream {
   constructor(
     private readonly config: AppConfig,
-    private readonly clock: Clock,
+    private readonly stored: StoredModels,
   ) {}
 
   /** `outputOf` gives what the output file of a step of the attempt holds. */
@@ -48,7 +46,7 @@ export class AttemptStream {
           ? null
           : (agentFor(this.config.env, run, step) ?? agentFor(this.config.env, run, run.currentStep));
       if (!agent) continue;
-      const prices = await loadPriceTable(root(this.config), agent.runtime, this.clock.now());
+      const prices = await this.stored.prices(agent.runtime);
       const streamed = requestsOfStream(raw, prices, agent.model, agent.runtime);
       found.push({ subject: { key: run.key, step, run }, agent, ...streamed });
     }

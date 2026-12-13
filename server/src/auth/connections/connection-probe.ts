@@ -1,9 +1,9 @@
 import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
-import { sandboxModelLister, saveModelList } from '../../agent/models/model-list';
+import { sandboxModelLister } from '../../agent/models/model-list';
+import { StoredModels } from '../../agent/models/stored-models';
 import { AppConfig } from '../../config/env/env';
 import { resolveRepoRoot } from '../../config/env/repo-root';
-import { Clock } from '../../core/clock';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { ConnectionProbe } from '../../integrations/connection';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
@@ -23,11 +23,11 @@ export class SandboxConnectionProbe implements ConnectionProbe {
   constructor(
     private readonly config: AppConfig,
     private readonly sandbox: SandboxService,
-    private readonly clock: Clock,
+    private readonly stored: StoredModels,
   ) {}
 
   /**
-   * Lists the models a key can use. A list that came back is cached for the Settings menu and handed to the runtime,
+   * Lists the models a key can use. A list that came back is stored for the Settings menu and handed to the runtime,
    * as the boot warm-up does, so the levels of its agents can be checked at once.
    */
   async listModels(runtimeName: string, fields: Record<string, string>): Promise<string[]> {
@@ -40,8 +40,7 @@ export class SandboxConnectionProbe implements ConnectionProbe {
     const credential = runtime.credential({ ...NO_KEYS, ...fields });
     const output = await sandboxModelLister(this.sandbox, runtime, credential, mount)();
     if (output.trim() !== '') {
-      await saveModelList(root, runtime, this.clock.now(), output);
-      runtime.useModelList(output);
+      await this.stored.saveModelList(runtime.name, output);
     }
     return output
       .split('\n')

@@ -4,6 +4,7 @@ import { join } from 'path';
 import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
+import { storedOrigin } from '../../../testing/stored-origins.spec-helpers';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { ModelStepContext } from '../../agent-step';
 import { retryUnchangedPipeline } from './pipeline-return';
@@ -44,6 +45,7 @@ describe('retryUnchangedPipeline', () => {
       issues: [{ id: 'job', source: 'pipeline', title: 'test', body: 'Assertion failed\n' }],
       unfixed: new Set(['job']),
       mounts: [{ hostPath: clone, containerPath: '/work' }],
+      origins: { originOf: storedOrigin(clone) },
       workplace: {} as never,
       executionRules: '',
       unchanged: async () => true,

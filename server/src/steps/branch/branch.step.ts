@@ -5,7 +5,6 @@ import { StepName } from '../../contract/steps/steps';
 import { checkedRepoNames } from '../../git/repo-names';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
-import { originUrl } from '../../git/git';
 import { BranchCheckout } from '../shared/git-work/branch-checkout';
 import { RunNames } from '../shared/reports/run-names';
 import { GitRefusal } from '../shared/git-work/git-refusal';
@@ -95,7 +94,7 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
   /** The subtasks of a split run start from the feature branch, so it reaches origin before they do. A refused name is answered once. */
   private async push(key: string, repos: string[], run: RunEntity): Promise<void> {
     for (const tree of this.publisher.trees(key, repos)) {
-      const origin = await originUrl(tree.path, tree.repo, 'origin failed');
+      const origin = await this.publisher.origin(tree);
       if (origin) {
         await this.refusal.guard({ run, repo: tree.repo, repos }, 'branch', async () =>
           this.publisher.pushRef(tree, await this.names.branch(run, tree.repo), null, run, origin, 'branch'),

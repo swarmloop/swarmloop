@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { AgentProcessRunner } from '../../../agent/run/runner';
 import { RunStop } from '../../../agent/run/stop';
@@ -6,6 +6,7 @@ import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { StepEventDraft } from '../../../contract/steps/step-events';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
+import { pricedModels } from '../../../agent/models/stored-models.spec-helpers';
 import { runInStepScope } from '../../../core/output/step-event-scope';
 import type { LaunchResult } from '../visits/result-exchange';
 import type { RunEntity } from '../../../history/entities';
@@ -62,18 +63,6 @@ async function visitsOfOneChat(
   const db = await repositoryDatabase();
   try {
     mkdirSync(join(db.root, 'data'), { recursive: true });
-    const price = {
-      inputPerMillion: 1,
-      outputPerMillion: 1,
-      cacheReadPerMillion: 0,
-      cacheWritePerMillion: 0,
-      cacheWrite5mPerMillion: null,
-      cacheWrite1hPerMillion: null,
-    };
-    writeFileSync(
-      join(db.root, 'data', `price-cache-${runtime}.json`),
-      JSON.stringify({ fetchedAt: new Date().toISOString(), prices: { m: price } }),
-    );
     const clock = new FakeClock();
     const { children, spawn, nth } = spawnedChildren();
     const sandbox = {
@@ -90,7 +79,7 @@ async function visitsOfOneChat(
         SWARMLOOP_ROOT: db.root,
       }),
     );
-    const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop());
+    const runner = new AgentProcessRunner(config, clock, sandbox, new RunStop(), pricedModels(clock).stored);
     const visits = db.app.get(VisitRepository);
     const launcher = new AgentLauncher(
       runner,
