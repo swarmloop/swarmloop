@@ -8,11 +8,18 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { RunRebase } from '../../steps/run-rebase';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { writeRunState } from '../../history/run-state';
 import { remember, featureWorktree, git } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 
 /** A done subtask on a feature branch that adds `src/field.ts`, and a base that moved on with `src/base.ts` or, when `clash`, with the same file. */
-async function rebasedSubtask(key: string, clash: boolean, status = 'done') {
+async function rebasedSubtask(
+  key: string,
+  clash: boolean,
+  status = 'done',
+  { step, pushed = true, reason }: { step?: string; pushed?: boolean; reason?: string } = {},
+) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-subtask-rebase-'));
   const { tree, clone } = featureWorktree(root, key);
   writeFileSync(join(tree, 'src', 'field.ts'), 'export const field = 1;\n');
@@ -26,12 +33,13 @@ async function rebasedSubtask(key: string, clash: boolean, status = 'done') {
   const app = await seededBoot(root, { startDetached: jest.fn() });
   const runs = app.get(RunRepository);
   const documents = app.get(DocumentRepository);
-  const run = await remember(runs, documents, key, status === 'done' ? 'done' : 'pipeline', status);
+  const run = await remember(runs, documents, key, step ?? (status === 'done' ? 'done' : 'pipeline'), status);
+  if (reason) writeRunState(run, { status, currentStep: run.currentStep, reason: { code: reason, message: 'why' } });
   run.parentRunId = run.id;
   await storeRun(runs, run);
   await documents.putDocument(run, 'implementation', '- changed the field\n');
-  git(tree, ['push', '-u', 'origin', `feature/${key}-ship-the-field`]);
-  return { app, runs, documents, flows: app.get(FlowRepository) };
+  if (pushed) git(tree, ['push', '-u', 'origin', `feature/${key}-ship-the-field`]);
+  return { app, tree, runs, documents, flows: app.get(FlowRepository) };
 }
 
 describe('the rebase of a done subtask by its parent', () => {
@@ -72,6 +80,27 @@ describe('the rebase of a done subtask by its parent', () => {
       expect(next).toBe('stay');
       expect(fresh?.status).toBe('failed');
       expect(fresh?.currentStep).toBe('pipeline');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("sends a waiting subtask whose branch was never pushed on from its checks after its parent's rebase", async () => {
+    const { app, runs, tree } = await rebasedSubtask('proj-87', false, 'waiting', {
+      step: 'merge-request',
+      pushed: false,
+      reason: ERROR_CODES.STEP_FAILED,
+    });
+    try {
+      const before = (await runs.findRun('proj-87'))?.generation ?? 0;
+
+      const next = await app.get(RunRebase).rebase('proj-87', false, true);
+
+      const fresh = await runs.findRun('proj-87');
+      expect(next).toBe('start');
+      expect(fresh?.currentStep).toBe('checks');
+      expect(fresh?.generation).toBe(before + 1);
+      expect(git(tree, ['ls-tree', '--name-only', 'HEAD', 'src/base.ts'])).toBe('src/base.ts');
     } finally {
       await app.close();
     }
