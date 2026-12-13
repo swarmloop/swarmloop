@@ -137,7 +137,8 @@ jobs:
           path: server/.jest-cache
           key: server-jest-${{ github.job }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
           restore-keys: server-jest-${{ github.job }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
-      - run: npm test
+      # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
+      - run: npx jest --randomize --maxWorkers=100%
         working-directory: server
 
   server-test-seeds:
@@ -160,7 +161,8 @@ jobs:
           path: server/.jest-cache
           key: server-jest-${{ github.job }}-${{ matrix.seed }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
           restore-keys: server-jest-${{ github.job }}-${{ matrix.seed }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
-      - run: npm test -- --seed=${{ matrix.seed }}
+      # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
+      - run: npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }}
         working-directory: server
 
   dashboard-test:
