@@ -82,6 +82,17 @@ describe('WorkspaceGuard', () => {
     expect(git(world.worktree, ['rev-parse', 'HEAD'])).toBe(world.sha);
   });
 
+  it('matches the published SHA through the stored origin when the folder git origin names another project', async () => {
+    world = await makeWorld('PROJ-4B', 'github');
+    await clean(world);
+    git(world.clone, ['branch', '-D', world.branch]);
+    git(world.clone, ['remote', 'set-url', 'origin', 'git@github.com:acme/moved.git']);
+
+    await ensure(world);
+
+    expect(git(world.worktree, ['rev-parse', 'HEAD'])).toBe(world.sha);
+  });
+
   it('blocks with WORKSPACE_LOST, naming the repo, when nothing is left', async () => {
     world = await makeWorld('PROJ-5', 'github');
     await clean(world);

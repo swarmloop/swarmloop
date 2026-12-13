@@ -21,6 +21,7 @@ import { memoryJournal } from '../../git/rebase/journal.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 
 import { featureWorktree, git, remember } from '../../testing/runs.spec-helpers';
+import { storedOrigin } from '../../testing/stored-origins.spec-helpers';
 
 async function rebaseDemo(root: string, key: string, branch: string, denied: string[]) {
   const previous = process.env.SWARMLOOP_ROOT;
@@ -42,6 +43,7 @@ async function rebaseDemo(root: string, key: string, branch: string, denied: str
         clock: new FakeClock(),
         readerFor: () => null,
       },
+      originOf: storedOrigin(join(root, 'worktrees', key, 'demo')),
       journal: memoryJournal(),
     });
   } finally {
@@ -83,6 +85,7 @@ describe('runs api', () => {
           clock: new FakeClock(),
           readerFor: () => null,
         },
+        originOf: storedOrigin(tree),
         journal: memoryJournal(),
       });
       expect(stop).toEqual({ kind: 'clean', leases: [{ repo: 'demo', tip: null }] });
@@ -131,6 +134,7 @@ describe('runs api', () => {
           clock: new FakeClock(),
           readerFor: () => null,
         },
+        originOf: storedOrigin(tree),
         journal: memoryJournal(),
       });
       expect(stop.kind).toBe('clean');

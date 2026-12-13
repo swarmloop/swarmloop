@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { basename } from 'path';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { agentFor } from '../../config/agents/agents';
 import { StepName } from '../../contract/steps/steps';
@@ -7,6 +8,7 @@ import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/pr
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { EventRepository } from '../../history/documents/event.repository';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { captureTree } from '../../git/worktree-tree';
 import { root } from '../../history/files/run-paths';
 import type { SampleDraft } from '../../history/visits/visit';
@@ -20,7 +22,7 @@ import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/sta
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { RunNames } from '../shared/reports/run-names';
 import { issueOf } from '../shared/visits/handoff';
-import { originProject } from '../pipeline/report/report';
+import { originProject, type StoredOrigins } from '../pipeline/report/report';
 import { StepKernel } from '../step-kernel';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { captureScreens } from './screens-check';
@@ -31,10 +33,10 @@ const INPUTS = {
 } as const satisfies InputSpec;
 
 /** The content tree of each project's worktree, by origin project: what a pipeline commit is compared with later. */
-async function checkedTrees(mounts: SandboxMount[]): Promise<Record<string, string>> {
+async function checkedTrees(mounts: SandboxMount[], origins: StoredOrigins): Promise<Record<string, string>> {
   const trees: Record<string, string> = {};
   for (const mount of mounts) {
-    const project = await originProject(mount.hostPath);
+    const project = await originProject(origins, basename(mount.hostPath));
     const captured = project ? await captureTree(mount.hostPath) : null;
     if (project && captured) {
       trees[project] = captured.tree;
@@ -57,6 +59,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     private readonly flaky: FlakyRecorder,
     private readonly registry: CodeHostRegistry,
     private readonly names: RunNames,
+    private readonly checkouts: CheckoutRepository,
     @Optional() @Inject(SCREEN_CAPTURE) private readonly screens?: ScreenCapture,
   ) {
     super(kernel);
@@ -100,7 +103,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
         summary: `${opened.startedAt} checks done\n${checks}`,
         outputs: [],
         facts: implementFacts(checks),
-        visit: { samples, checkedCommits: await checkedTrees(mounts) },
+        visit: { samples, checkedCommits: await checkedTrees(mounts, this.checkouts) },
       };
     } catch (error) {
       if (error instanceof RequiredCheckRepeated) {

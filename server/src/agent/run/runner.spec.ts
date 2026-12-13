@@ -18,7 +18,7 @@ import { agentStateDir, type SandboxLaunch } from '../../sandbox/launch/launch';
 import { sessionHome } from '../../history/accounts/session-group';
 import * as limits from '../limits/limits';
 import { RunStop } from './stop';
-import { config, fakeChild, input, sandbox, start, writePriceCache } from './runner.spec-helpers';
+import { config, fakeChild, input, pricedStored, sandbox, start } from './runner.spec-helpers';
 
 const PREVIOUS = 'previous-visit-transcript\n';
 
@@ -98,9 +98,14 @@ describe('AgentProcessRunner resume output', () => {
     const outputFile = join(root, 'data', 'run1-implement-output.txt');
     mkdirSync(join(root, 'data'), { recursive: true });
     writeFileSync(outputFile, PREVIOUS);
-    writePriceCache(root);
     const spawn = jest.fn(() => Promise.resolve(fakeChild(['visit-new-stream\n'], 0)));
-    const runner = new AgentProcessRunner(config(root), new SystemClock(), sandbox(spawn), new RunStop());
+    const runner = new AgentProcessRunner(
+      config(root),
+      new SystemClock(),
+      sandbox(spawn),
+      new RunStop(),
+      pricedStored(),
+    );
     const result = await runner.run(input(root, outputFile));
     expect(result.output).toContain('visit-new-stream');
     expect(result.output).not.toContain('previous-visit-transcript');
@@ -112,7 +117,6 @@ describe('AgentProcessRunner resume output', () => {
     const outputFile = join(root, 'data', 'run1-implement-output.txt');
     mkdirSync(join(root, 'data'), { recursive: true });
     writeFileSync(outputFile, PREVIOUS);
-    writePriceCache(root);
     const scripts = [
       { chunks: [] as string[], code: 1 },
       { chunks: ['second-stream\n'], code: 0 },
@@ -126,7 +130,13 @@ describe('AgentProcessRunner resume output', () => {
       }
       return Promise.resolve(fakeChild(next.chunks, next.code));
     });
-    const runner = new AgentProcessRunner(config(root), new SystemClock(), sandbox(spawn), new RunStop());
+    const runner = new AgentProcessRunner(
+      config(root),
+      new SystemClock(),
+      sandbox(spawn),
+      new RunStop(),
+      pricedStored(),
+    );
     const result = await runner.run(input(root, outputFile));
     expect(launches).toHaveLength(2);
     expect(result.output).toContain('process exited 1');
@@ -141,7 +151,6 @@ describe('AgentProcessRunner wait line', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-nowait-'));
     const outputFile = join(root, 'data', 'run1-implement-output.txt');
     mkdirSync(join(root, 'data'), { recursive: true });
-    writePriceCache(root);
     const spawn = jest.fn(() => Promise.resolve(fakeChild(['agent-output\n'], 0)));
     const live = { log: jest.fn(), dropSpend: jest.fn(), changed: jest.fn() };
     const runner = new AgentProcessRunner(
@@ -149,6 +158,7 @@ describe('AgentProcessRunner wait line', () => {
       new SystemClock(),
       sandbox(spawn),
       new RunStop(),
+      pricedStored(),
       live as unknown as LiveHub,
     );
     await runner.run(input(root, outputFile, { resumeChatId: null }));
@@ -162,7 +172,6 @@ describe('AgentProcessRunner while the server is paused', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-paused-'));
     const outputFile = join(root, 'data', 'run1-implement-output.txt');
     mkdirSync(join(root, 'data'), { recursive: true });
-    writePriceCache(root);
     const gate = new ContainerGate();
     gate.pause();
     const reached = jest.fn();
@@ -185,6 +194,7 @@ describe('AgentProcessRunner while the server is paused', () => {
       clock,
       sandbox(spawn),
       new RunStop(),
+      pricedStored(),
       live as unknown as LiveHub,
     );
     const running = runner.run(input(root, outputFile, { resumeChatId: null }));
@@ -202,7 +212,6 @@ describe('AgentProcessRunner while every agent place is busy', () => {
   it('says it waits for a place, starts when one is free, and counts its time from its own start', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-place-'));
     mkdirSync(join(root, 'data'), { recursive: true });
-    writePriceCache(root);
     const gate = new ContainerGate(new AppConfig(testEnv({ AGENTS_PARALLEL: 1 })));
     const open = fakeChild([], 0);
     open.on = EventEmitter.prototype.on.bind(open);
@@ -221,6 +230,7 @@ describe('AgentProcessRunner while every agent place is busy', () => {
       clock,
       sandbox(spawn),
       new RunStop(),
+      pricedStored(),
       live as unknown as LiveHub,
     );
     const files = (name: string): string => join(root, 'data', `run1-${name}-output.txt`);

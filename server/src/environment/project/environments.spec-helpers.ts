@@ -38,6 +38,8 @@ export function setup(
     imageId?: () => string;
     /** The image id of an image, by its name. Others answer as before. */
     imageIds?: Record<string, string>;
+    /** The origin stored with the repository's checkout. None by default. */
+    origin?: string;
     /** Extra files of the repository. */
     files?: Record<string, string>;
     /** No image is local until a pull or a build names it; a build of `failingBuild` fails. */
@@ -187,6 +189,7 @@ export function setup(
     sandbox: sandbox as unknown as ConstructorParameters<typeof ProjectEnvironments>[0]['sandbox'],
     documents,
     commands,
+    checkouts: { originOf: async () => options.origin ?? null },
     live,
     browser: options.browser,
   });

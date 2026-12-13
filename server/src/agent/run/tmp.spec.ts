@@ -8,7 +8,7 @@ import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { AgentProcessRunner } from './runner';
 import type { AgentRunInput } from './runner';
 import { RunStop } from './stop';
-import { config, fakeChild, input, sandbox, writePriceCache } from './runner.spec-helpers';
+import { config, fakeChild, input, pricedStored, sandbox } from './runner.spec-helpers';
 
 const project = {
   image: 'swarmloop-env-demo:0123456789ab',
@@ -33,7 +33,7 @@ async function visit(root: string, patch: Partial<AgentRunInput>): Promise<{ lau
     }
     return Promise.resolve(fakeChild([stream], 0));
   });
-  const runner = new AgentProcessRunner(config(root), new SystemClock(), sandbox(spawn), new RunStop());
+  const runner = new AgentProcessRunner(config(root), new SystemClock(), sandbox(spawn), new RunStop(), pricedStored());
   await runner.run(input(root, join(root, 'data', 'run1-implement-output.txt'), patch));
   return { launch: launches[0], seen: seen[0] ?? [] };
 }
@@ -44,7 +44,6 @@ describe('the /tmp of an agent in the project image', () => {
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-tmp-'));
     mkdirSync(join(root, 'data'), { recursive: true });
-    writePriceCache(root);
   });
 
   it('is a folder of the run under worktrees/.tmp, empty for a new chat', async () => {

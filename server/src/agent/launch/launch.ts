@@ -6,7 +6,6 @@ import type { RunRepository } from '../../history/runs/run.repository';
 import type { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { starterOf } from '../../history/runs/run-starter';
 import { StepStopped } from '../run/step-stopped';
-import { resolveRepoRoot } from '../../config/env/repo-root';
 import type { LiveHub } from '../../live/live.hub';
 import type { Clock } from '../../core/clock';
 import { AwakeTime, SAMPLE_MS } from '../../core/runtime/awake-time';
@@ -18,7 +17,7 @@ import type { AgentRunInput as BaseAgentRunInput } from '../run/input';
 import { endedBySignal, type AgentRunResult } from '../run/result';
 import type { KillReason } from '../limits/limits';
 import type { RunStop } from '../run/stop';
-import { loadPriceTable } from '../models/prices';
+import type { StoredModels } from '../models/stored-models';
 import { LaunchScope } from './scope';
 import { readOnlyTree } from './args';
 import type { AgentLaunchEnv } from './env';
@@ -62,6 +61,7 @@ export class AgentLaunch {
     private readonly logger: Logger,
     private readonly launchPrep: AgentLaunchPrep,
     private readonly launchEnv: AgentLaunchEnv,
+    private readonly stored: StoredModels,
     private readonly live?: LiveHub,
     private readonly credentials?: PersonalCredentials,
     private readonly runs?: RunRepository,
@@ -106,7 +106,7 @@ export class AgentLaunch {
     const paidUse = await PaidUseWatch.open(runtime, this.settings, credential.owner);
     const launch = this.launchPrep.prepare(input, runtime, resumed);
     const tmp = await this.launchPrep.runTmp(input);
-    const prices = await loadPriceTable(resolveRepoRoot(env.SWARMLOOP_ROOT, __dirname), runtime.name, this.clock.now());
+    const prices = await this.stored.prices(runtime.name);
     let started = this.clock.now();
     let awake = new AwakeTime(this.clock, SAMPLE_MS);
     const hold = new StartHold(input.onStartWait);

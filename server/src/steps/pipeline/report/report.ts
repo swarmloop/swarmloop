@@ -111,20 +111,27 @@ function safeProject(origin: string): string | null {
   }
 }
 
-export async function originProject(dir: string): Promise<string | null> {
-  try {
-    return safeProject(await git(['-C', dir, 'remote', 'get-url', 'origin'], undefined, { answers: [2] }));
-  } catch {
-    return null;
-  }
+/** The lookup of the origin stored with a checkout. */
+export interface StoredOrigins {
+  originOf(repo: string): Promise<string | null>;
+}
+
+/** The project of a checkout's stored origin, or null when the checkout has none. */
+export async function originProject(origins: StoredOrigins, repo: string): Promise<string | null> {
+  const origin = await origins.originOf(repo);
+  return origin ? safeProject(origin) : null;
 }
 
 /** One `<repo> <ci sha> -> <head>` line per repo whose HEAD is not the commit CI ran on. Empty when nothing is stale. */
-export async function staleRepos(refBody: string | null, mounts: SandboxMount[]): Promise<string[]> {
+export async function staleRepos(
+  refBody: string | null,
+  mounts: SandboxMount[],
+  origins: StoredOrigins,
+): Promise<string[]> {
   const records = parsePipelineRefs(refBody ?? '');
   const lines: string[] = [];
   for (const mount of mounts) {
-    const project = await originProject(mount.hostPath);
+    const project = await originProject(origins, basename(mount.hostPath));
     const sha = records.find((record) => record.project === project)?.sha;
     if (!project || !sha) {
       continue;
@@ -191,17 +198,15 @@ const UNKNOWN_REVISION = 'unknown revision';
  * Null when no repo has a record, or a sha is not in this repository. Any other failed git call, or a worktree with
  * no tree, is a failure with git's text.
  */
-export async function unchangedSincePipeline(refBody: string | null, mounts: SandboxMount[]): Promise<boolean | null> {
+export async function unchangedSincePipeline(
+  refBody: string | null,
+  mounts: SandboxMount[],
+  origins: StoredOrigins,
+): Promise<boolean | null> {
   const records = parsePipelineRefs(refBody ?? '');
   let compared = false;
   for (const mount of mounts) {
-    const origin = await quietGit(mount.hostPath, ['remote', 'get-url', 'origin']).catch((error: unknown) => {
-      if (error instanceof Error && error.message.includes('No such remote')) {
-        return '';
-      }
-      throw error;
-    });
-    const project = origin ? safeProject(origin.trim()) : null;
+    const project = await originProject(origins, basename(mount.hostPath));
     const sha = records.find((record) => record.project === project)?.sha;
     if (!project || !sha) {
       continue;

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { storeOrigins } from './stored-origins.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -92,6 +93,7 @@ describe('the names of a run follow the rules of its repository', () => {
     // `shop` is on a branch of its own work and has a manifest of its own; `demo` has no format.
     const { tree: shop } = featureWorktree(flow.app.root, key, 'shop');
     git(shop, ['switch', '-c', 'wip']);
+    await storeOrigins(flow.app.app, flow.app.root);
     const manifest = { version: 1, git: { branch: 'work/{slug}', commit: '{type}: {subject}' } };
     writeFileSync(join(shop, '.swarmloop.json'), JSON.stringify(manifest));
     git(shop, ['add', '.swarmloop.json']);

@@ -16,6 +16,10 @@ import { missingPipeline, missingRuns } from './missing-pipeline';
 import type { Seen } from '../report/report';
 
 const KEY = 'PROJ-500';
+/** The origin the checkout stores. The worktrees below have another git origin, so a git read would name no project. */
+const ORIGINS = {
+  originOf: async (repo: string) => (repo === 'demo' ? 'https://gitlab.example/group/demo.git' : null),
+};
 const HOST_TEXT = 'merge request has a conflict with its base';
 const CONFLICT: PipelineDiagnosis = { reason: HOST_TEXT, code: 'merge-conflict', httpCalls: [] };
 
@@ -37,7 +41,7 @@ function world(attemptsPipeline = 0): World {
   const cwd = join(root, 'worktrees', KEY, 'demo');
   mkdirSync(cwd, { recursive: true });
   git(cwd, ['init', '-b', 'feature/task']);
-  git(cwd, ['remote', 'add', 'origin', 'https://gitlab.example/group/demo.git']);
+  git(cwd, ['remote', 'add', 'origin', 'https://gitlab.example/group/moved.git']);
   writeFileSync(join(cwd, 'a.txt'), 'a\n');
   git(cwd, ['add', '.']);
   git(cwd, ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-m', 'first']);
@@ -88,6 +92,7 @@ function look(
     rebase,
     halted: () => false,
     root: w.root,
+    origins: ORIGINS,
     limit,
     host: { diagnoseMissingPipeline: () => Promise.resolve(diagnosis) } as unknown as CodeHost,
     readyDraft,
@@ -201,7 +206,7 @@ describe('missingRuns', () => {
       opened: { run: w.run },
       reread: (artifact: { kind: string }) => Promise.resolve(w.stored[artifact.kind] ?? null),
     } as unknown as StepContext;
-    return missingRuns(ctx, w.root, seen);
+    return missingRuns(ctx, ORIGINS, seen);
   }
 
   const noRun = (project: string): Seen => ({

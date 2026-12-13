@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepName } from '../../contract/steps/steps';
 import { OpenedStep } from '../../steps/step-run';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { baseBranch } from '../../git/base-ref';
-import { originUrl } from '../../git/git';
 import { commitResult, deliveredResult, undeliveredResult } from './result';
 import { unchangedOutcome, type BranchOnOrigin } from './delivered';
 import { gitAt, status, Tree } from './git';
@@ -46,6 +46,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     private readonly runNames: RunNames,
     private readonly runStop: RunStop,
     private readonly commitPublish: CommitPublish,
+    private readonly checkouts: CheckoutRepository,
   ) {
     super(kernel);
   }
@@ -201,7 +202,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     for (const tree of trees) {
       const base =
         (await this.publisher.baseRev(tree, named)) ?? (await gitAt(tree, ['rev-parse', 'HEAD'], 'branch failed'));
-      branches.push({ tree, branch: branch(tree.repo), base, hosts });
+      branches.push({ tree, branch: branch(tree.repo), base, hosts, origin: await this.checkouts.originOf(tree.repo) });
     }
     const outcome = await unchangedOutcome(this.kernel.documents, opened.run, branches);
     return 'delivered' in outcome
@@ -256,8 +257,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
 
   private async publishedHead(trees: Tree[], branch: (repo: string) => string): Promise<boolean> {
     for (const tree of trees) {
-      const cwd = tree.path;
-      if (!(await originUrl(cwd, tree.repo, 'origin failed'))) {
+      if (!(await this.checkouts.originOf(tree.repo))) {
         continue;
       }
       const remote = await this.publisher.optionalRev(tree, `refs/remotes/origin/${branch(tree.repo)}`);
@@ -278,8 +278,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     named: string | null,
   ): Promise<boolean> {
     for (const tree of trees) {
-      const cwd = tree.path;
-      if ((await originUrl(cwd, tree.repo, 'origin failed')) && (await this.ahead(tree, branch(tree.repo), named))) {
+      if ((await this.checkouts.originOf(tree.repo)) && (await this.ahead(tree, branch(tree.repo), named))) {
         return true;
       }
     }

@@ -21,13 +21,13 @@ const view = (extra: Partial<RemoteListView> = {}): RemoteListView => ({
 });
 
 function Probe() {
-  const { remote, error, reload, retry } = useRemoteList(true);
+  const { remote, error, reload, refresh } = useRemoteList(true);
   return (
     <div>
       <p>{remote === null ? 'no list' : remote.loading ? 'loading' : `list ${remote.reason ?? 'ready'}`}</p>
       <p>{error === null ? 'no error' : `error ${error}`}</p>
       <button onClick={reload}>reload</button>
-      <button onClick={retry}>retry</button>
+      <button onClick={refresh}>refresh</button>
     </div>
   );
 }
@@ -116,16 +116,17 @@ describe('useRemoteList', () => {
     expect(await screen.findByText('list second')).toBeInTheDocument();
   });
 
-  it('retry clears the error and refreshes through refreshRemote', async () => {
+  it('refresh clears the error and refreshes through refreshRemote', async () => {
     const user = userEvent.setup({ delay: null });
     vi.mocked(listRemote).mockRejectedValueOnce(new Error('GitHub is down'));
     show();
     await screen.findByText('error GitHub is down');
 
     vi.mocked(refreshRemote).mockResolvedValue(view({ loading: true }));
-    await user.click(screen.getByRole('button', { name: 'retry' }));
+    await user.click(screen.getByRole('button', { name: 'refresh' }));
 
     expect(await screen.findByText('loading')).toBeInTheDocument();
     expect(screen.getByText('no error')).toBeInTheDocument();
+    expect(refreshRemote).toHaveBeenCalledTimes(1);
   });
 });

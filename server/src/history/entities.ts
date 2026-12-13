@@ -14,6 +14,7 @@ import {
 import { BacklogMessageEntity, BacklogTurnEntity } from './backlog/planner.entities';
 import { CredentialCooldownEntity } from './waits/credential-cooldown.entity';
 import { PersonEntity, PersonalTokenEntity } from './accounts/people-entities';
+import { RemoteListEntity, RuntimeModelEntity } from './catalogs/tables';
 import { RunEntity } from './runs/run.entity';
 import { RunDependencyEntity } from './runs/dependencies/run-dependency.entity';
 import { FlakyTestEntity } from './stats/flaky-test.entity';
@@ -127,6 +128,10 @@ export class CheckoutEntity {
 
   @Column({ type: 'text' })
   path!: string;
+
+  /** The origin url git shows for the checkout; null until stored, '' for a checkout with no origin remote. */
+  @Column({ type: 'text', nullable: true })
+  origin!: string | null;
 }
 
 @Entity('pastes')
@@ -357,4 +362,6 @@ export const entities = [
   RunWaitEntity,
   SlowRequestEntity,
   VisitStartEntity,
+  RuntimeModelEntity,
+  RemoteListEntity,
 ];

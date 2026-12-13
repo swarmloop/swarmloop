@@ -123,7 +123,7 @@ export const getHistory = (key: string): Promise<HistoryView> => api<HistoryView
 export const listProjects = (): Promise<ProjectListView> => api<ProjectListView>('/checkouts/projects');
 /** The repositories of the connected code hosts that the server's tokens can push to. */
 export const listRemote = (): Promise<RemoteListView> => api<RemoteListView>('/checkouts/remote');
-/** Reads the list from the server's cache again and starts the refresh the failed hosts need; the person's Retry. */
+/** Refreshes the list from the code host now, for a repository the stored list does not have yet; the person's Refresh. */
 export const refreshRemote = (): Promise<RemoteListView> => api<RemoteListView>('/checkouts/remote/refresh', post());
 /** One command of no run, as its actor reads it. */
 export const getCommand = (id: string): Promise<CommandView> => api<CommandView>(`/commands/${encodeURIComponent(id)}`);

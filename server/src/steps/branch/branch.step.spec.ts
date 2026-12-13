@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import type { TestingModule } from '@nestjs/testing';
+import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { mkdirSync, readFileSync, writeFileSync } from 'fs';
@@ -287,7 +288,7 @@ async function boot(root: string): Promise<TestingModule> {
     SWARMLOOP_ROOT: root,
   });
   seedMigratedDatabase(root);
-  return Test.createTestingModule({
+  const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })
     .overrideProvider(PASTE_READER)
@@ -295,6 +296,8 @@ async function boot(root: string): Promise<TestingModule> {
     .overrideProvider(AGENT_RUNNER)
     .useValue({ run: jest.fn() })
     .compile();
+  await storeOrigins(app, root);
+  return app;
 }
 
 async function seed(app: TestingModule, key: string, repos: string, summary: string): Promise<void> {

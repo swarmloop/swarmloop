@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { EventEmitter } from 'events';
@@ -14,6 +14,8 @@ import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { AgentProcessRunner, type AgentRunInput } from './runner';
 import { RunStop } from './stop';
+import type { StoredModels } from '../models/stored-models';
+import { pricedModels } from '../models/stored-models.spec-helpers';
 
 export function fakeChild(chunks: string[], code: number): EventEmitter {
   const stdout = new PassThrough();
@@ -97,25 +99,8 @@ export function config(root: string, patch: Partial<SwarmloopEnv> = {}): AppConf
   );
 }
 
-export function writePriceCache(root: string): void {
-  for (const runtime of ['cursor', 'claude', 'codex']) {
-    writeFileSync(
-      join(root, 'data', `price-cache-${runtime}.json`),
-      `${JSON.stringify({
-        fetchedAt: new Date().toISOString(),
-        prices: {
-          m: {
-            inputPerMillion: 1,
-            outputPerMillion: 1,
-            cacheReadPerMillion: 0,
-            cacheWritePerMillion: 0,
-            cacheWrite5mPerMillion: null,
-            cacheWrite1hPerMillion: null,
-          },
-        },
-      })}\n`,
-    );
-  }
+export function pricedStored(): StoredModels {
+  return pricedModels(new SystemClock()).stored;
 }
 
 export async function start(
@@ -134,7 +119,6 @@ export async function start(
   const root = await mkdtemp(join(tmpdir(), `swarmloop-agent-${label}-`));
   const outputFile = join(root, 'data', 'run1-implement-output.txt');
   mkdirSync(join(root, 'data'), { recursive: true });
-  writePriceCache(root);
   const pending = [...steps];
   let now = Date.now();
   const clock = steps.some((step) => step.advance) ? jest.spyOn(Date, 'now').mockImplementation(() => now) : null;
@@ -154,6 +138,7 @@ export async function start(
     new SystemClock(),
     sandbox(spawn),
     stop,
+    pricedStored(),
     undefined,
     people?.credentials,
     undefined,

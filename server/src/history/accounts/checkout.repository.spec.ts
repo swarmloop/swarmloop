@@ -24,6 +24,23 @@ describe('CheckoutRepository', () => {
     }
   });
 
+  it('stores an origin with the checkout: null before, kept by a save without one, and an empty one for no remote', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const checkouts = db.app.get(CheckoutRepository);
+      expect(await checkouts.originOf('project')).toBeNull();
+      await checkouts.saveCheckout('project', '/first');
+      expect(await checkouts.originOf('project')).toBeNull();
+      await checkouts.saveCheckout('project', '/first', 'https://host.test/g/project.git');
+      await checkouts.saveCheckout('project', '/moved');
+      expect(await checkouts.originOf('project')).toBe('https://host.test/g/project.git');
+      await checkouts.saveCheckout('local', '/local', '');
+      expect(await checkouts.originOf('local')).toBe('');
+    } finally {
+      await db.close();
+    }
+  });
+
   it('stores the state with a paste: a pending paste waits for a person until it is saved', async () => {
     const db = await repositoryDatabase();
     try {

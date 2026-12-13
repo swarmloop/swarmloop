@@ -1,3 +1,4 @@
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, statSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -185,10 +186,10 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
   it('names the checkouts that neither the installation nor the server token reaches, and says nothing when all are reached', async () => {
     await app.close();
     const checkouts = mkdtempSync(join(tmpdir(), 'swarmloop-connections-checkouts-'));
-    const checkout = (name: string, project: string) => {
+    const checkout = async (name: string, project: string) => {
       mkdirSync(join(checkouts, name), { recursive: true });
       git(join(checkouts, name), ['init', '-q']);
-      git(join(checkouts, name), ['remote', 'add', 'origin', `${fake.url}/${project}.git`]);
+      await app.app.get(CheckoutRepository).saveCheckout(name, '', `${fake.url}/${project}.git`);
     };
     app = await createTestApp({
       env: {
@@ -200,9 +201,9 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
       },
     });
     try {
-      checkout('a', 'acme/site');
-      checkout('b', 'Zed/api');
-      checkout('c', 'alice/site');
+      await checkout('a', 'acme/site');
+      await checkout('b', 'Zed/api');
+      await checkout('c', 'alice/site');
       fake.hidden.add('env-token:Zed/api');
       await makeApp();
       const alice = await signIn('alice');

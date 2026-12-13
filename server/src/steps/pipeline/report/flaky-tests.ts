@@ -7,12 +7,13 @@ import type { StepContext } from '../../step-core';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { knownFlaky, type FlakyFinding, type FlakyRecorder } from '../../shared/reports/flaky-recorder';
 import { failedJobs, type FailedJob } from './failed-jobs';
-import { originProject, parsePipelineRefs, type Seen } from './report';
+import { originProject, parsePipelineRefs, type Seen, type StoredOrigins } from './report';
 
 interface FlakyDeps {
   documents: DocumentRepository;
   flaky: FlakyRecorder;
   root: string;
+  origins: StoredOrigins;
 }
 
 /** The code is the same when the sha is the same, or when the commits between differ only in files the failed log names. */
@@ -38,11 +39,11 @@ async function sameCode(
   }
   let matched = false;
   for (const name of names) {
+    if ((await originProject(deps.origins, name)) !== job.project) {
+      continue;
+    }
     const cwd = worktreePath(deps.root, ctx.opened.run.key, name);
     const verdict = await withWorktree(cwd, async () => {
-      if ((await originProject(cwd)) !== job.project) {
-        return 'other' as const;
-      }
       try {
         const changed = (await git(['-C', cwd, 'diff', '--name-only', failedSha, passedSha]))
           .split('\n')

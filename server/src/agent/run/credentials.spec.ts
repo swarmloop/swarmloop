@@ -1,6 +1,6 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { EventEmitter } from 'events';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { PassThrough } from 'stream';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
@@ -14,6 +14,7 @@ import { StepStopped } from './step-stopped';
 import { createTestApp, type TestApp } from '../../testing/test-app';
 import { ClaudeConnection } from '../../integrations/agent-runtime/claude/connection';
 import { AgentProcessRunner, type AgentRunInput } from './runner';
+import { StoredModels } from '../models/stored-models';
 import { RunStop } from './stop';
 
 const TOKEN = 'sk-ant-ann-own-token-7f3a91c2';
@@ -42,26 +43,6 @@ function fakeChild(): EventEmitter {
 function filesUnder(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? filesUnder(join(directory, entry.name)) : [join(directory, entry.name)],
-  );
-}
-
-function priceCache(root: string): void {
-  mkdirSync(join(root, 'data'), { recursive: true });
-  writeFileSync(
-    join(root, 'data', 'price-cache-claude.json'),
-    JSON.stringify({
-      fetchedAt: new Date().toISOString(),
-      prices: {
-        m: {
-          inputPerMillion: 1,
-          outputPerMillion: 1,
-          cacheReadPerMillion: 0,
-          cacheWritePerMillion: 0,
-          cacheWrite5mPerMillion: null,
-          cacheWrite1hPerMillion: null,
-        },
-      },
-    }),
   );
 }
 
@@ -94,7 +75,6 @@ describe('an agent launch uses the credential of the person who started the run'
 
   beforeEach(async () => {
     app = await createTestApp();
-    priceCache(app.root);
     launches = [];
     stop = new RunStop();
     const sandbox = {
@@ -110,6 +90,7 @@ describe('an agent launch uses the credential of the person who started the run'
       new SystemClock(),
       sandbox,
       stop,
+      app.app.get(StoredModels),
       undefined,
       app.app.get(PersonalCredentials),
       app.app.get(RunRepository),

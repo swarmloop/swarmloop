@@ -111,7 +111,7 @@ export function runFileKeys(entries: readonly string[]): string[] {
 }
 
 function isShared(name: string): boolean {
-  return name === 'agent-state' || name === 'swarmloop-empty-env' || name.startsWith('price-cache-');
+  return name === 'agent-state' || name === 'swarmloop-empty-env';
 }
 
 function better(next: Match, best: Match): boolean {

@@ -451,7 +451,7 @@ describe('a split run is reviewed and delivered as one merge request', () => {
     for (let count = 0; count < 5; count++) await tick();
 
     expect(blocks.prompts.filter((launch) => launch.prompt.includes(OWN_CONFLICT_LEAD))).toHaveLength(1);
-    useGitlabOrigin(app.root, parentTree);
+    await useGitlabOrigin(app, parentTree);
     for (const step of ['checks', 'code-review', 'commit', 'merge-request'] as const) {
       await app.pipeline.step(step, KEY);
     }
@@ -528,7 +528,7 @@ describe('a split run is reviewed and delivered as one merge request', () => {
     const head = headOnOrigin();
     expect(head).not.toBe(older);
     built.host.ci.fail(head, 'lint: runShell complexity 25 over its baseline 24\n');
-    useGitlabOrigin(app.root, built.tree);
+    await useGitlabOrigin(app, built.tree);
     const gitlab = (await parentRun(app))!;
     gitlab.codeHost = 'gitlab';
     await storeRun(app.app.get(RunRepository), gitlab);

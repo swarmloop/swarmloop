@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.repository';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
@@ -54,7 +55,7 @@ function assistantLine(id: string, usage: { input: number; output: number }): st
   });
 }
 
-/** A fresh price table for the runtime that runs the implement step, as `loadPriceTable` writes it. */
+/** A stored price table for the runtime that runs the implement step. */
 async function cachePrices(world: TestApp): Promise<void> {
   const agent = agentFor(world.app.get(AppConfig).env, null, 'implement');
   const row = {
@@ -65,11 +66,8 @@ async function cachePrices(world: TestApp): Promise<void> {
     cacheWrite5mPerMillion: null,
     cacheWrite1hPerMillion: null,
   };
-  await mkdir(join(world.root, 'data'), { recursive: true });
-  await writeFile(
-    join(world.root, 'data', `price-cache-${agent.runtime}.json`),
-    JSON.stringify({ fetchedAt: world.clock.iso(), prices: { 'claude-opus-5-5': row } }),
-  );
+  const prices = JSON.stringify({ 'claude-opus-5-5': row });
+  await world.app.get(RuntimeModelsRepository).saveTry(agent.runtime, { prices, failure: null }, world.clock.iso());
 }
 
 describe('reconciler waits and automatic tries', () => {

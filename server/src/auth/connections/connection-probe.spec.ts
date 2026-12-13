@@ -3,7 +3,9 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
+import { memoryStoredModels } from '../../agent/models/stored-models.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import { FakeCliSandbox } from '../../testing/fakes/fake-cli';
 import { SandboxConnectionProbe } from './connection-probe';
@@ -21,7 +23,7 @@ describe('SandboxConnectionProbe.check', () => {
     probe = new SandboxConnectionProbe(
       new AppConfig(testEnv({ SWARMLOOP_ROOT: root })),
       sandbox as unknown as SandboxService,
-      new FakeClock(),
+      memoryStoredModels(new FakeClock()).stored,
     );
   });
   afterEach(() => {
@@ -83,19 +85,23 @@ describe('SandboxConnectionProbe.listModels', () => {
   let root: string;
   let sandbox: FakeCliSandbox;
   let probe: SandboxConnectionProbe;
+  let rows: ReturnType<typeof memoryStoredModels>['rows'];
 
   beforeEach(() => {
     jest.useFakeTimers();
     root = mkdtempSync(join(tmpdir(), 'connection-probe-'));
     sandbox = new FakeCliSandbox();
+    const { stored, rows: table } = memoryStoredModels(new FakeClock());
+    rows = table;
     probe = new SandboxConnectionProbe(
       new AppConfig(testEnv({ SWARMLOOP_ROOT: root })),
       sandbox as unknown as SandboxService,
-      new FakeClock(),
+      stored,
     );
   });
   afterEach(() => {
     jest.useRealTimers();
+    runtimeFor('cursor').useModelList('');
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -108,5 +114,17 @@ describe('SandboxConnectionProbe.listModels', () => {
       { hostPath: join(root, 'data', 'empty-work'), containerPath: '/work' },
     ]);
     expect(sandbox.launches[0].mounts?.some((mount) => mount.hostPath.startsWith(join(root, 'worktrees')))).toBe(false);
+  });
+
+  it('stores the list that came back in the table and gives it to the runtime', async () => {
+    sandbox.script = (child) => {
+      child.say('grok-4.7 - Grok 4.7\ngrok-4.7-high - Grok 4.7 High\n');
+      child.exit(0);
+    };
+    const pending = probe.listModels('cursor', { cursorKey: 'k' });
+    await jest.advanceTimersByTimeAsync(0);
+    await expect(pending).resolves.toEqual(['grok-4.7 - Grok 4.7', 'grok-4.7-high - Grok 4.7 High']);
+    expect(rows.get('cursor')?.modelList).toContain('grok-4.7-high');
+    expect(runtimeFor('cursor').efforts('grok-4.7')).toEqual(['high']);
   });
 });
