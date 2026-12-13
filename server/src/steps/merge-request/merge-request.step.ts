@@ -17,7 +17,7 @@ import { nothingToMergeResult } from './nothing-to-merge';
 import { mergeRequestDetails, renderMergeRequest } from './record';
 import { ARTIFACTS } from '../contract/artifacts';
 import { lateInput } from '../agent-step';
-import { renderImplementation } from '../implement/state/record';
+import { latestChange, renderImplementation } from '../implement/state/record';
 import { worktreesFingerprint } from '../shared/visits/gate';
 import { jumpBackToReview } from '../shared/review-rounds/back-to-review';
 import { RunReport } from '../shared/reports/run-report';
@@ -178,9 +178,9 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
     return { text: summary, report: report !== null };
   }
 
-  /** What implement said it did: the lines of its stored result, else its document. Empty when it said nothing. */
+  /** What implement did: the lines of the newest pass that changed something, else its document. Empty when it said nothing. */
   private async implementation(ctx: StepContext): Promise<string> {
-    const result = await ctx.reread(ARTIFACTS.implementationResult);
+    const result = await latestChange(this.kernel.documents, ctx.opened.run);
     return result
       ? renderImplementation(result.implementation).trim()
       : ((await ctx.reread(ARTIFACTS.implementation))?.trim() ?? '');

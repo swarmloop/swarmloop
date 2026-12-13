@@ -4,6 +4,8 @@ import type { ImplementationResult } from '../../../agent-result/definitions/imp
 import { legacyImplementation } from '../../../agent-result/legacy/implementation';
 import { REASON } from '../../../contract/states/run-state';
 import { ARTIFACTS } from '../../contract/artifacts';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { RunEntity } from '../../../history/entities';
 import type { ModelStepContext } from '../../agent-step';
 
 /** The `implementation` document: one `- item` line each, the later lines of an item indented by two spaces. */
@@ -18,11 +20,37 @@ export function renderCause(cause: string[]): string {
 }
 
 /**
- * The latest first pass of a run: the stored result, else the `implementation` document of a run that started before
- * results were stored. Null when the run has neither.
+ * The newest stored result of the run whose list is not empty: the last pass that changed something. A pass that
+ * answered a return or waited on a sibling stores an empty list and never hides the changes before it. The bodies are
+ * oldest first; older ones are parsed only while the newer ones are empty. Null when no result has a list.
  */
-export async function firstPass(ctx: ModelStepContext): Promise<ImplementationResult | null> {
-  const stored = await ctx.reread(ARTIFACTS.implementationResult);
+export function lastChange(bodies: string[]): ImplementationResult | null {
+  for (const body of [...bodies].reverse()) {
+    const result = ARTIFACTS.implementationResult.parse(body);
+    if (result.implementation.length > 0) {
+      return result;
+    }
+  }
+  return null;
+}
+
+/** The last pass of the run that changed something, read from every result the run stored. */
+export async function latestChange(
+  documents: DocumentRepository,
+  run: RunEntity,
+): Promise<ImplementationResult | null> {
+  return lastChange(await documents.bodiesOfKind(run.id, ARTIFACTS.implementationResult.kind));
+}
+
+/**
+ * The latest first pass of a run: the last stored result with changes, else the `implementation` document of a run that
+ * started before results were stored. Null when the run has neither.
+ */
+export async function firstPass(
+  ctx: ModelStepContext,
+  documents: DocumentRepository,
+): Promise<ImplementationResult | null> {
+  const stored = await latestChange(documents, ctx.opened.run);
   if (stored) {
     return stored;
   }
