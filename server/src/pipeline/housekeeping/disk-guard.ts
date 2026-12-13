@@ -82,13 +82,10 @@ export class DiskGuard {
 
   private async message(key: string, step: string, free: number): Promise<string> {
     const base = root(this.config);
-    const data = join(base, 'data');
-    const outputNames = (await readdir(data).catch(() => [])).filter((name) => name.endsWith('-output.txt'));
-    const outputs = await total(outputNames.map((name) => join(data, name)));
     const docker = (await this.sandbox.dockerUsage()).split('\n').join('; ');
     return [
       `${key} is blocked: ${(free / GB).toFixed(1)} GB of disk is free, below MIN_FREE_GB=${this.config.env.MIN_FREE_GB}. ${step} was not started.`,
-      `What takes the space: agent-state ${gb(await treeBytes(join(data, 'agent-state')))}, worktrees ${gb(await treeBytes(join(base, 'worktrees')))}, outputs ${gb(outputs)}, docker: ${docker}.`,
+      `What takes the space: runs ${gb(await treeBytes(join(base, 'data', 'runs')))}, worktrees ${gb(await treeBytes(join(base, 'worktrees')))}, docker: ${docker}.`,
       'Free some space, then Resume.',
     ].join('\n');
   }
@@ -105,16 +102,12 @@ async function treeBytes(path: string): Promise<number> {
     if (!stats.isDirectory()) {
       return stats.size;
     }
-    return total((await readdir(path)).map((name) => join(path, name)));
+    let sum = 0;
+    for (const name of await readdir(path)) {
+      sum += await treeBytes(join(path, name));
+    }
+    return sum;
   } catch {
     return 0;
   }
-}
-
-async function total(paths: string[]): Promise<number> {
-  let sum = 0;
-  for (const path of paths) {
-    sum += await treeBytes(path);
-  }
-  return sum;
 }

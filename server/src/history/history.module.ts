@@ -141,6 +141,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
   ],
   exports: [
     RunRepository,
+    RunRemoval,
     RunDependencyRepository,
     DocumentRepository,
     VisitRepository,

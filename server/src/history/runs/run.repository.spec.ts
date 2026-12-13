@@ -334,25 +334,6 @@ describe('RunRepository', () => {
     }
   });
 
-  it('removes the output files named by attempt with the run', async () => {
-    const db = await repositoryDatabase();
-    try {
-      const runs = db.app.get(RunRepository);
-      const run = await runs.openWaiting('run-1', '/target');
-      const data = join(db.root, 'data');
-      mkdirSync(data, { recursive: true });
-      const own = join(data, 'run-1-code-review-quality-5f0c1a2e-output.txt');
-      const other = join(data, 'run-10-code-review-quality-5f0c1a2e-output.txt');
-      writeFileSync(own, 'out\n');
-      writeFileSync(other, 'out\n');
-      await runs.remove(run);
-      expect(existsSync(own)).toBe(false);
-      expect(existsSync(other)).toBe(true);
-    } finally {
-      await db.close();
-    }
-  });
-
   it('removes the run folder with it, so a later run with the same key starts with none', async () => {
     const db = await repositoryDatabase();
     try {

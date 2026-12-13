@@ -89,7 +89,6 @@ export class Housekeeping implements OnModuleDestroy {
       this.logger.warn(`worktree registrations were not tidied: ${String(error)}`);
     }
     await this.packCheckouts();
-    await this.removeLeftGitMetadata();
     void this.refreshRemotes();
     if (this.retentionDue()) {
       await this.applyRetention();
@@ -192,16 +191,6 @@ export class Housekeeping implements OnModuleDestroy {
       await this.retention.removeEndedCommands((await this.retentionSetting.days()) ?? 0);
     } catch (error) {
       this.logger.warn(`retention pass failed: ${String(error)}`);
-    }
-    await this.removeLeftGitMetadata();
-  }
-
-  /** Removes the Git metadata that a container left in the folder of a finished or missing run. A failure is logged. */
-  private async removeLeftGitMetadata(): Promise<void> {
-    try {
-      await this.retention.removeLeftGitMetadata();
-    } catch (error) {
-      this.logger.warn(`left git metadata was not removed: ${String(error)}`);
     }
   }
 

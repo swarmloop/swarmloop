@@ -154,11 +154,11 @@ describe('Housekeeping startup', () => {
 
     lastRun(1);
     await world.app.get(Housekeeping).startup();
-    expect(existsSync(files.output)).toBe(true);
+    expect(existsSync(files.state)).toBe(true);
 
     lastRun(25);
     await world.app.get(Housekeeping).startup();
-    expect(existsSync(files.output)).toBe(false);
+    expect(existsSync(files.state)).toBe(false);
     expect(Date.now() - Date.parse(readFileSync(marker, 'utf8').trim())).toBeLessThan(3_600_000);
   });
 
@@ -209,23 +209,6 @@ describe('Housekeeping packs the checkouts', () => {
     // Git's maintenance removes the loose copies of what a pack holds on its next run.
     await world.app.get(Housekeeping).startup();
     expect(objectCounts(world.clone).loose).toBe(0);
-  });
-
-  it("removes the Git metadata that a container of a finished run left, and keeps the run's other state", async () => {
-    world = await makeWorld('PROJ-10');
-    await ageRun(world.app, 'PROJ-10', 'done', 10);
-    writeFileSync(
-      join(world.swarm, 'data', 'retention-catch-up'),
-      `${new Date(Date.now() - 3_600_000).toISOString()}\n`,
-    );
-    const state = join(world.swarm, 'data', 'runs', 'PROJ-10', 'agent-state');
-    mkdirSync(join(state, 'git-metadata', 'git-ab12'), { recursive: true });
-    mkdirSync(join(state, 'implement'), { recursive: true });
-
-    await world.app.get(Housekeeping).startup();
-
-    expect(readdirSync(join(state, 'git-metadata'))).toEqual([]);
-    expect(existsSync(join(state, 'implement'))).toBe(true);
   });
 
   it("lets a container read its worktree's diff through its own metadata before and after the checkout is packed", async () => {
@@ -404,11 +387,11 @@ describe('Housekeeping schedule', () => {
     await jest.advanceTimersByTimeAsync(5 * 60_000);
     await freeSettled.mock.results[0].value;
     expect(apply).not.toHaveBeenCalled();
-    expect(existsSync(files.output)).toBe(true);
+    expect(existsSync(files.state)).toBe(true);
 
     await jest.advanceTimersByTimeAsync(86_400_000 - 5 * 60_000);
     await Promise.all([...freeSettled.mock.results, ...apply.mock.results].map((result) => result.value));
-    expect(existsSync(files.output)).toBe(false);
+    expect(existsSync(files.state)).toBe(false);
     await housekeeping.onModuleDestroy();
   });
 

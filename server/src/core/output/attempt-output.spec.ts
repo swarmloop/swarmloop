@@ -10,8 +10,6 @@ import {
   OutputFiles,
   stepOutput,
 } from './attempt-output';
-import { runFileOwner } from '../files/run-files';
-import { FIXTURE_KEYS, outputNameFixture, referenceIsOutputFileOf } from './attempt-output.spec-helpers';
 
 function rootWith(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-attempt-output-'));
@@ -20,20 +18,7 @@ function rootWith(files: Record<string, string>): string {
   return root;
 }
 
-/** True when the one matcher takes the name as an output file of this run. */
-function isOutputOf(name: string, key: string): boolean {
-  return runFileOwner(name, new Set([key]))?.kind === 'output';
-}
-
 describe('attempt output', () => {
-  it('knows the output files of a run, for every output step', () => {
-    expect(isOutputOf('K-1-plan-output.txt', 'K-1')).toBe(true);
-    expect(isOutputOf('K-1-chat-abc-output.txt', 'K-1')).toBe(true);
-    expect(isOutputOf('K-1-code-review-report-output.txt', 'K-1')).toBe(true);
-    expect(isOutputOf('K-1-plan-output.txt', 'K-2')).toBe(false);
-    expect(isOutputOf('swarmloop.sqlite', 'K-1')).toBe(false);
-  });
-
   it("names the file of an attempt, and keeps today's name for a launch without one", () => {
     expect(outputFileFor('/r', 'K-1', 'implement', 'abc')).toBe(attemptOutputPath('/r', 'K-1', 'implement', 'abc'));
     expect(outputFileFor('/r', 'K-1', 'implement', 'abc')).toBe(join('/r', 'data', 'K-1-implement-abc-output.txt'));
@@ -135,16 +120,6 @@ describe('attempt output', () => {
       const root = rootWith({ 'K-1-implement-output.txt': 'old\n', 'K-1-implement-abc-output.txt': 'new\n' });
       expect(await stepOutput(root, 'K-1', 'implement', null)).toBe('new\n');
     });
-  });
-
-  it('gives the same answer as before for 2 000 names', () => {
-    const names = outputNameFixture();
-    expect(names.length).toBeGreaterThanOrEqual(2000);
-    for (const key of FIXTURE_KEYS) {
-      for (const name of names) {
-        expect([name, isOutputOf(name, key)]).toEqual([name, referenceIsOutputFileOf(name, key)]);
-      }
-    }
   });
 
   describe('with the attempt ids the database holds', () => {

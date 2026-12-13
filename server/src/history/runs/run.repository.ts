@@ -32,7 +32,6 @@ import { runBusy } from '../commands/run-busy';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { DocumentRepository } from '../documents/document.repository';
 import { VisitRepository } from '../visits/visit.repository';
-import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
 import { BacklogEntity } from '../backlog/backlog.entities';
 import { RunEntity, StepStatEntity } from '../entities';
 
@@ -64,7 +63,6 @@ export class RunRepository {
     private readonly openItems: RunOpenItems,
     private readonly documentRepository: DocumentRepository,
     private readonly visitRepository: VisitRepository,
-    private readonly callTexts: AgentCallTextRepository,
     private readonly removal: RunRemoval,
     @Optional() private readonly live?: LiveHub,
   ) {}
@@ -375,8 +373,9 @@ export class RunRepository {
     this.live?.changed(key);
   }
 
+  /** A run that comes back to work has files again, so its next retention clean is due: `files_removed_at` is cleared with the workspace flag. */
   async clearWorkspaceRemoved(key: string): Promise<void> {
-    await this.runs.update({ key }, { workspace: null });
+    await this.runs.update({ key }, { workspace: null, filesRemovedAt: null });
     this.live?.changed(key);
   }
 
@@ -410,11 +409,7 @@ export class RunRepository {
 
   /** Drop this run's rows and the files swarmloop stored for it. The worktrees, agent state and /tmp folders go through RunFolders. */
   async remove(run: RunEntity): Promise<void> {
-    const keys = (await this.listRuns()).map((row) => row.key);
-    // The call texts are found through the exchange rows, so they go before RunRemoval drops those.
-    const stats = await this.stepStats.find({ where: { runId: run.id } });
-    await this.callTexts.removeOfStats(stats.map((stat) => stat.id));
-    await this.removal.remove(run, keys);
+    await this.removal.remove(run);
   }
 
   held(run: RunEntity): boolean {

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { placeholders } from '../database/sql-placeholders';
 
 /** The prompt and answer of one call. */
@@ -39,12 +39,12 @@ export class AgentCallTextRepository {
     return new Map(rows.map((row) => [row.id, { request: row.request, response: row.response }]));
   }
 
-  /** Removes the texts of every call of these stored visits. */
-  async removeOfStats(statIds: number[]): Promise<void> {
+  /** Removes the texts of every call of these stored visits, through `manager` when the caller is inside a transaction. */
+  async removeOfStats(statIds: number[], manager?: EntityManager): Promise<void> {
     if (statIds.length === 0) {
       return;
     }
-    await this.dataSource.query(
+    await (manager ?? this.dataSource).query(
       `DELETE FROM agent_exchange_texts
        WHERE id IN (SELECT id FROM agent_exchanges WHERE step_stat_id IN (${placeholders(statIds)}))`,
       statIds,
