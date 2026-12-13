@@ -64,15 +64,16 @@ export function usePlannerTarget(): string | null {
  * Whether a backlog has a message newer than the last time the person opened the planner on it. The newest message
  * time comes from the backlog list, which the planner target already loads, and the `backlog` socket event raises it
  * live; neither reads the backlog page or its chat. While the panel is open on the backlog, what arrives counts as seen.
- * `markOpened` records the time of the newest message as seen.
+ * `markOpened` records the time of the newest message as seen. The last open is read in the same render as the name, so
+ * the dot is never drawn against no last open or another backlog's.
  */
 export function usePlannerDot(name: string | null): { dot: boolean; markOpened: () => void } {
   const { panel } = useSidePanel();
   const { backlogs } = useBacklogs();
   const listed = backlogs.find((backlog) => backlog.name === name)?.lastMessageAt ?? null;
   const last = laterOf(listed, useBacklogLastMessage(name ?? ''));
-  const [opened, setOpened] = useState<string | null>(null);
-  const [stamp, setStamp] = useState(0);
+  const [, setStamp] = useState(0);
+  const opened = name === null ? null : (readOpened()[name] ?? null);
   const open = panel?.kind === 'planner' && name !== null;
   const markOpened = useCallback(() => {
     if (name === null) return;
@@ -82,9 +83,6 @@ export function usePlannerDot(name: string | null): { dot: boolean; markOpened: 
   useEffect(() => {
     if (open) markOpened();
   }, [open, markOpened]);
-  useEffect(() => {
-    setOpened(name === null ? null : (readOpened()[name] ?? null));
-  }, [name, stamp]);
   const dot = last !== null && (opened === null || Date.parse(last) > Date.parse(opened));
   return { dot: dot && !open, markOpened };
 }
