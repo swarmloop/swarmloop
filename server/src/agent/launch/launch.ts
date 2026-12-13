@@ -165,7 +165,7 @@ export class AgentLaunch {
       input.onFinal,
     );
     const log = new AttemptLog(input.outputFile, input.runKey, step, baseline, () => meter.billed(), live);
-    const sessionWrites = new SessionWrites(scope.sessionFile, runtime.name);
+    const sessionWrites = new SessionWrites(scope.sessionFile);
     try {
       await scope.countLaunch(step);
       await log.begin();
@@ -185,6 +185,7 @@ export class AgentLaunch {
           completed: false,
           killReason,
           usd: sessionUsd(),
+          model: input.model,
           resultName: input.resultName,
         });
         process.kill();
@@ -232,6 +233,7 @@ export class AgentLaunch {
               completed: false,
               killReason: null,
               usd: sessionUsd(),
+              model: input.model,
               resultName: input.resultName,
             });
           }
@@ -285,6 +287,7 @@ export class AgentLaunch {
         completed: finishedByResult || (killReason === null && exitCode === 0),
         killReason: finalKillReason,
         usd: sessionUsd(),
+        model: input.model,
         resultName: input.resultName,
       });
       meter.flush(buffer);

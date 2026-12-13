@@ -13,7 +13,10 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { AgentProcessRunner, type AgentRunInput } from './runner';
+import type { SessionSlot } from './input';
 import { RunStop } from './stop';
+import { sessionSlot } from './session';
+import { memoryAgentSteps } from '../../testing/memory-agent-steps';
 import type { StoredModels } from '../models/stored-models';
 import { pricedModels } from '../models/stored-models.spec-helpers';
 
@@ -67,7 +70,12 @@ export function input(root: string, outputFile: string, patch: Partial<AgentRunI
     prompt: 'follow up',
     workspace: root,
     outputFile,
-    sessionFile: join(root, 'data', 'run1-plan-session.json'),
+    sessionFile: sessionSlot(memoryAgentSteps(), {
+      runKey: 'run1',
+      chatKey: 'run1',
+      home: 'plan',
+      runtime: patch.runtime ?? 'cursor',
+    }),
     runtime: 'cursor',
     model: 'm',
     agentCalls: 0,
@@ -115,6 +123,7 @@ export async function start(
   launches: SandboxLaunch[];
   outputFile: string;
   root: string;
+  session: SessionSlot;
 }> {
   const root = await mkdtemp(join(tmpdir(), `swarmloop-agent-${label}-`));
   const outputFile = join(root, 'data', 'run1-implement-output.txt');
@@ -148,8 +157,9 @@ export async function start(
     const runtime = env.AGENTS_IMPLEMENT
       ? parseAgentList('AGENTS_IMPLEMENT', env.AGENTS_IMPLEMENT)[0].runtime
       : 'cursor';
-    const result = await runner.run(input(root, outputFile, { runtime, ...patch }));
-    return { result, launches, outputFile, root };
+    const request = input(root, outputFile, { runtime, ...patch });
+    const result = await runner.run(request);
+    return { result, launches, outputFile, root, session: request.sessionFile };
   } finally {
     clock?.mockRestore();
   }

@@ -1,3 +1,5 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -22,14 +24,18 @@ async function implementWith(key: string, answers: string[], chat: boolean | 'le
   const root = once.root();
   if (chat) {
     mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'implement'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', `${key}-implement-session.json`),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'implement-chat', resumed: true, completed: true, killReason: null, usd: 1, ...(chat === 'legacy' ? {} : { resultName: chat === true ? 'implementation' : chat }) })}\n`,
-    );
   }
   const agent = once.agent.mockReset();
   for (const answer of answers) agent.mockResolvedValueOnce(result(answer));
   const app = once.app();
+  if (chat) {
+    await seedSession(app.get(AgentStepRepository), key, 'implement', {
+      runtime: 'cursor',
+      chatId: 'implement-chat',
+      usd: 1,
+      ...(chat === 'legacy' ? {} : { resultName: chat === true ? 'implementation' : chat }),
+    });
+  }
   await seed(app, key, 'approve');
   const done = await app.get(PipelineService).step('implement', key);
   const documents = app.get(DocumentRepository);

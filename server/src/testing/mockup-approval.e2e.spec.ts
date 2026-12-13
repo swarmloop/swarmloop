@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { memorySlot } from './memory-agent-steps';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { AgentLaunchPrep } from '../agent/launch/prep';
@@ -36,7 +37,7 @@ describe('a new page waits for the OK of its mockup through the one question pat
         prompt: 'short',
         workspace: workMount.hostPath,
         outputFile: join(root, 'out.txt'),
-        sessionFile: join(root, 'session.json'),
+        sessionFile: memorySlot(),
         runtime: 'claude',
         model: 'claude-sonnet-5-5',
         agentCalls: 0,

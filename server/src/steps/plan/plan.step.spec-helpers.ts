@@ -14,6 +14,8 @@ import { AGENT_RUNNER } from '../../agent/run/runner';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { resultAnswer } from '../../testing/result-answer';
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { AppConfig } from '../../config/env/env';
@@ -98,12 +100,15 @@ export async function writeEnv(root: string, planTimeout = 1200000, split: 'auto
   });
 }
 
-export function writeChat(root: string, key: string, runtime = 'cursor'): void {
+/** The plan chat a first visit left: its state folder and its stored session. */
+export async function writeChat(
+  app: { get(type: typeof AgentStepRepository): AgentStepRepository },
+  root: string,
+  key: string,
+  runtime = 'cursor',
+): Promise<void> {
   mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'plan'), { recursive: true });
-  writeFileSync(
-    join(root, 'data', `${key}-plan-session.json`),
-    `${JSON.stringify({ runtime, chatId: 'chat-1', resumed: true, completed: true, killReason: null, usd: 0 })}\n`,
-  );
+  await seedSession(app.get(AgentStepRepository), key, 'plan', { runtime, chatId: 'chat-1', usd: 0 });
 }
 
 export const RULES = (chatRuntime: string) => ({ text: 'Keep it small.\n', chatRuntime });
@@ -131,12 +136,12 @@ export async function runSplit(key: string, answer: string, options: SplitOption
   if (options.rules) {
     writeFileSync(join(root, 'worktrees', key, 'billing-api', 'AGENTS.md'), options.rules.text);
   }
-  if (options.chat) {
-    writeChat(root, key, options.rules?.chatRuntime);
-  }
   const agent = jest.fn().mockResolvedValue(result(answer));
   const app = await boot(root, agent);
   try {
+    if (options.chat) {
+      await writeChat(app, root, key, options.rules?.chatRuntime);
+    }
     const runs = app.get(RunRepository);
     await seed(app, key, '');
     const seeded = (await runs.findRun(key))!;

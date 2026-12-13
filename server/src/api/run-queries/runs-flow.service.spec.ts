@@ -22,7 +22,7 @@ import { LiveHub } from '../../live/live.hub';
 import { RunQueriesService } from './run-queries.service';
 
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
-import { seededBoot } from '../runs-boot.spec-helpers';
+import { countLaunches, seededBoot } from '../runs-boot.spec-helpers';
 
 /** The model an agent's visit names; a visit that names none is no agent visit and the board does not count it. */
 const AGENT_MODEL = 'claude-opus-5-5';
@@ -47,8 +47,7 @@ describe('runs api', () => {
         0,
       );
       expect(flow.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'prepare')?.attempts).toBe(0);
-      await mkdir(join(root, 'data'), { recursive: true });
-      await writeFile(join(root, 'data', 'proj-6-requirements-launches.txt'), '1\n1\n');
+      await countLaunches(app, 'proj-6', 'requirements', 2);
       const recorded = await app.get(RunQueriesService).flow('proj-6');
       expect(
         recorded.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'requirements')?.attempts,
@@ -145,7 +144,7 @@ describe('runs api', () => {
       const run = await save(app.get(RunRepository), 'proj-rerun', 'implement', 'running');
       await app.get(VisitRepository).finishVisit(run, { ...visit('implement', 'waiting'), model: AGENT_MODEL });
       await mkdir(join(root, 'data'), { recursive: true });
-      await writeFile(join(root, 'data', 'proj-rerun-implement-launches.txt'), '1\n');
+      await countLaunches(app, 'proj-rerun', 'implement', 1);
       const runs = app.get(RunQueriesService);
       const detail = await runs.step('proj-rerun', 'implement');
       const chip = (await runs.flow('proj-rerun')).phases
@@ -544,7 +543,7 @@ describe('runs api', () => {
       const visits = app.get(VisitRepository);
       const run = await save(runs, 'proj-25', 'code-review', 'waiting');
       await mkdir(join(root, 'data'), { recursive: true });
-      await writeFile(join(root, 'data', 'proj-25-code-review-quality-launches.txt'), '1\n');
+      await countLaunches(app, 'proj-25', 'code-review-quality', 1);
       await visits.finishVisit(run, {
         ...visit('code-review', 'done'),
         documents: [{ kind: 'review_quality', fileName: '', body: 'notes\ndecision: ok\n' }],

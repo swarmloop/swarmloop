@@ -9,6 +9,9 @@ import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { SystemClock } from '../../core/clock';
 import { AgentProcessRunner } from './runner';
 import { RunStop } from './stop';
+import type { SessionSlot } from './input';
+import { sessionSlot } from './session';
+import { memoryAgentSteps } from '../../testing/memory-agent-steps';
 import { config, fakeChild, input, pricedStored, sandbox } from './runner.spec-helpers';
 
 let writeCalls = 0;
@@ -46,12 +49,24 @@ describe('AgentProcessRunner writes', () => {
       new RunStop(),
       pricedStored(),
     );
-    const request = input(root, outputFile, { resumeChatId: null });
+    // Earlier saves wait longer than later ones, so an unordered save lands last.
+    const slot = sessionSlot(memoryAgentSteps(), { runKey: 'run1', chatKey: 'run1', home: 'plan', runtime: 'cursor' });
+    let saves = 0;
+    const delayed: SessionSlot = {
+      ...slot,
+      save: async (state) => {
+        const turns = Math.max(1, 40 - 8 * saves++);
+        for (let turn = 0; turn < turns; turn += 1) {
+          await new Promise<void>((done) => setImmediate(done));
+        }
+        await slot.save(state);
+      },
+    };
+    const request = input(root, outputFile, { resumeChatId: null, sessionFile: delayed });
     await runner.run(request);
     expect(await readFile(outputFile, 'utf8')).toMatch(/process exited 0\n$/);
     expect((await readdir(join(root, 'data'))).filter((name) => name.endsWith('.tmp'))).toEqual([]);
-    const session = JSON.parse(await readFile(request.sessionFile, 'utf8')) as { completed: boolean; chatId: string };
-    expect(session).toMatchObject({ completed: true, chatId: 'chat-7' });
+    expect(await slot.read()).toMatchObject({ completed: true, chatId: 'chat-7', model: 'm' });
   });
 
   it('keeps the CLI state under the chat key and the run log under the run key', async () => {

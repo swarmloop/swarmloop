@@ -165,6 +165,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       environments: this.environments,
       documents: this.documents,
       planChat: this.planChat,
+      agentSteps: this.door.agentSteps,
       step: this.name,
       contract,
       capture: this.capture,
@@ -257,7 +258,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     );
     const full = fullFor(start.runtime);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
-    const continued = await resumableChat(root(this.config), key, 'implement', start.runtime);
+    const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'implement', start.runtime);
     const received = receivedOf(continued);
     const followUp = answer
       ? answerFollowUp(answer, resultTextFor(ask, received))

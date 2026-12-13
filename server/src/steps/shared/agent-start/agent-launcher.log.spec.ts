@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
+import { mkdirSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import Joi from 'joi';
@@ -98,15 +99,26 @@ async function harness(script: Behavior[], failover?: unknown) {
       if (result.chatId) {
         // What the runner leaves after a launch that is a visit: the chat the next launch of the step resumes.
         mkdirSync(agentStateDir(root, input.runKey, sessionHome(input.step)), { recursive: true });
-        writeFileSync(
-          input.sessionFile,
-          JSON.stringify({ runtime: input.runtime, chatId: result.chatId, resumed: true, completed: true, usd: 0 }),
-        );
+        await input.sessionFile.save({
+          chatId: result.chatId,
+          resumed: true,
+          completed: true,
+          killReason: null,
+          usd: 0,
+        });
       }
       return result;
     },
   } as unknown as AgentProcessRunner;
-  const launcher = new AgentLauncher(agent, runStop, failover as never, undefined, undefined, recorder);
+  const launcher = new AgentLauncher(
+    agent,
+    runStop,
+    memoryAgentSteps(),
+    failover as never,
+    undefined,
+    undefined,
+    recorder,
+  );
   const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
   const request = (over: Partial<AgentLaunchRequest> = {}): AgentLaunchRequest => ({
     root,

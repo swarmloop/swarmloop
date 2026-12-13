@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { basename } from 'path';
 import { PlanChatService } from '../api/backlogs/plan-chat.service';
 import { RunListRows } from '../api/run-queries/run-list-rows';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
@@ -9,7 +8,8 @@ import { REASON, STOP_NOTE } from '../contract/states/run-state';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { RunRepository } from '../history/runs/run.repository';
-import { sessionFileName } from '../history/accounts/session-group';
+import { sessionHome } from '../history/accounts/session-group';
+import { AgentStepRepository, type StoredSession } from '../history/visits/agent-step.repository';
 import { storedState, writeRunState, type RunStateChange } from '../history/run-state';
 import { VisitStartRepository } from '../history/visits/visit-start.repository';
 import { CommandService } from '../pipeline/commands/command.service';
@@ -45,16 +45,22 @@ interface Seen {
 class ProbedRunner extends BlockAgentRunner {
   seen: (() => Promise<Seen>) | null = null;
   atTurn: Seen | null = null;
-  turnSessions: (string | undefined)[] = [];
+  /** The plan chat's stored session before and after the planner's own turn, which must not write it. */
+  planSession: { before: StoredSession | null; after: StoredSession | null } | null = null;
+  /** The repository of the running server: a restart replaces it. */
+  agentSteps: (() => AgentStepRepository) | null = null;
   /** The fake clock's now: an outage ends there, so its next try is on the fake clock. */
   now: () => number = () => 0;
 
   override async run(input: Parameters<BlockAgentRunner['run']>[0]) {
-    if (input.step === 'plan' && input.prompt?.includes('No step runs now')) this.turnSessions.push(input.sessionFile);
     if (this.seen && input.step === 'plan' && !this.atTurn && input.prompt?.includes('No step runs now')) {
       this.atTurn = await this.seen();
     }
+    const turn = input.step === 'plan' && input.prompt?.includes('No step runs now') && this.agentSteps;
+    const steps = turn ? turn() : null;
+    const before = steps ? await steps.session(KEY, sessionHome('plan')) : null;
     const result = await super.run(input);
+    if (steps) this.planSession = { before, after: await steps.session(KEY, sessionHome('plan')) };
     return result.outage ? { ...result, finishedAt: new Date(this.now()).toISOString() } : result;
   }
 }
@@ -73,6 +79,7 @@ describe('a person writes to the planner of a run no step drives', () => {
     });
     flow.fastWaits();
     blocks.now = () => flow.app.clock.now();
+    blocks.agentSteps = () => flow.app.app.get(AgentStepRepository);
     blocks.seen = async () => {
       const queries = flow.app.app.get(RunQueriesService);
       const view = await queries.flow(KEY);
@@ -283,7 +290,8 @@ describe('a person writes to the planner of a run no step drives', () => {
 
     expect(blocks.prompts.find((launch) => launch.step === 'plan-turn')?.prompt).toContain('Please plan it small');
     // The turn's chat is a one-off: it never writes the plan session that research and plan share.
-    expect(blocks.turnSessions.map((file) => basename(file ?? ''))).not.toContain(sessionFileName(KEY, 'plan'));
+    expect(blocks.planSession).not.toBeNull();
+    expect(blocks.planSession?.after).toEqual(blocks.planSession?.before);
     expect(blocks.steps[0]).toBe('research');
     expect((await runOf())?.currentStep).toBe('done');
     // Research opened the plan chat itself, so it sent the project rules.

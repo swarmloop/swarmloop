@@ -18,7 +18,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { RunQueriesService } from './run-queries.service';
 
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
-import { seededBoot } from '../runs-boot.spec-helpers';
+import { countLaunches, seededBoot } from '../runs-boot.spec-helpers';
 
 describe('runs api', () => {
   it('numbers a reviewer by its own visits, not the shared code-review round', async () => {
@@ -40,7 +40,7 @@ describe('runs api', () => {
         join(root, 'data', 'proj-26-code-review-performance-output.txt'),
         `${JSON.stringify({ type: 'thinking', text: 'again' })}\n`,
       );
-      await writeFile(join(root, 'data', 'proj-26-code-review-performance-launches.txt'), '1\n1\n');
+      await countLaunches(app, 'proj-26', 'code-review-performance', 2);
       const chips =
         (await app.get(RunQueriesService).flow('proj-26')).phases.find((phase) => phase.phase === 'code-review')
           ?.steps ?? [];
@@ -66,9 +66,9 @@ describe('runs api', () => {
         join(root, 'data', 'proj-32-code-review-behavior-output.txt'),
         'thinking\nprocess killed: time\nthinking\n',
       );
-      await writeFile(join(root, 'data', 'proj-32-code-review-behavior-launches.txt'), '1\n1\n');
+      await countLaunches(app, 'proj-32', 'code-review-behavior', 2);
       await writeFile(join(root, 'data', 'proj-32-code-review-code-output.txt'), 'thinking\n');
-      await writeFile(join(root, 'data', 'proj-32-code-review-code-launches.txt'), '1\n1\n');
+      await countLaunches(app, 'proj-32', 'code-review-code', 2);
       const runs = app.get(RunQueriesService);
       const chips = (await runs.flow('proj-32')).phases.flatMap((phase) => phase.steps);
       expect(chips.find((step) => step.name === 'code-review-behavior')?.attempts).toBe(1);
@@ -78,13 +78,13 @@ describe('runs api', () => {
       const behavior = await runs.step('proj-32', 'code-review-behavior');
       expect(behavior.visits.map((item) => item.attempt)).toEqual([1]);
       await writeFile(join(root, 'data', 'proj-32-code-review-report-output.txt'), 'thinking\n');
-      await writeFile(join(root, 'data', 'proj-32-code-review-report-launches.txt'), '1\n1\n');
+      await countLaunches(app, 'proj-32', 'code-review-report', 2);
       const reporting = (await runs.flow('proj-32')).phases.flatMap((phase) => phase.steps);
       expect(reporting.find((step) => step.name === 'code-review')?.attempts).toBe(1);
       expect(reporting.find((step) => step.name === 'code-review')?.status).toBe('running');
       await save(runRepository, 'proj-33', 'research', 'running');
       await writeFile(join(root, 'data', 'proj-33-research-output.txt'), 'thinking\n');
-      await writeFile(join(root, 'data', 'proj-33-research-launches.txt'), '1\n1\n');
+      await countLaunches(app, 'proj-33', 'research', 2);
       const researchChips = (await runs.flow('proj-33')).phases.flatMap((phase) => phase.steps);
       expect(researchChips.find((step) => step.name === 'research')?.attempts).toBe(1);
       const research = await runs.step('proj-33', 'research');
@@ -104,7 +104,7 @@ describe('runs api', () => {
         join(root, 'data', 'proj-29-code-review-requirements-output.txt'),
         'thinking\nprocess killed: time\nthinking\nfinishing the review\n',
       );
-      await writeFile(join(root, 'data', 'proj-29-research-launches.txt'), '1\n');
+      await countLaunches(app, 'proj-29', 'research', 1);
       const steps = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(steps.find((step) => step.name === 'code-review-requirements')?.attempts).toBe(1);
       expect(steps.find((step) => step.name === 'code-review-requirements')?.status).toBe('running');
@@ -112,7 +112,7 @@ describe('runs api', () => {
       expect(detail.visits.at(-1)?.status).toBe('running');
       expect(detail.visits.map((item) => item.attempt)).toEqual([1]);
       await writeFile(join(root, 'data', 'proj-29-code-review-requirements-output.txt'), 'process killed: time\n');
-      await writeFile(join(root, 'data', 'proj-29-code-review-requirements-launches.txt'), '1\n1\n');
+      await countLaunches(app, 'proj-29', 'code-review-requirements', 2);
       const killed = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(killed.find((step) => step.name === 'code-review-requirements')?.attempts).toBe(1);
       expect(killed.find((step) => step.name === 'code-review-requirements')?.status).toBe('failed');
@@ -123,7 +123,7 @@ describe('runs api', () => {
       const again = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(again.find((step) => step.name === 'code-review-requirements')?.status).toBe('running');
       await writeFile(join(root, 'data', 'proj-29-code-review-requirements-output.txt'), reviewLog('ok'));
-      await writeFile(join(root, 'data', 'proj-29-code-review-requirements-launches.txt'), '1\n1\n1\n');
+      await countLaunches(app, 'proj-29', 'code-review-requirements', 3);
       const decided = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(decided.find((step) => step.name === 'code-review-requirements')?.attempts).toBe(1);
       expect(decided.find((step) => step.name === 'code-review-requirements')?.status).toBe('done');

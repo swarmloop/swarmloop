@@ -1,3 +1,5 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
@@ -23,19 +25,20 @@ async function round(key: string, scripts: Record<string, string[]> = {}, chat =
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-code-review-result-'));
   await writeEnv(root);
   gitWorktree(join(root, 'worktrees', key, 'billing-api'));
-  if (chat) {
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', `${key}-code-review-code-session.json`),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'code-chat', resumed: true, completed: true, killReason: null, usd: 3, resultName: 'review_code' })}\n`,
-    );
-  }
   const queues = new Map(Object.entries(scripts).map(([step, answers]) => [step, [...answers]]));
   const agent = jest.fn(async (input: AgentRunInput) =>
     result(queues.get(input.step.replace('code-review-', ''))?.shift() ?? answerFor(input.step), input.step),
   );
   const app = await boot(root, agent);
   try {
+    if (chat) {
+      await seedSession(app.get(AgentStepRepository), key, 'code-review-code', {
+        runtime: 'cursor',
+        chatId: 'code-chat',
+        usd: 3,
+        resultName: 'review_code',
+      });
+    }
     await seed(app, key);
     const done = await app.get(PipelineService).step('code-review', key);
     const documents = app.get(DocumentRepository);

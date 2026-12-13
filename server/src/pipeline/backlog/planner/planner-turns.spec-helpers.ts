@@ -1,10 +1,12 @@
 import type { AgentHelper } from '../../../integrations/agent-runtime/agent-runtime';
-import { mkdirSync, writeFileSync } from 'fs';
-import { dirname, join } from 'path';
+import { mkdirSync } from 'fs';
+import { join } from 'path';
 import type { BacklogTurnResult } from '../../../agent-result/definitions/backlog-turn';
 import type { AgentRunResult } from '../../../agent/run/result';
 import type { PricedRequest } from '../../../agent/stream/request-usage';
-import { sessionHome } from '../../../history/accounts/session-group';
+import type { SessionSlot } from '../../../agent/run/input';
+import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
+import { leaveSession } from '../../../testing/leave-session';
 import { RunStop } from '../../../agent/run/stop';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
@@ -79,7 +81,8 @@ export class ScriptedTurnAgent {
     prompt: string;
     mounts: { readonly?: boolean }[];
     helper?: AgentHelper;
-    sessionFile?: string;
+    sessionFile?: SessionSlot;
+    outputFile?: string;
     runKey?: string;
     chatKey?: string;
     resumeChatId: string | null;
@@ -108,23 +111,7 @@ export class ScriptedTurnAgent {
       tokensOut: 5,
     };
     const answer = { ...this.answerOf(next, base), chatId: `chat-${input.chatKey ?? input.runKey}` };
-    // Like a real run, the launch leaves its chat's session file and state folder behind.
-    if (input.sessionFile && input.runKey) {
-      const chat = input.chatKey ?? input.runKey;
-      mkdirSync(join(dirname(input.sessionFile), 'runs', chat, 'agent-state', sessionHome(input.step)), {
-        recursive: true,
-      });
-      writeFileSync(
-        input.sessionFile,
-        JSON.stringify({
-          runtime: input.runtime,
-          chatId: answer.chatId,
-          resumed: true,
-          completed: true,
-          killReason: null,
-        }),
-      );
-    }
+    await leaveSession(input, answer.chatId);
     // Every launch streams its one model request, as a real agent does, so the log holds what it spent even when it dies.
     input.onRequest?.({
       messageId: `request-${this.launches.length}`,
@@ -221,6 +208,7 @@ export async function plannerTurnsHarness(
   const launcher = new AgentLauncher(
     agent as never,
     runStop,
+    db.app.get(AgentStepRepository),
     failover,
     config,
     undefined,
@@ -270,6 +258,7 @@ export async function plannerTurnsHarness(
     db.clock,
     new TurnInput(chat),
     db.app.get(AgentCallTextRepository),
+    db.app.get(AgentStepRepository),
   );
   const brief = { fixed: null as string | null };
   // The brief is a stand-in that names the turn's own items, so turns over other items differ; the follow-up is

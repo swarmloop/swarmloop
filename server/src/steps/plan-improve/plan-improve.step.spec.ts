@@ -1,6 +1,8 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -153,14 +155,15 @@ describe('plan-improve step', () => {
     mkdirSync(join(root, 'worktrees', 'PROJ-53', 'billing-api'), { recursive: true });
     mkdirSync(join(root, 'data'), { recursive: true });
     mkdirSync(join(root, 'data', 'runs', 'PROJ-53', 'agent-state', 'plan'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-53-plan-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'chat-1', resumed: true, completed: true, killReason: null, usd: 1 })}\n`,
-    );
     const agent = jest.fn().mockResolvedValue(result(reply));
     const app = await boot(root, agent);
     try {
       await seed(app, 'PROJ-53');
+      await seedSession(app.get(AgentStepRepository), 'PROJ-53', 'plan', {
+        runtime: 'cursor',
+        chatId: 'chat-1',
+        usd: 1,
+      });
       const done = await app.get(PipelineService).step('plan-improve', 'PROJ-53');
       expect(done.exitCode).toBe(0);
       const input = agent.mock.calls[0]?.[0] as AgentRunInput;
@@ -439,15 +442,14 @@ describe('plan-improve step agents', () => {
     mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
     if (options.chat) {
       mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'plan'), { recursive: true });
-      writeFileSync(
-        join(root, 'data', `${key}-plan-session.json`),
-        `${JSON.stringify({ runtime: 'cursor', chatId: 'chat-1', resumed: true, completed: true, killReason: null, usd: 0 })}\n`,
-      );
     }
     const agent = jest.fn().mockResolvedValue(result(reply));
     const app = await boot(root, agent);
     try {
       await seed(app, key);
+      if (options.chat) {
+        await seedSession(app.get(AgentStepRepository), key, 'plan', { runtime: 'cursor', chatId: 'chat-1', usd: 0 });
+      }
       const runs = app.get(RunRepository);
       const run = (await runs.findRun(key))!;
       const parent = options.subtask ? await runs.openWaiting(`${key}-parent`, '/target') : null;

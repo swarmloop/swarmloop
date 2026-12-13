@@ -1,10 +1,12 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AgentRunResult } from './result';
-import { chatMissingAnswer, loopHint, relaunchPlan, resumableChat } from './session';
+import { chatMissingAnswer, loopHint, relaunchPlan, resumableChat, sessionSlot } from './session';
+import { memoryAgentSteps } from '../../testing/memory-agent-steps';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
 
+const CHAT = { chatId: 'c1', resumed: false, completed: true, killReason: null };
 const budget = { halted: false, attempts: 1, maxLaunches: 3 };
 
 function crashed(output: string, resumed: boolean): AgentRunResult {
@@ -29,15 +31,53 @@ function crashed(output: string, resumed: boolean): AgentRunResult {
 describe('chats whose state was removed', () => {
   it('resumes a stored chat only while the agent state of its step exists', async () => {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-chat-'));
-    mkdirSync(join(root, 'data'));
-    writeFileSync(
-      join(root, 'data', 'PROJ-1-implement-session.json'),
-      '{"chatId":"c1","resumed":false,"completed":true,"killReason":null,"runtime":"cursor"}\n',
-    );
+    const steps = memoryAgentSteps();
+    await sessionSlot(steps, { runKey: 'PROJ-1', chatKey: 'PROJ-1', home: 'implement', runtime: 'cursor' }).save(CHAT);
 
-    expect(await resumableChat(root, 'PROJ-1', 'implement-improve', 'cursor')).toBeNull();
+    expect(await resumableChat(steps, root, 'PROJ-1', 'implement-improve', 'cursor')).toBeNull();
     mkdirSync(join(root, 'data', 'runs', 'PROJ-1', 'agent-state', 'implement'), { recursive: true });
-    expect((await resumableChat(root, 'PROJ-1', 'implement-improve', 'cursor'))?.chatId).toBe('c1');
+    expect((await resumableChat(steps, root, 'PROJ-1', 'implement-improve', 'cursor'))?.chatId).toBe('c1');
+  });
+
+  it('shares one stored chat between the steps of a session home', async () => {
+    const steps = memoryAgentSteps();
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-chat-'));
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-1', 'agent-state', 'plan'), { recursive: true });
+    await sessionSlot(steps, { runKey: 'PROJ-1', chatKey: 'PROJ-1', home: 'plan', runtime: 'cursor' }).save(CHAT);
+    expect((await resumableChat(steps, root, 'PROJ-1', 'research', 'cursor'))?.chatId).toBe('c1');
+  });
+});
+
+describe('the session slot', () => {
+  const place = { runKey: 'run', chatKey: 'chat', home: 'plan' };
+
+  it('saves a session with its runtime and model and reads it back', async () => {
+    const slot = sessionSlot(memoryAgentSteps(), { ...place, runtime: 'cursor' });
+    await slot.save({ ...CHAT, model: 'm', usd: 1.5, resultName: 'plan' });
+    expect(await slot.read()).toEqual({ ...CHAT, runtime: 'cursor', model: 'm', usd: 1.5, resultName: 'plan' });
+  });
+
+  it('reads a session saved before the agent named its chat as no chat to resume', async () => {
+    const slot = sessionSlot(memoryAgentSteps(), { ...place, runtime: 'cursor' });
+    await slot.save({ ...CHAT, chatId: null, completed: false, killReason: 'time' });
+    expect((await slot.read())?.chatId).toBeNull();
+  });
+
+  it('reads a chat only for the agent that opened it', async () => {
+    const steps = memoryAgentSteps();
+    await sessionSlot(steps, { ...place, runtime: 'cursor' }).save(CHAT);
+    expect(await sessionSlot(steps, { ...place, runtime: 'claude' }).read()).toBeNull();
+    expect((await sessionSlot(steps, { ...place, runtime: 'cursor' }).read())?.chatId).toBe('c1');
+  });
+
+  it('drops the session and counts launches on the run key', async () => {
+    const steps = memoryAgentSteps();
+    const slot = sessionSlot(steps, { ...place, runtime: 'cursor' });
+    await slot.save(CHAT);
+    await slot.countLaunch('plan');
+    await slot.drop();
+    expect(await slot.read()).toBeNull();
+    expect(await steps.launches('run', 'plan')).toBe(1);
   });
 
   it('does not retry a crash on a chat id the CLI says does not exist', () => {

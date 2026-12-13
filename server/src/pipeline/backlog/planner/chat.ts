@@ -1,5 +1,6 @@
 import { resumableChat } from '../../../agent/run/session';
 import type { Agent } from '../../../config/agents/agents';
+import type { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { modelContextTokens } from '../../../steps/shared/prompts/model-context';
 import { plannerChatKey } from './chat-key';
@@ -7,6 +8,7 @@ import { plannerChatKey } from './chat-key';
 /** Where the planner chat of a backlog is stored and what its renewal depends on. */
 interface PlannerChatPlace {
   root: string;
+  steps: AgentStepRepository;
   /** The share of the model's context past which a chat is renewed. */
   share: number;
   calls: Pick<AgentCallRepository, 'lastCallOfChat'>;
@@ -23,7 +25,7 @@ interface PlannerChat {
 export async function plannerChatFor(place: PlannerChatPlace, backlogId: number, agent: Agent): Promise<PlannerChat> {
   const chatKey = plannerChatKey(backlogId);
   const renewed = (reason: string): PlannerChat => ({ chatKey, resume: false, reason });
-  const session = await resumableChat(place.root, chatKey, 'backlog-plan', agent.runtime);
+  const session = await resumableChat(place.steps, place.root, chatKey, 'backlog-plan', agent.runtime);
   if (!session?.chatId) return renewed('no stored chat');
   const last = await place.calls.lastCallOfChat(session.chatId);
   if (last === null) return renewed('no stored chat');

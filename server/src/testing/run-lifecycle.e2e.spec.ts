@@ -1,14 +1,13 @@
+import { memoryAgentSteps } from './memory-agent-steps';
 import { storeRun } from './store-run.spec-helpers';
-import { mkdirSync } from 'fs';
-import { dirname, join } from 'path';
+import { join } from 'path';
 import { RunStop } from '../agent/run/stop';
-import { writeSession } from '../agent/run/session';
+import { leaveSession } from './leave-session';
 import type { AgentProcessRunner, AgentRunInput } from '../agent/run/runner';
 import type { AgentRunResult } from '../agent/run/result';
 import type { StepEvent } from '../contract/steps/step-events';
 import type { StepName } from '../contract/steps/steps';
 import { DocumentRepository } from '../history/documents/document.repository';
-import { sessionHome } from '../history/accounts/session-group';
 import { RunRepository } from '../history/runs/run.repository';
 import { REQUIREMENTS_INPUT, lateInput } from '../steps/agent-step';
 import { BaseStep } from '../steps/base-step';
@@ -94,15 +93,7 @@ describe('a return is one issue in two windows', () => {
       const fakeAgent = {
         run: async (input: AgentRunInput): Promise<AgentRunResult> => {
           // The real runner prepares the state directory of the chat before it launches.
-          mkdirSync(join(dirname(input.sessionFile), 'runs', input.runKey, 'agent-state', sessionHome(input.step)), {
-            recursive: true,
-          });
-          await writeSession(input.sessionFile, 'cursor', {
-            chatId: 'chat-1',
-            resumed: false,
-            completed: true,
-            killReason: null,
-          });
+          await leaveSession(input, 'chat-1');
           return {
             responseText: '',
             chatId: 'chat-1',
@@ -121,7 +112,7 @@ describe('a return is one issue in two windows', () => {
         },
       };
       const kernel = app.app.get(StepKernel);
-      const launcher = new AgentLauncher(fakeAgent as unknown as AgentProcessRunner, new RunStop());
+      const launcher = new AgentLauncher(fakeAgent as unknown as AgentProcessRunner, new RunStop(), memoryAgentSteps());
       // The second visit starts a new chat.
       const implement = new ImplementProbe(kernel, launcher, join(app.root), (run) => run === 2);
       const pipeline = new PipelineProbe(kernel);
