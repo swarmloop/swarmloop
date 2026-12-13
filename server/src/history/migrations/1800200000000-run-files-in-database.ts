@@ -1,7 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** A step's launch count and agent session, a tool call's output and the server's own settings are rows, and a run records when its files were removed. A database that `synchronize` built has them once the entities name them. */
-export class RunFilesInDatabase1800100000000 implements MigrationInterface {
+export class RunFilesInDatabase1800200000000 implements MigrationInterface {
   async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
       `CREATE TABLE IF NOT EXISTS "agent_steps" ("owner_key" varchar NOT NULL, "step" varchar NOT NULL, "launches" integer NOT NULL DEFAULT (0), "chat_id" varchar, "runtime" varchar, "model" varchar, "resumed" boolean, "completed" boolean, "kill_reason" varchar, "usd" float, "result_name" varchar, "updated_at" varchar NOT NULL, PRIMARY KEY ("owner_key", "step"))`,
