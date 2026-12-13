@@ -1,5 +1,4 @@
 import { spawn, ChildProcess } from 'child_process';
-import { mkdirSync } from 'fs';
 import { dirname, join } from 'path';
 import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { AppConfig, splitList } from '../config/env/env';
@@ -20,7 +19,7 @@ import { emptyWorkPath } from './mounts/empty-work-mount';
 import { Egress, egressMode } from './containers/egress';
 import { imageMissing } from './images/image-resolver';
 import { withEgress } from './containers/egress-launch';
-import { projectGitMount } from './mounts/project-git';
+import { gitMetadataDir, projectGitMounts } from './mounts/project-git';
 import { defaultDocker } from './containers/default-docker';
 import type { DockerMachine } from './containers/docker-machine';
 import { RunningWork } from './containers/running-work';
@@ -143,24 +142,21 @@ export class SandboxService implements OnModuleDestroy {
   ): Promise<SandboxChild> {
     const egress = this.egress();
     const admitted = held ? await this.gate.admit(held.onPaused, given.runKey, held.agent) : () => undefined;
-    const metadata: SandboxMount[] = [];
+    let metadata: SandboxMount[] = [];
+    let owned: string[] = [];
     let release = () => undefined as void;
     let started = '';
     const cleanup = () => {
       this.work.end(started);
       admitted();
       release();
-      this.metadataRemoval.remove(metadata.map((mount) => mount.hostPath));
+      this.metadataRemoval.remove(owned);
     };
     try {
       const memoryCapBytes = await this.limits.containerCap();
       if (given.project && given.statePath) {
         prepareStateDir(given.statePath, given.userId);
-        const directory = join(dirname(given.statePath), 'git-metadata');
-        mkdirSync(directory, { recursive: true });
-        for (const mount of given.mounts) {
-          metadata.push(...(await projectGitMount(mount, directory)));
-        }
+        ({ mounts: metadata, owned } = await projectGitMounts(given.mounts, gitMetadataDir(dirname(given.statePath))));
       }
       const cpuSlice = given.cpuSlice !== undefined ? (given.cpuSlice ?? undefined) : this.limits.coreSlice(given);
       const prepared = { ...given, mounts: [...given.mounts, ...metadata], memoryCapBytes, cpuSlice };

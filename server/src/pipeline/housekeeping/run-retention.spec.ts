@@ -481,6 +481,40 @@ describe('RunRetention', () => {
     }
   });
 
+  it('removes the Git metadata left by a finished run, a failed subtask of a done epic and a missing run, and no other state', async () => {
+    world = await makeWorld('PROJ-1');
+    const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
+    await table.update({ key: 'PROJ-1' }, MERGED);
+    for (const [key, status, fields] of [
+      ['PROJ-1-sub', 'failed', { state: 'failed' as const }],
+      ['PAUSED-1', 'stopped', { state: 'stopped' as const }],
+    ] as const) {
+      await seedRun(world.app, key, status, 1);
+      await table.update({ key }, fields);
+    }
+    await seedRun(world.app, 'WORK-1', 'running', 1);
+    const epic = (await table.findOneBy({ key: 'PROJ-1' }))!;
+    await table.update({ key: 'PROJ-1-sub' }, { parentRunId: epic.id });
+    const state = (key: string) => join(world.swarm, 'data', 'agent-state', key);
+    const keys = ['PROJ-1', 'PROJ-1-sub', 'WORK-1', 'PAUSED-1', 'GONE-1'];
+    for (const key of keys) {
+      mkdirSync(join(state(key), 'git-metadata', 'git-ab12'), { recursive: true });
+      mkdirSync(join(state(key), 'implement'), { recursive: true });
+    }
+
+    await world.app.get(RunRetention).removeLeftGitMetadata();
+
+    const kept = (key: string) => existsSync(join(state(key), 'git-metadata', 'git-ab12'));
+    expect(keys.map((key) => [key, kept(key)])).toEqual([
+      ['PROJ-1', false],
+      ['PROJ-1-sub', false],
+      ['WORK-1', true],
+      ['PAUSED-1', true],
+      ['GONE-1', false],
+    ]);
+    expect(keys.every((key) => existsSync(join(state(key), 'implement')))).toBe(true);
+  });
+
   it('removes a setup output, also an older one named by repository, with an old done run', async () => {
     world = await makeWorld('PROJ-1');
     await seedRun(world.app, 'PROJ-1-sub', 'running', 10);

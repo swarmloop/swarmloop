@@ -1,4 +1,5 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { imageName } from '../images/image-resolver';
 import { home, launch } from './launch.spec-helpers';
 import { KEEP_PATH, sandboxArgs } from './launch';
@@ -32,6 +33,54 @@ describe('sandbox launch', () => {
       expect(text).toContain('GIT_OPTIONAL_LOCKS=0');
       metadata.readonly = false;
       expect(() => sandboxArgs(given, home)).toThrow('git metadata must be read-only');
+    });
+
+    describe("mounts a checkout's object store inside the Git metadata", () => {
+      const objects = (containerPath: string, patch: Partial<SandboxMount> = {}): SandboxMount => ({
+        hostPath: '/tmp/worktrees/demo/.git/objects',
+        containerPath,
+        readonly: true,
+        ...patch,
+      });
+      const withMount = (mount: SandboxMount): SandboxLaunch => {
+        const given = launch({ runtime: 'claude', command, project });
+        given.mounts.push(mount);
+        return given;
+      };
+
+      it('read-only, as a bind, for a linked worktree and for a .git directory', () => {
+        for (const path of ['/swarmloop-git/git-ab12/objects', '/work/demo/.git/objects', '/work/.git/objects']) {
+          const text = sandboxArgs(withMount(objects(path)), home).join(' ');
+          expect(text).toContain(`type=bind,src=/tmp/worktrees/demo/.git/objects,dst=${path},readonly=true`);
+        }
+      });
+
+      it('read-only, from the checkouts volume with its subpath', () => {
+        const mount = objects('/swarmloop-git/git-ab12/objects', {
+          volume: 'swarmloop-checkouts',
+          volumeSubpath: 'demo/.git/objects',
+        });
+        expect(sandboxArgs(withMount(mount), home).join(' ')).toContain(
+          'type=volume,src=swarmloop-checkouts,volume-subpath=demo/.git/objects,dst=/swarmloop-git/git-ab12/objects,readonly=true',
+        );
+      });
+
+      it('never writable, never from outside the work roots, and no other path under a git dir', () => {
+        expect(() => sandboxArgs(withMount(objects('/work/demo/.git/objects', { readonly: false })), home)).toThrow(
+          'git metadata must be read-only',
+        );
+        expect(() =>
+          sandboxArgs(withMount(objects('/work/demo/.git/objects', { hostPath: '/etc/demo/objects' })), home),
+        ).toThrow('sandbox mount is not allowed');
+        expect(() => sandboxArgs(withMount(objects('/work/demo/.git/hooks')), home)).toThrow(
+          'sandbox mount is not allowed',
+        );
+      });
+
+      it('trusts only the repositories, not their object stores', () => {
+        const text = sandboxArgs(withMount(objects('/work/demo/.git/objects')), home).join(' ');
+        expect(text).not.toContain('GIT_CONFIG_COUNT');
+      });
     });
 
     it('runs the CLI from the volume as the entrypoint of the project image', () => {

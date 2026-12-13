@@ -1,7 +1,7 @@
 import { rm } from 'fs/promises';
 import { Logger } from '@nestjs/common';
 
-/** Removes the git-metadata copies of a finished container in the background, off the main thread. */
+/** Removes the git metadata folders of a finished container in the background, off the main thread. */
 export class MetadataRemoval {
   private readonly logger = new Logger(MetadataRemoval.name);
   private readonly pending = new Set<Promise<void>>();
