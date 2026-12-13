@@ -343,7 +343,16 @@ describe('implement step', () => {
       const sha = refSha(head);
       const lines = ['project: group/billing-api', `ref: feature/${key}-ship-the-field`];
       await documents.putDocument(run!, 'pipeline_ref', `${[...lines, ...(sha ? [`sha: ${sha}`] : [])].join('\n')}\n`);
-      return { app, agent, runs, documents, head, issue, done: await app.get(PipelineService).step('implement', key) };
+      return {
+        app,
+        agent,
+        runs,
+        documents,
+        head,
+        issue,
+        worktree,
+        done: await app.get(PipelineService).step('implement', key),
+      };
     }
 
     it('asks for a new CI run when the failed pipeline ran on an older commit', async () => {
@@ -385,6 +394,37 @@ describe('implement step', () => {
       const after = await app.get(RunRepository).findRun('PROJ-164');
       expect(second.exitCode).toBe(1);
       expect(JSON.parse(after?.stateReason ?? '{}')).toMatchObject({ code: 'PIPELINE_UNFIXED' });
+    });
+
+    it('gets one more turn and a CI rerun after a Rebase and a Replay moved the run to a new commit', async () => {
+      const { app, documents, head, worktree, done } = await unchanged('PROJ-168', (sha) => sha);
+      expect(done.exitCode).toBe(0);
+      const runs = app.get(RunRepository);
+      expect((await runs.findRun('PROJ-168'))?.agentCalls).toBe(2);
+      writeFileSync(join(worktree, 'rebased.ts'), 'export const rebased = true;\n');
+      git(worktree, ['add', 'rebased.ts']);
+      git(worktree, ['config', 'user.email', 'dev@example.com']);
+      git(worktree, ['config', 'user.name', 'Dev']);
+      git(worktree, ['commit', '-m', 'rebased']);
+      const moved = git(worktree, ['rev-parse', 'HEAD']);
+      expect(moved).not.toBe(head);
+      await documents.putDocument(
+        (await runs.findRun('PROJ-168'))!,
+        'pipeline_ref',
+        `project: group/billing-api\nref: feature/PROJ-168-ship-the-field\nsha: ${moved}\n`,
+      );
+      await runs.bumpGeneration('PROJ-168');
+      await runs.bumpGeneration('PROJ-168');
+      const generation = (await runs.findRun('PROJ-168'))?.generation;
+      const again = await app.get(PipelineService).step('implement', 'PROJ-168');
+      expect(again.exitCode).toBe(0);
+      expect(again.message).toContain('pipeline failure left unchanged, CI rerun: ');
+      expect(again.message).not.toContain('failed twice on the same commit');
+      const after = await runs.findRun('PROJ-168');
+      expect(after?.agentCalls).toBe(4);
+      expect(after?.currentStep).toBe('commit');
+      expect(after?.stateReason ?? '').not.toContain('PIPELINE_UNFIXED');
+      expect((await documents.latestStamp('PROJ-168', 'unfixed_issue'))?.generation).toBe(generation);
     });
 
     it('jumps with a fallback explanation when the follow-up answer has no summary section', async () => {

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { RunEntity } from '../../../history/entities';
 import type { DocumentDraft } from '../../../history/visits/visit';
+import { countsFor, type GateStamp } from '../../../history/visits/gate-stamp';
 import { STORED_REVIEWERS } from '../../../contract/steps/steps';
 import type { Subtask } from '../../../contract/steps/subtask';
 import { reviewKinds, storedReview, storedReviewers } from '../../../agent-result/stored-review';
@@ -9,6 +11,7 @@ import { ARTIFACTS, REVIEWS } from '../../contract/artifacts';
 import type { FailedCommand } from '../../../environment/project/types';
 import type { Issue } from '../../contract/step-contract';
 import { isPipelineReturn } from '../../follow-up';
+import { stampGate } from './gate';
 
 export function textDocument(kind: string, body: string): DocumentDraft {
   return { kind, fileName: '', body };
@@ -222,18 +225,44 @@ export function reviewReturn(returned: string | null): boolean {
   return Boolean(returned?.trim()) && !isPipelineReturn(returned);
 }
 
-/** The pipeline issues sent back to implement, and the ids of those it already answered without a change. */
+/** What an unfixed mark was recorded for: the commits the failed pipeline ran on. */
+function unfixedFingerprint(pipelineRef: string | null): string {
+  return (pipelineRef ?? '').trim();
+}
+
+/** Records the issues a pipeline return left unchanged, as a gate for this generation and the commits CI judged. */
+export async function recordUnfixed(
+  documents: DocumentRepository,
+  run: RunEntity,
+  issues: Issue[],
+  pipelineRef: string | null,
+): Promise<void> {
+  if (issues.length === 0) {
+    return;
+  }
+  await documents.putDocument(run, ARTIFACTS.unfixedIssue.kind, issues.map((issue) => issue.id).join('\n'));
+  await stampGate(documents, run, ARTIFACTS.unfixedIssue.kind, unfixedFingerprint(pipelineRef));
+}
+
+/**
+ * The pipeline issues sent back to implement, and the ids of those it already answered without a change. A mark counts
+ * only for the generation and the commits it was recorded for; after a Rebase or a Replay it does not.
+ */
 export async function pipelineAnswers(
   documents: DocumentRepository,
-  runId: number,
+  run: Pick<RunEntity, 'id' | 'generation'>,
 ): Promise<{ issues: Issue[]; unfixed: Set<string> }> {
-  const stored = await documents.listDocuments(runId);
-  const latest = (kind: string): string => [...stored].reverse().find((item) => item.kind === kind)?.body ?? '';
+  const stored = await documents.listDocuments(run.id);
+  const newest = (kind: string): { body: string; stamp: string | null } | undefined =>
+    [...stored].reverse().find((item) => item.kind === kind);
+  const mark = newest(ARTIFACTS.unfixedIssue.kind);
+  const fingerprint = unfixedFingerprint(newest(ARTIFACTS.pipelineRef.kind)?.body ?? null);
+  const counts = mark?.stamp ? countsFor(run, JSON.parse(mark.stamp) as GateStamp, fingerprint) : false;
   return {
     issues: ARTIFACTS.issues
-      .parse(latest(ARTIFACTS.issues.kind) || '[]')
+      .parse(newest(ARTIFACTS.issues.kind)?.body || '[]')
       .filter((issue) => issue.source === 'pipeline'),
-    unfixed: new Set(latest(ARTIFACTS.unfixedIssue.kind).split('\n')),
+    unfixed: new Set(counts ? mark?.body.split('\n') : []),
   };
 }
 
