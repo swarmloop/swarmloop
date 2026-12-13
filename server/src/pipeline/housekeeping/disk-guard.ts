@@ -7,6 +7,7 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { freeBytes } from '../../core/files/free-bytes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RunEntity } from '../../history/entities';
+import { RetentionSetting } from '../../history/accounts/retention-setting';
 import { root } from '../../history/files/run-paths';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { RunRetention } from './run-retention';
@@ -24,6 +25,7 @@ export class DiskGuard {
     private readonly config: AppConfig,
     private readonly retention: RunRetention,
     private readonly sandbox: SandboxService,
+    private readonly retentionSetting: RetentionSetting,
   ) {}
 
   /** Replaces the disk reading, for specs. */
@@ -45,12 +47,9 @@ export class DiskGuard {
     if (!(await this.lowerThan(minimum))) {
       return;
     }
-    // RETAIN_DONE_DAYS=0 keeps everything, also when the disk runs low. Otherwise one more run goes per pass.
-    while (
-      env.RETAIN_DONE_DAYS > 0 &&
-      (await this.lowerThan(minimum)) &&
-      (await this.retention.cleanOldest(run.key)) !== null
-    ) {
+    // A retention of never keeps everything, also when the disk runs low. Otherwise one more run goes per pass.
+    const cleaning = (await this.retentionSetting.days()) !== null;
+    while (cleaning && (await this.lowerThan(minimum)) && (await this.retention.cleanOldest(run.key)) !== null) {
       // The oldest done run is cleaned first, down to a day old.
     }
     if (await this.lowerThan(minimum)) {

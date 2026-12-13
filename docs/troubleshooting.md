@@ -34,7 +34,7 @@ Settings named here are in [Configuration](configuration.md). For how the server
 - **Warning**: free space is below one and a half times `MIN_FREE_GB`. Free some space before long runs.
 - **Problem**: free space is below `MIN_FREE_GB`. Old runs are cleaned first, and then steps are blocked until there is room. Free some disk space, or lower `MIN_FREE_GB`.
 
-Done runs keep their worktrees for `RETAIN_DONE_DAYS` days, and `DOCKER_PRUNE` removes unused images and build cache daily; lowering the first frees space sooner.
+Done runs keep their files for the days an admin chose in Settings → Server (3, 7 or 30 days, or Never), and `DOCKER_PRUNE` removes unused images and build cache daily; choosing fewer days frees space sooner.
 
 ## Folders
 

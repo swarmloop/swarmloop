@@ -26,6 +26,7 @@ import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { uploadsDir } from '../../history/files/run-paths';
+import { RetentionSetting } from '../../history/accounts/retention-setting';
 import { RunRetention } from './run-retention';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { StoredModels } from '../../agent/models/stored-models';
@@ -105,6 +106,32 @@ describe('Housekeeping startup', () => {
 
     expect(existsSync(world.worktree)).toBe(false);
     expect(existsSync(join(world.swarm, 'data', 'retention-catch-up'))).toBe(true);
+  });
+
+  it.each<[Parameters<RetentionSetting['set']>[0], number]>([
+    [30, 30],
+    [null, 0],
+  ])('passes the stored retention %s to the daily pass as %s', async (stored, passed) => {
+    world = await makeWorld('PROJ-3');
+    await world.app.get(RetentionSetting).set(stored);
+    const retention = world.app.get(RunRetention);
+    const apply = jest.spyOn(retention, 'apply');
+    const removeEnded = jest.spyOn(retention, 'removeEndedCommands');
+
+    await world.app.get(Housekeeping).startup();
+
+    expect(apply).toHaveBeenCalledWith(passed);
+    expect(removeEnded).toHaveBeenCalledWith(passed);
+  });
+
+  it('keeps a run older than the stored days when it is never', async () => {
+    world = await makeWorld('PROJ-3');
+    await ageRun(world.app, 'PROJ-3', 'done', 40);
+    await world.app.get(RetentionSetting).set(null);
+
+    await world.app.get(Housekeeping).startup();
+
+    expect(existsSync(world.worktree)).toBe(true);
   });
 
   it('does not repeat the catch-up on the next start', async () => {

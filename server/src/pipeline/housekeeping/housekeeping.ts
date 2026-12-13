@@ -8,6 +8,7 @@ import { Clock } from '../../core/clock';
 import { git, originUrl } from '../../git/git';
 import { RuntimeModelRefresh } from '../../agent/models/runtime-model-refresh';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { RetentionSetting } from '../../history/accounts/retention-setting';
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { root } from '../../history/files/run-paths';
@@ -38,6 +39,7 @@ export class Housekeeping implements OnModuleDestroy {
     private readonly runtimeModels: RuntimeModelRefresh,
     private readonly remotes: RemoteRepositories,
     private readonly checkoutRows: CheckoutRepository,
+    private readonly retentionSetting: RetentionSetting,
   ) {}
 
   /**
@@ -120,10 +122,10 @@ export class Housekeeping implements OnModuleDestroy {
     return Number.isNaN(last) || this.clock.now() - last >= DAY_MS;
   }
 
-  /** Removes the files of runs that finished more than `RETAIN_DONE_DAYS` ago and stores the time. A failure is logged and the work goes on. */
+  /** Removes the files of runs that finished longer ago than the retention setting (never passes 0, which ages nothing) and stores the time. A failure is logged and the work goes on. */
   private async applyRetention(): Promise<void> {
     try {
-      await this.retention.apply(this.config.env.RETAIN_DONE_DAYS);
+      await this.retention.apply((await this.retentionSetting.days()) ?? 0);
       mkdirSync(join(root(this.config), 'data'), { recursive: true });
       writeFileSync(join(root(this.config), 'data', CATCH_UP_MARKER), `${this.clock.iso()}\n`);
     } catch (error) {
@@ -187,7 +189,7 @@ export class Housekeeping implements OnModuleDestroy {
   private async freeSettledRuns(): Promise<void> {
     try {
       await this.retention.freeSettled();
-      await this.retention.removeEndedCommands(this.config.env.RETAIN_DONE_DAYS);
+      await this.retention.removeEndedCommands((await this.retentionSetting.days()) ?? 0);
     } catch (error) {
       this.logger.warn(`retention pass failed: ${String(error)}`);
     }
