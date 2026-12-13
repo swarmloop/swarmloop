@@ -8,7 +8,7 @@ import { baseBranch, originRef } from '../../../git/base-ref';
 import { barrier } from '../../../core/runtime/barrier';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
 import { GitCommandFailed, GitRulesError, SwarmloopError } from '../../../core/errors/swarmloop-error';
-import { git, gitDetail, gitMissing, originUrl } from '../../../git/git';
+import { git, gitDetail, gitMissing } from '../../../git/git';
 import { withGitHostRetries, type RepositoryRead } from '../../../git/host-retry';
 import { worktreePath } from '../../../git/repo-names';
 import { withWorktree, withWorktrees } from '../../../git/worktree-lock';
@@ -18,6 +18,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { StepKernel } from '../../step-kernel';
 import { stampGate, worktreesFingerprint } from '../visits/gate';
 import { hasWorkToMerge } from '../git-work/branch-work';
+import { CheckoutRepository } from '../../../history/accounts/checkout.repository';
 import type { RunEntity } from '../../../history/entities';
 import type { RebaseHosts } from '../../../git/rebase/types';
 import { forRepo, type PerRepo } from '../../../git/per-repo';
@@ -39,7 +40,13 @@ export class RebasedPublisher {
   constructor(
     private readonly kernel: StepKernel,
     private readonly registry: CodeHostRegistry,
+    private readonly checkouts: CheckoutRepository,
   ) {}
+
+  /** The origin stored with the tree's checkout. Null when it has none. */
+  async origin(tree: Tree): Promise<string | null> {
+    return (await this.checkouts.originOf(tree.repo)) || null;
+  }
 
   /** What the server's git processes of a run read: the env, with the tokens of the person who started it. */
   async hostsFor(run: PublishedBy): Promise<RebaseHosts> {
@@ -101,7 +108,7 @@ export class RebasedPublisher {
       leases.map((lease) => lease.repo),
     );
     for (const tree of trees) {
-      const origin = await withWorktree(tree.path, () => originUrl(tree.path, tree.repo, 'origin failed'));
+      const origin = await this.origin(tree);
       if (!origin) {
         continue;
       }
@@ -302,21 +309,18 @@ export class RebasedPublisher {
       if (!(await this.hasOwnWork(tree, named))) {
         continue;
       }
-      const block = await withWorktree(tree.path, async () => {
-        const url = await originUrl(tree.path, tree.repo, 'origin failed');
-        if (!url) {
-          return null;
-        }
-        let project = '';
-        try {
-          project = remoteProject(url).project;
-        } catch {
-          return null;
-        }
-        const sha = await gitAt(tree, ['rev-parse', 'HEAD'], 'branch failed');
-        return `project: ${project}\nref: ${forRepo(branch, tree.repo)}\nsha: ${sha}`;
-      });
-      if (block) blocks.push(block);
+      const url = await this.origin(tree);
+      if (!url) {
+        continue;
+      }
+      let project = '';
+      try {
+        project = remoteProject(url).project;
+      } catch {
+        continue;
+      }
+      const sha = await withWorktree(tree.path, () => gitAt(tree, ['rev-parse', 'HEAD'], 'branch failed'));
+      blocks.push(`project: ${project}\nref: ${forRepo(branch, tree.repo)}\nsha: ${sha}`);
     }
     if (blocks.length === 0) {
       return false;

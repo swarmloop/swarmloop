@@ -1,4 +1,5 @@
 import { basename } from 'path';
+import type { CheckoutRepository } from '../history/accounts/checkout.repository';
 import { AppConfig } from '../config/env/env';
 import { testEnv } from '../config/env/env.spec-helpers';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
@@ -32,6 +33,7 @@ describe('rebase environment refresh', () => {
       {} as SandboxService,
       documents as unknown as DocumentRepository,
       {} as CheckCommandRepository,
+      { originOf: async () => null } as unknown as CheckoutRepository,
     );
     const run = { key: 'run', prompt: '' } as RunEntity;
     const bases = new Map([[basename(repo), base]]);
@@ -87,6 +89,7 @@ describe('the check image', () => {
       sandbox as unknown as SandboxService,
       documents as unknown as DocumentRepository,
       {} as CheckCommandRepository,
+      { originOf: async () => null } as unknown as CheckoutRepository,
     );
     return { service, input, stored };
   }

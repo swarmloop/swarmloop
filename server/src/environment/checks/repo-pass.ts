@@ -1,6 +1,7 @@
 import { basename } from 'path';
 import { git } from '../../git/git';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { countsFor } from '../../history/visits/gate-stamp';
@@ -41,7 +42,7 @@ export async function skipIfPassed(
 
 /** The config is read once per run and kept, so a change the agent commits does not move the run to another image. */
 export async function readRecord(
-  deps: Pick<RepoPassDeps, 'documents'>,
+  deps: Pick<RepoPassDeps, 'documents'> & { checkouts: Pick<CheckoutRepository, 'originOf'> },
   input: { run: RunEntity; key: string; mounts: SandboxMount[] },
 ): Promise<EnvironmentRecord | null> {
   const legacy = await deps.documents.latestBody(input.key, ENVIRONMENT);
@@ -55,7 +56,7 @@ export async function readRecord(
       return record;
     }
     const ref = await git(['-C', mount.hostPath, 'rev-parse', '--verify', 'HEAD^{commit}']);
-    const config = await readEnvironmentConfig(mount.hostPath, ref);
+    const config = await readEnvironmentConfig(mount.hostPath, ref, await deps.checkouts.originOf(repo));
     if (config) {
       const record: EnvironmentRecord = { repo: basename(mount.hostPath), ref, config };
       await deps.documents.putDocument(input.run, ENVIRONMENT, JSON.stringify(record));

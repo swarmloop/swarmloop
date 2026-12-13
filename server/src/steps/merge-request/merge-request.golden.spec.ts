@@ -15,6 +15,8 @@ import { StepEventLog } from '../../history/documents/step-event.log';
 import { Clock } from '../../core/clock';
 import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import { runGit } from '../../git/repo.spec-helpers';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { FlowRepository } from '../../history/documents/flow.repository';
 import { stampStored } from '../shared/visits/gate.spec-helpers';
@@ -75,6 +77,7 @@ describe('merge-request step golden traces', () => {
 
   async function trace(name: string, options: { implementation?: boolean; ahead?: boolean; report?: boolean } = {}) {
     const tree = featureTree(root, options.ahead === true);
+    await storeOrigins(app, root);
     await seed(app, options.implementation !== false, options.report === true);
     const documents = recordingDocuments(app.get(DocumentRepository));
     const kernel = new StepKernel(
@@ -95,6 +98,7 @@ describe('merge-request step golden traces', () => {
       app.get(RunNames),
       app.get(MergeRequestTemplate),
       app.get(GitRefusal),
+      app.get(CheckoutRepository),
     );
     const result = await step.execute(KEY);
     expectGolden(`merge-request.${name}`, {

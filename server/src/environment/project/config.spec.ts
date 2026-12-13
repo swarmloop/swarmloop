@@ -1,5 +1,5 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { makeRepo, runGit, writeFiles } from '../../git/repo.spec-helpers';
+import { makeRepo, writeFiles } from '../../git/repo.spec-helpers';
 import { fromDevcontainer, lifecycleCommand, stripJsonComments } from '../image/devcontainer-config';
 import { DEVCONTAINER_FILES, SWARMLOOP_FILE, fromSwarmloop, isEnvironmentFile, readEnvironmentConfig } from './config';
 
@@ -325,8 +325,7 @@ describe('manifest hosts', () => {
 
   it('refuses the host of the checkout origin, naming each entry', async () => {
     const repo = makeRepo({ '.swarmloop.json': swarmloop({ setup: ['git.corp.example'], agent: ['nodejs.org'] }) });
-    runGit(repo, ['remote', 'add', 'origin', 'git@git.corp.example:team/app.git']);
-    await expect(readEnvironmentConfig(repo)).rejects.toThrow(
+    await expect(readEnvironmentConfig(repo, 'HEAD', 'git@git.corp.example:team/app.git')).rejects.toThrow(
       '.swarmloop.json: hosts.setup: git.corp.example is a code host; .swarmloop.json: hosts.agent: nodejs.org is setup-only',
     );
   });
