@@ -295,7 +295,21 @@ describe('PlannerTurnActions', () => {
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed(['web']);
       await harness.task(backlogId, milestoneId, 'cap', { files: ['shared.ts'] });
-      const result = turnResult('Moved.', addFix, { action: 'changeTask', task: 'fix', revision: 0, position: 0 });
+      const waitsForCap: BacklogTurnAction = {
+        action: 'addTasks',
+        tasks: [
+          {
+            id: 'fix',
+            title: 'Fix',
+            description: 'D',
+            repositories: ['web'],
+            milestone: 1,
+            files: ['shared.ts'],
+            depends: ['cap'],
+          },
+        ],
+      };
+      const result = turnResult('Moved.', waitsForCap, { action: 'changeTask', task: 'fix', revision: 0, position: 0 });
       expect(await harness.turns.check('alpha', 'turn-1', result)).toEqual([
         'change fix: fix waits for cap: it stays below it',
       ]);

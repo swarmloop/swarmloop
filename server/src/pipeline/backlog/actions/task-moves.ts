@@ -19,8 +19,14 @@ import {
   checkNotStartedForChange,
   checkRunnable,
   checkTasks,
+  isStarted,
   type TaskScope,
 } from '../scheduling/task-rules';
+
+/** Whether the dependency of `waiting` on `on` holds a move: a person or a planner wrote it and neither task has started. */
+function holds(waiting: BacklogTaskRecord, on: BacklogTaskRecord | undefined): boolean {
+  return on !== undefined && !isStarted(waiting) && !isStarted(on) && !(waiting.chained ?? []).includes(on.slug);
+}
 
 /** Where a task goes: its milestone and its place in the plan order, and the lookups the actions on tasks share. */
 @Injectable()
@@ -68,8 +74,9 @@ export class TaskMoves {
 
   /**
    * The tasks of a group with `task` put at the 0-based `position` (past the end goes to the end), renumbered from 0
-   * in one run, and the others whose position changed. A task never goes above a task it depends on, nor a task
-   * below one that depends on it: the refusal says which stays below which.
+   * in one run, and the others whose position changed. A task never goes above a task it waits for through a
+   * dependency a person or a planner wrote, nor below a task that waits for it so: the refusal says which stays below
+   * which. A chain edge holds no move, the chain is made again from the new order; nor does a task that has started.
    */
   place(
     group: BacklogTaskRecord[],
@@ -87,9 +94,9 @@ export class TaskMoves {
     const index = (slug: string) => order.findIndex((other) => other.slug === slug);
     for (const [place, other] of order.entries()) {
       if (other.slug === task.slug) {
-        const below = other.depends.find((slug) => index(slug) > place);
+        const below = other.depends.find((slug) => index(slug) > place && holds(other, order[index(slug)]));
         if (below !== undefined) throw new ConflictException(`${other.slug} waits for ${below}: it stays below it`);
-      } else if (other.depends.includes(task.slug) && place < at) {
+      } else if (other.depends.includes(task.slug) && place < at && holds(other, task)) {
         throw new ConflictException(`${other.slug} waits for ${task.slug}: it stays below it`);
       }
     }
@@ -147,6 +154,13 @@ export class TaskMoves {
     const mine = chained.tasks.slice(others.length);
     checkTasks(mine, { ...scope, others: chained.tasks.slice(0, others.length) });
     return { chained, mine };
+  }
+
+  /** Makes the chain again from the current order and saves the edges that changed, in the caller's write. */
+  async rechain(writers: BacklogWriters, backlog: Backlog, who: string): Promise<void> {
+    const tasks = await writers.tasks(backlog.id as number);
+    const { chained } = await this.chainChecked(backlog, tasks, [], writers);
+    await this.writeEdges(writers, backlog, chained, [], who);
   }
 
   writeEdges(

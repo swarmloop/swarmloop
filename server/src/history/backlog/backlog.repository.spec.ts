@@ -254,6 +254,22 @@ describe('BacklogRepository', () => {
       expect((await backlogs.tasks(id)).find((entry) => entry.slug === 'later')?.depends).toEqual([]);
     }));
 
+  it('keeps a chained edge chained while an edit echoes it, and writes a newly added slug as written', () =>
+    withBacklogs(async (backlogs) => {
+      const id = (await seedBacklog(backlogs)).id as number;
+      await backlogs.saveTask(task(id, 'a', { depends: [], position: 1 }));
+      await backlogs.saveTask(task(id, 'b', { depends: [], position: 2 }));
+      const read = async () => (await backlogs.tasks(id)).find((entry) => entry.slug === 'c');
+      const saved = await backlogs.saveTask(task(id, 'c', { depends: ['a'], chained: ['a'], position: 3 }));
+      expect(await read()).toMatchObject({ depends: ['a'], chained: ['a'] });
+
+      await backlogs.saveTask({ ...saved, depends: ['a', 'b'], chained: ['a'] });
+      expect(await read()).toMatchObject({ depends: ['a', 'b'], chained: ['a'] });
+
+      await backlogs.saveTask({ ...saved, depends: ['b'], chained: ['a'] });
+      expect(await read()).toMatchObject({ depends: ['b'], chained: [] });
+    }));
+
   it('round-trips the attachments of a task and reads none as an empty list', () =>
     withBacklogs(async (backlogs) => {
       const backlog = await seedBacklog(backlogs);

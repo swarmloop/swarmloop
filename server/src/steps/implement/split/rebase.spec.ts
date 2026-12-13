@@ -43,6 +43,18 @@ describe('SplitRebase.afterMerge', () => {
     expect(moved).toEqual([]);
   });
 
+  it('names the file under a folder entry in the note of a conflicting task when the host finds none', async () => {
+    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'] });
+    const tasks = [task('a', ['server/src/api/x.ts']), task('b', ['server/src/api/'])];
+    await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
+    expect(moved).toEqual([
+      {
+        key: 'b',
+        event: { tip: 'web@tip', note: 'rebased onto the epic after a merged (conflict in server/src/api/x.ts)' },
+      },
+    ]);
+  });
+
   it('moves a task that conflicts and marks it running', async () => {
     const { moved, rebase } = setup({ keeps: [], conflicting: ['b'] });
     const tasks = [task('a'), task('b')];

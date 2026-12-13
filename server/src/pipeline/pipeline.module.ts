@@ -97,6 +97,7 @@ import { RedMainWait } from './backlog/main/red-main-wait';
 import { MainHeld } from './backlog/main/held';
 import { ServerStallWatch } from './housekeeping/server-stall-watch';
 import { BacklogScheduler } from './backlog/scheduling/scheduler';
+import { EpicFiles } from './backlog/scheduling/epic-files';
 import { OneActiveMilestone } from './backlog/scheduling/one-active-milestone';
 import { BacklogStartPort } from './backlog/scheduling/start-port';
 import { PlannerBacklogCalls } from './backlog/planner/backlog-calls';
@@ -227,6 +228,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     RedMainWait,
     MainHeld,
     OneActiveMilestone,
+    EpicFiles,
     BacklogScheduler,
     ServerStallWatch,
     BacklogStartPort,

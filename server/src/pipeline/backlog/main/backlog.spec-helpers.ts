@@ -50,6 +50,7 @@ import type { MainHeld } from './held';
 import type { RunRebase } from '../../../steps/run-rebase';
 import { takesMain } from '../../../steps/shared/epics/epic-between-passes';
 import type { RunEntity } from '../../../history/entities';
+import { EpicFiles } from '../scheduling/epic-files';
 import { OneActiveMilestone } from '../scheduling/one-active-milestone';
 import { BacklogScheduler } from '../scheduling/scheduler';
 import { BacklogStartPort, type BacklogStart } from '../scheduling/start-port';
@@ -140,6 +141,7 @@ function actionParts(
     stops,
     taskRun,
     files,
+    epicFiles: new EpicFiles(backlogs, db.app.get(DocumentRepository), support, moves),
     actions: new BacklogActions(
       backlogs,
       queries,
@@ -148,7 +150,7 @@ function actionParts(
       new BacklogScopeActions(backlogs, queries, db.clock, config, support, remote),
       taskActions,
       requirementActions,
-      new MilestoneMoves(queries, support),
+      new MilestoneMoves(queries, support, moves),
     ),
   };
 }
@@ -267,7 +269,7 @@ export async function backlogHarness(parallel = 3) {
     return 'started';
   });
   let position = 0;
-  const { actions, stops, taskRun } = actionParts(db, config, remoteOf(null, []));
+  const { actions, stops, taskRun, epicFiles } = actionParts(db, config, remoteOf(null, []));
 
   const make = () =>
     new BacklogScheduler(
@@ -283,6 +285,7 @@ export async function backlogHarness(parallel = 3) {
       taskRun,
       mainWake,
       new OneActiveMilestone(backlogs),
+      epicFiles,
     );
   let current = make();
 
@@ -301,6 +304,8 @@ export async function backlogHarness(parallel = 3) {
     merge,
     epicMoves,
     mainWake,
+    /** The pass that gives an epic's task the files of its parts. */
+    epicFiles,
     /** The action service over the same database. */
     actions,
     /** The stop commands the actions asked for, as `stop <run key>`. */

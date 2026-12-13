@@ -21,6 +21,8 @@ export interface BacklogTaskRecord {
   repositories: string[];
   covers: string[];
   depends: string[];
+  /** The slugs among `depends` that the file chain made; absent means none. */
+  chained?: string[];
   files: string[];
   proof: string[];
   manual: boolean;
@@ -85,8 +87,8 @@ export function isStartedRun(run: TaskStateRow & Pick<RunEntity, 'ownerSince' | 
   return !isPlannedRun(run) && !(run.taskStatus === 'skipped' && run.ownerSince === null && run.agentCalls === 0);
 }
 
-/** The task a run holds, with the slugs of the tasks it depends on. */
-export function toTask(run: RunEntity, depends: string[]): BacklogTaskRecord {
+/** The task a run holds, with the slugs of the tasks it depends on and the ones among them that the file chain made. */
+export function toTask(run: RunEntity, depends: string[], chained: string[]): BacklogTaskRecord {
   const { state, reason } = storedState(run);
   const planned = isPlannedRun(run);
   const started = isStartedRun(run);
@@ -101,6 +103,7 @@ export function toTask(run: RunEntity, depends: string[]): BacklogTaskRecord {
     repositories: storedProjects(run.projects),
     covers: JSON.parse(run.covers) as string[],
     depends: [...depends, ...(JSON.parse(run.dependsRefs) as string[])],
+    chained,
     files: JSON.parse(run.files) as string[],
     proof: JSON.parse(run.proof) as string[],
     manual: run.manual,

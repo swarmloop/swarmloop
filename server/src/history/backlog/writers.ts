@@ -135,7 +135,23 @@ export async function dependencySlugs(
   manager: EntityManager,
   rows: Pick<RunEntity, 'id' | 'taskId'>[],
 ): Promise<Map<number, string[]>> {
-  const links = await dependencies(manager).dependenciesOf(rows.map((row) => row.id));
+  return slugsOf(manager, rows, await dependencies(manager).dependenciesOf(rows.map((row) => row.id)));
+}
+
+/** The slugs of the tasks each of the runs depends on through an edge the file chain made, by run id. */
+async function chainedSlugs(
+  manager: EntityManager,
+  rows: Pick<RunEntity, 'id' | 'taskId'>[],
+): Promise<Map<number, string[]>> {
+  return slugsOf(manager, rows, await dependencies(manager).chainedOf(rows.map((row) => row.id)));
+}
+
+/** The task slug of each run id in `links`, looked up among `rows` and then in the store. */
+async function slugsOf(
+  manager: EntityManager,
+  rows: Pick<RunEntity, 'id' | 'taskId'>[],
+  links: Map<number, number[]>,
+): Promise<Map<number, string[]>> {
   const slugs = new Map(rows.map((row) => [row.id, row.taskId as string]));
   const unknown = [...links.values()].flat().filter((id) => !slugs.has(id));
   if (unknown.length > 0) {
@@ -148,7 +164,8 @@ export async function dependencySlugs(
 /** The tasks the run rows hold, each with the slugs of the tasks it depends on. */
 export async function toTasks(manager: EntityManager, rows: RunEntity[]): Promise<BacklogTaskRecord[]> {
   const slugs = await dependencySlugs(manager, rows);
-  return rows.map((row) => toTask(row, slugs.get(row.id) ?? []));
+  const chained = await chainedSlugs(manager, rows);
+  return rows.map((row) => toTask(row, slugs.get(row.id) ?? [], chained.get(row.id) ?? []));
 }
 
 /** The tasks of a backlog in plan order, and the run row of each started task by its run key: its runs with a backlog. */
@@ -230,9 +247,16 @@ async function saveTaskRun(
     });
   }
   const links = dependencyLinks(run!.id, record.depends, siblings);
+  // A slug stays the chain's only while the record still lists it among its depends.
+  const chained = dependencyLinks(
+    run!.id,
+    (record.chained ?? []).filter((slug) => record.depends.includes(slug)),
+    siblings,
+  );
   await dependencies(manager).replace(
     run!.id,
     links.map((link) => link.dependsOnRunId),
+    chained.map((link) => link.dependsOnRunId),
   );
   return taskOf(manager, run!.id);
 }
