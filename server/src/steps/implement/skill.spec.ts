@@ -36,6 +36,19 @@ describe('the implement skill', () => {
     expect(screens).toContain('never start a browser of your own');
   });
 
+  it('judges a page built from its own mockup by look, with the mockup data in the fixture, and never writes the mockups folder', () => {
+    const screens = raw.split(/^## Screens$/m)[1] ?? '';
+    expect(screens).toContain('the size and weight of each text, which controls are large and which small');
+    expect(screens).toContain(
+      'what sits in a card or panel, spacing and alignment, colours, and the room each block takes',
+    );
+    expect(screens).toContain("Give the page's fixture exactly the data of the mockup");
+    expect(screens).toContain('Never write the mockups folder, in any run: only a plan does');
+    expect(screens.indexOf('Never write the mockups folder')).toBeLessThan(
+      screens.indexOf('judged against its mockup'),
+    );
+  });
+
   it('lets a part change the files of a merged sibling and keeps an unfinished sibling waiting through needs', () => {
     expect(raw).toContain('which is not merged yet (the task map says who owns what and shows each sibling');
     expect(raw).toContain('A sibling that is already merged into the epic no longer holds its files back');

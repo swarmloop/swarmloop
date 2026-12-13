@@ -129,6 +129,7 @@ describe('the render lines of the implement prompt', () => {
     environment: { source: '.swarmloop.json', cache: [], checks: [] },
     pages: ['overview', 'backlog'],
     references: ['/work/brief/images/plan/1/reference-overview-20x10.png'],
+    looks: [],
   };
 
   it('name the pages and the reference images for a plan that touches a screen', () => {
@@ -136,6 +137,18 @@ describe('the render lines of the implement prompt', () => {
     expect(prompt).toContain('overview, backlog');
     expect(prompt).toContain('- /work/brief/images/plan/1/reference-overview-20x10.png');
     expect(prompt).toContain('`render`');
+  });
+
+  it('name the mockup render of each size of a page judged by look, and ask to correct every visible difference', () => {
+    const mockup = '/work/brief/images/plan/2/mockup-overview-1440x900.png';
+    const looks = [{ page: 'overview', renders: [{ width: 1440, height: 900, path: mockup }] }];
+    const prompt = implementFollowUp('- a - files: src/a.ts', null, [], null, false, { ...offer, looks });
+    expect(prompt).toContain(`- overview, 1440x900: mockup render ${mockup}`);
+    expect(prompt).toContain('correct every visible difference');
+  });
+
+  it('add no look line when no page is judged by look, so the prompt is today’s', () => {
+    expect(implementFollowUp('- a', null, [], null, false, offer)).not.toContain('mockup render');
   });
 
   it('are absent without an offer, so the prompt is today’s', () => {

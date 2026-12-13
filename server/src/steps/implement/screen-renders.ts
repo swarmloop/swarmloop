@@ -14,6 +14,7 @@ import type { ModelStepContext } from '../agent-step';
 import { withAddedRepos } from '../follow-up';
 import { repositoryScreens } from '../../environment/screens/repository-screens';
 import { checkedPages } from '../shared/screens/checked-pages';
+import type { LookPage } from '../shared/screens/look-judgement';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import type { openWorkplace } from './state/workplace';
 
@@ -31,6 +32,8 @@ export interface RenderOffer {
   pages: string[];
   /** The reference images of the run, as paths in the agent's sandbox. */
   references: string[];
+  /** The pages whose look is judged against the render of their own mockup, in this run. */
+  looks: LookPage[];
 }
 
 /** The reference images and mockups already in the run's images folder, as paths under /work/brief/images. */
@@ -48,12 +51,13 @@ export async function renderOffer(
   mounts: SandboxMount[],
   names: string[],
   references: () => Promise<string[]>,
+  looks: () => Promise<LookPage[]>,
 ): Promise<RenderOffer | null> {
   for (const mount of mounts) {
     const environment = (await repositoryScreens(mount.hostPath))?.environment;
     const pages = checkedPages(environment?.screens, names).map((page) => page.name);
     if (environment && pages.length > 0) {
-      return { tree: mount.hostPath, environment, pages, references: await references() };
+      return { tree: mount.hostPath, environment, pages, references: await references(), looks: await looks() };
     }
   }
   return null;
@@ -62,6 +66,15 @@ export async function renderOffer(
 /** The sandbox path of a captured image. */
 function sandboxPath(key: string, image: RunImageView): string {
   return join(IMAGES_MOUNT, decodeURIComponent(image.path.slice(fileRoute(key, 'images', '').length)));
+}
+
+/** The line of a rendered image: its page and size, and for a judged page the mockup render of that size to compare it with. */
+function imageLine(key: string, offer: RenderOffer, image: RunImageView): string {
+  const mockup = offer.looks
+    .find((look) => look.page === image.screen)
+    ?.renders.find((render) => render.width === image.width && render.height === image.height);
+  const against = mockup ? `; compare with the mockup render ${mockup.path}` : '';
+  return `- ${sandboxPath(key, image)} (${image.screen}, ${image.width}x${image.height}${against})`;
 }
 
 /** The message that continues the agent's chat after a request: the images to open, or why there are none. */
@@ -91,7 +104,7 @@ async function messageFor(
   return [
     ...lines,
     'The pages are rendered. Open these images, compare them with the references and correct the look:',
-    ...done.images.map((image) => `- ${sandboxPath(key, image)} (${image.screen}, ${image.width}x${image.height})`),
+    ...done.images.map((image) => imageLine(key, offer, image)),
   ].join('\n');
 }
 
