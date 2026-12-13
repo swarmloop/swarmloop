@@ -4,6 +4,7 @@ import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
+import { REASON } from '../../contract/reasons/reason-words';
 import type { RebaseEvent, SubtaskMergeRequest } from '../../steps/shared/subtasks/subtask-ops';
 import type { RunRebase } from '../../steps/run-rebase';
 import { handoffText } from '../../steps/shared/visits/handoff';
@@ -120,6 +121,40 @@ describe('SubtaskRebases', () => {
       expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, keepsWait: true }]);
       expect(documents.has(ARTIFACTS.handoff.kind)).toBe(event !== undefined);
     }
+  });
+
+  it('moves a part that waits at any step without an event', async () => {
+    const waits = [
+      part({
+        status: 'waiting',
+        currentStep: 'merge-request',
+        reason: { code: 'STEP_FAILED', message: 'swarmloop branch is not pushed' },
+      }),
+      part({ status: 'waiting', currentStep: 'implement', reason: { code: 'PIPELINE_UNFIXED', message: 'red' } }),
+    ];
+    for (const run of waits) {
+      const { accepted, rebases } = setup();
+      expect(await rebases.rebase(run)).toBe(true);
+      expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true }]);
+    }
+    const queued = setup();
+    expect(
+      await queued.rebases.rebase(
+        part({ status: 'waiting', currentStep: 'implement', reason: { code: REASON.queued, message: 'queued' } }),
+      ),
+    ).toBe(false);
+    expect(queued.accepted).toEqual([]);
+  });
+
+  it('moves a part that waits on a limit and keeps its wait', async () => {
+    const limit = part({
+      status: 'waiting',
+      currentStep: 'implement',
+      reason: { code: 'SPEND_LIMIT', message: 'spent' },
+    });
+    const { accepted, rebases } = setup();
+    expect(await rebases.rebase(limit, EVENT)).toBe(false);
+    expect(accepted.map((sent) => sent.payload)).toEqual([{ byParent: true, keepsWait: true }]);
   });
 
   it("gives an idle part with a merge request the event's note in its handoff", async () => {

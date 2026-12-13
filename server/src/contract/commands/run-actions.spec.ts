@@ -15,8 +15,11 @@ describe('actionsFor a waiting run', () => {
     [REASON.readyToMerge, ['replay', 'rebase']],
     [ERROR_CODES.HOST_UNAVAILABLE, ['stop', 'resume', 'replay', 'rebase']],
     [NEEDS_ANSWERS, ['answer', 'replay', 'rebase']],
-    [REASON.checkFailed, ['resume', 'replay']],
-    ['SOMETHING_UNKNOWN', ['replay']],
+    [REASON.checkFailed, ['resume', 'replay', 'rebase']],
+    [ERROR_CODES.PIPELINE_UNFIXED, ['resume', 'replay', 'rebase']],
+    [ERROR_CODES.SPEND_LIMIT, ['resume', 'replay', 'rebase']],
+    [ERROR_CODES.STEP_FAILED, ['replay', 'rebase']],
+    ['SOMETHING_UNKNOWN', ['replay', 'rebase']],
   ])('keeps the actions of the wait %s', (code, actions) => {
     expect(actionsFor('waiting', code)).toEqual(actions);
   });

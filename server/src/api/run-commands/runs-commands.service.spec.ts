@@ -426,7 +426,7 @@ describe('runs api', () => {
       await waitsOnConflict(app.get(RunRepository), 'proj-prepare', 'prepare');
       const flow = await app.get(RunQueriesService).flow('proj-prepare');
       expect(flow.resume).toBe('blocked');
-      expect(flow.actions).toEqual(['replay']);
+      expect(flow.actions).toEqual(['replay', 'rebase']);
     } finally {
       await app.close();
     }

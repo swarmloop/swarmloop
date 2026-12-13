@@ -87,11 +87,11 @@ interface ActionFacts {
   outcome?: RunOutcome | null;
 }
 
-/** The actions of a run that waits on a person: an answer, or a resume where the code can be resumed. */
+/** The actions of a run that waits on a person: an answer, or a resume where the code can be resumed, and always a Rebase. */
 function personActions(reasonCode: string, facts: ActionFacts): RunAction[] {
   if (reasonCode === NEEDS_ANSWERS) return ['answer', 'replay', 'rebase'];
-  if (reasonCode === ERROR_CODES.REBASE_CONFLICT && facts.parkedConflict) return ['resume', 'replay'];
-  return RESUMABLE_BLOCKS.includes(reasonCode) ? ['resume', 'replay'] : ['replay'];
+  if (reasonCode === ERROR_CODES.REBASE_CONFLICT && facts.parkedConflict) return ['resume', 'replay', 'rebase'];
+  return RESUMABLE_BLOCKS.includes(reasonCode) ? ['resume', 'replay', 'rebase'] : ['replay', 'rebase'];
 }
 
 /** The actions of a waiting run: a wait the server ends by itself keeps Stop, the others ask for a person. */
