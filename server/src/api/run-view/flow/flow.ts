@@ -84,16 +84,16 @@ function reviewChip(
 }
 
 function reportOf(
-  chip: ReturnType<typeof reportChip>,
+  chip: Awaited<ReturnType<typeof reportChip>>,
   latestStats: Map<string, StepStatEntity>,
   relaunch: RelaunchView | undefined,
   sentBack: () => string | undefined,
-): ReturnType<typeof reportChip> {
+): Awaited<ReturnType<typeof reportChip>> {
   const status = reviewChip(chip.status, latestStats.get('code-review'), relaunch);
   return { ...chip, status, ...lastOutcome(status, chip.status, sentBack) };
 }
 
-export function phases(
+export async function phases(
   run: RunEntity,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
@@ -103,61 +103,67 @@ export function phases(
   rows: CheckCommandView[] = [],
   relaunch?: RelaunchView,
   serverSteps: ReadonlySet<string> = new Set(),
-): FlowView['phases'] {
+): Promise<FlowView['phases']> {
   const latestStats = new Map<string, StepStatEntity>();
   for (const stat of stats) {
     latestStats.set(stat.step, stat);
   }
   const outputs = new OutputFiles(root, { attempts: knownAttempts(run.activeAttempt, stats) });
-  const preparing = reviewPreparing(outputs, run);
+  const preparing = await reviewPreparing(outputs, run);
   const edges = returns(run, loops, rows);
   // How a step that went back is said: its own note, else its return edge in words.
   const sentBack = (name: string) => (): string | undefined =>
     returnNote(name, latestStats.get(pipelineStepOf(name)), documents, loops, rows).returnNote ??
     edges.find((edge) => edge.from === pipelineStepOf(name))?.words;
-  return PHASES.map((phase) => {
-    // A run shows the reviewers it was reviewed by: the retired five for an old run, the three for any other and for
-    // an old run whose new round is open.
-    const names =
-      phase.phase === 'code-review'
-        ? storedReviewers(documents, open?.reviewers).map((reviewer) => `code-review-${reviewer}`)
-        : phase.steps;
-    const steps = names.map((name) => {
-      const parent = pipelineStepOf(name);
-      const own = isReviewStep(name) ? latestStats.get(name) : undefined;
-      const stat = own ?? latestStats.get(parent);
-      const round = isReviewStep(name) ? reviewerRound(name, run, stats, documents, outputs, preparing, open) : null;
-      const log = isReviewStep(name) && !own && !round ? outputs.read(run.key, name, run.activeAttempt) : '';
-      const chip = chipStatus(name, run, stat, documents, round, log, relaunch);
-      const status = isReviewStep(name) ? reviewChip(chip, latestStats.get(parent), relaunch) : chip;
-      const before = status === 'again' ? chipStatus(name, run, stat, documents, round, log) : status;
+  return Promise.all(
+    PHASES.map(async (phase) => {
+      // A run shows the reviewers it was reviewed by: the retired five for an old run, the three for any other and for
+      // an old run whose new round is open.
+      const names =
+        phase.phase === 'code-review'
+          ? storedReviewers(documents, open?.reviewers).map((reviewer) => `code-review-${reviewer}`)
+          : phase.steps;
+      const steps = await Promise.all(
+        names.map(async (name) => {
+          const parent = pipelineStepOf(name);
+          const own = isReviewStep(name) ? latestStats.get(name) : undefined;
+          const stat = own ?? latestStats.get(parent);
+          const round = isReviewStep(name)
+            ? await reviewerRound(name, run, stats, documents, outputs, preparing, open)
+            : null;
+          const log = isReviewStep(name) && !own && !round ? await outputs.read(run.key, name, run.activeAttempt) : '';
+          const chip = chipStatus(name, run, stat, documents, round, log, relaunch);
+          const status = isReviewStep(name) ? reviewChip(chip, latestStats.get(parent), relaunch) : chip;
+          const before = status === 'again' ? chipStatus(name, run, stat, documents, round, log) : status;
+          return {
+            name,
+            status,
+            current: isReviewStep(name) ? status === 'running' || status === 'preparing' : parent === run.currentStep,
+            attempts: await chipAttempts(name, run, stats, documents, outputs, round, serverSteps),
+            ...(status === 'skipped' && name === 'implement-improve' ? { note: IMPROVE_SKIPPED_NOTE } : {}),
+            ...(status === 'returned' ? returnNote(name, latestStats.get(parent), documents, loops, rows) : {}),
+            ...lastOutcome(status, before, sentBack(name)),
+          };
+        }),
+      );
+      if (phase.phase !== 'code-review') {
+        return { phase: phase.phase, steps };
+      }
+      const working = steps.filter((step) => step.current).map((step) => requireReviewer(step.name));
       return {
-        name,
-        status,
-        current: isReviewStep(name) ? status === 'running' || status === 'preparing' : parent === run.currentStep,
-        attempts: chipAttempts(name, run, stats, documents, outputs, round, serverSteps),
-        ...(status === 'skipped' && name === 'implement-improve' ? { note: IMPROVE_SKIPPED_NOTE } : {}),
-        ...(status === 'returned' ? returnNote(name, latestStats.get(parent), documents, loops, rows) : {}),
-        ...lastOutcome(status, before, sentBack(name)),
+        phase: phase.phase,
+        steps: [
+          ...steps,
+          reportOf(
+            await reportChip(run, stats, documents, outputs, preparing, open, working),
+            latestStats,
+            relaunch,
+            sentBack('code-review'),
+          ),
+        ],
       };
-    });
-    if (phase.phase !== 'code-review') {
-      return { phase: phase.phase, steps };
-    }
-    const working = steps.filter((step) => step.current).map((step) => requireReviewer(step.name));
-    return {
-      phase: phase.phase,
-      steps: [
-        ...steps,
-        reportOf(
-          reportChip(run, stats, documents, outputs, preparing, open, working),
-          latestStats,
-          relaunch,
-          sentBack('code-review'),
-        ),
-      ],
-    };
-  });
+    }),
+  );
 }
 
 type ReturnEdge = FlowView['returns'][number];

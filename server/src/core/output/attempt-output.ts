@@ -1,5 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
-import { readdir } from 'fs/promises';
+import { access, readdir, readFile, stat } from 'fs/promises';
 import { join, resolve, sep } from 'path';
 import { isAttemptId, runFileName } from '../files/run-files';
 
@@ -62,7 +61,7 @@ type OutputSource = { attempts: readonly string[] } | { names: readonly string[]
  * file written afterwards is not seen by it.
  */
 export class OutputFiles {
-  private names: readonly string[] | undefined;
+  private names: Promise<readonly string[]> | undefined;
 
   constructor(
     readonly root: string,
@@ -70,12 +69,12 @@ export class OutputFiles {
   ) {}
 
   /** The file of one attempt, else (without an id) the newest attempt file, else the single file of a run from before attempts. */
-  path(key: string, step: string, attemptId: string | null): string | null {
-    const own = attemptId ? this.existing(attemptOutputPath(this.root, key, step, attemptId)) : null;
+  async path(key: string, step: string, attemptId: string | null): Promise<string | null> {
+    const own = attemptId ? await this.existing(attemptOutputPath(this.root, key, step, attemptId)) : null;
     if (own) {
       return own;
     }
-    const files = this.attemptFiles(key, step);
+    const files = await this.attemptFiles(key, step);
     if (files.length > 0) {
       return attemptId ? null : join(this.root, 'data', files[0].name);
     }
@@ -83,60 +82,53 @@ export class OutputFiles {
   }
 
   /** The file as an absolute path when it exists inside `data/`; a key, step or attempt id that points elsewhere is never looked up. */
-  private existing(file: string): string | null {
+  private async existing(file: string): Promise<string | null> {
     const inside = resolve(file);
-    return inside.startsWith(resolve(this.root, 'data') + sep) && existsSync(inside) ? inside : null;
+    if (!inside.startsWith(resolve(this.root, 'data') + sep)) {
+      return null;
+    }
+    return (await access(inside).then(
+      () => true,
+      () => false,
+    ))
+      ? inside
+      : null;
   }
 
-  /** What one attempt of a step wrote. Never the output of two attempts joined. */
-  read(key: string, step: string, attemptId: string | null): string {
-    const path = this.path(key, step, attemptId);
-    return path ? readFile(this.root, path) : '';
+  /** What one attempt wrote. Never the output of two attempts joined. */
+  async read(key: string, step: string, attemptId: string | null): Promise<string> {
+    const path = await this.path(key, step, attemptId);
+    return path ? readText(this.root, path) : '';
   }
 
   /** The attempt ids that have an output file for this step, newest first. */
-  attemptIds(key: string, step: string): string[] {
+  async attemptIds(key: string, step: string): Promise<string[]> {
     const prefix = `${key}-${step}-`;
-    return this.attemptFiles(key, step).map((file) => file.name.slice(prefix.length, -OUTPUT_SUFFIX.length));
+    return (await this.attemptFiles(key, step)).map((file) => file.name.slice(prefix.length, -OUTPUT_SUFFIX.length));
   }
 
   /** The names to check: the known attempts' files that exist, else the listed names, else one listing of `data/`. */
-  private candidates(key: string, step: string): readonly string[] {
+  private async candidates(key: string, step: string): Promise<readonly string[]> {
     if (this.source && 'attempts' in this.source && this.source.attempts.length > 0) {
-      return this.source.attempts
-        .map((id) => `${key}-${step}-${id}${OUTPUT_SUFFIX}`)
-        .filter((name) => this.existing(join(this.root, 'data', name)));
+      const names = this.source.attempts.map((id) => `${key}-${step}-${id}${OUTPUT_SUFFIX}`);
+      const found = await Promise.all(names.map((name) => this.existing(join(this.root, 'data', name))));
+      return names.filter((_, index) => found[index]);
     }
     if (this.source && 'names' in this.source) {
       return this.source.names;
     }
-    const directory = join(this.root, 'data');
-    this.names ??= existsSync(directory) ? readdirSync(directory) : [];
+    this.names ??= listOutputNames(this.root);
     return this.names;
   }
 
-  private attemptFiles(key: string, step: string): { name: string; mtimeMs: number }[] {
+  private async attemptFiles(key: string, step: string): Promise<{ name: string; mtimeMs: number }[]> {
     const directory = join(this.root, 'data');
-    return this.candidates(key, step)
-      .filter((name) => isAttemptFile(name, key, step))
-      .map((name) => ({ name, mtimeMs: modifiedAt(this.root, join(directory, name)) }))
-      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const names = (await this.candidates(key, step)).filter((name) => isAttemptFile(name, key, step));
+    const files = await Promise.all(
+      names.map(async (name) => ({ name, mtimeMs: await modifiedAt(this.root, join(directory, name)) })),
+    );
+    return files.sort((a, b) => b.mtimeMs - a.mtimeMs);
   }
-}
-
-export function stepOutputPath(
-  root: string,
-  key: string,
-  step: string,
-  attemptId: string | null,
-  known?: readonly string[],
-): string | null {
-  return new OutputFiles(root, known && { attempts: known }).path(key, step, attemptId);
-}
-
-/** The attempt ids that have an output file for this step, newest first. */
-export function attemptIdsOf(root: string, key: string, step: string, known?: readonly string[]): string[] {
-  return new OutputFiles(root, known && { attempts: known }).attemptIds(key, step);
 }
 
 /** What one attempt of a step wrote. Never the output of two attempts joined. */
@@ -146,31 +138,31 @@ export function stepOutput(
   step: string,
   attemptId: string | null,
   known?: readonly string[],
-): string {
+): Promise<string> {
   return new OutputFiles(root, known && { attempts: known }).read(key, step, attemptId);
 }
 
 /** A file removed while the directory is scanned, or one outside `data/`, counts as the oldest. */
-function modifiedAt(root: string, file: string): number {
+async function modifiedAt(root: string, file: string): Promise<number> {
   const inside = resolve(file);
   if (!inside.startsWith(resolve(root, 'data') + sep)) {
     return 0;
   }
   try {
-    return statSync(inside).mtimeMs;
+    return (await stat(inside)).mtimeMs;
   } catch {
     return 0;
   }
 }
 
 /** The text of a file inside `data/`; none for a missing file or one outside it. */
-function readFile(root: string, file: string): string {
+async function readText(root: string, file: string): Promise<string> {
   const inside = resolve(file);
   if (!inside.startsWith(resolve(root, 'data') + sep)) {
     return '';
   }
   try {
-    return readFileSync(inside, 'utf8');
+    return await readFile(inside, 'utf8');
   } catch {
     return '';
   }

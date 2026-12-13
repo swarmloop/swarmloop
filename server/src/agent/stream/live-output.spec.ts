@@ -7,8 +7,9 @@ import type { LiveLogPart } from '../../contract/views/live';
 import type { LiveHub } from '../../live/live.hub';
 import { AttemptLog, liveLogFinished, logStillOpen } from './live-output';
 
-const liveLogBody = (root: string, key: string, step: string): string => stepOutput(root, key, step, null);
-const liveLogCurrent = (root: string, key: string, step: string): boolean => logStillOpen(liveLogBody(root, key, step));
+const liveLogBody = (root: string, key: string, step: string): Promise<string> => stepOutput(root, key, step, null);
+const liveLogCurrent = async (root: string, key: string, step: string): Promise<boolean> =>
+  logStillOpen(await liveLogBody(root, key, step));
 
 describe('live log files', () => {
   it('reads a per-repo implement file and skips implement-improve', async () => {
@@ -16,8 +17,8 @@ describe('live log files', () => {
     mkdirSync(join(root, 'data'));
     writeFileSync(join(root, 'data', 'run-1-implement-swarmloop-output.txt'), 'implement\n');
     writeFileSync(join(root, 'data', 'run-1-implement-improve-swarmloop-output.txt'), 'review\n');
-    expect(liveLogBody(root, 'run-1', 'implement')).toBe('implement\n');
-    expect(liveLogBody(root, 'run-1', 'implement-improve')).toBe('review\n');
+    expect(await liveLogBody(root, 'run-1', 'implement')).toBe('implement\n');
+    expect(await liveLogBody(root, 'run-1', 'implement-improve')).toBe('review\n');
   });
 
   it('keeps each code reviewer on its own file', async () => {
@@ -25,9 +26,9 @@ describe('live log files', () => {
     mkdirSync(join(root, 'data'));
     writeFileSync(join(root, 'data', 'run-1-code-review-quality-output.txt'), 'quality\n');
     writeFileSync(join(root, 'data', 'run-1-code-review-security-output.txt'), 'security\n');
-    expect(liveLogBody(root, 'run-1', 'code-review')).toBe('');
-    expect(liveLogBody(root, 'run-1', 'code-review-quality')).toBe('quality\n');
-    expect(liveLogBody(root, 'run-1', 'code-review-security')).toBe('security\n');
+    expect(await liveLogBody(root, 'run-1', 'code-review')).toBe('');
+    expect(await liveLogBody(root, 'run-1', 'code-review-quality')).toBe('quality\n');
+    expect(await liveLogBody(root, 'run-1', 'code-review-security')).toBe('security\n');
   });
 
   it('treats a result or exit line as finished', () => {
@@ -50,16 +51,16 @@ describe('live log files', () => {
     writeFileSync(older, 'thinking\nprocess killed: time\nthinking\n');
     writeFileSync(newer, 'process started\n');
     writeFileSync(chat, 'asking\n');
-    expect(liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
-    expect(liveLogCurrent(root, 'run-1', 'code-review-performance')).toBe(true);
-    expect(liveLogBody(root, 'run-1', 'code-review-security')).toBe('thinking\nprocess killed: time\nthinking\n');
+    expect(await liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
+    expect(await liveLogCurrent(root, 'run-1', 'code-review-performance')).toBe(true);
+    expect(await liveLogBody(root, 'run-1', 'code-review-security')).toBe('thinking\nprocess killed: time\nthinking\n');
     writeFileSync(newer, 'notes\ndecision: ok\nprocess exited 0\n');
-    expect(liveLogCurrent(root, 'run-1', 'code-review-performance')).toBe(false);
-    expect(liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
+    expect(await liveLogCurrent(root, 'run-1', 'code-review-performance')).toBe(false);
+    expect(await liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
     writeFileSync(older, 'starting\n');
-    expect(liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(false);
+    expect(await liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(false);
     writeFileSync(older, 'starting\nprocess started\n');
-    expect(liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
+    expect(await liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
   });
 
   it('finishes an attempt with one ending line and appends it to the file', async () => {

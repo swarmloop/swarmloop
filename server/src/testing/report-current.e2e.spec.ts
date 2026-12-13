@@ -88,6 +88,7 @@ describe('the report in the merge request stays current', () => {
     pass();
     for (let tick = 0; tick < 5 && (await runStatus()) !== 'done'; tick++) {
       await flow.tick();
+      await flow.settle();
       await flow.app.pipeline.whenIdle(KEY);
     }
     expect(await runStatus()).toBe('done');

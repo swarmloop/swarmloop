@@ -17,6 +17,7 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { root } from '../../history/files/run-paths';
+import { reviewRunning, runningVisit, stepVisits, type StepVisitDeps } from './step-visits';
 import { LiveHub } from '../../live/live.hub';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { parkedConflictIn } from '../../pipeline/commands/parked-conflict';
@@ -28,8 +29,7 @@ import { parsePaths } from '../../git/commit-paths';
 import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
 import type { AgentCallTextsView } from '../../contract/steps/agent-call';
 import type { StepEventPage } from '../../contract/steps/step-events';
-import { FlowView, HistoryView, StepView, VisitView } from '../../contract/api';
-import type { LiveSample } from '../../contract/views/live';
+import { FlowView, HistoryView, StepView } from '../../contract/api';
 import { withPlaceChips } from '../run-view/visits/agent-place';
 import { withRestartWait } from '../run-view/flow/restart-wait';
 import { parentOf } from '../run-view/flow/merge-wait';
@@ -42,13 +42,12 @@ import { dependencyChips } from '../run-view/flow/dependencies';
 import { isPlanned } from '../../contract/states/planned';
 import { reason, sentence, withSkip } from '../run-view/flow/waiting';
 import { withReturnNotes } from '../run-view/visits/documents';
-import { storedVisits } from '../run-view/visits/stored-visits';
 import { deliveryEntriesOf, deliveryViews } from '../run-view/delivery';
 import { mergeRequestViews } from '../run-view/merge-requests';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { shownRun } from '../run-view/own-state';
 import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
-import { launchView, liveVisit } from '../run-view/visits/live';
+import { launchView } from '../run-view/visits/live';
 import { commandViewsOf, latestCommandViews, reviewChecks } from '../run-view/visits/visit-parts';
 import { eventPaging, requireRun, runState, stepMeta } from './run';
 import { type LogRead, outputsOf, readCheckLog, readStepLog } from './log';
@@ -109,8 +108,9 @@ export class RunQueriesService {
       calls,
       config,
       live,
-      reviewRunning: (run) => this.reviewRunning(run),
-      runningVisit: (run, name, previousAttempt, samples) => this.runningVisit(run, name, previousAttempt, samples),
+      reviewRunning: (run) => reviewRunning(this.visitDeps(), run),
+      runningVisit: (run, name, previousAttempt, samples) =>
+        runningVisit(this.visitDeps(), run, name, previousAttempt, samples),
       meta: (run, name) => this.meta(run, name),
     });
   }
@@ -190,7 +190,7 @@ export class RunQueriesService {
       ),
       phases: withRestartWait(
         withPlaceChips(
-          phases(
+          await phases(
             shown,
             stats,
             documents,
@@ -307,10 +307,16 @@ export class RunQueriesService {
     const samples = await this.visits.listSamples(stats.map((stat) => stat.id));
     const kinds = [...(STEP_KINDS[name] ?? []), 'error'];
     const outputs = await outputsOf(this.config, run, runStats, false);
-    const visits = storedVisits({ run, name, stats, documents, exchanges, samples, outputs, kinds });
-    if (run.status === 'running' && run.currentStep === name) {
-      visits.push(this.runningVisit(run, name, stats.at(-1)?.attempt ?? 0, this.live?.samplesOf(run.key, name)));
-    }
+    const visits = await stepVisits(this.visitDeps(), {
+      run,
+      name,
+      stats,
+      documents,
+      exchanges,
+      samples,
+      outputs,
+      kinds,
+    });
     const report = name === 'code-review' ? await this.runReport.renderForPage(run) : null;
     return {
       step: name,
@@ -333,7 +339,7 @@ export class RunQueriesService {
         config: this.config,
       },
       key,
-      (run) => this.reviewRunning(run),
+      (run) => reviewRunning(this.visitDeps(), run),
     );
   }
 
@@ -346,14 +352,8 @@ export class RunQueriesService {
     );
   }
 
-  /** True while the code-review step runs, so its reviewers write the run's active attempt. */
-  private reviewRunning(run: RunEntity): boolean {
-    return (run.status === 'running' || this.pipeline.claimed(run.key)) && run.currentStep === 'code-review';
-  }
-
-  private runningVisit(run: RunEntity, name: string, previousAttempt: number, samples?: LiveSample[]): VisitView {
-    const now = this.clock.now();
-    return liveVisit(run.key, name, root(this.config), run.activeAttempt, previousAttempt, run.updatedAt, now, samples);
+  private visitDeps(): StepVisitDeps {
+    return { config: this.config, clock: this.clock, pipeline: this.pipeline, live: this.live };
   }
 
   private meta(run: RunEntity, name: string): ReturnType<typeof stepMeta> {

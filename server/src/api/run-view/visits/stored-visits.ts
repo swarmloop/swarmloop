@@ -23,7 +23,7 @@ interface StoredVisitSources {
 }
 
 /** One view per stored visit of a step: its documents, verdict, interruption, log size, exchanges and samples. */
-export function storedVisits({
+export async function storedVisits({
   run,
   name,
   stats,
@@ -32,37 +32,39 @@ export function storedVisits({
   samples,
   outputs,
   kinds,
-}: StoredVisitSources): VisitView[] {
-  return stats.map((stat, index) => {
-    const owned = documents.filter((document) => document.stepStatId === stat.id);
-    const verdict = name === 'code-review' ? angleVerdict(owned) : null;
-    const interruption = interruptionOf(owned, stat.id);
-    return {
-      id: stat.id,
-      key: visitKey(stat.id),
-      attempt: stat.attempt,
-      status: decisionStatus(verdict, stat.status),
-      model: stat.model,
-      ...effortOf(stat),
-      mode: stat.mode,
-      durationMs: stat.durationMs,
-      preparedMs: stat.preparedMs,
-      tokensIn: stat.tokensIn,
-      tokensOut: stat.tokensOut,
-      usd: stat.usd,
-      cpuAvg: stat.cpuAvg,
-      cpuPeak: stat.cpuPeak,
-      memAvg: stat.memAvg,
-      memPeak: stat.memPeak,
-      killReason: stat.killReason,
-      ...(interruption ? { interruption } : {}),
-      decision: verdict ? `decision: ${verdict}` : decisionLine(owned.map((document) => document.body).join('\n')),
-      ...visitLogSize(outputs, run, name, stat),
-      documents: documents
-        .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
-        .map(documentView),
-      exchanges: exchangesOf(exchanges, stat.id),
-      samples: samplesOf(samples, stat.id),
-    };
-  });
+}: StoredVisitSources): Promise<VisitView[]> {
+  return Promise.all(
+    stats.map(async (stat, index) => {
+      const owned = documents.filter((document) => document.stepStatId === stat.id);
+      const verdict = name === 'code-review' ? angleVerdict(owned) : null;
+      const interruption = interruptionOf(owned, stat.id);
+      return {
+        id: stat.id,
+        key: visitKey(stat.id),
+        attempt: stat.attempt,
+        status: decisionStatus(verdict, stat.status),
+        model: stat.model,
+        ...effortOf(stat),
+        mode: stat.mode,
+        durationMs: stat.durationMs,
+        preparedMs: stat.preparedMs,
+        tokensIn: stat.tokensIn,
+        tokensOut: stat.tokensOut,
+        usd: stat.usd,
+        cpuAvg: stat.cpuAvg,
+        cpuPeak: stat.cpuPeak,
+        memAvg: stat.memAvg,
+        memPeak: stat.memPeak,
+        killReason: stat.killReason,
+        ...(interruption ? { interruption } : {}),
+        decision: verdict ? `decision: ${verdict}` : decisionLine(owned.map((document) => document.body).join('\n')),
+        ...(await visitLogSize(outputs, run, name, stat)),
+        documents: documents
+          .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
+          .map(documentView),
+        exchanges: exchangesOf(exchanges, stat.id),
+        samples: samplesOf(samples, stat.id),
+      };
+    }),
+  );
 }
