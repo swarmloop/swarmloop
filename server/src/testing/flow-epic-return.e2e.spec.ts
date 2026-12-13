@@ -76,7 +76,7 @@ describe('a return to a split parent whose tasks are merged', () => {
   /** The epic's planner chat, as its plan visit left it: the planner is asked in that chat. */
   function plannerChat(): void {
     const data = join(flow.app.root, 'data');
-    mkdirSync(join(data, 'agent-state', KEY, sessionHome('plan')), { recursive: true });
+    mkdirSync(join(data, 'runs', KEY, 'agent-state', sessionHome('plan')), { recursive: true });
     const session = { runtime: 'claude', chatId: 'chat-plan', resumed: true, completed: true, killReason: null };
     writeFileSync(join(data, sessionFileName(KEY, 'plan')), JSON.stringify(session));
   }

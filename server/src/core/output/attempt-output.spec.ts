@@ -1,5 +1,5 @@
 import fsPromises from 'fs/promises';
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -182,6 +182,16 @@ describe('attempt output', () => {
       const files = new OutputFiles(root, { names: ['K-1-chat-lost-output.txt'] });
       expect(await files.read('K-1', 'chat', null)).toBe('lost\n');
     });
+  });
+
+  it("finds the output a shell step wrote in the run's logs folder by its step name, and creates nothing when it is absent", async () => {
+    const root = rootWith({});
+    expect(await new OutputFiles(root).path('K-1', 'setup', null)).toBeNull();
+    expect(existsSync(join(root, 'data', 'runs'))).toBe(false);
+    const file = join(root, 'data', 'runs', 'K-1', 'logs', 'setup-output-log.txt');
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, 'installed\n');
+    expect(await new OutputFiles(root).read('K-1', 'setup', null)).toBe('installed\n');
   });
 
   it('sees a final result line', () => {

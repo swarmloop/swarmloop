@@ -2,6 +2,7 @@ import { access, readdir } from 'fs/promises';
 import { join } from 'path';
 import { Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
+import { runStateFolder } from '../../core/files/run-folder';
 import { resolveCheckoutPath } from '../../config/agents/checkout-path';
 import { removeTreeAsync, root } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -29,7 +30,7 @@ export class RunFolders {
       await this.removeWorktree(name, join(worktrees, name));
     }
     await removeTreeAsync(worktrees);
-    await removeTreeAsync(join(base, 'data', 'agent-state', key));
+    await removeTreeAsync(runStateFolder(base, key));
     await removeTreeAsync(runTmpDir(base, key));
   }
 
@@ -58,10 +59,10 @@ export class RunFolders {
    * entries are listed here, so a caller that reads the runs afterwards never takes an entry made meanwhile.
    */
   async leftGitMetadata(): Promise<Map<string, string[]>> {
-    const states = join(root(this.config), 'data', 'agent-state');
+    const base = root(this.config);
     const left = new Map<string, string[]>();
-    for (const key of (await entries(states)).filter(isStateName)) {
-      const folder = gitMetadataDir(join(states, key));
+    for (const key of (await entries(join(base, 'data', 'runs'))).filter(isStateName)) {
+      const folder = gitMetadataDir(runStateFolder(base, key));
       const names = await entries(folder);
       if (names.length > 0) {
         left.set(

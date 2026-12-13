@@ -111,7 +111,9 @@ export class ScriptedTurnAgent {
     // Like a real run, the launch leaves its chat's session file and state folder behind.
     if (input.sessionFile && input.runKey) {
       const chat = input.chatKey ?? input.runKey;
-      mkdirSync(join(dirname(input.sessionFile), 'agent-state', chat, sessionHome(input.step)), { recursive: true });
+      mkdirSync(join(dirname(input.sessionFile), 'runs', chat, 'agent-state', sessionHome(input.step)), {
+        recursive: true,
+      });
       writeFileSync(
         input.sessionFile,
         JSON.stringify({

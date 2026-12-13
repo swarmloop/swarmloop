@@ -15,7 +15,7 @@ import { readerPrompt } from '../prompts/skill-prompt';
 describe('AgentLauncher runtime of the agent', () => {
   it('starts a new chat with the full brief when the stored chat belongs to another runtime than the step agent', async () => {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-agent-runtime-'));
-    mkdirSync(join(root, 'data', 'agent-state', 'run', 'review'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', 'run', 'agent-state', 'review'), { recursive: true });
     const file = join(root, 'data', sessionFileName('run', 'review'));
     writeFileSync(file, JSON.stringify({ runtime: 'cursor', chatId: 'chat-1', usd: 0 }));
     const runner = {

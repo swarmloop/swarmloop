@@ -14,7 +14,7 @@ function setup() {
   const root = mkdtempSync(join(tmpdir(), 'run-log-mount-'));
   const worktree = join(root, 'worktrees', 'PROJ-1', 'demo');
   mkdirSync(worktree, { recursive: true });
-  mkdirSync(join(root, 'data', 'run-logs', 'PROJ-2'), { recursive: true });
+  mkdirSync(join(root, 'data', 'runs', 'PROJ-2', 'logs'), { recursive: true });
   const prep = new AgentLaunchPrep(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })));
   const workMount = { hostPath: worktree, containerPath: '/work/demo' };
   const prepare = (prompt: string, step = 'implement') => {
@@ -65,7 +65,7 @@ describe('run log mount', () => {
     const { root, prepare } = setup();
     const { launch, sandbox } = prepare('x'.repeat(100_001));
     const args = sandboxArgs(sandbox, home, '');
-    const logs = join(root, 'data', 'run-logs', 'PROJ-1');
+    const logs = join(root, 'data', 'runs', 'PROJ-1', 'logs');
     expect(args).toContain(`type=bind,src=${logs},dst=/work/logs,readonly=true`);
     const allowed = [launch.statePath, join(launch.statePath, 'briefs'), logs];
     const underData = bindSources(args).filter((src) => src.startsWith(join(root, 'data')));

@@ -21,7 +21,7 @@ async function implementWith(key: string, answers: string[], chat: boolean | 'le
   once.tree(key, 'billing-api');
   const root = once.root();
   if (chat) {
-    mkdirSync(join(root, 'data', 'agent-state', key, 'implement'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'implement'), { recursive: true });
     writeFileSync(
       join(root, 'data', `${key}-implement-session.json`),
       `${JSON.stringify({ runtime: 'cursor', chatId: 'implement-chat', resumed: true, completed: true, killReason: null, usd: 1, ...(chat === 'legacy' ? {} : { resultName: chat === true ? 'implementation' : chat }) })}\n`,

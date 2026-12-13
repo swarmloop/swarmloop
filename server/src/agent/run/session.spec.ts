@@ -36,7 +36,7 @@ describe('chats whose state was removed', () => {
     );
 
     expect(await resumableChat(root, 'PROJ-1', 'implement-improve', 'cursor')).toBeNull();
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-1', 'implement'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-1', 'agent-state', 'implement'), { recursive: true });
     expect((await resumableChat(root, 'PROJ-1', 'implement-improve', 'cursor'))?.chatId).toBe('c1');
   });
 

@@ -180,7 +180,7 @@ export class BlockAgentRunner {
     if (input.sessionFile && input.runKey) {
       const directory = dirname(input.sessionFile);
       const chat = input.chatKey ?? input.runKey;
-      mkdirSync(join(directory, 'agent-state', chat, sessionHome(input.step)), { recursive: true });
+      mkdirSync(join(directory, 'runs', chat, 'agent-state', sessionHome(input.step)), { recursive: true });
       writeFileSync(
         input.sessionFile,
         JSON.stringify({

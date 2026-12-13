@@ -94,7 +94,7 @@ describe('a return is one issue in two windows', () => {
       const fakeAgent = {
         run: async (input: AgentRunInput): Promise<AgentRunResult> => {
           // The real runner prepares the state directory of the chat before it launches.
-          mkdirSync(join(dirname(input.sessionFile), 'agent-state', input.runKey, sessionHome(input.step)), {
+          mkdirSync(join(dirname(input.sessionFile), 'runs', input.runKey, 'agent-state', sessionHome(input.step)), {
             recursive: true,
           });
           await writeSession(input.sessionFile, 'cursor', {

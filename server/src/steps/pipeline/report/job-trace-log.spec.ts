@@ -31,7 +31,7 @@ describe('saving a job trace', () => {
     const path = saveJobTrace(root, 'run-1', '2', 3, failure);
 
     expect(path).toBe('/work/logs/pipeline-2-job-3-log.txt');
-    const saved = await readFile(join(root, 'data', 'run-logs', 'run-1', 'pipeline-2-job-3-log.txt'), 'utf8');
+    const saved = await readFile(join(root, 'data', 'runs', 'run-1', 'logs', 'pipeline-2-job-3-log.txt'), 'utf8');
     expect(saved.split('\n')).toEqual(lines);
 
     const body = renderFail([{ ...failure, log: path }], []);

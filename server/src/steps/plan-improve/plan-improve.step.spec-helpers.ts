@@ -119,7 +119,7 @@ export async function improveSplit(
   await writeEnv(root, (options.split ?? true) ? 'auto' : 'off');
   mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
   if (options.received) {
-    mkdirSync(join(root, 'data', 'agent-state', key, 'plan'), { recursive: true });
+    mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'plan'), { recursive: true });
     writeFileSync(
       join(root, 'data', `${key}-plan-session.json`),
       JSON.stringify({
