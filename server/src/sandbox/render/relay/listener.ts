@@ -80,8 +80,6 @@ class RelayConnection {
     this.socket.destroy();
     this.closeUpstream();
     this.unsubscribe();
-    this.owners.end(this.scope);
-    this.owners.announce();
   }
 
   private closeUpstream(): void {

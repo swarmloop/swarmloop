@@ -15,11 +15,13 @@ function newScope(contextId = CONTEXT, owners = new TargetOwners()): CdpScope {
   return createScope(contextId, owners);
 }
 
-function info(targetId: string, browserContextId: string | undefined): Record<string, unknown> {
-  return { targetInfo: { targetId, browserContextId, type: 'page' } };
+function info(targetId: string, browserContextId: string | undefined, type = 'page'): Record<string, unknown> {
+  return { targetInfo: { targetId, browserContextId, type } };
 }
 
+/** The scope has the target as its own, as a page it created is: only an owned page is shown to a connection. */
 function attach(scope: CdpScope, targetId: string, sessionId: string): void {
+  scope.owners.claim(targetId, scope);
   const event = { method: 'Target.attachedToTarget', params: { sessionId, ...info(targetId, CONTEXT) } };
   expect(fromBrowser(event, scope)).toEqual(event);
 }
@@ -58,8 +60,10 @@ describe('fromClient', () => {
 
   it('closes the targets of the context when it is disposed, and hides the replies', () => {
     const scope = newScope();
-    fromBrowser({ method: 'Target.targetCreated', params: info('T1', CONTEXT) }, scope);
-    fromBrowser({ method: 'Target.targetCreated', params: info('T2', CONTEXT) }, scope);
+    for (const targetId of ['T1', 'T2']) {
+      scope.owners.claim(targetId, scope);
+      fromBrowser({ method: 'Target.targetCreated', params: info(targetId, CONTEXT) }, scope);
+    }
     const outcome = fromClient(
       { id: 6, method: 'Target.disposeBrowserContext', params: { browserContextId: CONTEXT } },
       scope,
@@ -85,6 +89,7 @@ describe('fromClient', () => {
 
   it('refuses a command on a target of another context', () => {
     const scope = newScope();
+    scope.owners.claim('OWN', scope);
     fromBrowser({ method: 'Target.targetCreated', params: info('OWN', CONTEXT) }, scope);
     expect(
       fromClient({ id: 8, method: 'Target.attachToTarget', params: { targetId: 'OWN' } }, scope).upstream,
@@ -161,7 +166,6 @@ describe('fromClient', () => {
     'refuses %s, also with a session of its own',
     (method) => {
       const scope = newScope();
-      fromBrowser({ method: 'Target.targetCreated', params: info('OWN', CONTEXT) }, scope);
       attach(scope, 'OWN', 'S-OWN');
       const bare = fromClient({ id: 13, method, params: { targetId: 'OWN' } }, scope);
       expect(bare.upstream).toEqual([]);
@@ -197,6 +201,7 @@ describe('fromClient', () => {
 describe('fromBrowser', () => {
   it('keeps target events of the context and drops those of another', () => {
     const scope = newScope();
+    scope.owners.claim('T1', scope);
     const own = { method: 'Target.targetCreated', params: info('T1', CONTEXT) };
     expect(fromBrowser(own, scope)).toEqual(own);
     expect(fromBrowser({ method: 'Target.targetCreated', params: info('T2', 'OTHER') }, scope)).toBeNull();
@@ -244,6 +249,7 @@ describe('fromBrowser', () => {
 
   it('forgets a destroyed target', () => {
     const scope = newScope();
+    scope.owners.claim('T1', scope);
     fromBrowser({ method: 'Target.targetCreated', params: info('T1', CONTEXT) }, scope);
     const destroyed = { method: 'Target.targetDestroyed', params: { targetId: 'T1' } };
     expect(fromBrowser(destroyed, scope)).toEqual(destroyed);
@@ -287,6 +293,8 @@ describe('two connections on one relay', () => {
     const owners = new TargetOwners();
     return [newScope(CONTEXT, owners), newScope(CONTEXT, owners)];
   }
+
+  const owedBy = (scope: CdpScope) => takeUpstream(scope).map((m) => [m.method, m.sessionId ?? m.params?.sessionId]);
 
   /** The scope creates a page and the browser answers; the page is the scope's own, and the others do not see it. */
   function ownPage(scope: CdpScope, targetId: string, others: CdpScope[] = []): void {
@@ -363,9 +371,59 @@ describe('two connections on one relay', () => {
 
   it('shows a target no connection made to both connections, while no create waits', () => {
     const [a, b] = twoScopes();
-    const worker = { method: 'Target.targetCreated', params: info('SW', CONTEXT) };
+    const worker = { method: 'Target.targetCreated', params: info('SW', CONTEXT, 'service_worker') };
     expect(fromBrowser(worker, a)).toEqual(worker);
     expect(fromBrowser(worker, b)).toEqual(worker);
+  });
+
+  it('never holds a target for a connection whose own create does not wait', () => {
+    const [a, b] = twoScopes();
+    fromClient({ id: 1, method: 'Target.createTarget', params: {} }, a);
+    expect(fromBrowser(attachEvent('S-B', 'P1'), b)).toBeNull();
+    expect(owedBy(b)).toEqual([
+      ['Runtime.runIfWaitingForDebugger', 'S-B'],
+      ['Target.detachFromTarget', 'S-B'],
+    ]);
+    const worker = { method: 'Target.targetCreated', params: info('SW', CONTEXT, 'service_worker') };
+    expect(fromBrowser(worker, b)).toEqual(worker);
+    expect(fromBrowser(worker, a)).toBeNull();
+  });
+
+  it('shows a page no connection owns to no connection, and resumes and detaches it without holding it', () => {
+    const [a, b] = twoScopes();
+    const created = { method: 'Target.targetCreated', params: info('P9', CONTEXT) };
+    for (const [scope, sessionId] of [
+      [a, 'S-A'],
+      [b, 'S-B'],
+    ] as const) {
+      expect(fromBrowser(created, scope)).toBeNull();
+      expect(fromBrowser(attachEvent(sessionId, 'P9'), scope)).toBeNull();
+      expect(owedBy(scope)).toEqual([
+        ['Runtime.runIfWaitingForDebugger', sessionId],
+        ['Target.detachFromTarget', sessionId],
+      ]);
+      expect(takeReleased(scope)).toEqual([]);
+    }
+
+    fromClient({ id: 1, method: 'Target.createTarget', params: {} }, a);
+    expect(fromBrowser(attachEvent('S-A2', 'P9'), a)).toBeNull();
+    expect(owedBy(a)).toEqual([]);
+    fromBrowser({ id: 1, error: { code: -32000, message: 'No' } }, a);
+    expect(takeReleased(a)).toEqual([]);
+    expect(owedBy(a)).toEqual([
+      ['Runtime.runIfWaitingForDebugger', 'S-A2'],
+      ['Target.detachFromTarget', 'S-A2'],
+    ]);
+
+    fromClient({ id: 20, method: 'Target.getTargets' }, a);
+    const listed = fromBrowser(
+      { id: 20, result: { targetInfos: [{ targetId: 'P9', browserContextId: CONTEXT, type: 'page' }] } },
+      a,
+    );
+    expect(listed?.result?.targetInfos).toEqual([]);
+    const refused = fromClient({ id: 21, method: 'Target.closeTarget', params: { targetId: 'P9' } }, a);
+    expect(refused.upstream).toEqual([]);
+    expect(refused.reply?.error?.message).toContain('target');
   });
 
   it('forgets a target no connection made once another connection claims it, and can no longer close it', () => {
@@ -374,7 +432,7 @@ describe('two connections on one relay', () => {
       [a, 'S-A'],
       [b, 'S-B'],
     ] as const) {
-      const shown = attachEvent(sessionId, 'P1');
+      const shown = attachEvent(sessionId, 'P1', { type: 'service_worker' });
       expect(fromBrowser(shown, scope)).toEqual(shown);
     }
     fromBrowser({ sessionId: 'S-A', ...attachEvent('S-A2', 'P1') }, a);
@@ -399,13 +457,13 @@ describe('two connections on one relay', () => {
   it('shows a held target no connection made to both connections when the create fails', () => {
     const [a, b] = twoScopes();
     fromClient({ id: 1, method: 'Target.createTarget', params: {} }, a);
-    const worker = { method: 'Target.targetCreated', params: info('SW', CONTEXT) };
+    const worker = { method: 'Target.targetCreated', params: info('SW', CONTEXT, 'service_worker') };
     expect(fromBrowser(worker, a)).toBeNull();
-    expect(fromBrowser(worker, b)).toBeNull();
+    expect(fromBrowser(worker, b)).toEqual(worker);
     const failed = { id: 1, error: { code: -32000, message: 'No' } };
     expect(fromBrowser(failed, a)).toEqual(failed);
     expect(takeReleased(a)).toEqual([worker]);
-    expect(takeReleased(b)).toEqual([worker]);
+    expect(takeReleased(b)).toEqual([]);
   });
 
   it('settles each page of two creates that wait at once, whichever reply comes first', () => {
@@ -422,7 +480,6 @@ describe('two connections on one relay', () => {
     ] as const) {
       expect(fromBrowser(event, scope)).toBeNull();
     }
-    const owedBy = (scope: CdpScope) => takeUpstream(scope).map((m) => [m.method, m.sessionId ?? m.params?.sessionId]);
 
     fromBrowser({ id: 1, result: { targetId: 'P1' } }, a);
     expect(takeReleased(a)).toEqual([p1ForA]);
@@ -431,15 +488,15 @@ describe('two connections on one relay', () => {
       ['Runtime.runIfWaitingForDebugger', 'S-B1'],
       ['Target.detachFromTarget', 'S-B1'],
     ]);
-    expect(owedBy(a)).toEqual([]);
-
-    fromBrowser({ id: 1, result: { targetId: 'P2' } }, b);
-    expect(takeReleased(b)).toEqual([p2ForB]);
-    expect(takeReleased(a)).toEqual([]);
     expect(owedBy(a)).toEqual([
       ['Runtime.runIfWaitingForDebugger', 'S-A2'],
       ['Target.detachFromTarget', 'S-A2'],
     ]);
+
+    fromBrowser({ id: 1, result: { targetId: 'P2' } }, b);
+    expect(takeReleased(b)).toEqual([p2ForB]);
+    expect(takeReleased(a)).toEqual([]);
+    expect(owedBy(a)).toEqual([]);
     expect(owedBy(b)).toEqual([]);
   });
 
@@ -451,7 +508,7 @@ describe('two connections on one relay', () => {
     const infos = [
       { targetId: 'P1', browserContextId: CONTEXT },
       { targetId: 'P2', browserContextId: CONTEXT },
-      { targetId: 'SW', browserContextId: CONTEXT },
+      { targetId: 'SW', browserContextId: CONTEXT, type: 'service_worker' },
     ];
     const listed = fromBrowser({ id: 20, result: { targetInfos: infos } }, b);
     expect(listed?.result?.targetInfos).toEqual([infos[1], infos[2]]);

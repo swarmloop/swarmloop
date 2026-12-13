@@ -6,16 +6,16 @@ function portOf(target: string): number {
   return Number(target.slice(target.lastIndexOf(':') + 1));
 }
 
-function targetInfo(targetId: string, browserContextId: string): Record<string, unknown> {
-  return { targetInfo: { targetId, browserContextId, type: 'page' } };
+function targetInfo(targetId: string, browserContextId: string, type = 'page'): Record<string, unknown> {
+  return { targetInfo: { targetId, browserContextId, type } };
 }
 
 /** On Target.setDiscoverTargets the browser announces one page in each of two contexts, then answers. */
 function announcesTwoContexts(message: Record<string, unknown>): Record<string, unknown>[] {
   if (message.method !== 'Target.setDiscoverTargets') return [];
   return [
-    { method: 'Target.targetCreated', params: targetInfo('PAGE-A', 'CTX-A') },
-    { method: 'Target.targetCreated', params: targetInfo('PAGE-B', 'CTX-B') },
+    { method: 'Target.targetCreated', params: targetInfo('PAGE-A', 'CTX-A', 'service_worker') },
+    { method: 'Target.targetCreated', params: targetInfo('PAGE-B', 'CTX-B', 'service_worker') },
     { id: message.id, result: {} },
   ];
 }
@@ -37,6 +37,36 @@ function createsPageForAll(message: Record<string, unknown>): Reply[] {
     default:
       return [result({})];
   }
+}
+
+/**
+ * A browser with auto-attach that makes a page for each Target.createTarget, named by its url: the page is attached to every
+ * connection before the creator's reply, which it never sends for the url that stays silent. Page.enable on a page's session
+ * answers with its load event; Target.setDiscoverTargets attaches every connection to a page that no create made.
+ */
+function createsPagesByUrl(silentUrl: string): (message: Record<string, unknown>) => Reply[] {
+  return (message) => {
+    const result: Reply = { id: message.id, sessionId: message.sessionId, result: {} };
+    const attach =
+      (page: string, session: string): Reply =>
+      (connection) => ({
+        method: 'Target.attachedToTarget',
+        params: { sessionId: `S-${session}-${connection}`, waitingForDebugger: true, ...targetInfo(page, 'CTX-A') },
+      });
+    switch (message.method) {
+      case 'Target.createTarget': {
+        const url = String((message.params as { url: string }).url);
+        const replies = [attach(`PAGE-${url}`, url)];
+        return url === silentUrl ? replies : [...replies, { id: message.id, result: { targetId: `PAGE-${url}` } }];
+      }
+      case 'Target.setDiscoverTargets':
+        return [attach('PAGE-LOOSE', 'LOOSE'), result];
+      case 'Page.enable':
+        return [{ method: 'Page.loadEventFired', sessionId: message.sessionId, params: {} }, result];
+      default:
+        return [result];
+    }
+  };
 }
 
 describe('CdpRelay', () => {
@@ -155,13 +185,78 @@ describe('CdpRelay', () => {
     await browser.noConnections();
   });
 
+  it('gives each of several connections creating pages at once its own events, while another create still waits', async () => {
+    const browser = await startBrowser(createsPagesByUrl('A'));
+    const relay = await openRelay(browser, 'CTX-A');
+    const attachParams = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+    const clients: TestClient[] = [];
+    // Each connection opens after the one before it answered, so the browser numbers them A=0, B=1, C=2.
+    for (let opened = 0; opened < 3; opened++) {
+      const client = (await TestClient.connect(portOf(relay.target))) as TestClient;
+      client.send({ id: 1, method: 'Target.setAutoAttach', params: attachParams });
+      await client.reply(1);
+      clients.push(client);
+    }
+    const [clientA, clientB, clientC] = clients;
+
+    clientA.send({ id: 2, method: 'Target.createTarget', params: { url: 'A' } });
+    clientB.send({ id: 2, method: 'Target.createTarget', params: { url: 'B' } });
+    clientC.send({ id: 2, method: 'Target.createTarget', params: { url: 'C' } });
+    await Promise.all([clientB.reply(2), clientC.reply(2)]);
+    clientA.send({ id: 3, method: 'Target.setDiscoverTargets', params: { discover: true } });
+    await clientA.reply(3);
+    clientB.send({ id: 3, method: 'Page.enable', sessionId: 'S-B-1' });
+    clientC.send({ id: 3, method: 'Page.enable', sessionId: 'S-C-2' });
+    await Promise.all([clientB.reply(3), clientC.reply(3)]);
+    // A client's own socket is ordered: the answer to this command comes after everything the browser sent it before.
+    for (const client of [clientB, clientC, clientA]) {
+      client.send({ id: 4, method: 'Browser.getVersion' });
+      await client.reply(4);
+    }
+
+    const seenBy = (client: TestClient): unknown[] =>
+      client.messages.map((message) => [message.method ?? message.id, message.sessionId]);
+    expect(seenBy(clientB)).toEqual([
+      [1, undefined],
+      ['Target.attachedToTarget', undefined],
+      [2, undefined],
+      ['Page.loadEventFired', 'S-B-1'],
+      [3, 'S-B-1'],
+      [4, undefined],
+    ]);
+    expect(seenBy(clientC)).toEqual([
+      [1, undefined],
+      ['Target.attachedToTarget', undefined],
+      [2, undefined],
+      ['Page.loadEventFired', 'S-C-2'],
+      [3, 'S-C-2'],
+      [4, undefined],
+    ]);
+    expect(clientA.messages.filter((message) => message.method)).toEqual([]);
+
+    // A page that is not a connection's own is resumed and detached by it at once, while A's create still waits; A holds
+    // only the page that nobody owns, for its own create.
+    const sessions = (method: string): string[] =>
+      browser.received
+        .filter((message) => message.method === method)
+        .map((message) => (message.sessionId ?? (message.params as { sessionId: string }).sessionId) as string)
+        .sort();
+    const foreign = ['S-A-1', 'S-A-2', 'S-B-0', 'S-B-2', 'S-C-0', 'S-C-1', 'S-LOOSE-1', 'S-LOOSE-2'];
+    expect(sessions('Runtime.runIfWaitingForDebugger')).toEqual(foreign);
+    expect(sessions('Target.detachFromTarget')).toEqual(foreign);
+  });
+
   it('never lets a connection close or keep a page another connection claimed after both were shown it', async () => {
     const browser = await startBrowser((message) => {
       const result: Reply = { id: message.id, result: {} };
       if (message.method === 'Target.setDiscoverTargets') {
         const shown: Reply = (connection) => ({
           method: 'Target.attachedToTarget',
-          params: { sessionId: `S-${connection}`, waitingForDebugger: false, ...targetInfo('PAGE-1', 'CTX-A') },
+          params: {
+            sessionId: `S-${connection}`,
+            waitingForDebugger: false,
+            ...targetInfo('PAGE-1', 'CTX-A', 'service_worker'),
+          },
         });
         return [shown, result];
       }
@@ -170,7 +265,11 @@ describe('CdpRelay', () => {
         const claimed = {
           method: 'Target.attachedToTarget',
           sessionId: 'S-0',
-          params: { sessionId: 'S-0-child', waitingForDebugger: false, ...targetInfo('PAGE-1', 'CTX-A') },
+          params: {
+            sessionId: 'S-0-child',
+            waitingForDebugger: false,
+            ...targetInfo('PAGE-1', 'CTX-A', 'service_worker'),
+          },
         };
         return [claimed, result];
       }
@@ -214,7 +313,11 @@ describe('CdpRelay', () => {
       if (message.method === 'Target.setDiscoverTargets') {
         const shown: Reply = (connection) => ({
           method: 'Target.attachedToTarget',
-          params: { sessionId: `S-${connection}`, waitingForDebugger: false, ...targetInfo('PAGE-1', 'CTX-A') },
+          params: {
+            sessionId: `S-${connection}`,
+            waitingForDebugger: false,
+            ...targetInfo('PAGE-1', 'CTX-A', 'service_worker'),
+          },
         });
         return [shown, result];
       }
@@ -222,7 +325,11 @@ describe('CdpRelay', () => {
         const claimed = {
           method: 'Target.attachedToTarget',
           sessionId: 'S-0',
-          params: { sessionId: 'S-0-child', waitingForDebugger: false, ...targetInfo('PAGE-1', 'CTX-A') },
+          params: {
+            sessionId: 'S-0-child',
+            waitingForDebugger: false,
+            ...targetInfo('PAGE-1', 'CTX-A', 'service_worker'),
+          },
         };
         return [claimed, result];
       }
