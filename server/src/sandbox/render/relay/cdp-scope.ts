@@ -19,11 +19,11 @@ interface ClientOutcome {
 /** What one connection may see: one browser context and, within it, its own targets and the sessions attached to them. */
 export interface CdpScope {
   contextId: string;
-  /** What the connections of one relay know together: who owns a target, and which creates still wait. */
+  /** What the connections of one relay know together: who owns a target. */
   owners: TargetOwners;
   /** Ids of Target.createTarget commands this connection sent and the browser has not answered. */
   pendingCreates: Set<number>;
-  /** Events about a target or session whose owner is not known yet, in the order they came. */
+  /** Events about a new target or its session that wait for this connection's own create to answer, in the order they came. */
   held: CdpMessage[];
   heldTargets: Set<string>;
   heldSessions: Set<string>;
@@ -120,12 +120,9 @@ function inOwnContext(message: CdpMessage, scope: CdpScope): ClientOutcome {
   return pass({ ...message, params: { ...message.params, browserContextId: scope.contextId } });
 }
 
-/** A new page of this connection: the page it makes is its own, and attaches of new targets wait for the reply. */
+/** A new page of this connection: the page it makes is its own, and this connection's events of new targets wait for the reply. */
 function createPage(message: CdpMessage, scope: CdpScope): ClientOutcome {
-  if (message.id !== undefined) {
-    scope.pendingCreates.add(message.id);
-    scope.owners.createStarted(scope);
-  }
+  if (message.id !== undefined) scope.pendingCreates.add(message.id);
   return inOwnContext(message, scope);
 }
 
@@ -249,7 +246,7 @@ function aboutOf(message: CdpMessage): { targetId?: string; sessionId?: string }
   };
 }
 
-/** The event waits until the owner of its target is known: what it names is held with it. */
+/** The event waits until this connection's own create answers: what it names is held with it. */
 function hold(message: CdpMessage, scope: CdpScope): null {
   const { targetId, sessionId } = aboutOf(message);
   if (targetId) scope.heldTargets.add(targetId);
@@ -271,14 +268,19 @@ function targetEvent(message: CdpMessage, scope: CdpScope): CdpMessage | null {
     releaseForeign(message, scope);
     return null;
   }
-  const info = message.params?.targetInfo as { targetId: string; openerId?: string };
+  const info = message.params?.targetInfo as { targetId: string; openerId?: string; type?: string };
   const owner = scope.owners.ownerOf(info);
   if (owner !== undefined && owner !== scope) {
     releaseForeign(message, scope);
     return null;
   }
   if (owner === undefined && message.sessionId) scope.owners.claim(info.targetId, scope);
-  else if (owner === undefined && scope.owners.creating()) return hold(message, scope);
+  else if (owner === undefined && scope.pendingCreates.size > 0) return hold(message, scope);
+  else if (owner === undefined && info.type === 'page') {
+    // A page no connection owns, with no opener the relay knows and no create of this connection waiting: nobody's.
+    releaseForeign(message, scope);
+    return null;
+  }
   scope.targets.add(info.targetId);
   const sessionId = message.params?.sessionId;
   if (message.method === 'Target.attachedToTarget' && typeof sessionId === 'string') {
@@ -317,13 +319,13 @@ function event(message: CdpMessage, scope: CdpScope): CdpMessage | null {
   }
 }
 
-/** The targets of the reply that are in the context and are this connection's own or no connection's. */
+/** The targets of the reply that are in the context and are this connection's own, or no connection's and not a page. */
 function ownTargetInfos(message: CdpMessage, scope: CdpScope): unknown[] {
-  const infos = (message.result?.targetInfos ?? []) as { browserContextId?: string; targetId: string }[];
+  const infos = (message.result?.targetInfos ?? []) as { browserContextId?: string; targetId: string; type?: string }[];
   return infos.filter((info) => {
     if (info.browserContextId !== scope.contextId) return false;
     const owner = scope.owners.ownerOf(info);
-    return owner === undefined || owner === scope;
+    return owner === scope || (owner === undefined && info.type !== 'page');
   });
 }
 
@@ -331,7 +333,7 @@ function reply(message: CdpMessage, id: number, scope: CdpScope): CdpMessage | n
   if (scope.relayIds.delete(id)) return null;
   if (scope.pendingCreates.delete(id)) {
     const targetId = message.result?.targetId;
-    scope.owners.createEnded(scope, typeof targetId === 'string' ? targetId : null);
+    if (typeof targetId === 'string') scope.owners.claim(targetId, scope);
     return message;
   }
   if (scope.pendingTargetLists.delete(id)) {
