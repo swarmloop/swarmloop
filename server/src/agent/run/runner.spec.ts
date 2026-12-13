@@ -7,6 +7,8 @@ import { Logger } from '@nestjs/common';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { SystemClock } from '../../core/clock';
 import type { LiveHub } from '../../live/live.hub';
+import type { StepEventDraft } from '../../contract/steps/step-events';
+import { runInStepScope } from '../../core/output/step-event-scope';
 import { AGENT_CONTINUE, AgentProcessRunner } from './runner';
 import { AGENT_BACKGROUND_KILLED_CONTINUE, sessionSlot } from './session';
 import type { SessionSlot } from './input';
@@ -378,6 +380,56 @@ describe('AgentProcessRunner limit continuation', () => {
     });
     expect(launches).toHaveLength(2);
     expect(promptArg(launches[1])).toBe('follow up');
+  });
+
+  /** Runs `start` inside a step scope and gives the events it recorded. */
+  async function recorded(run: () => Promise<unknown>): Promise<StepEventDraft[]> {
+    const events: StepEventDraft[] = [];
+    const sink = (event: StepEventDraft): Promise<void> => {
+      events.push(event);
+      return Promise.resolve();
+    };
+    await runInStepScope(
+      { runId: 1, attemptId: 'attempt-1', step: 'implement', root: '/', clock: new FakeClock(), sink },
+      run,
+    );
+    return events;
+  }
+
+  it('records agent.relaunched with its chat and reason when it launches again in the same chat', async () => {
+    const events = await recorded(() =>
+      start(
+        'relaunched',
+        [{ chunks: [chatStream('chat-9', 'first-stream')] }, { chunks: [doneStream('second\nsummary:\n- done\n')] }],
+        { resumeChatId: null, timeLimitMs: 0 },
+      ),
+    );
+    expect(events.filter((event) => event.kind === 'agent.relaunched')).toMatchObject([
+      { chatId: 'chat-9', reason: 'continued' },
+    ]);
+  });
+
+  it('records no relaunch when a launch goes to a new chat or the launch is the first', async () => {
+    const events = await recorded(() =>
+      start('norelaunch', [{ chunks: [chatStream(null)] }], { resumeChatId: null, timeLimitMs: 0 }),
+    );
+    expect(events.some((event) => event.kind === 'agent.relaunched')).toBe(false);
+  });
+
+  it('passes the end line of a killed launch through onOutput, so the parser stores it', async () => {
+    const chunks: string[] = [];
+    await start('endline', [{ chunks: [chatStream(null)] }], {
+      resumeChatId: null,
+      timeLimitMs: 0,
+      onOutput: (chunk) => chunks.push(chunk),
+    });
+    expect(chunks.at(-1)).toBe('\nprocess killed: time\n');
+  });
+
+  it('passes the end line of a clean exit through onOutput', async () => {
+    const chunks: string[] = [];
+    await start('endclean', [{ chunks: [doneStream('done\n')] }], { onOutput: (chunk) => chunks.push(chunk) });
+    expect(chunks.at(-1)).toMatch(/^\nprocess exited 0\n$/);
   });
 
   it('does not relaunch when the attempt has no chat id', async () => {

@@ -6,7 +6,6 @@ import type { StepEvent, StepEventDraft, StepEventKind, StepEventPage } from '..
 import { Clock } from '../../core/clock';
 import { redact } from '../../config/env/redact';
 import { LiveHub } from '../../live/live.hub';
-import { transaction } from '../database/transaction';
 import { RunEntity, StepEventEntity } from '../entities';
 import { StepEventOutputEntity } from './step-event-output.entity';
 
@@ -72,20 +71,17 @@ export class StepEventLog {
   /**
    * Stores events, and the output of the tool calls among them. The log gives each event its `seq` in the
    * statement that inserts it: the run's highest `seq` plus one. The events go one after another, so `seq`
-   * follows the order of recording. Without outputs each event is one atomic statement and no transaction is
-   * opened, so no other write on the connection can overlap one. With outputs all events and outputs of the call
-   * go in one transaction. An output names its event by its position in `events`; it is kept in its own table,
-   * never in the payload. The push goes out after the write.
+   * follows the order of recording. Each event is one atomic statement, and an output is one insert keyed by the
+   * id that statement returns. No transaction is opened, so no other write on the connection can overlap one.
+   * An output names its event by its position in `events`; it is kept in its own table, never in the payload.
+   * The push goes out after the write.
    */
   async append(events: StepEventDraft[], outputs: StepEventOutput[] = []): Promise<void> {
     if (events.length === 0) {
       return;
     }
     const outputOf = new Map(outputs.map(({ index, text }) => [index, text]));
-    const seq =
-      outputOf.size === 0
-        ? await this.store(this.events.manager, events, outputOf)
-        : await transaction(this.events.manager.connection, (manager) => this.store(manager, events, outputOf));
+    const seq = await this.store(this.events.manager, events, outputOf);
     await this.notify(events[events.length - 1], seq);
   }
 
