@@ -264,15 +264,22 @@ type StateColumns = Pick<
   | 'stateReason'
   | 'mergeOutcome'
   | 'doneAt'
+  | 'endedAt'
 >;
 
 /** The columns a state change writes. `finalFigures` is null for a run that is not done; a done write leaves it out, so the run keeps its figures. */
 type StateWrite = StateColumns & { finalFigures?: null };
 
+/** When the run ended: kept once set while the status stays done or failed, else the done time or the change's time; null for any other status. */
+function endedAtOf(current: string | null | undefined, change: RunStateChange): string | null {
+  if (change.status !== 'done' && change.status !== 'failed') return null;
+  return current ?? change.doneAt ?? change.at ?? null;
+}
+
 /** The columns of a run row that `change` sets. Used for an insert and for a conditional update. */
 export function stateColumns(
   current: Pick<StateColumns, 'currentStep' | 'ownerInstance' | 'activeAttempt'> &
-    Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt' | 'stateReason'>> &
+    Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt' | 'endedAt' | 'stateReason'>> &
     Partial<Pick<RunEntity, 'attemptsReview' | 'attemptsPipeline' | 'attemptsChecks'>>,
   change: RunStateChange,
 ): StateWrite {
@@ -304,6 +311,7 @@ export function stateColumns(
     stateReason: reason ? JSON.stringify(reason) : null,
     mergeOutcome,
     doneAt: done ? (change.doneAt ?? current.doneAt ?? null) : null,
+    endedAt: endedAtOf(current.endedAt, change),
     ...(done ? {} : { finalFigures: null }),
   };
 }
@@ -323,9 +331,15 @@ export function stampWaitSince(run: Pick<RunEntity, 'state' | 'stateReason'>, at
   if (record && !record.since) run.stateReason = JSON.stringify(waitRecord(null, record, at));
 }
 
+/** Gives a run that is done or failed and has no ended time the time `at`: the writer that ended it had no clock. */
+export function stampEndedAt(run: Pick<RunEntity, 'status' | 'endedAt'>, at: string): void {
+  if (!run.endedAt) run.endedAt = endedAtOf(null, { status: run.status, at });
+}
+
 /** Moves a run to a state in memory. Persist it with `change`, `claim` or `finalize`. */
 export function writeRunState(
-  run: Omit<StateColumns, 'mergeOutcome' | 'doneAt'> & Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt'>>,
+  run: Omit<StateColumns, 'mergeOutcome' | 'doneAt' | 'endedAt'> &
+    Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt' | 'endedAt'>>,
   change: RunStateChange,
 ): void {
   Object.assign(run, stateColumns(run, change));

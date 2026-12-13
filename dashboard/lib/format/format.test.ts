@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { cores, dayLabel, memory, relative, tokens, wholeDollars } from './format.ts';
+import { cores, dayLabel, localDay, memory, relative, tokens, wholeDollars } from './format.ts';
 
 describe('tokens', () => {
   it('shows an integer under 1,000 and the nearest thousand as k', () => {
@@ -87,5 +87,12 @@ describe('wholeDollars', () => {
     assert.equal(wholeDollars(141.6), '$142');
     assert.equal(wholeDollars(0), '$0');
     assert.equal(wholeDollars(1240), '$1,240');
+  });
+});
+
+describe('localDay', () => {
+  it('writes the local day with a zero-padded month and day', () => {
+    assert.equal(localDay(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+    assert.equal(localDay(new Date(2026, 10, 12, 0, 1)), '2026-11-12');
   });
 });

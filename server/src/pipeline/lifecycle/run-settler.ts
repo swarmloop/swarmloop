@@ -211,7 +211,7 @@ export class RunSettler {
     relaunch: CommandEntity,
   ): Promise<void> {
     const cause = relaunch.state === 'superseded' ? 'stop' : 'start';
-    writeRunState(run, { status: 'failed', ownerPid: null });
+    writeRunState(run, { status: 'failed', ownerPid: null, at: this.clock.iso() });
     const note: InterruptionNote = { at: cut.finishedAt, relaunched: false, cause };
     // The write bypassed `change`: the dashboard is told that the run left `queued`.
     if (await this.visits.endRelaunch(run, cut, note, this.clock.iso())) this.runs.notify(run.key);
@@ -303,7 +303,7 @@ export class RunSettler {
     const decision = await decide();
     writeRunState(
       run,
-      decision.relaunch ? { status: 'waiting', ownerPid: null } : { status: 'failed', ownerPid: null },
+      decision.relaunch ? { status: 'waiting', ownerPid: null } : { status: 'failed', ownerPid: null, at: now },
     );
     const note = this.noteOf(decision, now);
     const visit: VisitDraft = {

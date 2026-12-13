@@ -10,8 +10,10 @@ import ListItemButton from '@mui/material/ListItemButton';
 import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
 import type { StateTone } from '@contract/states/run-state';
+import type { StepProgress } from '@contract/views/run-progress';
 import { epicFigures } from '@contract/steps/epic-figures';
 import { taskGroup } from '@contract/steps/task-order';
+import { ProgressBar } from '../../../components/ui/progress-bar';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { duration, money } from '../../../lib/format/format';
 import { runWord, toneColor } from '../../run';
@@ -19,23 +21,14 @@ import { needsLook, orderedTasks, statusOf, taskCountsOf } from './epic-tasks';
 import { RunRow } from '../rows/run-row';
 import { TaskLine } from './task-line';
 
-type Group = ReturnType<typeof taskGroup>;
-
-const BAR: { group: Group; tone: StateTone }[] = [
-  { group: 'settled', tone: 'done' },
-  { group: 'running', tone: 'working' },
-  { group: 'waiting', tone: 'neutral' },
-  { group: 'person', tone: 'error' },
-];
-
 /** Segment sizes of the progress bar: how many tasks are in each group, from the plan's per-status counts. */
-function barCounts(counts: ReturnType<typeof taskCountsOf>): Map<Group, number> {
-  const groups = new Map<Group, number>();
+function barCounts(counts: ReturnType<typeof taskCountsOf>): StepProgress {
+  const bar = { done: 0, running: 0, waiting: 0, blocked: 0 };
+  const key = { settled: 'done', running: 'running', waiting: 'waiting', person: 'blocked' } as const;
   for (const [status, count] of Object.entries(counts)) {
-    const group = taskGroup(status as Parameters<typeof taskGroup>[0]);
-    groups.set(group, (groups.get(group) ?? 0) + count);
+    bar[key[taskGroup(status as Parameters<typeof taskGroup>[0])]] += count;
   }
-  return groups;
+  return bar;
 }
 
 /** A parent run and its tasks on one surface: a two-line row, a progress bar, and the tasks hanging under a guide line. */
@@ -70,7 +63,6 @@ export function EpicGroup({
   const { open: openTasks, settled } = orderedTasks(tasks);
   const skipped = settled.filter((task) => statusOf(task) === 'skipped').length;
   const merged = settled.length - skipped;
-  const segments = barCounts(counts);
   const tint = (tone: StateTone, text: string): ReactElement => (
     <>
       {' · '}
@@ -112,14 +104,8 @@ export function EpicGroup({
           }
         />
       </List>
-      <Box sx={{ display: 'flex', gap: '2px', height: 3, mx: 1, mb: 0.5 }}>
-        {BAR.filter(({ group }) => segments.has(group)).map(({ group, tone }) => (
-          <Box
-            key={group}
-            data-testid="progress-segment"
-            sx={{ flex: segments.get(group), bgcolor: toneColor(tone), borderRadius: 2 }}
-          />
-        ))}
+      <Box sx={{ mx: 1, mb: 0.5 }}>
+        <ProgressBar counts={barCounts(counts)} label={`${counts.merged ?? 0} of ${total} tasks merged`} size="thin" />
       </Box>
       {open ? (
         <Box sx={{ ml: 2.5, pl: 1, position: 'relative' }}>
