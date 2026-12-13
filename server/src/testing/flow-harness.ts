@@ -42,10 +42,6 @@ const ORIGIN = `https://gitlab.example/${PROJECT}.git`;
 /** The shipped `RECONCILE_MS`, which the test env keeps. */
 const RECONCILE_MS = Number(readDefaultSettings().RECONCILE_MS);
 
-/**
- * A fake agent whose conflict launches (the implement step's agent, given a rebase conflict) run `onConflict` on the
- * prompt, as the agent edits the worktree. Every other launch is answered as `BlockAgentRunner` answers it.
- */
 /** Waits until every command is done or has handed its run to a step: the run is claimed, however long the step then runs. */
 async function commandsStarted(commands: CommandRepository, claimed: (key: string) => boolean): Promise<void> {
   const unstarted = async (): Promise<boolean> => {
@@ -60,6 +56,10 @@ async function commandsStarted(commands: CommandRepository, claimed: (key: strin
   }
 }
 
+/**
+ * A fake agent whose conflict launches (the implement step's agent, given a rebase conflict) run `onConflict` on the
+ * prompt, as the agent edits the worktree. Every other launch is answered as `BlockAgentRunner` answers it.
+ */
 export class ConflictAgent extends BlockAgentRunner {
   constructor(
     private readonly onConflict: (prompt: string) => void,
