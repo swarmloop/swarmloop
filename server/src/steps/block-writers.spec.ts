@@ -150,7 +150,8 @@ const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
     async () => {
       const outcome = await retryUnchangedPipeline(
         {
-          ctx: { opened: { ...OPENED, run: { id: 1 } } },
+          ctx: { opened: { ...OPENED, run: { id: 1 } }, reread: async () => null },
+          mounts: [],
           events: { page: async () => ({ events: [], next: null }) },
           step: 'implement',
           issues: [{ id: 'job', title: 'test' }],

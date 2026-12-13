@@ -11,6 +11,7 @@ import {
   issueOf,
   latestReturnedNotes,
   mergeHandoff,
+  pipelineAnswers,
   recordHandoff,
   returnedNotes,
   returnKinds,
@@ -89,7 +90,7 @@ describe('composedReturn', () => {
   });
 });
 
-type Stored = { id: number; kind: string; body: string };
+type Stored = { id: number; kind: string; body: string; stamp?: string | null };
 
 /** A repository that holds the given documents and reads them as the real one does: every version, or the newest of each kind. */
 const repositoryOf = (stored: Stored[]): DocumentRepository =>
@@ -240,5 +241,42 @@ describe('withDecision', () => {
     const timed = withDecision('- x', 'a', 'first\nsecond', '2026-11-19T10:00:00.000Z');
     expect(timed).toBe('- x\n\ndecisions:\n- subtask a at 2026-11-19T10:00:00.000Z: first\n  second\n');
     expect(withDecision(timed, 'b', 'plain')).toBe(`${timed}- subtask b: plain\n`);
+  });
+});
+
+describe('pipelineAnswers', () => {
+  const issue = issueOf('pipeline', 'billing-api test failed', 'Assertion failed\n');
+  const ref = (sha: string) => `project: group/billing-api\nref: feature/x\nsha: ${sha}\n`;
+  const stamped = (generation: number, sha: string): string =>
+    JSON.stringify({ generation, fingerprint: ref(sha).trim() });
+  const documents = (mark: Partial<Stored>, ...later: Stored[]): DocumentRepository =>
+    repositoryOf([
+      { id: 1, kind: 'issues', body: JSON.stringify([issue]) },
+      { id: 2, kind: 'pipeline_ref', body: ref('aaa') },
+      { id: 3, kind: 'unfixed_issue', body: issue.id, ...mark },
+      ...later,
+    ]);
+
+  it('counts a mark for the generation and the commits it was recorded for', async () => {
+    const answers = await pipelineAnswers(documents({ stamp: stamped(2, 'aaa') }), { id: 1, generation: 2 });
+    expect(answers.issues).toEqual([issue]);
+    expect([...answers.unfixed]).toEqual([issue.id]);
+  });
+
+  it('does not count a mark after a Replay or a Rebase raised the generation', async () => {
+    const answers = await pipelineAnswers(documents({ stamp: stamped(2, 'aaa') }), { id: 1, generation: 3 });
+    expect(answers.issues).toEqual([issue]);
+    expect(answers.unfixed.size).toBe(0);
+  });
+
+  it('does not count a mark once the pipeline ref names another commit', async () => {
+    const later = { id: 4, kind: 'pipeline_ref', body: ref('bbb') };
+    const answers = await pipelineAnswers(documents({ stamp: stamped(2, 'aaa') }, later), { id: 1, generation: 2 });
+    expect(answers.unfixed.size).toBe(0);
+  });
+
+  it('does not count a mark with no stamp', async () => {
+    const answers = await pipelineAnswers(documents({ stamp: null }), { id: 1, generation: 2 });
+    expect(answers.unfixed.size).toBe(0);
   });
 });

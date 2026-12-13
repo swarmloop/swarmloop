@@ -279,7 +279,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       (await unchangedSincePipeline(await ctx.reread(ARTIFACTS.pipelineRef), mounts)) ??
       (await workplace.snapshot(mounts)) === workplace.before;
     const pipelineReturn = isPipelineReturn(notes);
-    const answers = pipelineReturn ? await pipelineAnswers(this.documents, ctx.opened.run.id) : null;
+    const answers = pipelineReturn ? await pipelineAnswers(this.documents, ctx.opened.run) : null;
     if (answers && (await unchanged())) {
       const outcome = await retryUnchangedPipeline(
         {
@@ -291,6 +291,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
           plan: state.corrected,
           notes,
           ...answers,
+          documents: this.documents,
           mounts,
           workplace: workplace.sameWorkplace,
           executionRules: workplace.executionRules,
