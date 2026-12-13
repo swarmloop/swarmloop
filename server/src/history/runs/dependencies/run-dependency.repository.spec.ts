@@ -42,6 +42,17 @@ describe('RunDependencyRepository', () => {
     expect((await dependencies.dependentsOf([202])).size).toBe(0);
   });
 
+  it('marks the chained edges of a run: chainedOf reads only those, dependenciesOf reads all', async () => {
+    await dependencies.replace(401, [402, 403, 404], [403, 999]);
+
+    expect((await dependencies.chainedOf([401, 402])).get(401)).toEqual([403]);
+    expect((await dependencies.dependenciesOf([401])).get(401)).toEqual([402, 403, 404]);
+
+    await dependencies.replace(401, [402, 403]);
+    expect((await dependencies.chainedOf([401])).size).toBe(0);
+    expect((await dependencies.chainedOf([])).size).toBe(0);
+  });
+
   it('removes the rows of a run in both directions', async () => {
     await dependencies.replace(301, [302]);
     await dependencies.replace(303, [301]);

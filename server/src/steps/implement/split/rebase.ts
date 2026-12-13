@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
+import { sharedFiles } from '../../shared/subtasks/file-overlap';
 import { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 
 /** The start of every note this queue writes on a task, so a pass that refreshes the task keeps it while the task reruns. */
@@ -63,7 +64,7 @@ export class SplitRebase {
     merged: Subtask,
     tip: string,
   ): Promise<Subtask> {
-    const listed = merged.files.filter((file) => task.files.includes(file));
+    const listed = sharedFiles(merged.files, task.files);
     const found = await this.subtasks.conflictFiles(parent, child);
     const note = rebasedNote(merged.id, found.length > 0 ? found : listed);
     return (await this.subtasks.rebase(child, { tip, note })) ? { ...task, status: 'running', note } : task;
