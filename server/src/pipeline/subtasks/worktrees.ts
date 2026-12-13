@@ -161,8 +161,7 @@ export class SubtaskWorktrees {
 
   /** The project the origin of a repository's worktree names, or null when the worktree or its origin cannot be read. */
   projectOf(run: RunEntity, repo: string): Promise<string | null> {
-    const path = worktreePath(root(this.config), run.key, repo);
-    return withWorktree(path, () => originProject(path));
+    return originProject(this.origins, repo);
   }
 
   /** The files git cannot merge between the feature branch and the heads of the run. */

@@ -127,7 +127,7 @@ export class WorkspaceGuard {
     await this.assertNoOpenRebase(run, name);
     const branch = await this.branches.branchFor(run, name);
     const refs = parsePipelineRefs((await this.documents.latestBody(run.key, ARTIFACTS.pipelineRef.kind)) ?? '');
-    const project = await originProject(checkout.path);
+    const project = await originProject(this.origins, name);
     const sha = refs.find((ref) => ref.project === project)?.sha || null;
     const base = await this.baseOf(checkout, branch, sha, hosts);
     if (!base) {

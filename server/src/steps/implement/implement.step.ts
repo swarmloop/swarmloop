@@ -278,7 +278,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     // The newest checklist an answer of this visit corrected.
     let state: Followed = { value: first.value, corrected: first.value.plan?.length ? first.value.plan : undefined };
     const unchanged = async (): Promise<boolean> =>
-      (await unchangedSincePipeline(await ctx.reread(ARTIFACTS.pipelineRef), mounts)) ??
+      (await unchangedSincePipeline(await ctx.reread(ARTIFACTS.pipelineRef), mounts, this.checkouts)) ??
       (await workplace.snapshot(mounts)) === workplace.before;
     const pipelineReturn = isPipelineReturn(notes);
     const answers = pipelineReturn ? await pipelineAnswers(this.documents, ctx.opened.run.id) : null;
@@ -294,6 +294,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
           notes,
           ...answers,
           mounts,
+          origins: this.checkouts,
           workplace: workplace.sameWorkplace,
           executionRules: workplace.executionRules,
           unchanged,

@@ -64,7 +64,7 @@ describe('pipeline step', () => {
       try {
         const key = 'PROJ-320';
         const cwd = join(root, 'worktrees', key, 'demo');
-        gitRepo(cwd, 'https://gitlab.example/group/demo.git');
+        await gitRepo(app, cwd, 'https://gitlab.example/group/demo.git');
         mkdirSync(join(cwd, '.github', 'workflows'), { recursive: true });
         await writeFile(join(cwd, '.github', 'workflows', 'ci.yml'), 'name: CI\non: pull_request\n');
         git(cwd, ['checkout', '-b', 'feature/task']);
@@ -132,7 +132,7 @@ describe('pipeline step', () => {
     try {
       const key = 'PROJ-322';
       const cwd = join(root, 'worktrees', key, 'demo');
-      gitRepo(cwd, 'https://gitlab.example/group/demo.git');
+      await gitRepo(app, cwd, 'https://gitlab.example/group/demo.git');
       mkdirSync(join(cwd, '.github', 'workflows'), { recursive: true });
       await writeFile(join(cwd, '.github', 'workflows', 'ci.yml'), 'name: CI\non: pull_request\n');
       git(cwd, ['checkout', '-b', 'feature/task']);

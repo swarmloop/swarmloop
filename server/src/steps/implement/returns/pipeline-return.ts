@@ -8,7 +8,7 @@ import {
 } from '../../../agent-result/definitions/implementation/implementation';
 import { resultPromptFor } from '../../../agent-result/result-prompt';
 import { withEnvironment } from '../../../environment/project/note';
-import { staleRepos } from '../../pipeline/report/report';
+import { staleRepos, type StoredOrigins } from '../../pipeline/report/report';
 import { pipelineRefRepos } from '../../pipeline/delivery/ref-repos';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Issue, StepResult } from '../../contract/step-contract';
@@ -33,6 +33,8 @@ interface UnchangedReturn {
   issues: Issue[];
   unfixed: Set<string>;
   mounts: SandboxMount[];
+  /** The stored origins of the checkouts, which name the project of each mount. */
+  origins: StoredOrigins;
   /** What the retry launch shares with the first one: mounts, hosts and the project. */
   workplace: Omit<Parameters<ModelStepContext['launch']>[0], 'prompt'>;
   executionRules: string;
@@ -81,7 +83,7 @@ export async function retryUnchangedPipeline(
     };
   }
   const pipelineRef = await ctx.reread(ARTIFACTS.pipelineRef);
-  const stale = await staleRepos(pipelineRef, input.mounts);
+  const stale = await staleRepos(pipelineRef, input.mounts, input.origins);
   if (stale.length > 0) {
     return {
       stop: {
@@ -93,7 +95,9 @@ export async function retryUnchangedPipeline(
     };
   }
   const explanation = renderSummary(value.summary, []).trim() || NO_EXPLANATION;
-  return { stop: rerunResult(input, plan, explanation, await pipelineRefRepos(pipelineRef, input.mounts)) };
+  return {
+    stop: rerunResult(input, plan, explanation, await pipelineRefRepos(pipelineRef, input.mounts, input.origins)),
+  };
 }
 
 /** The explanation the agent gave on the CI rerun the last implement visit asked for. */

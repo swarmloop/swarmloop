@@ -37,8 +37,8 @@ function world(): World {
   git(clone, ['push', 'origin', 'HEAD:main']);
   mkdirSync(dirname(tree), { recursive: true });
   git(root, ['clone', bare, tree]);
-  // The origin is a gitlab url, as the project name is read from it; a fetch names the url with the token, which reaches the bare repository.
-  git(tree, ['remote', 'set-url', 'origin', 'https://gitlab.example/group/demo.git']);
+  // The folder's own origin is another project: the project comes from the stored origin (a gitlab url), and a fetch names that url with the token, which reaches the bare repository.
+  git(tree, ['remote', 'set-url', 'origin', 'https://gitlab.example/group/moved.git']);
   git(tree, ['config', `url.${bare}.insteadOf`, 'https://oauth2:token@gitlab.example/group/demo.git']);
   git(tree, ['switch', '-c', 'feature/task']);
   const rebase = jest.fn(() => Promise.resolve('resume' as const));
@@ -61,7 +61,7 @@ function world(): World {
     clone,
     tree,
     failure: async (trace) => ({
-      project: (await originProject(tree)) ?? '',
+      project: (await originProject(deps, 'demo')) ?? '',
       pipelineId: 1,
       name: 'test',
       stage: 'test',

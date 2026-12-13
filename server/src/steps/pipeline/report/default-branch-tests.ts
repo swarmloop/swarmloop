@@ -122,7 +122,7 @@ async function missingOnBranch(input: {
   history: string[];
 }): Promise<{ project: string; base: string; source: string; missing: string[] } | null> {
   const { deps, run, cwd, repo, failures, history } = input;
-  const project = await originProject(cwd);
+  const project = await originProject(deps, repo);
   const paths = failures.filter((item) => item.project === project).flatMap((item) => testPaths(item.trace));
   if (!project || paths.length === 0) return null;
   const base = await fetchDefaultSafely(deps, run, cwd, repo);

@@ -248,7 +248,7 @@ describe('SubtaskPort asking', () => {
 });
 
 describe('SubtaskPort merge requests', () => {
-  function portWith(dir: string, bodies: Record<string, string>): SubtaskPort {
+  function portWith(dir: string, bodies: Record<string, string>, origins: Record<string, string> = {}): SubtaskPort {
     return new SubtaskPort(
       {} as never,
       { latestBody: async (_key: string, kind: string) => bodies[kind] ?? null } as never,
@@ -258,7 +258,7 @@ describe('SubtaskPort merge requests', () => {
       new AppConfig(testEnv({ SWARMLOOP_ROOT: dir })),
       new FakeClock(),
       {} as never,
-      { originOf: async () => null } as never,
+      { originOf: async (repo: string) => origins[repo] ?? null } as never,
     );
   }
 
@@ -270,18 +270,25 @@ describe('SubtaskPort merge requests', () => {
       git(path, ['init', '-q']);
       git(path, ['remote', 'add', 'origin', `git@gitlab.example:group/${repo}.git`]);
     }
-    const port = portWith(dir, {
-      [ARTIFACTS.mergeRequest.kind]: renderMergeRequest([
-        {
-          project: 'group/web',
-          iid: 4,
-          url: 'https://gitlab.example/group/web/-/merge_requests/4',
-          draft: true,
-          summary: '',
-        },
-      ]),
-      [ARTIFACTS.repos.kind]: 'demo\nweb\n',
-    });
+    const port = portWith(
+      dir,
+      {
+        [ARTIFACTS.mergeRequest.kind]: renderMergeRequest([
+          {
+            project: 'group/web',
+            iid: 4,
+            url: 'https://gitlab.example/group/web/-/merge_requests/4',
+            draft: true,
+            summary: '',
+          },
+        ]),
+        [ARTIFACTS.repos.kind]: 'demo\nweb\n',
+      },
+      {
+        demo: 'git@gitlab.example:group/demo.git',
+        web: 'git@gitlab.example:group/web.git',
+      },
+    );
 
     expect(await port.mergeRequests({ key: 'child' } as RunEntity)).toEqual([
       { repo: 'web', project: 'group/web', iid: 4 },

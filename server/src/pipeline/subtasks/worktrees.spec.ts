@@ -79,6 +79,16 @@ function rewriteEpicOnOrigin(tree: string, clone: string, branch: string): { old
 /** The table of stored origins, for a worktree of a clone: the origin its folder shows. */
 const checkoutsOf = (tree: string) => ({ originOf: storedOrigin(tree) }) as unknown as CheckoutRepository;
 
+describe('the project of a repository', () => {
+  it('comes from the stored origin of its checkout, not from the folder', async () => {
+    const config = { env: { SWARMLOOP_ROOT: '/nowhere', GITLAB_TOKEN: '', GITHUB_TOKEN: '' } } as unknown as AppConfig;
+    const origins = { originOf: async () => 'https://gitlab.example/group/demo.git' } as unknown as CheckoutRepository;
+    const worktrees = new SubtaskWorktrees(config, { now: () => 0, iso: () => '' }, memoryTips().tips, origins);
+
+    expect(await worktrees.projectOf({ key: 'proj-1' } as RunEntity, 'demo')).toBe('group/demo');
+  });
+});
+
 describe('moving the worktree of the parent to the feature branch', () => {
   const branch = 'feature/proj-92-ship-the-field';
   const clock: Clock = { now: () => 0, iso: () => '2026-11-13T00:00:00.000Z' };

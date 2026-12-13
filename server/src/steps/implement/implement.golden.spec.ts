@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { EnvironmentService } from '../../environment/environment.service';
 import { runGit } from '../../git/repo.spec-helpers';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { goldenRun, type GoldenApp } from './implement.golden.spec-helpers';
@@ -52,7 +53,9 @@ describe('implement step golden traces', () => {
       worktree: string,
       sha: (head: string) => string | null,
     ): Promise<void> {
-      runGit(worktree, ['remote', 'set-url', 'origin', 'https://gitlab.example/group/billing-api.git']);
+      const origin = 'https://gitlab.example/group/billing-api.git';
+      runGit(worktree, ['remote', 'set-url', 'origin', origin]);
+      await app.get(CheckoutRepository).saveCheckout('billing-api', '', origin);
       const head = runGit(worktree, ['rev-parse', 'HEAD']).trim();
       const documents = app.get(DocumentRepository);
       const run = (await app.get(RunRepository).findRun(key))!;

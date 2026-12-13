@@ -40,7 +40,7 @@ async function settledRun(app: App, root: string, draft: boolean, body = one): P
   await seed(app, KEY, body);
   const run = await app.get(RunRepository).findRun(KEY);
   await app.get(DocumentRepository).putDocument(run!, 'repos', 'demo\n');
-  gitRepo(join(root, 'worktrees', KEY, 'demo'), 'https://gitlab.example/group/demo.git');
+  await gitRepo(app, join(root, 'worktrees', KEY, 'demo'), 'https://gitlab.example/group/demo.git');
   await stampSettled(app, KEY, ['demo']);
   const record = { project: 'group/demo', iid: 1, url: 'https://gitlab.example/group/demo/-/merge_requests/1', draft };
   await app
