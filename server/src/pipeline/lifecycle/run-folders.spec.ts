@@ -76,31 +76,4 @@ describe('run folders', () => {
       await app.close();
     }
   });
-
-  it('lists the Git metadata that containers left by run, and skips a folder that is not a state name', async () => {
-    const parent = await mkdtemp(join(tmpdir(), 'swarmloop-prepare-left-git-'));
-    const swarm = join(parent, 'swarm');
-    mkdirSync(swarm);
-    const app = await boot(swarm, '..');
-    try {
-      const state = (key: string) => join(swarm, 'data', 'runs', key, 'agent-state');
-      expect(await app.get(RunFolders).leftGitMetadata()).toEqual(new Map());
-      for (const key of ['PROJ-1', 'PROJ-2', '.hidden']) {
-        mkdirSync(join(state(key), 'git-metadata', 'git-ab12'), { recursive: true });
-      }
-      mkdirSync(join(state('PROJ-1'), 'git-metadata', 'git-cd34'));
-      mkdirSync(join(state('PROJ-3'), 'implement'), { recursive: true });
-      mkdirSync(join(state('PROJ-4'), 'git-metadata'), { recursive: true });
-
-      const left = await app.get(RunFolders).leftGitMetadata();
-
-      expect([...left.keys()].sort()).toEqual(['PROJ-1', 'PROJ-2']);
-      expect([...(left.get('PROJ-1') ?? [])].sort()).toEqual([
-        join(state('PROJ-1'), 'git-metadata', 'git-ab12'),
-        join(state('PROJ-1'), 'git-metadata', 'git-cd34'),
-      ]);
-    } finally {
-      await app.close();
-    }
-  });
 });

@@ -2,7 +2,6 @@ import { mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { checkOutputPath, readCheckOutput } from './check-output';
-import { runFileOwner } from '../files/run-files';
 
 describe('check output files', () => {
   it('names the file from the run, step, attempt and command and keeps it in the logs folder of the run', () => {
@@ -10,10 +9,6 @@ describe('check output files', () => {
     expect(checkOutputPath(root, 'PROJ-1', 'checks', 'att-1', 3)).toBe(
       join(root, 'data', 'runs', 'PROJ-1', 'logs', 'checks-att-1-command-3-log.txt'),
     );
-    expect(runFileOwner('PROJ-1-checks-att-1-command-3-log.txt', new Set(['PROJ-1']))).toEqual({
-      key: 'PROJ-1',
-      kind: 'check-output',
-    });
   });
 
   it('refuses a part that could leave data/', () => {

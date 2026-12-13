@@ -71,9 +71,10 @@ describe('DiskGuard', () => {
 
     expect(error).toBeInstanceOf(SwarmloopError);
     expect((error as SwarmloopError).code).toBe(ERROR_CODES.DISK_LOW);
-    for (const part of ['2.0 GB', 'MIN_FREE_GB=10', 'agent-state', 'worktrees', 'outputs', 'docker', 'implement']) {
+    for (const part of ['2.0 GB', 'MIN_FREE_GB=10', 'runs', 'worktrees', 'docker', 'implement']) {
       expect((error as SwarmloopError).message).toContain(part);
     }
+    expect((error as SwarmloopError).message).not.toContain('outputs');
     expect(existsSync(world.worktree)).toBe(false);
     expect((await freshRun(world)).workspace).toBe('removed');
     expect(docker.mock.calls.map((call) => call[0]).filter((args: string[]) => args[1] === 'prune')).toEqual([

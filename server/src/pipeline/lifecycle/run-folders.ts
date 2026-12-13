@@ -7,7 +7,6 @@ import { resolveCheckoutPath } from '../../config/agents/checkout-path';
 import { removeTreeAsync, root } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
 import { isStateName } from '../../sandbox/launch/launch';
-import { gitMetadataDir } from '../../sandbox/mounts/project-git';
 import { runTmpDir } from '../../sandbox/mounts/run-tmp';
 import { CheckoutService } from '../../steps/shared/git-work/checkout.service';
 
@@ -52,26 +51,6 @@ export class RunFolders {
         this.logger.warn(`removing /tmp of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-  }
-
-  /**
-   * The Git metadata that containers left in the agent state of the runs, as the paths of its entries by run key. The
-   * entries are listed here, so a caller that reads the runs afterwards never takes an entry made meanwhile.
-   */
-  async leftGitMetadata(): Promise<Map<string, string[]>> {
-    const base = root(this.config);
-    const left = new Map<string, string[]>();
-    for (const key of (await entries(join(base, 'data', 'runs'))).filter(isStateName)) {
-      const folder = gitMetadataDir(runStateFolder(base, key));
-      const names = await entries(folder);
-      if (names.length > 0) {
-        left.set(
-          key,
-          names.map((name) => join(folder, name)),
-        );
-      }
-    }
-    return left;
   }
 
   /** Without a checkouts root no checkout can list the worktree, so the folder is removed as it is. */

@@ -3,6 +3,7 @@ import type { CallStart, RequestUsage } from './agent-call';
 import { AgentCallRepository } from './agent-call.repository';
 import { AgentCallTextRepository } from './agent-call-text.repository';
 import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { transaction } from '../database/transaction';
 import { seedPastPing } from '../past-ping.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
 
@@ -93,6 +94,16 @@ describe('AgentCallRepository', () => {
       const other = await log.open(start());
       await log.linkVisit([linked], 7);
       await texts.removeOfStats([7]);
+      expect(await texts.withText([linked, other])).toEqual(new Set([other]));
+    }));
+
+  it('removes the texts of a stored visit inside a transaction', () =>
+    withLog(async (log, data) => {
+      const texts = new AgentCallTextRepository(data);
+      const linked = await log.open(start());
+      const other = await log.open(start());
+      await log.linkVisit([linked], 7);
+      await transaction(data, (manager) => texts.removeOfStats([7], manager));
       expect(await texts.withText([linked, other])).toEqual(new Set([other]));
     }));
 

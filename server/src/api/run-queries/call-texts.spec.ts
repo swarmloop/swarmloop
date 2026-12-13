@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { TestingModule } from '@nestjs/testing';
 import type { CallStart } from '../../history/agent-calls/agent-call';
+import { AgentCallTextRepository } from '../../history/agent-calls/agent-call-text.repository';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -115,6 +116,18 @@ describe('call texts', () => {
 
       expect(await runs.callTexts('proj-1', limited)).toEqual({ request: 'ask', response: '' });
       expect(await runs.callTexts('proj-1', moved)).toEqual({ request: 'ask again', response: 'answer' });
+    }));
+
+  it('says in plain words that the texts of a call were removed, and still finds the call', () =>
+    withRuns(async (app, runs) => {
+      const first = await write(app, 'proj-1', { request: 'ask', response: 'answer' });
+      const stat = await runWith(app, 'proj-1', [first]);
+      await app.get(AgentCallTextRepository).removeOfStats([stat]);
+
+      expect(await runs.callTexts('proj-1', first)).toEqual({
+        request: 'The text of this call was removed after the retention days.',
+        response: 'The text of this call was removed after the retention days.',
+      });
     }));
 
   it('does not find a follow-up, an unknown call or the call of another run', () =>
