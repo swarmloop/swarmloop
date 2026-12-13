@@ -9,7 +9,6 @@ import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
-import { CommandService } from '../pipeline/commands/command.service';
 import { RunRebase } from '../steps/run-rebase';
 import { agentStateDir } from '../sandbox/launch/launch';
 import { sessionFileName, sessionHome } from '../history/accounts/session-group';
@@ -59,10 +58,8 @@ describe('a conflict that the agent leaves open is a question up the planners', 
     stubborn = false;
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   const get = <T>(token: new (...args: never[]) => T): T => flow.app.app.get(token);

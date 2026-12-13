@@ -25,9 +25,8 @@ describe('the report in the merge request stays current', () => {
     flow.fastWaits();
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const body = async (): Promise<string> =>

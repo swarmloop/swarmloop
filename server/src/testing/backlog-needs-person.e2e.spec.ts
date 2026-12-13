@@ -7,7 +7,6 @@ import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { BacklogQueries } from '../pipeline/backlog/queries';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
-import { CommandService } from '../pipeline/commands/command.service';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness, setOrigin } from './flow-harness';
 import { DEFAULT_RESEARCH, BlockAgentRunner } from './result-answer';
@@ -43,10 +42,8 @@ describe('a backlog whose run waits for a person', () => {
     flow.host.defaultBranchPasses();
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   const backlogs = () => flow.app.app.get(BacklogRepository);

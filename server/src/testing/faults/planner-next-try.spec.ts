@@ -17,10 +17,9 @@ describe('a planner turn whose next try comes while other work of its backlog ru
     jest.spyOn(PlanChatService.prototype, 'sendToPlanner').mockImplementation(() => sending() as never);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
     jest.useRealTimers();
-    await boot.flow.close();
   });
 
   const turns = () =>

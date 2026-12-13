@@ -17,10 +17,6 @@ describe('the names of a run follow the rules of its repository', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
   let key = TICKET;
 
-  afterEach(async () => {
-    await flow.close();
-  });
-
   async function start(repoFiles: Record<string, string> = {}, runKey = TICKET): Promise<void> {
     key = runKey;
     flow = await createFlowHarness(key, {

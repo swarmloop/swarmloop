@@ -18,9 +18,8 @@ describe('a subtask’s end and the parent’s pass write the same run at once',
     flow = await createFlowHarness(KEY, { realHost: true, taskWorktrees: true });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('keeps the part’s merge and the pass’s own change: the part merges once and the epic goes on waiting for the other part', async () => {

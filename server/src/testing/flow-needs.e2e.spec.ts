@@ -44,9 +44,8 @@ describe('a task that needs a sibling waits for it', () => {
     flow = await createFlowHarness(KEY);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

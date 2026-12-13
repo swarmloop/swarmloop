@@ -20,9 +20,8 @@ describe('a server restart during a rebase in an epic', () => {
   beforeEach(async () => {
     flow = await createFlowHarness(KEY, { realHost: true, taskWorktrees: true });
   });
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const rebasesOf = async (id: string) => {

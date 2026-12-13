@@ -78,9 +78,8 @@ describe('one blocked task holds only its dependents', () => {
     await documents.putDocument(parent, 'subtasks', `${JSON.stringify(tasks)}\n`);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('merges a green task, starts an independent one, names the blocked task, and ends done after a fix', async () => {

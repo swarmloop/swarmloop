@@ -36,9 +36,8 @@ describe('an unchanged tree is delivered or returned, never failed', () => {
     flow = await createFlowHarness(KEY);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);
@@ -144,9 +143,8 @@ describe('a run on the real merge request step opens a request only for work', (
     flow = await createFlowHarness(KEY, { realHost: true });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);
