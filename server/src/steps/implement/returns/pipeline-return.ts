@@ -1,5 +1,6 @@
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import type { StepName } from '../../../contract/steps/steps';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import {
@@ -13,7 +14,7 @@ import { pipelineRefRepos } from '../../pipeline/delivery/ref-repos';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Issue, StepResult } from '../../contract/step-contract';
 import type { ModelStepContext } from '../../agent-step';
-import { textDocument } from '../../shared/visits/handoff';
+import { recordUnfixed, textDocument } from '../../shared/visits/handoff';
 import { correctedPlan, renderSummary } from '../../plan/record';
 
 /** The visit summary of a CI rerun after an unchanged pipeline failure; the agent's own explanation follows it. */
@@ -23,6 +24,7 @@ const NO_EXPLANATION = 'the agent gave no explanation';
 /** What a pipeline return whose first answer left the files unchanged needs from the implement visit. */
 interface UnchangedReturn {
   ctx: ModelStepContext;
+  documents: DocumentRepository;
   events: StepEventLog;
   step: StepName;
   requirements: string;
@@ -52,8 +54,13 @@ export async function retryUnchangedPipeline(
   first: ImplementationResult,
 ): Promise<UnchangedOutcome> {
   const { ctx } = input;
+  const pipelineRef = await ctx.reread(ARTIFACTS.pipelineRef);
   const repeated = input.issues.find((issue) => input.unfixed.has(issue.id));
   if (repeated) {
+    const stale = await staleRepos(pipelineRef, input.mounts);
+    if (stale.length > 0) {
+      return { stop: staleJump(ctx, stale) };
+    }
     const explanation = await previousExplanation(input.events, ctx.opened.run.id, input.step);
     const line = `${ctx.opened.startedAt} ${repeated.title} failed twice on the same commit and the agent changed nothing: ${explanation}. A person fixes it and presses Resume, or gives instructions and presses Replay.`;
     return {
@@ -80,20 +87,23 @@ export async function retryUnchangedPipeline(
       plan,
     };
   }
-  const pipelineRef = await ctx.reread(ARTIFACTS.pipelineRef);
   const stale = await staleRepos(pipelineRef, input.mounts);
   if (stale.length > 0) {
-    return {
-      stop: {
-        route: { to: 'jump', step: 'commit' },
-        summary: `${ctx.opened.startedAt} no change needed: the failed pipeline ran on an older commit`,
-        outputs: [],
-        visit: { documents: [textDocument(ARTIFACTS.ciRerun.kind, `${stale.join('\n')}\n`)] },
-      },
-    };
+    return { stop: staleJump(ctx, stale) };
   }
   const explanation = renderSummary(value.summary, []).trim() || NO_EXPLANATION;
+  await recordUnfixed(input.documents, ctx.opened.run, input.issues, pipelineRef);
   return { stop: rerunResult(input, plan, explanation, await pipelineRefRepos(pipelineRef, input.mounts)) };
+}
+
+/** A failed pipeline that ran on an older commit than the run's head needs no change: commit publishes and CI runs on the current one. */
+function staleJump(ctx: ModelStepContext, stale: string[]): StepResult {
+  return {
+    route: { to: 'jump', step: 'commit' },
+    summary: `${ctx.opened.startedAt} no change needed: the failed pipeline ran on an older commit`,
+    outputs: [],
+    visit: { documents: [textDocument(ARTIFACTS.ciRerun.kind, `${stale.join('\n')}\n`)] },
+  };
 }
 
 /** The explanation the agent gave on the CI rerun the last implement visit asked for. */
@@ -123,9 +133,6 @@ function rerunResult(
 ): StepResult {
   const corrected = correctedPlan(input.requirements, plan, input.items);
   const documents = [
-    ...(input.issues.length > 0
-      ? [textDocument(ARTIFACTS.unfixedIssue.kind, input.issues.map((issue) => issue.id).join('\n'))]
-      : []),
     textDocument(ARTIFACTS.ciRerun.kind, `${repos.join('\n')}\n`),
     ...(corrected ? [textDocument(ARTIFACTS.requirements.kind, corrected.requirements)] : []),
   ];
