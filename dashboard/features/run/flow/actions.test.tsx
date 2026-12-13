@@ -51,7 +51,7 @@ describe('buttons follow the actions of the server', () => {
     });
     render(conversation(flow));
 
-    expect(flow.actions).toEqual(['resume', 'replay']);
+    expect(flow.actions).toEqual(['resume', 'replay', 'rebase']);
     expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
   });
 
@@ -64,7 +64,7 @@ describe('buttons follow the actions of the server', () => {
     });
     render(conversation(flow));
 
-    expect(flow.actions).toEqual(['replay']);
+    expect(flow.actions).toEqual(['replay', 'rebase']);
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
   });
 });

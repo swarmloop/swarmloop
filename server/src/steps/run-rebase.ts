@@ -19,7 +19,7 @@ import { mountsForStep, repoNames, worktreePath } from '../git/repo-names';
 import { ARTIFACTS } from './contract/artifacts';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { storedState, writeRunState } from '../history/run-state';
-import { blockedOnPerson, stepRuns } from '../contract/states/waits';
+import { blockedOnPerson, stepRuns, waitsOnLimit } from '../contract/states/waits';
 import { MergeRequestDrafts } from './merge-request/draft';
 import { runJournal } from './shared/publishing/rebase-journal';
 import type { RebaseJournal } from '../git/rebase';
@@ -64,10 +64,10 @@ export class RunRebase {
 
   /**
    * A reconciler resume of an unfinished journal is not a new command: it does not raise the generation. `byParent`
-   * is the parent of a subtask moving it onto the feature branch, which a person is never offered for a blocked or
-   * working run. A blocked subtask is moved and left blocked (`stay`): only a person's Resume, Replay or Skip moves it on.
+   * is the parent of a subtask moving it onto the feature branch, which a person is never offered for a working run.
+   * A run that waits on a limit is moved and left waiting (`stay`): only a person's Resume, Replay or Skip lifts it.
    * A subtask that waits on a question or a sibling (`keepsWait`) is moved and left waiting the same way.
-   * A subtask blocked by a check goes on instead: the move gave it a new tree, so its checks run once on it.
+   * Any other waiting run goes on instead: the move gave it a new tree, so what it waited on is judged again on it.
    * `byMain` is the machine bringing a new green main into an epic that waits between passes or on questions. A clean
    * Rebase of an epic, a main move included, publishes the rebased branch so the subtasks move onto it. A main move that conflicts goes to implement like every rebase conflict
    * (`resolve`): the conflict agent resolves it, and the end of its round moves the subtasks.
@@ -146,13 +146,26 @@ export class RunRebase {
     status: string,
     paths: string[],
   ): Promise<'resume' | 'start'> {
-    if (status !== 'done' && !PAST_REVIEW.includes(run.currentStep)) return 'resume';
+    if (status !== 'done' && !PAST_REVIEW.includes(run.currentStep)) {
+      await this.endStaleWait(run);
+      return 'resume';
+    }
     if (status === 'done') {
       await this.documents.putDocument(await this.requireRun(key), ARTIFACTS.rebaseMergeSkip.kind, 'skip\n');
     }
     const fingerprint = await withWorktrees(paths, () => worktreesFingerprint(paths));
     await stampGate(this.documents, await this.requireRun(key), ARTIFACTS.reviewReport.kind, fingerprint);
     return this.startAtChecks(run);
+  }
+
+  /** A wait on a person judged the old tree: the run that goes on after the move is not held by it when it resumes. */
+  private async endStaleWait(run: RunEntity): Promise<void> {
+    const { state, reason } = storedState(run);
+    if (!blockedOnPerson(state, reason)) return;
+    await this.runs.change(run.key, (fresh) => {
+      writeRunState(fresh, { status: 'waiting', currentStep: fresh.currentStep });
+      fresh.stepStartedAt = null;
+    });
   }
 
   /** A conflict only the code host sees goes to the implement agent, as a conflict of the move does. */
@@ -172,11 +185,15 @@ export class RunRebase {
     }
   }
 
-  /** A subtask its parent moves stays as it is when it waits on a question or a sibling, or is blocked for a reason a check does not clear. */
+  /**
+   * A run stays as it is when it waits on a limit, which a move does not lift. A subtask its parent moves also stays
+   * when it waits on a question or a sibling, or failed for a reason a check does not clear. Any other waiting run
+   * goes on: its wait was a judgement of the old tree.
+   */
   private staysAfterMove(run: RunEntity, byParent: boolean, keepsWait: boolean): boolean {
     const { state, reason } = storedState(run);
-    const stuck = blockedOnPerson(state, reason) || state === 'failed';
-    return byParent && (keepsWait || (stuck && reason?.code !== ERROR_CODES.CHECK_FAILED));
+    if (waitsOnLimit(state, reason)) return true;
+    return byParent && (keepsWait || (state === 'failed' && reason?.code !== ERROR_CODES.CHECK_FAILED));
   }
 
   /** A Rebase is for the states `actionsFor` offers it in, and for a blocked, working or waiting subtask when its parent sends it. */

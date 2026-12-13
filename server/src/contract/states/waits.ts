@@ -133,6 +133,14 @@ export function blockedOnPerson(state: RunState, reason: StateReason | null | un
   return state === 'waiting' && reason?.on === 'person' && !OPEN_WAITS.includes(reason.code);
 }
 
+/** Whether a run waits on a limit (rule 18): a move onto a new tree does not lift it, so the run keeps its wait. */
+export function waitsOnLimit(state: RunState, reason: StateReason | null | undefined): boolean {
+  return (
+    state === 'waiting' &&
+    (reason?.code === ERROR_CODES.SPEND_LIMIT || reason?.code === REASON.loopLimit || reason?.code === REASON.didNotFit)
+  );
+}
+
 /** Whether a step of the run is going: the run works, or its agent start waits for a free place or the server's pause. A run queued for its turn has no step going yet. */
 export function stepRuns(state: RunState, reason: StateReason | null | undefined): boolean {
   return state === 'working' || (state === 'waiting' && reason?.on === 'place' && reason.code !== REASON.queued);
