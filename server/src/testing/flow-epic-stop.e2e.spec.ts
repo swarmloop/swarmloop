@@ -38,9 +38,8 @@ describe('a person’s Stop and Resume of an epic', () => {
     flow = await createFlowHarness(KEY);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

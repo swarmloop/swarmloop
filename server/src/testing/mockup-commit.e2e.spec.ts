@@ -28,7 +28,9 @@ type World = Awaited<ReturnType<typeof bootMockupFlow>>;
 
 describe('an approved mockup is committed by the run that made it, as its HTML source', () => {
   let world: World;
-  afterEach(() => world.close());
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   /** The person approves what the run holds, in free words in the backlog chat, and the run takes the plan step again. */
   async function approve(runKey: string, words: string, pass: Turn, relay: Turn): Promise<void> {

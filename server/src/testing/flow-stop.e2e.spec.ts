@@ -55,9 +55,8 @@ describe('a person’s Stop holds', () => {
     sandboxStops = () => flow.sandbox.calls.stopRun();
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

@@ -19,9 +19,8 @@ describe('a code host that fails for a while is waited for, and the real merge-r
     flow = await createFlowHarness(KEY, { realHost: true });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const find = async () => (await flow.app.app.get(RunRepository).findRun(KEY))!;

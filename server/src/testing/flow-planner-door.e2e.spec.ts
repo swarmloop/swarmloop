@@ -26,10 +26,6 @@ describe('the planner turns of a run pass the door', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
   let blocks: BlockAgentRunner;
 
-  afterEach(async () => {
-    await flow.close();
-  });
-
   it('refuses the second planner turn on the same input: no launch, the run waits, the question goes one level up', async () => {
     blocks = new BlockAgentRunner({
       plan: [firstPlan, block({ reply: 'Cursor, as in the brief.' })],

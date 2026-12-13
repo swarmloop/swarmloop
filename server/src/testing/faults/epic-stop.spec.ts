@@ -20,9 +20,8 @@ describe('a person’s Stop of an epic while its subtasks run', () => {
     flow = await createFlowHarness(KEY);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

@@ -14,9 +14,8 @@ const RULES = { commit: '{type}: {subject}' };
 describe('a learned git rule in a repository with only a devcontainer', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('creates no file and ends the merge request text with the lines to add', async () => {

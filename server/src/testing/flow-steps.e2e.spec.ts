@@ -28,9 +28,8 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
     flow = await createFlowHarness(KEY, { realHost: true });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const find = async () => (await flow.app.app.get(RunRepository).findRun(KEY))!;
@@ -168,9 +167,8 @@ describe('the real implement step in a whole flow', () => {
   const documents = () => flow.app.app.get(DocumentRepository);
   const runOf = () => flow.app.app.get(RunRepository).findRun(IMPLEMENT_KEY);
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('takes a checks return back to implement and goes on to done', async () => {
@@ -296,9 +294,8 @@ describe('a server restart in the middle of the real implement step', () => {
   const RESTART_KEY = 'PROJ-432';
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('records the dead step after the restart, and the relaunch runs the real step on a block to done', async () => {
@@ -334,9 +331,8 @@ describe('stop and resume with the real implement step', () => {
   const STOP_KEY = 'PROJ-433';
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('a stopped run takes no agent, and its resume runs the step on a block to done', async () => {
@@ -359,9 +355,8 @@ describe('the real code-review step in a whole flow', () => {
   const REVIEW_KEY = 'PROJ-434';
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('takes a review return back to implement and on to done', async () => {

@@ -25,9 +25,8 @@ const LEFT_LINE = "The planner's turn ended without answering this question, so 
 describe('a question of a backlog run while the planner turn that holds it waits or failed', () => {
   let boot: PlannerBoot;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.useRealTimers();
-    await boot.flow.close();
   });
 
   const get = <T>(token: new (...args: never[]) => T): T => boot.flow.app.app.get(token);

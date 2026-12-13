@@ -36,6 +36,7 @@ import { featureWorktree, git, remember } from './runs.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
 import type { ScreenCapture } from '../steps/shared/screens/screen-capture';
 import { createTestApp, type FakeAgentRunner, type TestApp } from './test-app';
+import { openHarness } from './open-harnesses';
 
 const REPO = 'demo';
 const PROJECT = 'group/demo';
@@ -131,8 +132,16 @@ function changing(blocks: BlockAgentRunner, root: () => string): BlockAgentRunne
 /**
  * With `realHost` the merge-request and pipeline steps are the real ones on the fake host, and `begin` is for them.
  * Task runs have no worktree unless `taskWorktrees` says the spec makes them; without them every task is answered as on top of the feature branch.
+ * The harness is closed after each test, whether or not its creation finished and whether or not the spec closes it.
  */
-export async function createFlowHarness(
+export function createFlowHarness(
+  key: string,
+  options: Parameters<typeof bootFlowHarness>[1] = {},
+): Promise<FlowHarness> {
+  return openHarness(bootFlowHarness(key, options));
+}
+
+async function bootFlowHarness(
   key: string,
   options: {
     realHost?: boolean;
@@ -179,15 +188,21 @@ export async function createFlowHarness(
     sandbox: { ...sandbox.calls, ...options.sandboxCalls },
   });
   rootOf = first.root;
-  const { tree, clone } = featureWorktree(first.root, key, REPO);
-  git(tree, ['push', 'origin', feature]);
-  await storeOrigin(first, tree, clone);
+  let worktree: { tree: string; clone: string };
+  try {
+    worktree = await openFeature(first, key, feature);
+  } catch (error) {
+    await first.close();
+    throw error;
+  }
+  const { tree, clone } = worktree;
   const host = new FakeCodeHost(clone, feature, () => harness.app.clock.now());
   if (options.repoFiles) commitFiles(tree, options.repoFiles, feature);
   if (options.fakeHost) host.configure(options.fakeHost);
 
   let diskBytes: number | null = null;
   let backlogWired = false;
+  let closing: Promise<void> | undefined;
   const harness: FlowHarness = {
     app: first,
     tree,
@@ -268,10 +283,28 @@ export async function createFlowHarness(
         return Promise.resolve();
       });
     },
-    close: () => harness.app.close(),
+    close: () => (closing ??= closeFlow(harness)),
   };
   wire(harness, key, options.taskWorktrees);
   return harness;
+}
+
+/** The feature worktree of a new app, pushed and stored as the run's origin. */
+async function openFeature(app: TestApp, key: string, feature: string): Promise<{ tree: string; clone: string }> {
+  const worktree = featureWorktree(app.root, key, REPO);
+  git(worktree.tree, ['push', 'origin', feature]);
+  await storeOrigin(app, worktree.tree, worktree.clone);
+  return worktree;
+}
+
+/**
+ * Every command the app accepted (a rebase still runs git in the clone) and every run ends its work, and so its git
+ * processes, before the app removes the root they write in.
+ */
+async function closeFlow(harness: FlowHarness): Promise<void> {
+  await harness.app.app.get(CommandService).idle();
+  for (const run of await harness.app.app.get(RunRepository).listRuns()) await harness.app.pipeline.whenIdle(run.key);
+  await harness.app.close();
 }
 
 /** The files appear in the worktree, in one commit on the feature branch, pushed. */

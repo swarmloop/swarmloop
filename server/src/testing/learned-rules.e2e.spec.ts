@@ -17,9 +17,8 @@ const FILE = '.swarmloop.json';
 describe('a learned git rule is written with the work', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   async function implementWithRules(repoFiles?: Record<string, string>): Promise<void> {

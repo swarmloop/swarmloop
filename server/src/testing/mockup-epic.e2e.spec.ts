@@ -26,9 +26,8 @@ describe('an epic whose plan drew a mockup', () => {
   const docker = checkDocker(() => 0);
   const { runs, documents, bare, seedEpic, settleAll: settle } = epicMainKit(() => flow);
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it("has it on the epic's branch", async () => {

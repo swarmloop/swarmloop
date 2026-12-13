@@ -37,9 +37,8 @@ describe('a subtask that keeps writing the same need on a merged sibling', () =>
     loop = epicLoop(flow, KEY);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);
