@@ -7,6 +7,7 @@ import { repositoryScreens } from '../../../environment/screens/repository-scree
 import { attachmentsDir, imagesDir } from '../../../history/files/run-paths';
 import type { OutsideRead } from '../../shared/requirement-reads/outside-reads';
 import { designFiles } from '../../shared/screens/design-files';
+import type { LookPage } from '../../shared/screens/look-judgement';
 
 const IMAGES_PATH = briefFolderPath('images');
 const ATTACHMENTS_PATH = briefFolderPath('attachments');
@@ -47,15 +48,34 @@ async function rulesPath(mounts: SandboxMount[]): Promise<string | null> {
   return null;
 }
 
+/** The pages judged by look: each screenshot of the latest round beside the mockup render of the same size. */
+function lookLines(looks: LookPage[], screenshots: string[]): string[] {
+  if (looks.length === 0) {
+    return [];
+  }
+  const pairs = looks.flatMap(({ page, renders }) =>
+    renders.map(({ width, height, path }) => {
+      const screenshot = screenshots.find((name) => name.endsWith(`/${page}-${width}x${height}.png`));
+      return `- ${page}, ${width}x${height}: ${screenshot ?? 'no screenshot in the latest round'} against the mockup render ${path}`;
+    }),
+  );
+  return [
+    'These pages are built from a mockup that this change drew. Open each pair.',
+    ...pairs,
+    'Judge these by look as your skill says; every visible difference is a return; list for each page and size what differs, region by region, or that nothing does.',
+  ];
+}
+
 /**
  * What the requirements reviewer is shown of the screens: the screenshots of the latest checks round, the run's
  * reference images (plan references and mockups, image attachments) and the design rules path. Null when the round
- * has no screenshots, so a run without screens gets no section.
+ * has no screenshots, so a run without screens gets no section. Pages judged by look come with their mockup render.
  */
 export async function reviewImages(
   config: AppConfig,
   key: string,
   mounts: SandboxMount[],
+  looks: LookPage[] = [],
 ): Promise<{ heading: string; body: string } | null> {
   const folder = imagesDir(config, key);
   const screenshots = await latestScreenshots(folder);
@@ -80,6 +100,7 @@ export async function reviewImages(
       ...list('Screenshots of this change (latest checks round):', screenshots),
       ...list('Reference images of the run (plan references, mockups, attached images):', [...references, ...attached]),
       `The design rules of the project are in ${rules}.`,
+      ...lookLines(looks, screenshots),
     ].join('\n'),
   };
 }

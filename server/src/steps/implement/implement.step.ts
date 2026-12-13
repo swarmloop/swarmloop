@@ -55,6 +55,7 @@ import { fullPromptBuilder, receivedOf } from './visit-prompt';
 import { rerunChecks } from './returns/check-reruns';
 import { launchFirst } from './visit-launch';
 import { referenceImages, renderOffer } from './screen-renders';
+import { judgedLooks } from '../shared/screens/look-judgement';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 
 const INPUTS = {
@@ -242,7 +243,18 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     ];
     const subtask = isSubtask(ctx.opened.run);
     const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
-    const renders = await renderOffer(start.mounts, pages, () => referenceImages(this.config, key));
+    const renders = await renderOffer(
+      start.mounts,
+      pages,
+      () => referenceImages(this.config, key),
+      () =>
+        judgedLooks(
+          { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents },
+          ctx.opened.run,
+          start.mounts,
+          pages,
+        ),
+    );
     const ask = implementAsk(start.notes, subtask, renders);
     const design = await designRulesOf(start.mounts, pages);
     const fullFor = fullPromptBuilder(

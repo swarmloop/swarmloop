@@ -6,9 +6,9 @@ import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { agentStateDir } from '../../../sandbox/launch/launch';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { isDenied } from '../../../git/commit-paths';
-import { baseBranch, baseRef } from '../../../git/base-ref';
 import { gitMissing, gitRaw } from '../../../git/git';
 import type { OutsideRead } from '../../shared/requirement-reads/outside-reads';
+import { meetingWithBase, splitLines } from '../../shared/screens/base-git';
 
 export const REVIEW_DIFF_PATH = '/work/brief/diff.md';
 
@@ -83,10 +83,9 @@ async function one(mount: SandboxMount, denied: string[], prompt: string | null)
   const allowedUntracked = untracked.filter((path) => !isDenied(path, denied));
   const allowedDirty = dirtyNames.filter((path) => !isDenied(path, denied));
   const dirty = allowedDirty.length > 0 || allowedUntracked.length > 0;
-  const base = await baseRef(mount.hostPath, baseBranch(prompt));
-  const mergeBase = base ? ((await optional(mount.hostPath, ['merge-base', base, 'HEAD']))?.trim() ?? '') : '';
-  if (base && mergeBase) {
-    return wholeChange(mount.hostPath, name, { base, mergeBase, dirty }, allowedUntracked, denied);
+  const meeting = await meetingWithBase(mount.hostPath, prompt);
+  if (meeting) {
+    return wholeChange(mount.hostPath, name, { ...meeting, dirty }, allowedUntracked, denied);
   }
   if (dirty) {
     return uncommittedOnly(mount.hostPath, name, allowedDirty, allowedUntracked, denied);
@@ -229,13 +228,6 @@ function fileList(names: string[]): string {
     return 'Changed files:\n(none)';
   }
   return `Changed files:\n${unique.join('\n')}`;
-}
-
-function splitLines(text: string | null): string[] {
-  return (text ?? '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.includes('..'));
 }
 
 function repoName(mount: SandboxMount): string {

@@ -1,12 +1,21 @@
 import 'reflect-metadata';
-import { existsSync, readFileSync } from 'fs';
-import { join } from 'path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
 import { BacklogChatService } from '../api/backlogs/backlog-chat.service';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { CommandService } from '../pipeline/commands/command.service';
 import { PERSON_RESUME } from '../pipeline/commands/resume-sender';
 import { RunNames } from '../steps/shared/reports/run-names';
+import { EnvironmentService } from '../environment/environment.service';
+import { readEnvironmentConfig } from '../environment/project/config';
+import { SCREEN_CAPTURE } from '../steps/shared/screens/screen-capture';
+import { ARTIFACTS } from '../steps/contract/artifacts';
+import { planFields, withPlan } from '../steps/plan/record';
+import { checkDocker } from './check-docker.spec-helpers';
+import { createFlowHarness } from './flow-harness';
+import type { FakeScreenCapture } from './fakes/fake-screen-capture';
+import { BlockAgentRunner } from './result-answer';
 import { git, remember } from './runs.spec-helpers';
 import { BACKLOG, OWNER, bootMockupFlow, planOf, turnOf } from './mockup-flow.spec-helpers';
 
@@ -194,5 +203,107 @@ describe('an approved mockup is committed by the run that made it, as its HTML s
     expect(after.status).not.toBe('failed');
     expect(git(world.tree(run), ['branch', '--show-current'])).toBe(await branchOf(run));
     expect(readFileSync(join(world.tree(run), 'design/mockups/home.html'), 'utf8')).toBe(HOME.html);
+  });
+});
+
+describe('a page built from a mockup its plan drew is judged by look, and the mockups folder is the plan’s alone', () => {
+  const KEY_LOOK = 'm56';
+  const MOCKUP = 'design/mockups/home.html';
+  const STRAY = 'design/mockups/settings.html';
+  const DRAWN = '<html><body>Home, redrawn</body></html>';
+  const manifest = {
+    '.swarmloop.json': JSON.stringify({
+      version: 1,
+      image: 'node:22-bookworm',
+      screens: {
+        serve: 'npm start',
+        url: 'http://localhost:3000',
+        pages: [{ name: 'home', path: '/', sizes: [{ width: 20, height: 10 }] }],
+      },
+    }),
+  };
+
+  it('tells implement to compare with the mockup render, returns an edit of another mockup to implement naming the file, and passes once it is put back', async () => {
+    const blocks = new BlockAgentRunner();
+    const flow = await createFlowHarness(KEY_LOOK, {
+      blocks,
+      realImplement: 'all',
+      realSteps: ['checks'],
+      repoFiles: manifest,
+      sandboxCalls: checkDocker(() => 0).calls,
+    });
+    try {
+      const app = flow.app.app;
+      const check = jest
+        .spyOn(app.get(EnvironmentService), 'check')
+        .mockResolvedValue({ passed: 1, total: 1, flaky: [] });
+      const documents = app.get(DocumentRepository);
+      const run = await remember(app.get(RunRepository), documents, KEY_LOOK, 'implement', 'waiting');
+      const item = `build the home page from its mockup - files: ${MOCKUP}, web/home/page.tsx - proof: home.spec.ts`;
+      const body = (await documents.latestBody(KEY_LOOK, 'requirements')) ?? '';
+      await documents.putDocument(
+        run,
+        'requirements',
+        withPlan(body, { ...planFields([item]), decision: 'approve' as const }),
+      );
+      await documents.putDocument(run, 'check_pages', JSON.stringify(['home']));
+      await documents.putDocument(
+        run,
+        ARTIFACTS.planResult.kind,
+        ARTIFACTS.planResult.format({
+          summary: [],
+          plan: [item],
+          questions: [],
+          contract: [],
+          tasks: [],
+          keep: [],
+          mockups: [{ screen: 'home', change: 'redesign', html: DRAWN }],
+        }),
+      );
+      // What the plan step left: the mockup it wrote and its render at the page's size.
+      mkdirSync(join(flow.tree, 'design/mockups'), { recursive: true });
+      writeFileSync(join(flow.tree, MOCKUP), DRAWN);
+      const environment = (await readEnvironmentConfig(flow.tree))!;
+      await app.get<FakeScreenCapture>(SCREEN_CAPTURE).renderMockup({
+        key: KEY_LOOK,
+        step: 'plan',
+        round: '1',
+        tree: flow.tree,
+        environment,
+        screen: 'home',
+        html: MOCKUP,
+        kind: 'mockup',
+      });
+
+      // Implement edits another approved mockup in its first pass and puts it back in the next.
+      const delegate = blocks.run.bind(blocks);
+      let passes = 0;
+      jest.spyOn(blocks, 'run').mockImplementation((input) => {
+        if (input.step === 'implement') {
+          passes += 1;
+          mkdirSync(dirname(join(flow.tree, 'web/home/page.tsx')), { recursive: true });
+          writeFileSync(join(flow.tree, 'web/home/page.tsx'), `export const home = ${passes};\n`);
+          if (passes === 1) writeFileSync(join(flow.tree, STRAY), '<html><body>Settings, by hand</body></html>');
+          else rmSync(join(flow.tree, STRAY), { force: true });
+        }
+        return delegate(input);
+      });
+      await flow.person('resume');
+
+      const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
+      const first = `${implement[0]?.prompt}\n${implement[0]?.freshPrompt}`;
+      expect(first).toContain('/work/brief/images/plan/1/mockup-home-20x10.png');
+      expect(first).toContain('correct every visible difference');
+      expect(implement[1]?.prompt).toContain(STRAY);
+      expect(implement[1]?.prompt).toContain('only a plan writes the mockups folder');
+      const done = (await app.get(RunRepository).findRun(KEY_LOOK))!;
+      expect(done.attemptsChecks).toBe(1);
+      expect(check).toHaveBeenCalledTimes(1);
+      expect(existsSync(join(flow.tree, STRAY))).toBe(false);
+      expect(readFileSync(join(flow.tree, MOCKUP), 'utf8')).toBe(DRAWN);
+    } finally {
+      jest.restoreAllMocks();
+      await flow.close();
+    }
   });
 });
