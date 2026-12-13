@@ -7,6 +7,7 @@ import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/de
 import { isPartId, PART_ID_MAX_LENGTH } from '../../core/errors/pipeline-result';
 import type { SwarmloopEnv } from '../../config/env/env';
 import { keepAfter, keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
+import { sharedFiles } from '../shared/subtasks/file-overlap';
 
 interface TaskGraph {
   contract: string;
@@ -266,29 +267,46 @@ function topologicalOrder(tasks: Subtask[]): Subtask[] {
   return ordered;
 }
 
+/** An edge the file chain made: `later` waits for `earlier` because both change `file`. */
+export interface SharedFileEdge {
+  later: string;
+  earlier: string;
+  file: string;
+}
+
+/** The epic's own line for an edge, in the form of the contract's `decisions:`. */
+export function decisionLine(edge: SharedFileEdge): string {
+  return `${edge.later} depends on ${edge.earlier}: both change ${edge.file}`;
+}
+
 /**
- * Chains tasks that name one file with no dependency path between them: the later task in a topological order
- * depends on the earlier one, so no cycle can appear. The tasks in `started` go before the others, so a started task
- * counts as earlier than every task that has not started, and no edge is ever added to one. Returns one decisions
- * line per added edge.
+ * Chains tasks whose files overlap (a folder entry covers the files under it, see `filesOverlap`) with no dependency
+ * path between them: the later task in a topological order depends on the earlier one, so no cycle can appear. The
+ * tasks in `started` go before the others, so a started task counts as earlier than every task that has not started,
+ * and no edge is ever added to one. Returns the added edges.
  */
-export function chainSharedFiles(tasks: Subtask[], started: ReadonlySet<string> = new Set()): string[] {
+export function sharedFileEdges(tasks: Subtask[], started: ReadonlySet<string> = new Set()): SharedFileEdge[] {
   const ordered = topologicalOrder([
     ...tasks.filter((task) => started.has(task.id)),
     ...tasks.filter((task) => !started.has(task.id)),
   ]);
-  const decisions: string[] = [];
+  const edges: SharedFileEdge[] = [];
   ordered.forEach((later, position) => {
     if (started.has(later.id)) return;
     for (const earlier of ordered.slice(0, position).reverse()) {
-      const shared = later.files.find((file) => earlier.files.includes(file));
-      if (shared && !reaches(tasks, later.id, earlier.id) && !reaches(tasks, earlier.id, later.id)) {
+      const [file] = sharedFiles(later.files, earlier.files);
+      if (file && !reaches(tasks, later.id, earlier.id) && !reaches(tasks, earlier.id, later.id)) {
         later.depends.push(earlier.id);
-        decisions.push(`${later.id} depends on ${earlier.id}: both change ${shared}`);
+        edges.push({ later: later.id, earlier: earlier.id, file });
       }
     }
   });
-  return decisions;
+  return edges;
+}
+
+/** The edges of `sharedFileEdges` as one decisions line each. */
+export function chainSharedFiles(tasks: Subtask[], started: ReadonlySet<string> = new Set()): string[] {
+  return sharedFileEdges(tasks, started).map(decisionLine);
 }
 
 /** The ids of one cycle in dependency order, or null when the graph is acyclic. */

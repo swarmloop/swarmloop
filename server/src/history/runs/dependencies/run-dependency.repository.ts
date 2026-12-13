@@ -33,11 +33,32 @@ export class RunDependencyRepository {
     );
   }
 
-  /** Makes `dependsOnRunIds` the dependencies of `runId`: the rows it had before and are not in the list go. */
-  async replace(runId: number, dependsOnRunIds: readonly number[]): Promise<void> {
+  /** The runs each of `runIds` depends on through an edge the file chain made. A run with none is absent. */
+  async chainedOf(runIds: readonly number[]): Promise<DependencyMap> {
+    if (runIds.length === 0) return new Map();
+    const rows = await this.rows.find({
+      where: { runId: In([...runIds]), chained: true },
+      order: { dependsOnRunId: 'ASC' },
+    });
+    return group(
+      rows,
+      (row) => row.runId,
+      (row) => row.dependsOnRunId,
+    );
+  }
+
+  /**
+   * Makes `dependsOnRunIds` the dependencies of `runId`: the rows it had before and are not in the list go. The ids in
+   * `chained` are the edges the file chain made; the others are written by a person, a planner or a split.
+   */
+  async replace(runId: number, dependsOnRunIds: readonly number[], chained: readonly number[] = []): Promise<void> {
     await this.rows.manager.transaction(async (manager) => {
       await manager.delete(RunDependencyEntity, { runId });
-      const rows = unique(dependsOnRunIds).map((dependsOnRunId) => ({ runId, dependsOnRunId }));
+      const rows = unique(dependsOnRunIds).map((dependsOnRunId) => ({
+        runId,
+        dependsOnRunId,
+        chained: chained.includes(dependsOnRunId),
+      }));
       if (rows.length > 0) await manager.insert(RunDependencyEntity, rows);
     });
   }

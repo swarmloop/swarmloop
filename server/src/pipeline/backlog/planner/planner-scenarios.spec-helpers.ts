@@ -59,6 +59,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   const queries = backlogQueriesOn(app, clock);
   const support = new BacklogActionSupport(backlogs, clock);
   const taskRun = new TaskRunSkip(backlogs, runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
+  const moves = new TaskMoves(backlogs, queries, clock, support);
   const taskActions = new BacklogTaskActions(
     backlogs,
     queries,
@@ -66,7 +67,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     clock,
     support,
     new TaskAttachments(new AttachmentStore(config, clock)),
-    new TaskMoves(backlogs, queries, clock, support),
+    moves,
   );
   const remote = {
     clone: async (value: string) => {
@@ -83,7 +84,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     scope,
     taskActions,
     requirementActions,
-    new MilestoneMoves(queries, support),
+    new MilestoneMoves(queries, support, moves),
   );
   const { holds, passOn } = holdServices(app, clock);
   const rules = new PlannerRules(backlogs, runs, holds, chat);
