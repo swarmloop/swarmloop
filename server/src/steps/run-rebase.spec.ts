@@ -96,8 +96,8 @@ describe('run rebase', () => {
   it.each([
     ['a subtask waiting on a person the parent moves', { parentRunId: 7 }, true, PAST_GUARD],
     ['a working subtask the parent moves', { parentRunId: 7 }, true, PAST_GUARD],
-    ['a subtask waiting on a person a person moves', { parentRunId: 7 }, false, 'f36-1 is waiting'],
-    ['a run waiting on a person that is no subtask', { parentRunId: null }, true, 'f36-1 is waiting'],
+    ['a subtask waiting on a person a person moves', { parentRunId: 7 }, false, PAST_GUARD],
+    ['a run waiting on a person that is no subtask', { parentRunId: null }, true, PAST_GUARD],
   ])('takes %s only as the parent sends it', async (name, link, byParent, outcome) => {
     const run = { ...runOf({ state: 'waiting', status: 'waiting', code: SUBTASK_BLOCKED }), ...link };
     if (name.includes('working')) writeRunState(run, { status: 'running', currentStep: 'implement' });
@@ -120,21 +120,9 @@ describe('run rebase', () => {
 
   it.each([
     ['a split epic blocked by a subtask', { epicAt: EPIC_AT }, SUBTASK_BLOCKED, true, PAST_GUARD],
-    [
-      'a split epic blocked by a subtask, sent by a person',
-      { epicAt: EPIC_AT },
-      SUBTASK_BLOCKED,
-      false,
-      'f36-1 is waiting',
-    ],
-    [
-      'a run whose plan did not split, waiting on a person',
-      { epicAt: null },
-      SUBTASK_BLOCKED,
-      true,
-      'f36-1 is waiting',
-    ],
-    ['a split epic blocked for another reason', { epicAt: EPIC_AT }, REASON.ciNotRun, true, 'f36-1 is waiting'],
+    ['a split epic blocked by a subtask, sent by a person', { epicAt: EPIC_AT }, SUBTASK_BLOCKED, false, PAST_GUARD],
+    ['a run whose plan did not split, waiting on a person', { epicAt: null }, SUBTASK_BLOCKED, true, PAST_GUARD],
+    ['a split epic blocked for another reason', { epicAt: EPIC_AT }, REASON.ciNotRun, true, PAST_GUARD],
   ])('takes a main move of %s', async (_name, link, code, byMain, outcome) => {
     const run = { ...runOf({ state: 'waiting', status: 'waiting', code }), ...link };
     await expect(rebaseOf(run).rebase('f36-1', false, false, byMain)).rejects.toThrow(outcome);
@@ -279,6 +267,15 @@ describe('run rebase outcomes', () => {
     expect(seen.stamps).toEqual([]);
   });
 
+  it('ends a wait on a person that its move made stale when the move resumes the run', async () => {
+    const { rebase, run } = movingRun('checks', 'waiting', 'clean', { reason: ERROR_CODES.REBASE_CONFLICT });
+
+    expect(await rebase.rebase('f36-1')).toBe('resume');
+
+    expect(storedState(run).reason).toBeNull();
+    expect(run.currentStep).toBe('checks');
+  });
+
   it('a move with a conflict starts at implement', async () => {
     const { rebase, run, seen } = movingRun('pipeline', 'waiting', 'conflict');
 
@@ -311,8 +308,30 @@ describe('run rebase outcomes', () => {
       expect(seen.documents).toContainEqual([ARTIFACTS.rebaseConflict.kind, 'pending\n']);
     });
 
+    it('goes on from implement when an unfixed pipeline blocked it', async () => {
+      const { rebase, run } = movingRun('implement', 'waiting', 'clean', {
+        parentRunId: 7,
+        reason: ERROR_CODES.PIPELINE_UNFIXED,
+      });
+
+      expect(await rebase.rebase('f36-1', ...MOVED_BY_PARENT)).toBe('start');
+
+      expect(run.currentStep).toBe('implement');
+    });
+
+    it('goes on at its checks when it waited at its merge request', async () => {
+      const { rebase, run } = movingRun('merge-request', 'waiting', 'clean', {
+        parentRunId: 7,
+        reason: ERROR_CODES.STEP_FAILED,
+      });
+
+      expect(await rebase.rebase('f36-1', ...MOVED_BY_PARENT)).toBe('start');
+
+      expect(run.currentStep).toBe('checks');
+    });
+
     it.each([
-      ['waits on a person for another reason', ERROR_CODES.PIPELINE_UNFIXED, 'waiting', 'pipeline', false],
+      ['waits on a person for another reason', ERROR_CODES.SPEND_LIMIT, 'waiting', 'pipeline', false],
       ['waits on a sibling', ERROR_CODES.SUBTASK_WAITING, 'waiting', 'research', true],
     ])('stays as it was when it %s', async (_name, reason, status, step, keepsWait) => {
       const { rebase, run } = movingRun(step, status, 'clean', { parentRunId: 7, reason });
@@ -323,6 +342,16 @@ describe('run rebase outcomes', () => {
       expect(storedState(run)).toEqual(before);
       expect(run.currentStep).toBe(step);
     });
+  });
+
+  it("keeps a limit through a person's Rebase", async () => {
+    const { rebase, run } = movingRun('pipeline', 'waiting', 'clean', { reason: ERROR_CODES.SPEND_LIMIT });
+    const before = storedState(run);
+
+    expect(await rebase.rebase('f36-1')).toBe('stay');
+
+    expect(storedState(run)).toEqual(before);
+    expect(run.currentStep).toBe('pipeline');
   });
 
   it('starts an epic between passes at implement after a main move, still waiting there', async () => {

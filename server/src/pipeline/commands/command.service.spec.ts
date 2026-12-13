@@ -198,6 +198,27 @@ describe('CommandService', () => {
     }
   });
 
+  it('refuses a rebase while a writer holds the run, with the code and the state', async () => {
+    const testApp = await app('busy-rebase');
+    try {
+      const runs = testApp.get(RunRepository);
+      await save(runs, 'proj-1', 'implement', 'waiting');
+      await runs.claim('proj-1', 'implement');
+      const commands = testApp.get(CommandService);
+      const handler = jest.fn();
+      commands.register('rebase', handler);
+
+      const refused = commands.submit('rebase', 'proj-1', {});
+
+      await expect(refused).rejects.toMatchObject({
+        response: { code: 'RUN_BUSY', state: 'working', message: 'proj-1 is already running' },
+      });
+      expect(handler).not.toHaveBeenCalled();
+    } finally {
+      await testApp.close();
+    }
+  });
+
   it('refuses a command that expects another revision, with the code and the state', async () => {
     const testApp = await app('revision');
     try {

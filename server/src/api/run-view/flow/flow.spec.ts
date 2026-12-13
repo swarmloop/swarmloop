@@ -669,7 +669,11 @@ describe('sentence of a stop with its own next step', () => {
       const documents = stored('pending-implement\n', 'conflict');
       const parked = parkedConflictIn(documents, blocked);
       expect(parked).toBe(true);
-      expect(actionsFor('waiting', 'REBASE_CONFLICT', { parkedConflict: parked })).toEqual(['resume', 'replay']);
+      expect(actionsFor('waiting', 'REBASE_CONFLICT', { parkedConflict: parked })).toEqual([
+        'resume',
+        'replay',
+        'rebase',
+      ]);
       expect(resumeState(blocked, [], { parkedConflict: parked })).toBe('ready');
       expect(said(documents)).toBe(
         'The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.',

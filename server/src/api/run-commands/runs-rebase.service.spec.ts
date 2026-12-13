@@ -19,6 +19,8 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 
 import { REBASE_CONFLICT } from '../../git/rebase';
 
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+
 import { RunRebaseService } from './run-rebase.service';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { storedState, writeRunState } from '../../history/run-state';
@@ -255,6 +257,64 @@ describe('runs api', () => {
     }
   });
 
+  it('takes a Rebase of a run waiting on an unfixed pipeline and starts it again at implement', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-unfixed-'));
+    featureWorktree(root, 'proj-63');
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-63 started' }) };
+    const app = await seededBoot(root, pipeline);
+    try {
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const run = await remember(runs, documents, 'proj-63', 'implement', 'waiting');
+      writeRunState(run, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: ERROR_CODES.PIPELINE_UNFIXED, message: 'the pipeline stayed red' },
+      });
+      await storeRun(runs, run);
+      const before = (await runs.findRun('proj-63'))?.generation ?? 0;
+
+      const result = await app.get(RunRebaseService).rebase('proj-63');
+
+      expect(result).toEqual({ key: 'proj-63', status: 'started' });
+      expect(pipeline.startDetached).toHaveBeenCalledWith('proj-63');
+      const fresh = await runs.findRun('proj-63');
+      expect(fresh?.generation).toBe(before + 1);
+      expect(fresh?.currentStep).toBe('implement');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('rebases a run waiting on a conflict that is not parked and resumes its step', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-conflict-wait-'));
+    featureWorktree(root, 'proj-64');
+    const pipeline = { startDetached: jest.fn().mockResolvedValue({ exitCode: 0, message: 'proj-64 started' }) };
+    const app = await seededBoot(root, pipeline);
+    try {
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const run = await remember(runs, documents, 'proj-64', 'checks', 'waiting');
+      await documents.putDocument(run, 'implementation', '- changed the field\n');
+      writeRunState(run, {
+        status: 'waiting',
+        currentStep: 'checks',
+        reason: { code: ERROR_CODES.REBASE_CONFLICT, message: 'the rebase stopped at a conflict' },
+      });
+      await storeRun(runs, run);
+
+      const result = await app.get(RunRebaseService).rebase('proj-64');
+
+      expect(result).toEqual({ key: 'proj-64', status: 'started' });
+      expect(pipeline.startDetached).toHaveBeenCalledWith('proj-64', {});
+      const fresh = await runs.findRun('proj-64');
+      expect(fresh?.currentStep).toBe('checks');
+      expect(storedState(fresh as RunEntity).reason).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
   it('leaves a conflict in progress and does not skip the merge request', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-conflict-'));
     const { tree: demo, clone: demoClone } = featureWorktree(root, 'proj-56', 'demo');
@@ -468,7 +528,15 @@ describe('runs api', () => {
   });
 
   describe('a split parent', () => {
-    async function splitParent(subtaskStatus: 'running' | 'done', epicAt: string | null = EPIC_AT) {
+    async function splitParent(
+      subtaskStatus: 'running' | 'done' | 'waiting',
+      epicAt: string | null = EPIC_AT,
+      {
+        reason,
+        step = 'implement',
+        mergeRequest = true,
+      }: { reason?: string; step?: string; mergeRequest?: boolean } = {},
+    ) {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-rebase-split-'));
       const { tree, clone } = featureWorktree(root, 'proj-60');
       writeFileSync(join(tree, 'src', 'field.ts'), 'export const field = 1;\n');
@@ -492,11 +560,16 @@ describe('runs api', () => {
         `${JSON.stringify([{ id: 'a', title: 'A', status: 'running' }])}\n`,
       );
       const child = await runs.openSubtask('proj-60-a', parent.id, 'a');
-      writeRunState(child, { status: subtaskStatus, currentStep: 'implement', ownerPid: process.pid });
+      writeRunState(child, {
+        status: subtaskStatus,
+        currentStep: step,
+        ownerPid: process.pid,
+        reason: reason ? { code: reason, message: 'swarmloop branch is not pushed' } : undefined,
+      });
       await storeRun(runs, child);
       const records = [{ project: 'demo', iid: 1, url: 'https://code.example/1', draft: false, summary: '' }];
       await documents.putDocument(child, 'repos', 'demo\n');
-      await documents.putDocument(child, 'merge_request', renderMergeRequest(records));
+      if (mergeRequest) await documents.putDocument(child, 'merge_request', renderMergeRequest(records));
       const rebased: string[] = [];
       const commands = app.get(CommandService);
       jest.spyOn(commands, 'accept').mockImplementation((type, key) => {
@@ -577,6 +650,20 @@ describe('runs api', () => {
         const before = (await runs.findRun('proj-60'))?.generation ?? 0;
         await app.get(RunRebaseService).rebase('proj-60');
         expect((await runs.findRun('proj-60'))?.generation).toBe(before + 1);
+        expect(rebased).toEqual(['proj-60-a']);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it("moves a part that waits at its merge request when the epic's clean Rebase lands", async () => {
+      const { app, rebased } = await splitParent('waiting', EPIC_AT, {
+        reason: ERROR_CODES.STEP_FAILED,
+        step: 'merge-request',
+        mergeRequest: false,
+      });
+      try {
+        await app.get(RunRebaseService).rebase('proj-60');
         expect(rebased).toEqual(['proj-60-a']);
       } finally {
         await app.close();

@@ -3,8 +3,9 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
-import { blockedOnPerson, stepRuns } from '../../contract/states/waits';
+import { blockedOnPerson, stepRuns, waitsOnLimit } from '../../contract/states/waits';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { actionsFor } from '../../contract/commands/run-actions';
 import { isSubtask } from '../../contract/steps/subtask';
 import type { RebaseEvent, SubtaskMergeRequest, TaskMove } from '../../steps/shared/subtasks/subtask-ops';
 import type { DocumentRepository } from '../../history/documents/document.repository';
@@ -17,8 +18,9 @@ const MOVE_KEY = 'subtask-rebase-';
 
 /**
  * The rebase commands of the subtask runs of a parent. One rule decides which open parts move for every path that
- * moves an epic's branch: a part that waits on a question or a sibling moves and keeps its wait, a stopped part is
- * left as it is, and any other part moves as its state allows.
+ * moves an epic's branch: a part that waits on a question or a sibling moves and keeps its wait, a part that waits
+ * at any step on a wait that takes a Rebase moves with or without an event (and keeps its wait when it is a limit), a stopped part is left as it is, and any
+ * other part moves as its state allows.
  */
 export class SubtaskRebases {
   constructor(
@@ -104,15 +106,20 @@ export class SubtaskRebases {
   }
 
   /**
-   * How the run takes a rebase, or null when it does not: a stopped run is a person's, and a blocked or working one
-   * is moved only for an event. A run that keeps its wait moves when it has worktrees, a merge request or not.
+   * How the run takes a rebase, or null when it does not: a stopped run is a person's, and a failed or working one
+   * is moved only for an event. A run that keeps its wait, or waits on a wait that takes a Rebase, moves when it has
+   * worktrees, a merge request or not.
    */
   private async canTakeRebase(run: RunEntity, byEvent: boolean): Promise<{ keepsWait: boolean } | null> {
+    const { state, reason } = storedState(run);
     const states = byEvent ? ['failed', 'waiting', 'working'] : ['failed', 'waiting'];
-    if (!states.includes(storedState(run).state)) return null;
+    if (!states.includes(state)) return null;
     // A subtask moved by an event or kept in its wait has worktrees to move even before it made a merge request.
     const worktrees = !!(await this.documents.latestBody(run.key, ARTIFACTS.repos.kind));
     if (await this.keepsWait(run)) return worktrees ? { keepsWait: true } : null;
+    if (state === 'waiting' && worktrees && actionsFor(state, reason?.code ?? null).includes('rebase')) {
+      return { keepsWait: waitsOnLimit(state, reason) };
+    }
     if ((await this.mergeRequests(run)).length > 0 || (byEvent && worktrees)) return { keepsWait: false };
     return null;
   }
