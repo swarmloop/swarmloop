@@ -1,4 +1,6 @@
 import { REASON } from '../../../contract/reasons/reason-words';
+import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../contract/states/environment-build';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { storedState } from '../../../history/run-state';
 import type { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
@@ -60,4 +62,13 @@ export function waitsForMain(run: RunEntity): boolean {
 /** The head a passing main names; a main with no CI may name none, and then its state names the event. */
 export function headOf(reading: MainReading | undefined): string {
   return (reading && 'head' in reading ? reading.head : null) || (reading?.state ?? '');
+}
+
+/** The environment build the run waits on, or null for a run that waits for its fix task or a green main. */
+export async function brokenBuild(
+  documents: Pick<DocumentRepository, 'latestBody'>,
+  run: RunEntity,
+): Promise<EnvironmentBuildFailure | null> {
+  const body = await documents.latestBody(run.key, ENVIRONMENT_BUILD);
+  return body ? (JSON.parse(body) as EnvironmentBuildFailure) : null;
 }

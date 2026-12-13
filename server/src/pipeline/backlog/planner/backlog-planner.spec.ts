@@ -656,7 +656,7 @@ describe('BacklogPlanner', () => {
       ]);
     }));
 
-  it('starts only the fix task of a red main, and the other tasks after the main is green', () =>
+  it('starts the fix task of a red main, and holds a task that is not started until the fix merges', () =>
     withTurns(async (h) => {
       const id = await backlogOf(h);
       const milestone = await h.seedMilestone(id, 1);
@@ -666,11 +666,12 @@ describe('BacklogPlanner', () => {
       await h.tick();
       await h.planner.whenIdle();
       expect(h.agent.launches).toHaveLength(1);
-      expect(h.started()).toEqual([]);
+      expect(h.started()).toEqual(['feature']);
 
+      await h.seedTask(id, 'later', { milestoneId: milestone.id });
       await h.tick();
-      expect(h.started()).toEqual(['fix-main']);
-      expect((await h.task(id, 'feature')).note).toBe('waits for fix-main, which fixes the main of web');
+      expect(h.started()).toEqual(['feature', 'fix-main']);
+      expect((await h.task(id, 'later')).note).toBe('waits for fix-main, which fixes the main of web');
     }));
 
   it('holds a dependent of a merged task until the planner has read the merge, then starts it', () =>
