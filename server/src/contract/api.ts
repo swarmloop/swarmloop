@@ -311,7 +311,6 @@ export interface VisitView {
   /** The attempt whose log this visit wrote, for `GET /runs/:key/steps/:step/log?attempt=`. Null when it has none. */
   attemptId: string | null;
   logBytes: number;
-  logLines: number;
   documents: { kind: string; attempt: number; body: string; createdAt: string }[];
   exchanges: AgentCallView[];
   /** `source` is `agent`, `setup`, or the index of the check command whose container was sampled. */
@@ -379,7 +378,6 @@ export interface HistoryView {
     /** What `VisitView` says of a visit's log. A stored visit's attempt is where to read it. */
     attemptId: string | null;
     logBytes: number;
-    logLines: number;
     id: number;
     step: string;
     attempt: number;

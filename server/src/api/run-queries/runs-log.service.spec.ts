@@ -79,7 +79,7 @@ describe('step log api', () => {
     });
   });
 
-  it('counts every line of the log of a stored visit that is longer than one read chunk', async () => {
+  it('takes the size of the log of a stored visit from its file, however long', async () => {
     await withApp(async (queries, app, root) => {
       const run = await save(app.get(RunRepository), 'proj-6', 'implement', 'waiting');
       await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
@@ -87,7 +87,8 @@ describe('step log api', () => {
       await log(root, 'proj-6-implement-att-1-output.txt', body);
       const [visit] = (await queries.step('proj-6', 'implement')).visits;
       expect(Buffer.byteLength(body)).toBeGreaterThan(3 * 64 * 1024);
-      expect(visit).toMatchObject({ logBytes: Buffer.byteLength(body), logLines: 20_000 });
+      expect(visit).toMatchObject({ logBytes: Buffer.byteLength(body) });
+      expect(visit).not.toHaveProperty('logLines');
     });
   });
 
@@ -146,31 +147,62 @@ describe('step log api', () => {
       });
     }
 
-    it('answers the last lines for tail, the lines from a 1-based line for from, and both together', async () => {
+    it('answers the last bytes first, an earlier slice by before, and starts each slice at a line start', async () => {
       await seeded(async (queries) => {
-        const read = async (paging: { tail?: string; from?: string }) =>
-          (await queries.stepLog('proj-5', 'implement', 'att-1', paging)).text;
-        expect(await read({ tail: '2' })).toBe('line 9\nline 10\n');
-        expect(await read({ tail: '50' })).toBe(numbered);
-        expect(await read({ from: '9' })).toBe('line 9\nline 10\n');
-        expect(await read({ from: '3', tail: '2' })).toBe('line 3\nline 4\n');
-        expect(await read({})).toBe(numbered);
-        expect((await queries.stepLog('proj-5', 'implement', 'att-1', { tail: '2' })).length).toBe(numbered.length);
+        const read = (paging: { before?: string; size?: string }) =>
+          queries.stepLog('proj-5', 'implement', 'att-1', paging);
+        const last = await read({ size: '20' });
+        expect(last).toEqual({ text: 'line 9\nline 10\n', length: numbered.length, from: numbered.length - 15 });
+        const earlier = await read({ before: String(last.from), size: '20' });
+        expect(earlier.text).toBe('line 7\nline 8\n');
+        expect(earlier.from).toBe(last.from - 14);
+        expect((await read({ before: '14', size: '20' })).text).toBe('line 1\nline 2\n');
+        expect(await read({ size: '1000' })).toEqual({ text: numbered, length: numbered.length, from: 0 });
+        expect((await read({})).text).toBe(numbered);
       });
     });
 
-    it('redacts the file before it cuts, and refuses a value that is not a count', async () => {
+    it('serves a slice with no newline from its own start, so a long line still pages', async () => {
+      await withApp(async (queries, app, root) => {
+        const run = await save(app.get(RunRepository), 'proj-7', 'implement', 'waiting');
+        await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
+        await log(root, 'proj-7-implement-att-1-output.txt', `a\n${'x'.repeat(30)}\n`);
+        const read = await queries.stepLog('proj-7', 'implement', 'att-1', { size: '10' });
+        expect(read).toMatchObject({ text: 'xxxxxxxxx\n', from: 23 });
+      });
+    });
+
+    it('reads one slice of a long log and never the whole file', async () => {
+      await withApp(async (queries, app, root) => {
+        const run = await save(app.get(RunRepository), 'proj-8', 'implement', 'waiting');
+        await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
+        const body = Array.from({ length: 20_000 }, (_, index) => `line ${index}`).join('\n');
+        await log(root, 'proj-8-implement-att-1-output.txt', body);
+        const whole = jest.spyOn(fsPromises, 'readFile');
+        try {
+          const read = await queries.stepLog('proj-8', 'implement', 'att-1', { size: '100' });
+          expect(read.length).toBe(Buffer.byteLength(body));
+          expect(Buffer.byteLength(read.text)).toBeLessThanOrEqual(100);
+          expect(read.text.endsWith('line 19999')).toBe(true);
+          expect(whole).not.toHaveBeenCalled();
+        } finally {
+          whole.mockRestore();
+        }
+      });
+    });
+
+    it('redacts the slice, and refuses a value that is not a count', async () => {
       await withApp(async (queries, app, root) => {
         const run = await save(app.get(RunRepository), 'proj-6', 'implement', 'waiting');
         await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
-        await log(root, 'proj-6-implement-att-1-output.txt', 'a\nBearer\nabc123\nb\n');
-        const tail = await queries.stepLog('proj-6', 'implement', 'att-1', { tail: '2' });
-        expect(tail.text).toBe('Bearer ***\nb\n');
-        expect(tail.length).toBe('a\nBearer\nabc123\nb\n'.length);
-        await expect(queries.stepLog('proj-6', 'implement', 'att-1', { tail: '-1' })).rejects.toBeInstanceOf(
+        await log(root, 'proj-6-implement-att-1-output.txt', 'a\npush ghp_abcdef123456 done\nb\n');
+        const tail = await queries.stepLog('proj-6', 'implement', 'att-1', { size: '30' });
+        expect(tail.text).toBe('push *** done\nb\n');
+        expect(tail.length).toBe('a\npush ghp_abcdef123456 done\nb\n'.length);
+        await expect(queries.stepLog('proj-6', 'implement', 'att-1', { size: '-1' })).rejects.toBeInstanceOf(
           BadRequestException,
         );
-        await expect(queries.stepLog('proj-6', 'implement', 'att-1', { from: 'x' })).rejects.toBeInstanceOf(
+        await expect(queries.stepLog('proj-6', 'implement', 'att-1', { before: 'x' })).rejects.toBeInstanceOf(
           BadRequestException,
         );
       });
@@ -190,14 +222,18 @@ describe('step log api', () => {
       await writeFile(checkOutputPath(root, key, 'checks', 'att-1', 0), body);
     }
 
-    it('reads the full output of a command with fifty thousand lines through the step log route', async () => {
+    it('pages the output of a command with fifty thousand lines through the step log route', async () => {
       await withApp(async (queries, app, root) => {
         const body = `${Array.from({ length: 50_000 }, (_, line) => `line ${line}`).join('\n')}\n`;
         await checksRun(app, root, 'proj-8', body);
-        expect((await queries.stepLog('proj-8', 'checks', 'att-1', { command: '0' })).text).toBe(body);
-        expect((await queries.stepLog('proj-8', 'checks', null, { command: '0', tail: '2' })).text).toBe(
-          'line 49998\nline 49999\n',
-        );
+        const last = await queries.stepLog('proj-8', 'checks', null, { command: '0', size: '30' });
+        expect(last).toMatchObject({ text: 'line 49998\nline 49999\n', length: Buffer.byteLength(body) });
+        const earlier = await queries.stepLog('proj-8', 'checks', 'att-1', {
+          command: '0',
+          before: String(last.from),
+          size: '12',
+        });
+        expect(earlier.text).toBe('line 49997\n');
       });
     });
 

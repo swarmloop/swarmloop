@@ -15,7 +15,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import { AttemptSelector } from './attempt-selector';
 import { SeriesChart } from './series';
-import { getFlow, getHistory, getRunLog } from '../../../lib/endpoints/endpoints';
+import { getFlow, getHistory, getRunLogPage } from '../../../lib/endpoints/endpoints';
 import { useDocumentTitle } from '../../../lib/appearance/document-title';
 import { count, duration, memory, money, when } from '../../../lib/format/format';
 import { documentsByKind, tokensByModel } from './history';
@@ -24,7 +24,7 @@ import { relaunchLine } from '../status/relaunch-words';
 import { useLiveBridge } from '../../shell';
 import { useViewUrl } from '../../../lib/view-url';
 import { historyPath, historyVisitOf } from '../../../lib/view-paths';
-import { LOG_CHUNK } from './use-visit-log';
+import { leftOutLine, LOG_CHUNK } from './paged-log';
 import { LogTranscript } from './log-transcript';
 import { CallAccordion } from '../transcript/call-accordion';
 import { DocumentBody } from '../transcript/details/document-detail';
@@ -139,7 +139,7 @@ export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
           </Accordion>
         ))}
         {view.stats
-          .filter((stat) => stat.attemptId && stat.logLines > 0)
+          .filter((stat) => stat.attemptId && stat.logBytes > 0)
           .map((stat) => (
             <LogAccordion key={stat.attemptId} runKey={runKey} stat={stat} />
           ))}
@@ -254,13 +254,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The log of one visit, read from the server when the person opens it: its last lines. */
+/** The log of one visit, read from the server when the person opens it: its last bytes. */
 function LogAccordion({ runKey, stat }: { runKey: string; stat: HistoryView['stats'][number] }): ReactElement {
   const [raw, setRaw] = useState<string | null>(null);
   const open = (expanded: boolean): void => {
     if (expanded && raw === null && stat.attemptId) {
-      getRunLog(runKey, stat.step, stat.attemptId, { tail: LOG_CHUNK })
-        .then((text) => setRaw(text ?? ''))
+      getRunLogPage(runKey, stat.step, stat.attemptId, { size: LOG_CHUNK })
+        .then((page) => setRaw(page ? (page.from > 0 ? leftOutLine(page.from) : '') + page.text : ''))
         .catch(() => setRaw(''));
     }
   };

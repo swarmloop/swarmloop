@@ -30,14 +30,21 @@ describe('the run log route for a signed-in person', () => {
     expect(await status('/runs/%2e%2e/steps/plan/log')).toBe(404);
   });
 
-  it('answers the text asked for with the length of the whole log in a header', async () => {
+  it('answers the bytes asked for with the file size and the first served offset in headers', async () => {
     await save(app.app.get(RunRepository), 'proj-1', 'implement', 'waiting');
     mkdirSync(join(app.root, 'data'), { recursive: true });
     writeFileSync(join(app.root, 'data', 'proj-1-implement-att-1-output.txt'), 'one\ntwo\nthree\n');
-    const response = await fetch(`${app.url}/runs/proj-1/steps/implement/log?tail=1`, { headers: app.auth });
-    expect(response.status).toBe(200);
-    expect(await response.text()).toBe('three\n');
-    expect(response.headers.get('x-log-length')).toBe(String('one\ntwo\nthree\n'.length));
-    expect(response.headers.get('content-type')).toContain('text/plain');
+    const read = async (query: string) => {
+      const response = await fetch(`${app.url}/runs/proj-1/steps/implement/log?${query}`, { headers: app.auth });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('text/plain');
+      return {
+        text: await response.text(),
+        length: response.headers.get('x-log-length'),
+        from: response.headers.get('x-log-from'),
+      };
+    };
+    expect(await read('size=8')).toEqual({ text: 'three\n', length: '14', from: '8' });
+    expect(await read('before=8&size=4')).toEqual({ text: 'two\n', length: '14', from: '4' });
   });
 });
