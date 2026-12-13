@@ -61,7 +61,7 @@ Older installs kept `data/`, the worktrees and the checkouts in folders of the h
 From a clone:
 
 ```sh
-docker compose down && scripts/move-to-volumes.sh && docker compose up -d --wait
+docker compose down && bash scripts/move-to-volumes.sh && docker compose up -d --wait
 ```
 
 From a release folder, one command fetches the new `compose.yml` and `move-to-volumes.sh`, stops the stack, moves and starts it:
