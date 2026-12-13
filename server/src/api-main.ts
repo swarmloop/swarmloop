@@ -51,6 +51,7 @@ async function bootstrap(): Promise<void> {
     closeOnStop(app);
     app.enableCors({ origin: allowedOrigins(env.SWARMLOOP_PUBLIC_URL), credentials: true });
     app.useWebSocketAdapter(new IoAdapter(app));
+    await app.get(Housekeeping).prepare();
     await warmRuntimeModelLists(env, app.get(StoredModels));
     assertAgents(env);
     await app.listen(env.SWARMLOOP_API_PORT, env.SWARMLOOP_API_HOST);
