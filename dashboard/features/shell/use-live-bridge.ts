@@ -2,7 +2,7 @@
 
 import type { ReactElement, ReactNode } from 'react';
 import { createContext, createElement, useContext, useEffect, useState, useSyncExternalStore } from 'react';
-import { getRunLogTail } from '../../lib/endpoints/endpoints';
+import { getRunLogPage } from '../../lib/endpoints/endpoints';
 import { liveSocket } from '../../lib/live';
 import type { FlowView, RunSummary } from '@contract/api';
 import type { LiveBacklog } from '@contract/backlog/chat';
@@ -137,7 +137,7 @@ function createStore(): LiveStore {
   };
   const follower = new LogFollower(
     (logs) => update({ logs }),
-    (key, step, command, lines) => getRunLogTail(key, step, command, lines),
+    (key, step, command, size) => getRunLogPage(key, step, undefined, { size, command }),
   );
   return {
     subscribe(listener) {

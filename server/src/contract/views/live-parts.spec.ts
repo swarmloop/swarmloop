@@ -5,8 +5,8 @@ import {
   applyLogNote,
   applyLogPart,
   flowPartOf,
-  LIVE_CHECK_LINES,
-  LIVE_LOG_LINES,
+  LIVE_CHECK_BYTES,
+  LIVE_LOG_BYTES,
   mergeSamples,
   shownFromTail,
   type ShownLog,
@@ -20,6 +20,8 @@ const part = (at: number, text: string, extra: Partial<LiveLogPart> = {}): LiveL
   text,
   ...extra,
 });
+const kilobyteLines = (count: number): string[] =>
+  Array.from({ length: count }, (_, index) => `${index}`.padEnd(1023, 'x') + '\n');
 const sample = (at: string, source = 'agent', cpu = 1): LiveSample => ({ at, cpu, memory: 1, source });
 
 function applied(parts: LiveLogPart[]): ShownLog {
@@ -127,20 +129,25 @@ describe('applyLogPart', () => {
     expect(shown.usage).toEqual(usage);
   });
 
-  it('keeps the last lines of a log, says how much is left out, and moves start', () => {
-    const lines = Array.from({ length: LIVE_LOG_LINES + 5 }, (_, index) => `line ${index}\n`);
-    const shown = applied([
-      part(0, lines.slice(0, 3).join('')),
-      part(lines.slice(0, 3).join('').length, lines.slice(3).join('')),
-    ]);
+  it('keeps the last bytes of a log at a line start, says how many are left out, and moves start', () => {
+    const lines = kilobyteLines(LIVE_LOG_BYTES / 1024 + 5);
+    const first = lines.slice(0, 3).join('');
+    const shown = applied([part(0, first), part(first.length, lines.slice(3).join(''))]);
     expect(shown.text).toBe(lines.slice(5).join(''));
-    expect(shown.start).toBe(lines.slice(0, 5).join('').length);
-    expect(shown.body.split('\n')[0]).toMatch(/earlier output is not shown; History has the whole log/);
+    expect(shown.start).toBe(5 * 1024);
+    expect(shown.body.split('\n')[0]).toBe('… 5120 bytes of earlier output are not shown; History has the whole log');
     expect(shown.body.endsWith(shown.text)).toBe(true);
   });
 
-  it('keeps fewer lines of a check command', () => {
-    const lines = Array.from({ length: LIVE_CHECK_LINES + 1 }, (_, index) => `line ${index}\n`);
+  it('moves a window that starts inside a line forward to the next line', () => {
+    const lines = Array.from({ length: 17 }, (_, index) => `${index}`.padEnd(999, 'x') + '\n');
+    const shown = applied([part(0, lines.join(''), { command: 2 })]);
+    expect(shown.text).toBe(lines.slice(1).join(''));
+    expect(shown.start).toBe(1000);
+  });
+
+  it('keeps fewer bytes of a check command', () => {
+    const lines = kilobyteLines(LIVE_CHECK_BYTES / 1024 + 1);
     const shown = applied([part(0, lines.join(''), { command: 2 })]);
     expect(shown.command).toBe(2);
     expect(shown.text).toBe(lines.slice(1).join(''));
@@ -166,25 +173,47 @@ describe('applyLogPart', () => {
 
 describe('shownFromTail', () => {
   it('followed by later parts equals the window of the parts applied from offset 0', () => {
-    const lines = Array.from({ length: LIVE_LOG_LINES + 1000 }, (_, index) => `line ${index}\n`);
+    const lines = kilobyteLines(LIVE_LOG_BYTES / 1024 + 100);
     const text = lines.join('');
-    const cutAt = lines.slice(0, 1500).join('').length;
-    const readAt = lines.slice(0, 2600).join('').length;
+    const cutAt = 150 * 1024;
+    const readAt = 200 * 1024;
     const watched = applied([
       part(0, text.slice(0, cutAt)),
       part(cutAt, text.slice(cutAt, readAt)),
       part(readAt, text.slice(readAt)),
     ]);
-    const tail = lines.slice(600, 2600).join('');
-    const joined = shownFromTail('run-1', 'implement', undefined, tail, readAt);
+    const from = 70 * 1024;
+    const joined = shownFromTail('run-1', 'implement', undefined, text.slice(from, readAt), from, readAt);
     const caught = applyLogPart(joined, part(readAt, text.slice(readAt))) as ShownLog;
     expect(caught.end).toBe(watched.end);
     expect(caught.text).toBe(watched.text);
     expect(caught.body).toBe(watched.body);
   });
 
-  it('puts the end of the log where the read says, also when the tail is shorter than the file', () => {
-    const shown = shownFromTail('run-1', 'implement', undefined, 'tail\n', 1000);
+  it('joins a log with multi-byte characters mid-step and ends equal to the client that watched from the start', () => {
+    const bytes = (text: string) => Buffer.byteLength(text);
+    const first = '✓ passed → done …\n';
+    const second = 'é ✓ next line\n';
+    const third = '→ last\n';
+    const watched = applied([part(0, first), part(bytes(first), second), part(bytes(first + second), third)]);
+    const tail = first + second;
+    const joined = shownFromTail('run-1', 'implement', undefined, tail, 0, bytes(tail));
+    const caught = applyLogPart(joined, part(bytes(tail), third)) as ShownLog;
+    expect(caught.text).toBe(watched.text);
+    expect(caught.end).toBe(bytes(first + second + third));
+    expect(caught.end).toBe(watched.end);
+  });
+
+  it('keeps the window start in bytes when it cuts a log of multi-byte lines', () => {
+    const line = `${'✓'.repeat(100)}\n`;
+    const lines = Array.from({ length: Math.ceil(LIVE_LOG_BYTES / Buffer.byteLength(line)) + 2 }, () => line);
+    const shown = applied([part(0, lines.join(''))]);
+    expect(shown.text.startsWith('✓')).toBe(true);
+    expect(shown.start + Buffer.byteLength(shown.text)).toBe(shown.end);
+  });
+
+  it('puts the start where the read starts and the end where the file ends', () => {
+    const shown = shownFromTail('run-1', 'implement', undefined, 'tail\n', 995, 1000);
     expect(shown).toMatchObject({ start: 995, end: 1000, text: 'tail\n' });
     expect(applyLogPart(shown, part(1000, 'more\n'))).toMatchObject({ text: 'tail\nmore\n', end: 1005 });
   });

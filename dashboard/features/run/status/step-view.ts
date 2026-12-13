@@ -33,7 +33,6 @@ export function fileView(step: string, body: string): StepView {
         decision: null,
         attemptId: null,
         logBytes: 0,
-        logLines: 0,
         documents: [
           { kind: 'log', attempt: 1, body: body || 'waiting for output\n', createdAt: new Date().toISOString() },
         ],

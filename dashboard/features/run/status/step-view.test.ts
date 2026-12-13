@@ -42,7 +42,6 @@ function visit(partial: Partial<StepView['visits'][number]> = {}): StepView['vis
     decision: null,
     attemptId: null,
     logBytes: 0,
-    logLines: 0,
     documents: [],
     exchanges: [],
     samples: [],

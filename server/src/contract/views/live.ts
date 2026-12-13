@@ -24,7 +24,7 @@ export interface LiveLogPart {
   step: string;
   /** The index of the check command the part belongs to. Only the checks step sets it. */
   command?: number;
-  /** Where `text` starts in the log file. A part at 0 starts the log over. */
+  /** Where `text` starts in the log file, in bytes. A part at 0 starts the log over. */
   at: number;
   text: string;
   /** Only the samples taken since the last part. */

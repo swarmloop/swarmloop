@@ -1,4 +1,4 @@
-import { api, runLog, runLogTail, type LogPaging } from '../api';
+import { api, runLog, runLogPage, type LogPage, type LogPaging } from '../api';
 import type {
   AddProjectBody,
   CreateRepositoryBody,
@@ -130,13 +130,13 @@ export const listRemote = (): Promise<RemoteListView> => api<RemoteListView>('/c
 export const refreshRemote = (): Promise<RemoteListView> => api<RemoteListView>('/checkouts/remote/refresh', post());
 /** One command of no run, as its actor reads it. */
 export const getCommand = (id: string): Promise<CommandView> => api<CommandView>(`/commands/${encodeURIComponent(id)}`);
-/** The tail of a running log with where the whole log ends; null when the server has none. */
-export const getRunLogTail = (
+/** One part of a log with where it starts and where the whole log ends; null when the server has none. */
+export const getRunLogPage = (
   key: string,
   name: string,
-  command: number | undefined,
-  lines: number,
-): Promise<{ text: string; length: number } | null> => runLogTail(key, name, command, lines);
+  attempt?: string,
+  paging?: LogPaging,
+): Promise<LogPage | null> => runLogPage(key, name, attempt, paging);
 export const getRunLog = (key: string, name: string, attempt?: string, paging?: LogPaging): Promise<string | null> =>
   runLog(key, name, attempt, paging);
 

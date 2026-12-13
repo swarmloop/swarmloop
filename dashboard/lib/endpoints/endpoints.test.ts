@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, runLog } from '../api';
+import { api, runLog, runLogPage } from '../api';
 import {
   createRun,
   disconnectIntegration,
@@ -17,6 +17,7 @@ import {
   getSession,
   logout,
   getRunLog,
+  getRunLogPage,
   getOverview,
   getStats,
   getRunFiles,
@@ -38,7 +39,7 @@ import {
   uploadFile,
 } from './endpoints';
 
-vi.mock('../api', () => ({ api: vi.fn(), runLog: vi.fn() }));
+vi.mock('../api', () => ({ api: vi.fn(), runLog: vi.fn(), runLogPage: vi.fn() }));
 
 beforeEach(() => {
   vi.mocked(api).mockReset();
@@ -212,5 +213,13 @@ describe('endpoints', () => {
 
     await expect(getRunLog('run-1', 'code-review-quality')).resolves.toBe('notes');
     expect(runLog).toHaveBeenCalledWith('run-1', 'code-review-quality', undefined, undefined);
+  });
+
+  it('reads a part of a run log through runLogPage', async () => {
+    const page = { text: 'notes', from: 12, length: 40 };
+    vi.mocked(runLogPage).mockResolvedValue(page);
+
+    await expect(getRunLogPage('run-1', 'checks', 'att-1', { size: 8, command: 1 })).resolves.toBe(page);
+    expect(runLogPage).toHaveBeenCalledWith('run-1', 'checks', 'att-1', { size: 8, command: 1 });
   });
 });
