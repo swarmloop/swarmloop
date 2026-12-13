@@ -406,11 +406,11 @@ describe('AgentLauncher for an owner that is not a run', () => {
     return { run, launch, recorded, finishVisit, owner };
   }
 
-  it('launches with the login and the owner spend, and counts the calls on the owner', async () => {
+  it('launches with the login and the kept owner spend, counts the calls on the owner and leaves its spend copy alone', async () => {
     const { run, launch, owner } = setup([{ ...ran, responseText: 'done' }]);
     await launch();
     expect(run.mock.calls[0][0]).toMatchObject({ login: 'ada', spentUsd: 1, attemptId: '' });
-    expect(owner).toMatchObject({ agentCalls: 1, spentUsd: 1.5 });
+    expect(owner).toMatchObject({ agentCalls: 1, spentUsd: 1 });
   });
 
   it('moves to the next agent of its own list on a limit and records the limited visit through the owner', async () => {

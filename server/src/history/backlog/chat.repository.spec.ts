@@ -34,6 +34,16 @@ describe('BacklogChatRepository', () => {
       expect(await db.chat.usdByMilestone(id)).toEqual(new Map([[first.id as number, 1.75]]));
     }));
 
+  it('keeps the usd and tokens of a turn that a save of its row updates', () =>
+    withPlanner(async (db) => {
+      const id = await db.addBacklog();
+      await db.chat.saveTurn({ ...turn(id, 'a', 'running'), usd: 1.5, tokensIn: 7, tokensOut: 3 });
+      const stored = (await db.chat.findTurn('a'))!;
+      const saved = await db.chat.saveTurn({ ...stored, status: 'done', usd: 0, tokensIn: 0, tokensOut: 0 });
+      expect(saved).toMatchObject({ status: 'done', usd: 1.5, tokensIn: 7, tokensOut: 3 });
+      expect(await db.chat.findTurn('a')).toMatchObject({ status: 'done', usd: 1.5, tokensIn: 7, tokensOut: 3 });
+    }));
+
   it('answers the spend per milestone from the index of backlog, milestone and spend, not from the turns', () =>
     withPlanner(async (db) => {
       const id = await db.addBacklog();

@@ -299,7 +299,6 @@ export class RunSettler {
     }
     const rows = run.activeAttempt === null ? [] : await this.calls.rowsOfAttempt(run.activeAttempt);
     const charge = figuresOf(rows);
-    run.spentUsd += charge.usd;
     const decision = await decide();
     writeRunState(
       run,

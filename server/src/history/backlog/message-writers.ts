@@ -89,9 +89,15 @@ export function messageWritersOn(manager: EntityManager): MessageWriters {
     },
     async saveTurn(record: BacklogTurnRecord): Promise<BacklogTurnRecord> {
       // A field a turn does not set yet stays out of the insert, so the column keeps its default.
-      return toTurn(
-        await saveRow(manager, BacklogTurnEntity, { ...record, id: record.id as number } as BacklogTurnEntity),
-      );
+      if (!record.id) {
+        return toTurn(
+          await saveRow(manager, BacklogTurnEntity, { ...record, id: record.id as number } as BacklogTurnEntity),
+        );
+      }
+      // The call log keeps the turn's usd and tokens as its requests arrive, so an update never writes them.
+      const { usd: _usd, tokensIn: _in, tokensOut: _out, ...fields } = record;
+      await saveRow(manager, BacklogTurnEntity, fields as BacklogTurnEntity);
+      return toTurn(await manager.findOneByOrFail(BacklogTurnEntity, { id: record.id }));
     },
   };
 }

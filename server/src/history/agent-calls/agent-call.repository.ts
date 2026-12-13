@@ -228,20 +228,6 @@ export class AgentCallRepository {
     return (await this.totals('run_key', runKey)).tokens;
   }
 
-  async spendOfTurn(turnKey: string): Promise<number> {
-    return (await this.totals('turn_key', turnKey)).usd;
-  }
-
-  /** What the calls of one backlog turn read (input plus cache read plus cache write) and wrote, in one query. */
-  async turnTokens(turnKey: string): Promise<{ tokensIn: number; tokensOut: number }> {
-    const [row] = await this.dataSource.query<{ tokensIn: number | null; tokensOut: number | null }[]>(
-      `SELECT SUM(input_tokens + cache_read_tokens + cache_write_tokens) AS tokensIn, SUM(output_tokens) AS tokensOut
-       FROM agent_exchanges WHERE turn_key = ?`,
-      [turnKey],
-    );
-    return { tokensIn: Number(row?.tokensIn) || 0, tokensOut: Number(row?.tokensOut) || 0 };
-  }
-
   async spendOfChat(chatId: string): Promise<number> {
     return (await this.totals('chat_id', chatId)).usd;
   }

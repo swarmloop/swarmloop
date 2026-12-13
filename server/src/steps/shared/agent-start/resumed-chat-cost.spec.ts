@@ -89,6 +89,8 @@ async function visitsOfOneChat(
       undefined,
       new AgentCallRecorder(
         db.app.get(AgentCallRepository),
+        db.app.get(RunRepository),
+        db.app.get(BacklogChatRepository),
         new CallContexts(
           db.app.get(RunRepository),
           db.app.get(BacklogRepository),
