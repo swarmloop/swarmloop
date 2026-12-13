@@ -25,6 +25,23 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     // A main with no pipeline reads as no CI and passes; the wait needs a main whose pipeline fails.
     flow.host.ci.failBranch('main', 'main is red');
   };
+  /** An open task that fixes the main of demo, next to the task of the run the backlog was seeded with. */
+  const addFixTask = async () => {
+    const backlogs = flow.app.app.get(BacklogRepository);
+    const [backlog] = await backlogs.listBacklogs();
+    const [runTask] = await backlogs.tasks(backlog.id as number);
+    return backlogs.saveTask({
+      ...runTask,
+      id: undefined,
+      key: undefined,
+      slug: 'fix',
+      runKey: null,
+      fixesMain: 'demo',
+      position: 2,
+    });
+  };
+  const mergeFix = (fix: Awaited<ReturnType<typeof addFixTask>>) =>
+    flow.app.app.get(BacklogRepository).saveTask({ ...fix, status: 'merged' });
   const rebaseKeys = () => sent.filter((command) => command.type === 'rebase').map((command) => command.key);
 
   afterEach(async () => {
@@ -43,18 +60,7 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     await documents().putDocument(run, 'requirements', requirements);
     await documents().putDocument(run, 'repos', 'demo\n');
     await kit.seedBacklog();
-    const backlogs = flow.app.app.get(BacklogRepository);
-    const [backlog] = await backlogs.listBacklogs();
-    const [epicTask] = await backlogs.tasks(backlog.id as number);
-    const fix = await backlogs.saveTask({
-      ...epicTask,
-      id: undefined,
-      key: undefined,
-      slug: 'fix',
-      runKey: null,
-      fixesMain: 'demo',
-      position: 2,
-    });
+    const fix = await addFixTask();
     const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
 
     await backlogPass();
@@ -62,7 +68,7 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     expect(await stateOf(KEY)).toMatchObject({ state: 'waiting', reason: { code: REASON.waitsForMain } });
 
     // Main's CI is still red: the merge of the fix is what wakes the run.
-    await backlogs.saveTask({ ...fix, status: 'merged' });
+    await mergeFix(fix);
     await backlogPass();
     await settleAll();
 
@@ -72,7 +78,7 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     expect(sent.every((command) => ['rebase', 'resume'].includes(command.type))).toBe(true);
   });
 
-  it('wakes an epic whose part waits for a green main through its main move, which moves the part and resumes it', async () => {
+  it('wakes an epic whose part waits for the fix of main once the fix merged while main still reads red, and moves the part and resumes it', async () => {
     await boot();
     await seedEpic([task('a')]);
     const part = (await runs().findRun(childKey('a')))!;
@@ -85,13 +91,14 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
       reason: { code: 'SUBTASK_WAITING', message: 'a subtask waits' },
     });
     await storeRun(runs(), epic);
+    const fix = await addFixTask();
+    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
 
     await backlogPass();
     expect(rebaseKeys()).toEqual([]);
 
-    // A kept red reading holds while the head stays, so main moves on as its CI turns green.
-    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
-    flow.host.defaultBranchPasses();
+    // Main's CI is still red: the merge of the fix is what wakes the epic and its part.
+    await mergeFix(fix);
     await backlogPass();
     await settleAll();
 
@@ -110,18 +117,7 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     await ask('a');
     await kit.handUpQuestion();
     expect((await stateOf(KEY)).reason?.code).toBe('ASKS_PLANNER');
-    const backlogs = flow.app.app.get(BacklogRepository);
-    const [backlog] = await backlogs.listBacklogs();
-    const [epicTask] = await backlogs.tasks(backlog.id as number);
-    await backlogs.saveTask({
-      ...epicTask,
-      id: undefined,
-      key: undefined,
-      slug: 'fix',
-      runKey: null,
-      fixesMain: 'demo',
-      position: 2,
-    });
+    await addFixTask();
 
     await flow.app.app
       .get(PlannerRunPort)

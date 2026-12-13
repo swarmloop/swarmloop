@@ -234,6 +234,7 @@ export async function backlogHarness(parallel = 3) {
     } as unknown as MainHeld,
     host,
     rebases,
+    documents,
   );
   // No docker and no git: whether the environment of main builds is what a spec says; `running` is a try with no result yet.
   const environment = { builds: true, running: false, reads: [] as string[] };
@@ -289,6 +290,7 @@ export async function backlogHarness(parallel = 3) {
     db,
     backlogs,
     runs,
+    documents,
     fake,
     /** The repository host over the fake code host, for the facts of events. */
     host,
