@@ -61,7 +61,7 @@ export async function resolvedResult(
   await deps.flows.noteFlow(key, next === 'checks' ? ['checks', 'code-review', 'ci'] : ['code-review', 'ci'], next);
   const tasks = withStatuses((await ctx.reread(ARTIFACTS.subtasks)) ?? []);
   const round = await inRound(ctx);
-  const stored = await firstPass(ctx);
+  const stored = await firstPass(ctx, deps.documents);
   // A split run keeps no implementation of its own until its tasks are settled: its record is the tasks.
   const existing =
     stored ??
