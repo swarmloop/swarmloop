@@ -487,7 +487,8 @@ describe('reconciler waits and automatic tries', () => {
         tokensIn: 130,
         tokensOut: 5,
       });
-      expect(run.spentUsd).toBe(0.5);
+      // The run keeps the sum of every call row with its key, written as each request arrived.
+      expect(run.spentUsd).toBe(17.75);
 
       const empty = await world.app.get(RunRepository).begin('PROJ-799', 'implement');
       await world.app.get(Reconciler).reconcile(empty);

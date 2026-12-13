@@ -5,6 +5,7 @@ import { AgentCallTextRepository } from './agent-call-text.repository';
 import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { seedPastPing } from '../past-ping.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { RunRepository } from '../runs/run.repository';
 
 const AT = '2026-11-26T10:00:00.000Z';
 const LATER = '2026-11-26T10:05:00.000Z';
@@ -49,6 +50,62 @@ async function withLog(test: (log: AgentCallRepository, data: DataSource) => Pro
 const end = { endKind: 'done', finishedAt: LATER, durationMs: 300000, responseText: 'ok' } as const;
 
 describe('AgentCallRepository', () => {
+  it('moves the kept spend and tokens of the row run and of its turn with each request', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const log = db.app.get(AgentCallRepository);
+      await db.app.get(RunRepository).begin('run-1', 'implement');
+      await data.query(
+        `INSERT INTO backlog_turns (backlog_id, turn_key, status, runtime, model, usd, created_at)
+         VALUES (1, 'turn-1', 'running', 'claude', 'opus', 0, ?)`,
+        [AT],
+      );
+      const id = await log.open(start({ turnKey: 'turn-1' }));
+      await log.addRequest(id, request());
+      await log.addRequest(id, request({ input: 1, cacheRead: 2, cacheWrite: 3, output: 4, usd: 0.25 }));
+      const [run] = await data.query(`SELECT spent_usd AS usd, tokens FROM runs WHERE key = 'run-1'`);
+      const [turn] = await data.query(`SELECT usd, tokens_in AS tokensIn, tokens_out AS tokensOut FROM backlog_turns`);
+      expect(run).toEqual({ usd: 0.75, tokens: 135 + 10 });
+      expect(turn).toEqual({ usd: 0.75, tokensIn: 136, tokensOut: 9 });
+      const [row] = await data.query(`SELECT kept FROM agent_exchanges WHERE id = ?`, [id]);
+      expect(row.kept).toBe(1);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('moves no figure for a row with neither a run nor a turn', () =>
+    withLog(async (log, data) => {
+      const id = await log.open(start({ runKey: undefined }));
+      await log.addRequest(id, request());
+      expect(await data.query(`SELECT COUNT(*) AS n FROM runs WHERE spent_usd <> 0 OR tokens <> 0`)).toEqual([
+        { n: 0 },
+      ]);
+    }));
+
+  it('moves neither the row nor the figures when a write of the request fails', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const log = db.app.get(AgentCallRepository);
+      await db.app.get(RunRepository).begin('run-1', 'implement');
+      const id = await log.open(start());
+      await data.query(
+        `CREATE TRIGGER refuse_figures BEFORE UPDATE OF spent_usd ON runs BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+      );
+      await expect(log.addRequest(id, request())).rejects.toThrow('refused');
+      expect(
+        await data.query(`SELECT own_usd AS usd, output_tokens AS output FROM agent_exchanges WHERE id = ?`, [id]),
+      ).toEqual([{ usd: 0, output: 0 }]);
+      expect(await data.query(`SELECT spent_usd AS usd, tokens FROM runs WHERE key = 'run-1'`)).toEqual([
+        { usd: 0, tokens: 0 },
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('opens a running row with its request', () =>
     withLog(async (log) => {
       const id = await log.open(start({ plannerLevel: 'run', purpose: 'plan', startReason: 'first' }));

@@ -32,7 +32,6 @@ import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { runBusy } from '../commands/run-busy';
 import { DocumentRepository } from '../documents/document.repository';
-import { VisitRepository } from '../visits/visit.repository';
 import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
 import { BacklogEntity } from '../backlog/backlog.entities';
 import { RunEntity, StepStatEntity } from '../entities';
@@ -64,7 +63,6 @@ export class RunRepository {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly openItems: RunOpenItems,
     private readonly documentRepository: DocumentRepository,
-    private readonly visitRepository: VisitRepository,
     private readonly callTexts: AgentCallTextRepository,
     private readonly removal: RunRemoval,
     @Optional() private readonly live?: LiveHub,
@@ -409,6 +407,6 @@ export class RunRepository {
 
   /** The active time of every run, or only of the runs with these ids. Given the step `rows`, it reads none. */
   async durationByRun(runIds?: number[], rows?: DurationRows): Promise<Map<number, number>> {
-    return durationByRun(this.stepStats, this.visitRepository, runIds, rows);
+    return durationByRun(this.stepStats, runIds, rows);
   }
 }

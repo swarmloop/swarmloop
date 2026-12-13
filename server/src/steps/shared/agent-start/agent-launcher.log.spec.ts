@@ -466,7 +466,16 @@ describe('the log the launcher writes', () => {
   it('ends the open rows of a scope with their cost, and leaves other scopes alone', async () => {
     await withHarness([], async ({ launcher, request, calls, rows, recorder }) => {
       const open = await recorder.begin(request(), { chatId: null });
-      open.onRequest(modelRequest('m1', { usd: 0.25 }));
+      // The request is written through the log and awaited, so the row holds its cost before the scope is closed.
+      await calls.addRequest(open.id, {
+        model: 'm1',
+        input: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        output: 0,
+        usd: 0.25,
+        price: {},
+      });
       await calls.open({
         kind: 'call',
         startedAt: AT,
