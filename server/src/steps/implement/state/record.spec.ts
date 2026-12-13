@@ -1,4 +1,4 @@
-import { renderCause, renderImplementation } from './record';
+import { lastChange, renderCause, renderImplementation } from './record';
 import { legacyImplementation } from '../../../agent-result/legacy/implementation';
 
 describe('renderImplementation', () => {
@@ -21,5 +21,26 @@ describe('renderImplementation', () => {
 describe('renderCause', () => {
   it('writes the cause lines as a section', () => {
     expect(renderCause(['the parser dropped the suffix'])).toBe('cause:\n- the parser dropped the suffix\n\n');
+  });
+});
+
+describe('lastChange', () => {
+  const body = (implementation: string[]): string => `${JSON.stringify({ implementation, summary: [] })}\n`;
+
+  it('keeps the earlier changes when a newer pass changed nothing', () => {
+    expect(lastChange([body(['changed A']), body([])])?.implementation).toEqual(['changed A']);
+  });
+
+  it('takes the newest pass that changed something', () => {
+    expect(lastChange([body(['changed A']), body(['changed B'])])?.implementation).toEqual(['changed B']);
+  });
+
+  it('is null when no pass changed anything', () => {
+    expect(lastChange([body([]), body([])])).toBeNull();
+    expect(lastChange([])).toBeNull();
+  });
+
+  it('does not read the older bodies once the newest has changes', () => {
+    expect(lastChange(['not json', body(['changed B'])])?.implementation).toEqual(['changed B']);
   });
 });
