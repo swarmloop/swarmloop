@@ -24,7 +24,6 @@ export async function timed<T>(work: () => Promise<T>): Promise<{ result: T; ms:
 
 /** What a worker's start made ready, and where its time went; the phases are the ones a test's own line carries. */
 export interface WorkerReady {
-  context: BrowserContext;
   contextMs: number;
   windowMs: number;
   firstAnswerMs?: number;
@@ -42,29 +41,29 @@ export function formatMs(value: number | undefined): string {
 }
 
 /**
- * Makes a worker ready before its first test: its one context, a window of its own, and the app loaded up to its first
- * answer of the API, so that the worker's first test waits only for its own page. The window is closed again; the
- * context stays, and the tests open their pages in it. It sets no wait of its own: an app that does not load rejects.
+ * Makes a worker ready before its first test: in a context of its own, a window of its own loads the app up to its
+ * first answer of the API, so that the worker's first test waits only for its own page. The context, and with it the
+ * window, is closed again, so that no page-less context outlives the start; every test makes its own context. It sets
+ * no wait of its own: an app that does not load rejects.
  */
 export async function startWorker(
   browser: Pick<Browser, 'newContext'>,
   baseURL: string | undefined,
 ): Promise<WorkerReady> {
   const { result: context, ms: contextMs } = await timed(() => browser.newContext({ baseURL }));
-  const { result: page, ms: windowMs } = await timed(() => openInWindowOfItsOwn(context));
   try {
+    const { result: page, ms: windowMs } = await timed(() => openInWindowOfItsOwn(context));
     const apiAnswer = page.waitForResponse((response) => response.url().includes('/swarmloop-api/'));
     const [document, api] = await Promise.all([page.goto('/'), apiAnswer]);
     await api.finished();
     return {
-      context,
       contextMs,
       windowMs,
       firstAnswerMs: document ? answerMs(document.request()) : undefined,
       firstApiAnswerMs: answerMs(api.request()),
     };
   } finally {
-    await page.close();
+    await context.close();
   }
 }
 

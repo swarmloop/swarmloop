@@ -29,7 +29,6 @@ function answerOf(responseEnd: number): Response {
 /** A browser whose one context opens a popup window; the app's first document and first API answer are driven by the test. */
 function fakeBrowser(): {
   browser: Browser;
-  context: BrowserContext;
   options: unknown[];
   closed: string[];
   document: Deferred<Response>;
@@ -39,14 +38,7 @@ function fakeBrowser(): {
   const options: unknown[] = [];
   const document = deferred<Response>();
   const api = deferred<Response>();
-  const popup = {
-    waitForResponse: () => api.promise,
-    goto: () => document.promise,
-    close: () => {
-      closed.push('window');
-      return Promise.resolve();
-    },
-  } as unknown as Page;
+  const popup = { waitForResponse: () => api.promise, goto: () => document.promise } as unknown as Page;
   const opener = {
     waitForEvent: () => Promise.resolve(popup),
     evaluate: () => Promise.resolve(),
@@ -55,14 +47,20 @@ function fakeBrowser(): {
       return Promise.resolve();
     },
   } as unknown as Page;
-  const context = { newPage: () => Promise.resolve(opener) } as unknown as BrowserContext;
+  const context = {
+    newPage: () => Promise.resolve(opener),
+    close: () => {
+      closed.push('context');
+      return Promise.resolve();
+    },
+  } as unknown as BrowserContext;
   const browser = {
     newContext: (given: unknown) => {
       options.push(given);
       return Promise.resolve(context);
     },
   } as unknown as Browser;
-  return { browser, context, options, closed, document, api };
+  return { browser, options, closed, document, api };
 }
 
 async function settle(): Promise<void> {
@@ -70,7 +68,7 @@ async function settle(): Promise<void> {
 }
 
 describe('startWorker', () => {
-  it('stays pending until the app has loaded and answered from its API, then gives the context its tests use', async () => {
+  it('stays pending until the app has loaded and answered from its API, then gives the phases it took', async () => {
     const fake = fakeBrowser();
     let ready: WorkerReady | undefined;
     const started = startWorker(fake.browser, 'http://app').then((value) => {
@@ -82,32 +80,30 @@ describe('startWorker', () => {
 
     fake.api.resolve(answerOf(340));
     await started;
-    expect(ready?.context).toBe(fake.context);
     expect(ready?.firstAnswerMs).toBe(120);
     expect(ready?.firstApiAnswerMs).toBe(340);
     expect(fake.options).toEqual([{ baseURL: 'http://app' }]);
   });
 
-  it('closes the window it warmed up in and its opener, and leaves the context open', async () => {
+  it('closes the context it warmed up in, so that no context outlives the start', async () => {
     const fake = fakeBrowser();
     fake.document.resolve(answerOf(1));
     fake.api.resolve(answerOf(2));
     await startWorker(fake.browser, undefined);
-    expect(fake.closed.sort()).toEqual(['opener', 'window']);
+    expect(fake.closed).toEqual(['opener', 'context']);
   });
 
-  it('fails with the error of an app that does not load, and closes its window', async () => {
+  it('fails with the error of an app that does not load, and closes its context', async () => {
     const fake = fakeBrowser();
     fake.document.reject(new Error('net::ERR_CONNECTION_REFUSED'));
     const started = startWorker(fake.browser, 'http://app');
     await expect(started).rejects.toThrow('net::ERR_CONNECTION_REFUSED');
-    expect(fake.closed).toContain('window');
+    expect(fake.closed).toContain('context');
   });
 });
 
 describe('workerLine', () => {
   const ready = (phases: Partial<WorkerReady>): WorkerReady => ({
-    context: {} as BrowserContext,
     contextMs: 12.4,
     windowMs: 800.6,
     ...phases,
