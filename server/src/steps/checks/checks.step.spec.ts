@@ -355,6 +355,23 @@ describe('checks step', () => {
       }
     });
 
+    it('returns to implement with a failed check named mockups that names the file, before the server checks run', async () => {
+      const { app, runs, check } = await screensRun('PROJ-216', 'design/mockups/overview.html', []);
+      try {
+        await app.get(PipelineService).step('checks', 'PROJ-216');
+        const run = (await runs.findRun('PROJ-216'))!;
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-216', 'issues')) ?? '[]');
+        expect(issues[0].body).toContain('design/mockups/overview.html');
+        expect(issues[0].failed).toEqual([
+          { repo: 'billing-api', command: 'mockups', tail: 'design/mockups/overview.html' },
+        ]);
+        expect(check).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    });
+
     it('does not catch an unreachable renderer: the run waits for docker with its next try', async () => {
       const { app, runs, capture } = await screensRun('PROJ-214', 'src/overview/page.ts');
       try {

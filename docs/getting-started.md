@@ -213,6 +213,7 @@ A project that has a user interface names its screens in `.swarmloop.json` under
 
 - `design` names the project's design rules (`DESIGN.md` by default), the folder of its mockups (`design/mockups/` by default) and who approves a mockup: `person` (the default), `planner` or `agent`.
 - A mockup must be approved before the work that builds on it goes on. With `person`, the question reaches a person; with `planner`, the planner above the run decides (in a backlog's run, the backlog planner), and with `agent` the implementing agent does.
+- Only a plan writes the mockups folder, and a page the run builds from a mockup its plan drew is judged against that mockup by look.
 - How this fits the flow is in [How it works](how-it-works.md#screens-judged-by-looking).
 
 ### Browser checks

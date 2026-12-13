@@ -71,6 +71,14 @@ describe('the backlog-plan skill', () => {
     expect(core).not.toContain('revision');
   });
 
+  it('has a brief that asks for a new or redesigned screen name its real-size data, and a design task name it for each screen', () => {
+    const named = 'the most entries each list on it shows and the longest texts';
+    expect(skill).toContain(`names the data the page shows at real size: ${named}`);
+    expect(skill).toContain(
+      'Its brief names the data of each screen at real size: the most entries each list shows and the longest texts.',
+    );
+  });
+
   it('says a server link between tasks that share a file is a sign of a change several tasks need, not an order to keep', () => {
     expect(skill).not.toContain('The server orders tasks that share a file');
     expect(skill).toContain(

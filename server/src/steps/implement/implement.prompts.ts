@@ -112,12 +112,29 @@ function answersReview(notes: string | null): boolean {
 }
 
 /** What a pass is told of the renders it may ask for, when its plan touches a screen of the project. */
-function renderLines(offer: Pick<RenderOffer, 'pages' | 'references'>): string[] {
+function renderLines(offer: Pick<RenderOffer, 'pages' | 'references' | 'looks'>): string[] {
   return [
     `The checklist touches these screens: ${offer.pages.join(', ')}. Name them in \`render\` to have the server render them: it sends you the PNG paths under ${briefFolderPath('images')} in this chat. Open each image, correct the look, and ask again when you changed it. At most ${RENDER_REQUESTS_PER_VISIT} renders are made in a visit. Never start a browser of your own.`,
     ...(offer.references.length > 0
       ? ['Reference images to compare with:', ...offer.references.map((path) => `- ${path}`)]
       : []),
+    ...lookLines(offer.looks),
+  ];
+}
+
+/** What a pass is told of a page it builds from a mockup its own plan drew: that page's look is judged against it. */
+function lookLines(looks: RenderOffer['looks']): string[] {
+  if (looks.length === 0) {
+    return [];
+  }
+  return [
+    'This change builds these pages from a mockup its plan drew, so their look is judged against it:',
+    ...looks.flatMap(({ page, renders }) =>
+      renders.length > 0
+        ? renders.map((render) => `- ${page}, ${render.width}x${render.height}: mockup render ${render.path}`)
+        : [`- ${page}: the mockup has no render yet`],
+    ),
+    'Compare each render with the mockup render of the same size by look, as the Screens section of your skill says; the data is the same and one renderer draws both, so correct every visible difference.',
   ];
 }
 

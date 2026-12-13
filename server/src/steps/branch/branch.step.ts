@@ -9,7 +9,7 @@ import { BranchCheckout } from '../shared/git-work/branch-checkout';
 import { RunNames } from '../shared/reports/run-names';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
-import type { PlanMockup } from '../../agent-result/definitions/plan/plan';
+import { drawnMockups } from '../shared/screens/drawn-mockups';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
@@ -49,7 +49,7 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
     // an earlier run of this key, such as one removed in the panel.
     const committed = input.pipelineRef !== null;
     // The plan's drawn mockups are in the worktree before the branch exists. The switch carries them onto it.
-    const mockups = await this.drawnMockups(run);
+    const mockups = await drawnMockups(this.kernel.documents, run.id);
     await ctx.activity(
       `Check out ${name}`,
       async () => {
@@ -74,16 +74,6 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
       outputs: [],
       handoff: `- checked out ${name}\n`,
     };
-  }
-
-  /**
-   * Every mockup the plan drew, oldest visit first. A visit that keeps an approved mockup sends no entry for it, so the
-   * latest plan result alone does not name the file an earlier visit wrote; the latest entry of a screen is what is on disk.
-   */
-  private async drawnMockups(run: RunEntity): Promise<PlanMockup[]> {
-    const { artifact } = this.inputs.planResult;
-    const bodies = await this.kernel.documents.bodiesOfKind(run.id, artifact.kind);
-    return bodies.flatMap((body) => artifact.parse(body).mockups ?? []);
   }
 
   /** A run the planner split. Only a run that may split has a `subtasks` document to look for. */
