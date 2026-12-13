@@ -115,18 +115,96 @@ describe('EpicMainMoves', () => {
       expect(rebases(h)).toHaveLength(1);
     }));
 
-  it('sends nothing to an epic held on a head it holds while its task still waits for main', () =>
+  it('sends nothing to an epic held while its fix task is not merged, and wakes it once the fix merged while main still reads red', () =>
+    withHarness(async (h) => {
+      const { key, backlogId } = await epicBetweenPasses(h);
+      const fix = await h.seedTask(backlogId, 'fix', { fixesMain: 'web' });
+      await h.moveRun(key, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: REASON.waitsForMain, message: 'waits for fix, which fixes the main of web' },
+      });
+      const head = h.fake.headOf('acme/web');
+      h.epics.held.add(`web@${head}`);
+      h.setMain('web', 'red');
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+
+      await h.backlogs.saveTask({ ...fix, status: 'merged' });
+      await h.tick();
+      const since = storedState((await h.runs.findRun(key))!).reason?.since;
+      expect(rebases(h)).toEqual([
+        { type: 'rebase', key, idempotencyKey: `epic-main-${key}-wait-${since}-web@${head}` },
+      ]);
+    }));
+
+  it('wakes an epic whose part waits on the main wait once the fix merged while main still reads red, keyed by the part wait', () =>
+    withHarness(async (h) => {
+      const { key, backlogId } = await epicBetweenPasses(h);
+      const fix = await h.seedTask(backlogId, 'fix', { fixesMain: 'web' });
+      const part = h.runs.newWaitingRun('a-part', null, 'ada');
+      part.parentRunId = (await h.runs.findRun(key))!.id;
+      await storeRun(h.runs, part);
+      await h.moveRun(part.key, {
+        status: 'waiting',
+        currentStep: 'checks',
+        reason: { code: REASON.waitsForMain, message: 'waits for a green main of web' },
+      });
+      const head = h.fake.headOf('acme/web');
+      h.epics.held.add(`web@${head}`);
+      h.setMain('web', 'red');
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+
+      await h.backlogs.saveTask({ ...fix, status: 'merged' });
+      await h.tick();
+      const since = storedState((await h.runs.findRun(part.key))!).reason?.since;
+      expect(rebases(h)).toEqual([
+        { type: 'rebase', key, idempotencyKey: `epic-main-${key}-wait-${since}-web@${head}` },
+      ]);
+      await h.tick();
+      expect(rebases(h)).toHaveLength(1);
+    }));
+
+  it("leaves an epic whose part waits for main's environment to the environment try, with no fix task open", () =>
+    withHarness(async (h) => {
+      const { key } = await epicBetweenPasses(h);
+      const part = h.runs.newWaitingRun('a-part', null, 'ada');
+      part.parentRunId = (await h.runs.findRun(key))!.id;
+      await storeRun(h.runs, part);
+      await h.moveRun(part.key, {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: REASON.waitsForMain, message: 'waits for the environment of web to build' },
+      });
+      await h.documents.putDocument(
+        part,
+        'environment_build',
+        JSON.stringify({ repository: 'web', file: 'Dockerfile' }),
+      );
+      h.epics.held.add(`web@${h.fake.headOf('acme/web')}`);
+      h.setMain('web', 'red');
+      await h.tick();
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+    }));
+
+  it('keys the wake of an epic on the head of main, not on the pending mark a merge of the same tick leaves', () =>
     withHarness(async (h) => {
       const { key } = await epicBetweenPasses(h);
       await h.moveRun(key, {
         status: 'waiting',
         currentStep: 'implement',
-        reason: { code: REASON.waitsForMain, message: 'waits for a green main of web' },
+        reason: { code: REASON.waitsForMain, message: 'waits for fix, which fixes the main of web' },
       });
-      h.epics.held.add(`web@${h.fake.headOf('acme/web')}`);
-      h.setMain('web', 'red');
-      await h.tick();
-      expect(rebases(h)).toEqual([]);
+      h.setMain('web', 'no-pipeline');
+      const head = h.fake.headOf('acme/web');
+      h.epics.held.add(`web@${head}`);
+      await h.epicMoves.run(await h.backlogs.listBacklogs(), new Map([['web', { state: 'pending' }]]));
+      const since = storedState((await h.runs.findRun(key))!).reason?.since;
+      expect(rebases(h)).toEqual([
+        { type: 'rebase', key, idempotencyKey: `epic-main-${key}-wait-${since}-web@${head}` },
+      ]);
     }));
 
   it('waits while a subtask runs or is held, and moves the epic once none does', () =>

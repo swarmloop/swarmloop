@@ -113,9 +113,9 @@ describe('the backlog-plan skill', () => {
     }
   });
 
-  it("says that a run whose red is its repository's red main waits for a green main after its fix task", () => {
+  it("says that a run whose red is its repository's red main waits for its fix task and goes on once it merges", () => {
     expect(skill).toContain(
-      "When a run's red is its repository's red main, add or keep that fix task, then answer the run: the run waits for a green main and goes on by itself.",
+      "When a run's red is its repository's red main, add or keep that fix task, then answer the run: the run waits for that fix task and goes on by itself once it merges, without waiting for main's CI.",
     );
   });
 
