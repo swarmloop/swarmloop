@@ -6,7 +6,7 @@ import type { LiveSample } from '../../../contract/views/live';
 import { liveVisitKey } from '../../../contract/steps/visit-key';
 import { textSize } from '../../run-queries/log';
 
-export function liveVisit(
+export async function liveVisit(
   key: string,
   step: string,
   root: string,
@@ -15,8 +15,8 @@ export function liveVisit(
   startedAt: string,
   now: number,
   samples: LiveSample[] = [],
-): VisitView {
-  const body = stepOutput(root, key, step, attemptId) || 'waiting for output\n';
+): Promise<VisitView> {
+  const body = (await stepOutput(root, key, step, attemptId)) || 'waiting for output\n';
   const started = Date.parse(startedAt);
   return {
     id: -1,

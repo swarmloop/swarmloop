@@ -33,6 +33,7 @@ describe('a code host that fails for a while is waited for, and the real merge-r
     const until = flow.app.clock.now() + minutes * MINUTE;
     while (flow.app.clock.now() < until) {
       await flow.tick();
+      await flow.settle();
       await flow.app.pipeline.whenIdle(KEY);
       await assertInvariants(flow.app);
     }

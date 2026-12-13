@@ -65,21 +65,23 @@ export async function readHistory(
       memory: sample.rssBytes,
       source: sample.source ?? 'agent',
     })),
-    stats: stats.map((stat) => ({
-      ...visitLogSize(outputs, run, stat.step, stat, {
-        latest: stats.filter((item) => item.step === stat.step).at(-1) === stat,
-        reviewRunning: reviewing,
-      }),
-      id: stat.id,
-      step: stat.step,
-      attempt: stat.attempt,
-      model: stat.model,
-      durationMs: stat.durationMs,
-      usd: stat.usd,
-      tokensIn: stat.tokensIn,
-      tokensOut: stat.tokensOut,
-      cpuPeak: stat.cpuPeak,
-      memPeak: stat.memPeak,
-    })),
+    stats: await Promise.all(
+      stats.map(async (stat) => ({
+        ...(await visitLogSize(outputs, run, stat.step, stat, {
+          latest: stats.filter((item) => item.step === stat.step).at(-1) === stat,
+          reviewRunning: reviewing,
+        })),
+        id: stat.id,
+        step: stat.step,
+        attempt: stat.attempt,
+        model: stat.model,
+        durationMs: stat.durationMs,
+        usd: stat.usd,
+        tokensIn: stat.tokensIn,
+        tokensOut: stat.tokensOut,
+        cpuPeak: stat.cpuPeak,
+        memPeak: stat.memPeak,
+      })),
+    ),
   };
 }

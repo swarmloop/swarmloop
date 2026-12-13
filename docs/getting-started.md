@@ -16,7 +16,7 @@ A sizing example from one TypeScript repository, measured as the 90th percentile
 
 ## Install
 
-You need Docker. No `.env`, no Jira and no CI are needed to start. A release ships only `compose.yml`. Install the latest release into an empty folder, which pulls the images:
+You need Docker. No `.env`, no Jira and no CI are needed to start. The data (database, run logs, backups, secret and session files) lives in the Docker volume `swarmloop-data`. A release ships `compose.yml` and `move-to-volumes.sh`, the script for the one-time move of an older install. Install the latest release into an empty folder, which pulls the images:
 
 ```sh
 mkdir swarmloop && cd swarmloop && curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/compose.yml && docker compose up -d --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
@@ -24,7 +24,7 @@ mkdir swarmloop && cd swarmloop && curl -fsSLO https://github.com/swarmloop/swar
 
 The commands print the dashboard's address once the stack is ready: [http://127.0.0.1:3921](http://127.0.0.1:3921) by default. The installation folder can sit anywhere; it does not need to be next to your repositories. Repositories come in through **New run** and **New backlog** (clone or create) as swarmloop's own clones in the `swarmloop-checkouts` volume, and run worktrees live in the `swarmloop-worktrees` volume, so nothing a run writes lands in a folder of the host.
 
-To change a setting, copy its line from [`defaults.env`](../defaults.env) into a `.env` next to `compose.yml`, or set it in the shell. A variable set in the shell wins over `.env`, and `.env` wins over `defaults.env`. [Configuration](configuration.md) lists them all. `SWARMLOOP_HOME`, `UID` and `COMPOSE_FILE` are Compose controls, not server settings.
+To change a setting, copy its line from [`defaults.env`](../defaults.env) into a `.env` next to `compose.yml`, or set it in the shell. A variable set in the shell wins over `.env`, and `.env` wins over `defaults.env`. [Configuration](configuration.md) lists them all. `SWARMLOOP_HOME`, `UID` and `COMPOSE_FILE` are Compose controls, not server settings. `SWARMLOOP_HOME` is where an old `data/` folder is looked for.
 
 ### Build from a clone
 
@@ -50,13 +50,31 @@ git pull && docker compose up -d --build --wait && echo "swarmloop is ready: $(d
 
 - To stay on one release, set `SWARMLOOP_VERSION` in `.env`, for example `0.2.0`.
 - If your `.env` still has a `COMPOSE_FILE=compose.yml:compose.build.yml` line, delete it: that file is gone, and Compose refuses to start while the line is there.
-- Before it migrates the database, the server copies it to `data/backups/` and keeps the last 3. An older version refuses a database a newer one migrated and names the backup.
-- To go back: run `docker compose down`, restore that backup from `data/backups/` over `data/swarmloop.sqlite` (`gunzip -c` for a `.gz` backup), delete `data/swarmloop.sqlite-wal` and `data/swarmloop.sqlite-shm`, copy the session files from its `.sessions` folder into `data/`, set the older `SWARMLOOP_VERSION` and run `docker compose up -d`. Restore only a backup from `data/backups/`, never a copy of the live `data/swarmloop.sqlite`, whose latest commits may still be in its write-ahead log.
-- Worktrees and checkouts moved from folders of the host to Docker volumes in an earlier release. An installation that still has its repositories in a host folder runs `scripts/move-to-volumes.sh` once with the server stopped (from a clone, or fetch that one file into the installation folder), then deletes `CHECKOUTS_ROOT` from `.env`. A new installation needs nothing.
+- Before it migrates the database, the server copies it to `/app/data/backups` in the data volume and keeps the last 3. List the backups with `docker compose exec server ls /app/data/backups` and copy one out with `docker compose cp server:/app/data/backups/<file> .`. Run logs are in the volume too, at `/app/data/run-logs/<run>`; list and copy them the same way. An older version refuses a database a newer one migrated and names the backup.
+- To go back: run `docker compose down`, then run the restore with the stack down through `docker compose run --rm --no-deps --entrypoint sh server -c '…'` on `/app/data` paths: restore the chosen backup from `/app/data/backups` over `/app/data/swarmloop.sqlite` (`gunzip -c` for a `.gz` backup), delete `/app/data/swarmloop.sqlite-wal` and `/app/data/swarmloop.sqlite-shm`, and copy the session files from its `.sessions` folder into `/app/data`. Then set the older `SWARMLOOP_VERSION` and run `docker compose up -d`. Restore only a backup from `/app/data/backups`, never a copy of the live `swarmloop.sqlite`, whose latest commits may still be in its write-ahead log.
+- An install that still keeps its data, worktrees or checkouts in folders of the host moves them once; see [Move an existing install into the volumes](#move-an-existing-install-into-the-volumes). A new install needs nothing.
+
+### Move an existing install into the volumes
+
+Older installs kept `data/`, the worktrees and the checkouts in folders of the host. The move copies them into the volumes `swarmloop-data`, `swarmloop-worktrees` and `swarmloop-checkouts` once, and a rerun changes nothing. The server refuses to start until the move is done while the old `data/` folder still holds the database; `docker compose logs server` shows why.
+
+From a clone:
+
+```sh
+docker compose down && scripts/move-to-volumes.sh && docker compose up -d --wait
+```
+
+From a release folder, one command fetches the new `compose.yml` and `move-to-volumes.sh`, stops the stack, moves and starts it:
+
+```sh
+curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/compose.yml && curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/move-to-volumes.sh && docker compose down && bash move-to-volumes.sh && docker compose up -d --wait
+```
+
+The host folders are left as they are. Delete the host `data/` folder once swarmloop runs from the volume, and delete `CHECKOUTS_ROOT` from `.env`. A new install needs nothing.
 
 ## Connect a code host and a model
 
-Open the dashboard and go to **Connections**. Each connection belongs to the person who made it, is tested before it is saved and is stored encrypted (with `SWARMLOOP_SECRET`, or a key made in `data/secret`). Every run then uses the connections of the person who started it. The server starts without a model key, and the Readiness list shows which runtime still needs one.
+Open the dashboard and go to **Connections**. Each connection belongs to the person who made it, is tested before it is saved and is stored encrypted (with `SWARMLOOP_SECRET`, or a key made in `data/secret` in the data volume). Every run then uses the connections of the person who started it. The server starts without a model key, and the Readiness list shows which runtime still needs one.
 
 ### GitHub and GitLab
 
@@ -110,7 +128,7 @@ Each role names its agents as `runtime:model` pairs, with `runtime` one of `curs
 - **Codex**: switch the three lists to `codex:<model>`. In **Connections**, sign in with ChatGPT or paste an API key.
   - Subscription (ChatGPT Plus or Pro, no API bill): on your own machine run `codex login`; on a server without a browser run `codex login --device-auth`. Then put the file in `.env` as one line: `CODEX_AUTH=$(base64 -w0 ~/.codex/auth.json)` (macOS: `base64 -i ~/.codex/auth.json | tr -d '\n'`), pasted as the value, not as a command. The file is a password: never commit it, never share it. Use this login only for swarmloop: a ChatGPT login can be refreshed from one place at a time, so also running `codex` with it on your laptop would log the server out.
   - API key instead: `CODEX_API_KEY` from the [OpenAI platform dashboard](https://platform.openai.com/api-keys), billed per token. If both are set, `CODEX_AUTH` wins.
-  - The server keeps the login in `data/codex/`, which survives restarts, and refreshes it itself every few days. `CODEX_AUTH` in `.env` is only the starting point: it is used again only when you change its value. Nothing to do by hand, unless the log says `Codex login expired`: then run `codex login`, paste the new value into `CODEX_AUTH` and restart the server.
+  - The server keeps the login in `data/codex/` of the data volume, which survives restarts, and refreshes it itself every few days. `CODEX_AUTH` in `.env` is only the starting point: it is used again only when you change its value. Nothing to do by hand, unless the log says `Codex login expired`: then run `codex login`, paste the new value into `CODEX_AUTH` and restart the server.
   - A quick check: start a run with the three lists on `codex:<model>`; the first step answers if the login works.
 - **Subscriptions and automated use.** A subscription (Claude, ChatGPT or Cursor plan) has usage windows, and swarmloop stops using a runtime for the rest of a window when its CLI reports the limit (see `LIMIT_COOLDOWN_MIN`). Whether a plan may drive a CLI unattended is the provider's rule, not swarmloop's: read [Anthropic's terms](https://www.anthropic.com/legal), [OpenAI's terms of use](https://openai.com/policies/terms-of-use/) and [Cursor's terms of service](https://cursor.com/terms-of-service) before you run a subscription login unattended. The API-key settings (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`) are the metered, automation-friendly path. A subscription login is for your own use on your own server, not one plan shared by a team.
 
@@ -162,7 +180,7 @@ How it runs:
 - The image is pulled once, or built from the committed Dockerfile and reused until a file in its build context changes. It must be Debian or Ubuntu based and have `bash`, because the Claude and Cursor CLIs need glibc; Alpine images do not work for them, and Codex is one static binary that starts anywhere. From a clone, `scripts/agent-env-probe.sh <image>` tells you whether an image works. If it does not, the step stops and says so.
 - `setup` runs before implementation, in the project image, with the package registries and no model key. A successful setup is reused. A failure stops the step with its exit code and last lines; Resume retries setup.
 - `implement` and `implement-improve` run in the image, with the agent CLI mounted read-only from its own image. The agent may run any command in its worktree: tests, lint, type checks and the package manager, so it can add or upgrade a dependency. The lockfile it writes is committed with the code. The sandbox's limits are in [Sandbox and network](../architecture/sandbox-and-network.md).
-- After `implement-improve`, the `checks` step runs every declared check in each repository's project image, without network or model credentials. It has no agent. Up to `CHECKS_PARALLEL` commands run at once on the whole server, and the rest wait in line (`waiting for a free check slot (<n> ahead)`). All of them run: a failure does not stop the others. When any failed, one return lists every failed command with its repository, exit code and the last lines of its output, and the run goes back to `implement`. The full output of every command is kept under `data/`, and its CPU and memory are sampled like the agent's.
+- After `implement-improve`, the `checks` step runs every declared check in each repository's project image, without network or model credentials. It has no agent. Up to `CHECKS_PARALLEL` commands run at once on the whole server, and the rest wait in line (`waiting for a free check slot (<n> ahead)`). All of them run: a failure does not stop the others. When any failed, one return lists every failed command with its repository, exit code and the last lines of its output, and the run goes back to `implement`. The full output of every command is kept in the data volume under `data/`, and its CPU and memory are sampled like the agent's.
 - A command without a `name` is shown by a short label made from it (at most 24 characters), unique within the repository. A command with `paths` runs only when the run's diff against its base touches one of them; otherwise it is skipped with `no change under <paths>`, except when the last return named it. A change outside every `paths` list runs every command with `paths`, unless it lies under `docs`. A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`, and so is a command without `paths` that passed earlier in the run on the very same tree. When CI fails in a job named like a command that its paths skipped on the same commit, the return says `<name> was skipped by its paths`. Checks must be executable shell commands, without placeholders. Without declared checks there is no local completion gate; CI remains the final judge. The rules of checks are in [Checks and the project environment](../architecture/checks-and-the-project-environment.md).
 - The reviewers and CI come after it. CI stays the final judge. The environment is frozen during a run: an explicit Rebase refreshes it from the new base commit, including its Dockerfile, and reruns setup. Uncommitted or feature-branch manifest edits do not replace these trusted checks.
 - A change to the environment files is proven before it can merge. The checks build the image from the changed files and run the setup in it, also in a repository whose base has no environment yet (there the changed files' setup runs with no extra hosts and no checks). Only the image comes from the changed files: the base's setup, hosts and network stay. A build or a setup that fails returns the run to `implement` with its output, as a failed check does.
