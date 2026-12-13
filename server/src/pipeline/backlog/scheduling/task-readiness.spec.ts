@@ -4,6 +4,7 @@ import {
   candidates,
   dependencyWait,
   filesWait,
+  mainReadWait,
   mainWait,
   mayStart,
   placeWait,
@@ -48,7 +49,6 @@ function record(slug: string, overrides: Partial<BacklogTaskRecord> = {}): Backl
 
 const ACTIVE = new Set([1]);
 const NO_RUNS = new Map<string, TaskRunState>();
-const green: MainReading = { state: 'green' };
 
 function tasksOf(records: BacklogTaskRecord[], runs = NO_RUNS) {
   return backlogTasks(records, ACTIVE, runs);
@@ -127,32 +127,10 @@ describe('mainWait', () => {
     record('c', { repositories: ['web', 'server'] }),
   ]);
 
-  it('holds a task for each repository of it that is not green, and only those', () => {
-    const mains = new Map<string, MainReading>([
-      ['web', { state: 'red' }],
-      ['server', green],
-    ]);
-    expect(mainWait(tasks[0], tasks, mains)).toBe('waits for a green main of web');
-    expect(mainWait(tasks[1], tasks, mains)).toBeNull();
-    expect(mainWait(tasks[2], tasks, mains)).toBe('waits for a green main of web');
-  });
-
-  it('does not hold a task for a main with no CI', () => {
-    const mains = new Map<string, MainReading>([
-      ['web', { state: 'none' }],
-      ['server', green],
-    ]);
-    expect(mainWait(tasks[0], tasks, mains)).toBeNull();
-    expect(mainWait(tasks[2], tasks, mains)).toBeNull();
-  });
-
-  it('holds a task for a main it could not read, with the reason', () => {
-    const mains = new Map<string, MainReading>([
-      ['web', { state: 'unreadable', note: 'host did not answer; next try at 10:05' }],
-    ]);
-    expect(mainWait(tasks[0], tasks, mains)).toBe(
-      'waits for a green main of web: host did not answer; next try at 10:05',
-    );
+  it('does not hold a task for a red, pending, unreadable or no-CI main', () => {
+    expect(mainWait(tasks[0], tasks)).toBeNull();
+    expect(mainWait(tasks[1], tasks)).toBeNull();
+    expect(mainWait(tasks[2], tasks)).toBeNull();
   });
 
   it('lets a fixes_main task start on its red main and holds every other task of that repository', () => {
@@ -161,36 +139,49 @@ describe('mainWait', () => {
       record('other'),
       record('apart', { repositories: ['server'] }),
     ]);
-    const mains = new Map<string, MainReading>([
-      ['web', { state: 'red' }],
-      ['server', green],
-    ]);
-    expect(mainWait(list[0], list, mains)).toBeNull();
-    expect(mainWait(list[1], list, mains)).toBe('waits for fix, which fixes the main of web');
-    expect(mainWait(list[2], list, mains)).toBeNull();
+    expect(mainWait(list[0], list)).toBeNull();
+    expect(mainWait(list[1], list)).toBe('waits for fix, which fixes the main of web');
+    expect(mainWait(list[2], list)).toBeNull();
   });
 
   it('stops holding for a fixes_main task once it is merged or skipped', () => {
     const list = tasksOf([record('fix', { fixesMain: 'web', status: 'merged' }), record('other')]);
-    expect(mainWait(list[1], list, new Map([['web', green]]))).toBeNull();
+    expect(mainWait(list[1], list)).toBeNull();
+  });
+});
+
+describe('mainReadWait', () => {
+  const list = tasksOf([record('own'), record('fix', { fixesMain: 'web' })]);
+  const unreadable: MainReading = { state: 'unreadable', note: 'host did not answer; next try at 10:05' };
+
+  it('words the wait for a main that could not be read, with the reason', () => {
+    expect(mainReadWait(list[0], new Map([['web', unreadable]]))).toBe(
+      'waits to read the main of web: host did not answer; next try at 10:05',
+    );
+  });
+
+  it('says nothing for a main that reads red, pending, green or with no CI', () => {
+    for (const state of ['red', 'pending', 'green', 'none'] as const) {
+      expect(mainReadWait(list[0], new Map([['web', { state }]]))).toBeNull();
+    }
+  });
+
+  it('does not ask the repository the task itself fixes', () => {
+    expect(mainReadWait(list[1], new Map([['web', unreadable]]))).toBeNull();
   });
 });
 
 describe('startWait', () => {
   const list = tasksOf([record('now', { runNow: true }), record('own'), record('fix', { fixesMain: 'web' })]);
-  const red = new Map<string, MainReading>([['web', { state: 'red' }]]);
 
-  it('is null for a task the owner runs now, on a red main and with a fixer', () => {
-    expect(startWait(list[0], list, red)).toBeNull();
-    expect(startWait(list[0], list, new Map([['web', green]]))).toBeNull();
+  it('is null for a task the owner runs now, also with a fixer', () => {
+    expect(startWait(list[0], list)).toBeNull();
   });
 
   it('equals mainWait for any other task', () => {
-    for (const mains of [red, new Map([['web', green]])]) {
-      expect(startWait(list[1], list, mains)).toBe(mainWait(list[1], list, mains));
-      expect(startWait(list[2], list, mains)).toBe(mainWait(list[2], list, mains));
-    }
-    expect(startWait(list[1], list, red)).toBe('waits for fix, which fixes the main of web');
+    expect(startWait(list[1], list)).toBe(mainWait(list[1], list));
+    expect(startWait(list[2], list)).toBe(mainWait(list[2], list));
+    expect(startWait(list[1], list)).toBe('waits for fix, which fixes the main of web');
   });
 });
 
@@ -226,11 +217,18 @@ describe('dependencyWait', () => {
 describe('taskWait', () => {
   const red = new Map<string, MainReading>([['web', { state: 'red' }]]);
 
-  it('gives the words of the dependency before those of a red main, and the words of main when no dependency is unmet', () => {
-    const list = tasksOf([record('fix'), record('a', { depends: ['fix'] }), record('b')]);
+  it('gives the words of the dependency, then those of the fix of main, and nothing for a red main with no fix', () => {
+    const list = tasksOf([record('fix', { fixesMain: 'web' }), record('a', { depends: ['fix'] }), record('b')]);
     expect(taskWait(list[1], list, red)).toBe('waiting for fix');
-    expect(taskWait(list[2], list, red)).toBe('waits for a green main of web');
-    expect(taskWait(list[2], list, new Map([['web', green]]))).toBeNull();
+    expect(taskWait(list[2], list, red)).toBe('waits for fix, which fixes the main of web');
+    const merged = tasksOf([record('fix', { fixesMain: 'web', status: 'merged' }), record('b')]);
+    expect(taskWait(merged[1], merged, red)).toBeNull();
+  });
+
+  it('holds a task for a main that could not be read', () => {
+    const list = tasksOf([record('b')]);
+    const unreadable = new Map<string, MainReading>([['web', { state: 'unreadable', note: 'next try at 10:05' }]]);
+    expect(taskWait(list[0], list, unreadable)).toBe('waits to read the main of web: next try at 10:05');
   });
 });
 

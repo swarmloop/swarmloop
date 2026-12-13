@@ -18,7 +18,7 @@ import {
 } from '../scheduling/task-readiness';
 
 /**
- * A run that waits the way a backlog task does: for a green main when its red is its repository's red main, and for a
+ * A run that waits the way a backlog task does: for the fix task of its repository's main when its red is that main's red, and for a
  * task its backlog task depends on, which a started task takes after it has started.
  */
 @Injectable()

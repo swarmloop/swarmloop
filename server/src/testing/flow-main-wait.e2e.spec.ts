@@ -12,7 +12,7 @@ import { CommandService } from '../pipeline/commands/command.service';
 
 const HELD = { code: REASON.waitsForMain, message: 'waits for a green main of demo' };
 
-describe('a run that waits for a green main is rebased and resumed once main is green', () => {
+describe('a run that waits for the fix of main is rebased and resumed once the fix merged', () => {
   let flow: Awaited<ReturnType<typeof bootEpicFlow>>;
   let sent: { type: string; key: string }[];
   const docker = checkDocker(() => 0);
@@ -33,7 +33,7 @@ describe('a run that waits for a green main is rebased and resumed once main is 
     await flow.close();
   });
 
-  it('wakes a run on main: it waits while main is not green, then is rebased onto it and resumed, with no person', async () => {
+  it('wakes a run on main: it waits for the task that fixes main, then is rebased onto main and resumed while main still reads red, with no person', async () => {
     await boot();
     const run = await save(runs(), KEY, 'implement', 'waiting');
     run.projects = 'demo\n';
@@ -43,14 +43,26 @@ describe('a run that waits for a green main is rebased and resumed once main is 
     await documents().putDocument(run, 'requirements', requirements);
     await documents().putDocument(run, 'repos', 'demo\n');
     await kit.seedBacklog();
+    const backlogs = flow.app.app.get(BacklogRepository);
+    const [backlog] = await backlogs.listBacklogs();
+    const [epicTask] = await backlogs.tasks(backlog.id as number);
+    const fix = await backlogs.saveTask({
+      ...epicTask,
+      id: undefined,
+      key: undefined,
+      slug: 'fix',
+      runKey: null,
+      fixesMain: 'demo',
+      position: 2,
+    });
+    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
 
     await backlogPass();
     expect(rebaseKeys()).toEqual([]);
     expect(await stateOf(KEY)).toMatchObject({ state: 'waiting', reason: { code: REASON.waitsForMain } });
 
-    // A kept red reading holds while the head stays, so main moves on as its CI turns green.
-    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
-    flow.host.defaultBranchPasses();
+    // Main's CI is still red: the merge of the fix is what wakes the run.
+    await backlogs.saveTask({ ...fix, status: 'merged' });
     await backlogPass();
     await settleAll();
 

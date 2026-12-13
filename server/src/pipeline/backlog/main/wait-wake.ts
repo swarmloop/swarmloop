@@ -13,7 +13,7 @@ import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { MAIN_BUILD_RETRY_MS, MainEnvironmentTry } from './environment-try';
 import { MainRebaseSend } from './rebase-send';
-import { headOf, readMains, waitsForMain } from './readings';
+import { headOf, readMainsToWake, waitsForMain } from './readings';
 import { RedMainWait } from './red-main-wait';
 import { backlogTasks, mainPasses, taskWait, type BacklogTask, type MainReading } from '../scheduling/task-readiness';
 
@@ -28,8 +28,8 @@ interface Pass {
 /**
  * Ends the wait of a run that waits on the main wait and is not a part, nor an epic that the epic's main move takes (the
  * epic's main move ends theirs). The run keeps waiting while `taskWait` gives words for its task (a task it depends on
- * that is not settled, a fix task not settled, or a main that does not pass; the task's own `fixesMain` repository is not
- * asked), and the words follow it. Once it gives none the run is sent the plain `rebase` a person's Rebase sends, once per
+ * that is not settled, a fix task not settled, or a main that cannot be read; the task's own `fixesMain` repository is not
+ * asked), and the words follow it. What main's CI reads, red or pending, holds nothing: once the fix of main merged the run goes on. Once it gives none the run is sent the plain `rebase` a person's Rebase sends, once per
  * wait and heads, even when it already holds those heads: the Rebase moves it onto main or finds it there, and resumes it.
  * The key names the wait, which begins anew each time the run is held again: a dependency that is skipped leaves the heads as
  * they were, and still wakes the run.
@@ -66,7 +66,7 @@ export class MainWaitWake {
       for (const record of records) {
         const run = record.runKey === null || settled(record) ? null : await this.runs.findRun(record.runKey);
         if (!run || run.parentRunId !== null || !waitsForMain(run) || (await this.rebaser.takesMain(run))) continue;
-        await readMains(this.host, record.repositories, backlog.owner, mains);
+        await readMainsToWake(this.host, record.repositories, backlog.owner, mains);
         const task = tasks.find((found) => found.id === record.slug) as BacklogTask;
         if (!(await this.backlogs.isOpen(backlog.id as number))) break;
         await this.wake(backlog, record, task, tasks, run, pass);
@@ -132,7 +132,7 @@ export class MainWaitWake {
     });
   }
 
-  /** The environment build the run waits on, or null for a run that waits for a green main. */
+  /** The environment build the run waits on, or null for a run that waits for its fix task. */
   private async brokenBuild(run: RunEntity): Promise<EnvironmentBuildFailure | null> {
     const body = await this.documents.latestBody(run.key, ENVIRONMENT_BUILD);
     return body ? (JSON.parse(body) as EnvironmentBuildFailure) : null;
