@@ -11,8 +11,10 @@ import {
 
 // The renderer's browser is shared by every worker, and in a swarmloop browser check so is its one context, but each
 // worker's connection sees only its own pages there, and disposing the context closes only that worker's pages. So a worker
-// attaches once, makes its one context and its app ready before its first test, and never closes the browser or the context,
-// and a test closes only the page it opened. Every test works in a window of its own (see openInWindowOfItsOwn).
+// attaches once, loads its app once in a context that it closes again before its first test, and never closes the browser,
+// and a test makes its own context and closes only the page it opened. No context is shared between tests: one that stood
+// without a page between the worker's start and its first test was found closed in CI. Every test works in a window of
+// its own (see openInWindowOfItsOwn).
 
 // Where a test spends its time before its own steps: each phase is timed here and written as one line, so a slow test shows
 // which phase it waited in. The worker's start, which the first test of a worker would otherwise carry, has its own line.
@@ -72,8 +74,8 @@ export const test = base.extend<
     { scope: 'worker', auto: true },
   ],
   context: [
-    async ({ worker }, use) => {
-      await use(worker.context);
+    async ({ browser, baseURL }, use) => {
+      await use(await browser.newContext({ baseURL }));
     },
     { scope: 'test' },
   ],
