@@ -9,6 +9,7 @@ import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
 import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
 import { PlannerButton } from './header-button';
+import { usePlannerTarget } from './use-planner-dot';
 
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
@@ -27,6 +28,10 @@ function Panel(): React.ReactElement {
   return <button onClick={close}>{`panel ${panel?.kind ?? 'closed'}`}</button>;
 }
 
+function Target(): React.ReactElement {
+  return <span>{`target ${usePlannerTarget() ?? 'none'}`}</span>;
+}
+
 function show(phone = false): void {
   render(
     <QueryWrapper>
@@ -34,6 +39,7 @@ function show(phone = false): void {
         <SidePanelProvider>
           <PlannerButton phone={phone} />
           <Panel />
+          <Target />
         </SidePanelProvider>
       </LiveBridgeProvider>
     </QueryWrapper>,
@@ -84,6 +90,27 @@ describe('PlannerButton', () => {
     act(() => receive('backlog', { backlog: 'swarmloop', message: chatMessage({ id: 2, createdAt: NEWER }) }));
 
     expect(await screen.findByRole('button', { name: 'Planner, new message' })).toBeInTheDocument();
+  });
+
+  it('keeps the dot off while the backlog list answers, when the last open is newer than its newest message', async () => {
+    window.localStorage.setItem('swarmloop.planner.opened', JSON.stringify({ swarmloop: NEW }));
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-label'],
+      attributeOldValue: true,
+    });
+    show();
+    await screen.findByText('target swarmloop');
+    act(() => receive('backlog', { backlog: 'swarmloop', message: chatMessage({ id: 2, createdAt: NEWER }) }));
+    const button = await screen.findByRole('button', { name: 'Planner, new message' });
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+
+    const labels = [...records.map((record) => record.oldValue), button.getAttribute('aria-label')];
+    expect(labels).toEqual(['Planner', 'Planner, new message']);
   });
 
   it('reads no backlog page and no chat, however often the backlog changes', async () => {
