@@ -14,7 +14,7 @@ import { ReadinessStatus, useReadiness } from '../features/readiness';
 import { PlannerPanel } from '../features/planner';
 import { BriefPanel } from '../features/brief';
 import { NewRunDialog } from '../features/run';
-import { RemoveRunDialog, RunColumn, RunHandover, useRuns } from '../features/runs';
+import { RemoveRunDialog, RunColumn, RunHandover, RunsListProvider, useRuns } from '../features/runs';
 import {
   Account,
   MainNav,
@@ -24,6 +24,7 @@ import {
   SidePanelHost,
   SidePanelProvider,
   useNewRun,
+  useLiveActions,
   usePageHold,
   useSidePanel,
 } from '../features/shell';
@@ -49,6 +50,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }): Rea
   );
 }
 
+function menuLabelOf(pathname: string): string {
+  if (pathname === '/runs') {
+    return 'Open the main menu';
+  }
+  return /^\/backlogs(\/|$)/.test(pathname) ? 'Open the list of backlogs' : 'Open the list of runs';
+}
+
 function decodePart(part: string): string {
   try {
     return decodeURIComponent(part);
@@ -68,17 +76,21 @@ function DashboardFrame({
 }): ReactElement {
   const pathname = usePathname();
   const router = useRouter();
-  const { runs, counts, otherMatches, next, listing, loadMore, loaded, now, error, retry, connected, removeRun } =
-    useRuns();
+  const list = useRuns();
+  const { runs, counts, loaded, listing, now, error, retry, connected, removeRun } = list;
+  const { showList } = useLiveActions();
   const openNewRun = useNewRun();
   const { contentRef, minHeight, hold } = usePageHold();
   const { blocker } = useReadiness();
-  const [pendingRemove, setPendingRemove] = useState<{ run: RunSummary; search: string } | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<RunSummary | null>(null);
   const matched = pathname.match(/^\/runs\/([^/]+)/)?.[1] ?? '';
   const selected = decodePart(matched);
 
   const onBacklogs = /^\/backlogs(\/|$)/.test(pathname);
+  const onRunsPage = pathname === '/runs';
   const phone = usePhone();
+  // On the Runs page the drawer is temporary at every width: the page itself is the list.
+  const temporary = phone || onRunsPage;
   const { panel } = useSidePanel();
   const [listOpen, setListOpen] = useState(false);
   // A link in the drawer (the main nav, the account menu) opens another page: the list must not cover it.
@@ -89,21 +101,20 @@ function DashboardFrame({
     if (!pendingRemove) {
       return;
     }
-    const { run, search } = pendingRemove;
-    await removeRun(run.key);
-    if (selected === run.key) {
-      router.push(`/${search}` as Route);
+    await removeRun(pendingRemove.key);
+    if (selected === pendingRemove.key) {
+      router.push('/');
     }
   }
 
-  function openRun(key: string, search: string): void {
+  function openRun(key: string): void {
     hold();
     setListOpen(false);
-    router.push(`/runs/${key}${search}` as Route, { scroll: false });
+    router.push(`/runs/${key}` as Route, { scroll: false });
   }
 
   return (
-    <>
+    <RunsListProvider value={{ ...list, showList, askRemove: setPendingRemove, openRun }}>
       <Suspense fallback={null}>
         <RunHandover selected={selected} onOpen={openRun} />
       </Suspense>
@@ -113,11 +124,12 @@ function DashboardFrame({
         onNewRun={openNewRun}
         onMenu={() => setListOpen(true)}
         phone={phone}
-        menuLabel={onBacklogs ? 'Open the list of backlogs' : 'Open the list of runs'}
+        showMenu={temporary}
+        menuLabel={menuLabelOf(pathname)}
       />
       <Drawer
-        variant={phone ? 'temporary' : 'permanent'}
-        open={phone ? listOpen : undefined}
+        variant={temporary ? 'temporary' : 'permanent'}
+        open={temporary ? listOpen : undefined}
         onClose={() => setListOpen(false)}
         sx={{
           width: DrawerWidth,
@@ -134,7 +146,7 @@ function DashboardFrame({
         }}
       >
         <Toolbar />
-        {phone ? (
+        {temporary ? (
           <Box sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
             <MainNav />
             <ReadinessStatus />
@@ -149,22 +161,19 @@ function DashboardFrame({
                 setListOpen(false);
               }}
             />
-          ) : (
+          ) : onRunsPage ? null : (
             <Suspense fallback={null}>
               <RunColumn
                 runs={runs}
                 counts={counts}
-                otherMatches={otherMatches}
-                next={next}
-                onLoadMore={loadMore}
-                listing={listing}
                 selected={selected}
                 now={now}
                 loaded={loaded}
+                listing={listing}
                 error={error}
                 onRetry={retry}
                 onOpen={openRun}
-                onRemove={(run, search) => setPendingRemove({ run, search })}
+                onRemove={setPendingRemove}
               />
             </Suspense>
           )}
@@ -176,7 +185,7 @@ function DashboardFrame({
       <Box
         component="main"
         sx={{
-          ml: phone ? 0 : `${DrawerWidth}px`,
+          ml: temporary ? 0 : `${DrawerWidth}px`,
           mr: phone || panel === null ? 0 : `${SIDE_PANEL_WIDTH}px`,
           minHeight,
           minWidth: 0,
@@ -191,11 +200,7 @@ function DashboardFrame({
       <SidePanelHost />
       <PlannerPanel />
       <BriefPanel />
-      <RemoveRunDialog
-        run={pendingRemove?.run ?? null}
-        onClose={() => setPendingRemove(null)}
-        onConfirm={confirmRemove}
-      />
+      <RemoveRunDialog run={pendingRemove} onClose={() => setPendingRemove(null)} onConfirm={confirmRemove} />
       <NewRunDialog
         open={open}
         onClose={() => setOpen(false)}
@@ -204,6 +209,6 @@ function DashboardFrame({
           router.push(`/runs/${key}` as Route);
         }}
       />
-    </>
+    </RunsListProvider>
   );
 }

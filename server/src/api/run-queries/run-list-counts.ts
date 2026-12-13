@@ -1,5 +1,5 @@
 import type { RunSummary } from '../../contract/api';
-import { isListedDone, type PartCounts } from '../../contract/views/run-list';
+import { isListedDone, needsYou, type PartCounts } from '../../contract/views/run-list';
 import { isPlanned } from '../../contract/states/planned';
 
 type Group = 'active' | 'done' | 'planned';
@@ -7,6 +7,7 @@ type Group = 'active' | 'done' | 'planned';
 interface Held {
   parentKey: string | undefined;
   group: Group;
+  needsYou: boolean;
 }
 
 /** The group a top-level row counts under, by the rule of the run list tabs. */
@@ -23,6 +24,7 @@ export class RunListCounts {
   private readonly held = new Map<string, Held>();
   private readonly childrenOf = new Map<string, Set<string>>();
   private readonly totals: Record<Group, number> = { active: 0, done: 0, planned: 0 };
+  private needing = 0;
 
   /** Takes the changed rows and drops the removed keys. */
   move(rows: RunSummary[], removed: string[]): void {
@@ -35,13 +37,13 @@ export class RunListCounts {
 
   counts(): PartCounts {
     const { active, done, planned } = this.totals;
-    return { active, done, planned, all: active + done };
+    return { active, 'needs-you': this.needing, working: active - this.needing, done, planned, all: active + done };
   }
 
   private hold(row: RunSummary): void {
     // The row is a parent now: its held children stop being top-level rows.
     for (const child of this.childrenOf.get(row.key) ?? []) this.step(child, -1);
-    this.held.set(row.key, { parentKey: row.parentKey, group: groupOf(row) });
+    this.held.set(row.key, { parentKey: row.parentKey, group: groupOf(row), needsYou: needsYou(row) });
     if (row.parentKey) this.link(row.parentKey, row.key);
     this.step(row.key, 1);
   }
@@ -65,6 +67,8 @@ export class RunListCounts {
   /** Counts a top-level row's group in or out; a row under a held parent counts nowhere. */
   private step(key: string, by: 1 | -1): void {
     const entry = this.held.get(key);
-    if (entry && !(entry.parentKey && this.held.has(entry.parentKey))) this.totals[entry.group] += by;
+    if (!entry || (entry.parentKey && this.held.has(entry.parentKey))) return;
+    this.totals[entry.group] += by;
+    if (entry.needsYou) this.needing += by;
   }
 }

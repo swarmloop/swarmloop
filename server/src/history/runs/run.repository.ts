@@ -12,6 +12,7 @@ import { adoptRow, changedColumns, readValue } from './run-read';
 import {
   claimedColumns,
   skippedRunSql,
+  stampEndedAt,
   stampWaitSince,
   storedState,
   stateColumns,
@@ -192,6 +193,7 @@ export class RunRepository {
       if (admit && !(await admit(manager, run))) return REFUSED;
       apply(run);
       stampWaitSince(run, this.clock.iso());
+      stampEndedAt(run, this.clock.iso());
       const changed = changedColumns(run);
       seen.columns = Object.keys(changed);
       const extra = quiet ? {} : { updatedAt: this.clock.iso() };

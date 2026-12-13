@@ -116,6 +116,12 @@ export function relative(iso: string, now: Date): string {
   return days === 1 ? 'yesterday' : monthDay(iso);
 }
 
+/** The local day of a date as `YYYY-MM-DD`. */
+export function localDay(date: Date): string {
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /** The heading of a day group: `Today`, `Yesterday` or `Nov 10`. */
 export function dayLabel(iso: string, now: Date): string {
   const days = daysAgo(iso, now);

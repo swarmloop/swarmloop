@@ -1,26 +1,19 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect } from 'react';
 import type { RunSummary } from '@contract/api';
-import { parsePart } from '@contract/views/run-list';
-import type { Part, PartCounts } from '@contract/views/run-list';
-import { useViewUrl } from '../../../lib/view-url';
+import type { PartCounts } from '@contract/views/run-list';
 import { useLiveActions } from '../../shell';
-import { showQuery } from '../run-filter';
 import { RunList } from '../run-list';
-import { ShowControl } from './show-control';
 
-/** The run list with its search box and its Active / Done / All control; the part lives in `?show=`. */
+/** The run list on the left: the active runs only. */
 export function RunColumn({
   runs,
   counts,
-  otherMatches,
-  next,
-  onLoadMore,
-  listing,
   now,
   loaded,
+  listing,
   error,
   onRetry,
   selected,
@@ -29,57 +22,30 @@ export function RunColumn({
 }: {
   runs: RunSummary[];
   counts: PartCounts;
-  otherMatches: number;
-  next: string | null;
-  onLoadMore: () => void;
-  /** True while the list of a newly chosen part has not arrived. */
-  listing: boolean;
   now: number;
   loaded: boolean;
+  /** True while the list held is not the column's own active list yet, so its rows and counts are another view's. */
+  listing: boolean;
   error: string | null;
   onRetry: () => void;
   selected: string;
-  /** `search` is the query that keeps the chosen part: `?show=done`, or empty. */
-  onOpen: (key: string, search: string) => void;
-  onRemove: (run: RunSummary, search: string) => void;
+  onOpen: (key: string) => void;
+  onRemove: (run: RunSummary) => void;
 }): ReactElement {
-  const { words, go } = useViewUrl();
-  const filter = words.get('filter') ?? '';
-  const [query, setQuery] = useState(filter);
-  useEffect(() => setQuery(filter), [filter]);
-  const part = parsePart(words.get('show'));
-  const search = showQuery(words);
   const { showList } = useLiveActions();
-  useEffect(() => showList(part, query), [showList, part, query]);
-
-  function onPart(chosen: Part): void {
-    go({ words: { show: chosen } });
-  }
-
-  function commit(): void {
-    go({ words: { filter: query.trim() === '' ? null : query } });
-  }
-
+  // Before the first paint, so a view the Runs page held is never drawn in the column.
+  useLayoutEffect(() => showList('active', ''), [showList]);
   return (
     <RunList
-      query={query}
-      onQuery={setQuery}
-      onCommit={commit}
-      visible={runs}
-      part={part}
-      otherMatches={otherMatches}
-      total={counts.all + counts.planned}
-      next={next}
-      onLoadMore={onLoadMore}
-      onPart={onPart}
-      control={<ShowControl part={part} counts={loaded ? counts : null} onPart={onPart} />}
+      runs={runs}
+      counts={counts}
       selected={selected}
       now={now}
       loaded={loaded && !listing}
       error={error}
       onRetry={onRetry}
-      onOpen={(key) => onOpen(key, search)}
-      onRemove={(run) => onRemove(run, search)}
+      onOpen={onOpen}
+      onRemove={onRemove}
     />
   );
 }
