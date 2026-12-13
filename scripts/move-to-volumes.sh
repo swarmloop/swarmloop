@@ -4,6 +4,8 @@
 # A rerun, as an update does, changes nothing: a data folder is copied only while the volume holds no database,
 # and a run folder only while it is not in the volume.
 # `inside` is the part that runs in the throwaway container; its paths come from env.
+# That container runs the image of the server service and gets the server's SWARMLOOP_UID, the user of the agents:
+# the agent homes (data/agent-state/<key>/<step>) it copies are given to that user, every other file keeps its owner.
 set -eu
 
 inside() {
@@ -22,8 +24,25 @@ inside() {
   elif [ -e "$data/swarmloop.sqlite" ]; then
     echo "The data volume already holds a database; the data folder is not copied."
   else
+    # The agents run as the sandbox user, as the server picks it (sandboxUserId): SWARMLOOP_UID, else the image's defaults.
+    uid="${SWARMLOOP_UID:-}"
+    if ! [ "$uid" -gt 0 ] 2>/dev/null; then
+      defaults_file="${DEFAULTS_FILE:-/app/defaults.env}"
+      uid="$([ -f "$defaults_file" ] && sed -n 's/^SWARMLOOP_UID=//p' "$defaults_file" | tail -n 1 || true)"
+    fi
+    if ! [ "$uid" -gt 0 ] 2>/dev/null; then
+      echo "No sandbox user id: set SWARMLOOP_UID, then run this again." >&2
+      exit 1
+    fi
     cp -a "$old_data/." "$data/"
     echo "Copied the data folder"
+    homes=0
+    for home in "$data"/agent-state/*/*/; do
+      [ -d "$home" ] || continue
+      chown -R "$uid:$uid" "${home%/}"
+      homes=$((homes + 1))
+    done
+    if [ "$homes" -gt 0 ]; then echo "Agent homes given to user $uid: $homes"; fi
   fi
 
   if [ -d "$old_worktrees" ]; then
@@ -99,7 +118,21 @@ outside() {
   host_checkouts="$(cd "${checkouts_root:-..}" && pwd)"
   host_home="$(cd "${swarmloop_home:-.}" && pwd)"
   project="${COMPOSE_PROJECT_NAME:-swarmloop}"
-  image="$(docker compose config --images server)"
+  # The server service alone: `--images server` also lists the services it depends on.
+  server_config="$(docker compose config server)"
+  server_value() {
+    printf '%s\n' "$server_config" | awk -v prefix="$1" '
+      /^  server:$/ { in_server = 1; next }
+      in_server && /^([^ ]|  [^ ])/ { exit }
+      in_server && index($0, prefix) == 1 { value = substr($0, length(prefix) + 1); gsub(/^"|"$/, "", value); print value; exit }
+    '
+  }
+  image="$(server_value '    image: ')"
+  uid="$(server_value '      SWARMLOOP_UID: ')"
+  if [ -z "$image" ]; then
+    echo "Compose names no image for the server service; check compose.yml and .env, then run this again." >&2
+    exit 1
+  fi
   for volume in data worktrees checkouts; do
     docker volume create \
       --label "com.docker.compose.project=$project" \
@@ -115,6 +148,7 @@ outside() {
     -v swarmloop-checkouts:/checkouts \
     -v "$script:/move-to-volumes.sh:ro" \
     -e "HOST_CHECKOUTS_ROOT=$host_checkouts" \
+    -e "SWARMLOOP_UID=$uid" \
     "$image" /move-to-volumes.sh inside
 }
 
