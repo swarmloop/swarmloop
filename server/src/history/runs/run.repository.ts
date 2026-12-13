@@ -11,10 +11,8 @@ import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, changedColumns, readValue } from './run-read';
 import {
   claimedColumns,
-  skippedRunSql,
   stampEndedAt,
   stampWaitSince,
-  storedState,
   stateColumns,
   titleColumns,
   unseenStartWait,
@@ -25,12 +23,14 @@ import { RunOpenItems } from './run-open-items';
 import { RunRemoval } from './run-removal';
 import { transaction } from '../database/transaction';
 import { pidAlive } from '../database/pid-alive';
+import { children } from './subtasks/children';
+import { subtaskFingerprint } from './subtasks/fingerprint';
+import { listDoneEpicsWithOpenSubtasks } from './subtasks/open-epics';
 import { durationByRun, type DurationRows } from './run-durations';
 import type { RunStateChange, StartWaitColumns } from '../run-state';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { runBusy } from '../commands/run-busy';
-import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { DocumentRepository } from '../documents/document.repository';
 import { VisitRepository } from '../visits/visit.repository';
 import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
@@ -80,22 +80,12 @@ export class RunRepository {
 
   /** The subtasks of a run, in the task order of its `subtasks` document. */
   async children(run: RunEntity): Promise<RunEntity[]> {
-    const rows = await this.runs.find({ where: { parentRunId: run.id } });
-    const order = parseSubtasks(await this.documentRepository.latestBody(run.key, SUBTASKS_KIND)).map(
-      (task) => task.id,
-    );
-    const place = (row: RunEntity) => {
-      const index = order.indexOf(row.taskId ?? '');
-      return index === -1 ? order.length : index;
-    };
-    return rows.sort((a, b) => place(a) - place(b) || a.id - b.id);
+    return children(this.runs, this.documentRepository, run);
   }
 
   /** The key, revision and state of every subtask of a run: what a pass of the parent sees. */
   async subtaskFingerprint(parent: RunEntity): Promise<string> {
-    const children = await this.children(parent);
-    const seen = children.map((child) => [child.key, child.revision, storedState(child).state]);
-    return JSON.stringify(seen.sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+    return subtaskFingerprint(this.runs, this.documentRepository, parent);
   }
 
   /** Stores the fingerprint without a run change: no revision, no update time, no notice. */
@@ -398,16 +388,7 @@ export class RunRepository {
 
   /** The merged or closed epics that still have a subtask to close: one not done, or one done whose workspace is not freed. Newest first. */
   async listDoneEpicsWithOpenSubtasks(): Promise<RunEntity[]> {
-    return this.runs
-      .createQueryBuilder('epic')
-      .where('epic.parent_run_id IS NULL AND epic.epic_at IS NOT NULL AND epic.status = :status', { status: 'done' })
-      .andWhere(`NOT ${skippedRunSql('epic')}`)
-      .andWhere(
-        `EXISTS (SELECT 1 FROM runs child WHERE child.parent_run_id = epic.id AND (child.state IS NULL OR child.state != 'done' OR child.workspace IS NULL))`,
-      )
-      .orderBy('epic.created_at', 'DESC')
-      .addOrderBy('epic.id', 'DESC')
-      .getMany();
+    return listDoneEpicsWithOpenSubtasks(this.runs);
   }
 
   /** Drop this run's rows and the files swarmloop stored for it. The worktrees, agent state and /tmp folders go through RunFolders. */
