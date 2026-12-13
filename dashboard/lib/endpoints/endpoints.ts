@@ -84,6 +84,9 @@ export const replaceApp = (): Promise<{ action: string; manifest: Record<string,
 export const getSettings = (): Promise<SettingsView> => api<SettingsView>('/settings');
 export const saveSettings = (body: SettingsBody): Promise<SettingsView> =>
   api<SettingsView>('/settings', { method: 'PUT', body: JSON.stringify(body) });
+/** An admin sets the days a finished run keeps its files; null keeps them for ever. */
+export const saveRetention = (days: SettingsView['retention']['days']): Promise<SettingsView> =>
+  api<SettingsView>('/settings/retention', { method: 'PUT', body: JSON.stringify({ days }) });
 export const logout = (): Promise<unknown> => api('/auth/logout', post());
 export const getReadiness = (): Promise<ReadinessView> => api<ReadinessView>('/readiness');
 /** One page of the run list for a part and a filter text; `cursor` asks for the page after the one that gave it. */
