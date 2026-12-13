@@ -13,7 +13,13 @@ import {
   type ShownLog,
 } from '../contract/views/live-parts';
 import { filterRuns, type Part, type RunChange, type RunsPage } from '../contract/views/run-list';
+import { LiveFlowRooms } from '../api/live-flow-rooms';
+import { LivePublisher } from '../api/live-publisher';
 import type { TestApp } from './test-app';
+
+/** The background work of the gateway: the batches it publishes and the pages it sends to a watcher. */
+let background: jest.SpyInstance<Promise<void>>[] = [];
+let waitedFor = 0;
 
 /** The gateway sends a batch of changes after this long; a spec moves it with fake time. */
 export const BATCH_MS = 100;
@@ -223,11 +229,22 @@ export async function connect(socket: Socket): Promise<void> {
 /** Fake time moves the gateway's batch; then real turns of the event loop carry the answer to the clients. */
 export async function pass(): Promise<void> {
   await jest.advanceTimersByTimeAsync(BATCH_MS);
+  // A batch is published in the background; its reads of the disk take more than the turns below, so wait for it.
+  for (let started = backgroundWork(); started.length > waitedFor; started = backgroundWork()) {
+    waitedFor = started.length;
+    await Promise.all(started);
+  }
   for (let turn = 0; turn < 300; turn++) await new Promise<void>((next) => setImmediate(next));
+}
+
+function backgroundWork(): Promise<void>[] {
+  return background.flatMap((spy) => spy.mock.results.map((result) => result.value as Promise<void>));
 }
 
 /** Timers are the only thing faked, from before the app starts, so no real batch timer is pending. */
 export function fakeBatchTimer(): void {
+  background = [jest.spyOn(LivePublisher.prototype, 'publish'), jest.spyOn(LiveFlowRooms.prototype, 'watch')];
+  waitedFor = 0;
   jest.useFakeTimers({
     doNotFake: [
       'Date',

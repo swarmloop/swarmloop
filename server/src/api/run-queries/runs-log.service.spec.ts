@@ -79,6 +79,18 @@ describe('step log api', () => {
     });
   });
 
+  it('counts every line of the log of a stored visit that is longer than one read chunk', async () => {
+    await withApp(async (queries, app, root) => {
+      const run = await save(app.get(RunRepository), 'proj-6', 'implement', 'waiting');
+      await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
+      const body = Array.from({ length: 20_000 }, (_, index) => `line ${index}`).join('\n');
+      await log(root, 'proj-6-implement-att-1-output.txt', body);
+      const [visit] = (await queries.step('proj-6', 'implement')).visits;
+      expect(Buffer.byteLength(body)).toBeGreaterThan(3 * 64 * 1024);
+      expect(visit).toMatchObject({ logBytes: Buffer.byteLength(body), logLines: 20_000 });
+    });
+  });
+
   it('reads the active attempt of the running step and redacts tokens', async () => {
     await withApp(async (queries, app, root) => {
       const runs = app.get(RunRepository);

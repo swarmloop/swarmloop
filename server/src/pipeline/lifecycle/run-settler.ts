@@ -154,7 +154,7 @@ export class RunSettler {
     decide: () => Promise<RelaunchDecision>,
   ): Promise<RelaunchDecision | null> {
     const known = knownAttempts(run.activeAttempt, await this.visits.listStats(run.id));
-    const output = stepOutput(this.root, run.key, run.currentStep, run.activeAttempt, known);
+    const output = await stepOutput(this.root, run.key, run.currentStep, run.activeAttempt, known);
     if (hasFinalResult(output)) {
       await this.recordInterrupted(run);
       return this.interrupted(run, decide);

@@ -33,10 +33,15 @@ async function storedOpinion(documents: DocumentRepository, key: string, reviewe
 }
 
 /** The review a reviewer sent before its process died, read from the output of the interrupted attempt. */
-function recoveredOpinion(root: string, key: string, attemptId: string | null, reviewer: Reviewer): Opinion | null {
+async function recoveredOpinion(
+  root: string,
+  key: string,
+  attemptId: string | null,
+  reviewer: Reviewer,
+): Promise<Opinion | null> {
   const read = readResultFromOutput(
     reviewStoredDefinition(reviewer.name),
-    stepOutput(root, key, `code-review-${reviewer.name}`, attemptId),
+    await stepOutput(root, key, `code-review-${reviewer.name}`, attemptId),
   );
   return read.ok ? opinionOf(reviewer.kind, read.value as ReviewResult) : null;
 }
@@ -66,7 +71,7 @@ export async function selectReviewers(
     if (take(round, stored, retry || stored?.decision === 'ok')) {
       continue;
     }
-    const found = retry ? recoveredOpinion(root, key, attemptId, reviewer) : null;
+    const found = retry ? await recoveredOpinion(root, key, attemptId, reviewer) : null;
     if (take(round, found, true) && found) {
       round.recovered.push(...reviewDocuments(found));
       continue;

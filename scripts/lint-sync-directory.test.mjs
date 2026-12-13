@@ -46,7 +46,7 @@ test('allows the async form from fs/promises', async () => {
 
 test('allows a file in the allowlist and a spec', async () => {
   const code = "import { readdirSync } from 'fs';\nexport const names = (): string[] => readdirSync('.');\n";
-  assert.equal((await messages('server/src/core/output/attempt-output.ts', code)).length, 0);
+  assert.equal((await messages('server/src/git/repo-names.ts', code)).length, 0);
   assert.equal((await messages('server/src/pipeline/x.spec.ts', code)).length, 0);
 });
 
