@@ -14,7 +14,7 @@ import TableRow from '@mui/material/TableRow';
 import TableSortLabel from '@mui/material/TableSortLabel';
 import Typography from '@mui/material/Typography';
 import type { StatsRun } from '@contract/api';
-import { duration, when } from '../../../lib/format/format';
+import { duration, localDay, when } from '../../../lib/format/format';
 import { useViewUrl } from '../../../lib/view-url';
 import { CHART, ChartCard, OUTCOMES } from '../charts/chart-parts';
 import { runPath } from '../../../lib/view-paths';
@@ -40,9 +40,7 @@ function sortWord(label: string): string {
 
 /** The local day a run started on, `YYYY-MM-DD`, as the server counts the days for this browser. */
 function startedOn(iso: string): string {
-  const date = new Date(iso);
-  const pad = (value: number): string => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return localDay(new Date(iso));
 }
 
 function compare(column: Column): (a: StatsRun, b: StatsRun) => number {

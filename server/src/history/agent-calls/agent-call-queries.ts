@@ -9,7 +9,7 @@ import type {
   CallTotalsLine,
   KeepWarmChat,
   KeepWarmView,
-} from '../../contract/views/agent-calls';
+} from '../../contract/views/agent/calls';
 import type { ModelPrice } from './agent-call';
 
 const SUMS = `SUM(own_usd) AS usd, COUNT(*) AS calls, SUM(input_tokens) AS inputTokens,

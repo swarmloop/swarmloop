@@ -5,7 +5,7 @@ import type {
   CallTotalsBy,
   CallTotalsView,
   KeepWarmView,
-} from '../contract/views/agent-calls';
+} from '../contract/views/agent/calls';
 import { AgentCallQueries } from '../history/agent-calls/agent-call-queries';
 
 const TOTALS_BY: readonly CallTotalsBy[] = ['task', 'epic', 'step', 'level', 'backlog'];

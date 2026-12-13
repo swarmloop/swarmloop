@@ -178,6 +178,10 @@ export class RunEntity {
   @Column({ name: 'fixes_flaky', type: 'text', nullable: true })
   fixesFlaky!: string | null;
 
+  /** When the run reached done or failed. Null while it has not ended. */
+  @Column({ name: 'ended_at', type: 'text', nullable: true })
+  endedAt!: string | null;
+
   @Column({ name: 'made_by', type: 'text', nullable: true })
   madeBy!: string | null;
 
