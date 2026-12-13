@@ -8,7 +8,6 @@ import { checkDocker } from './check-docker.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
 import { save } from './runs.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
-import { CommandService } from '../pipeline/commands/command.service';
 
 const HELD = { code: REASON.waitsForMain, message: 'waits for a green main of demo' };
 
@@ -27,10 +26,8 @@ describe('a run that waits for a green main is rebased and resumed once main is 
   };
   const rebaseKeys = () => sent.filter((command) => command.type === 'rebase').map((command) => command.key);
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   it('wakes a run on main: it waits while main is not green, then is rebased onto it and resumed, with no person', async () => {

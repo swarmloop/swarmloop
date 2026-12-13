@@ -43,9 +43,8 @@ describe('a change to a named screen is captured for the implementer and in the 
     changed = PAGE;
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const config = () => flow.app.app.get(AppConfig);

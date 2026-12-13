@@ -24,9 +24,8 @@ describe('a run that needs a person ends in a state the person clears', () => {
     flow = await createFlowHarness(KEY, { realHost: true });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const find = async () => (await flow.app.app.get(RunRepository).findRun(KEY))!;
@@ -162,9 +161,8 @@ describe('research answers in result blocks', () => {
     await storeRun(flow.app.app.get(RunRepository), run);
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const find = async () => (await flow.app.app.get(RunRepository).findRun(KEY))!;
@@ -230,9 +228,8 @@ describe('plan answers in result blocks', () => {
     await remember(flow.app.app.get(RunRepository), flow.app.app.get(DocumentRepository), KEY, 'plan', 'waiting');
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const planPrompts = () => blocks.prompts.filter((item) => item.step === 'plan');

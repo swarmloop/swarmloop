@@ -11,7 +11,6 @@ import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
-import { CommandService } from '../pipeline/commands/command.service';
 import type { StepName } from '../contract/steps/steps';
 import { RunNames } from '../steps/shared/reports/run-names';
 import type {
@@ -111,7 +110,6 @@ interface MockupWorld {
   run(runKey: string): Promise<RunEntity>;
   items(runKey: string): Promise<FlowItem[]>;
   tree(runKey: string): string;
-  close(): Promise<void>;
 }
 
 /**
@@ -256,11 +254,6 @@ export async function bootMockupFlow(
     run: async (runKey: string) => (await get(RunRepository).findRun(runKey))!,
     items: async (runKey: string) => (await get(RunQueriesService).flow(runKey)).items,
     tree: (runKey: string) => join(flow.app.root, 'worktrees', runKey, 'demo'),
-    async close(): Promise<void> {
-      jest.restoreAllMocks();
-      await get(CommandService).idle();
-      await flow.close();
-    },
   };
   return world;
 }

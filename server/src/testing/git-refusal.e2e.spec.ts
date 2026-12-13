@@ -62,9 +62,8 @@ describe('a host refusal of a name', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
   let agent: RefusalAgent;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   async function start(

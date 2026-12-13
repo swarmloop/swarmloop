@@ -14,9 +14,8 @@ describe('a final review gap becomes a task', () => {
     flow = await createFlowHarness(KEY);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

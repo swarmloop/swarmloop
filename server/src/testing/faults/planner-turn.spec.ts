@@ -20,9 +20,8 @@ const times = (prompt: string, text: string): number => prompt.split(text).lengt
 describe('a backlog planner turn under faults', () => {
   let boot: PlannerBoot;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.useRealTimers();
-    await boot.flow.close();
   });
 
   const planner = () => boot.flow.app.app.get(BacklogPlanner);

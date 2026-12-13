@@ -48,9 +48,8 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
     git(flow.tree, ['push', 'origin', 'HEAD:main']);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const documents = () => flow.app.app.get(DocumentRepository);

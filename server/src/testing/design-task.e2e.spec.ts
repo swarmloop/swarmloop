@@ -10,7 +10,9 @@ const MOCKUPS = ['design/mockups/home.html', 'design/mockups/settings.html'];
 
 describe('a person asks the backlog planner for mockups of two screens', () => {
   let world: Awaited<ReturnType<typeof bootMockupFlow>>;
-  afterEach(() => world.close());
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   it('adds a design task with no code, whose run draws them, and they are approved and kept in the run files', async () => {
     const ask = turnOf('I added a design task for both screens.');

@@ -85,9 +85,8 @@ describe('a person writes to the planner of a split run after its tasks started'
     }
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const app = (): TestApp => flow.app;

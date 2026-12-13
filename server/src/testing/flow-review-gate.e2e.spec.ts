@@ -29,10 +29,9 @@ describe('the review stamps the files it read, and merge-request sends a stale r
     flow.fastWaits();
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     clearGitFaults();
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

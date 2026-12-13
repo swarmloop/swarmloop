@@ -37,9 +37,8 @@ describe('an epic whose started part is skipped while its question is open', () 
     });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

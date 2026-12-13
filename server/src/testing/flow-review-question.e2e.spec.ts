@@ -49,10 +49,6 @@ describe('a reviewer that returns with a question', () => {
     mkdirSync(join(flow.app.root, 'worktrees', KEY, 'demo'), { recursive: true });
   }
 
-  afterEach(async () => {
-    await flow.close();
-  });
-
   const launches = (step: string) => blocks.prompts.filter((launch) => launch.step === step);
 
   it('keeps its return: the planner says both returns stand, implement gets both, and review runs on its new head', async () => {

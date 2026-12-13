@@ -67,7 +67,7 @@ export interface PlannerBoot extends PlannerLaunches {
 /**
  * Boots the real application with two planner runtimes on jest's fake timers (setImmediate and nextTick stay real).
  * The planner's launches go through the fake runtime, which this wrapper holds open on request. Call `jest.useRealTimers()`
- * and `flow.close()` in afterEach.
+ * in afterEach; the harness is closed after it.
  */
 export async function bootPlanner(scripts: Record<string, ScriptedAnswer[]> = {}): Promise<PlannerBoot> {
   jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });

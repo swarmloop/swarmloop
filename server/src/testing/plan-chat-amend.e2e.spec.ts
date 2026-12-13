@@ -61,9 +61,8 @@ describe('a person writes to the planner after implement started, on a run that 
     await documents.putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the field"}]\n');
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const store = () => flow.app.app.get(PlanChatStore);
@@ -240,9 +239,8 @@ describe('a person writes to the planner of a done run whose merge request is op
     await putStamped(flow.app.app, run, 'pipeline_ref', ref, ['demo']);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const settle = async (): Promise<void> => {

@@ -17,9 +17,8 @@ describe('a server restart in an epic', () => {
     flow = await createFlowHarness(KEY, { realHost: true, taskWorktrees: true });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const tasks = async () =>

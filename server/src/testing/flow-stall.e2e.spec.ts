@@ -18,9 +18,8 @@ describe('a run that stopped moving with no reason', () => {
     flow = await createFlowHarness(KEY);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('breaks the flow invariant until the stall pass resumes it after 15 minutes, and then goes on', async () => {

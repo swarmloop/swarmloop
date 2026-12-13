@@ -70,9 +70,8 @@ describe('a start refused at the door of an agent start inside the code-review s
 
   const find = async () => (await flow.app.app.get(RunRepository).findRun(KEY))!;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('a reviewer refused for the same tree and the same account starts no review again, and the run waits with its question', async () => {

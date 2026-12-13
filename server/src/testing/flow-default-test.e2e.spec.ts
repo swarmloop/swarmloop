@@ -41,9 +41,8 @@ describe('a CI failure in a test only the default branch has is fixed by a rebas
     });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const find = async () => (await flow.app.app.get(RunRepository).findRun(KEY))!;
@@ -129,9 +128,8 @@ describe('a whole run from requirements to done with every agent step answering 
     await putStamped(flow.app.app, run, 'pipeline_ref', ref, ['demo']);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('runs every agent step on its default block and ends done', async () => {

@@ -44,10 +44,6 @@ describe('a step asks the planner', () => {
     await documents.putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the field"}]\n');
   }
 
-  afterEach(async () => {
-    await flow.close();
-  });
-
   const store = () => flow.app.app.get(PlanChatStore);
   const runOf = () => flow.app.app.get(RunRepository).findRun(KEY);
   const launches = (step: string) => blocks.prompts.filter((launch) => launch.step === step);
