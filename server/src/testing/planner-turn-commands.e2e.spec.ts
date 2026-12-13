@@ -5,6 +5,7 @@ import { parseSubtasks } from '../contract/steps/subtask';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
+import { StartGate } from '../pipeline/commands/start-gate';
 import { CommandService } from '../pipeline/commands/command.service';
 import { PlannerRunPort } from '../pipeline/backlog/planner/run-port';
 import { PlannerTurns } from '../pipeline/planner/turns';
@@ -121,10 +122,20 @@ describe('a backlog planner turn sends its commands to a run that waits on a que
     await waitingEpic();
     flow.app.clock.advance(1000);
 
+    let release!: () => void;
+    const stored = new Promise<void>((resolve) => (release = resolve));
+    // The epic's first hop waits until the message is routed, so the message reaches it before that hop is decided.
+    const admit = Reflect.get<StartGate, 'admit'>(StartGate.prototype, 'admit');
+    jest.spyOn(StartGate.prototype, 'admit').mockImplementationOnce(async function (this: StartGate, ...args) {
+      await stored;
+      return admit.apply(this, args);
+    });
     await send({ type: 'answer', run: KEY, answers: [{ body: 'Out of scope.' }], source: 'planner' }, 'turn-0');
     await send({ type: 'planChat', run: KEY, message: 'Also add d' }, 'turn-1');
+    release();
     await flow.app.app.get(PlannerTurns).idle();
     await flow.app.app.get(CommandService).idle();
+    await flow.settle();
     await flow.app.pipeline.whenIdle(KEY);
 
     expect(await documents().latestBody(KEY, 'answers')).toContain('answer: The planner decided: Out of scope.');

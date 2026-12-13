@@ -38,11 +38,11 @@ export class AttemptStream {
   ) {}
 
   /** `outputOf` gives what the output file of a step of the attempt holds. */
-  async read(run: RunEntity, outputOf: (step: string) => string): Promise<StreamedRequests[]> {
+  async read(run: RunEntity, outputOf: (step: string) => Promise<string>): Promise<StreamedRequests[]> {
     const found: StreamedRequests[] = [];
     if (run.activeAttempt === null) return found;
     for (const step of filesOf(run.currentStep)) {
-      const raw = outputOf(step);
+      const raw = await outputOf(step);
       const agent =
         raw.trim() === ''
           ? null

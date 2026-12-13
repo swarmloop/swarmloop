@@ -1,7 +1,7 @@
 name: release
 
 # `git tag v0.2.0 && git push origin v0.2.0` releases: the images are built and pushed as :0.2.0, the stack is started
-# from them, then they also become :latest and a GitHub release is created with compose.yml only.
+# from them, then they also become :latest and a GitHub release is created with compose.yml and move-to-volumes.sh.
 # A tag with a suffix (v0.2.0-rc1) is a prerelease: it never moves :latest.
 on:
   push:
@@ -140,7 +140,7 @@ jobs:
           for name in swarmloop-server swarmloop-dashboard swarmloop-agent-claude swarmloop-agent-codex swarmloop-agent-cursor swarmloop-egress swarmloop-renderer; do
             docker buildx imagetools create -t "$REPO/$name:latest" "$REPO/$name:$VERSION"
           done
-      - name: Create the GitHub release with compose.yml
+      - name: Create the GitHub release with compose.yml and move-to-volumes.sh
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
@@ -148,9 +148,9 @@ jobs:
         run: |
           set -eu
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" compose.yml --clobber
+            gh release upload "$TAG" compose.yml scripts/move-to-volumes.sh --clobber
           elif [ "$PRERELEASE" = true ]; then
-            gh release create "$TAG" compose.yml --verify-tag --title "$TAG" --generate-notes --prerelease
+            gh release create "$TAG" compose.yml scripts/move-to-volumes.sh --verify-tag --title "$TAG" --generate-notes --prerelease
           else
-            gh release create "$TAG" compose.yml --verify-tag --title "$TAG" --generate-notes
+            gh release create "$TAG" compose.yml scripts/move-to-volumes.sh --verify-tag --title "$TAG" --generate-notes
           fi

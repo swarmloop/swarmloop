@@ -116,7 +116,7 @@ function setup(
   const egress = new Egress({
     docker: fake.docker,
     policyDir,
-    daemonPath: (dir) => Promise.resolve(`/${place.host ?? 'host'}${dir}`),
+    resolveMount: (mount) => Promise.resolve({ ...mount, daemonPath: `/${place.host ?? 'host'}${mount.hostPath}` }),
     now: () => clock,
     ...users,
   });
@@ -154,7 +154,7 @@ describe('Egress', () => {
         EGRESS_IP,
       ]),
     );
-    expect(run.join(' ')).toContain(`type=bind,src=/host${policyDir},dst=/policies`);
+    expect(run.join(' ')).toContain(`type=bind,src=/host${policyDir},dst=/policies,readonly=false`);
     expect(run.join(' ')).not.toContain('readonly=true');
     expect(run).toEqual(
       expect.arrayContaining(['EGRESS_LEASE_PORTS=3200-3231', `EGRESS_RENDER_ADDRESS=${RENDER_PROXY_IP}`]),
@@ -164,10 +164,29 @@ describe('Egress', () => {
     const started = JSON.parse(labels[0]?.slice(ARGS_LABEL_PREFIX.length) ?? '[]') as string[];
     expect(started[0]).toBe('sha256:abc');
     expect(started).toEqual(
-      expect.arrayContaining(['EGRESS_LEASE_PORTS=3200-3231', `type=bind,src=/host${policyDir},dst=/policies`]),
+      expect.arrayContaining([
+        'EGRESS_LEASE_PORTS=3200-3231',
+        `type=bind,src=/host${policyDir},dst=/policies,readonly=false`,
+      ]),
     );
     expect(started[started.indexOf('--user') + 1]).toBe('501:501');
     expect(calls).toContainEqual(['network', 'connect', 'bridge', EGRESS_CONTAINER]);
+  });
+
+  it('mounts the policies from a volume subpath when the server keeps them in a volume', async () => {
+    const state: State = { image: 'sha256:abc' };
+    const fake = fakeDocker(state);
+    const egress = new Egress({
+      docker: fake.docker,
+      policyDir: join(mkdtempSync(join(tmpdir(), 'swarmloop-egress-')), 'egress'),
+      resolveMount: (mount) => Promise.resolve({ ...mount, volume: 'swarmloop-data', volumeSubpath: 'egress' }),
+      now: () => 1_000,
+      uid: 501,
+      own: 501,
+    });
+    await egress.ensure();
+    const run = fake.calls.find((call) => call[0] === 'run') ?? [];
+    expect(run).toContain('type=volume,src=swarmloop-data,volume-subpath=egress,dst=/policies,readonly=false');
   });
 
   it('connects the proxy to the render network at its address when compose made it', async () => {
@@ -429,7 +448,7 @@ describe('Egress', () => {
     new Egress({
       docker: restarted.docker,
       policyDir,
-      daemonPath: (dir) => Promise.resolve(`/host${dir}`),
+      resolveMount: (mount) => Promise.resolve({ ...mount, daemonPath: `/host${mount.hostPath}` }),
       now: () => 1_000,
       uid: 501,
       own: 501,
@@ -503,7 +522,7 @@ describe('Egress', () => {
     const second = new Egress({
       docker: restarted.docker,
       policyDir,
-      daemonPath: (dir) => Promise.resolve(`/host${dir}`),
+      resolveMount: (mount) => Promise.resolve({ ...mount, daemonPath: `/host${mount.hostPath}` }),
       now: () => 1_000,
       uid: 501,
       own: 501,

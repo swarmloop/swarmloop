@@ -67,8 +67,6 @@ export const SYNC_DIRECTORY_ALLOWLIST = {
   'server/src/agent/launch/chat-mode.ts': 'reads the skill folders while it builds a prompt in a sync function',
   'server/src/agent/launch/skill-briefs.ts': 'reads the skill folders while it builds a prompt in a sync function',
   'server/src/config/agents/checkout-path.ts': 'resolves a checkout path at start-up',
-  'server/src/core/output/attempt-output.ts':
-    'one listing for a run from before attempts, which has no attempt rows to look up',
   'server/src/environment/image/project-image.ts': 'looks for the project image files at start-up',
   'server/src/git/rebase/hidden-worktree.ts': 'works in a throwaway worktree during a rebase',
   'server/src/git/rebase/rebase.ts': 'works in a throwaway worktree during a rebase',

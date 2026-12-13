@@ -7,6 +7,7 @@ import { PassThrough } from 'stream';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { REBASE_CONFLICT } from '../git/rebase';
+import type { SandboxMount } from '../core/files/sandbox-mount';
 import type { ProjectLaunch, SandboxLaunch } from '../sandbox/launch/launch';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
@@ -49,7 +50,7 @@ function fakeDocker() {
         return Promise.resolve(child);
       },
       stats: () => Promise.resolve({ cpuPercent: 1, rssBytes: 1024 }),
-      stateDaemonPath: (path: string) => Promise.resolve(path),
+      withDaemonPaths: (mounts: SandboxMount[]) => Promise.resolve(mounts),
     },
   };
 }

@@ -4,10 +4,12 @@
 set -eu
 
 # The closing `docker compose down -v` drops the fixed-name volumes, so an existing installation must not be here.
-if docker volume inspect swarmloop-worktrees > /dev/null 2>&1; then
-  echo "The volume swarmloop-worktrees already exists on this Docker host; the closing docker compose down -v would drop swarmloop-checkouts and swarmloop-worktrees. Not starting." >&2
-  exit 1
-fi
+for volume in swarmloop-data swarmloop-worktrees swarmloop-checkouts; do
+  if docker volume inspect "$volume" > /dev/null 2>&1; then
+    echo "The volume $volume already exists on this Docker host; the closing docker compose down -v would drop swarmloop-data, swarmloop-worktrees and swarmloop-checkouts. Not starting." >&2
+    exit 1
+  fi
+done
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
@@ -51,11 +53,12 @@ for base in http://127.0.0.1:3921/swarmloop-api http://127.0.0.1:3920; do
   done
 done
 # A project container gets its run folder on the worktrees volume as /tmp, and a write of more than 1 GB into it succeeds.
+# Its home and one cache come from the data volume: it writes a file into each and the server sees both under /app/data.
 # The server image stands in for a project image, and the arguments are the ones the server builds for a project launch.
 docker compose exec -T server node - <<'NODE'
 const { execFileSync } = require('child_process');
-const { mkdirSync, rmSync } = require('fs');
-const { sandboxArgs, sandboxUserId } = require('/app/server/dist/sandbox/launch/launch');
+const { existsSync, mkdirSync, rmSync } = require('fs');
+const { prepareStateDir, sandboxArgs, sandboxUserId } = require('/app/server/dist/sandbox/launch/launch');
 const { prepareRunTmp, runTmpDir } = require('/app/server/dist/sandbox/mounts/run-tmp');
 const { OwnMounts } = require('/app/server/dist/sandbox/mounts/own-mounts');
 
@@ -63,13 +66,22 @@ const docker = (args) => Promise.resolve(execFileSync('docker', args, { encoding
 const work = '/app/worktrees/ci-tmp/demo';
 const volume = 'swarmloop-cli-claude-000000000000';
 const bytes = 1200000000;
+const statePath = '/app/data/agent-state/ci-tmp';
+const cachePath = '/app/data/env-cache/ci-tmp';
 
 async function main() {
   mkdirSync(work, { recursive: true });
   const userId = sandboxUserId();
   const tmp = await prepareRunTmp(runTmpDir('/app', 'ci-tmp', 'checks-demo-0'), userId, true);
   const own = new OwnMounts(() => docker);
-  const [mount, tmpMount] = await own.withDaemonPaths([{ hostPath: work, containerPath: '/work/demo' }, tmp]);
+  prepareStateDir(cachePath, userId);
+  prepareStateDir(statePath, userId);
+  const [mount, tmpMount, stateMount, cache] = await own.withDaemonPaths([
+    { hostPath: work, containerPath: '/work/demo' },
+    tmp,
+    { hostPath: statePath, containerPath: '/home/sandbox', readonly: false },
+    { hostPath: cachePath, containerPath: '/home/sandbox/.cache/ci-tmp', readonly: false },
+  ]);
   const args = sandboxArgs({
     runtime: 'claude',
     runKey: 'ci-tmp',
@@ -77,6 +89,8 @@ async function main() {
     attemptId: 'ci-tmp',
     mounts: [mount],
     tmp: tmpMount,
+    statePath,
+    stateMount,
     workRoots: ['/app/worktrees'],
     allowHosts: [],
     command: [],
@@ -86,8 +100,8 @@ async function main() {
       cliVolume: volume,
       path: '/usr/local/bin:/usr/bin:/bin',
       certFile: false,
-      caches: [],
-      shell: `test "$(stat -c %a /tmp)" = 1777 && head -c ${bytes} /dev/zero > /tmp/big && test "$(stat -c %s /tmp/big)" = ${bytes}`,
+      caches: [cache],
+      shell: `test "$(stat -c %a /tmp)" = 1777 && head -c ${bytes} /dev/zero > /tmp/big && test "$(stat -c %s /tmp/big)" = ${bytes} && echo home > /home/sandbox/ci-home && echo cache > /home/sandbox/.cache/ci-tmp/ci-cache`,
     },
   });
   let code = 0;
@@ -96,6 +110,9 @@ async function main() {
   } catch (error) {
     code = typeof error.status === 'number' ? error.status : 1;
   }
+  const seen = existsSync(`${statePath}/ci-home`) && existsSync(`${cachePath}/ci-cache`);
+  rmSync(statePath, { recursive: true, force: true });
+  rmSync(cachePath, { recursive: true, force: true });
   rmSync('/app/worktrees/ci-tmp', { recursive: true, force: true });
   rmSync('/app/worktrees/.tmp/ci-tmp', { recursive: true, force: true });
   try {
@@ -103,8 +120,12 @@ async function main() {
   } catch {
     // The volume is only a placeholder; the closing docker compose down -v does not need it.
   }
+  if (code === 0 && !seen) {
+    console.error('The files a project container wrote into its home and its cache are not under /app/data');
+    code = 1;
+  }
   if (code === 0) {
-    console.log('1.2 GB was written into /tmp of a project container');
+    console.log('1.2 GB was written into /tmp of a project container, and its home and cache came from the data volume');
   }
   process.exit(code);
 }

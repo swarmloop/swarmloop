@@ -1,4 +1,5 @@
 import type { SandboxLaunch } from './types';
+import { sandboxMount } from './checks';
 import { EGRESS_IP, EGRESS_NETWORK, egressEnv } from '../containers/egress';
 
 export const CLI_ROOT = '/opt/swarmloop';
@@ -18,7 +19,7 @@ export function projectImageArgs(args: string[], launch: SandboxLaunch): void {
     });
   }
   for (const cache of project.caches) {
-    args.push('--mount', `type=bind,src=${cache.daemonPath},dst=${cache.containerPath},readonly=false`);
+    args.push('--mount', sandboxMount(cache));
   }
   args.push('--mount', `type=volume,src=${project.cliVolume},dst=${CLI_ROOT},readonly=true`);
   args.push('--env', 'HOME=/home/sandbox', '--env', `PATH=${CLI_ROOT}/bin:${project.path}`);

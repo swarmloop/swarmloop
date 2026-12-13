@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { Injectable } from '@nestjs/common';
 import { AppConfig } from '../../../../config/env/env';
 import { redact } from '../../../../config/env/redact';
+import { readIfPresent } from '../../../../core/files/read-if-present';
 import { readCheckOutput } from '../../../../core/output/check-output';
 import { runLogPath } from '../../../../core/output/run-logs';
 import { CheckCommandRepository } from '../../../../history/commands/check-command.repository';
@@ -63,7 +63,7 @@ export class RunFacts {
     const found: LabelledText[] = [];
     for (const row of rows.filter((item) => item.attemptId === attemptId)) {
       if (row.status !== 'failed' && !(row.exitCode !== null && row.exitCode !== 0)) continue;
-      const output = readCheckOutput(root(this.config), run.key, 'checks', row.attemptId, row.commandIndex);
+      const output = await readCheckOutput(root(this.config), run.key, 'checks', row.attemptId, row.commandIndex);
       if (output?.trim()) found.push({ label: `${row.repo}: ${row.name ?? row.command}`, text: redact(output) });
     }
     return found;
@@ -75,15 +75,17 @@ export class RunFacts {
     const blocks = report.includes('result: fail\n') ? failedJobs(report) : [];
     if (blocks.length === 0) return [];
     const attempt = (await this.visits.listStats(run.id)).filter((stat) => stat.step === 'pipeline').at(-1)?.attemptId;
-    return blocks.map((block, index) => ({
-      label: `${block.project}: ${block.job}`,
-      text: redact(this.trace(run.key, attempt, index) ?? block.text),
-    }));
+    return Promise.all(
+      blocks.map(async (block, index) => ({
+        label: `${block.project}: ${block.job}`,
+        text: redact((await this.trace(run.key, attempt, index)) ?? block.text),
+      })),
+    );
   }
 
-  private trace(key: string, attempt: string | null | undefined, index: number): string | null {
+  private async trace(key: string, attempt: string | null | undefined, index: number): Promise<string | null> {
     if (!attempt) return null;
     const file = runLogPath(root(this.config), key, `pipeline-${attempt}-job-${index}`);
-    return existsSync(file) ? readFileSync(file, 'utf8') : null;
+    return readIfPresent(file);
   }
 }

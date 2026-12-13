@@ -203,9 +203,9 @@ function tmpArgs(launch: SandboxLaunch, home: string): string[] {
 }
 
 /** The `--mount` or `--tmpfs` arg that gives the container its home. */
-function homeArgs(launch: SandboxLaunch, state: string | undefined): string[] {
+function homeArgs(launch: SandboxLaunch, state: SandboxMount | undefined): string[] {
   if (state) {
-    return ['--mount', `type=bind,src=${state},dst=/home/sandbox,readonly=false`];
+    return ['--mount', sandboxMount(state)];
   }
   return ['--tmpfs', `/home/sandbox:rw,nosuid,nodev,size=64m,uid=${launch.userId},gid=${launch.userId},mode=700`];
 }
@@ -237,7 +237,9 @@ function commandArgs(launch: SandboxLaunch): string[] {
 
 export function sandboxArgs(launch: SandboxLaunch, home = homedir(), engine = sandboxEngine()): string[] {
   assertLaunchAllowed(launch, home);
-  const state = launch.stateDaemonPath ?? launch.statePath;
+  const state =
+    launch.stateMount ??
+    (launch.statePath ? { hostPath: launch.statePath, containerPath: '/home/sandbox', readonly: false } : undefined);
   const network = sandboxNetworkName(launch.allowHosts);
   const args = ['run', '--rm'];
   const runtime = sandboxEngine(engine);

@@ -31,7 +31,7 @@ interface ReviewerStepDeps {
   live?: Pick<LiveHub, 'samplesOf'>;
   /** True while the code-review step runs, so its reviewers write the run's active attempt. */
   reviewRunning: (run: RunEntity) => boolean;
-  runningVisit: (run: RunEntity, name: string, previousAttempt: number, samples?: LiveSample[]) => VisitView;
+  runningVisit: (run: RunEntity, name: string, previousAttempt: number, samples?: LiveSample[]) => Promise<VisitView>;
   meta: (run: RunEntity, name: string) => ReturnType<typeof stepMeta>;
 }
 
@@ -59,7 +59,7 @@ export class ReviewerSteps {
     );
     const attempt = parentRunning ? run.activeAttempt : (ownedStats.at(-1)?.attemptId ?? null);
     const outputs = await outputsOf(config, run, runStats, !parentRunning && attempt === null);
-    const raw = parentRunning ? roundLog(outputs, run, name) : outputs.read(key, name, attempt);
+    const raw = parentRunning ? await roundLog(outputs, run, name) : await outputs.read(key, name, attempt);
     const env = config.env;
     const agent = agentFor(env, run, name);
     const model = agent?.model ?? null;
@@ -67,44 +67,46 @@ export class ReviewerSteps {
     const open = showsOpen ? await this.loggedBy(run.activeAttempt, name) : null;
     const latest = ownedStats.at(-1);
     const done = latest && !parentRunning ? await this.loggedBy(null, name, latest.id) : null;
-    const visits: VisitView[] = ownedStats.map((stat, index) => {
-      const latestDone = index === ownedStats.length - 1 && !parentRunning;
-      const owned = documents.filter((document) => document.stepStatId === stat.id && document.kind === kind);
-      const log = latestDone ? raw : '';
-      const verdict =
-        reviewLogDecision(log) ??
-        storedReview(
-          requireReviewer(name),
-          documents.filter((document) => document.stepStatId === stat.id),
-        )?.decision ??
-        null;
-      return {
-        id: stat.id,
-        key: visitKey(stat.id),
-        attempt: index + 1,
-        status: decisionStatus(verdict, stat.status),
-        model,
-        ...effortOf(stat),
-        mode: 'agent' as const,
-        durationMs: stat.durationMs,
-        tokensIn: (latestDone && done?.tokensIn) || 0,
-        tokensOut: (latestDone && done?.tokensOut) || 0,
-        usd: (latestDone && done?.usd) || 0,
-        cpuAvg: stat.cpuAvg,
-        cpuPeak: stat.cpuPeak,
-        memAvg: stat.memAvg,
-        memPeak: stat.memPeak,
-        killReason: stat.killReason,
-        decision: verdict ? `decision: ${verdict}` : null,
-        ...visitLogSize(outputs, run, name, stat),
-        documents: owned.map(documentView),
-        exchanges: [],
-        samples: samplesOf(samples, stat.id),
-      };
-    });
+    const visits: VisitView[] = await Promise.all(
+      ownedStats.map(async (stat, index) => {
+        const latestDone = index === ownedStats.length - 1 && !parentRunning;
+        const owned = documents.filter((document) => document.stepStatId === stat.id && document.kind === kind);
+        const log = latestDone ? raw : '';
+        const verdict =
+          reviewLogDecision(log) ??
+          storedReview(
+            requireReviewer(name),
+            documents.filter((document) => document.stepStatId === stat.id),
+          )?.decision ??
+          null;
+        return {
+          id: stat.id,
+          key: visitKey(stat.id),
+          attempt: index + 1,
+          status: decisionStatus(verdict, stat.status),
+          model,
+          ...effortOf(stat),
+          mode: 'agent' as const,
+          durationMs: stat.durationMs,
+          tokensIn: (latestDone && done?.tokensIn) || 0,
+          tokensOut: (latestDone && done?.tokensOut) || 0,
+          usd: (latestDone && done?.usd) || 0,
+          cpuAvg: stat.cpuAvg,
+          cpuPeak: stat.cpuPeak,
+          memAvg: stat.memAvg,
+          memPeak: stat.memPeak,
+          killReason: stat.killReason,
+          decision: verdict ? `decision: ${verdict}` : null,
+          ...(await visitLogSize(outputs, run, name, stat)),
+          documents: owned.map(documentView),
+          exchanges: [],
+          samples: samplesOf(samples, stat.id),
+        };
+      }),
+    );
     if (showsOpen) {
       visits.push({
-        ...this.deps.runningVisit(run, name, visits.length, live?.samplesOf(run.key, name)),
+        ...(await this.deps.runningVisit(run, name, visits.length, live?.samplesOf(run.key, name))),
         model,
         mode: 'agent',
         status: logStillOpen(raw) ? 'running' : reviewerOutcome(raw, 'failed'),
@@ -141,43 +143,45 @@ export class ReviewerSteps {
     const outputs = await outputsOf(config, run, runStats, !parentRunning);
     const exchanges = await visitRepository.exchangeLog(stats.map((stat) => stat.id));
     const samples = await visitRepository.listSamples(stats.map((stat) => stat.id));
-    const visits = stats.map((stat, index) => {
-      const verdict =
-        storedReview(
-          requireReviewer(name),
-          documents.filter((document) => document.stepStatId === stat.id),
-        )?.decision ?? null;
-      return {
-        id: stat.id,
-        key: visitKey(stat.id),
-        attempt: stat.attempt,
-        status: decisionStatus(verdict, stat.status),
-        model: stat.model,
-        ...effortOf(stat),
-        mode: stat.mode,
-        durationMs: stat.durationMs,
-        tokensIn: stat.tokensIn,
-        tokensOut: stat.tokensOut,
-        usd: stat.usd,
-        cpuAvg: stat.cpuAvg,
-        cpuPeak: stat.cpuPeak,
-        memAvg: stat.memAvg,
-        memPeak: stat.memPeak,
-        killReason: stat.killReason,
-        decision: verdict ? `decision: ${verdict}` : null,
-        ...visitLogSize(outputs, run, name, stat, {
-          latest: index === stats.length - 1,
-          reviewRunning: parentRunning,
-        }),
-        documents: documents
-          .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
-          .map(documentView),
-        exchanges: exchangesOf(exchanges, stat.id),
-        samples: samplesOf(samples, stat.id),
-      };
-    });
-    if (parentRunning && logStillOpen(roundLog(outputs, run, name))) {
-      visits.push(this.deps.runningVisit(run, name, stats.at(-1)?.attempt ?? 0, live?.samplesOf(run.key, name)));
+    const visits = await Promise.all(
+      stats.map(async (stat, index) => {
+        const verdict =
+          storedReview(
+            requireReviewer(name),
+            documents.filter((document) => document.stepStatId === stat.id),
+          )?.decision ?? null;
+        return {
+          id: stat.id,
+          key: visitKey(stat.id),
+          attempt: stat.attempt,
+          status: decisionStatus(verdict, stat.status),
+          model: stat.model,
+          ...effortOf(stat),
+          mode: stat.mode,
+          durationMs: stat.durationMs,
+          tokensIn: stat.tokensIn,
+          tokensOut: stat.tokensOut,
+          usd: stat.usd,
+          cpuAvg: stat.cpuAvg,
+          cpuPeak: stat.cpuPeak,
+          memAvg: stat.memAvg,
+          memPeak: stat.memPeak,
+          killReason: stat.killReason,
+          decision: verdict ? `decision: ${verdict}` : null,
+          ...(await visitLogSize(outputs, run, name, stat, {
+            latest: index === stats.length - 1,
+            reviewRunning: parentRunning,
+          })),
+          documents: documents
+            .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
+            .map(documentView),
+          exchanges: exchangesOf(exchanges, stat.id),
+          samples: samplesOf(samples, stat.id),
+        };
+      }),
+    );
+    if (parentRunning && logStillOpen(await roundLog(outputs, run, name))) {
+      visits.push(await this.deps.runningVisit(run, name, stats.at(-1)?.attempt ?? 0, live?.samplesOf(run.key, name)));
     }
     return { step: name, ...(await this.deps.meta(run, name)), visits, checks: [] };
   }
