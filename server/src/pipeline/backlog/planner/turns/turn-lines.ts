@@ -10,7 +10,7 @@ export function briefPath(slug: string): string {
 }
 
 /** Whether the task has a brief file: only a task that has not started may still change its brief. */
-export function hasBriefFile(task: TaskState): boolean {
+export function hasBriefFile(task: Pick<TaskState, 'runKey' | 'status'>): boolean {
   return task.runKey === null && !settled(task);
 }
 

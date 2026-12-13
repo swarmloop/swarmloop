@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { attachmentsMount, briefMounts } from '../agent/launch/args';
 import { AppConfig } from '../config/env/env';
@@ -240,8 +240,29 @@ describe('a backlog of two repositories is planned, run and accepted through the
       [],
     );
     expect(mount).toMatchObject({ containerPath: '/work/brief', readonly: true });
-    expect(existsSync(join(mount.hostPath, 'decisions.md'))).toBe(true);
-    expect(existsSync(join(mount.hostPath, 'tasks', 'a.md'))).toBe(true);
+    const briefFile = join(mount.hostPath, 'tasks', 'a.md');
+    expect(existsSync(briefFile)).toBe(true);
+
+    const task = (await backlogs().tasks(id)).find((item) => item.slug === 'a')!;
+    await backlogs().saveTask({ ...task, description: 'A new brief of a.' });
+    expect(readFileSync(briefFile, 'utf8')).toBe('A new brief of a.');
+    await backlogs().addDecision({
+      backlogId: id,
+      text: 'Keep it small',
+      who: OWNER,
+      createdAt: '2026-11-12T10:00:00Z',
+    });
+    expect(readFileSync(join(mount.hostPath, 'decisions.md'), 'utf8')).toBe(
+      `- Keep it small (${OWNER}, 2026-11-12T10:00:00Z)\n`,
+    );
+
+    writeFileSync(briefFile, 'left alone');
+    await chat.post(OWNER, BACKLOG, 'One more thing.', 'third');
+    await planner.whenIdle();
+    expect(readFileSync(briefFile, 'utf8')).toBe('left alone');
+
+    await backlogs().deleteTask(task.id as number);
+    expect(existsSync(briefFile)).toBe(false);
   });
 });
 
