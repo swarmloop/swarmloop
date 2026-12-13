@@ -25,6 +25,9 @@ import { VisitStartEntity } from './visits/visit-start.entity';
 import { StepStatEntity } from './stats/step-stat.entity';
 import { AgentExchangeEntity } from './agent-calls/agent-exchange.entity';
 import { AgentExchangeTextEntity } from './agent-calls/agent-exchange-text.entity';
+import { AgentStepEntity } from './visits/agent-step.entity';
+import { StepEventOutputEntity } from './documents/step-event-output.entity';
+import { ServerSettingEntity } from './accounts/server-setting.entity';
 import { Column, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 
 export { StepStatEntity } from './stats/step-stat.entity';
@@ -364,4 +367,7 @@ export const entities = [
   VisitStartEntity,
   RuntimeModelEntity,
   RemoteListEntity,
+  AgentStepEntity,
+  StepEventOutputEntity,
+  ServerSettingEntity,
 ];
