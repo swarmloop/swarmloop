@@ -225,4 +225,33 @@ describe('the plan skill, Screens', () => {
       expect(prompt).toContain('List the mockup file in the `files` of the plan items');
     }
   });
+
+  describe('one approved mockup per page', () => {
+    const screens = raw.split(/^## Screens$/m)[1]?.split(/^## Split$/m)[0] ?? '';
+
+    it('draws the mockup of a page from the approved picture of a brief, whatever reference images there are', () => {
+      expect(screens).toContain("draw that page's mockup from the picture");
+      expect(screens).toContain(
+        '`new` when the page has no committed mockup, `redesign` when the committed mockup differs',
+      );
+      expect(screens).not.toContain("among the run's reference images");
+    });
+
+    it('draws a mockup with its data at real size, and asks the planner when the brief names none', () => {
+      expect(screens).toContain('the most entries each list on it shows and the longest texts');
+      expect(screens).toContain('ask your planner through `questions` (a part: `question`) before you draw');
+    });
+
+    it('shows the same thing with the same data in every mockup of one plan', () => {
+      expect(screens).toContain('The mockups you draw in one plan show the same thing with the same data');
+    });
+
+    it('lists the fixture files of the page with the mockup file in the items that build the screen', () => {
+      expect(screens).toContain("list the page's fixture files there too");
+    });
+
+    it('says only a plan writes the mockups folder', () => {
+      expect(screens).toContain('only a plan writes the mockups folder');
+    });
+  });
 });

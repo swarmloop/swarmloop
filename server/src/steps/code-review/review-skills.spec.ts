@@ -79,4 +79,14 @@ describe('code-review skills', () => {
       'what the reference shows and the screen lacks',
     );
   });
+
+  it('has the requirements skill judge a page built from its own mockup by look, region by region, and never return an approved look', () => {
+    const text = skill('requirements');
+    expect(text).toContain('the size and weight of each text, which controls are large and which small');
+    expect(text).toContain('every visible difference is a return');
+    expect(text).toContain('List for each page and size what differs, region by region, or that nothing does');
+    expect(text).toContain('The look of an approved mockup is never returned');
+    expect(text).toContain('a line that begins `Note for the planner:`');
+    expect(text).toContain('Every other run, the other parts of an epic included, is judged as above');
+  });
 });
