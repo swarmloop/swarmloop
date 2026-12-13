@@ -86,7 +86,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const { key } = ctx.opened.run;
     const current = await currentPlan(this.documents, key);
     const plan = requireApprovedPlan(current);
-    const pass = await firstPass(ctx);
+    const pass = await firstPass(ctx, this.documents);
     if (!pass?.implementation.length) {
       throw new SwarmloopError('implementation is missing');
     }

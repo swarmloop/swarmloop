@@ -9,6 +9,7 @@ import type { Repository } from 'typeorm';
 import { HttpCallEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { FlowRepository } from '../../history/documents/flow.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import type { MergeRequestDraft } from '../../integrations/code-host/code-host';
 import { FetchFailed, NothingToMerge } from '../../core/errors/swarmloop-error';
@@ -73,6 +74,36 @@ describe('merge-request step', () => {
       expect(run?.status).toBe('waiting');
       await app.get(DataSource).query('PRAGMA wal_checkpoint(TRUNCATE)');
       expect(readFileSync(join(root, 'data', 'swarmloop.sqlite')).toString('utf8')).not.toContain(TOKEN);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('opens the merge request with the earlier changes when the newest implement pass changed nothing', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-open-'));
+    featureTree(root, 'PROJ-200');
+    const find = jest.fn(async () => ({ record: null, httpCalls: [call('GET')] }));
+    const open = jest.fn(async (_draft: MergeRequestDraft) => ({
+      record: { project: 'group/demo', iid: 12, url: 'https://gitlab.example/x/12', summary: '', draft: true },
+      httpCalls: [call('POST')],
+    }));
+    const app = await boot(root, { find, open }, jest.fn());
+    try {
+      await seed(app, 'PROJ-200', { implementation: false });
+      await app.get(FlowRepository).noteFlow('PROJ-200', ['planning', 'implementation', 'checks', 'ci'], null);
+      const run = await app.get(RunRepository).findRun('PROJ-200');
+      const documents = app.get(DocumentRepository);
+      const passes = [
+        { implementation: ['added the origins tree'], summary: [] },
+        { implementation: [], summary: ['No product code changed'] },
+      ];
+      for (const pass of passes) {
+        await documents.putDocument(run!, ARTIFACTS.implementationResult.kind, `${JSON.stringify(pass)}\n`);
+      }
+      const opened = await app.get(PipelineService).step('merge-request', 'PROJ-200');
+      expect(opened.exitCode).toBe(0);
+      expect(open.mock.calls.map((entry) => entry[0].project)).toEqual(['group/demo']);
+      expect(open.mock.calls[0]?.[0].summary).toContain('- added the origins tree');
     } finally {
       await app.close();
     }
