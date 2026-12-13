@@ -41,8 +41,8 @@ interface BacklogPass {
 }
 
 /**
- * On the server's tick, merges the done tasks of the backlogs, then starts the ready ones: the epic's rules for what is ready, a green main of every
- * repository a task touches, and at most `BACKLOG_PARALLEL` tasks holding a place on the whole server: a task holds one
+ * On the server's tick, merges the done tasks of the backlogs, then starts the ready ones: the epic's rules for what is ready, whatever main's CI
+ * reads in the repositories a task touches, and at most `BACKLOG_PARALLEL` tasks holding a place on the whole server: a task holds one
  * while its run or a subtask of it is working.
  * One pass at a time; a call that comes while a pass works joins it.
  */
@@ -128,7 +128,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     for (const pass of open) {
       pass.queue = candidates(pass.tasks);
       await readMains(this.host, repositoriesOf(pass.queue), pass.owner, mains);
-      pass.queue = pass.queue.filter((task) => startWait(task, pass.tasks, mains) === null);
+      pass.queue = pass.queue.filter((task) => startWait(task, pass.tasks) === null);
     }
     const held = await this.backlogs.heldPlaces();
     const free = Math.max(0, this.config.env.BACKLOG_PARALLEL - held);
@@ -145,7 +145,7 @@ export class BacklogScheduler implements OnModuleDestroy {
       // The pass read this backlog before its merges and moves: a pause since then starts nothing and says nothing.
       if (!(await this.backlogs.isOpen(pass.id))) continue;
       const mine = chosen.get(pass.id) ?? [];
-      await this.say(pass, mains, mine, held + taken);
+      await this.say(pass, mine, held + taken);
       for (const task of mine) await this.start(pass, task, mains);
     }
   }
@@ -197,12 +197,7 @@ export class BacklogScheduler implements OnModuleDestroy {
   }
 
   /** What each planned task of the backlog waits for, written as its run's wait. A ready task that took no place waits for one. */
-  private async say(
-    pass: BacklogPass,
-    mains: Map<string, MainReading>,
-    chosen: BacklogTask[],
-    held: number,
-  ): Promise<void> {
+  private async say(pass: BacklogPass, chosen: BacklogTask[], held: number): Promise<void> {
     const taken = new Set(chosen.map((task) => task.id));
     for (const task of pass.tasks) {
       if (task.runKey !== null) continue;
@@ -210,7 +205,7 @@ export class BacklogScheduler implements OnModuleDestroy {
         task.mayStart && task.status === 'waiting'
           ? (filesWait(task) ??
             dependencyWait(task, pass.tasks) ??
-            startWait(task, pass.tasks, mains) ??
+            startWait(task, pass.tasks) ??
             (taken.has(task.id) ? '' : placeWait(held)))
           : '';
       await this.update(pass, task.id, { note });

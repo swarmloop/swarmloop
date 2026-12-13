@@ -104,30 +104,29 @@ export function fixerOf(repo: string, task: BacklogTask, tasks: BacklogTask[]): 
   return tasks.find((other) => other.id !== task.id && other.fixesMain === repo && !settled(other));
 }
 
-/** Why a task may not start for the state of a repository's main, or null when it may. Its own fixes_main repository is not asked. */
-export function mainWait(
-  task: BacklogTask,
-  tasks: BacklogTask[],
-  mains: ReadonlyMap<string, MainReading>,
-): string | null {
+/** Why a task waits for the fix of a repository's main, or null: the fix task of a repository it touches is not merged. Main's CI is never asked. */
+export function mainWait(task: BacklogTask, tasks: BacklogTask[]): string | null {
   for (const repo of task.repositories) {
     const fixer = fixerOf(repo, task, tasks);
     if (fixer) return `waits for ${fixer.id}, which fixes the main of ${repo}`;
-    if (task.fixesMain === repo) continue;
-    const reading = mains.get(repo);
-    if (reading?.state === 'unreadable') return `waits for a green main of ${repo}: ${reading.note}`;
-    if (!mainPasses(reading)) return `waits for a green main of ${repo}`;
   }
   return null;
 }
 
-/** Why a task may not start now for main's state, or null. A person's Run does not wait for main; every start the server makes on its own does. */
-export function startWait(
-  task: BacklogTask,
-  tasks: BacklogTask[],
-  mains: ReadonlyMap<string, MainReading>,
-): string | null {
-  return task.runNow ? null : mainWait(task, tasks, mains);
+/** Why a held run cannot be woken: the main of a repository it touches could not be read, and its rebase needs main's head. Its own fixes_main repository is not asked. */
+export function mainReadWait(task: BacklogTask, mains: ReadonlyMap<string, MainReading>): string | null {
+  for (const repo of task.repositories) {
+    const reading = mains.get(repo);
+    if (task.fixesMain !== repo && reading?.state === 'unreadable') {
+      return `waits to read the main of ${repo}: ${reading.note}`;
+    }
+  }
+  return null;
+}
+
+/** Why a task may not start now for main's state, or null. A start never waits for main's CI; a person's Run does not wait for a fix task either. */
+export function startWait(task: BacklogTask, tasks: BacklogTask[]): string | null {
+  return task.runNow ? null : mainWait(task, tasks);
 }
 
 /** The requirements this task depends on whose tasks are not all settled, or that no task covers yet. */
@@ -151,13 +150,13 @@ export function dependencyWait(task: BacklogTask, tasks: BacklogTask[]): string 
   return `waits for ${[...refs.map((ref) => `${ref}'s tasks`), ...direct].join(', ')}`;
 }
 
-/** What holds a started run: the tasks it depends on, then the state of its repositories' mains. The one set of words for both waits. */
+/** What holds a started run: the tasks it depends on, the fix task of its main, then a main that cannot be read. Main's CI holds nothing. */
 export function taskWait(
   task: BacklogTask,
   tasks: BacklogTask[],
   mains: ReadonlyMap<string, MainReading>,
 ): string | null {
-  return dependencyWait(task, tasks) ?? mainWait(task, tasks, mains);
+  return dependencyWait(task, tasks) ?? mainWait(task, tasks) ?? mainReadWait(task, mains);
 }
 
 /** The words for a task that is ready but has no free place. */
