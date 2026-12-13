@@ -26,6 +26,27 @@ function check(steps: Array<{ rows?: RunSummary[]; removed?: string[] }>): void 
 }
 
 describe('RunListCounts', () => {
+  const asks: Partial<RunSummary> = {
+    state: 'waiting',
+    stateReason: { code: 'NEEDS_ANSWERS', message: 'x', on: 'person' },
+  };
+
+  it('moves a row between working and needs-you, and counts a held parent and its children once', () => {
+    check([
+      { rows: [row('a'), row('b', asks), row('c', { state: 'failed' })] },
+      { rows: [row('a', asks), row('b')] },
+      { rows: [row('b', { parentKey: 'a' })] },
+      { rows: [row('a', { state: 'done' })] },
+      { removed: ['c'] },
+    ]);
+  });
+
+  it('counts needs-you and working apart', () => {
+    const counts = new RunListCounts();
+    counts.move([row('a'), row('b', asks)], []);
+    expect(counts.counts()).toMatchObject({ active: 2, 'needs-you': 1, working: 1, all: 2 });
+  });
+
   it('counts changed and new rows by their group', () => {
     check([
       { rows: [row('a'), row('b', { state: 'done' }), row('c', planned)] },

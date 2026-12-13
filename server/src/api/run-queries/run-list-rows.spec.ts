@@ -21,6 +21,7 @@ import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { LiveHub } from '../../live/live.hub';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
+import { writeRunState } from '../../history/run-state';
 import { visit } from '../../testing/runs.spec-helpers';
 import { LiveGateway } from '../live.gateway';
 import { noDone, noPush } from '../live.gateway.spec-helpers';
@@ -212,6 +213,22 @@ describe('RunListRows', () => {
         expect((await rows.update([], new PhaseTimes(app.get(Clock)))).read).toEqual([]);
       }));
   });
+
+  it('gives an ended run its ended time and a plain run its steps, and an epic neither', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 10);
+      const runs = app.get(RunRepository);
+      const ended = await runOf(app, SEEDED.open);
+      writeRunState(ended, { status: 'done', currentStep: 'commit', doneAt: '2026-11-12T09:00:00Z' });
+      await storeRun(runs, ended);
+      const rows = (await freshView(app)).runs;
+      const row = (key: string) => rows.find((entry) => entry.key === key);
+      expect(row(SEEDED.open)?.endedAt).toBe('2026-11-12T09:00:00Z');
+      expect(row(SEEDED.plain)).not.toHaveProperty('endedAt');
+      expect(row(SEEDED.plain)?.steps).toEqual(expect.objectContaining({ done: expect.any(Number) }));
+      expect(row(SEEDED.parent)).not.toHaveProperty('steps');
+      expect(row(SEEDED.parent)).toHaveProperty('taskCounts');
+    }));
 
   it('reads the cost of an open run on each read, and takes that of a done run from its stored figures', () =>
     withApp(async (app) => {

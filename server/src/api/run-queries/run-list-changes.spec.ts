@@ -3,7 +3,7 @@ import { filterRuns } from '../../contract/views/run-list';
 import { RunListChanges } from './run-list-changes';
 
 function row(key: string, extra: Partial<RunSummary> = {}): RunSummary {
-  return { title: '', name: '', state: 'running', createdAt: '2026-01-01T00:00:00Z', key, ...extra } as RunSummary;
+  return { title: '', name: '', state: 'working', createdAt: '2026-01-01T00:00:00Z', key, ...extra } as RunSummary;
 }
 
 describe('RunListChanges', () => {
@@ -30,7 +30,7 @@ describe('RunListChanges', () => {
     expect(change?.rows.map((r) => r.key)).toEqual(['c', 'd']);
     expect(change?.removed).toEqual(['b']);
     expect(change?.counts).toEqual(filterRuns(changes.view().runs, '', 'all').counts);
-    expect(change?.counts).toEqual({ active: 2, done: 1, planned: 0, all: 3 });
+    expect(change?.counts).toEqual({ active: 2, 'needs-you': 0, working: 2, done: 1, planned: 0, all: 3 });
   });
 
   it('gives the kept rows newest first and without the removed rows', () => {

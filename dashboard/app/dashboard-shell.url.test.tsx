@@ -124,16 +124,15 @@ fakeIntersectionObserver();
 describe('The shell around the run page, with several view states in one URL', () => {
   mediaWidth(1280);
 
-  const url = '/runs/run-1/plan/1?brief=run-1&show=done';
+  const url = '/runs/run-1/plan/1?brief=run-1';
 
   async function shown(): Promise<void> {
     expect(await screen.findByText('card', { selector: 'strong' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: '1' })).toHaveClass('MuiButton-outlined');
     expect(screen.getByRole('button', { name: '2' })).not.toHaveClass('MuiButton-outlined');
-    expect(screen.getByRole('button', { name: /^Done/ })).toHaveAttribute('aria-pressed', 'true');
   }
 
-  it('shows the step with its attempt, the brief and the Done part together, and keeps them through a step pick, Back and Forward', async () => {
+  it('shows the step with its attempt, the brief together, and keeps them through a step pick, Back and Forward', async () => {
     const user = userEvent.setup({ delay: null });
     window.history.pushState(null, '', url);
     renderShell(<RunScreen runKey="run-1" />);
@@ -142,7 +141,7 @@ describe('The shell around the run page, with several view states in one URL', (
     await user.click(screen.getByRole('button', { name: /^implement/ }));
 
     expect(window.location.pathname).toBe('/runs/run-1/implement');
-    expect(window.location.search).toBe('?brief=run-1&show=done');
+    expect(window.location.search).toBe('?brief=run-1');
     await waitFor(() => expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument());
     expect(screen.getByText('card', { selector: 'strong' })).toBeInTheDocument();
 
@@ -153,7 +152,7 @@ describe('The shell around the run page, with several view states in one URL', (
     window.history.forward();
     await waitFor(() => expect(window.location.pathname).toBe('/runs/run-1/implement'));
     await waitFor(() => expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument());
-    expect(window.location.search).toBe('?brief=run-1&show=done');
+    expect(window.location.search).toBe('?brief=run-1');
   });
 
   it('shows the same states with the current data after a refresh', async () => {
@@ -168,7 +167,6 @@ describe('The shell around the run page, with several view states in one URL', (
     expect(await screen.findByText('wallet', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.queryByText('card', { selector: 'strong' })).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: '1' })).toHaveClass('MuiButton-outlined');
-    expect(screen.getByRole('button', { name: /^Done/ })).toHaveAttribute('aria-pressed', 'true');
     expect(window.location.pathname + window.location.search).toBe(url);
   });
 });

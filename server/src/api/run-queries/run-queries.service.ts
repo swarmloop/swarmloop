@@ -17,7 +17,7 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { root } from '../../history/files/run-paths';
-import { reviewRunning, runningVisit, stepVisits, type StepVisitDeps } from './step-visits';
+import { reviewRunning, runningVisit, stepVisits, type StepVisitDeps } from './visit-reads/step-visits';
 import { LiveHub } from '../../live/live.hub';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { parkedConflictIn } from '../../pipeline/commands/parked-conflict';
@@ -54,13 +54,13 @@ import { type LogRead, outputsOf, readCheckLog, readStepLog } from './log';
 import { openItems } from '../../steps/shared/questions/open-items';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { viewTitle } from '../run-view/run-title';
-import type { Part, RunsPage } from '../../contract/views/run-list';
+import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
 import { RunListRows } from './run-list-rows';
 import { EtaSummary } from '../../pipeline/eta-summary';
 import { tasksAndEta, type TaskSection, type TaskSources } from './tasks';
 import { pageOf } from './run-list-page';
-import { readHistory } from './history';
-import { readCallTexts } from './call-texts';
+import { readHistory } from './visit-reads/history';
+import { readCallTexts } from './visit-reads/call-texts';
 import { loggedUsage } from './spend';
 import { spendLookup } from '../../steps/shared/limits/run-spend';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
@@ -117,7 +117,7 @@ export class RunQueriesService {
 
   private readonly reviewers: ReviewerSteps;
 
-  async list(query: { part: Part; q: string; cursor?: string } = { part: 'active', q: '' }): Promise<RunsPage> {
+  async list(query: RunsQuery = { part: 'active', q: '' }): Promise<RunsPage> {
     return pageOf((await this.rows.read()).view.runs, query);
   }
 

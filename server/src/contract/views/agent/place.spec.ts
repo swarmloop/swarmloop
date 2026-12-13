@@ -1,4 +1,4 @@
-import { agentPlaceText } from './agent-place';
+import { agentPlaceText } from './place';
 
 describe('agentPlaceText', () => {
   it('says how many agent places are busy', () => {

@@ -261,6 +261,19 @@ describe('deriveState of a done run', () => {
     });
   });
 
+  it('sets endedAt once when the run is done or failed, keeps it, and clears it when the run leaves', () => {
+    const row = { currentStep: 'implement', ownerInstance: null, activeAttempt: null, endedAt: null };
+    const at = '2026-05-03T00:00:00Z';
+    expect(stateColumns(row, { status: 'done', doneAt: '2026-05-01T00:00:00Z', at }).endedAt).toBe(
+      '2026-05-01T00:00:00Z',
+    );
+    const failed = stateColumns(row, { status: 'failed', at });
+    expect(failed.endedAt).toBe(at);
+    const kept = stateColumns({ ...row, endedAt: failed.endedAt }, { status: 'failed', at: '2026-06-01T00:00:00Z' });
+    expect(kept.endedAt).toBe(at);
+    expect(stateColumns({ ...row, endedAt: at }, { status: 'running', at }).endedAt).toBeNull();
+  });
+
   it('clears the final figures when the run leaves done, and leaves the column out of a done write', () => {
     const row = { currentStep: 'done', ownerInstance: null, activeAttempt: null };
     for (const status of ['waiting', 'running'] as const) {
