@@ -45,6 +45,8 @@ export class Housekeeping implements OnModuleDestroy {
     } catch (error) {
       this.logger.warn(`worktree registrations were not tidied: ${String(error)}`);
     }
+    await this.packCheckouts();
+    await this.removeLeftGitMetadata();
     if (this.retentionDue()) {
       await this.applyRetention();
     }
@@ -103,7 +105,7 @@ export class Housekeeping implements OnModuleDestroy {
     );
     this.freeTimer = markedInterval(
       'housekeeping free runs',
-      () => void this.freeSettledRuns(),
+      () => void this.everyFewMinutes(),
       this.config.env.MERGE_WATCH_MIN * 60_000,
     );
   }
@@ -117,12 +119,57 @@ export class Housekeeping implements OnModuleDestroy {
     }
   }
 
+  private async everyFewMinutes(): Promise<void> {
+    await this.freeSettledRuns();
+    await this.packCheckouts();
+  }
+
   private async freeSettledRuns(): Promise<void> {
     try {
       await this.retention.freeSettled();
       await this.retention.removeEndedCommands(this.config.env.RETAIN_DONE_DAYS);
     } catch (error) {
       this.logger.warn(`retention pass failed: ${String(error)}`);
+    }
+    await this.removeLeftGitMetadata();
+  }
+
+  /** Removes the Git metadata that a container left in the folder of a finished or missing run. A failure is logged. */
+  private async removeLeftGitMetadata(): Promise<void> {
+    try {
+      await this.retention.removeLeftGitMetadata();
+    } catch (error) {
+      this.logger.warn(`left git metadata was not removed: ${String(error)}`);
+    }
+  }
+
+  /**
+   * Packs the loose objects of each checkout with git's own maintenance, which acts only on a checkout that gathered
+   * enough of them, so no read walks thousands of loose files. A checkout that fails is logged and the next goes on.
+   */
+  private async packCheckouts(): Promise<void> {
+    const base = root(this.config);
+    const { CHECKOUTS_ROOT, SWARMLOOP_REPOS } = this.config.env;
+    let names: string[];
+    try {
+      names = listGitProjects(base, CHECKOUTS_ROOT, SWARMLOOP_REPOS);
+    } catch (error) {
+      this.logger.warn(`checkouts were not packed: ${String(error)}`);
+      return;
+    }
+    for (const name of names) {
+      try {
+        await git([
+          '-C',
+          resolveCheckoutPath(base, CHECKOUTS_ROOT, name, ''),
+          'maintenance',
+          'run',
+          '--auto',
+          '--task=loose-objects',
+        ]);
+      } catch (error) {
+        this.logger.warn(`checkout ${name} was not packed: ${String(error)}`);
+      }
     }
   }
 
