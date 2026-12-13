@@ -51,9 +51,8 @@ describe('an agent that ends before its answer', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
   let agent: EndingAgent;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   async function start(end: (answered: Launch) => Promise<Launch>): Promise<void> {

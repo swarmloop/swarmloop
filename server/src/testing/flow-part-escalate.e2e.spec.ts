@@ -65,10 +65,10 @@ describe('the planner of an epic escalates the question of a part', () => {
 
   afterEach(async () => {
     jest.restoreAllMocks();
+    if (!flow) return;
     await flow.app.app.get(CommandService).idle();
     await flow.app.pipeline.whenIdle(KEY);
     await assertInvariants(flow.app);
-    await flow.close();
   });
 
   const get = <T>(token: new (...args: never[]) => T): T => flow.app.app.get(token);

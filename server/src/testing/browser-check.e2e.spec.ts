@@ -65,9 +65,8 @@ describe('a browser check runs on the renderer with the app, keeps its files and
   let exits: number[] = [];
   let contexts: unknown[] = [];
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   /** The app is up on a repository with the manifest; the browser check ends with the next of `codes` and writes its files. */

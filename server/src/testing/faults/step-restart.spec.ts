@@ -31,9 +31,8 @@ describe('a server restart inside a step: the new process takes the run over thr
     beforeEach(async () => {
       flow = await createFlowHarness(KEY);
     });
-    afterEach(async () => {
+    afterEach(() => {
       jest.restoreAllMocks();
-      await flow.close();
     });
 
     it('closes the cut visit as died and runs the step again, once, in the new process', async () => {
@@ -56,9 +55,8 @@ describe('a server restart inside a step: the new process takes the run over thr
     beforeEach(async () => {
       flow = await createFlowHarness(KEY, { realHost: true });
     });
-    afterEach(async () => {
+    afterEach(() => {
       jest.restoreAllMocks();
-      await flow.close();
     });
 
     it('closes the open check rows as interrupted and starts the checks again with no wait', async () => {
@@ -91,9 +89,8 @@ describe('a server restart inside a step: the new process takes the run over thr
     beforeEach(async () => {
       flow = await createFlowHarness(KEY, { realHost: true });
     });
-    afterEach(async () => {
+    afterEach(() => {
       jest.restoreAllMocks();
-      await flow.close();
     });
 
     it('commit: the pass the restart cut is taken over and the run settles', async () => {

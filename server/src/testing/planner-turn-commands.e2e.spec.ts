@@ -83,9 +83,8 @@ describe('a backlog planner turn sends its commands to a run that waits on a que
     flow = await createFlowHarness(KEY, { blocks, realImplement: 'all' });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

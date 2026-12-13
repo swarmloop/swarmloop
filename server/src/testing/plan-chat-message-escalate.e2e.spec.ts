@@ -61,10 +61,10 @@ describe('a planner escalates in its reply to a message on the plan step path', 
 
   afterEach(async () => {
     jest.restoreAllMocks();
+    if (!flow) return;
     await flow.app.app.get(CommandService).idle();
     await flow.app.pipeline.whenIdle(KEY);
     await assertInvariants(flow.app);
-    await flow.close();
   });
 
   const get = <T>(token: new (...args: never[]) => T): T => flow.app.app.get(token);

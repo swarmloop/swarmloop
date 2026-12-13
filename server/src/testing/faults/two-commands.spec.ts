@@ -33,9 +33,8 @@ describe('two commands for one run submitted at once', () => {
     await documents.putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the field"}]\n');
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const submit = (type: Parameters<CommandService['submit']>[0], payload: Record<string, unknown> = {}) =>

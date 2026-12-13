@@ -51,10 +51,6 @@ describe('a question the planner cannot settle goes to whoever started the run',
     await documents.putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the field"}]\n');
   }
 
-  afterEach(async () => {
-    await flow.close();
-  });
-
   const store = () => flow.app.app.get(PlanChatStore);
   const runOf = () => flow.app.app.get(RunRepository).findRun(KEY);
   const launches = (step: string) => blocks.prompts.filter((launch) => launch.step === step);
@@ -156,10 +152,6 @@ describe('a review disagreement that implement and the reviewer did not settle',
     await documents.putDocument(run, 'requirement_list', JSON.stringify([{ id: 'R1', text: requirement }]) + '\n');
     mkdirSync(join(flow.app.root, 'worktrees', KEY, 'demo'), { recursive: true });
   }
-
-  afterEach(async () => {
-    await flow.close();
-  });
 
   const questions = () => flow.app.app.get(DocumentRepository).latestBody(KEY, 'review_questions');
   const asked = async () => (await flow.app.app.get(PlanChatStore).read(KEY)).entries.filter((e) => e.kind);

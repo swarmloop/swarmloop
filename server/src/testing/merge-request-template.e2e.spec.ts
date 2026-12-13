@@ -35,9 +35,8 @@ describe('the merge request reads like the repository own', () => {
   let agent: TemplateAgent;
   let targets: string[];
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   async function openRequest(

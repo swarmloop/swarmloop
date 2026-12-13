@@ -63,9 +63,8 @@ describe('a run that changes its toolchain or its dependencies, on the real impl
   let agentImages: string[];
   let onAgent: (step: string, prompt: string) => void = () => undefined;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const documents = () => flow.app.app.get(DocumentRepository);

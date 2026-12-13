@@ -18,7 +18,9 @@ type World = Awaited<ReturnType<typeof bootMockupFlow>>;
 
 describe('a new page waits for the OK of its mockup through the one question path', () => {
   let world: World;
-  afterEach(() => world.close());
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   /** The question the run holds for its backlog planner: its text and its approval. */
   async function held(runKey: string) {

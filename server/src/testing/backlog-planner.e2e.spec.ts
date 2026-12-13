@@ -98,10 +98,8 @@ describe('a backlog of two repositories is planned, run and accepted through the
     flow.backlog();
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   const backlogs = () => flow.app.app.get(BacklogRepository);
@@ -271,10 +269,8 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
     flow.host.defaultBranchPasses();
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   /** A started task `a` whose run is `blocked` at `step`; returns the backlog id and the run. */
@@ -412,10 +408,6 @@ describe('a message that comes while the planner works is answered in that turn'
     flow.host.defaultBranchPasses();
   });
 
-  afterEach(async () => {
-    await flow.close();
-  });
-
   it('gives the message to the running turn in one follow-up and applies the answer to it', async () => {
     await flow.backlog().actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
     const chat = flow.app.app.get(BacklogChatService);
@@ -467,10 +459,6 @@ describe('a task a person changes while the planner works is not overwritten by 
     await setOrigin(flow.app, 'demo', url);
     remoteProject(url);
     flow.host.defaultBranchPasses();
-  });
-
-  afterEach(async () => {
-    await flow.close();
   });
 
   it("refuses the planner's change of the task with the task as it is now, and applies the one made on it", async () => {

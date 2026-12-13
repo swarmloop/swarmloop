@@ -3,7 +3,6 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { VisitRepository } from '../history/visits/visit.repository';
-import { CommandService } from '../pipeline/commands/command.service';
 import { checkDocker } from './check-docker.spec-helpers';
 import { bootEpicFlow, epicMainKit, FEATURE, KEY, MANIFEST, NOTE, task } from './flow-epic-main.spec-helpers';
 import type { createFlowHarness } from './flow-harness';
@@ -27,10 +26,8 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
     () => flow,
   );
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   const rebaseKeys = () => sent.filter((command) => command.type === 'rebase').map((command) => command.key);

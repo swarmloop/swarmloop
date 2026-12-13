@@ -100,9 +100,8 @@ describe('a split run is reviewed and delivered as one merge request', () => {
   let app: TestApp;
   let host: Awaited<ReturnType<typeof world>>['host'];
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await app.close();
   });
 
   it('merges 3 tasks, goes through review, takes a return to the agent on the feature branch, and ends done', async () => {

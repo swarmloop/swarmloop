@@ -67,9 +67,8 @@ describe("a person writes to a running subtask's planner", () => {
     await documents.putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the field"}]\n');
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const store = () => flow.app.app.get(PlanChatStore);

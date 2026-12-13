@@ -13,7 +13,6 @@ import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { BacklogQueries } from '../pipeline/backlog/queries';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
-import { CommandService } from '../pipeline/commands/command.service';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness, setOrigin } from './flow-harness';
 import { BlockAgentRunner, DEFAULT_RESEARCH, type ScriptedAnswer } from './result-answer';
@@ -52,10 +51,8 @@ describe('a question of a backlog run goes to the person only when the backlog p
     flow.host.defaultBranchPasses();
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   const get = <T>(token: new (...args: never[]) => T): T => flow.app.app.get(token);

@@ -17,9 +17,8 @@ describe('a code host call that fails once', () => {
     flow = await createFlowHarness(KEY, { realHost: true });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const stored = async () => storedState((await flow.app.app.get(RunRepository).findRun(KEY))!);

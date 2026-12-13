@@ -39,9 +39,8 @@ describe('a server restart during an epic main move, after its branch was pushed
       blocks: new BlockAgentRunner({}),
     });
   });
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   /** The epic with its two parts and a green main that moved on. */

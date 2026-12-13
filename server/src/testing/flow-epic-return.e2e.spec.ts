@@ -81,10 +81,6 @@ describe('a return to a split parent whose tasks are merged', () => {
     writeFileSync(join(data, sessionFileName(KEY, 'plan')), JSON.stringify(session));
   }
 
-  afterEach(async () => {
-    await flow.close();
-  });
-
   const launches = (step: string) => blocks.prompts.filter((launch) => launch.step === step);
   const epicFiles = () => readdirSync(join(flow.app.root, 'worktrees', KEY, 'demo'));
 

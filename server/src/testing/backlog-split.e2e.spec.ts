@@ -20,11 +20,6 @@ const TASKS_FIELD = '- tasks (array of object';
 describe('a backlog task offers the planner a split by the server SPLIT', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
-  });
-
   /** Adds one task, whose row the task store makes, and starts it through the backlog's own start; returns the plan prompt. */
   async function planPrompt(env: Record<string, string>): Promise<string> {
     flow = await createFlowHarness(KEY, {

@@ -23,8 +23,7 @@ const IDENTITY = '%an <%ae>|%cn <%ce>';
 describe('the person of a run is the author and committer of its commits', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
-    await flow.close();
+  afterEach(() => {
     jest.restoreAllMocks();
   });
 

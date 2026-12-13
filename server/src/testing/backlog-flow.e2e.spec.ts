@@ -48,10 +48,8 @@ describe('a backlog with one milestone carries every task to the default branch'
     flow.host.defaultBranchPasses();
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   const documents = () => flow.app.app.get(DocumentRepository);

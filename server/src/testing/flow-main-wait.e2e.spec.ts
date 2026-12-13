@@ -8,7 +8,6 @@ import { checkDocker } from './check-docker.spec-helpers';
 import { BlockAgentRunner } from './result-answer';
 import { save } from './runs.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
-import { CommandService } from '../pipeline/commands/command.service';
 
 const HELD = { code: REASON.waitsForMain, message: 'waits for a green main of demo' };
 
@@ -44,10 +43,8 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     flow.app.app.get(BacklogRepository).saveTask({ ...fix, status: 'merged' });
   const rebaseKeys = () => sent.filter((command) => command.type === 'rebase').map((command) => command.key);
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   it('wakes a run on main: it waits for the task that fixes main, then is rebased onto main and resumed while main still reads red, with no person', async () => {

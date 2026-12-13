@@ -36,10 +36,8 @@ function commitOf(clone: string, sha: string): { subject: string; parents: numbe
 describe('a task merges with the method the repository allows', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.app.app.get(CommandService).idle();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

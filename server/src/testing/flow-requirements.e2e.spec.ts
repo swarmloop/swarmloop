@@ -37,9 +37,8 @@ function firstPromptSizes(blocks: BlockAgentRunner): Record<string, number> {
 describe('a run whose input has nine requirements', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('lists them, sends a plan with a gap back once, and runs to done with no person', async () => {

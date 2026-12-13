@@ -33,9 +33,8 @@ describe('files with a message or a new run', () => {
     });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const stage = (name: string, text: string) => flow.app.app.get(AttachmentStore).stage(name, Buffer.from(text));
