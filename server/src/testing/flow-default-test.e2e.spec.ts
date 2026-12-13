@@ -119,7 +119,7 @@ describe('a whole run from requirements to done with every agent step answering 
     flow = await createFlowHarness(KEY, { blocks, realImplement: 'all', realReview: true, realHost: true });
     flow.fastWaits();
     // The real merge-request step needs a gitlab origin and a run on that host, as `begin` sets up for its steps.
-    useGitlabOrigin(flow.app.root, flow.tree);
+    await useGitlabOrigin(flow.app, flow.tree);
     const runs = flow.app.app.get(RunRepository);
     const run = await remember(runs, flow.app.app.get(DocumentRepository), KEY, 'requirements', 'waiting');
     run.codeHost = 'gitlab';

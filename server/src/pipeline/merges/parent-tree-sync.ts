@@ -1,4 +1,4 @@
-import { commitIdentity, git, originUrl, type CommitAuthor } from '../../git/git';
+import { commitIdentity, git, type CommitAuthor } from '../../git/git';
 import { originRef } from '../../git/base-ref';
 import { porcelainPaths } from '../../git/commit-paths';
 import { fingerprintOf, ownChangeBase, unmergedPaths } from '../../git/rebase';
@@ -107,8 +107,9 @@ export class ParentTreeSync {
 
   /** Publishes the rebased commit. The lease is the fetched tip, taken after the rebase, so a merged task is never dropped. */
   private async push(parent: RunEntity, tree: Tree, branch: string): Promise<void> {
-    const origin = await originUrl(tree.path, tree.repo, 'origin failed');
-    if (!origin || !this.publisher) return;
+    if (!this.publisher) return;
+    const origin = await this.publisher.origin(tree);
+    if (!origin) return;
     const leased = await this.publisher.optionalRev(tree, `refs/remotes/${originRef(branch)}`);
     try {
       await this.publisher.pushRef(tree, branch, leased, parent, origin, 'commit');

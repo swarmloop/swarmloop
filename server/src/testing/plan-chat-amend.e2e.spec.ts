@@ -223,7 +223,7 @@ describe('a person writes to the planner of a done run whose merge request is op
     });
     flow = await createFlowHarness(KEY, { blocks, realImplement: 'all', realReview: true, realHost: true });
     flow.fastWaits();
-    useGitlabOrigin(flow.app.root, flow.tree);
+    await useGitlabOrigin(flow.app, flow.tree);
     const runs = flow.app.app.get(RunRepository);
     const documents = flow.app.app.get(DocumentRepository);
     const run = await remember(runs, documents, KEY, 'requirements', 'waiting');
