@@ -43,8 +43,8 @@ export const TASK = 'task';
 /** A subtask's own code-review round, which settles by its reviewers' decisions as given. */
 export const SUBTASK_ROUND = 'subtask code-review round';
 export const SETTLE = 'code-review settles on the planner answers';
-/** A run the backlog planner answered under a red main waits here until main is green, and leaves through Rebase. */
-export const WAIT_MAIN = 'wait for a green main';
+/** A run the backlog planner answered under a red main waits here until the task that fixes main merged, and leaves through Rebase. */
+export const WAIT_MAIN = 'wait for the fix of main';
 /** The Rebase that brings main into the run's tree and resumes it. */
 export const REBASE = 'rebase onto main';
 
@@ -75,13 +75,13 @@ export interface Observed {
   door: 'same' | 'new';
   /** The planners' chain and the subtask's review, as the real chain, hop gate and review rules gave them. */
   chain: ObservedChain;
-  /** What a run that waits for a green main offers, and whether it is read as a wait for a person. */
+  /** What a run that waits for the fix of main offers, and whether it is read as a wait for a person. */
   wait: { actions: RunAction[]; phase: string };
 }
 
-/** What the real contract says of a run that waits for a green main. */
+/** What the real contract says of a run that waits for the fix of main. */
 export function observeWait(): Observed['wait'] {
-  const reason = { code: REASON.waitsForMain, message: 'waits for a green main of web' };
+  const reason = { code: REASON.waitsForMain, message: 'waits for fix, which fixes the main of web' };
   return { actions: actionsFor('waiting', REASON.waitsForMain), phase: etaPhase('waiting', reason) };
 }
 
@@ -145,9 +145,9 @@ export function routeGraph(observed: Observed, kind: 'single' | 'split'): RouteG
   // A reviewer's question waits for the planners; the answer settles the round.
   add(ROUND, PLANNERS[0], 'a reviewer returns with a question');
   PLANNERS.forEach((level) => add(level, SETTLE, 'the planner answers the reviewer'));
-  // The backlog planner answers a run whose red is main's: it waits for a green main, which a person need not read.
+  // The backlog planner answers a run whose red is main's: it waits for the fix of main, which a person need not read.
   add(PLANNERS[2], WAIT_MAIN, "the backlog planner answers a run whose red is main's");
-  if (observed.wait.actions.includes('rebase')) add(WAIT_MAIN, REBASE, 'main is green: the wake sends Rebase');
+  if (observed.wait.actions.includes('rebase')) add(WAIT_MAIN, REBASE, 'the fix of main merged: the wake sends Rebase');
   if (observed.wait.phase === 'person') add(WAIT_MAIN, PERSON, 'the wait reads as waiting for you');
   add(REBASE, AGENT, 'the rebase resumes the run');
   // A subtask's reviewers count as given: its round returns to its own implement, and asks only when the rules let it.

@@ -181,7 +181,7 @@ describe('BacklogScheduler', () => {
       expect(h.started().slice(3)).toEqual(['a3', 'b2', 'b3']);
     }));
 
-  it('holds only the tasks that touch a red repository', () =>
+  it('starts the tasks of a red repository as those of a green one', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       h.setMain('server');
@@ -190,40 +190,17 @@ describe('BacklogScheduler', () => {
       await h.seedTask(id, 'server-task', { milestoneId, repositories: ['server'] });
       await h.seedTask(id, 'both', { milestoneId, repositories: ['web', 'server'] });
       await h.tick();
-      expect(h.started()).toEqual(['server-task']);
-      expect((await h.task(id, 'web-task')).note).toBe('waits for a green main of web');
-      h.fake.setHead('acme/web', 'acme/web-head-1');
-      h.setMain('web');
-      await h.tick();
-      expect(h.started()).toEqual(['server-task', 'web-task', 'both']);
+      expect(h.started()).toEqual(['web-task', 'server-task', 'both']);
     }));
 
-  it('counts a main as pending right after a merge, when its head has no pipeline yet', () =>
+  it('starts a task on a main whose new head has no pipeline yet', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
       h.setMain('web', 'no-pipeline');
       await h.tick();
-      expect(h.started()).toEqual([]);
-      expect((await h.task(id, 'a')).note).toBe('waits for a green main of web');
-      h.setMain('web');
-      await h.tick();
       expect(h.started()).toEqual(['a']);
-    }));
-
-  it('sees a pending main red in the next pass after its CI ends, on the same head', () =>
-    withHarness(async (h) => {
-      const { id, milestoneId } = await activeBacklog(h);
-      await h.seedTask(id, 'a', { milestoneId });
-      h.setMain('web', 'pending');
-      await h.tick();
-      expect(h.started()).toEqual([]);
-
-      h.setMain('web', 'red');
-      await h.tick();
-
-      expect((await h.task(id, 'a')).note).toBe('waits for a green main of web');
-      expect(h.started()).toEqual([]);
+      expect((await h.task(id, 'a')).note).toBe('');
     }));
 
   it('reads the CI of an ended main once over two passes while its head stays', () =>
@@ -241,14 +218,14 @@ describe('BacklogScheduler', () => {
       expect(reads('readDefaultHead')).toBeGreaterThan(1);
     }));
 
-  it('leaves a task waiting with the next try of a host that does not answer', () =>
+  it('starts a task while its main cannot be read, and records the main as unreadable on the start', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
       h.fake.hostDown('2026-11-12T10:05:00Z');
       await h.tick();
-      expect(h.started()).toEqual([]);
-      expect((await h.task(id, 'a')).note).toContain('next try at 2026-11-12T10:05:00Z');
+      expect(h.started()).toEqual(['a']);
+      expect(h.starts[0]?.mains).toEqual([{ repository: 'web', state: 'unreadable' }]);
     }));
 
   it('starts a run now task whose depends are merged on a red main and on a pending main', () =>
@@ -266,15 +243,14 @@ describe('BacklogScheduler', () => {
       expect(h.started()).toEqual(['now', 'later']);
     }));
 
-  it('starts a run now task of an active milestone on a red main, and holds the same task without run now', () =>
+  it('starts a run now task of an active milestone on a red main, and the same task without run now', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       h.setMain('web', 'red');
       await h.seedTask(id, 'now', { milestoneId, runNow: true });
       await h.seedTask(id, 'own', { milestoneId });
       await h.tick();
-      expect(h.started()).toEqual(['now']);
-      expect((await h.task(id, 'own')).note).toBe('waits for a green main of web');
+      expect(h.started()).toEqual(['now', 'own']);
     }));
 
   it('hands the start the state of main it read in each repository of the task', () =>
@@ -343,7 +319,7 @@ describe('BacklogScheduler', () => {
       expect((await h.task(id, 'a')).note).toBe('');
     }));
 
-  it('starts a stored key that the server does not know once again, with the same key, once main is green', () =>
+  it('starts a stored key that the server does not know once again, with the same key, on a red main', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       const saved = await h.seedTask(id, 'a', { milestoneId });
@@ -356,11 +332,6 @@ describe('BacklogScheduler', () => {
       h.startMode('ok');
       h.fake.setHead('acme/web', 'acme/web-head-red');
       h.setMain('web', 'red');
-      await h.tick();
-      expect(h.starts).toHaveLength(1);
-      expect((await h.task(id, 'a')).note).toBe('waits for a green main of web');
-      h.fake.setHead('acme/web', 'acme/web-head-1');
-      h.setMain('web');
       await h.tick();
       expect(h.starts.map((start) => start.key)).toEqual([saved.key, saved.key]);
       expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, note: '' });
@@ -566,6 +537,33 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
       await chat.saveTurn({ ...(await chat.findTurn('turn-1')), ...base, turnKey: 'turn-1', status: 'done' });
       await h.tick();
       expect(h.started()).toEqual(['b']);
+    }));
+
+  it("starts a dependent of a merged task while main's CI still runs, and holds the next merge for a green main", () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      await h.seedTask(id, 'a', { milestoneId, runKey: 'a-1' });
+      await h.seedTask(id, 'c', { milestoneId, runKey: 'c-1' });
+      await h.seedTask(id, 'b', { milestoneId, depends: ['a'] });
+      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
+      await h.seedDoneRun('c-1', [{ repo: 'web', iid: 6 }]);
+      await h.tick();
+      expect(await h.task(id, 'a')).toMatchObject({ status: 'merged' });
+      expect(await h.task(id, 'c')).toMatchObject({ merged: {}, note: 'waits for a green main of web' });
+
+      h.setMain('web', 'no-pipeline');
+      const chat = h.db.app.get(BacklogChatRepository);
+      const base = { backlogId: id, reason: '', nextTryAt: null, createdAt: h.db.clock.iso() };
+      await chat.saveTurn({ ...base, turnKey: 'turn-1', status: 'running' });
+      await chat.takeInto(id, 'turn-1');
+      await chat.saveTurn({ ...(await chat.findTurn('turn-1')), ...base, turnKey: 'turn-1', status: 'done' });
+      await h.tick();
+      expect(h.started()).toEqual(['b']);
+      expect(await h.task(id, 'c')).toMatchObject({ merged: {}, note: 'waits for a green main of web' });
+
+      h.setMain('web');
+      await h.tick();
+      expect(await h.task(id, 'c')).toMatchObject({ status: 'merged' });
     }));
 
   it('calls a listener at the end of each events pass until it is removed', () =>

@@ -8,7 +8,7 @@ import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { MainHeld } from './held';
 import { MainRebaseSend } from './rebase-send';
-import { headOf, readMains, waitsForMain } from './readings';
+import { headOf, readMainsToWake, waitsForMain } from './readings';
 import {
   backlogTasks,
   dependencyWait,
@@ -30,9 +30,10 @@ interface NewHead {
  * Brings a new green main, or a new main with no CI, into the running epics of the backlogs. An epic whose subtasks are idle is sent the same
  * `rebase` a person's Rebase sends; the key names the epic and the heads, so each head moves an epic once. An epic whose
  * task depends on a task that is not settled is not moved: it is held for that task and moves once it merges. An epic
- * that waits on the main wait, and whose task waits for nothing now, is sent that `rebase` once per wait even when it
- * already holds main's heads (a dependency that was skipped, or one that merged in another repository), so it never
- * stays waiting with words that no longer hold.
+ * that waits on the main wait, and whose task waits for nothing now (a merged fix of main included, whatever main's CI
+ * reads), is sent that `rebase` once per wait even when it already holds main's heads (a dependency that was skipped,
+ * or one that merged in another repository), so it never stays waiting with words that no longer hold. Its move onto a
+ * new head takes only green or no-CI heads.
  */
 @Injectable()
 export class EpicMainMoves {
@@ -59,7 +60,7 @@ export class EpicMainMoves {
         if (dependencyWait(shown, tasks) !== null) continue;
         const epic = await this.runs.findRun(task.runKey);
         if (!epic || !(await this.rebaser.takesMain(epic)) || !(await this.rebaser.subtasksIdle(epic))) continue;
-        await readMains(this.host, task.repositories, backlog.owner, mains);
+        await readMainsToWake(this.host, task.repositories, backlog.owner, mains);
         const heads = await this.newHeads(epic, task, mains);
         const wakes = heads.length === 0 && waitsForMain(epic) && taskWait(shown, tasks, mains) === null;
         if (heads.length === 0 && !wakes) continue;

@@ -41,12 +41,34 @@ const sinceOf = async (h: Harness, key: string) => storedState(await runOf(h, ke
 const messageOf = async (h: Harness, key: string) => storedState(await runOf(h, key)).reason?.message;
 
 describe('MainWaitWake', () => {
-  it('keeps the run waiting while a main reads red, and sends nothing', () =>
+  it('keeps the run waiting while its fix task is not merged, and wakes it once the fix merged while main still reads red', () =>
     withHarness(async (h) => {
-      const { key } = await waitingRun(h);
+      const { key, backlogId } = await waitingRun(h);
+      const fix = await h.seedTask(backlogId, 'fix', { fixesMain: 'web', status: 'waiting' });
       await h.tick();
       expect(rebases(h)).toEqual([]);
-      expect(await messageOf(h, key)).toBe('waits for a green main of web');
+      expect(await messageOf(h, key)).toBe('waits for fix, which fixes the main of web');
+
+      await h.backlogs.saveTask({ ...fix, status: 'merged' });
+      const head = h.fake.headOf('acme/web');
+      await h.tick();
+      const since = await sinceOf(h, key);
+      expect(rebases(h)).toEqual([{ type: 'rebase', key, idempotencyKey: `main-wait-${key}-${since}-web@${head}` }]);
+      await h.tick();
+      expect(rebases(h)).toHaveLength(1);
+    }));
+
+  it('wakes the run once its fix task merged while main is pending, with no pipeline on its head yet', () =>
+    withHarness(async (h) => {
+      const { key, backlogId } = await waitingRun(h);
+      const fix = await h.seedTask(backlogId, 'fix', { fixesMain: 'web', status: 'waiting' });
+      await h.tick();
+      expect(rebases(h)).toEqual([]);
+
+      await h.backlogs.saveTask({ ...fix, status: 'merged' });
+      h.setMain('web', 'no-pipeline');
+      await h.tick();
+      expect(rebases(h).map((sent) => sent.key)).toEqual([key]);
     }));
 
   it('writes the waiting run once per try during a code host outage, with the next try unchanged between passes', () =>
@@ -94,18 +116,25 @@ describe('MainWaitWake', () => {
       expect(rebases(h)).toEqual([]);
     }));
 
-  it('sends one rebase keyed by the heads once main is green, and never the same one twice', () =>
+  it('sends one rebase keyed by the heads when no fix task holds the run, and never the same one twice', () =>
     withHarness(async (h) => {
       const { key } = await waitingRun(h);
-      await h.tick();
-      h.fake.setHead('acme/web', 'acme/web-head-1');
-      h.setMain('web');
       const head = h.fake.headOf('acme/web');
       await h.tick();
       const since = await sinceOf(h, key);
       expect(rebases(h)).toEqual([{ type: 'rebase', key, idempotencyKey: `main-wait-${key}-${since}-web@${head}` }]);
       await h.tick();
       expect(rebases(h)).toHaveLength(1);
+    }));
+
+  it('keys the wake on the head of main, not on the pending mark a merge of the same tick leaves', () =>
+    withHarness(async (h) => {
+      const { key } = await waitingRun(h);
+      h.setMain('web', 'no-pipeline');
+      const head = h.fake.headOf('acme/web');
+      await h.mainWake.run(await h.backlogs.listBacklogs(), new Map([['web', { state: 'pending' }]]));
+      const since = await sinceOf(h, key);
+      expect(rebases(h)).toEqual([{ type: 'rebase', key, idempotencyKey: `main-wait-${key}-${since}-web@${head}` }]);
     }));
 
   it('sends the rebase when one repository turns green and the other has no CI', () =>

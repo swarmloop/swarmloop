@@ -134,7 +134,7 @@ export class RunAnswersService {
     );
   }
 
-  /** Offers the answers, then starts the run, or holds it for a green main of `waitsForMain` when the backlog planner gave that. */
+  /** Offers the answers, then starts the run, or holds it for the fix of the main of `waitsForMain` when the backlog planner gave that. */
   private async start(key: string, waitsForMain?: string): Promise<FlowView> {
     await this.turns?.offerAnswers(key);
     if (waitsForMain !== undefined && this.redMain) {
