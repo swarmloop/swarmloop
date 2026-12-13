@@ -4,6 +4,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { readLoopDetail } from '../../history/visits/loop-detail';
@@ -37,6 +38,7 @@ async function returned(
     await seed(app, key, `project: ${PROJECT}\nref: feature/${key}\nsha: ${sha}\n`);
     const run = (await app.get(RunRepository).findRun(key))!;
     await app.get(DocumentRepository).putDocument(run, 'repos', 'demo\n');
+    await app.get(CheckoutRepository).saveCheckout('demo', '', `https://gitlab.example/${PROJECT}.git`);
     if (checks) {
       await app
         .get(VisitRepository)

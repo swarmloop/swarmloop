@@ -62,7 +62,14 @@ export async function red(
     return stopEnd(text, REASON.loopLimit, body);
   }
   opened.run.attemptsPipeline += 1;
-  const { reason, detail } = await pipelineReturn(failures, seen, ctx, deps.visits, root(deps.config));
+  const { reason, detail } = await pipelineReturn(
+    failures,
+    seen,
+    ctx,
+    deps.visits,
+    root(deps.config),
+    deps.defaultBranch,
+  );
   await deps.events.recordLoop(opened.run, 'pipeline', opened.run.attemptsPipeline, reason, detail);
   const issues = failureIssues(failures, body);
   return finish('waiting', report(opened, 'pipeline failed', body), 'waiting', body, issues);

@@ -23,7 +23,7 @@ interface AddRepositoryDialogProps {
 
 export function AddRepositoryDialog({ open, view, onClose, onView }: AddRepositoryDialogProps): ReactElement {
   const [available, setAvailable] = useState<string[]>([]);
-  const { remote, error: remoteError, reload, retry } = useRemoteList(open);
+  const { remote, error: remoteError, reload, refresh } = useRemoteList(open);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -65,7 +65,7 @@ export function AddRepositoryDialog({ open, view, onClose, onView }: AddReposito
           onChange={add}
           remote={remote}
           remoteError={remoteError}
-          onRetry={retry}
+          onRefresh={refresh}
           onRemoteLost={reload}
           onCreated={created}
         />

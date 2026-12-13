@@ -17,6 +17,7 @@ import { GitRulesWriter } from '../shared/git-work/git-rules-writer';
 import { isPipelineReturn, withAddedRepos } from '../follow-up';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import {
   pipelineAnswers,
@@ -110,6 +111,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     private readonly runNames: RunNames,
     private readonly runAuthor: RunAuthor,
     private readonly gitRules: GitRulesWriter,
+    private readonly checkouts: CheckoutRepository,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() @Inject(SCREEN_CAPTURE) private readonly capture?: ScreenCapture,
   ) {
@@ -276,7 +278,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     // The newest checklist an answer of this visit corrected.
     let state: Followed = { value: first.value, corrected: first.value.plan?.length ? first.value.plan : undefined };
     const unchanged = async (): Promise<boolean> =>
-      (await unchangedSincePipeline(await ctx.reread(ARTIFACTS.pipelineRef), mounts)) ??
+      (await unchangedSincePipeline(await ctx.reread(ARTIFACTS.pipelineRef), mounts, this.checkouts)) ??
       (await workplace.snapshot(mounts)) === workplace.before;
     const pipelineReturn = isPipelineReturn(notes);
     const answers = pipelineReturn ? await pipelineAnswers(this.documents, ctx.opened.run) : null;
@@ -293,6 +295,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
           ...answers,
           documents: this.documents,
           mounts,
+          origins: this.checkouts,
           workplace: workplace.sameWorkplace,
           executionRules: workplace.executionRules,
           unchanged,
@@ -343,6 +346,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       documents: this.documents,
       flows: this.flows,
       publisher: this.publisher,
+      checkouts: this.checkouts,
       tips: new BaseTips(this.runs, this.documents),
       names: this.runNames,
       author: this.runAuthor,

@@ -94,6 +94,7 @@ async function asked(
       new AppConfig(testEnv({ SWARMLOOP_ROOT: dir, AGENTS_PLAN: 'claude:m-plan', ...env })),
       new FakeClock(),
       {} as never,
+      { originOf: async () => null } as never,
     );
   let port = createPort();
   const opened = { run: parent, startedAt: '2026-01-01T00:00:00.000Z' } as never;
@@ -232,6 +233,7 @@ describe('SubtaskPort asking', () => {
       new AppConfig(testEnv({})),
       new FakeClock(),
       {} as never,
+      { originOf: async () => null } as never,
     );
   const run = { key: 'child', status: 'waiting', currentStep: 'research' } as RunEntity;
   const questions = {
@@ -246,7 +248,7 @@ describe('SubtaskPort asking', () => {
 });
 
 describe('SubtaskPort merge requests', () => {
-  function portWith(dir: string, bodies: Record<string, string>): SubtaskPort {
+  function portWith(dir: string, bodies: Record<string, string>, origins: Record<string, string> = {}): SubtaskPort {
     return new SubtaskPort(
       {} as never,
       { latestBody: async (_key: string, kind: string) => bodies[kind] ?? null } as never,
@@ -256,6 +258,7 @@ describe('SubtaskPort merge requests', () => {
       new AppConfig(testEnv({ SWARMLOOP_ROOT: dir })),
       new FakeClock(),
       {} as never,
+      { originOf: async (repo: string) => origins[repo] ?? null } as never,
     );
   }
 
@@ -267,18 +270,25 @@ describe('SubtaskPort merge requests', () => {
       git(path, ['init', '-q']);
       git(path, ['remote', 'add', 'origin', `git@gitlab.example:group/${repo}.git`]);
     }
-    const port = portWith(dir, {
-      [ARTIFACTS.mergeRequest.kind]: renderMergeRequest([
-        {
-          project: 'group/web',
-          iid: 4,
-          url: 'https://gitlab.example/group/web/-/merge_requests/4',
-          draft: true,
-          summary: '',
-        },
-      ]),
-      [ARTIFACTS.repos.kind]: 'demo\nweb\n',
-    });
+    const port = portWith(
+      dir,
+      {
+        [ARTIFACTS.mergeRequest.kind]: renderMergeRequest([
+          {
+            project: 'group/web',
+            iid: 4,
+            url: 'https://gitlab.example/group/web/-/merge_requests/4',
+            draft: true,
+            summary: '',
+          },
+        ]),
+        [ARTIFACTS.repos.kind]: 'demo\nweb\n',
+      },
+      {
+        demo: 'git@gitlab.example:group/demo.git',
+        web: 'git@gitlab.example:group/web.git',
+      },
+    );
 
     expect(await port.mergeRequests({ key: 'child' } as RunEntity)).toEqual([
       { repo: 'web', project: 'group/web', iid: 4 },
@@ -404,6 +414,7 @@ describe('SubtaskPort merge requests', () => {
         new AppConfig(testEnv({ SWARMLOOP_ROOT: dir })),
         clock,
         {} as never,
+        { originOf: async () => null } as never,
         undefined,
         undefined,
         refresh,
@@ -585,6 +596,7 @@ describe("the parent's actions on a subtask's question", () => {
       new AppConfig(testEnv({ SWARMLOOP_ROOT: tmpdir() })),
       new FakeClock(),
       {} as never,
+      { originOf: async () => null } as never,
     );
     return { port, documents };
   }
@@ -689,6 +701,7 @@ describe('SubtaskPort rerun', () => {
       new AppConfig(testEnv({ SWARMLOOP_ROOT: tmpdir() })),
       new FakeClock(),
       new StartGate(commands as never, {} as never, {} as never, door),
+      { originOf: async () => null } as never,
     );
     return {
       port,
@@ -862,6 +875,7 @@ describe('SubtaskPort withoutCi', () => {
       new AppConfig(testEnv({})),
       new FakeClock(),
       {} as never,
+      { originOf: async () => null } as never,
     );
   }
   const child = { id: 7, key: 'child' } as RunEntity;

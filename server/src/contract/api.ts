@@ -432,9 +432,9 @@ export interface RemoteListView {
   reason: string | null;
   /** `SWARMLOOP_REPOS`. Empty when every name is allowed. */
   allowedNames: string[];
-  /** True while a host with no snapshot yet is being read for the first time. */
+  /** True while a Refresh of this person's list is pending. */
   loading: boolean;
-  /** The message of the last refresh that failed, named by host label; null when none. */
+  /** Each stored failure of a host, named by host label, with the time of its try; null when none. */
   error: string | null;
 }
 

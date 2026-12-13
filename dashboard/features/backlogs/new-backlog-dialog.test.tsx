@@ -102,7 +102,7 @@ describe('NewBacklogDialog', () => {
     expect(window.location.pathname).toBe('/backlogs/checkout');
   });
 
-  it('shows a failed remote list with its error and a Retry that refreshes it', async () => {
+  it('shows a failed remote list with its error and a Refresh that refreshes it', async () => {
     vi.mocked(listRemote).mockRejectedValue(new Error('GitHub is down'));
     vi.mocked(refreshRemote).mockResolvedValue({
       repositories: [],
@@ -115,7 +115,7 @@ describe('NewBacklogDialog', () => {
     render(<NewBacklogDialog open onClose={vi.fn()} />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Repositories could not be loaded: GitHub is down');
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(refreshRemote).toHaveBeenCalledTimes(1);

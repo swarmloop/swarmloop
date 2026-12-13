@@ -1,7 +1,9 @@
 import 'reflect-metadata';
+import { StoredModels } from '../../agent/models/stored-models';
+import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.repository';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { mkdir, mkdtemp, writeFile } from 'fs/promises';
+import { mkdtemp, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SwarmloopConfigModule } from '../../config/config.module';
@@ -33,8 +35,12 @@ const MINE: SettingsBody = {
   },
 };
 
-/** A fresh price cache of one runtime, as `loadPriceTable` writes it. */
-async function cachePrices(root: string, runtime: string, models: string[]): Promise<void> {
+/** The stored prices of one runtime, as a refresh stores them. */
+async function storePrices(
+  app: Awaited<ReturnType<typeof seededBoot>>,
+  runtime: string,
+  models: string[],
+): Promise<void> {
   const row = {
     inputPerMillion: 1,
     outputPerMillion: 2,
@@ -43,11 +49,8 @@ async function cachePrices(root: string, runtime: string, models: string[]): Pro
     cacheWrite5mPerMillion: null,
     cacheWrite1hPerMillion: null,
   };
-  await mkdir(join(root, 'data'), { recursive: true });
-  await writeFile(
-    join(root, 'data', `price-cache-${runtime}.json`),
-    JSON.stringify({ fetchedAt: new Date().toISOString(), prices: Object.fromEntries(models.map((m) => [m, row])) }),
-  );
+  const prices = JSON.stringify(Object.fromEntries(models.map((m) => [m, row])));
+  await app.get(RuntimeModelsRepository).saveTry(runtime, { prices, failure: null }, new SystemClock().iso());
 }
 
 async function world(extra: Partial<SwarmloopEnv> = {}, sources = new SettingSources({})) {
@@ -68,17 +71,28 @@ async function world(extra: Partial<SwarmloopEnv> = {}, sources = new SettingSou
   const clock = new SystemClock();
   const credentials = new PersonalCredentials(app.get(IntegrationSecretRepository), new SecretBox('k'), clock, config);
   const controller = new SettingsController(
-    new SettingsService(config, repo, clock, credentials, sources, DefaultsLayout.fromDefaultsFile()),
+    new SettingsService(
+      config,
+      repo,
+      new StoredModels(app.get(RuntimeModelsRepository), clock),
+      credentials,
+      sources,
+      DefaultsLayout.fromDefaultsFile(),
+    ),
   );
   return { app, repo, controller, env, root, credentials };
 }
 
 describe('settings', () => {
+  let fetchSpy: jest.SpyInstance;
   beforeEach(() => {
-    // No price table is reachable unless a test writes a cache.
-    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('offline'));
+    // A price comes from the stored table: reading settings makes no network call.
+    fetchSpy = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('offline'));
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    expect(fetchSpy).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
 
   it('saves and reads back what a person chose', async () => {
     const { app, repo, controller } = await world();
@@ -199,9 +213,9 @@ describe('settings', () => {
   });
 
   it("offers the priced models of a connected runtime after env's, and accepts them", async () => {
-    const { app, root, controller } = await world();
+    const { app, controller } = await world();
     try {
-      await cachePrices(root, 'claude', ['opus', 'priced-new']);
+      await storePrices(app, 'claude', ['opus', 'priced-new']);
       const view = await controller.read('alice');
       const claude = view.runtimes.find((entry) => entry.runtime === 'claude')?.models ?? [];
       expect(claude).toContain('priced-new');
@@ -349,7 +363,7 @@ describe('settings', () => {
         const service = new SettingsService(
           module.get(AppConfig),
           repo,
-          new SystemClock(),
+          new StoredModels(app.get(RuntimeModelsRepository), new SystemClock()),
           credentials,
           module.get(SettingSources),
           module.get(DefaultsLayout),

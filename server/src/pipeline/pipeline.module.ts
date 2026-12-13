@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { RuntimeModelRefresh } from '../agent/models/runtime-model-refresh';
+import { StoredModels } from '../agent/models/stored-models';
 import { RunStop } from '../agent/run/stop';
 import { HaltedRuns } from '../core/errors/halted-runs';
 import { HistoryModule } from '../history/history.module';
@@ -129,6 +131,8 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
 @Module({
   imports: [HistoryModule, ProvidersModule, SandboxModule, AuthModule],
   providers: [
+    StoredModels,
+    RuntimeModelRefresh,
     RequirementsStep,
     PrepareStep,
     ProjectAppendService,

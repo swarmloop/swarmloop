@@ -1,4 +1,5 @@
 import { EnvironmentService } from '../../environment/environment.service';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import 'reflect-metadata';
 import { StepKernel } from '../step-kernel';
 import { mkdtemp, rm } from 'fs/promises';
@@ -57,6 +58,7 @@ describe('pipeline step golden traces', () => {
       app.get(RunStop),
       app.get(EnvironmentService),
       app.get(FlakyRecorder),
+      app.get(CheckoutRepository),
     );
     const result = await step.execute(KEY);
     const trail = await traceRun(app.get(DataSource), KEY, { pipeline: documents.kinds });

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepName } from '../../contract/steps/steps';
 import { OpenedStep } from '../../steps/step-run';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -46,6 +47,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     private readonly runNames: RunNames,
     private readonly runStop: RunStop,
     private readonly commitPublish: CommitPublish,
+    private readonly checkouts: CheckoutRepository,
   ) {
     super(kernel);
   }
@@ -201,7 +203,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     for (const tree of trees) {
       const base =
         (await this.publisher.baseRev(tree, named)) ?? (await gitAt(tree, ['rev-parse', 'HEAD'], 'branch failed'));
-      branches.push({ tree, branch: branch(tree.repo), base, hosts });
+      branches.push({ tree, branch: branch(tree.repo), base, hosts, origin: await this.checkouts.originOf(tree.repo) });
     }
     const outcome = await unchangedOutcome(this.kernel.documents, opened.run, branches);
     return 'delivered' in outcome

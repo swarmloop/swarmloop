@@ -15,9 +15,9 @@ import { BacklogQueries } from '../pipeline/backlog/queries';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/commands/command.service';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
-import { createFlowHarness } from './flow-harness';
+import { createFlowHarness, setOrigin } from './flow-harness';
 import { BlockAgentRunner, DEFAULT_RESEARCH, type ScriptedAnswer } from './result-answer';
-import { git, remember } from './runs.spec-helpers';
+import { remember } from './runs.spec-helpers';
 
 const KEY = 'b04';
 const OWNER = 'owner';
@@ -47,7 +47,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
     });
     // The origin is an url, so the backlog layer reads a project from it.
     const url = `file://${join(flow.app.root, 'demo.git')}`;
-    git(join(flow.app.root, 'demo'), ['remote', 'set-url', 'origin', url]);
+    await setOrigin(flow.app, 'demo', url);
     remoteProject(url);
     flow.host.defaultBranchPasses();
   }

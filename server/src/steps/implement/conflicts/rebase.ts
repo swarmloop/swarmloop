@@ -98,6 +98,7 @@ export async function settleRebase(
     message: await deps.names.commitMessageOf(ctx.opened.run, names),
     author: await deps.author.of(ctx.opened.run),
     hosts: await deps.publisher.hostsFor(ctx.opened.run),
+    originOf: (repo: string) => deps.checkouts.originOf(repo),
     journal: runJournal(deps.documents, ctx.opened.run),
     tips: await deps.tips.known(ctx.opened.run, names),
     onBase: (repo: string, sha: string) => {

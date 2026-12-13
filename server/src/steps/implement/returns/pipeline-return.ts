@@ -9,7 +9,7 @@ import {
 } from '../../../agent-result/definitions/implementation/implementation';
 import { resultPromptFor } from '../../../agent-result/result-prompt';
 import { withEnvironment } from '../../../environment/project/note';
-import { staleRepos } from '../../pipeline/report/report';
+import { staleRepos, type StoredOrigins } from '../../pipeline/report/report';
 import { pipelineRefRepos } from '../../pipeline/delivery/ref-repos';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Issue, StepResult } from '../../contract/step-contract';
@@ -35,6 +35,8 @@ interface UnchangedReturn {
   issues: Issue[];
   unfixed: Set<string>;
   mounts: SandboxMount[];
+  /** The stored origins of the checkouts, which name the project of each mount. */
+  origins: StoredOrigins;
   /** What the retry launch shares with the first one: mounts, hosts and the project. */
   workplace: Omit<Parameters<ModelStepContext['launch']>[0], 'prompt'>;
   executionRules: string;
@@ -57,7 +59,7 @@ export async function retryUnchangedPipeline(
   const pipelineRef = await ctx.reread(ARTIFACTS.pipelineRef);
   const repeated = input.issues.find((issue) => input.unfixed.has(issue.id));
   if (repeated) {
-    const stale = await staleRepos(pipelineRef, input.mounts);
+    const stale = await staleRepos(pipelineRef, input.mounts, input.origins);
     if (stale.length > 0) {
       return { stop: staleJump(ctx, stale) };
     }
@@ -87,13 +89,15 @@ export async function retryUnchangedPipeline(
       plan,
     };
   }
-  const stale = await staleRepos(pipelineRef, input.mounts);
+  const stale = await staleRepos(pipelineRef, input.mounts, input.origins);
   if (stale.length > 0) {
     return { stop: staleJump(ctx, stale) };
   }
   const explanation = renderSummary(value.summary, []).trim() || NO_EXPLANATION;
   await recordUnfixed(input.documents, ctx.opened.run, input.issues, pipelineRef);
-  return { stop: rerunResult(input, plan, explanation, await pipelineRefRepos(pipelineRef, input.mounts)) };
+  return {
+    stop: rerunResult(input, plan, explanation, await pipelineRefRepos(pipelineRef, input.mounts, input.origins)),
+  };
 }
 
 /** A failed pipeline that ran on an older commit than the run's head needs no change: commit publishes and CI runs on the current one. */

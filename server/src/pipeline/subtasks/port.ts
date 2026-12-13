@@ -11,6 +11,7 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { parseSubtasks, settled, SUBTASKS_KIND, withStatuses, type Subtask } from '../../contract/steps/subtask';
 import {
@@ -87,6 +88,7 @@ export class SubtaskPort extends SubtaskOps {
     config: AppConfig,
     private readonly clock: Clock,
     gate: StartGate,
+    checkouts: CheckoutRepository,
     @Optional() publisher?: RebasedPublisher,
     @Optional() private readonly rebaser?: RunRebase,
     @Optional() reportRefresh?: ReportRefresh,
@@ -98,7 +100,14 @@ export class SubtaskPort extends SubtaskOps {
     @Optional() holds?: QuestionHolds,
   ) {
     super();
-    this.worktrees = new SubtaskWorktrees(config, clock, new BaseTips(runs, documents), publisher, documents);
+    this.worktrees = new SubtaskWorktrees(
+      config,
+      clock,
+      new BaseTips(runs, documents),
+      checkouts,
+      publisher,
+      documents,
+    );
     const planning =
       conversation ?? new PlanConversation(door, visits, documents, config, clock, new PlanChatStore(runs, documents));
     this.asks = new SubtaskAsks(documents, commands, gate, planning, runs, (parent, task) =>
