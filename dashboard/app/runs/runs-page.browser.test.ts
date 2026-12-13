@@ -9,8 +9,9 @@ const SIZES = [
 ] as const;
 const SCHEMES = ['light', 'dark'] as const;
 
-/** Opens the Runs page and waits for what the layout needs: the first run, and the layout of the window's width. */
+/** Sets the window's size before the page loads anything, opens the Runs page and waits for the first run and the layout of that width. */
 async function openRuns(page: Page, scheme: (typeof SCHEMES)[number], size: (typeof SIZES)[number]): Promise<void> {
+  await page.setViewportSize({ width: size.width, height: size.height });
   await page.emulateMedia({ colorScheme: scheme });
   await page.goto('/runs?show=all');
   await expect(page.getByText('Title of run-working').first()).toBeVisible();
@@ -19,10 +20,7 @@ async function openRuns(page: Page, scheme: (typeof SCHEMES)[number], size: (typ
 }
 
 for (const size of SIZES) {
-  // The window opens at the size, so the page is never resized after it loads.
   test.describe(`the Runs page on a ${size.name}`, () => {
-    test.use({ windowSize: { width: size.width, height: size.height } });
-
     test(`shows ${size.name === 'desktop' ? 'its table' : "the run list's rows"}, its parts and answers from the API`, async ({
       page,
     }) => {

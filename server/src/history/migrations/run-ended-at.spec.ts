@@ -1,18 +1,18 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
-import { RunEndedAt1800000000000 } from './1800000000000-run-ended-at';
+import { RunEndedAt1800000000001 } from './1800000000001-run-ended-at';
 import { insert } from './migration-insert.spec-helpers';
 
 async function migrate(dataSource: DataSource): Promise<void> {
   const runner = dataSource.createQueryRunner();
   try {
-    await new RunEndedAt1800000000000().up(runner);
+    await new RunEndedAt1800000000001().up(runner);
   } finally {
     await runner.release();
   }
 }
 
-describe('RunEndedAt1800000000000', () => {
+describe('RunEndedAt1800000000001', () => {
   let dataSource: DataSource;
 
   beforeEach(async () => {
