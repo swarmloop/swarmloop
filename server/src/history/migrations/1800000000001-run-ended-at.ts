@@ -1,7 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** When a run reached done or failed. A run that ended before gets its done time, or else its last update. A database that `synchronize` built already has the column. */
-export class RunEndedAt1800000000000 implements MigrationInterface {
+export class RunEndedAt1800000000001 implements MigrationInterface {
   async up(queryRunner: QueryRunner): Promise<void> {
     const columns = (await queryRunner.query(`PRAGMA table_info("runs")`)) as { name: string }[];
     if (!columns.some((existing) => existing.name === 'ended_at')) {
