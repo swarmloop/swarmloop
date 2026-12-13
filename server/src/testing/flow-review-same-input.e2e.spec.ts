@@ -35,10 +35,6 @@ const account = block({
 describe('a run whose implement changes nothing after a return', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
-    await flow.close();
-  });
-
   it('reviews once more by itself after an answer in implement’s account with no file change, and asks no one before that round', async () => {
     const blocks = new BlockAgentRunner({
       'code-review-code': [returns, asks],

@@ -14,9 +14,8 @@ const invalid = () => Array.from({ length: 3 }, () => ({ text: 'no result block'
 describe('replay after an invalid result', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('keeps the instructions when replaying the step whose answer failed', async () => {

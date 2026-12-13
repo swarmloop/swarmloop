@@ -27,9 +27,8 @@ describe('a commit whose CI does not start is waited for and nudged, never faile
     flow.fastWaits();
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const find = async () => (await flow.app.app.get(RunRepository).findRun(KEY))!;

@@ -10,9 +10,8 @@ const KEY = 'PROJ-442';
 describe('code-review retries after an invalid result', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it.each(['code', 'report'])('tells the %s agent its errors on the next visit', async (name) => {

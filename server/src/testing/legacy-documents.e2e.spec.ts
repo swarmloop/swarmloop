@@ -23,9 +23,8 @@ describe('a run stored before results', () => {
     flow = await createFlowHarness(KEY, { blocks });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('waiting in research with old documents shows its answered question and goes on to done', async () => {
@@ -107,9 +106,8 @@ describe('a run stored before implement results', () => {
   const IMPLEMENT_KEY = 'PROJ-471';
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('waiting in implement-improve with the implementation document only keeps its items and goes on to done', async () => {
@@ -140,9 +138,8 @@ describe('a run stored before review results', () => {
   const REVIEW_KEY = 'PROJ-472';
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('waiting in code-review with the old documents only reviews from them and goes on to done', async () => {

@@ -103,9 +103,8 @@ describe('a person writes to the planner of a run no step drives', () => {
     await flow.app.pipeline.whenIdle(KEY);
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runOf = () => flow.app.app.get(RunRepository).findRun(KEY);

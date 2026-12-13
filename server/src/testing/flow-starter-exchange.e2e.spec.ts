@@ -41,9 +41,8 @@ describe('a parent and its subtasks talk both ways', () => {
     flow = await createFlowHarness(KEY);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   const runs = () => flow.app.app.get(RunRepository);

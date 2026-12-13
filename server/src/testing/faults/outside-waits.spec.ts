@@ -150,9 +150,8 @@ class ClockedRunner extends BlockAgentRunner {
 describe('a model host outage met twice while the chain is asked after a same-input refusal', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('waits for the host each time and asks the chain again by itself, once, with the refused visit not run again', async () => {

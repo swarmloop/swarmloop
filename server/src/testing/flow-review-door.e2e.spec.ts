@@ -91,9 +91,8 @@ describe('a reviewer or the report starts only through the door', () => {
     return flow.app.pipeline.step('code-review', KEY, options);
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('a person’s Stop during code-review starts no further reviewer and no report', async () => {

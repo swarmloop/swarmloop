@@ -19,15 +19,16 @@ const MINUTE = 60_000;
 describe('a passing outage or a restart heals on the reconciler ticks', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
   let accept: jest.SpyInstance;
+  const releases: (() => void)[] = [];
 
   beforeEach(async () => {
     flow = await createFlowHarness(KEY);
     spyOnCommands();
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
+    for (const release of releases.splice(0)) release();
   });
 
   function spyOnCommands(): void {
@@ -47,8 +48,8 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
     }
   }
 
-  /** A resume that never ends: the relaunch of a cut step is taken by its executor and no step starts. */
-  const held = () => new Promise<undefined>(() => undefined);
+  /** A resume that lasts until its test ends: the relaunch of a cut step is taken by its executor and no step starts. The test's afterEach lets it go, so the close of the app does not wait for it. */
+  const held = () => new Promise<undefined>((resolve) => releases.push(() => resolve(undefined)));
 
   it('tries a host that was down for 10 minutes again by itself, and only after its next try', async () => {
     const run = await flow.app.app.get(RunRepository).begin(KEY, 'merge-request');

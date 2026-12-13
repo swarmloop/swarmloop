@@ -72,9 +72,8 @@ describe('a person’s Stop, then an action of a person on the stopped run', () 
     expect(await actions()).toContain('resume');
   }
 
-  afterEach(async () => {
+  afterEach(() => {
     jest.restoreAllMocks();
-    await flow.close();
   });
 
   it('resumes the stopped run, which goes on from implement and ends done', async () => {
