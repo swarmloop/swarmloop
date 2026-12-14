@@ -2,13 +2,19 @@
 
 Every server setting is listed here with its default. [`defaults.env`](../defaults.env) is the one source of the names and the defaults, and this table follows it, group by group, in the same order.
 
-To change a setting, copy its line from `defaults.env` into a `.env` file next to `compose.yml`, or set it in the shell. A variable set in the shell wins over `.env`, and `.env` wins over `defaults.env`. Restart the stack after a change: `docker compose up -d --wait`. Settings → Server in the dashboard shows each value and where it comes from.
+To change a setting, copy its line from `defaults.env` into a `.env` file next to `compose.yml`, or set it in the shell.
+A variable set in the shell wins over `.env`, and `.env` wins over `defaults.env`.
+Restart the stack after a change: `docker compose up -d --wait`.
+Settings → Server in the dashboard shows each value and where it comes from.
 
-How long a finished run keeps its files, logs and transcripts, and an ended command of no run its record, is not an environment setting. An admin chooses 3 days, 7 days, 30 days or Never in Settings → Server; the default is 7 days. An installation that set the old `RETAIN_DONE_DAYS` to 3, 7, 30 or 0 (never) has it taken over once, at the first start of this version.
+How long a finished run keeps its files, logs and transcripts, and an ended command of no run its record, is not an environment setting.
+An admin chooses 3 days, 7 days, 30 days or Never in Settings → Server; the default is 7 days.
+An installation that set the old `RETAIN_DONE_DAYS` to 3, 7, 30 or 0 (never) has it taken over once, at the first start of this version.
 
 A project's own settings (its image, setup, checks, screens and design) are not here: they live in the project's `.swarmloop.json`, described in [Getting started](getting-started.md#a-projects-environment-and-swarmloopjson).
 
-Times are in milliseconds unless the name says otherwise. An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `claude` or `codex` and `effort` one of `low`, `medium`, `high`, `xhigh` or `max`; a list is comma-separated, the first entry is used and the rest are the fallback order when a provider's limit stops the first.
+Times are in milliseconds unless the name says otherwise.
+An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `claude` or `codex` and `effort` one of `low`, `medium`, `high`, `xhigh` or `max`; a list is comma-separated, the first entry is used and the rest are the fallback order when a provider's limit stops the first.
 
 | Setting | Default | What it does |
 | --- | --- | --- |

@@ -1,13 +1,17 @@
 # swarmloop design rules
 
-These rules record the dashboard as it is. Values come from `dashboard/lib/appearance/theme.ts` and the screens on main (the Overview at `/`). A value is never changed here: the theme file is the source, and changing a value is a decision of the person who owns the product.
+These rules record the dashboard as it is.
+Values come from `dashboard/lib/appearance/theme.ts` and the screens on main (the Overview at `/`).
+A value is never changed here: the theme file is the source, and changing a value is a decision of the person who owns the product.
 
 ## Fonts
 
-- IBM Plex Sans, weights 400, 500 and 600, as `--font-sans`. It is the theme's font family, with `"Segoe UI", sans-serif` as the fallback.
+- IBM Plex Sans, weights 400, 500 and 600, as `--font-sans`.
+  It is the theme's font family, with `"Segoe UI", sans-serif` as the fallback.
 - IBM Plex Mono, weights 400 and 500, as `--font-mono`.
 - Both are loaded from files in the repository (`dashboard/app/layout.tsx`), so a build needs no network.
-- The `h5` heading uses weight 560 and letter spacing -0.03em; other headings keep MUI's defaults. Buttons are not upper-cased and use weight 560.
+- The `h5` heading uses weight 560 and letter spacing -0.03em; other headings keep MUI's defaults.
+  Buttons are not upper-cased and use weight 560.
 - Body text on the Overview is 0.875 rem.
 
 ## Colors
@@ -48,27 +52,33 @@ Chart colors, checked for colour-blind separation and contrast against each mode
 - Running and preparing are info (`--chart-active` in a chart).
 - Merged and done are success (`--chart-done` in a chart).
 - Errors and failed are error (`--chart-failed` in a chart).
-- Code review is `--chart-active` (blue); checks are info. A run that waits for a person is warning; a returned run is `--chart-returns`, which is the info colour; a skipped step is `--swarmloop-skipped`. No purple is used.
+- Code review is `--chart-active` (blue); checks are info.
+  A run that waits for a person is warning; a returned run is `--chart-returns`, which is the info colour; a skipped step is `--swarmloop-skipped`.
+  No purple is used.
 - The run board's return lines are `text.secondary`, a neutral standard color the product owner chose, one equal 16 px gap apart in height and width; a returned run keeps `--chart-returns` (now the info colour).
 - A color never carries a second meaning, and a state is never told by color alone: its words are next to it.
 
 ## Spacing and shape
 
-- Spacing is MUI's default 8 px unit: `1` is 8 px, `0.5` is 4 px, `2` is 16 px. Gaps and padding use the spacing scale, never a raw pixel value.
+- Spacing is MUI's default 8 px unit: `1` is 8 px, `0.5` is 4 px, `2` is 16 px.
+  Gaps and padding use the spacing scale, never a raw pixel value.
 - The radius is 10 px (the theme's `shape.borderRadius`).
 - Below the `md` breakpoint a touch target (button, icon button, tab, toggle, list and menu item) is at least 40 px tall.
 - The theme turns off the accordion expand icon's rotation under `prefers-reduced-motion`; any motion a new screen adds does the same.
 
 ## Cards
 
-A card is a paper surface with elevation 0, a 1 px border in the divider color and the theme radius. No shadow and no other border value: the theme holds none, and a card takes the 1 px border from the screens' own `border: 1` with `borderColor: 'divider'`.
+A card is a paper surface with elevation 0, a 1 px border in the divider color and the theme radius.
+No shadow and no other border value: the theme holds none, and a card takes the 1 px border from the screens' own `border: 1` with `borderColor: 'divider'`.
 
 ## Figures and words
 
 - Figures (counts, money, durations, ids) are set in the mono font, so columns of them line up.
 - A figure never stands alone: a number in a tile always has words that say what it counts and over which period.
 - A chart is preceded by one sentence that says what it shows and what to read from it.
-- An empty state says what is empty and what to do next, in plain words: "Nothing running" and "No runs yet. New run, top right, starts one." are the Overview's own. A blank area is never an empty state.
+- An empty state says what is empty and what to do next, in plain words: "Nothing running" and "No runs yet.
+  New run, top right, starts one." are the Overview's own.
+  A blank area is never an empty state.
 - Text is plain words for a person: no raw JSON, no internal ids or class names.
 
 ## Links

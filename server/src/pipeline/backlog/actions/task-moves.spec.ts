@@ -2,7 +2,13 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { TaskMoves } from './task-moves';
 
-const moves = new TaskMoves(undefined as never, undefined as never, undefined as never, undefined as never);
+const moves = new TaskMoves(
+  undefined as never,
+  undefined as never,
+  undefined as never,
+  undefined as never,
+  undefined as never,
+);
 
 const record = (slug: string, position: number, depends: string[] = [], extra: Partial<BacklogTaskRecord> = {}) =>
   ({ id: position, slug, position, depends, revision: 0, runKey: null, ...extra }) as unknown as BacklogTaskRecord;

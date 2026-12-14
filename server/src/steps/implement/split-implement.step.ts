@@ -23,6 +23,7 @@ import type { InputSpec, StepInput, StepResult } from '../contract/step-contract
 import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import type { StepSnapshot } from '../step';
 import { StepKernel } from '../step-kernel';
+import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 
 const INPUTS = {
   subtasks: { artifact: ARTIFACTS.subtasks, need: 'run' },
@@ -60,15 +61,17 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
     kernel: StepKernel,
     private readonly subtasks: SubtaskOps,
     merges: SplitMerge,
+    docs: RepositoryDocs,
     @Optional() conversation?: PlanConversation,
   ) {
     super(kernel);
     this.needs = new SplitNeeds(subtasks);
-    this.inbox = new StarterInbox({ subtasks, reader: this.reader });
+    this.inbox = new StarterInbox({ subtasks, reader: this.reader, docs });
     this.look = new MergeLook({
       subtasks,
       reader: this.reader,
       marks: new MergeMarks(this.documents),
+      docs,
       config: this.config,
       conversation,
     });
@@ -79,6 +82,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
       inbox: this.inbox,
       documents: this.documents,
       look: this.look,
+      docs,
       clock: this.clock,
       config: this.config,
       flows: this.flows,

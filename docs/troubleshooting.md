@@ -1,44 +1,66 @@
 # Troubleshooting
 
-The start page of the dashboard lists what a run needs, one item each; the setup warning in the top bar leads to the same list. An item reads **ready**, **warning** or **problem**, and says what was found and what to do. **New run** stays off while an item is a problem. The checks only read: they pull no image, write to no remote and call no model. The list is refreshed in the background about once a minute.
+The start page of the dashboard lists what a run needs, one item each; the setup warning in the top bar leads to the same list.
+An item reads **ready**, **warning** or **problem**, and says what was found and what to do. **New run** stays off while an item is a problem.
+The checks only read: they pull no image, write to no remote and call no model.
+The list is refreshed in the background about once a minute.
 
-Settings named here are in [Configuration](configuration.md). For how the server keeps itself healthy, see [The server process, health and readiness](../architecture/the-server-process-health-and-readiness.md).
+Settings named here are in [Configuration](configuration.md).
+For how the server keeps itself healthy, see [The server process, health and readiness](../architecture/the-server-process-health-and-readiness.md).
 
 ## Docker
 
-**What it checks.** That swarmloop can talk to Docker, and that Docker Engine is version 26 or newer, which is the first that can mount a part of a volume. When Docker answers, the item also shows how many CPUs and how much memory it has, and how many check commands fit at once with their own cores. When `CHECKS_PARALLEL` asks for more checks than fit, the line says so.
+**What it checks.**
+That swarmloop can talk to Docker, and that Docker Engine is version 26 or newer, which is the first that can mount a part of a volume.
+When Docker answers, the item also shows how many CPUs and how much memory it has, and how many check commands fit at once with their own cores.
+When `CHECKS_PARALLEL` asks for more checks than fit, the line says so.
 
 **On fail.**
 
-- `docker is not running`: start Docker, or mount the Docker socket into the server. With the install from `compose.yml` the socket is already mounted; look at `docker compose logs server`.
+- `docker is not running`: start Docker, or mount the Docker socket into the server.
+  With the install from `compose.yml` the socket is already mounted; look at `docker compose logs server`.
 - `Docker Engine <version> cannot mount a volume subpath`: update Docker to Engine 26 or newer.
 
-**On warn or a low count.** Give Docker more CPUs and memory, or lower `AGENTS_PARALLEL` and `CHECKS_PARALLEL`. See "What swarmloop needs" in [Getting started](getting-started.md).
+**On warn or a low count.**
+Give Docker more CPUs and memory, or lower `AGENTS_PARALLEL` and `CHECKS_PARALLEL`.
+See "What swarmloop needs" in [Getting started](getting-started.md).
 
 ## Platform
 
-**What it checks.** That the host is x64 or arm64.
+**What it checks.**
+That the host is x64 or arm64.
 
-**On fail.** Use an x64 or arm64 host: other processor types are not supported.
+**On fail.**
+Use an x64 or arm64 host: other processor types are not supported.
 
 ## Images
 
-**What it checks.** That the images a run starts are on the machine: one agent image for each runtime your agent lists name, and the egress proxy's image.
+**What it checks.**
+That the images a run starts are on the machine: one agent image for each runtime your agent lists name, and the egress proxy's image.
 
-**On fail.** An image is missing. Run `docker compose up -d` in the installation folder: it pulls them. When you build from a clone, the images are built by the same command with `--build`. The check does not pull anything by itself.
+**On fail.**
+An image is missing.
+Run `docker compose up -d` in the installation folder: it pulls them.
+When you build from a clone, the images are built by the same command with `--build`.
+The check does not pull anything by itself.
 
 ## Disk
 
-**What it checks.** The free disk space of the volumes swarmloop writes to, against `MIN_FREE_GB`.
+**What it checks.**
+The free disk space of the volumes swarmloop writes to, against `MIN_FREE_GB`.
 
-- **Warning**: free space is below one and a half times `MIN_FREE_GB`. Free some space before long runs.
-- **Problem**: free space is below `MIN_FREE_GB`. Old runs are cleaned first, and then steps are blocked until there is room. Free some disk space, or lower `MIN_FREE_GB`.
+- **Warning**: free space is below one and a half times `MIN_FREE_GB`.
+  Free some space before long runs.
+- **Problem**: free space is below `MIN_FREE_GB`.
+  Old runs are cleaned first, and then steps are blocked until there is room.
+  Free some disk space, or lower `MIN_FREE_GB`.
 
 Done runs keep their files for the days an admin chose in Settings → Server (3, 7 or 30 days, or Never), and `DOCKER_PRUNE` removes unused images and build cache daily; choosing fewer days frees space sooner.
 
 ## Folders
 
-**What it checks.** That the folders a run writes to are writable by the user the sandbox runs as (`SWARMLOOP_UID`) or by the server's user, and that the Docker daemon can see each of them, as a volume or as a path of the host.
+**What it checks.**
+That the folders a run writes to are writable by the user the sandbox runs as (`SWARMLOOP_UID`) or by the server's user, and that the Docker daemon can see each of them, as a volume or as a path of the host.
 
 **On fail.**
 
@@ -49,28 +71,52 @@ A folder that does not exist yet is fine: it is created on the first run.
 
 ## Ports
 
-**What it checks.** The API port (`SWARMLOOP_API_PORT`) and the dashboard port. Each must be free or answered by swarmloop itself, including the dashboard's "the server is busy" answer when the API is slow.
+**What it checks.**
+The API port (`SWARMLOOP_API_PORT`) and the dashboard port.
+Each must be free or answered by swarmloop itself, including the dashboard's "the server is busy" answer when the API is slow.
 
-**On fail.** `<name> port <n> is used by another process`. Stop that process, or change the port. The dashboard is published on the address `compose.yml` names.
+**On fail.** `<name> port <n> is used by another process`.
+Stop that process, or change the port.
+The dashboard is published on the address `compose.yml` names.
 
-**On warn.** `<name> port <n>: the server did not answer within 1.5 s` means the server was too busy to answer itself in time. Check again, and see [Server stalls](#server-stalls) if it repeats. `<name> port <n> could not be checked (<code>)` means the check itself failed with that error. Check again.
+**On warn.** `<name> port <n>: the server did not answer within 1.5 s` means the server was too busy to answer itself in time.
+Check again, and see [Server stalls](#server-stalls) if it repeats. `<name> port <n> could not be checked (<code>)` means the check itself failed with that error.
+Check again.
 
 ## Model key
 
-**What it checks.** That each runtime your agent lists name has a credential: your own connection first, then the server's setting. Which runtimes count comes from your own choice in Settings when you made one, else from the server's `AGENTS_*` lists.
+**What it checks.**
+That each runtime your agent lists name has a credential: your own connection first, then the server's setting.
+Which runtimes count comes from your own choice in Settings when you made one, else from the server's `AGENTS_*` lists.
 
-**On fail.** The item says which runtime is missing and links to its card on the **Connections** page. Open **Settings → Connections** and connect it: sign in, or paste an API key. The server starts without a key; only runs that use the runtime wait for it. Without a browser, set the runtime's key in `.env` as described under "Runtimes" in [Getting started](getting-started.md#runtimes).
+**On fail.**
+The item says which runtime is missing and links to its card on the **Connections** page.
+Open **Settings → Connections** and connect it: sign in, or paste an API key.
+The server starts without a key; only runs that use the runtime wait for it.
+Without a browser, set the runtime's key in `.env` as described under "Runtimes" in [Getting started](getting-started.md#runtimes).
 
 ## Git token
 
-**What it checks.** That a run can publish. A person connected to GitHub or GitLab in Connections is enough. Otherwise, for each code host whose token is set in `.env` (`GITHUB_TOKEN`, `GITLAB_TOKEN`), swarmloop makes one free, read-only call that asks whom the token belongs to.
+**What it checks.**
+That a run can publish.
+A person connected to GitHub or GitLab in Connections is enough.
+Otherwise, for each code host whose token is set in `.env` (`GITHUB_TOKEN`, `GITLAB_TOKEN`), swarmloop makes one free, read-only call that asks whom the token belongs to.
 
-- **Warning, `no code host token is set`**: connect GitHub or GitLab in **Connections** to publish. The item links there. Runs can still be planned and reviewed.
-- **Warning, `<token> could not be checked`**: the host did not answer. Check the network and the base URL (`GITHUB_BASE_URL`, `GITLAB_BASE_URL`).
-- **Problem, `<token> was rejected`**: the host refused the token. Replace it with a valid one with the permissions "Getting started" lists.
+- **Warning, `no code host token is set`**: connect GitHub or GitLab in **Connections** to publish.
+  The item links there.
+  Runs can still be planned and reviewed.
+- **Warning, `<token> could not be checked`**: the host did not answer.
+  Check the network and the base URL (`GITHUB_BASE_URL`, `GITLAB_BASE_URL`).
+- **Problem, `<token> was rejected`**: the host refused the token.
+  Replace it with a valid one with the permissions "Getting started" lists.
 
 ## Server stalls
 
-**What it checks.** Whether the server itself stopped for a moment in the last hour, because it or the whole machine ran short of CPU or memory. The item shows only when there was a stall, as a warning: `The server stalled <n> times in the last hour, <n> s in all`, with the kinds of stall.
+**What it checks.**
+Whether the server itself stopped for a moment in the last hour, because it or the whole machine ran short of CPU or memory.
+The item shows only when there was a stall, as a warning: `The server stalled <n> times in the last hour, <n> s in all`, with the kinds of stall.
 
-**On warn.** Give Docker more CPUs or memory, or lower `AGENTS_PARALLEL` and `CHECKS_PARALLEL`. The item links to the **Statistics** part of the Stats page, where each stall is shown. Slow requests and live updates are also named in the server's log; see "Slow lines" in [Metrics](metrics.md#slow-lines).
+**On warn.**
+Give Docker more CPUs or memory, or lower `AGENTS_PARALLEL` and `CHECKS_PARALLEL`.
+The item links to the **Statistics** part of the Stats page, where each stall is shown.
+Slow requests and live updates are also named in the server's log; see "Slow lines" in [Metrics](metrics.md#slow-lines).

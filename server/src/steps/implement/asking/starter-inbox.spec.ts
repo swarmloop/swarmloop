@@ -64,7 +64,7 @@ function world(options: {
       return body === undefined ? null : artifact.parse(body);
     },
   };
-  return { inbox: new StarterInbox({ subtasks, reader } as never), asked, revisions };
+  return { inbox: new StarterInbox({ subtasks, reader, docs: { ofRun: async () => [] } } as never), asked, revisions };
 }
 
 const tasks = (): Subtask[] => [task('a', 'running', { covers: ['R1'] }), task('b', 'waiting'), task('c', 'running')];
