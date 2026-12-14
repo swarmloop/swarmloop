@@ -191,9 +191,9 @@ describe('kept figures migrations', () => {
     });
   });
 
-  it('writes the report time of a visit from its calls but the helpers', async () => {
+  it('writes the money of a visit from every call it holds and its report time from those but the helpers', async () => {
     const stats = await query('SELECT id, report_ms, usd FROM step_stats ORDER BY id');
-    expect(stats[1]).toEqual({ id: 2, report_ms: 700, usd: 0.25 });
+    expect(stats[1]).toEqual({ id: 2, report_ms: 700, usd: 0.35 });
   });
 
   it('marks every row counted', async () => {

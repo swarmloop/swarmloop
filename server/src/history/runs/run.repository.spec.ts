@@ -14,7 +14,7 @@ import { REASON } from '../../contract/states/run-state';
 import { startWaitColumns, storedState, writeRunState } from '../run-state';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { VisitRepository } from '../visits/visit.repository';
-import { meterSql } from '../../testing/sql-meter.spec-helpers';
+import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 
 describe('RunRepository', () => {
   it('creates, reads, updates and removes a run through the facade', async () => {
@@ -403,9 +403,9 @@ describe('RunRepository', () => {
       };
       const first = await order('e-1', ['b', 'a']);
       const second = await order('e-2', ['a', 'b']);
-      const stop = await meterSql(db.app.get(DataSource));
-      const lines = await runs.children([first.id, second.id]);
-      const sent = stop();
+      const { result: lines, sources: sent } = await meterDatabase(db.app.get(DataSource)).measure(() =>
+        runs.children([first.id, second.id]),
+      );
       const runReads = sent.filter((sql) => /FROM "?runs"?/i.test(sql));
       expect(runReads).toHaveLength(1);
       expect(runReads[0]).not.toMatch(/prompt/i);

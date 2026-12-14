@@ -421,7 +421,7 @@ describe('VisitRepository', () => {
     }
   });
 
-  it('writes the money and tokens of a visit as the sums of its calls, helpers left out', async () => {
+  it('writes the money and tokens of a visit as the sums of every call it holds, helpers included', async () => {
     const db = await repositoryDatabase();
     try {
       const run = await db.app.get(RunRepository).begin('run-sums', 'implement');
@@ -435,7 +435,7 @@ describe('VisitRepository', () => {
         tokensOut: 99,
         callIds: [first, second, helper],
       });
-      expect(stat).toMatchObject({ usd: 0.75, tokensIn: 12, tokensOut: 8 });
+      expect(stat).toMatchObject({ usd: 9.75, tokensIn: 18, tokensOut: 12 });
     } finally {
       await db.close();
     }

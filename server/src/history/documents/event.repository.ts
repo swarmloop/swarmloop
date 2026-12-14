@@ -7,14 +7,6 @@ import { transaction } from '../database/transaction';
 import { isReturn } from '../visits/loop-detail';
 import { LoopEventEntity, HttpCallEntity, RunEntity } from '../entities';
 
-/** One loop row with the key of the run it belongs to. */
-interface LoopOfRun {
-  runKey: string;
-  counter: string;
-  reason: string;
-  createdAt: string;
-}
-
 @Injectable()
 export class EventRepository {
   constructor(
@@ -48,17 +40,6 @@ export class EventRepository {
 
   async listLoops(runId: number): Promise<LoopEventEntity[]> {
     return this.loops.find({ where: { runId }, order: { id: 'ASC' } });
-  }
-
-  /** Every loop row of the runs with these keys, in one statement. */
-  async loopsOfRuns(runKeys: string[]): Promise<LoopOfRun[]> {
-    if (runKeys.length === 0) return [];
-    return this.loops
-      .createQueryBuilder('loop')
-      .innerJoin(RunEntity, 'run', 'run.id = loop.runId')
-      .select(['run.key AS runKey', 'loop.counter AS counter', 'loop.reason AS reason', 'loop.createdAt AS createdAt'])
-      .where('run.key IN (:...runKeys)', { runKeys })
-      .getRawMany<LoopOfRun>();
   }
 
   async listHttpCalls(runId: number): Promise<HttpCallEntity[]> {
