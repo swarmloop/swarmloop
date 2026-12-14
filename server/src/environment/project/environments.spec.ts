@@ -519,6 +519,25 @@ describe('ProjectEnvironments checks', () => {
       expect(spawned.slice(known).map((launch) => launch.checkPlace)).toEqual([0]);
     });
 
+    it('runs a named command on the cores its entry names', async () => {
+      const entries = [{ run: 'npm run lint', cores: 2 }, 'npm test'];
+      const { service, input, spawned } = setup({
+        config: { ...manifest, checks: entries },
+        machine: { cpus: 8, memoryBytes: 16 * 1024 ** 3 },
+      });
+      const repo = basename(input.mounts[0].hostPath);
+      await service.prepare(input);
+      const known = spawned.length;
+      await service.rerun(input, [
+        { repo, command: 'npm run lint', tail: '' },
+        { repo, command: 'npm test', tail: '' },
+      ]);
+      expect(spawned.slice(known).map((launch) => launch.cpuSlice)).toEqual([
+        { cores: [0, 1] },
+        { cores: [0, 1, 2, 3] },
+      ]);
+    });
+
     it('returns the commands that are still red with their new tail', async () => {
       const { service, input } = setup({
         config,
@@ -541,14 +560,19 @@ describe('ProjectEnvironments checks', () => {
     expect(alive.max).toBe(3);
   });
 
-  it('never has more check containers alive than fit with four cores each', async () => {
+  it.each([
+    ['name no cores, which takes four each', undefined, 2],
+    ['name three cores each', 3, 2],
+    ['name one core each, which CHECKS_PARALLEL caps', 1, 3],
+  ])('never has more check containers alive than fit on 8 CPUs when the checks %s', async (_label, cores, most) => {
+    const checks = cores === undefined ? twelve : twelve.map((run) => ({ run, cores }));
     const { service, input, alive } = setup({
-      config: { ...manifest, checks: twelve },
+      config: { ...manifest, checks },
       holdChecks: true,
       machine: { cpus: 8, memoryBytes: 16 * 1024 ** 3 },
     });
     await service.check(input);
-    expect(alive.max).toBe(2);
+    expect(alive.max).toBe(most);
   });
 
   it('numbers the commands of every repository and keeps their rows', async () => {

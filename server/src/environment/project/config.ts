@@ -14,6 +14,7 @@ import type {
 } from '../image/manifest-types';
 import { CACHE_ROOT, isCachePath } from '../image/cache-path';
 import { fromDevcontainer } from '../image/devcontainer-config';
+import { BROWSER_CORES, CHECK_CORES } from '../../sandbox/limits/core-slices';
 import { NETWORKS, hostsSchema, projectHosts } from './hosts';
 import { designSchema, repoPath, resolvedDesign, screensSchema } from './screens-schema';
 
@@ -40,6 +41,15 @@ export function checkRun(entry: CheckEntry): string {
   return typeof entry === 'string' ? entry : entry.run;
 }
 
+/** The cores a check holds: `command` for its command's container and `browser` for its browser on the renderer. */
+export function checkCores(entry: CheckEntry | undefined): { command: number; browser: number } {
+  const named = typeof entry === 'object' ? entry : undefined;
+  return {
+    command: named?.cores ?? CHECK_CORES,
+    browser: named?.browser === true ? (named.browserCores ?? BROWSER_CORES) : 0,
+  };
+}
+
 const cachePath = Joi.string().custom((value: string, helpers) =>
   isCachePath(value) ? value : helpers.message({ custom: `"cache" must hold absolute paths under ${CACHE_ROOT}` }),
 );
@@ -62,13 +72,20 @@ const checkEntry = Joi.alternatives()
       paths: Joi.array().items(Joi.string().min(1)).min(1),
       browser: Joi.boolean(),
       artifacts: repoPath('artifacts'),
+      cores: Joi.number().strict().integer().min(1),
+      browserCores: Joi.number()
+        .strict()
+        .integer()
+        .min(1)
+        .when('browser', { is: true, otherwise: Joi.forbidden() })
+        .messages({ 'any.unknown': '{{#label}} is only for a check with "browser": true' }),
     }),
   )
   .messages({
     'alternatives.match':
-      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser" and "artifacts"',
+      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser", "artifacts", "cores" and "browserCores"',
     'alternatives.types':
-      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser" and "artifacts"',
+      '"checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser", "artifacts", "cores" and "browserCores"',
   });
 
 const gitSchema = Joi.object({
