@@ -22,8 +22,8 @@ interface BrowserVersion {
   [key: string]: unknown;
 }
 
-async function readVersion(browserUrl: string): Promise<BrowserVersion> {
-  const response = await fetch(`${browserUrl}/json/version`);
+async function readVersion(browserUrl: string, signal: AbortSignal): Promise<BrowserVersion> {
+  const response = await fetch(`${browserUrl}/json/version`, { signal });
   if (!response.ok) throw new Error(`The renderer answered ${response.status} to /json/version`);
   return (await response.json()) as BrowserVersion;
 }
@@ -49,6 +49,9 @@ class RelayConnection {
   private upstream: WebSocket | null = null;
   private queue: string[] = [];
   private stopped = false;
+  private readonly abort = new AbortController();
+  /** Settles when the read of the browser's version and the opening of the upstream have ended. */
+  private readonly connecting: Promise<void>;
   private readonly unsubscribe: () => void;
   private settle: () => void = () => undefined;
   /** Resolves when the upstream is closed or was never opened. */
@@ -68,10 +71,12 @@ class RelayConnection {
     socket.on('data', (chunk: Buffer) => this.fromSocket(chunk));
     socket.on('close', () => this.stop());
     socket.on('error', () => this.stop());
-    this.connectUpstream(browserUrl).catch((error: unknown) => {
-      this.warn(
-        `The renderer's browser could not be reached: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    this.connecting = this.connectUpstream(browserUrl).catch((error: unknown) => {
+      if (!this.abort.signal.aborted) {
+        this.warn(
+          `The renderer's browser could not be reached: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       this.stop();
     });
   }
@@ -84,14 +89,15 @@ class RelayConnection {
 
   private closeUpstream(): void {
     this.stopped = true;
+    this.abort.abort();
     // An upstream closed while it is still connecting fails with an error and never sends a close event.
     const neverOpened = !this.upstream || this.upstream.readyState === WebSocket.CONNECTING;
     this.upstream?.close();
-    if (neverOpened) this.settle();
+    if (neverOpened) void this.connecting.then(() => this.settle());
   }
 
   private async connectUpstream(browserUrl: string): Promise<void> {
-    const version = await readVersion(browserUrl);
+    const version = await readVersion(browserUrl, this.abort.signal);
     if (this.stopped) return this.settle();
     const upstream = new WebSocket(version.webSocketDebuggerUrl);
     this.upstream = upstream;
@@ -182,6 +188,8 @@ export interface CdpRelayRequest {
 export class RelayListener {
   private readonly owners = new TargetOwners();
   private readonly connections = new Set<RelayConnection>();
+  /** The version reads that answer a client's GET, each with its end. */
+  private readonly versionReads = new Map<AbortController, Promise<void>>();
   private server: Server = createServer();
   private port = 0;
 
@@ -207,7 +215,8 @@ export class RelayListener {
     const closing = [...this.connections].map((connection) => connection.closed);
     for (const connection of this.connections) connection.stop();
     this.connections.clear();
-    await Promise.all(closing);
+    for (const read of this.versionReads.keys()) read.abort();
+    await Promise.all([...closing, ...this.versionReads.values()]);
     await new Promise<void>((resolve) => {
       this.server.close(() => resolve());
       this.server.closeAllConnections();
@@ -228,17 +237,22 @@ export class RelayListener {
       res.writeHead(404).end();
       return;
     }
-    readVersion(this.request.browserUrl)
+    const read = new AbortController();
+    const answered = readVersion(this.request.browserUrl, read.signal)
       .then((version) => {
+        if (read.signal.aborted) return;
         const id = version.webSocketDebuggerUrl.slice(version.webSocketDebuggerUrl.lastIndexOf('/') + 1);
         const host = req.headers.host ?? `${RENDER_SERVER_ADDRESS}:${this.port}`;
         const body = JSON.stringify({ ...version, webSocketDebuggerUrl: `ws://${host}${BROWSER_PATH}${id}` });
         res.writeHead(200, { 'content-type': 'application/json' }).end(body);
       })
       .catch((error: unknown) => {
+        if (read.signal.aborted) return;
         this.warn(`/json/version failed: ${error instanceof Error ? error.message : String(error)}`);
         res.writeHead(502).end();
-      });
+      })
+      .finally(() => this.versionReads.delete(read));
+    this.versionReads.set(read, answered);
   }
 
   private upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
