@@ -164,9 +164,9 @@
         "model": null,
         "step": "checks",
         "timeMs": 12000,
-        "tokensIn": 0,
-        "tokensOut": 0,
-        "usd": 0
+        "tokensIn": 5500,
+        "tokensOut": 250,
+        "usd": 1.25
       }
     ]
   },
@@ -371,9 +371,9 @@
             "memPeak": 524288000,
             "status": "ok",
             "timeMs": 12000,
-            "tokensIn": 0,
-            "tokensOut": 0,
-            "usd": 0
+            "tokensIn": 5500,
+            "tokensOut": 250,
+            "usd": 1.25
           }
         ]
       },

@@ -86,6 +86,7 @@ describe('RunSettler.settleAttempt with a stored result', () => {
       expect.objectContaining({ status: 'failed', killReason: 'process died', tokensIn: 7, usd: 0.5, callIds: [11] }),
       undefined,
     );
-    expect(attempt.spentUsd).toBe(1.5);
+    // The settler no longer copies the spend onto the run: the call rows keep it (kept figures).
+    expect(attempt.spentUsd).toBe(1);
   });
 });
