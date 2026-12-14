@@ -74,7 +74,7 @@ describe('LiveGateway', () => {
       gateway.server = serverOf(1, watched, sent);
       gateway.onModuleInit();
       const entry = { key: 'run-1', step: 'plan', line: 'hello' };
-      hub.log(entry as unknown as Parameters<LiveHub['log']>[0]);
+      hub.log(entry);
       gateway.onModuleDestroy();
       return { sent, entry };
     }

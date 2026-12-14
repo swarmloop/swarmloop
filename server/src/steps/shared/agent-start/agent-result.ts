@@ -1,5 +1,4 @@
 import type { AgentRunResult } from '../../../agent/run/runner';
-import { withoutLaunchMarkers } from '../../../agent/stream/launch-marker';
 
 export function combineAgentResults(results: AgentRunResult[]): AgentRunResult | null {
   if (results.length === 0) {
@@ -52,19 +51,11 @@ function foldedOutput(results: AgentRunResult[]): string | undefined {
     if (!next) {
       continue;
     }
-    const kept = parts.filter((part) => !outputCovers(next, part));
+    const kept = parts.filter((part) => !next.includes(part));
     parts.length = 0;
     parts.push(...kept, next);
   }
   return parts.length > 0 ? parts.join('\n') : undefined;
-}
-
-function outputCovers(later: string, earlier: string): boolean {
-  if (later.includes(earlier)) {
-    return true;
-  }
-  const plain = withoutLaunchMarkers(earlier);
-  return plain.length > 0 && withoutLaunchMarkers(later).includes(plain);
 }
 
 /** Plan and ask steps only read, so a refused Write or Edit there says nothing about their answer. */

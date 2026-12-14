@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import {
   decisionLine,
-  fileView,
   reportAgrees,
   shownStatus,
   stepText,
@@ -10,8 +9,8 @@ import {
   usage,
   visitChecks,
   windowLabel,
-  withFileUsage,
   withLog,
+  withPush,
   withSamples,
 } from './step-view.ts';
 import type { StepView } from '@contract/api';
@@ -212,24 +211,6 @@ describe('usage', () => {
   });
 });
 
-describe('fileView', () => {
-  it('builds a running visit from an empty log and a finished visit from a decision', () => {
-    const before = Date.now();
-    const empty = fileView('code-review-quality', '');
-    const after = Date.now();
-    assert.equal(empty.step, 'code-review-quality');
-    assert.deepEqual(empty.checks, []);
-    assert.equal(empty.visits[0]?.status, 'running');
-    assert.equal(empty.visits[0]?.id, -1);
-    assert.equal(empty.visits[0]?.attempt, 1);
-    assert.equal(empty.visits[0]?.mode, 'agent');
-    assert.equal(empty.visits[0]?.documents[0]?.body, 'waiting for output\n');
-    assertNow(empty.visits[0]?.documents[0]?.createdAt ?? '', before, after);
-    assert.equal(fileView('code-review-quality', doneLog).visits[0]?.status, 'done');
-    assert.equal(fileView('code-review-quality', doneLog).visits[0]?.documents[0]?.body, doneLog);
-  });
-});
-
 describe('withLog', () => {
   it('returns the same view when there is no visit or a finished chip already has samples', () => {
     const empty = { step: 'implement', checks: [], ...recorded, visits: [] };
@@ -342,41 +323,6 @@ describe('withLog', () => {
   });
 });
 
-describe('withFileUsage', () => {
-  it('leaves a view with no log and copies token counts from a finished log', () => {
-    const bare = { step: 's', checks: [], ...recorded, visits: [visit({ status: 'done' })] };
-    assert.equal(withFileUsage(bare), bare);
-    const blank = {
-      step: 's',
-      checks: [],
-      ...recorded,
-      visits: [visit({ status: 'done', documents: [{ kind: 'log', attempt: 1, body: '', createdAt: 't' }] })],
-    };
-    assert.equal(withFileUsage(blank), blank);
-    const plain = {
-      step: 's',
-      checks: [],
-      ...recorded,
-      visits: [visit({ status: 'done', documents: [{ kind: 'log', attempt: 1, body: 'plain', createdAt: 't' }] })],
-    };
-    assert.equal(withFileUsage(plain), plain);
-    const current = visit({ status: 'done', documents: [{ kind: 'log', attempt: 1, body: usageLog, createdAt: 't' }] });
-    const next = withFileUsage({ step: 's', checks: [], ...recorded, visits: [current] });
-    assert.equal(next.visits[0]?.tokensIn, 10);
-    assert.equal(next.visits[0]?.tokensOut, 4);
-    assert.equal(next.visits[0]?.usd, 0);
-    assert.equal(next.visits[0]?.documents[0], current.documents[0]);
-    const running = withFileUsage({
-      step: 's',
-      checks: [],
-      ...recorded,
-      visits: [visit({ status: 'running', documents: [{ kind: 'log', attempt: 1, body: usageLog, createdAt: 't' }] })],
-    });
-    assert.equal(running.visits[0]?.tokensIn, 10);
-    assert.equal(running.visits[0]?.tokensOut, 4);
-  });
-});
-
 describe('the visits of a step', () => {
   const stored = (count: number) =>
     Array.from({ length: count }, (_, index) =>
@@ -402,10 +348,6 @@ describe('the visits of a step', () => {
     const closed = view(stored(13));
 
     assert.equal(withLog(closed, 'live', []).visits.length, 13);
-  });
-
-  it('gives a file view a live key', () => {
-    assert.equal(fileView('code-review-quality', 'x').visits[0]?.key, 'live-code-review-quality-1');
   });
 });
 
@@ -443,5 +385,26 @@ describe('withSamples and withLog samples', () => {
       ['t1', 't2'],
     );
     assert.equal(next.visits[0]?.cpuPeak, 9);
+  });
+
+  it('takes the usage an agent attempt pushed, and keeps the visit tokens while it has used none', () => {
+    const running = base([sample('t1')]);
+    const pushed = withSamples(running, [], { tokensIn: 30, tokensOut: 4, usd: 0.5 });
+    assert.deepEqual([pushed.visits[0]?.tokensIn, pushed.visits[0]?.tokensOut, pushed.visits[0]?.usd], [30, 4, 0.5]);
+    const idle = withSamples(pushed, [], { tokensIn: 0, tokensOut: 0, usd: 0 });
+    assert.equal(idle.visits[0]?.tokensIn, 30);
+  });
+
+  it('leaves a finished visit as it is when a push arrives late', () => {
+    const done: StepView = { ...base([]), visits: [visit({ status: 'done' })] };
+    assert.equal(withSamples(done, [sample('t9')], { tokensIn: 1, tokensOut: 1, usd: 1 }), done);
+  });
+
+  it('takes a wait note off a running visit when the agent pushes, and leaves a finished visit alone', () => {
+    const note = { kind: 'log', attempt: 1, body: 'waiting for a place', createdAt: 't' };
+    const running: StepView = { ...base([]), visits: [visit({ status: 'running', documents: [note] })] };
+    assert.deepEqual(withPush(running, [sample('t1')]).visits[0]?.documents, []);
+    const done: StepView = { ...base([]), visits: [visit({ status: 'done', documents: [note] })] };
+    assert.equal(withPush(done, [sample('t1')]), done);
   });
 });

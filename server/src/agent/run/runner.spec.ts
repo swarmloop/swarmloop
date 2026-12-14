@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
-import { mkdtemp, readFile } from 'fs/promises';
+import { existsSync, mkdirSync } from 'fs';
+import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { Logger } from '@nestjs/common';
@@ -23,8 +23,6 @@ import { sessionHome } from '../../history/accounts/session-group';
 import * as limits from '../limits/limits';
 import { RunStop } from './stop';
 import { config, fakeChild, input, pricedStored, sandbox, start } from './runner.spec-helpers';
-
-const PREVIOUS = 'previous-visit-transcript\n';
 
 describe('AgentProcessRunner brief directory', () => {
   it('records the result definition the prompt sent to the chat', async () => {
@@ -94,12 +92,9 @@ describe('AgentProcessRunner agent runtime', () => {
   });
 });
 
-describe('AgentProcessRunner resume output', () => {
-  it('returns only the new stream and keeps the previous transcript in the output file', async () => {
+describe('AgentProcessRunner output', () => {
+  it('returns the stream of the launch and writes no output file', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-resume-'));
-    const outputFile = join(root, 'data', 'run1-implement-output.txt');
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(outputFile, PREVIOUS);
     const spawn = jest.fn(() => Promise.resolve(fakeChild(['visit-new-stream\n'], 0)));
     const runner = new AgentProcessRunner(
       config(root),
@@ -108,17 +103,12 @@ describe('AgentProcessRunner resume output', () => {
       new RunStop(),
       pricedStored(),
     );
-    const result = await runner.run(input(root, outputFile));
+    const result = await runner.run(input(root));
     expect(result.output).toContain('visit-new-stream');
-    expect(result.output).not.toContain('previous-visit-transcript');
-    expect(await readFile(outputFile, 'utf8')).toMatch(/^previous-visit-transcript\n/);
   });
 
-  it('keeps both new streams from a bare-log crash retry and leaves the previous transcript out', async () => {
+  it('keeps both streams from a bare-log crash retry', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-retry-'));
-    const outputFile = join(root, 'data', 'run1-implement-output.txt');
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(outputFile, PREVIOUS);
     const scripts = [
       { chunks: [] as string[], code: 1 },
       { chunks: ['second-stream\n'], code: 0 },
@@ -139,20 +129,16 @@ describe('AgentProcessRunner resume output', () => {
       new RunStop(),
       pricedStored(),
     );
-    const result = await runner.run(input(root, outputFile));
+    const result = await runner.run(input(root));
     expect(launches).toHaveLength(2);
     expect(result.output).toContain('process exited 1');
     expect(result.output).toContain('second-stream');
-    expect(result.output).not.toContain('previous-visit-transcript');
-    expect(await readFile(outputFile, 'utf8')).toMatch(/^previous-visit-transcript\n/);
   });
 });
 
 describe('AgentProcessRunner wait line', () => {
   it('writes no wait line when the agent starts at once', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-nowait-'));
-    const outputFile = join(root, 'data', 'run1-implement-output.txt');
-    mkdirSync(join(root, 'data'), { recursive: true });
     const spawn = jest.fn(() => Promise.resolve(fakeChild(['agent-output\n'], 0)));
     const live = { log: jest.fn(), dropSpend: jest.fn(), changed: jest.fn() };
     const runner = new AgentProcessRunner(
@@ -163,7 +149,7 @@ describe('AgentProcessRunner wait line', () => {
       pricedStored(),
       live as unknown as LiveHub,
     );
-    await runner.run(input(root, outputFile, { resumeChatId: null }));
+    await runner.run(input(root, { resumeChatId: null }));
     const bodies = live.log.mock.calls.map(([entry]: [{ body?: string }]) => entry.body ?? '');
     expect(bodies.some((body) => body.startsWith('waiting for machine resources'))).toBe(false);
   });
@@ -172,8 +158,6 @@ describe('AgentProcessRunner wait line', () => {
 describe('AgentProcessRunner while the server is paused', () => {
   it('starts no container and says so in the live log until the pause ends, then returns its result', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-paused-'));
-    const outputFile = join(root, 'data', 'run1-implement-output.txt');
-    mkdirSync(join(root, 'data'), { recursive: true });
     const gate = new ContainerGate();
     gate.pause();
     const reached = jest.fn();
@@ -199,7 +183,7 @@ describe('AgentProcessRunner while the server is paused', () => {
       pricedStored(),
       live as unknown as LiveHub,
     );
-    const running = runner.run(input(root, outputFile, { resumeChatId: null }));
+    const running = runner.run(input(root, { resumeChatId: null }));
     await noted;
     expect(reached).not.toHaveBeenCalled();
     clock.advance(10 * 60_000);
@@ -235,12 +219,11 @@ describe('AgentProcessRunner while every agent place is busy', () => {
       pricedStored(),
       live as unknown as LiveHub,
     );
-    const files = (name: string): string => join(root, 'data', `run1-${name}-output.txt`);
-    const first = runner.run(input(root, files('first'), { resumeChatId: null }));
+    const first = runner.run(input(root, { resumeChatId: null }));
     while (gate.running() < 1) {
       await new Promise((resolve) => setImmediate(resolve));
     }
-    const second = runner.run(input(root, files('second'), { resumeChatId: null }));
+    const second = runner.run(input(root, { resumeChatId: null }));
     await noted;
     expect(gate.agentWait('run1').steps).toEqual(['implement']);
     clock.advance(10 * 60_000);
@@ -254,7 +237,7 @@ describe('AgentProcessRunner while every agent place is busy', () => {
 
 describe('AgentProcessRunner limit continuation', () => {
   it('relaunches a time kill in the same chat and returns the folded result', async () => {
-    const { result, launches, outputFile } = await start(
+    const { result, launches } = await start(
       'time',
       [
         { chunks: [chatStream('chat-9', 'first-stream')] },
@@ -274,9 +257,6 @@ describe('AgentProcessRunner limit continuation', () => {
     expect(result.output).toContain('first-stream');
     expect(result.output).toContain('second-stream');
     expect(result.output).toContain('process killed: time');
-    const file = await readFile(outputFile, 'utf8');
-    expect(file).toContain('first-stream');
-    expect(file).toContain('process started');
   });
 
   it('takes a session total against none after a launch that reported no session total', async () => {
@@ -407,6 +387,22 @@ describe('AgentProcessRunner limit continuation', () => {
     expect(events.filter((event) => event.kind === 'agent.relaunched')).toMatchObject([
       { chatId: 'chat-9', reason: 'continued' },
     ]);
+  });
+
+  it('passes each launch its own stream to onOutput and resends nothing of the earlier one on a relaunch', async () => {
+    const chunks: string[] = [];
+    await start(
+      'relaunch-stream',
+      [
+        { chunks: [chatStream('chat-9', 'first-stream')] },
+        { chunks: [doneStream('second-stream\nsummary:\n- done\n')] },
+      ],
+      { resumeChatId: null, timeLimitMs: 0, onOutput: (chunk) => chunks.push(chunk) },
+    );
+    const streamed = chunks.join('');
+    expect(streamed.split('first-stream')).toHaveLength(2);
+    expect(streamed.split('second-stream')).toHaveLength(2);
+    expect(streamed).not.toContain('process started');
   });
 
   it('records no relaunch when a launch goes to a new chat or the launch is the first', async () => {

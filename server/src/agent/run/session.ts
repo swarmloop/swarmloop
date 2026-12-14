@@ -1,5 +1,4 @@
 import { existsSync } from 'fs';
-import { readFile } from 'fs/promises';
 import { recordStepEvent } from '../../core/output/step-event-scope';
 import { sessionHome } from '../../history/accounts/session-group';
 import type { AgentStepRepository, StoredSession } from '../../history/visits/agent-step.repository';
@@ -132,14 +131,6 @@ export async function dropMissingChat(
     reason: 'chat state removed',
   });
   return freshPrompt;
-}
-
-/** The output of earlier launches in a resumed chat. The log keeps it, so the new attempt is appended to it. */
-export async function carriedOutput(input: { resumeChatId: string | null; outputFile: string }): Promise<string> {
-  if (!input.resumeChatId) {
-    return '';
-  }
-  return readFile(input.outputFile, 'utf8').catch(() => '');
 }
 
 /** How many launches the run has used so far, and whether it was halted. */

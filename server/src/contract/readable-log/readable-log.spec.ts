@@ -1,5 +1,6 @@
 import { logFinished, usageFromLog } from './readable-log';
 import { AgentWorkFeed } from './work-feed';
+import { agentDecision } from './agent';
 import { reviewChipStatus } from './review';
 
 describe('readableLog', () => {
@@ -54,5 +55,14 @@ describe('AgentWorkFeed', () => {
     expect(feed.finish()).toMatchObject([{ kind: 'tool', target: 'sleep 100', status: 'unfinished' }]);
     expect(feed.push(started('npm test'))).toEqual([]);
     expect(feed.push(completed)).toMatchObject([{ kind: 'tool', target: 'npm test', status: 'ok' }]);
+  });
+});
+
+describe('agentDecision over the texts an agent said', () => {
+  it.each([
+    ['one line', '```json\n{"decision":"ok","notes":"fine"}\n```'],
+    ['many lines', '```json\n{\n  "decision": "ok",\n  "notes": "fine"\n}\n```'],
+  ])('reads the result block written on %s', (_name, block) => {
+    expect(agentDecision(`Looked at the change.\n${block}`)).toBe('ok');
   });
 });

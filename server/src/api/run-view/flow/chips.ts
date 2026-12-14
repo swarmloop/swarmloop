@@ -2,8 +2,7 @@ import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history
 import { isReviewStep, pipelineStepOf, requireReviewer } from '../../../contract/steps/steps';
 import { reviewDecision, reviewLaunch, type ReviewLaunch, type ReviewReads } from './review-launch';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';
-import { knownAttempts } from '../../../core/output/attempt-output';
-import { LIMIT_VISIT } from '../../../history/visits/visit.repository';
+import { knownAttempts, LIMIT_VISIT } from '../../../history/visits/visit.repository';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { stepStatus, latest } from '../status';
 import type { FlowView } from '../../../contract/api';

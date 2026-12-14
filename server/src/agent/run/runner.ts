@@ -24,7 +24,6 @@ import {
   foldAttempt,
   relaunchPlan,
   resendAfterOrphans,
-  carriedOutput,
   chatMissingAnswer,
   dropMissingChat,
 } from './session';
@@ -110,11 +109,9 @@ export class AgentProcessRunner {
       const env = this.config.env;
       const runtime = runtimeFor(input.runtime);
       await this.sandbox.assertReady(input.runtime);
-      const carried = await carriedOutput(input);
       let calls = 0;
       let tries = 0;
       let prompt = input.prompt;
-      let prior = carried;
       let chatId = input.resumeChatId;
       let resumed = chatId !== null;
       let chat = chatSpendOf(input);
@@ -134,7 +131,6 @@ export class AgentProcessRunner {
           },
           runtime,
           resumed,
-          prior,
         );
         merged = foldAttempt(merged, attempt);
         calls += attempt.calls;
@@ -151,7 +147,6 @@ export class AgentProcessRunner {
           // A container stopped from outside: relaunching into it only burns launches. The caller waits.
           return merged;
         }
-        prior = `${carried}${merged.output ?? ''}`;
         const budget = {
           halted: this.runStop.halted(input.runKey),
           attempts: tries,

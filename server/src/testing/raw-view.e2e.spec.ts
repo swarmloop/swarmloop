@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
-import type { AgentRunInput } from '../agent/run/runner';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
@@ -9,7 +8,7 @@ import type { LogMessage } from '../contract/readable-log/readable-log';
 import { rawViewOf } from './raw-view.spec-helpers';
 import { remember } from './runs.spec-helpers';
 import { expectGolden } from './step-trace.spec-helpers';
-import type { FakeAgentRunner } from './test-app';
+import type { FakeAgentInput, FakeAgentRunner } from './test-app';
 
 const RECORDED = join(__dirname, 'recorded');
 const KEY = 'PROJ-470';
@@ -112,7 +111,7 @@ class StreamWriter implements FakeAgentRunner {
 
   constructor(private readonly stream: string) {}
 
-  run(step: string, input: AgentRunInput): Promise<undefined> {
+  run(step: string, input: FakeAgentInput): Promise<undefined> {
     this.steps.push(step);
     mkdirSync(dirname(input.outputFile), { recursive: true });
     writeFileSync(input.outputFile, this.stream);

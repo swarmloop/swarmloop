@@ -34,7 +34,7 @@ async function visit(root: string, patch: Partial<AgentRunInput>): Promise<{ lau
     return Promise.resolve(fakeChild([stream], 0));
   });
   const runner = new AgentProcessRunner(config(root), new SystemClock(), sandbox(spawn), new RunStop(), pricedStored());
-  await runner.run(input(root, join(root, 'data', 'run1-implement-output.txt'), patch));
+  await runner.run(input(root, patch));
   return { launch: launches[0], seen: seen[0] ?? [] };
 }
 

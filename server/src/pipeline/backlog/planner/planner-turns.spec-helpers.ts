@@ -6,6 +6,7 @@ import type { AgentRunResult } from '../../../agent/run/result';
 import type { PricedRequest } from '../../../agent/stream/request-usage';
 import type { SessionSlot } from '../../../agent/run/input';
 import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
+import { root } from '../../../history/files/run-paths';
 import { leaveSession } from '../../../testing/leave-session';
 import { RunStop } from '../../../agent/run/stop';
 import { AppConfig } from '../../../config/env/env';
@@ -55,6 +56,8 @@ export type TurnAnswer = BacklogTurnResult | 'limit' | 'crash' | 'outage' | 'tim
 
 /** The planner's agent: it answers every launch from a script and records what it was asked. */
 export class ScriptedTurnAgent {
+  constructor(private readonly root: string) {}
+
   readonly launches: {
     runtime: string;
     prompt: string;
@@ -82,7 +85,6 @@ export class ScriptedTurnAgent {
     mounts: { readonly?: boolean }[];
     helper?: AgentHelper;
     sessionFile?: SessionSlot;
-    outputFile?: string;
     runKey?: string;
     chatKey?: string;
     resumeChatId: string | null;
@@ -111,7 +113,7 @@ export class ScriptedTurnAgent {
       tokensOut: 5,
     };
     const answer = { ...this.answerOf(next, base), chatId: `chat-${input.chatKey ?? input.runKey}` };
-    await leaveSession(input, answer.chatId);
+    await leaveSession(input, answer.chatId, this.root);
     // Every launch streams its one model request, as a real agent does, so the log holds what it spent even when it dies.
     input.onRequest?.({
       messageId: `request-${this.launches.length}`,
@@ -151,8 +153,8 @@ export interface SentRunCommand {
  */
 export async function plannerTurnsHarness(
   env: Record<string, string | number> = {},
-  processOf: (config: AppConfig, clock: Clock) => { run(input: never): Promise<AgentRunResult> } = () =>
-    new ScriptedTurnAgent(),
+  processOf: (config: AppConfig, clock: Clock) => { run(input: never): Promise<AgentRunResult> } = (config) =>
+    new ScriptedTurnAgent(root(config)),
 ) {
   const h = await backlogHarness();
   const { db } = h;

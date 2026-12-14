@@ -1,5 +1,5 @@
 import { mkdirSync } from 'fs';
-import { mkdtemp, readFile, readdir } from 'fs/promises';
+import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type * as FsPromises from 'fs/promises';
@@ -32,11 +32,10 @@ jest.mock('fs/promises', () => {
 });
 
 describe('AgentProcessRunner writes', () => {
-  it('resolves only after the log ending and the final session state are written', async () => {
+  it('resolves only after the final session state is written', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-writes-'));
     mkdirSync(join(root, 'data'), { recursive: true });
     writeCalls = 0;
-    const outputFile = join(root, 'data', 'run1-implement-output.txt');
     const stream = [
       `${JSON.stringify({ session_id: 'chat-7' })}\n`,
       `${JSON.stringify({ type: 'result', result: 'done' })}\n`,
@@ -62,10 +61,9 @@ describe('AgentProcessRunner writes', () => {
         await slot.save(state);
       },
     };
-    const request = input(root, outputFile, { resumeChatId: null, sessionFile: delayed });
-    await runner.run(request);
-    expect(await readFile(outputFile, 'utf8')).toMatch(/process exited 0\n$/);
-    expect((await readdir(join(root, 'data'))).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    const request = input(root, { resumeChatId: null, sessionFile: delayed });
+    const result = await runner.run(request);
+    expect(result.output).toMatch(/process exited 0\n$/);
     expect(await slot.read()).toMatchObject({ completed: true, chatId: 'chat-7', model: 'm' });
   });
 
@@ -84,9 +82,7 @@ describe('AgentProcessRunner writes', () => {
       new RunStop(),
       pricedStored(),
     );
-    await runner.run(
-      input(root, join(root, 'data', 'turn-output.txt'), { resumeChatId: null, runKey: 'turn-1', chatKey: 'chat-a' }),
-    );
+    await runner.run(input(root, { resumeChatId: null, runKey: 'turn-1', chatKey: 'chat-a' }));
     expect(launches[0].runKey).toBe('turn-1');
     expect(launches[0].statePath).toBe(join(root, 'data', 'runs', 'chat-a', 'agent-state', sessionHome('implement')));
     expect(launches[0].mounts).toContainEqual(runLogMount(root, 'turn-1'));

@@ -51,7 +51,6 @@ function launchInput(root: string, runKey: string): AgentRunInput {
   return {
     prompt: 'go',
     workspace: root,
-    outputFile: join(root, 'data', `${runKey}-implement-output.txt`),
     sessionFile: memorySlot(),
     runtime: 'claude',
     model: 'm',

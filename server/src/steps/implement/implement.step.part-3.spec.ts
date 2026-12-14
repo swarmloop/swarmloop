@@ -260,7 +260,7 @@ describe('implement step', () => {
   it('fails when a pipeline return leaves the worktree unchanged', async () => {
     once.tree('PROJ-142', 'billing-api');
     const agent = jest.fn(async (input: AgentRunInput) => {
-      await leaveSession(input, 'impl-chat');
+      await leaveSession(input, 'impl-chat', once.root());
       return result(reply);
     });
     const app = once.app();

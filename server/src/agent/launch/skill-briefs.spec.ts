@@ -97,7 +97,6 @@ describe('AgentLaunchPrep skill briefs', () => {
       {
         prompt: 'short prompt',
         workspace: join(root, 'ws'),
-        outputFile: join(root, 'out.txt'),
         sessionFile: memorySlot(),
         runtime: 'cursor',
         model: 'm',

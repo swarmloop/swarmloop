@@ -162,7 +162,7 @@ export class BlockAgentRunner {
     prompt?: string;
     freshPrompt?: string;
     sessionFile?: SessionSlot;
-    outputFile?: string;
+    root?: string;
     resultName?: string;
     runKey?: string;
     chatKey?: string;
@@ -176,7 +176,7 @@ export class BlockAgentRunner {
     const answer = next ?? { block: asked ?? {} };
     const now = new Date(0).toISOString();
     const chatId = `chat-${input.step}`;
-    await leaveSession(input, chatId);
+    if (input.root) await leaveSession(input, chatId, input.root);
     return {
       ...emptyResult('time', 0, 1, now),
       ...('limit' in answer ? { limit: answer.limit } : {}),

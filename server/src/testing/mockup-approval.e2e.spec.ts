@@ -38,7 +38,6 @@ describe('a new page waits for the OK of its mockup through the one question pat
       {
         prompt: 'short',
         workspace: workMount.hostPath,
-        outputFile: join(root, 'out.txt'),
         sessionFile: memorySlot(),
         runtime: 'claude',
         model: 'claude-sonnet-5-5',

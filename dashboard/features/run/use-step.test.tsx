@@ -3,13 +3,13 @@ import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { getRunLogPage, getStep, getStepEvents } from '../../lib/endpoints/endpoints';
+import { getRunLogPage, getStep } from '../../lib/endpoints/endpoints';
 import { receive } from '../../test/environment/fake-socket';
 import { stepView, visitView } from '../../test/fixtures/fixtures';
 import { LiveBridgeProvider, useLiveActions } from '../shell';
 import { useStep } from './use-step';
 
-vi.mock('../../lib/endpoints/endpoints', () => ({ getStep: vi.fn(), getStepEvents: vi.fn(), getRunLogPage: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({ getStep: vi.fn(), getRunLogPage: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 function Watching({ children }: { children: ReactNode }) {
@@ -37,6 +37,16 @@ function Probe({ step }: { step: string }) {
       {error ? <p>{error}</p> : null}
     </div>
   );
+}
+
+function Used() {
+  const { view } = useStep('run-1', 'implement', true, '1:running', 1, null);
+  const visit = view?.visits.at(-1);
+  return view ? (
+    <p data-testid="used">
+      {visit?.tokensIn} tokens | {visit?.samples.map((item) => item.at).join(' ')}
+    </p>
+  ) : null;
 }
 
 function Counting({ revision }: { revision: string }) {
@@ -122,17 +132,19 @@ describe('useStep', () => {
     expect(screen.queryByText('first line')).not.toBeInTheDocument();
   });
 
-  it('reads a code-review step from its stored events when the step request fails, never from the raw log', async () => {
-    vi.mocked(getStep).mockRejectedValue(new Error('step is gone'));
-    vi.mocked(getStepEvents).mockResolvedValue({
-      events: [{ kind: 'agent.message', seq: 1, text: 'reviewer notes', chars: 14 } as never],
-      next: null,
-    });
+  it('gives a running agent step the samples and usage its attempt pushed, with no text', async () => {
+    vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ status: 'running' })] }));
+    render(<Used />, { wrapper: Wrapper });
+    await screen.findByTestId('used');
 
-    render(<Probe step="code-review-security" />, { wrapper: Wrapper });
+    const push = (samples: { at: string; cpu: number; memory: number; source: string }[], tokensIn: number) =>
+      act(() =>
+        receive('log', { key: 'run-1', step: 'implement', samples, usage: { tokensIn, tokensOut: 2, usd: 1 } }),
+      );
+    push([{ at: 't1', cpu: 1, memory: 2, source: 'agent' }], 10);
+    push([{ at: 't2', cpu: 3, memory: 4, source: 'agent' }], 20);
 
-    expect(await screen.findByText('reviewer notes')).toBeInTheDocument();
-    expect(getStepEvents).toHaveBeenCalledWith('run-1', 'code-review-security', 0);
+    await waitFor(() => expect(screen.getByTestId('used')).toHaveTextContent('20 tokens | t1 t2'));
   });
 
   it('shows the message of a rejected 404 ApiError', async () => {

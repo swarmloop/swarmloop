@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from 'fs';
-import { join } from 'path';
+import { writeFileSync } from 'fs';
+import { runLogPath } from '../core/output/run-logs';
 import { RunRepository } from '../history/runs/run.repository';
 import { save } from '../testing/runs.spec-helpers';
 import { createTestApp, type TestApp } from '../testing/test-app';
@@ -32,10 +32,9 @@ describe('the run log route for a signed-in person', () => {
 
   it('answers the bytes asked for with the file size and the first served offset in headers', async () => {
     await save(app.app.get(RunRepository), 'proj-1', 'implement', 'waiting');
-    mkdirSync(join(app.root, 'data'), { recursive: true });
-    writeFileSync(join(app.root, 'data', 'proj-1-implement-att-1-output.txt'), 'one\ntwo\nthree\n');
+    writeFileSync(runLogPath(app.root, 'proj-1', 'setup-output'), 'one\ntwo\nthree\n');
     const read = async (query: string) => {
-      const response = await fetch(`${app.url}/runs/proj-1/steps/implement/log?${query}`, { headers: app.auth });
+      const response = await fetch(`${app.url}/runs/proj-1/steps/setup/log?${query}`, { headers: app.auth });
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/plain');
       return {

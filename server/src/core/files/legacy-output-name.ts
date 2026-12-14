@@ -1,7 +1,5 @@
+import { join } from 'path';
 import { STEPS, STORED_REVIEW_STEPS } from '../../contract/steps/steps';
-
-/** Every step that writes an output file. */
-export const OUTPUT_STEPS: readonly string[] = [...STEPS, ...STORED_REVIEW_STEPS, 'code-review-report', 'chat'];
 
 /** For each step, the suffixes of its sibling steps ("code-review" has "report"): an id that starts so is the file of the sibling. */
 const SIBLING_SUFFIXES: ReadonlyMap<string, readonly string[]> = new Map(
@@ -20,7 +18,7 @@ export function isAttemptId(step: string, id: string): boolean {
   );
 }
 
-/** The kinds of file swarmloop writes for a run in `data/`. */
+/** The kinds of file swarmloop wrote for a run in `data/` before a run's files moved into the database and its own folder. */
 type RunFileKind = 'output' | 'launches' | 'session';
 
 const SUFFIXES = {
@@ -29,7 +27,12 @@ const SUFFIXES = {
   session: '-session.json',
 } as const;
 
-/** The name of a run's file in `data/`: every writer names its file through this. */
+/** The legacy name of a run's file in `data/`: the old migrations and the upgrade find the files by it. */
 export function runFileName(key: string, body: string, kind: RunFileKind): string {
   return `${key}-${body}${SUFFIXES[kind]}`;
+}
+
+/** The legacy output file of one attempt of a step in `data/`. Nothing writes it any more. */
+export function attemptOutputPath(root: string, key: string, step: string, attemptId: string): string {
+  return join(root, 'data', runFileName(key, `${step}-${attemptId}`, 'output'));
 }

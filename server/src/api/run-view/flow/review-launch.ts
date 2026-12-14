@@ -1,4 +1,4 @@
-import { parseResultBlock } from '../../../contract/documents/result-block';
+import { agentDecision } from '../../../contract/readable-log/agent';
 import type { RunEntity } from '../../../history/entities';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { LaunchState, StepEventLog } from '../../../history/documents/step-event.log';
@@ -14,13 +14,6 @@ export interface ReviewLaunch {
   state: LaunchState;
   /** A call row exists for the attempt, and no launch has been stored yet. */
   admitted: boolean;
-}
-
-/** `ok` or `return` from the result block in what an agent said; null when it said none. */
-function textDecision(texts: readonly string[]): 'ok' | 'return' | null {
-  const parsed = parseResultBlock(texts.join('\n'));
-  const decision = parsed.ok ? parsed.value.decision : null;
-  return decision === 'ok' || decision === 'return' ? decision : null;
 }
 
 /** The launch of `step` in `attempt` (the run's active one by default), from stored events and call rows. */
@@ -44,5 +37,5 @@ export async function reviewDecision(
   step: string,
   attempt: string | null,
 ): Promise<'ok' | 'return' | null> {
-  return attempt === null ? null : textDecision(await reads.events.agentText(run.id, step, attempt));
+  return attempt === null ? null : agentDecision((await reads.events.agentText(run.id, step, attempt)).join('\n'));
 }

@@ -26,6 +26,20 @@ import {
 
 export { LIMIT_VISIT } from './visit-insert';
 
+/** The attempt ids a run's flow knows: every stored attempt of any step (reviewers write under the code-review id) and the active one. */
+export function knownAttempts(activeAttempt: string | null, stats: readonly { attemptId: string | null }[]): string[] {
+  const ids = new Set<string>();
+  for (const stat of stats) {
+    if (stat.attemptId) {
+      ids.add(stat.attemptId);
+    }
+  }
+  if (activeAttempt) {
+    ids.add(activeAttempt);
+  }
+  return [...ids];
+}
+
 /** A command that is accepted in the transaction that stores the visit. */
 interface FinalizeCommand {
   type: CommandType;

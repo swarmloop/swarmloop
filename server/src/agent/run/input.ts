@@ -21,7 +21,6 @@ export interface SessionSlot {
 export interface AgentRunInput {
   prompt: string;
   workspace: string;
-  outputFile: string;
   sessionFile: SessionSlot;
   runtime: RuntimeName;
   model: string;

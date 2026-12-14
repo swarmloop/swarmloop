@@ -290,7 +290,7 @@ export class RunQueriesService {
   ): Promise<LogRead> {
     const at = attempt || null;
     return query.command === undefined
-      ? readStepLog(this.runs, this.visits, this.config, key, step, at, query)
+      ? readStepLog(this.runs, this.config, key, step, query)
       : readCheckLog(this.runs, this.checkCommands, this.config, key, at, query.command, query);
   }
 
@@ -334,7 +334,6 @@ export class RunQueriesService {
         config: this.config,
       },
       key,
-      (run) => reviewRunning(this.visitDeps(), run),
     );
   }
 

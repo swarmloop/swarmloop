@@ -165,6 +165,38 @@ describe('applyLogPart', () => {
     expect(next.note).toBeUndefined();
   });
 
+  it('adds the samples and usage of a note with no body and leaves the text alone', () => {
+    const shown = applied([part(0, 'one\n', { samples: [sample('t1')] })]);
+    const pushed = applyLogNote(shown, {
+      key: 'run-1',
+      step: 'implement',
+      samples: [sample('t2')],
+      usage: { tokensIn: 5, tokensOut: 1, usd: 0.1 },
+    });
+    expect(pushed).toMatchObject({ text: 'one\n', body: 'one\n', note: false, usage: { tokensIn: 5 } });
+    expect(pushed.samples.map((item) => item.at)).toEqual(['t1', 't2']);
+  });
+
+  it('shows no text for an agent step that only has pushes, and returns a shown note to its text', () => {
+    const first = applyLogNote(undefined, { key: 'run-1', step: 'implement', samples: [sample('t1')] });
+    expect(first).toMatchObject({ text: '', body: '', end: 0 });
+    const again = applyLogNote(first, {
+      key: 'run-1',
+      step: 'implement',
+      usage: { tokensIn: 1, tokensOut: 1, usd: 0 },
+    });
+    expect(again).toMatchObject({ body: '', usage: { tokensIn: 1 } });
+    expect(again.samples.map((item) => item.at)).toEqual(['t1']);
+    const noted = applyLogNote(applied([part(0, 'one\n')]), { key: 'run-1', step: 'implement', body: 'paused\n' });
+    expect(applyLogNote(noted, { key: 'run-1', step: 'implement' })).toMatchObject({ body: 'one\n', note: false });
+  });
+
+  it('starts the samples over when a note says its attempt begins', () => {
+    const shown = applied([part(0, 'one\n', { samples: [sample('t1')] })]);
+    const begun = applyLogNote(shown, { key: 'run-1', step: 'implement', restart: true, samples: [sample('t2')] });
+    expect(begun.samples.map((item) => item.at)).toEqual(['t2']);
+  });
+
   it('shows a note on a step that has no log yet', () => {
     const noted = applyLogNote(undefined, { key: 'run-1', step: 'checks', command: 1, body: 'waiting\n' });
     expect(noted).toMatchObject({ command: 1, body: 'waiting\n', end: 0 });

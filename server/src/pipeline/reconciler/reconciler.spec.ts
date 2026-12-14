@@ -1,13 +1,10 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { mkdir, writeFile } from 'fs/promises';
-import { join } from 'path';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { StepEvent } from '../../contract/steps/step-events';
 import { AppConfig } from '../../config/env/env';
-import { attemptOutputPath } from '../../core/output/attempt-output';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall, seedPingCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { storedState, writeRunState } from '../../history/run-state';
@@ -609,11 +606,6 @@ describe('reconciler waits and automatic tries', () => {
       const world = await boot();
       const begun = await world.app.get(RunRepository).begin(KEY, 'implement');
       const attemptId = begun.activeAttempt!;
-      await mkdir(join(world.root, 'data'), { recursive: true });
-      await writeFile(
-        attemptOutputPath(world.root, KEY, 'implement', attemptId),
-        '{"type":"result","subtype":"success"}\n',
-      );
       // What its step stored before the server died: it started and its agent returned, but it recorded no end.
       const stored = (seq: number, rest: object) =>
         ({

@@ -1,50 +1,16 @@
 import { open, stat } from 'fs/promises';
 import { NotFoundException } from '@nestjs/common';
 import type { AppConfig } from '../../config/env/env';
-import { pipelineStepOf } from '../../contract/steps/steps';
-import { knownAttempts, listOutputNames, OutputFiles } from '../../core/output/attempt-output';
-import { OUTPUT_STEPS } from '../../core/files/run-files';
 import { checkOutputPath } from '../../core/output/check-output';
-import type { RunEntity, StepStatEntity } from '../../history/entities';
+import { runLogFile } from '../../core/output/run-logs';
 import { redact } from '../../config/env/redact';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
-import type { VisitRepository } from '../../history/visits/visit.repository';
 import { root } from '../../history/files/run-paths';
 import { logPaging, requireRun } from './run';
 
-/**
- * The output files of one request. The attempt ids the run's stats hold find a visit's file with no listing;
- * `listing` is for a lookup that has no attempt id to start from, which reads the names of `data/` once, asynchronously.
- */
-export async function outputsOf(
-  config: AppConfig,
-  run: RunEntity,
-  stats: StepStatEntity[],
-  listing: boolean,
-): Promise<OutputFiles> {
-  const dir = root(config);
-  return new OutputFiles(
-    dir,
-    listing ? { names: await listOutputNames(dir) } : { attempts: knownAttempts(run.activeAttempt, stats) },
-  );
-}
-
-/** An attempt is known when a stored stat of this step (or its code-review parent), the active attempt, or (for a reviewer, whose own visits store no attempt id) an attempt file of the step names it. */
-async function knownAttempt(
-  outputs: OutputFiles,
-  run: RunEntity,
-  stats: StepStatEntity[],
-  step: string,
-  attempt: string,
-): Promise<boolean> {
-  const owner = pipelineStepOf(step);
-  return (
-    (step.startsWith('code-review-') && (await outputs.attemptIds(run.key, step)).includes(attempt)) ||
-    stats.some((stat) => stat.attemptId === attempt && (stat.step === step || stat.step === owner)) ||
-    (run.activeAttempt === attempt && (run.currentStep === step || run.currentStep === owner))
-  );
-}
+/** The steps whose output is a shell log in the run's log folder (`<step>-output-log.txt`): the setup and the checks. */
+const SHELL_LOG_STEPS = ['setup', 'checks'];
 
 /** The size of a text held in memory. */
 export function textSize(text: string): { logBytes: number } {
@@ -60,43 +26,15 @@ async function fileSize(path: string): Promise<number> {
   }
 }
 
-/** The size of a visit's log: its attempt file, or 0 bytes when there is none. */
-export async function logSize(
-  outputs: OutputFiles,
+/** The size of a visit's log: a shell step's output file, by its path. An agent's output is stored as events, so 0. */
+export async function visitLogSize(
+  config: AppConfig,
   key: string,
   step: string,
   attemptId: string | null,
 ): Promise<{ attemptId: string | null; logBytes: number }> {
-  const path = attemptId ? await outputs.path(key, step, attemptId) : null;
-  return { attemptId, logBytes: path ? await fileSize(path) : 0 };
-}
-
-/**
- * The attempt whose file is a visit's log. A reviewer's own visit stores no attempt id, so its latest visit takes the
- * active attempt while the review runs, else the newest attempt file of the step.
- */
-async function visitAttempt(
-  outputs: OutputFiles,
-  run: RunEntity,
-  stat: StepStatEntity,
-  latest: boolean,
-  reviewRunning: boolean,
-): Promise<string | null> {
-  if (stat.attemptId || !latest || !stat.step.startsWith('code-review-')) {
-    return stat.attemptId;
-  }
-  return reviewRunning ? run.activeAttempt : ((await outputs.attemptIds(run.key, stat.step))[0] ?? null);
-}
-
-/** The size of a stored visit's log, from its file. */
-export async function visitLogSize(
-  outputs: OutputFiles,
-  run: RunEntity,
-  step: string,
-  stat: StepStatEntity,
-  { latest = false, reviewRunning = false } = {},
-): ReturnType<typeof logSize> {
-  return logSize(outputs, run.key, step, await visitAttempt(outputs, run, stat, latest, reviewRunning));
+  const logBytes = SHELL_LOG_STEPS.includes(step) ? await fileSize(runLogFile(root(config), key, `${step}-output`)) : 0;
+  return { attemptId, logBytes };
 }
 
 /** A log text read for a client: the part asked for, where it starts and where the whole file ends, both in bytes. */
@@ -149,29 +87,21 @@ async function readSlice(
 }
 
 /**
- * The raw log of one attempt of a step, redacted. The run, step and attempt are checked against the list and the history
- * before a path is built, so raw input never forms one.
+ * The output of a shell step (setup or checks), redacted, read by its path in the run's log folder. The run and the step
+ * are checked against the run list and the shell steps before a path is built, so raw input never forms one.
  */
 export async function readStepLog(
   runs: RunRepository,
-  visits: VisitRepository,
   config: AppConfig,
   key: string,
   step: string,
-  attempt: string | null,
   query: { before?: string; size?: string } = {},
 ): Promise<LogRead> {
   const run = await requireRun(runs, key);
-  if (!OUTPUT_STEPS.includes(step)) {
+  if (!SHELL_LOG_STEPS.includes(step)) {
     throw new NotFoundException(`${step} has no log`);
   }
-  const stats = await visits.listStats(run.id);
-  const outputs = await outputsOf(config, run, stats, !attempt || step.startsWith('code-review-'));
-  if (attempt && !(await knownAttempt(outputs, run, stats, step, attempt))) {
-    throw new NotFoundException(`${attempt} is not an attempt of ${step}`);
-  }
-  const path = await outputs.path(run.key, step, attempt);
-  const slice = path ? await readSlice(path, logPaging(query)) : null;
+  const slice = await readSlice(runLogFile(root(config), run.key, `${step}-output`), logPaging(query));
   if (slice === null) {
     throw new NotFoundException(`${step} has no log`);
   }

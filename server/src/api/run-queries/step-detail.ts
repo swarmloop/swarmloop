@@ -14,7 +14,6 @@ import { withReturnNotes } from '../run-view/visits/documents';
 import type { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { commandViewsOf, reviewChecks } from '../run-view/visits/visit-parts';
 import { STEP_KINDS } from '../run-view/run-view.types';
-import { outputsOf } from './log';
 import { requireRun, type stepMeta } from './run';
 import { stepVisits, type StepVisitDeps } from './visit-reads/step-visits';
 
@@ -42,12 +41,10 @@ export async function readStepDetail(sources: StepDetailSources, key: string, na
   }
   const run = await requireRun(sources.runs, key);
   const documents = await sources.documents.listDocuments(run.id);
-  const runStats = await sources.visits.listStats(run.id);
-  const stats = runStats.filter((stat) => stat.step === name);
+  const stats = (await sources.visits.listStats(run.id)).filter((stat) => stat.step === name);
   const exchanges = await sources.visits.exchangeLog(stats.map((stat) => stat.id));
   const samples = await sources.visits.listSamples(stats.map((stat) => stat.id));
   const kinds = [...(STEP_KINDS[name] ?? []), 'error'];
-  const outputs = await outputsOf(sources.config, run, runStats, false);
   const visits = await stepVisits(sources.visitDeps, {
     run,
     name,
@@ -55,7 +52,7 @@ export async function readStepDetail(sources: StepDetailSources, key: string, na
     documents,
     exchanges,
     samples,
-    outputs,
+    config: sources.config,
     kinds,
   });
   const report = name === 'code-review' ? await sources.runReport.renderForPage(run) : null;

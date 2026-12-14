@@ -93,7 +93,7 @@ describe('a return is one issue in two windows', () => {
       const fakeAgent = {
         run: async (input: AgentRunInput): Promise<AgentRunResult> => {
           // The real runner prepares the state directory of the chat before it launches.
-          await leaveSession(input, 'chat-1');
+          await leaveSession(input, 'chat-1', app.root);
           return {
             responseText: '',
             chatId: 'chat-1',

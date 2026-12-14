@@ -32,12 +32,19 @@ export interface LiveLogPart {
   usage?: LiveUsage;
 }
 
-/** A line of words shown in place of the log until its next part. */
+/**
+ * A line of words shown in place of the log until its next part. A note without a body is an agent attempt's push: it
+ * carries the samples taken since the last one and the usage so far, and no text, since agent output is not a log file.
+ */
 export interface LiveLogNote {
   key: string;
   step: string;
   command?: number;
-  body: string;
+  body?: string;
+  /** Only the samples taken since the last push. */
+  samples?: LiveSample[];
+  /** The push of an attempt that begins: the samples held for the step start over. */
+  restart?: boolean;
   usage?: LiveUsage;
 }
 

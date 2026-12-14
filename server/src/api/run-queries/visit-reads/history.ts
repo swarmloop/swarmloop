@@ -1,5 +1,7 @@
 import type { HistoryView } from '../../../contract/api';
 import type { AppConfig } from '../../../config/env/env';
+import type { StepStatEntity } from '../../../history/entities';
+import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { EventRepository } from '../../../history/documents/event.repository';
 import type { FlowRepository } from '../../../history/documents/flow.repository';
@@ -10,7 +12,7 @@ import { launchView, loopView } from '../../run-view/visits/live';
 import { relaunchViews } from '../../run-view/flow/relaunch';
 import { exchangesOf } from '../../run-view/visits/visit-parts';
 import { filesRemoved, requireRun } from '../run';
-import { outputsOf, visitLogSize } from '../log';
+import { visitLogSize } from '../log';
 
 interface HistorySources {
   runs: RunRepository;
@@ -21,12 +23,13 @@ interface HistorySources {
   config: AppConfig;
 }
 
-/** The history of a run: its launches, documents, exchanges, loops, HTTP calls, samples and visit stats. `reviewRunning` tells whether its code-review reviewers write the active attempt. */
-export async function readHistory(
-  sources: HistorySources,
-  key: string,
-  reviewRunning: (run: Awaited<ReturnType<typeof requireRun>>) => boolean,
-): Promise<HistoryView> {
+/** The attempt of a visit. A reviewer's visit stores none, so it takes the attempt of the calls linked to it. */
+function attemptOf(stat: StepStatEntity, exchanges: ExchangeLog): string | null {
+  return stat.attemptId ?? exchanges.rows.find((row) => row.stepStatId === stat.id && row.attemptId)?.attemptId ?? null;
+}
+
+/** The history of a run: its launches, documents, exchanges, loops, HTTP calls, samples and visit stats. */
+export async function readHistory(sources: HistorySources, key: string): Promise<HistoryView> {
   const { runs, documents: documentRepository, visits, events, flows, config } = sources;
   const run = await requireRun(runs, key);
   const stored = await documentRepository.listDocuments(run.id);
@@ -37,10 +40,6 @@ export async function readHistory(
   const loops = await events.listLoops(run.id);
   const calls = await events.listHttpCalls(run.id);
   const launches = await flows.listFlows(run.id);
-  const reviewing = reviewRunning(run);
-  const newestReviewerFile =
-    !reviewing && stats.some((stat) => !stat.attemptId && stat.step.startsWith('code-review-'));
-  const outputs = await outputsOf(config, run, stats, newestReviewerFile);
   const relaunches = relaunchViews(run, launches, stats, stored);
   return {
     filesRemoved: filesRemoved(run),
@@ -68,10 +67,7 @@ export async function readHistory(
     })),
     stats: await Promise.all(
       stats.map(async (stat) => ({
-        ...(await visitLogSize(outputs, run, stat.step, stat, {
-          latest: stats.filter((item) => item.step === stat.step).at(-1) === stat,
-          reviewRunning: reviewing,
-        })),
+        ...(await visitLogSize(config, run.key, stat.step, attemptOf(stat, exchanges))),
         id: stat.id,
         step: stat.step,
         attempt: stat.attempt,

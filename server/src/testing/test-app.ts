@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { isEpic } from '../contract/steps/subtask';
-import { existsSync, mkdirSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import type { AddressInfo } from 'net';
@@ -111,8 +111,11 @@ type FakeSandbox = Record<string, (...args: never[]) => Promise<unknown>>;
  */
 export interface FakeAgentRunner {
   readonly steps: string[];
-  run(step: string, input: AgentRunInput): Promise<unknown>;
+  run(step: string, input: FakeAgentInput): Promise<unknown>;
 }
+
+/** The launch a fake agent is told of, and the file where it may write the stream its process would print: outside data/. */
+export type FakeAgentInput = AgentRunInput & { outputFile: string; root: string };
 
 interface TestAppOptions {
   root?: string;
@@ -310,9 +313,15 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .useValue(registry)
     .overrideProvider(AGENT_RUNNER)
     .useValue({
-      run: async (input: AgentRunInput) => {
+      run: async (launch: AgentRunInput) => {
+        const input = {
+          ...launch,
+          root,
+          outputFile: join(root, 'fake-agent-streams', `${launch.runKey}-${launch.step}.txt`),
+        };
+        rmSync(input.outputFile, { force: true });
         const answer = await runner.run(input.step, input);
-        // A fake agent that wrote a stream to its output file is read as the real process's stdout is: through the launch's parser.
+        // A fake agent that wrote a stream to its file is read as the real process's stdout is: through the launch's parser.
         if (input.onOutput && existsSync(input.outputFile)) input.onOutput(readFileSync(input.outputFile, 'utf8'));
         const given = answer ?? (answersInBlocks(input.step) ? await blocks.run(input) : undefined);
         saidByReviewer(input, given);

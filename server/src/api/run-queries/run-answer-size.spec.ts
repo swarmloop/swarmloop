@@ -1,8 +1,9 @@
 import 'reflect-metadata';
-import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
+import { mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
+import { runLogPath } from '../../core/output/run-logs';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
@@ -26,11 +27,11 @@ async function withBigRun(
   const app = await seededBoot(root);
   try {
     const run = await save(app.get(RunRepository), 'proj-big', 'implement', 'waiting');
-    const stat = await app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'implement' });
+    await app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'implement' });
+    const stat = await app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'checks' });
     stat.attemptId = 'att-1';
     await app.get(VisitRepository).saveStat(stat);
-    await mkdir(join(root, 'data'), { recursive: true });
-    await writeFile(join(root, 'data', 'proj-big-implement-att-1-output.txt'), TEN_MB_LOG);
+    await writeFile(runLogPath(root, 'proj-big', 'checks-output'), TEN_MB_LOG);
     await test(app.get(RunQueriesService), app, root);
   } finally {
     await app.close();
@@ -43,14 +44,14 @@ const size = (answer: unknown): number => Buffer.byteLength(JSON.stringify(answe
 describe('a run with a 10 MB log', () => {
   it('answers the step with the size of the log and no body, and the route gives the file size', async () => {
     await withBigRun(async (queries) => {
-      const answer = await queries.step('proj-big', 'implement');
+      const answer = await queries.step('proj-big', 'checks');
       expect(size(answer)).toBeLessThan(200 * 1024);
       expect(answer.visits[0]).toMatchObject({
         attemptId: 'att-1',
         logBytes: TEN_MB_LOG.length,
       });
       expect(answer.visits[0].documents.map((item) => item.kind)).not.toContain('log');
-      expect(await queries.stepLog('proj-big', 'implement', 'att-1')).toMatchObject({ length: TEN_MB_LOG.length });
+      expect(await queries.stepLog('proj-big', 'checks', 'att-1')).toMatchObject({ length: TEN_MB_LOG.length });
     });
   });
 
@@ -62,9 +63,10 @@ describe('a run with a 10 MB log', () => {
         await queries.readHistory('proj-big'),
         await queries.stepEventPage('proj-big', {}),
         await queries.step('proj-big', 'implement'),
+        await queries.step('proj-big', 'checks'),
         await queries.step('proj-big', 'code-review-quality'),
         // the window reads the log by its last bytes
-        (await queries.stepLog('proj-big', 'implement', 'att-1', { size: String(LINE.length * 2000) })).text,
+        (await queries.stepLog('proj-big', 'checks', 'att-1', { size: String(LINE.length * 2000) })).text,
       ];
       for (const answer of answers) {
         expect(size(answer)).toBeLessThan(MIB);
@@ -143,21 +145,18 @@ describe('a run with a 10 MB log', () => {
   });
 
   it.each(['code-review-quality', 'code-review-security'])(
-    'resolves the attempt file of the stored %s visit and serves it through the log route',
+    'sizes the stored %s visit by its stored messages and lists it in the history by its attempt',
     async (step) => {
-      await withBigRun(async (queries, app, root) => {
+      await withBigRun(async (queries, app) => {
         const run = await save(app.get(RunRepository), 'proj-angle', 'implement', 'waiting');
         const callId = await seedCall(app.get(AgentCallRepository), { runKey: 'proj-angle', step, attemptId: 'att-9' });
         await app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step, callIds: [callId] });
         await storeLaunch(app, run, step, { launched: true, ended: true, said: ['one', 'two', 'three'] }, 'att-9');
-        await writeFile(join(root, 'data', `proj-angle-${step}-att-9-output.txt`), 'one\ntwo\nthree\n');
         const visit = (await queries.step('proj-angle', step)).visits[0];
-        // The size is that of the stored messages; the log route serves the attempt's file.
+        // The size is that of the stored messages: no output file is read.
         expect(visit).toMatchObject({ attemptId: 'att-9', logBytes: 13 });
-        expect((await queries.stepLog('proj-angle', step, 'att-9')).text).toBe('one\ntwo\nthree\n');
         const history = await queries.readHistory('proj-angle');
-        expect(history.stats[0]).toMatchObject({ attemptId: 'att-9' });
-        await expect(queries.stepLog('proj-angle', step, 'att-8')).rejects.toThrow('not an attempt');
+        expect(history.stats.find((stat) => stat.step === step)).toMatchObject({ attemptId: 'att-9' });
       });
     },
   );

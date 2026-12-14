@@ -23,7 +23,6 @@ function setup() {
       {
         prompt,
         workspace: worktree,
-        outputFile: join(root, 'out.txt'),
         sessionFile: memorySlot(),
         runtime: 'claude',
         model: 'claude-sonnet-5-5',

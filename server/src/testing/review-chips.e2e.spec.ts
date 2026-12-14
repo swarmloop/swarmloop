@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
-import type { AgentRunInput } from '../agent/run/runner';
 import type { FlowView } from '../contract/api';
 import { REVIEW_STEPS } from '../contract/steps/steps';
 import { RunRepository } from '../history/runs/run.repository';
@@ -9,7 +8,7 @@ import { createFlowHarness } from './flow-harness';
 import { BlockAgentRunner, checkedSections, reviewLog } from './result-answer';
 import { expectGolden } from './step-trace.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
-import type { FakeAgentRunner } from './test-app';
+import type { FakeAgentInput, FakeAgentRunner } from './test-app';
 
 const RECORDED = join(__dirname, 'recorded');
 const KEY = 'PROJ-471';
@@ -36,7 +35,7 @@ class ReviewRound implements FakeAgentRunner {
     return this.open;
   }
 
-  async run(step: string, input: AgentRunInput): Promise<undefined> {
+  async run(step: string, input: FakeAgentInput): Promise<undefined> {
     this.steps.push(step);
     if (!REVIEW_STEPS.includes(step)) return undefined;
     mkdirSync(dirname(input.outputFile), { recursive: true });

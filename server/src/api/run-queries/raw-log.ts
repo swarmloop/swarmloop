@@ -1,11 +1,10 @@
 import { NotFoundException } from '@nestjs/common';
 import type { RawLogPage } from '../../contract/readable-log/raw-page';
 import { pipelineStepOf } from '../../contract/steps/steps';
-import { knownAttempts } from '../../core/output/attempt-output';
 import type { RunEntity, StepStatEntity } from '../../history/entities';
 import type { StepEventLog } from '../../history/documents/step-event.log';
 import type { RunRepository } from '../../history/runs/run.repository';
-import type { VisitRepository } from '../../history/visits/visit.repository';
+import { knownAttempts, type VisitRepository } from '../../history/visits/visit.repository';
 import { rawPaging, requireRun } from './run';
 
 /** What the transcript read needs: the run and its stats, which name the attempts, and the one reader of stored output. */

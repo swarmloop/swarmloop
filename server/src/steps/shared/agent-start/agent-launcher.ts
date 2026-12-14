@@ -10,7 +10,6 @@ import type { AgentProcessRunner, AgentRunInput as RunnerInput, AgentRunResult }
 import { RunStop } from '../../../agent/run/stop';
 import { AgentWorkFeed } from '../../../contract/readable-log/work-feed';
 import type { AgentWork } from '../../../contract/readable-log/work-feed';
-import { outputFileFor } from '../../../core/output/attempt-output';
 import { bindToStepScope, recordStepEvent, withScopeStep } from '../../../core/output/step-event-scope';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { sessionHome } from '../../../history/accounts/session-group';
@@ -272,7 +271,6 @@ export class AgentLauncher {
           ? undefined
           : withRules(withLogReads(withAttachments(request.freshPrompt, names))),
       workspace: request.workspace,
-      outputFile: outputFileFor(request.root, request.key, request.step, request.run.activeAttempt),
       sessionFile,
       runtime: request.runtime,
       model: request.model,

@@ -1,7 +1,7 @@
 import { existsSync } from 'fs';
 import { dirname } from 'path';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
-import { attemptOutputPath } from '../../core/output/attempt-output';
+import { attemptOutputPath } from '../../core/files/legacy-output-name';
 
 const BATCH = 200;
 

@@ -158,11 +158,25 @@ export function applyLogPart(shown: ShownLog | undefined, part: LiveLogPart): Sh
   return windowed(base, shown.start, shown.end + byteSize(added), shown.text + added);
 }
 
-/** The shown log with a note in place of its text until the next part. */
+/**
+ * The shown log with a note in place of its text until the next part. A note without a body adds its samples and usage
+ * and leaves the text as it is; a log that has no text shows an empty body, and one that shows a note goes back to its text.
+ */
 export function applyLogNote(shown: ShownLog | undefined, note: LiveLogNote): ShownLog {
   const own = { key: note.key, step: note.step, ...(note.command === undefined ? {} : { command: note.command }) };
   const kept = shown ?? { ...own, start: 0, end: 0, text: '', body: '', samples: [] };
-  return { ...kept, body: note.body, note: true, usage: note.usage ?? kept.usage };
+  const usage = note.usage ?? kept.usage;
+  if (note.body === undefined) {
+    const body = kept.text === '' ? '' : bodyOf(kept.text, kept.start);
+    return {
+      ...kept,
+      body,
+      note: false,
+      samples: mergeSamples(note.restart ? [] : kept.samples, note.samples ?? []),
+      usage,
+    };
+  }
+  return { ...kept, body: note.body, note: true, usage };
 }
 
 /** True for a part, false for a note. */

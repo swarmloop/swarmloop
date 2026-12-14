@@ -1,13 +1,26 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { getStep, getStepEvents } from '../../lib/endpoints/endpoints';
+import { getStep } from '../../lib/endpoints/endpoints';
 import { type ShownLog, useLiveBridge } from '../shell';
 import { liveLogStep } from './status/phases';
-import { eventsView, withFileUsage, withLog, withSamples } from './status/step-view';
+import { withLog, withPush, withSamples } from './status/step-view';
 import type { LiveUsage } from '@contract/views/live';
 import type { StepView } from '@contract/api';
-import type { StepEvent } from '@contract/steps/step-events';
+
+/** What a step's live log last said. `body` is the text a note or a shell log shows; '' for an agent attempt's push. */
+interface LatestLog {
+  body: string;
+  samples: StepView['visits'][number]['samples'];
+  usage?: LiveUsage;
+}
+
+/** The view with what the live log last said: its text while it has some, else only its samples and usage. */
+function withLive(view: StepView, latest: LatestLog): StepView {
+  return latest.body === ''
+    ? withPush(view, latest.samples, latest.usage)
+    : withLog(view, latest.body, latest.samples, latest.usage);
+}
 
 export function useStep(
   runKey: string,
@@ -33,11 +46,7 @@ export function useStep(
   // The load effect reads the current logs without refetching each time one arrives.
   const currentLogs = useRef(logs);
   const seenLogs = useRef(new WeakSet<ShownLog>());
-  const latestLog = useRef<{
-    body: string;
-    samples: StepView['visits'][number]['samples'];
-    usage?: LiveUsage;
-  } | null>(null);
+  const latestLog = useRef<LatestLog | null>(null);
 
   useEffect(() => {
     currentLogs.current = logs;
@@ -57,36 +66,14 @@ export function useStep(
         if (stopped) {
           return;
         }
-        const last = body.visits.at(-1);
-        const running = last?.status === 'running';
         const liveLog = latestLog.current;
-        const fetched = running ? withFileUsage(body) : body;
-        setView(liveLog ? withLog(fetched, liveLog.body, liveLog.samples, liveLog.usage) : fetched);
+        setView(liveLog ? withLive(body, liveLog) : body);
         setError(null);
       })
-      .catch(async (cause: unknown) => {
-        if (stopped) {
-          return;
+      .catch((cause: unknown) => {
+        if (!stopped) {
+          setError(cause instanceof Error ? cause.message : 'step failed');
         }
-        if (step.startsWith('code-review-')) {
-          try {
-            const events: StepEvent[] = [];
-            let after: number | null = 0;
-            while (after !== null) {
-              const page = await getStepEvents(runKey, step, after);
-              events.push(...page.events);
-              after = page.next;
-            }
-            if (events.length > 0) {
-              setView(withFileUsage(eventsView(step, events)));
-              setError(null);
-              return;
-            }
-          } catch {
-            // the server will serve this step after it is rebuilt
-          }
-        }
-        setError(cause instanceof Error ? cause.message : 'step failed');
       });
     return () => {
       stopped = true;
@@ -107,8 +94,9 @@ export function useStep(
       return;
     }
     const samples = entry.samples;
-    latestLog.current = { body: entry.body, samples, usage: entry.usage };
-    setView((current) => (current ? withLog(current, entry.body, samples, entry.usage) : current));
+    const latest = { body: entry.body, samples, usage: entry.usage };
+    latestLog.current = latest;
+    setView((current) => (current ? withLive(current, latest) : current));
   }, [logs, runKey, step]);
 
   const visits = view?.visits ?? [];
