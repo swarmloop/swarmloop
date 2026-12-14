@@ -42,4 +42,23 @@ describe('phaseLine', () => {
       "phases of shows tasks: page in its own window not seen, app's first answer not seen, first API answer not seen, context not seen, runner's work since the worker's previous step not seen, test steps not seen, page teardown not seen",
     );
   });
+
+  it("prints the navigation's request, response and failure after the existing fields", () => {
+    const line = phaseLine('shows tasks', {
+      teardownMs: 45.5,
+      navigation: { requestMs: 12.4, responseMs: 340.6, status: 200 },
+    });
+    expect(line).toMatch(
+      / page teardown 46 ms, navigation's request 12 ms, navigation's response 200 at 341 ms, navigation's failure none$/,
+    );
+    expect(phaseLine('shows tasks', { navigation: { requestMs: 1, failure: 'net::ERR_ABORTED' } })).toMatch(
+      /navigation's failure net::ERR_ABORTED$/,
+    );
+  });
+
+  it("says not seen for a navigation's response that was not seen", () => {
+    expect(phaseLine('shows tasks', { navigation: { requestMs: 5 } })).toMatch(
+      /navigation's request 5 ms, navigation's response not seen, navigation's failure none$/,
+    );
+  });
 });
