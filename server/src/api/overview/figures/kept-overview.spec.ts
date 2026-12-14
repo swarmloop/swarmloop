@@ -64,7 +64,7 @@ async function keeperOn(
   wrap: (service: OverviewService) => OverviewService = (one) => one,
   query: OverviewQuery = QUERY,
 ) {
-  const facts = await new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(VIEW);
+  const facts = await new AllTimeFactsService(app.get(FactsRepository)).of(VIEW);
   const stats = app.get(StatsRepository);
   const runs = app.get(RunRepository);
   const backlogs = { read: async () => NO_BACKLOGS } as unknown as BacklogFacts;
@@ -84,7 +84,7 @@ async function keeperOn(
 }
 
 async function facts(app: App) {
-  return new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(VIEW);
+  return new AllTimeFactsService(app.get(FactsRepository)).of(VIEW);
 }
 
 function counted(kept: KeptOverview): Promise<void> {
