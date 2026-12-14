@@ -14,7 +14,6 @@ import { releasedColumns, stampWaitSince } from '../run-state';
 import { transaction } from '../database/transaction';
 import type { VisitDraft } from './visit';
 import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
-import type { VisitTables } from './visit-insert';
 import {
   StepStatEntity,
   ResourceSampleEntity,
@@ -54,7 +53,9 @@ export class VisitRepository {
   ) {}
 
   async finishVisit(run: RunEntity, visit: VisitDraft): Promise<StepStatEntity> {
-    const stat = await insertVisit(this.tables, this.calls, run, visit, null);
+    const stat = await transaction(this.dataSource, (manager) =>
+      insertVisit(tablesOf(manager), this.calls, run, visit, null),
+    );
     this.live?.changed(run.key);
     return stat;
   }
@@ -147,15 +148,6 @@ export class VisitRepository {
     });
     adoptRow(run, await this.dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id }));
     return ended;
-  }
-
-  private get tables(): VisitTables {
-    return {
-      stepStats: this.stepStats,
-      samples: this.samples,
-      httpCalls: this.httpCalls,
-      documents: this.documents,
-    };
   }
 
   async saveStat(stat: StepStatEntity): Promise<void> {
@@ -259,22 +251,5 @@ export class VisitRepository {
   async exchangeLog(statIds: number[]): Promise<ExchangeLog> {
     const rows = await this.listExchanges(statIds);
     return { rows, withText: await this.texts.withText(rows.map((row) => row.id)) };
-  }
-
-  /** The code-review exchange time of each visit: of the runs with these ids, or of every run when none is given. */
-  async codeReviewReportMs(...runIds: number[]): Promise<Map<number, number>> {
-    const rows: { stepStatId: number | string; durationMs: number | string | null }[] = await this.exchanges.query(
-      `SELECT e.step_stat_id AS stepStatId, SUM(e.duration_ms) AS durationMs
-       FROM agent_exchanges e
-       INNER JOIN step_stats s ON s.id = e.step_stat_id
-       WHERE s.step = 'code-review' AND e.kind <> 'helper'${runIds.length === 0 ? '' : ` AND s.run_id IN (${runIds.map(() => '?').join(', ')})`}
-       GROUP BY e.step_stat_id`,
-      runIds,
-    );
-    const totals = new Map<number, number>();
-    for (const row of rows) {
-      totals.set(Number(row.stepStatId), Number(row.durationMs) || 0);
-    }
-    return totals;
   }
 }

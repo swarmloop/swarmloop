@@ -174,11 +174,7 @@ function milestoneUnitsOf(
 }
 
 /** What one family adds to the figures of the query: the family's own records, counted by the one rule. */
-export function contributionOf(
-  family: FamilyReading,
-  durations: ReadonlyMap<number, number>,
-  query: FigureQuery,
-): FamilyContribution {
+export function contributionOf(family: FamilyReading, query: FigureQuery): FamilyContribution {
   const doneRuns = family.doneRuns.filter(({ doneAt }) => query.since === null || (doneAt as string) >= query.since);
   const { steps, loops } = family;
   const span = spanOf(
@@ -192,15 +188,17 @@ export function contributionOf(
   const window = contributionWindow(query, span);
   const money = moneyOf({ steps, turns: [] }, window);
   const merged = mergedInRange({ runs: family.runs, doneRuns });
-  const runUsd = new Map<number, number>();
-  for (const { runId, usd } of steps) runUsd.set(runId, (runUsd.get(runId) ?? 0) + usd);
-  const reads = { usdOf: (id: number) => runUsd.get(id) ?? 0, workMsOf: (id: number) => durations.get(id) ?? 0 };
+  const runById = new Map(family.runs.map((run) => [run.id, run]));
+  const reads = {
+    usdOf: (id: number) => runById.get(id)?.spentUsd ?? 0,
+    workMsOf: (id: number) => runById.get(id)?.activeMs ?? 0,
+  };
   const units = unitValuesOf(merged, reads);
   const top = family.runs.find((one) => (one.parentRunId ?? null) === null);
   const subtasks = family.runs.filter((one) => (one.parentRunId ?? null) !== null).length;
   return {
     milestoneId: top?.milestoneId ?? null,
-    usd: micro(sumOver([...runUsd.keys()], reads.usdOf)),
+    usd: micro(sumOver([...runById.keys()], reads.usdOf)),
     kinds: kindsOf(returnsIn(loops, window)),
     milestoneUnits: milestoneUnitsOf(merged, reads),
     shape: { epics: subtasks > 0 ? 1 : 0, subtasks },

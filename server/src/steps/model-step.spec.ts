@@ -531,8 +531,8 @@ describe('agent step during a passing outage', () => {
     expect(failedLaunches([{ id: 1, step: 'research', status: ended.stats[0]?.status ?? '' }], 'research', 0)).toBe(0);
   });
 
-  it("waits with the model host and its next try, and stores the try's cost as HOST_VISIT", async () => {
-    const result = { ...emptyAgent(), usd: 0.5, tokensIn: 7, finishedAt: '2026-11-12T14:00:00.000Z' };
+  it('waits with the model host and its next try, and stores the try as HOST_VISIT', async () => {
+    const result = { ...emptyAgent(), finishedAt: '2026-11-12T14:00:00.000Z' };
     const thrown = new ModelHostUnavailable({ host: 'api.anthropic.com', detail: 'API Error: 502' }, result);
     const ended = await waitingRun(thrown);
     expect(ended.status).toBe('waiting');
@@ -543,7 +543,8 @@ describe('agent step during a passing outage', () => {
       message: thrown.message,
       retryAt: thrown.retryAt,
     });
-    expect(ended.stats).toEqual([{ status: HOST_VISIT.status, usd: 0.5, tokensIn: 7 }]);
+    // A visit's money and tokens are the sums of the calls it holds, and this run made none.
+    expect(ended.stats).toEqual([{ status: HOST_VISIT.status, usd: 0, tokensIn: 0 }]);
   });
 
   it('waits with DOCKER_UNAVAILABLE when docker is down, one tick ahead', async () => {

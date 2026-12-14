@@ -41,7 +41,8 @@ describe('code-review step golden traces', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function golden(name: string, agent: jest.Mock): Promise<void> {
+  /** `racing`: the reviewers fail together, so which of their call rows exist when the visit is stored is a race and the trace leaves the exchanges out. */
+  async function golden(name: string, agent: jest.Mock, racing = false): Promise<void> {
     app = await boot(root, agent);
     await seed(app, KEY);
     const documents = recordingDocuments(app.get(DocumentRepository));
@@ -74,6 +75,7 @@ describe('code-review step golden traces', () => {
       result: { exitCode: done.exitCode, message: done.message },
       agentSteps: agent.mock.calls.map((call) => (call[0] as AgentRunInput).step).sort(),
       ...trail,
+      ...(racing && { visits: trail.visits.map((visit) => ({ ...visit, exchanges: [] })) }),
     });
   }
 
@@ -104,10 +106,10 @@ describe('code-review step golden traces', () => {
   });
 
   it('a thrown SwarmloopError fails the visit with its message', async () => {
-    await golden('swarmloop-error', jest.fn().mockRejectedValue(new SwarmloopError('reviewer refused')));
+    await golden('swarmloop-error', jest.fn().mockRejectedValue(new SwarmloopError('reviewer refused')), true);
   });
 
   it('a plain Error from the agent fails the visit as "code-review failed"', async () => {
-    await golden('plain-error', jest.fn().mockRejectedValue(new Error('spawn failed')));
+    await golden('plain-error', jest.fn().mockRejectedValue(new Error('spawn failed')), true);
   });
 });

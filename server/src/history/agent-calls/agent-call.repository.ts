@@ -72,50 +72,75 @@ export class AgentCallRepository {
       model: draft.model,
       effort: draft.effort ?? null,
       usage_from: 'lines',
+      kept: 1,
     };
   }
 
   /** Adds one model request to the row's own sums and to its per-model usage, in the same write. The first request also sets what the row's first request read from the cache, once. `promptTokens` is the whole prompt of the request (its input and cache tokens), which a caller that adds only a part of the request passes; it is the request's own sum when left out, and null leaves the row's last prompt size as it is. */
   addRequest(id: number, request: RequestUsage, promptTokens?: number | null): Promise<void> {
-    return this.queue.run(id, async () => {
-      const [row] = await this.dataSource.query<{ usage: string | null; prices: string | null }[]>(
-        `SELECT usage, prices FROM agent_exchanges WHERE id = ?`,
-        [id],
+    return this.queue.run(id, () =>
+      transaction(this.dataSource, async (manager) => {
+        const [row] = await manager.query<
+          { usage: string | null; prices: string | null; runKey: string | null; turnKey: string | null }[]
+        >(`SELECT usage, prices, run_key AS runKey, turn_key AS turnKey FROM agent_exchanges WHERE id = ?`, [id]);
+        const usage = parse<ModelUsage[]>(row?.usage ?? null, []);
+        const prices = parse<Record<string, ModelPrice>>(row?.prices ?? null, {});
+        const { price, ...own } = request;
+        const known = usage.find((entry) => entry.model === own.model);
+        if (known) {
+          known.input += own.input;
+          known.cacheRead += own.cacheRead;
+          known.cacheWrite += own.cacheWrite;
+          known.output += own.output;
+          known.usd += own.usd;
+        } else {
+          usage.push(own);
+        }
+        prices[own.model] = price;
+        await manager.query(
+          `UPDATE agent_exchanges SET
+             input_tokens = input_tokens + ?, cache_read_tokens = cache_read_tokens + ?,
+             cache_write_tokens = cache_write_tokens + ?, output_tokens = output_tokens + ?,
+             first_cache_read_tokens = COALESCE(first_cache_read_tokens, ?), last_prompt_tokens = COALESCE(?, last_prompt_tokens),
+             own_usd = own_usd + ?, usage = ?, prices = ? WHERE id = ?`,
+          [
+            own.input,
+            own.cacheRead,
+            own.cacheWrite,
+            own.output,
+            own.cacheRead,
+            promptTokens === undefined ? own.input + own.cacheRead + own.cacheWrite : promptTokens,
+            own.usd,
+            JSON.stringify(usage),
+            JSON.stringify(prices),
+            id,
+          ],
+        );
+        await this.keepFigures(manager, row, own);
+      }),
+    );
+  }
+
+  /** Adds the request to the figures its run and its planner turn keep, in the transaction of the row. */
+  private async keepFigures(
+    manager: EntityManager,
+    row: { runKey: string | null; turnKey: string | null } | undefined,
+    own: Omit<RequestUsage, 'price'>,
+  ): Promise<void> {
+    const promptTokens = own.input + own.cacheRead + own.cacheWrite;
+    if (row?.runKey) {
+      await manager.query(`UPDATE runs SET spent_usd = spent_usd + ?, tokens = tokens + ? WHERE key = ?`, [
+        own.usd,
+        promptTokens + own.output,
+        row.runKey,
+      ]);
+    }
+    if (row?.turnKey) {
+      await manager.query(
+        `UPDATE backlog_turns SET usd = usd + ?, tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE turn_key = ?`,
+        [own.usd, promptTokens, own.output, row.turnKey],
       );
-      const usage = parse<ModelUsage[]>(row?.usage ?? null, []);
-      const prices = parse<Record<string, ModelPrice>>(row?.prices ?? null, {});
-      const { price, ...own } = request;
-      const known = usage.find((entry) => entry.model === own.model);
-      if (known) {
-        known.input += own.input;
-        known.cacheRead += own.cacheRead;
-        known.cacheWrite += own.cacheWrite;
-        known.output += own.output;
-        known.usd += own.usd;
-      } else {
-        usage.push(own);
-      }
-      prices[own.model] = price;
-      await this.dataSource.query(
-        `UPDATE agent_exchanges SET
-           input_tokens = input_tokens + ?, cache_read_tokens = cache_read_tokens + ?,
-           cache_write_tokens = cache_write_tokens + ?, output_tokens = output_tokens + ?,
-           first_cache_read_tokens = COALESCE(first_cache_read_tokens, ?), last_prompt_tokens = COALESCE(?, last_prompt_tokens),
-           own_usd = own_usd + ?, usage = ?, prices = ? WHERE id = ?`,
-        [
-          own.input,
-          own.cacheRead,
-          own.cacheWrite,
-          own.output,
-          own.cacheRead,
-          promptTokens === undefined ? own.input + own.cacheRead + own.cacheWrite : promptTokens,
-          own.usd,
-          JSON.stringify(usage),
-          JSON.stringify(prices),
-          id,
-        ],
-      );
-    });
+    }
   }
 
   /** Says that the sums of these rows are the CLI's final usage. The sums themselves are not touched. */
@@ -175,11 +200,11 @@ export class AgentCallRepository {
   }
 
   /** Links the given rows to a stored visit. A row a visit already holds stays with it: a failover's last result lists the rows of the limited visit before it. */
-  async linkVisit(ids: number[], statId: number): Promise<void> {
+  async linkVisit(ids: number[], statId: number, manager: EntityManager = this.dataSource.manager): Promise<void> {
     if (ids.length === 0) {
       return;
     }
-    await this.dataSource.query(
+    await manager.query(
       `UPDATE agent_exchanges SET step_stat_id = ? WHERE step_stat_id = 0 AND id IN (${ids.map(() => '?').join(', ')})`,
       [statId, ...ids],
     );
@@ -201,20 +226,6 @@ export class AgentCallRepository {
 
   async tokensOfRun(runKey: string): Promise<number> {
     return (await this.totals('run_key', runKey)).tokens;
-  }
-
-  async spendOfTurn(turnKey: string): Promise<number> {
-    return (await this.totals('turn_key', turnKey)).usd;
-  }
-
-  /** What the calls of one backlog turn read (input plus cache read plus cache write) and wrote, in one query. */
-  async turnTokens(turnKey: string): Promise<{ tokensIn: number; tokensOut: number }> {
-    const [row] = await this.dataSource.query<{ tokensIn: number | null; tokensOut: number | null }[]>(
-      `SELECT SUM(input_tokens + cache_read_tokens + cache_write_tokens) AS tokensIn, SUM(output_tokens) AS tokensOut
-       FROM agent_exchanges WHERE turn_key = ?`,
-      [turnKey],
-    );
-    return { tokensIn: Number(row?.tokensIn) || 0, tokensOut: Number(row?.tokensOut) || 0 };
   }
 
   async spendOfChat(chatId: string): Promise<number> {

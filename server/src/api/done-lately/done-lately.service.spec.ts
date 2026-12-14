@@ -6,11 +6,14 @@ import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { writeRunState } from '../../history/run-state';
+import { FinalFiguresStore } from '../../history/figures/final-figures.store';
+import { RunEntity } from '../../history/runs/run.entity';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DONE_SHOWN } from '../../contract/views/overview/done';
 import { Clock } from '../../core/clock';
 import { PhaseTimes } from '../../core/output/phase-times';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
+import { DoneFigures } from './done-figures';
 import { DoneLatelyController } from './done-lately.controller';
 import { doneLately, seedAcceptedMilestone, seedFinished, seedFinishedList } from './done-lately.spec-helpers';
 import { meterDatabase } from '../sqlite-meter.spec-helpers';
@@ -199,7 +202,7 @@ describe('DoneLatelyService', () => {
         await service.fromView((await rows.read()).view, phases);
 
         expect(phases.line().replace(/ \d+ ms/g, '')).toBe(
-          'done lately milestones, done lately runs, done lately figures, done lately spend, done lately returns',
+          'done lately milestones, done lately runs, done lately figures',
         );
       } finally {
         close();
@@ -257,5 +260,18 @@ describe('DoneLatelyService', () => {
       } finally {
         close();
       }
+    }));
+
+  it('takes the cost and returns of a run that is not done from the figures kept on its row, not from the logs', () =>
+    withApp(async (app) => {
+      await app.get(RunRepository).openWaiting('open-1', '/t');
+      await seedCall(app.get(AgentCallRepository), { runKey: 'open-1', usd: 1 });
+      await app.get(DataSource).getRepository(RunEntity).update({ key: 'open-1' }, { spentUsd: 7.25, returns: 4 });
+      const figures = new DoneFigures(app.get(RunRepository), app.get(FinalFiguresStore));
+
+      const answer = await figures.of(['open-1', 'unknown']);
+
+      expect(answer.get('open-1')).toEqual({ usd: 7.25, returns: 4 });
+      expect(answer.get('unknown')).toEqual({ usd: 0, returns: 0 });
     }));
 });

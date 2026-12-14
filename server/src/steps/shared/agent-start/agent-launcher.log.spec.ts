@@ -88,7 +88,13 @@ async function harness(script: Behavior[], failover?: unknown) {
     db.app.get(BacklogChatRepository),
     db.app.get(VisitStartRepository),
   );
-  const recorder = new AgentCallRecorder(calls, contexts, db.clock);
+  const recorder = new AgentCallRecorder(
+    calls,
+    db.app.get(RunRepository),
+    db.app.get(BacklogChatRepository),
+    contexts,
+    db.clock,
+  );
   const runStop = new RunStop();
   const inputs: AgentRunInput[] = [];
   const agent = {
@@ -340,7 +346,7 @@ describe('the log the launcher writes', () => {
     });
   });
 
-  it("holds the owner's spend at the log's sum when two launches of one owner overlap", async () => {
+  it("keeps the run's spend once when two launches of one owner overlap, and leaves the run copy alone", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let started!: () => void;
@@ -352,14 +358,16 @@ describe('the log the launcher writes', () => {
       return ended({ usd: 1 });
     };
     const second = streams([modelRequest('b1', { usd: 2 })], ended({ usd: 2, chatId: 'chat-2' }));
-    await withHarness([first, second], async ({ launcher, request, run }) => {
+    await withHarness([first, second], async ({ launcher, request, run, db, inputs }) => {
       const owner = { id: run.id, agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' };
       const one = launcher.launch(request({ run: owner, step: 'code-review-quality' }));
       await streaming;
       await launcher.launch(request({ run: owner, step: 'code-review-security' }));
       release();
       await one;
-      expect(owner.spentUsd).toBeCloseTo(3, 9);
+      expect(owner.spentUsd).toBe(0);
+      expect(inputs.map((input) => input.spentUsd)).toEqual([0, 1]);
+      expect((await db.app.get(RunRepository).findRun('run-1'))?.spentUsd).toBeCloseTo(3, 9);
     });
   });
 
@@ -466,7 +474,16 @@ describe('the log the launcher writes', () => {
   it('ends the open rows of a scope with their cost, and leaves other scopes alone', async () => {
     await withHarness([], async ({ launcher, request, calls, rows, recorder }) => {
       const open = await recorder.begin(request(), { chatId: null });
-      open.onRequest(modelRequest('m1', { usd: 0.25 }));
+      // The request is written through the log and awaited, so the row holds its cost before the scope is closed.
+      await calls.addRequest(open.id, {
+        model: 'm1',
+        input: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        output: 0,
+        usd: 0.25,
+        price: {},
+      });
       await calls.open({
         kind: 'call',
         startedAt: AT,
