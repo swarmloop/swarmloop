@@ -7,6 +7,7 @@ import type { LiveRun } from '../../eta/eta.types';
 import { runEta } from '../../eta/run-eta';
 import { runKind } from '../../eta/working-time';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { statusOf } from '../../history/backlog/task-rows';
 import type { MilestoneRow, SummaryTask } from '../../history/backlog/summary-reads';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { MERGE_REQUEST, mergeRequestUrls } from '../../history/documents/merge-request-blocks';
@@ -20,7 +21,10 @@ import { EtaSummary } from '../eta-summary';
 import { milestoneEta, type MilestoneTask } from './milestone-cost';
 
 /** What a task shows of its run besides the run's state: its place in the flow, its cost, its time and its subtasks. */
-type TaskFigure = Pick<BacklogTaskView, 'step' | 'usd' | 'elapsedMs' | 'etaMs' | 'mergeRequests' | 'subtasks'>;
+type TaskFigure = Pick<
+  BacklogTaskView,
+  'step' | 'usd' | 'elapsedMs' | 'etaMs' | 'mergeRequests' | 'subtasks' | 'mergedAt' | 'subtaskCounts'
+>;
 
 /** The figures of the started tasks of a backlog, and the time left of any set of its tasks. */
 interface BacklogFigures {
@@ -107,6 +111,8 @@ export class TaskFigures {
         etaMs: runEta(live, table, at)?.leftMs ?? null,
         mergeRequests: kept?.mergeRequests ?? urls.get(run.id) ?? [],
         subtasks,
+        mergedAt: mergedAtOf(run),
+        subtaskCounts: subtaskCountsOf(children.get(run.key) ?? []),
       });
     }
     return {
@@ -156,11 +162,34 @@ export class TaskFigures {
 
 /** The figures of a task with no run yet. */
 export function noFigures(): TaskFigure {
-  return { step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtasks: [] };
+  return {
+    step: null,
+    usd: 0,
+    elapsedMs: 0,
+    etaMs: null,
+    mergeRequests: [],
+    subtasks: [],
+    mergedAt: null,
+    subtaskCounts: null,
+  };
 }
 
 /** How long a run has been going, or took once it is done: the stored figure of a run that ended. */
 function elapsedOf(run: RunEntity, now: number, stored: FinalFigures | undefined): number {
   if (stored && run.doneAt && storedState(run).state === 'done') return stored.elapsedMs;
   return Math.max(0, now - Date.parse(run.createdAt));
+}
+
+/** When a run merged: its done time, once it is done with a merged outcome; null otherwise. */
+function mergedAtOf(run: RunEntity): string | null {
+  return storedState(run).outcome === 'merged' ? run.doneAt : null;
+}
+
+/** An epic's subtasks by state with the Overview's rule: skipped left out, running or green is running, the rest waits. */
+function subtaskCountsOf(children: readonly RunEntity[]): BacklogTaskView['subtaskCounts'] {
+  if (children.length === 0) return null;
+  const counted = children.map(statusOf).filter((status) => status !== 'skipped');
+  const merged = counted.filter((status) => status === 'merged').length;
+  const running = counted.filter((status) => status === 'running' || status === 'green').length;
+  return { merged, running, waiting: counted.length - merged - running, total: counted.length };
 }

@@ -122,6 +122,10 @@ export interface BacklogTaskView {
   mergeRequests: string[];
   /** The subtasks of its run; empty when it has not split. */
   subtasks: BacklogSubtaskView[];
+  /** When its run merged, as an ISO time; null before. */
+  mergedAt: string | null;
+  /** Its subtasks by state, skipped left out as on the Overview; null for a task that has not split. */
+  subtaskCounts: { merged: number; running: number; waiting: number; total: number } | null;
 }
 
 interface BacklogDecisionView {
