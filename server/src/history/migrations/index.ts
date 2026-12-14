@@ -89,6 +89,7 @@ import { ChainedDependencies1800100000000 } from './1800100000000-chained-depend
 import { VisitAttemptCalls1800300000000 } from './1800300000000-visit-attempt-calls';
 import { KeptFigures1800300000001 } from './1800300000001-kept-figures';
 import { RunFilesInDatabase1800400000000 } from './1800400000000-run-files-in-database';
+import { RunLastPassFailure1800500000000 } from './1800500000000-run-last-pass-failure';
 
 export const migrations = [
   InitialSchema1793664000000,
@@ -179,4 +180,5 @@ export const migrations = [
   VisitAttemptCalls1800300000000,
   KeptFigures1800300000001,
   RunFilesInDatabase1800400000000,
+  RunLastPassFailure1800500000000,
 ];
