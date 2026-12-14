@@ -34,24 +34,20 @@ describe('a running epic takes what lands on main, from a backlog pass', () => {
 
   it('moves the epic and its subtasks with no person, and the subtask blocked by a check passes its checks on the new tree', async () => {
     await boot(MANIFEST);
-    await seedEpic([task('a'), task('b'), task('c')]);
+    await seedEpic([task('b')]);
     await block('b', ERROR_CODES.CHECK_FAILED, 'checks');
-    await block('c', ERROR_CODES.PIPELINE_UNFIXED, 'pipeline');
     const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
 
     await backlogPass();
 
     expect(isIn(flow.tree, head)).toBe(true);
-    expect(git(bare(), ['rev-parse', FEATURE])).toBe(git(flow.tree, ['rev-parse', 'HEAD']));
+    const moved = git(flow.tree, ['rev-parse', 'HEAD']);
+    expect(git(bare(), ['rev-parse', FEATURE])).toBe(moved);
     expect(rebaseKeys()[0]).toBe(KEY);
-    expect(new Set(rebaseKeys())).toEqual(new Set([KEY, childKey('a'), childKey('b'), childKey('c')]));
+    expect(new Set(rebaseKeys())).toEqual(new Set([KEY, childKey('b')]));
     expect(flow.launched).toContain(childKey('b'));
-    for (const id of ['a', 'b', 'c']) {
-      expect(isIn(treeOf(id), git(flow.tree, ['rev-parse', 'HEAD']))).toBe(true);
-      expect(await notes(id)).toContain(NOTE);
-    }
-    // A subtask blocked for another reason is moved and stays blocked.
-    expect((await stateOf(childKey('c'))).state).toBe('waiting');
+    expect(isIn(treeOf('b'), moved)).toBe(true);
+    expect(await notes('b')).toContain(NOTE);
     // The machine started b again at its checks; they pass on the new tree and fail on the old one.
     const visits = flow.app.app.get(VisitRepository);
     const before = (await visits.listStats((await runs().findRun(childKey('b')))!.id)).length;

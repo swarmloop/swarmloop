@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import type { FlowView, RunSummary } from '../contract/api';
+import type { FlowView, OverviewRange, RunSummary } from '../contract/api';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { LiveEvents, LiveFlow, LiveLog, LiveRunUsage } from '../contract/views/live';
 import {
@@ -15,11 +15,16 @@ import {
 import { filterRuns, type Part, type RunChange, type RunsPage } from '../contract/views/run-list';
 import { LiveFlowRooms } from '../api/live-flow-rooms';
 import { LivePublisher } from '../api/live-publisher';
+import { LivePush } from '../api/overview/live-push';
 import type { TestApp } from './test-app';
 
 /** The background work of the gateway: the batches it publishes and the pages it sends to a watcher. */
 let background: jest.SpyInstance<Promise<void>>[] = [];
 let waitedFor = 0;
+/** The gateway's own way of forgetting a socket's Overview watch, kept before any spy wraps it. */
+const forgetOverview: (this: LivePush, socketId: string) => void = Reflect.get(LivePush.prototype, 'forget');
+/** The waiters of the sockets that asked to stop their Overview, by socket id. */
+const forgetting = new Map<string, () => void>();
 
 /** The gateway sends a batch of changes after this long; a spec moves it with fake time. */
 export const BATCH_MS = 100;
@@ -241,10 +246,29 @@ function backgroundWork(): Promise<void>[] {
   return background.flatMap((spy) => spy.mock.results.map((result) => result.value as Promise<void>));
 }
 
+/** A socket asks for the Overview of a range; it returns when the server's answer has come, however long that takes. */
+export async function askOverview(socket: Socket, query: { range: OverviewRange; tz: number }): Promise<void> {
+  const answered = new Promise<void>((resolve) => socket.once('overview', () => resolve()));
+  socket.emit('overview', query);
+  await answered;
+}
+
+/** A socket says it shows no Overview any more; it returns when the server has forgotten the socket's watch. */
+export async function stopOverview(socket: Socket): Promise<void> {
+  const forgotten = new Promise<void>((resolve) => forgetting.set(socket.id as string, resolve));
+  socket.emit('overview', null);
+  await forgotten;
+}
+
 /** Timers are the only thing faked, from before the app starts, so no real batch timer is pending. */
 export function fakeBatchTimer(): void {
   background = [jest.spyOn(LivePublisher.prototype, 'publish'), jest.spyOn(LiveFlowRooms.prototype, 'watch')];
   waitedFor = 0;
+  jest.spyOn(LivePush.prototype, 'forget').mockImplementation(function (this: LivePush, socketId: string) {
+    forgetOverview.call(this, socketId);
+    forgetting.get(socketId)?.();
+    forgetting.delete(socketId);
+  });
   jest.useFakeTimers({
     doNotFake: [
       'Date',
