@@ -1,0 +1,132 @@
+import type {
+  Browser,
+  BrowserContext,
+  Fixtures,
+  Page,
+  PlaywrightTestArgs,
+  PlaywrightTestOptions,
+  PlaywrightWorkerArgs,
+  PlaywrightWorkerOptions,
+} from '@playwright/test';
+import { answerMs, phaseLine, timed, workerLine, type Phases } from './phase-lines.spec-helpers';
+import { openInWindowOfItsOwn, startWorker } from './worker-start.spec-helpers';
+import { WorkerTargets } from './worker-targets.spec-helpers';
+
+// The renderer's browser is shared by every worker, and in a swarmloop browser check so is its one context, but each
+// worker's connection sees only its own pages there. So a worker attaches once and loads its app once in a window of its
+// own before its first test, and a test makes its own context. Every test works in a window of its own (see
+// openInWindowOfItsOwn).
+//
+// Outside a swarmloop check a connection's default context holds the pages that the other workers opened, and Playwright
+// starts its trace recording on every context of a worker at the start of a test, so a page or context that another worker
+// closes while that start runs fails the test with 'Target page, context or browser has been closed'. So no context closes
+// while tests run: the worker's owner of contexts closes every context the worker opened, and then its connection, at the
+// worker's end. A page still closes at the end of its test: a page left open stays in every later test's trace and
+// failure screenshots of that worker, which then show blank pages in place of the failing one. A worker fixture runs on a
+// timer of its own that Playwright gives it (the project's test timeout), so the worker's start, which the `worker`
+// fixture makes before the first test's own fixtures go on, does not run on the first test's timer.
+
+const setupLoadedMs = performance.now();
+
+/** A worker's one attach through the CDP door and relay. */
+interface Attach {
+  browser: Browser;
+  ms: number;
+  /** The worker process's time when the attach began (Node's performance clock starts with the process). */
+  processToAttachMs: number;
+  /** From this module's load to the attach: the rest of the test file's load and the runner's work for the first test. */
+  setupToAttachMs: number;
+}
+
+/** A worker that has finished its start: the owner of its contexts, and the time of the worker's last step. */
+interface WorkerState {
+  targets: WorkerTargets;
+  lastStepAt: number;
+}
+
+/** Takes the first answer of the page's own document and the first answer to a request of the app's code. */
+function watchFirstAnswers(page: Page, phases: Phases): void {
+  page.on('requestfinished', (request) => {
+    const type = request.resourceType();
+    if (type === 'document' && phases.firstAnswerMs === undefined) phases.firstAnswerMs = answerMs(request);
+    if ((type === 'fetch' || type === 'xhr') && phases.firstApiAnswerMs === undefined) {
+      phases.firstApiAnswerMs = answerMs(request);
+    }
+  });
+}
+
+export interface RendererTestFixtures {
+  context: BrowserContext;
+  page: Page;
+  phases: Phases;
+}
+
+export interface RendererWorkerFixtures {
+  attach: Attach;
+  worker: WorkerState;
+}
+
+export const rendererFixtures: Fixtures<
+  RendererTestFixtures,
+  RendererWorkerFixtures,
+  PlaywrightTestArgs & PlaywrightTestOptions,
+  PlaywrightWorkerArgs & PlaywrightWorkerOptions
+> = {
+  attach: [
+    async ({ playwright }, use) => {
+      const processToAttachMs = performance.now();
+      const { result: browser, ms } = await timed(() =>
+        playwright.chromium.connectOverCDP(process.env.SWARMLOOP_CDP_URL ?? ''),
+      );
+      await use({ browser, ms, processToAttachMs, setupToAttachMs: processToAttachMs - setupLoadedMs });
+      await browser.close();
+    },
+    { scope: 'worker' },
+  ],
+  worker: [
+    async ({ attach }, use, workerInfo) => {
+      const targets = new WorkerTargets(attach.browser);
+      try {
+        const ready = await startWorker(targets, workerInfo.project.use.baseURL, workerInfo.project.timeout);
+        const wholeMs = performance.now() - attach.processToAttachMs;
+        process.stdout.write(
+          `${workerLine(attach.ms, ready, { processToAttachMs: attach.processToAttachMs, setupToAttachMs: attach.setupToAttachMs, wholeMs })}\n`,
+        );
+        await use({ targets, lastStepAt: performance.now() });
+      } finally {
+        await targets.closeAll();
+      }
+    },
+    { scope: 'worker' },
+  ],
+  phases: [
+    async ({ worker }, use) => {
+      await use({ sincePreviousStepMs: performance.now() - worker.lastStepAt });
+    },
+    { scope: 'test' },
+  ],
+  context: [
+    async ({ worker, baseURL, phases }, use) => {
+      const { result: context, ms } = await timed(() => worker.targets.newContext({ baseURL }));
+      phases.contextMs = ms;
+      await use(context);
+    },
+    { scope: 'test' },
+  ],
+  page: [
+    async ({ context, phases, worker }, use, testInfo) => {
+      const { result: page, ms } = await timed(() => openInWindowOfItsOwn(context));
+      phases.windowMs = ms;
+      watchFirstAnswers(page, phases);
+      const handedOutAt = performance.now();
+      await use(page);
+      phases.stepsMs = performance.now() - handedOutAt;
+      phases.teardownMs = (await timed(() => page.close())).ms;
+      const line = phaseLine(testInfo.title, phases);
+      process.stdout.write(`${line}\n`);
+      testInfo.annotations.push({ type: 'phases', description: line });
+      worker.lastStepAt = performance.now();
+    },
+    { scope: 'test' },
+  ],
+};

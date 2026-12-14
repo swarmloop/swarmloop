@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { phaseLine, workerLine, type WorkerReady } from './phase-lines.spec-helpers';
+
+describe('workerLine', () => {
+  const ready = (phases: Partial<WorkerReady>): WorkerReady => ({
+    contextMs: 12.4,
+    windowMs: 800.6,
+    loadMs: 2400.2,
+    ...phases,
+  });
+  const start = { processToAttachMs: 9100.4, setupToAttachMs: 3200.2, wholeMs: 4300.6 };
+
+  it('prints each phase of the start in milliseconds', () => {
+    expect(workerLine(552.2, ready({ firstAnswerMs: 1954.4, firstApiAnswerMs: 200 }), start)).toBe(
+      "worker ready: attach through the CDP door and relay 552 ms, context 12 ms, page in its own window 801 ms, app's first answer 1954 ms, first API answer 200 ms, worker process start to attach 9100 ms, app load up to its first API answer 2400 ms, test setup loaded to attach 3200 ms, whole start 4301 ms",
+    );
+  });
+
+  it('says not seen for a phase that was not seen', () => {
+    expect(workerLine(1, ready({}), start)).toContain("app's first answer not seen, first API answer not seen");
+  });
+});
+
+describe('phaseLine', () => {
+  it('prints the phases of a test after its existing fields', () => {
+    const line = phaseLine('shows tasks', {
+      windowMs: 3600.4,
+      firstAnswerMs: 1300,
+      firstApiAnswerMs: 400,
+      contextMs: 50.2,
+      sincePreviousStepMs: 120.7,
+      stepsMs: 2500.2,
+      teardownMs: 45.5,
+    });
+    expect(line).toBe(
+      "phases of shows tasks: page in its own window 3600 ms, app's first answer 1300 ms, first API answer 400 ms, context 50 ms, runner's work since the worker's previous step 121 ms, test steps 2500 ms, page teardown 46 ms",
+    );
+  });
+
+  it('says not seen for a phase of a test that was not seen', () => {
+    expect(phaseLine('shows tasks', {})).toBe(
+      "phases of shows tasks: page in its own window not seen, app's first answer not seen, first API answer not seen, context not seen, runner's work since the worker's previous step not seen, test steps not seen, page teardown not seen",
+    );
+  });
+});
