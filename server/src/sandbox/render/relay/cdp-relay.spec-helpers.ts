@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from 'fs';
 import { request as httpRequest, createServer, type IncomingMessage, type Server } from 'http';
-import type { AddressInfo } from 'net';
 import { join } from 'path';
 import type { Duplex } from 'stream';
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
@@ -23,7 +22,13 @@ export class FakeBrowser {
   private readonly onUpgrade: (() => void)[] = [];
   private upgrades = 0;
   private stalling = false;
+  private holdingVersion = false;
+  private versionRequests = 0;
+  private readonly versionSockets = new Set<Duplex>();
+  private readonly onVersionRequest: (() => void)[] = [];
+  private readonly onVersionEnd: (() => void)[] = [];
   private server: Server = createServer();
+  private port = 0;
 
   /** Answers each message; the replies are sent to the connection it came from. */
   constructor(private readonly respond: (message: Json) => Reply[] = () => []) {}
@@ -40,8 +45,27 @@ export class FakeBrowser {
     }
   }
 
+  /** From now on a /json/version request is taken but never answered. */
+  holdVersion(): void {
+    this.holdingVersion = true;
+  }
+
+  /** Resolves when a /json/version request has been taken without an answer. */
+  async versionRequested(): Promise<void> {
+    while (this.versionRequests === 0) {
+      await new Promise<void>((resolve) => this.onVersionRequest.push(resolve));
+    }
+  }
+
+  /** Resolves when the socket of no held /json/version request is open. */
+  async versionRequestsEnded(): Promise<void> {
+    while (this.versionSockets.size > 0) {
+      await new Promise<void>((resolve) => this.onVersionEnd.push(resolve));
+    }
+  }
+
   get url(): string {
-    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+    return `http://127.0.0.1:${this.port}`;
   }
 
   /** Resolves when no connection to the browser endpoint is open. */
@@ -61,14 +85,35 @@ export class FakeBrowser {
   }
 
   start(): Promise<void> {
-    this.server.on('request', (_req, res) => {
-      const port = (this.server.address() as AddressInfo).port;
+    this.server.on('request', (req, res) => {
+      if (this.holdingVersion) {
+        this.holdVersionRequest(req.socket);
+        return;
+      }
       res.end(
-        JSON.stringify({ Browser: 'Fake/1', webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/abc` }),
+        JSON.stringify({
+          Browser: 'Fake/1',
+          webSocketDebuggerUrl: `ws://127.0.0.1:${this.port}/devtools/browser/abc`,
+        }),
       );
     });
     this.server.on('upgrade', (req, socket: Duplex) => this.accept(req, socket));
-    return new Promise((resolve) => this.server.listen(0, '127.0.0.1', resolve));
+    return new Promise((resolve) => {
+      this.server.listen(0, '127.0.0.1', () => {
+        this.port = (this.server.address() as { port: number }).port;
+        resolve();
+      });
+    });
+  }
+
+  private holdVersionRequest(socket: Duplex): void {
+    this.versionRequests++;
+    for (const wake of this.onVersionRequest.splice(0)) wake();
+    this.versionSockets.add(socket);
+    socket.on('close', () => {
+      this.versionSockets.delete(socket);
+      for (const wake of this.onVersionEnd.splice(0)) wake();
+    });
   }
 
   private accept(req: IncomingMessage, socket: Duplex): void {
@@ -111,6 +156,7 @@ export class FakeBrowser {
     for (const socket of this.sockets) socket.destroy();
     return new Promise((resolve) => {
       this.server.close(() => resolve());
+      this.server.closeAllConnections();
     });
   }
 }
@@ -153,6 +199,12 @@ export class TestClient {
       req.on('error', reject);
       req.end();
     });
+  }
+
+  /** Ends the connection from the client's side; resolves when it has closed. */
+  close(): Promise<void> {
+    this.socket.destroy();
+    return this.closed;
   }
 
   send(message: Json): void {
