@@ -16,6 +16,7 @@ import type { StepContext } from '../../step-core';
 import type { InputReader } from '../../contract/input-reader';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { mergeLookPrompt } from './merge-look.prompts';
+import type { RepositoryDocs } from '../../shared/subtasks/repository-docs';
 import { applyStarterAnswer, type StarterState } from '../asking/starter-actions';
 
 /** One look at a merged task, as `merge_look` stores it. */
@@ -41,6 +42,7 @@ interface MergeLookDeps {
   subtasks: SubtaskOps;
   reader: InputReader;
   marks: MergeMarks;
+  docs: RepositoryDocs;
   config: AppConfig;
   conversation?: PlanConversation;
 }
@@ -70,12 +72,13 @@ export class MergeLook {
     const due = this.unlooked(tasks, stored);
     if (due.length === 0) return { contract, tasks, looks: null };
     const looks = [...stored];
+    const docs = await this.deps.docs.ofRun(run.key);
     let current = { contract, tasks };
     for (const task of due) {
       const child = await this.deps.subtasks.find(run, task.id);
       const marks = child ? await this.deps.marks.subtaskMarks(child.key, task) : [];
       if (marks.length > 0 || this.deps.config.env.EPIC_REPLAN_EVERY_MERGE) {
-        const state = { ...current, requirements, asker: task.id };
+        const state = { ...current, requirements, asker: task.id, docs };
         const visited = await this.visit(ctx, { task, child, marks }, state);
         if (visited instanceof StartRefused) {
           return { ...current, looks: looks.length > stored.length ? JSON.stringify(looks) : null, refused: visited };

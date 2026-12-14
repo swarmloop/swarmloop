@@ -27,6 +27,7 @@ const state = (more: Partial<StarterState> = {}): StarterState => ({
     { id: 'R2', text: 'two' },
   ],
   asker: 'a',
+  docs: [],
   ...more,
 });
 
@@ -128,6 +129,22 @@ describe('applyStarterAnswer', () => {
       expect(readContract(applied.contract).decisions.map((item) => item.text)).toContain(
         'c depends on b: both change b.ts',
       );
+    });
+
+    it('adds no edge for a task that shares only a doc file with a stored task, and one for a shared code file too', () => {
+      const docs = ['docs/'];
+      const tasks = [
+        task('a', 'running', { covers: ['R1'], files: ['docs/x.md', 'a.ts'] }),
+        task('b', 'waiting', { covers: ['R2'], files: ['b.ts'] }),
+      ];
+      const onlyDoc = { ...added('c', ['R2']), files: ['docs/x.md'] };
+      const free = applyStarterAnswer(state({ docs, tasks }), answer({ addTask: [onlyDoc] }), AT);
+      expect(free.tasks.find((item) => item.id === 'c')?.depends).toEqual([]);
+      expect(readContract(free.contract).decisions.map((item) => item.text)).toEqual(['Use ids.']);
+
+      const both = { ...added('c', ['R2']), files: ['docs/x.md', 'a.ts'] };
+      const tied = applyStarterAnswer(state({ docs, tasks }), answer({ addTask: [both] }), AT);
+      expect(tied.tasks.find((item) => item.id === 'c')?.depends).toEqual(['a']);
     });
   });
 

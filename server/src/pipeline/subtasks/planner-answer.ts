@@ -301,7 +301,9 @@ export class SubtaskPlannerAnswer {
     start?: LookStart,
   ): Promise<StarterAnswerResult | Escalated | null> {
     const turn = { id: `subtask-${task.id}`, at: opened.startedAt, text: questions };
-    const state: StarterState | null = plan ? { contract, ...plan, asker: task.id } : null;
+    const state: StarterState | null = plan
+      ? { contract, ...plan, asker: task.id, docs: await this.conversation.docs.ofRun(opened.run.key) }
+      : null;
     const visit = await this.conversation.ordered(opened.run.key, turn, () =>
       this.conversation.visit(
         opened,

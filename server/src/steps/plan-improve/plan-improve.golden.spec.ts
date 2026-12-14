@@ -1,4 +1,5 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { StepKernel } from '../step-kernel';
 import { result } from '../implement/implement.step.spec-helpers';
 import { resultAnswer } from '../../testing/result-answer';
@@ -64,6 +65,7 @@ async function improve(agent: jest.Mock, tasks: Subtask[] = []) {
     ),
     golden.sandbox,
     golden.door,
+    { of: async () => [], ofRun: async () => [] } as unknown as RepositoryDocs,
   );
   return { golden, step };
 }

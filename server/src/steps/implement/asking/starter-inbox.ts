@@ -10,6 +10,7 @@ import { isEscalated, type Escalated, type SubtaskOps } from '../../shared/subta
 import type { StepContext } from '../../step-core';
 import type { InputReader } from '../../contract/input-reader';
 import { ARTIFACTS } from '../../contract/artifacts';
+import type { RepositoryDocs } from '../../shared/subtasks/repository-docs';
 import { applyStarterAnswer } from './starter-actions';
 import { askedQuestion } from '../split/questions';
 
@@ -40,6 +41,7 @@ interface InboxState {
 interface StarterInboxDeps {
   subtasks: SubtaskOps;
   reader: InputReader;
+  docs: RepositoryDocs;
 }
 
 /**
@@ -109,7 +111,11 @@ export class StarterInbox {
       if (answer === null || isEscalated(answer)) {
         return { ...idle, asks: [await this.held(child, task, startedAt, answer?.escalate)] };
       }
-      const applied = applyStarterAnswer({ contract, tasks, requirements, asker: task.id }, answer, startedAt);
+      const applied = applyStarterAnswer(
+        { contract, tasks, requirements, asker: task.id, docs: await this.deps.docs.ofRun(run.key) },
+        answer,
+        startedAt,
+      );
       await this.deps.subtasks.recordRevisions(run, applied.changes, startedAt);
       return { contract: applied.contract, tasks: applied.tasks, asks: [] };
     }
