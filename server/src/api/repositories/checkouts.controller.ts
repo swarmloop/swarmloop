@@ -1,10 +1,20 @@
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
+import Joi from 'joi';
 import type { CreateRepositoryBody, ProjectListView, RemoteListView } from '../../contract/api';
 import type { CommandAccepted } from '../../contract/commands/command';
+import { input } from '../../core/input/pipe';
 import { Actor } from '../../auth/guard/actor.decorator';
 import { RemoteListService } from './remote-list.service';
 import { PrepareStep } from '../../steps/prepare/prepare.step';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+
+export const addBody = Joi.object({ name: Joi.string().required() }).required();
+export const createRepositoryBody = Joi.object({
+  host: Joi.string(),
+  owner: Joi.string().required(),
+  name: Joi.string().required(),
+  public: Joi.boolean().strict(),
+}).required();
 
 @Controller('checkouts')
 export class CheckoutsController {
@@ -31,9 +41,9 @@ export class CheckoutsController {
   }
 
   @Post()
-  async add(@Body() body: { name?: string }): Promise<{ name: string }> {
+  async add(@Body(input(addBody)) body: { name: string }): Promise<{ name: string }> {
     try {
-      return await this.prepare.addClone(body.name ?? '');
+      return await this.prepare.addClone(body.name);
     } catch (error) {
       if (error instanceof SwarmloopError) {
         throw new BadRequestException(error.message);
@@ -56,7 +66,7 @@ export class CheckoutsController {
   @Post('repositories')
   @HttpCode(202)
   createRepository(
-    @Body() body: Partial<CreateRepositoryBody>,
+    @Body(input(createRepositoryBody)) body: Partial<CreateRepositoryBody>,
     @Actor() actor: string | null,
     @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<CommandAccepted> {

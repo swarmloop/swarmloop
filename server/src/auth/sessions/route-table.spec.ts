@@ -35,10 +35,15 @@ describe('the route table', () => {
       file.endsWith('.controller.ts'),
     );
     const modules = await Promise.all(
-      files.map((file) => import(join(apiDir, file)) as Promise<Record<string, Controller>>),
+      files.map((file) => import(join(apiDir, file)) as Promise<Record<string, unknown>>),
     );
     controllers = [
-      ...modules.flatMap((loaded) => Object.values(loaded).filter((value) => value.name.endsWith('Controller'))),
+      // A controller file also exports its input schemas; only the classes are controllers.
+      ...modules.flatMap((loaded) =>
+        Object.values(loaded).filter(
+          (value): value is Controller => typeof value === 'function' && value.name.endsWith('Controller'),
+        ),
+      ),
       AuthController,
       ApplicationController,
     ];

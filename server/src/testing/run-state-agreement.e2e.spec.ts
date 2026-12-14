@@ -82,7 +82,7 @@ async function readings(setup: Setup): Promise<Readings> {
   const { view } = await app.get(RunListRows).read();
   const row = view.runs.find((item) => item.key === key)!;
   const column = storedState(stored);
-  const stats = await new StatsController(app.get(StatsRepository), runs, app.get(Clock)).report('0');
+  const stats = await new StatsController(app.get(StatsRepository), runs, app.get(Clock)).report({ days: 0, tz: 0 });
   const retention = new RunRetention(
     runs,
     { remove: async () => undefined, removeLeftTmp: async () => undefined } as never,
