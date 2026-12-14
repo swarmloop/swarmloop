@@ -114,6 +114,6 @@ export class CallContexts {
       const parent = await this.runs.findById(run.parentRunId);
       return parent ? { key: parent.key, parent: false } : undefined;
     }
-    return (await this.runs.children(run)).length > 0 ? { key: run.key, parent: true } : undefined;
+    return (await this.runs.childLines(run)).length > 0 ? { key: run.key, parent: true } : undefined;
   }
 }

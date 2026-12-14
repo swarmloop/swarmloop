@@ -39,7 +39,7 @@ export class StarterBriefing {
   private readonly records: BriefingRecords;
 
   constructor(
-    private readonly runs: Pick<RunRepository, 'findById' | 'children'>,
+    private readonly runs: Pick<RunRepository, 'findById' | 'childRuns'>,
     private readonly documents: DocumentRepository,
   ) {
     this.records = new BriefingRecords(documents);
@@ -91,7 +91,7 @@ export class StarterBriefing {
     if (!parent) return null;
     const tasks = parseSubtasks(await this.documents.latestBody(parent.key, SUBTASKS_KIND));
     const task = tasks.find((item) => item.id === run.taskId) ?? bareTask(run.taskId ?? '');
-    const children = await this.runs.children(parent);
+    const children = await this.runs.childRuns(parent);
     const runs: TaskRuns = {};
     const summaries: Record<string, string> = {};
     const changed: Record<string, string[]> = {};

@@ -1,7 +1,7 @@
 import type { RunEntity } from '../history/entities';
 import type { RunRepository } from '../history/runs/run.repository';
 
-const READS = ['listRuns', 'listByKeys', 'listDoneEpicsWithOpenSubtasks', 'children'] as const;
+const READS = ['listRuns', 'listByKeys', 'listDoneEpicsWithOpenSubtasks', 'childLines'] as const;
 
 /**
  * Watches the run reads of `runs` from now on, without changing what they return. The returned function gives the

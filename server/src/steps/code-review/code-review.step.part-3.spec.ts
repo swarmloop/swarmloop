@@ -290,7 +290,7 @@ describe('code-review step', () => {
     const holding = sent.filter((call) => call.prompt.includes('- login works (proof: login.spec.ts)'));
     expect(holding.map((call) => call.step)).toEqual(['code-review-behavior']);
     expect(holding[0].prompt).toContain('Check each line against the merged diff');
-    expect(await runs.children(run!)).toEqual([]);
+    expect(await runs.childLines(run!)).toEqual([]);
   });
 
   describe('the fingerprint the review stamps', () => {

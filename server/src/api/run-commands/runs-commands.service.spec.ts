@@ -641,7 +641,7 @@ describe('runs api', () => {
         ).toBe(1);
         const row = await app.get(RunRepository).findRun('PROJ-300-t1');
         expect(row).toMatchObject({ parentRunId: parent.id, taskId: 't1' });
-        expect((await app.get(RunRepository).children(parent)).map((run) => run.key)).toEqual(['PROJ-300-t1']);
+        expect((await app.get(RunRepository).childLines(parent)).map((run) => run.key)).toEqual(['PROJ-300-t1']);
       } finally {
         await app.close();
       }
