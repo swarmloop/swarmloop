@@ -60,6 +60,23 @@ describe('BaseTips', () => {
     }
   });
 
+  it('records the same bases again when a move a restart cut after its record runs again', async () => {
+    const { db, runs, documents, part, tips } = await setup();
+    try {
+      const journal = runJournal(documents, part);
+      await journal.put('web', { ...ENTRY, oldHead: 'o', baseSha: 'applied-base', checkpoint: 'applied' });
+      await tips.recordMoved(part, journal);
+
+      await tips.recordMoved((await runs.findRun(part.key))!, journal);
+
+      const run = (await runs.findRun(part.key))!;
+      expect(run.baseTips).toEqual({ web: 'applied-base' });
+      expect((await tips.known(run, ['web'])).web).toEqual(['applied-base']);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('takes a move of the own edits onto the feature branch for no base the run stands on', async () => {
     const { db, runs, documents, part, tips } = await setup();
     try {
