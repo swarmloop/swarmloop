@@ -1,10 +1,8 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { reviewLog } from '../../testing/result-answer';
+import { checkedSections, resultAnswer } from '../../testing/result-answer';
 
-import { utimesSync } from 'fs';
-
-import { mkdir, mkdtemp, writeFile } from 'fs/promises';
+import { mkdtemp } from 'fs/promises';
 
 import { tmpdir } from 'os';
 
@@ -18,14 +16,21 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { RunQueriesService } from './run-queries.service';
 
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
-import { countLaunches, seededBoot } from '../runs-boot.spec-helpers';
+import { countLaunches, seededBoot, storeLaunch } from '../runs-boot.spec-helpers';
+
+/** What a reviewer's agent says to end its review. */
+function reviewLog(decision: 'ok' | 'return'): string {
+  return resultAnswer('notes', { decision, review: 'notes', summary: ['notes'], ...checkedSections('code') });
+}
+
+/** An agent that decided: it said its answer and its process ended. */
+const decided = (decision: 'ok' | 'return') => ({ launched: true, ended: true, said: [reviewLog(decision)] });
 
 describe('runs api', () => {
   it('numbers a reviewer by its own visits, not the shared code-review round', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-numbers-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
       const runs = app.get(RunRepository);
       const visits = app.get(VisitRepository);
       const run = await save(runs, 'proj-26', 'code-review', 'running');
@@ -36,11 +41,7 @@ describe('runs api', () => {
       await visits.finishVisit(run, { ...visit('code-review', 'waiting'), documents: [] });
       await visits.finishVisit(run, { ...visit('code-review', 'waiting'), documents: [] });
       await visits.finishVisit(run, { ...visit('code-review', 'waiting'), documents: [] });
-      await writeFile(
-        join(root, 'data', 'proj-26-code-review-performance-output.txt'),
-        `${JSON.stringify({ type: 'thinking', text: 'again' })}\n`,
-      );
-      await countLaunches(app, 'proj-26', 'code-review-performance', 2);
+      await storeLaunch(app, run, 'code-review-performance', { launched: true });
       const chips =
         (await app.get(RunQueriesService).flow('proj-26')).phases.find((phase) => phase.phase === 'code-review')
           ?.steps ?? [];
@@ -56,18 +57,11 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-first-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
       const runRepository = app.get(RunRepository);
       const run = await save(runRepository, 'proj-32', 'code-review', 'running');
-      // A log counts for the open round only when its file is newer than the round start. The kernel stamps files with a coarser clock than the one that stamped the round, so a log written right after the claim can look older. The round began a minute ago.
-      run.stepStartedAt = new Date(Date.now() - 60_000).toISOString();
-      await storeRun(runRepository, run);
-      await writeFile(
-        join(root, 'data', 'proj-32-code-review-behavior-output.txt'),
-        'thinking\nprocess killed: time\nthinking\n',
-      );
+      await storeLaunch(app, run, 'code-review-behavior', { launched: true, said: ['thinking'] });
       await countLaunches(app, 'proj-32', 'code-review-behavior', 2);
-      await writeFile(join(root, 'data', 'proj-32-code-review-code-output.txt'), 'thinking\n');
+      await storeLaunch(app, run, 'code-review-code', { launched: true, said: ['thinking'] });
       await countLaunches(app, 'proj-32', 'code-review-code', 2);
       const runs = app.get(RunQueriesService);
       const chips = (await runs.flow('proj-32')).phases.flatMap((phase) => phase.steps);
@@ -77,13 +71,12 @@ describe('runs api', () => {
       expect(chips.find((step) => step.name === 'code-review')?.attempts).toBe(0);
       const behavior = await runs.step('proj-32', 'code-review-behavior');
       expect(behavior.visits.map((item) => item.attempt)).toEqual([1]);
-      await writeFile(join(root, 'data', 'proj-32-code-review-report-output.txt'), 'thinking\n');
+      await storeLaunch(app, run, 'code-review-report', { launched: true, said: ['thinking'] });
       await countLaunches(app, 'proj-32', 'code-review-report', 2);
       const reporting = (await runs.flow('proj-32')).phases.flatMap((phase) => phase.steps);
       expect(reporting.find((step) => step.name === 'code-review')?.attempts).toBe(1);
       expect(reporting.find((step) => step.name === 'code-review')?.status).toBe('running');
       await save(runRepository, 'proj-33', 'research', 'running');
-      await writeFile(join(root, 'data', 'proj-33-research-output.txt'), 'thinking\n');
       await countLaunches(app, 'proj-33', 'research', 2);
       const researchChips = (await runs.flow('proj-33')).phases.flatMap((phase) => phase.steps);
       expect(researchChips.find((step) => step.name === 'research')?.attempts).toBe(1);
@@ -98,12 +91,9 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-relaunched-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
-      await save(app.get(RunRepository), 'proj-29', 'code-review', 'running');
-      await writeFile(
-        join(root, 'data', 'proj-29-code-review-requirements-output.txt'),
-        'thinking\nprocess killed: time\nthinking\nfinishing the review\n',
-      );
+      const run = await save(app.get(RunRepository), 'proj-29', 'code-review', 'running');
+      const requirements = 'code-review-requirements';
+      await storeLaunch(app, run, requirements, { launched: true, said: ['thinking', 'finishing the review'] });
       await countLaunches(app, 'proj-29', 'research', 1);
       const steps = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(steps.find((step) => step.name === 'code-review-requirements')?.attempts).toBe(1);
@@ -111,18 +101,15 @@ describe('runs api', () => {
       const detail = await app.get(RunQueriesService).step('proj-29', 'code-review-requirements');
       expect(detail.visits.at(-1)?.status).toBe('running');
       expect(detail.visits.map((item) => item.attempt)).toEqual([1]);
-      await writeFile(join(root, 'data', 'proj-29-code-review-requirements-output.txt'), 'process killed: time\n');
+      await storeLaunch(app, run, requirements, { ended: true });
       await countLaunches(app, 'proj-29', 'code-review-requirements', 2);
       const killed = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(killed.find((step) => step.name === 'code-review-requirements')?.attempts).toBe(1);
       expect(killed.find((step) => step.name === 'code-review-requirements')?.status).toBe('failed');
-      await writeFile(
-        join(root, 'data', 'proj-29-code-review-requirements-output.txt'),
-        'process killed: time\nprocess started\n',
-      );
+      await storeLaunch(app, run, requirements, { relaunched: true });
       const again = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(again.find((step) => step.name === 'code-review-requirements')?.status).toBe('running');
-      await writeFile(join(root, 'data', 'proj-29-code-review-requirements-output.txt'), reviewLog('ok'));
+      await storeLaunch(app, run, requirements, { said: [reviewLog('ok')], ended: true });
       await countLaunches(app, 'proj-29', 'code-review-requirements', 3);
       const decided = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(decided.find((step) => step.name === 'code-review-requirements')?.attempts).toBe(1);
@@ -139,7 +126,6 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-round-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
       const runRepository = app.get(RunRepository);
       const visits = app.get(VisitRepository);
       const run = await save(runRepository, 'proj-round', 'code-review', 'running');
@@ -162,14 +148,10 @@ describe('runs api', () => {
       }
       run.stepStartedAt = round2;
       await storeRun(runRepository, run);
-      const file = (name: string) => join(root, 'data', `proj-round-code-review-${name}-output.txt`);
-      await writeFile(file('quality'), reviewLog('ok'));
-      const older = new Date(Date.parse(round2) - 60_000);
-      utimesSync(file('quality'), older, older);
-      await writeFile(file('requirements'), reviewLog('ok'));
-      await writeFile(file('regressions'), 'thinking\n');
-      await writeFile(file('performance'), reviewLog('return'));
-      await writeFile(file('security'), 'starting\n');
+      // Round 2 stores its events under the run's new attempt. Quality and security have stored nothing in it yet.
+      await storeLaunch(app, run, 'code-review-requirements', decided('ok'));
+      await storeLaunch(app, run, 'code-review-regressions', { launched: true, said: ['thinking'] });
+      await storeLaunch(app, run, 'code-review-performance', decided('return'));
       const runs = app.get(RunQueriesService);
       const chips = async () =>
         (await runs.flow('proj-round')).phases.find((phase) => phase.phase === 'code-review')?.steps ?? [];
@@ -219,7 +201,7 @@ describe('runs api', () => {
           documents: [{ kind: `review_${name}`, fileName: '', body: `round 2\ndecision: ${decision}\n` }],
         });
       }
-      await writeFile(join(root, 'data', 'proj-round-code-review-report-output.txt'), 'thinking\n');
+      await storeLaunch(app, run, 'code-review-report', { launched: true, said: ['thinking'] });
       const saved = await chips();
       expect(at(saved, 'code-review-requirements')?.attempts).toBe(2);
       expect(at(saved, 'code-review-requirements')?.status).toBe('returned');
@@ -240,7 +222,6 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-kill-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
       const runRepository = app.get(RunRepository);
       const visits = app.get(VisitRepository);
       const run = await save(runRepository, 'proj-kill', 'code-review', 'running');
@@ -252,8 +233,8 @@ describe('runs api', () => {
       });
       run.stepStartedAt = '2026-10-28T11:00:00.000Z';
       await storeRun(runRepository, run);
-      const path = join(root, 'data', 'proj-kill-code-review-requirements-output.txt');
-      await writeFile(path, 'thinking\nprocess killed: time\n');
+      const requirements = 'code-review-requirements';
+      await storeLaunch(app, run, requirements, { launched: true, said: ['thinking'], ended: true });
       const runs = app.get(RunQueriesService);
       const chip = async () =>
         (await runs.flow('proj-kill')).phases
@@ -261,7 +242,7 @@ describe('runs api', () => {
           .find((step) => step.name === 'code-review-requirements');
       expect((await chip())?.attempts).toBe(2);
       expect((await chip())?.status).toBe('failed');
-      await writeFile(path, 'thinking\nprocess killed: time\nprocess started\n');
+      await storeLaunch(app, run, requirements, { relaunched: true });
       expect((await chip())?.attempts).toBe(2);
       expect((await chip())?.status).toBe('running');
     } finally {
@@ -273,9 +254,8 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-return-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
-      await writeFile(join(root, 'data', 'proj-23-code-review-code-output.txt'), reviewLog('return'));
-      await save(app.get(RunRepository), 'proj-23', 'code-review', 'failed');
+      const run = await save(app.get(RunRepository), 'proj-23', 'code-review', 'failed');
+      await storeLaunch(app, run, 'code-review-code', decided('return'));
       const chips =
         (await app.get(RunQueriesService).flow('proj-23')).phases.find((phase) => phase.phase === 'code-review')
           ?.steps ?? [];

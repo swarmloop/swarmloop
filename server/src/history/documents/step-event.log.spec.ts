@@ -221,6 +221,49 @@ describe('StepEventLog', () => {
     });
   });
 
+  describe('launch state', () => {
+    const agent = (fields: object) => event(1, { step: 'code-review-code' as StepName, ...fields });
+    const launched = (overrides: object = {}) =>
+      agent({
+        kind: 'agent.launched',
+        runtime: 'claude',
+        model: 'm',
+        tools: 'read',
+        chatId: null,
+        resumed: false,
+        ...overrides,
+      });
+    const status = (overrides: object = {}) =>
+      agent({ kind: 'agent.block', block: 'status', type: 'x', text: 'exit 0', ...overrides });
+    const state = (attemptId = 'attempt-1', step = 'code-review-code') => log.launchState(1, step, attemptId);
+
+    it('is none, launched and ended as one attempt records its launch and the end of its process', async () => {
+      expect(await state()).toBe('none');
+      await log.append([event(1, { step: 'code-review-code' as StepName })]);
+      expect(await state()).toBe('none');
+      await log.append([launched()]);
+      expect(await state()).toBe('launched');
+      await log.append([status()]);
+      expect(await state()).toBe('ended');
+    });
+
+    it('is launched again after a relaunch that follows an ended process', async () => {
+      await log.append([launched(), status(), agent({ kind: 'agent.relaunched', reason: 'crash', chatId: 'c' })]);
+      expect(await state()).toBe('launched');
+    });
+
+    it('does not count the events of another attempt or another step', async () => {
+      await log.append([
+        launched({ attemptId: 'attempt-2' }),
+        status({ attemptId: 'attempt-2' }),
+        launched({ step: 'code-review-behavior' }),
+      ]);
+      expect(await state()).toBe('none');
+      expect(await state('attempt-2')).toBe('ended');
+      expect(await state('attempt-1', 'code-review-behavior')).toBe('launched');
+    });
+  });
+
   describe('live notification', () => {
     function announcing(): { log: StepEventLog; seen: unknown[] } {
       const hub = new LiveHub();

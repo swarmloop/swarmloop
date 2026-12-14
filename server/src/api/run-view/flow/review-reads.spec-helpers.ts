@@ -1,0 +1,35 @@
+import type { ReviewReads } from './review-launch';
+
+/** What a reviewer of one attempt has stored: its call row, its launch, the end of its process and what its agent said. */
+export interface StoredReviewer {
+  called?: boolean;
+  launched?: boolean;
+  ended?: boolean;
+  said?: string[];
+}
+
+/** The stored events and call rows the chips read, held in memory and set by `store(step, attempt, ...)`. */
+export class StoredReviews implements ReviewReads {
+  private readonly held = new Map<string, StoredReviewer>();
+
+  store(step: string, attempt: string, reviewer: StoredReviewer): this {
+    this.held.set(`${step}/${attempt}`, reviewer);
+    return this;
+  }
+
+  private of(step: string, attempt: string): StoredReviewer {
+    return this.held.get(`${step}/${attempt}`) ?? {};
+  }
+
+  readonly events: ReviewReads['events'] = {
+    launchState: async (_run, step, attempt) => {
+      const stored = this.of(step, attempt);
+      return stored.ended ? 'ended' : stored.launched ? 'launched' : 'none';
+    },
+    agentText: async (_run, step, attempt) => this.of(step, attempt).said ?? [],
+  };
+
+  readonly calls: ReviewReads['calls'] = {
+    rowsOfAttemptStep: async (attempt, step) => (this.of(step, attempt).called ? [{ id: 1 } as never] : []),
+  };
+}

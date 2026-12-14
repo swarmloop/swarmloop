@@ -41,6 +41,17 @@ export async function runInStepScope<T>(
   }
 }
 
+/**
+ * Runs `fn` with what it records stored under `step`, in the same attempt, sink and order as the scope it runs in.
+ * A reviewer's launch records under the reviewer's own step this way. Does nothing when `step` is the scope's step
+ * or when there is no scope.
+ */
+export function withScopeStep<T>(step: string, fn: () => Promise<T>): Promise<T> {
+  const scope = storage.getStore();
+  // The log keeps a step as text, and a reviewer's step is not one of the flow's step names.
+  return scope && scope.step !== step ? storage.run({ ...scope, step: step as StepEvent['step'] }, fn) : fn();
+}
+
 /** Wraps a callback so that what it records belongs to the step that is running now, even when a stream calls it later. */
 export function bindToStepScope<Args extends unknown[]>(fn: (...args: Args) => void): (...args: Args) => void {
   return AsyncLocalStorage.bind(fn);

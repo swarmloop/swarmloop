@@ -2,14 +2,10 @@ import fsPromises from 'fs/promises';
 import { existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import {
-  attemptOutputPath,
-  knownAttempts,
-  hasFinalResult,
-  outputFileFor,
-  OutputFiles,
-  stepOutput,
-} from './attempt-output';
+import { attemptOutputPath, knownAttempts, outputFileFor, OutputFiles } from './attempt-output';
+
+const stepOutput = (root: string, key: string, step: string, attempt: string | null, known?: readonly string[]) =>
+  new OutputFiles(root, known && { attempts: known }).read(key, step, attempt);
 
 function rootWith(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-attempt-output-'));
@@ -167,10 +163,5 @@ describe('attempt output', () => {
     mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, 'installed\n');
     expect(await new OutputFiles(root).read('K-1', 'setup', null)).toBe('installed\n');
-  });
-
-  it('sees a final result line', () => {
-    expect(hasFinalResult('x\n{"type":"result","subtype":"success"}\n')).toBe(true);
-    expect(hasFinalResult('process started\n')).toBe(false);
   });
 });

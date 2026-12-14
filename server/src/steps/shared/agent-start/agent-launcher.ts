@@ -11,7 +11,7 @@ import { RunStop } from '../../../agent/run/stop';
 import { AgentWorkFeed } from '../../../contract/readable-log/work-feed';
 import type { AgentWork } from '../../../contract/readable-log/work-feed';
 import { outputFileFor } from '../../../core/output/attempt-output';
-import { bindToStepScope, recordStepEvent } from '../../../core/output/step-event-scope';
+import { bindToStepScope, recordStepEvent, withScopeStep } from '../../../core/output/step-event-scope';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { sessionHome } from '../../../history/accounts/session-group';
 import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
@@ -87,6 +87,11 @@ export class AgentLauncher {
    * the next agent of its role on a provider limit. The result names the agent when it is not the one asked for.
    */
   async launch(asked: AgentLaunchRequest): Promise<LaunchResult> {
+    // A reviewer's events are stored under its own step, not under the code review's.
+    return withScopeStep(asked.step, () => this.launchWithFailover(asked));
+  }
+
+  private async launchWithFailover(asked: AgentLaunchRequest): Promise<LaunchResult> {
     const request = withAnswerErrors(asked);
     const failover = request.failover ? this.failover : undefined;
     if (!failover) {
@@ -127,11 +132,6 @@ export class AgentLauncher {
   /** Ends the rows a dead process left open in the scope, keeping their streamed cost. The caller settles the dead work; nothing runs on boot. */
   async closeLeftOpen(scope: OpenScope): Promise<void> {
     await this.calls?.closeLeftOpen(scope);
-  }
-
-  /** Counts the requests an attempt's stream holds that no server read while they streamed, on the attempt's rows. */
-  async countStream(...args: Parameters<AgentCallRecorder['countStream']>): Promise<void> {
-    await this.calls?.countStream(...args);
   }
 
   /** A launch on another runtime mounts the CLI of that runtime into the project image. */

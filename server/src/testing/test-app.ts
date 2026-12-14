@@ -91,6 +91,18 @@ function answersInBlocks(step: string): boolean {
   return BLOCK_STEPS.includes(step) || step.startsWith('code-review-');
 }
 
+/**
+ * A reviewer's process says its answer on its stream and then ends, as a real one does, so the events that the chips and
+ * the recovery of a review read exist here too. Other steps' fakes leave no stream.
+ */
+function saidByReviewer(input: AgentRunInput, answer: unknown): void {
+  const text = (answer as { responseText?: unknown } | undefined)?.responseText;
+  if (!input.step.startsWith('code-review-') || typeof text !== 'string' || text === '') return;
+  const said = { type: 'assistant', message: { content: [{ type: 'text', text }] } };
+  input.onOutput?.(`${JSON.stringify(said)}\n`);
+  input.onOutput?.('\nprocess exited 0\n');
+}
+
 type FakeSandbox = Record<string, (...args: never[]) => Promise<unknown>>;
 
 /**
@@ -302,7 +314,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         const answer = await runner.run(input.step, input);
         // A fake agent that wrote a stream to its output file is read as the real process's stdout is: through the launch's parser.
         if (input.onOutput && existsSync(input.outputFile)) input.onOutput(readFileSync(input.outputFile, 'utf8'));
-        return answer ?? (answersInBlocks(input.step) ? blocks.run(input) : undefined);
+        const given = answer ?? (answersInBlocks(input.step) ? await blocks.run(input) : undefined);
+        saidByReviewer(input, given);
+        return given;
       },
     })
     .overrideProvider(SCREEN_CAPTURE)

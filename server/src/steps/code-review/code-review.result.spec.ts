@@ -2,7 +2,6 @@ import { seedSession } from '../../testing/memory-agent-steps';
 import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
-import { mkdirSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -10,13 +9,16 @@ import type { AgentRunInput } from '../../agent/run/runner';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { resultAnswer, reviewLog } from '../../testing/result-answer';
+import { checkedSections, resultAnswer } from '../../testing/result-answer';
 import { reviewDocuments, opinionOf } from './report/record';
 import { tallyRound } from './round/review-round';
 import { selectReviewers } from './round/review-select';
 import { answerFor, boot, reportReply, result, seed, writeEnv } from './code-review.step.spec-helpers';
 
 const SUMMARY_REVIEW = 'Looked at the parser.\n\nsummary:\n- the parser keeps the segment';
+
+/** The stored events of a reviewer: what its agent said in each attempt. */
+const saying = (said: string) => ({ agentText: async () => [said] });
 
 const KINDS = ['review_code', 'review_code_result', 'review_report', 'review_report_result', 'handoff'];
 
@@ -146,8 +148,6 @@ describe('code-review step result blocks', () => {
 
 describe('a reviewer killed after its block', () => {
   it('recovers a block that carries the reason of a reviewer answering implement', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-code-review-killed-reason-'));
-    mkdirSync(join(root, 'data'), { recursive: true });
     const answer = resultAnswer('Still so.', {
       decision: 'return',
       review: 'Still so.',
@@ -155,11 +155,10 @@ describe('a reviewer killed after its block', () => {
       reason: 'The finding still holds.',
       sections: CODE_SECTIONS,
     });
-    const log = `${JSON.stringify({ type: 'result', result: answer })}\nprocess exited 0\n`;
-    writeFileSync(join(root, 'data', 'PROJ-412-code-review-code-aaa-output.txt'), log);
     const documents = { latestBody: async () => null } as unknown as DocumentRepository;
-    const selection = await selectReviewers(documents, root, {
+    const selection = await selectReviewers(documents, saying(answer), {
       key: 'PROJ-412',
+      runId: 412,
       fresh: false,
       retry: true,
       attemptId: 'aaa',
@@ -171,15 +170,16 @@ describe('a reviewer killed after its block', () => {
   });
 
   it('counts the block of the interrupted attempt and stores its result', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-code-review-killed-'));
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-410-code-review-code-aaa-output.txt'),
-      reviewLog('return', 'Found it.', 'code'),
-    );
+    const said = resultAnswer('Found it.', {
+      decision: 'return',
+      review: 'Found it.',
+      summary: ['Found it.'],
+      ...checkedSections('code'),
+    });
     const documents = { latestBody: async () => null } as unknown as DocumentRepository;
-    const selection = await selectReviewers(documents, root, {
+    const selection = await selectReviewers(documents, saying(said), {
       key: 'PROJ-410',
+      runId: 410,
       fresh: false,
       retry: true,
       attemptId: 'aaa',
@@ -206,8 +206,9 @@ describe('a stored return on an unchanged diff', () => {
     const documents = {
       latestBody: async (_key: string, kind: string) => (kind === 'review_code_result' ? stored : null),
     } as unknown as DocumentRepository;
-    const selection = await selectReviewers(documents, '/none', {
+    const selection = await selectReviewers(documents, saying(''), {
       key: 'PROJ-411',
+      runId: 411,
       fresh: false,
       retry: false,
       attemptId: null,

@@ -10,7 +10,9 @@ import { DropUnusedData1796100000000 } from '../../history/migrations/1796100000
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { save } from '../../testing/runs.spec-helpers';
-import { seededBoot } from '../runs-boot.spec-helpers';
+import { seededBoot, storeLaunch } from '../runs-boot.spec-helpers';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
 
 const LINE = `${'x'.repeat(98)}\n`;
@@ -145,10 +147,13 @@ describe('a run with a 10 MB log', () => {
     async (step) => {
       await withBigRun(async (queries, app, root) => {
         const run = await save(app.get(RunRepository), 'proj-angle', 'implement', 'waiting');
-        await app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step });
+        const callId = await seedCall(app.get(AgentCallRepository), { runKey: 'proj-angle', step, attemptId: 'att-9' });
+        await app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step, callIds: [callId] });
+        await storeLaunch(app, run, step, { launched: true, ended: true, said: ['one', 'two', 'three'] }, 'att-9');
         await writeFile(join(root, 'data', `proj-angle-${step}-att-9-output.txt`), 'one\ntwo\nthree\n');
         const visit = (await queries.step('proj-angle', step)).visits[0];
-        expect(visit).toMatchObject({ attemptId: 'att-9', logBytes: 14 });
+        // The size is that of the stored messages; the log route serves the attempt's file.
+        expect(visit).toMatchObject({ attemptId: 'att-9', logBytes: 13 });
         expect((await queries.stepLog('proj-angle', step, 'att-9')).text).toBe('one\ntwo\nthree\n');
         const history = await queries.readHistory('proj-angle');
         expect(history.stats[0]).toMatchObject({ attemptId: 'att-9' });

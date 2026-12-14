@@ -3,13 +3,13 @@ import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { getRunLog, getRunLogPage, getStep } from '../../lib/endpoints/endpoints';
+import { getRunLogPage, getStep, getStepEvents } from '../../lib/endpoints/endpoints';
 import { receive } from '../../test/environment/fake-socket';
 import { stepView, visitView } from '../../test/fixtures/fixtures';
 import { LiveBridgeProvider, useLiveActions } from '../shell';
 import { useStep } from './use-step';
 
-vi.mock('../../lib/endpoints/endpoints', () => ({ getStep: vi.fn(), getRunLog: vi.fn(), getRunLogPage: vi.fn() }));
+vi.mock('../../lib/endpoints/endpoints', () => ({ getStep: vi.fn(), getStepEvents: vi.fn(), getRunLogPage: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 function Watching({ children }: { children: ReactNode }) {
@@ -122,15 +122,19 @@ describe('useStep', () => {
     expect(screen.queryByText('first line')).not.toBeInTheDocument();
   });
 
-  it('reads a code-review step from its log when the step request fails', async () => {
+  it('reads a code-review step from its stored events when the step request fails, never from the raw log', async () => {
     vi.mocked(getStep).mockRejectedValue(new Error('step is gone'));
-    vi.mocked(getRunLog).mockResolvedValue('reviewer notes');
+    vi.mocked(getStepEvents).mockResolvedValue({
+      events: [{ kind: 'agent.message', seq: 1, text: 'reviewer notes', chars: 14 } as never],
+      next: null,
+    });
 
     render(<Probe step="code-review-security" />, { wrapper: Wrapper });
 
     expect(await screen.findByText('reviewer notes')).toBeInTheDocument();
-    expect(getRunLog).toHaveBeenCalledWith('run-1', 'code-review-security');
+    expect(getStepEvents).toHaveBeenCalledWith('run-1', 'code-review-security', 0);
   });
+
   it('shows the message of a rejected 404 ApiError', async () => {
     vi.mocked(getStep).mockRejectedValue(new ApiError(404, 'step is gone'));
 

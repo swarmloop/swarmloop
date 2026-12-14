@@ -3,11 +3,14 @@ import { reviewChipStatus } from '@contract/readable-log/review';
 import type { LiveUsage } from '@contract/views/live';
 import { mergeSamples } from '@contract/views/live-parts';
 import type { StepView } from '@contract/api';
+import { eventMessages } from '@contract/readable-log/event-messages';
+import type { StepEvent } from '@contract/steps/step-events';
 import { stepState } from '@contract/states/step-state';
 import { liveVisitKey } from '@contract/steps/visit-key';
 
-export function fileView(step: string, body: string): StepView {
-  const done = reviewChipStatus(body);
+/** The view of a step that has no stored visit yet: its log text, running until `ended` or until the log says it is done. */
+export function fileView(step: string, body: string, ended = false): StepView {
+  const done = reviewChipStatus(body) ?? (ended ? 'done' : null);
   return {
     step,
     checks: [],
@@ -264,4 +267,13 @@ export function stepText(
   const angleNotes = checks.map((item) => item.body).filter(Boolean);
   const document = selected?.body ?? (report || (angleNotes.length > 0 ? angleNotes.join('\n\n') : '') || '');
   return { logs, document };
+}
+
+/** The view of a step from its stored events: what its agent said, running until its process end is stored. */
+export function eventsView(step: string, events: StepEvent[]): StepView {
+  const body = eventMessages(events.map((event) => ({ event, output: null })))
+    .map((message) => message.text)
+    .join('\n');
+  const ended = events.some((event) => event.kind === 'agent.block' && event.block === 'status');
+  return fileView(step, body, ended);
 }

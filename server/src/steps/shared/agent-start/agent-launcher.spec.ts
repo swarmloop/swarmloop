@@ -607,3 +607,45 @@ describe('AgentLauncher chat key', () => {
     expect(run.mock.calls.map((call) => call[0].resumeChatId)).toEqual([null, null]);
   });
 });
+
+describe('AgentLauncher events of a reviewer', () => {
+  it('stores the launch and its end under the reviewer step, not under the step that runs the review', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-launcher-reviewer-'));
+    const ran = { chatId: null, tokensIn: 1, tokensOut: 1, usd: 0, calls: 1, exitCode: 0, resumed: false, samples: [] };
+    const launcher = new AgentLauncher(
+      { run: jest.fn().mockResolvedValue({ ...ran, responseText: 'done' }) } as never,
+      new RunStop(),
+      memoryAgentSteps(),
+    );
+    const run = { id: 1, runtime: 'claude', agentCalls: 0, spentUsd: 0, activeAttempt: 'attempt-1' } as RunEntity;
+    const { events, sink } = recordedEvents();
+    const scope = {
+      runId: 1,
+      attemptId: 'attempt-1',
+      step: 'code-review' as const,
+      root,
+      clock: new FakeClock(),
+      sink,
+    };
+    await runInStepScope(scope, () =>
+      launcher.launch({
+        root,
+        run,
+        key: 'run1',
+        step: 'code-review-code',
+        mode: 'agent',
+        tools: 'read',
+        runtime: 'claude',
+        model: 'm',
+        timeLimitMs: 1,
+        prompt: 'review',
+        workspace: root,
+        mounts: [],
+      }),
+    );
+    expect(events.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['agent.launched', 'agent.finished']));
+    expect(new Set(events.map(({ step, attemptId }) => `${step} ${attemptId}`))).toEqual(
+      new Set(['code-review-code attempt-1']),
+    );
+  });
+});

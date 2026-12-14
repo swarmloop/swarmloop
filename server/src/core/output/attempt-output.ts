@@ -135,17 +135,6 @@ export class OutputFiles {
   }
 }
 
-/** What one attempt of a step wrote. Never the output of two attempts joined. */
-export function stepOutput(
-  root: string,
-  key: string,
-  step: string,
-  attemptId: string | null,
-  known?: readonly string[],
-): Promise<string> {
-  return new OutputFiles(root, known && { attempts: known }).read(key, step, attemptId);
-}
-
 /** A file removed while the directory is scanned, or one outside `data/`, counts as the oldest. */
 async function modifiedAt(root: string, file: string): Promise<number> {
   const inside = resolve(file);
@@ -170,9 +159,4 @@ async function readText(root: string, file: string): Promise<string> {
   } catch {
     return '';
   }
-}
-
-/** True when the agent wrote its final result line. */
-export function hasFinalResult(output: string): boolean {
-  return output.split('\n').some((line) => line.startsWith('{"type":"result"'));
 }

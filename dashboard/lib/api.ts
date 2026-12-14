@@ -95,16 +95,6 @@ async function logResponse(
   return response.ok ? response : null;
 }
 
-export async function runLog(
-  runKey: string,
-  name: string,
-  attempt?: string,
-  paging: LogPaging = {},
-): Promise<string | null> {
-  const response = await logResponse(runKey, name, attempt, paging);
-  return response ? response.text() : null;
-}
-
 /** A part of a log: the bytes asked for, where they start in the file (`X-Log-From`) and where the file ends (`X-Log-Length`). */
 export interface LogPage {
   text: string;

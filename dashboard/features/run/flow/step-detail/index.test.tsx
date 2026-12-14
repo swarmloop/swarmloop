@@ -33,7 +33,6 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getRunFiles: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
-  getRunLog: vi.fn(),
   getRunLogPage: vi.fn(),
   getRunTranscript: vi.fn(),
 }));

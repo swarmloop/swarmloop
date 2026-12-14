@@ -6,7 +6,6 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import type { InterruptionNote } from '../../contract/states/interruption';
 import { REASON, type StateReason } from '../../contract/states/run-state';
 import type { StepName } from '../../contract/steps/steps';
-import { hasFinalResult, knownAttempts, stepOutput } from '../../core/output/attempt-output';
 import { barrier } from '../../core/runtime/barrier';
 import { Clock } from '../../core/clock';
 import { delay } from '../../core/runtime/delay';
@@ -15,8 +14,6 @@ import { isStep } from '../../core/errors/pipeline-result';
 import { stopEnd } from '../commands/stop-end';
 import { recordStepEvent, runInStepScope } from '../../core/output/step-event-scope';
 import type { CommandEntity, RunEntity, StepStatEntity } from '../../history/entities';
-import { figuresOf } from '../../history/agent-calls/agent-call';
-import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -63,7 +60,6 @@ export class RunSettler {
     private readonly rebases: RunRebase,
     private readonly workspace: WorkspaceGuard,
     private readonly checkCommands: CheckCommandRepository,
-    private readonly calls: AgentCallRepository,
     private readonly launcher: AgentLauncher,
     private readonly stream: AttemptStream,
     private readonly commands: CommandRepository,
@@ -153,9 +149,7 @@ export class RunSettler {
     slept: readonly { at: number; ms: number }[],
     decide: () => Promise<RelaunchDecision>,
   ): Promise<RelaunchDecision | null> {
-    const known = knownAttempts(run.activeAttempt, await this.visits.listStats(run.id));
-    const output = await stepOutput(this.root, run.key, run.currentStep, run.activeAttempt, known);
-    if (hasFinalResult(output)) {
+    if (run.activeAttempt !== null && (await this.events.hasResult(run.id, run.currentStep, run.activeAttempt))) {
       await this.recordInterrupted(run);
       return this.interrupted(run, decide);
     }
@@ -281,7 +275,7 @@ export class RunSettler {
 
   /**
    * The visit of an attempt whose process died, charged with what the log holds for the attempt: the streamed cost
-   * of its rows that no stored visit holds yet, and the requests its output files hold that no server read. The run
+   * of its rows that no stored visit holds yet. Each request was written to its row as it streamed. The run
    * is saved with it: `waiting` with the relaunch command when the decision says so, else `failed`. The decision is
    * taken after the charge, the last thing that takes time here.
    */
@@ -291,14 +285,8 @@ export class RunSettler {
     const model = agent?.model ?? null;
     if (run.activeAttempt !== null) {
       await this.launcher.closeLeftOpen({ attemptId: run.activeAttempt });
-      for (const streamed of await this.stream.read(run, (step) =>
-        stepOutput(this.root, run.key, step, run.activeAttempt),
-      )) {
-        await this.launcher.countStream(streamed.subject, streamed.agent, streamed.requests, streamed.final);
-      }
     }
-    const rows = run.activeAttempt === null ? [] : await this.calls.rowsOfAttempt(run.activeAttempt);
-    const charge = figuresOf(rows);
+    const charge = await this.stream.read(run);
     run.spentUsd += charge.usd;
     const decision = await decide();
     writeRunState(
@@ -321,7 +309,7 @@ export class RunSettler {
       tokensOut: charge.tokensOut,
       usd: charge.usd,
       samples: [],
-      callIds: rows.map((row) => row.id),
+      callIds: charge.callIds,
       httpCalls: [],
       document: null,
       documents: [
