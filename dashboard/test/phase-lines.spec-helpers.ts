@@ -61,6 +61,19 @@ export interface Phases {
   teardownMs?: number;
   /** The last navigation of the test's page's main frame; unset when the page sent no navigation request. */
   navigation?: Navigation;
+  /** What the worker's connection carried of the page's last navigate command; unset when it was not watched. */
+  browserNavigation?: BrowserNavigation;
+}
+
+/**
+ * What the worker's own connection to the browser carried of the page's last navigate command (Page.navigate), in
+ * milliseconds from the start of the test's steps: the command it sent, the browser's answer to it and the browser's first
+ * document request on the page's session. Playwright's API shows none of the three, so they are read from the messages.
+ */
+interface BrowserNavigation {
+  sentMs?: number;
+  answeredMs?: number;
+  requestMs?: number;
 }
 
 /**
@@ -85,13 +98,29 @@ function navigationFields(navigation: Navigation): string {
   );
 }
 
-/** The one line of a test. A line without the navigation's fields means the page sent no navigation request. */
+function browserNavigationFields(browserNavigation: BrowserNavigation): string {
+  return (
+    `, the page's navigate command sent ${formatMs(browserNavigation.sentMs)}, ` +
+    `answered ${formatMs(browserNavigation.answeredMs)}, ` +
+    `the browser's navigation request ${formatMs(browserNavigation.requestMs)}`
+  );
+}
+
+/**
+ * The one line of a test. A line without the navigation's fields means the page sent no navigation request.
+ * The navigate command's fields come last and only when the connection was watched.
+ * The command not sent means the page never sent a navigate command.
+ * Sent and not answered means the command or its answer was lost between the connection and the browser.
+ * Answered with no browser request means the browser held the navigation's request.
+ * A browser request with no navigation fields means the page did not take the browser's events.
+ */
 export function phaseLine(title: string, phases: Phases): string {
   return (
     `phases of ${title}: page in its own window ${formatMs(phases.windowMs)}, ` +
     `app's first answer ${formatMs(phases.firstAnswerMs)}, first API answer ${formatMs(phases.firstApiAnswerMs)}, ` +
     `context ${formatMs(phases.contextMs)}, runner's work since the worker's previous step ${formatMs(phases.sincePreviousStepMs)}, ` +
     `test steps ${formatMs(phases.stepsMs)}, page teardown ${formatMs(phases.teardownMs)}` +
-    (phases.navigation ? navigationFields(phases.navigation) : '')
+    (phases.navigation ? navigationFields(phases.navigation) : '') +
+    (phases.browserNavigation ? browserNavigationFields(phases.browserNavigation) : '')
   );
 }

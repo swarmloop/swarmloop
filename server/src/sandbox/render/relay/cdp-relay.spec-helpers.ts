@@ -10,8 +10,11 @@ import { clientFrame } from './ws-frames.spec-helpers';
 
 type Json = Record<string, unknown>;
 
-/** A reply goes to the connection of the message; a function makes an event for each open connection, by the order they opened. */
-export type Reply = Json | ((connection: number) => Json);
+/**
+ * A reply goes to the connection of the message; a function makes an event for each open connection, by the order they
+ * opened, and returns undefined for a connection that is not sent it.
+ */
+export type Reply = Json | ((connection: number) => Json | undefined);
 
 /** A fake renderer: /json/version, and a browser endpoint that records what it is sent. */
 export class FakeBrowser {
@@ -30,8 +33,8 @@ export class FakeBrowser {
   private server: Server = createServer();
   private port = 0;
 
-  /** Answers each message; the replies are sent to the connection it came from. */
-  constructor(private readonly respond: (message: Json) => Reply[] = () => []) {}
+  /** Answers each message, given its sender's position among the open connections; the replies go to the sender. */
+  constructor(private readonly respond: (message: Json, connection: number) => Reply[] = () => []) {}
 
   /** From now on a connection to the browser endpoint is asked for but never answered. */
   stallUpgrades(): void {
@@ -137,7 +140,7 @@ export class FakeBrowser {
         if (message.type !== 'text') continue;
         const parsed = JSON.parse(message.data.toString()) as Json;
         this.received.push(parsed);
-        for (const reply of this.respond(parsed)) {
+        for (const reply of this.respond(parsed, [...this.sockets].indexOf(socket))) {
           if (typeof reply === 'function') this.broadcast(reply);
           else socket.write(encodeFrame(OPCODE.text, JSON.stringify(reply)));
         }
@@ -146,9 +149,10 @@ export class FakeBrowser {
     });
   }
 
-  private broadcast(event: (connection: number) => Json): void {
+  private broadcast(event: (connection: number) => Json | undefined): void {
     [...this.sockets].forEach((socket, connection) => {
-      socket.write(encodeFrame(OPCODE.text, JSON.stringify(event(connection))));
+      const message = event(connection);
+      if (message) socket.write(encodeFrame(OPCODE.text, JSON.stringify(message)));
     });
   }
 
@@ -216,10 +220,10 @@ export class TestClient {
     this.socket.write(bytes);
   }
 
-  /** Resolves with the first event of this method that has arrived. */
-  async event(method: string): Promise<Json> {
+  /** Resolves with the first event of this method that has arrived and that matches. */
+  async event(method: string, matches: (message: Json) => boolean = () => true): Promise<Json> {
     for (;;) {
-      const found = this.messages.find((message) => message.method === method);
+      const found = this.messages.find((message) => message.method === method && matches(message));
       if (found) return found;
       await new Promise<void>((resolve) => this.waiters.push(resolve));
     }
