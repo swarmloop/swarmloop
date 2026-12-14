@@ -150,6 +150,14 @@ describe('the fixture API', () => {
     }
   });
 
+  it('answers the transcript of a step with an empty page, and no transcript of an unknown step', async () => {
+    expect(await answer('/runs/run-working/steps/implement/transcript')).toEqual({
+      status: 200,
+      body: { events: [], before: null },
+    });
+    expect((await answer('/runs/run-working/steps/nonsense/transcript')).status).toBe(404);
+  });
+
   it('answers the files, the history and the settings of the pages', async () => {
     const history = (await answer('/runs/run-working/history')).body as HistoryView;
     expect(history.launches.length).toBeGreaterThan(0);

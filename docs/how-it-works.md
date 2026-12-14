@@ -34,7 +34,7 @@ A defect found by the checks, a reviewer, the commit step or CI sends the run **
 
 Every model step and every check runs in a fresh container that holds only the run's own worktrees. It reaches the network only through the egress proxy, which lets a step reach only its own hosts, and a model key is replaced by a placeholder inside the container, so the agent cannot print it. Nothing a run writes lands in a folder of your machine. The rules are in [Sandbox and network](../architecture/sandbox-and-network.md).
 
-The server keeps one SQLite history of every run: its prompt, each document a step wrote, each model request and response, each return, each call to the code host and the tracker, tokens, dollars, CPU and memory. An identical document is stored once. The data volume holds secrets (the Codex login, the session files and the database): never share it and never serve it. The dashboard mounts no host folder and reads step logs only through the API ([Storage and housekeeping](../architecture/storage-and-housekeeping.md)).
+The server keeps one SQLite history of every run: its prompt, each document a step wrote, each model request and response, each return, each call to the code host and the tracker, tokens, dollars, CPU and memory. An identical document is stored once. The data volume holds secrets (the Codex login and the database, which also holds the agents' chat sessions): never share it and never serve it. The dashboard mounts no host folder and reads step logs only through the API ([Storage and housekeeping](../architecture/storage-and-housekeeping.md)).
 
 ## Rebase in one click
 

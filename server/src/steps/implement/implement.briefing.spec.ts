@@ -1,3 +1,5 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
@@ -54,13 +56,15 @@ async function subtask(key: string, parentContract = CONTRACT) {
   return { app, runs, documents, parent, sibling, run };
 }
 
-function resumeChat(key: string): void {
-  mkdirSync(join(once.root(), 'data', 'agent-state', key, 'implement'), { recursive: true });
-  writeFileSync(
-    join(once.root(), 'data', `${key}-implement-session.json`),
-    // A subtask's implement runs on the agent of the subtask tier, which this setup leaves at its default runtime.
-    JSON.stringify({ runtime: 'claude', chatId: 'impl-chat', completed: true, usd: 0, resultName: 'implementation' }),
-  );
+async function resumeChat(app: ReturnType<typeof once.app>, key: string): Promise<void> {
+  mkdirSync(join(once.root(), 'data', 'runs', key, 'agent-state', 'implement'), { recursive: true });
+  // A subtask's implement runs on the agent of the subtask tier, which this setup leaves at its default runtime.
+  await seedSession(app.get(AgentStepRepository), key, 'implement', {
+    runtime: 'claude',
+    chatId: 'impl-chat',
+    usd: 0,
+    resultName: 'implementation',
+  });
 }
 
 const promptOf = (): string => (once.agent.mock.calls[0]?.[0] as AgentRunInput).prompt;
@@ -101,7 +105,7 @@ describe('what a subtask is told in implement', () => {
       'starter_briefing',
       JSON.stringify({ 'impl-chat': { decisions: [], merged: ['b'], items: { tool: 'delivered' } } }),
     );
-    resumeChat('PROJ-1902');
+    await resumeChat(app, 'PROJ-1902');
 
     await app.get(PipelineService).step('implement', 'PROJ-1902');
 

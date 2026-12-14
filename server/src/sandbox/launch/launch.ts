@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'path';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { runStateFolder } from '../../core/files/run-folder';
 import { assertLaunchAllowed, envArgs } from './guard';
 import { readDefaultSettings } from '../../config/env/load-env';
 import { rawEnv } from '../../config/env/process-env';
@@ -116,7 +117,7 @@ export function agentStateDir(root: string, key: string, step?: string): string 
   if (!isStateName(key)) {
     throw new SwarmloopError('sandbox container name is invalid');
   }
-  const base = join(root, 'data', 'agent-state', key);
+  const base = runStateFolder(root, key);
   if (!step) {
     return base;
   }

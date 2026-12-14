@@ -121,7 +121,7 @@ export class PlanConversation {
     runtime: string,
     startSession: boolean,
   ): Promise<{ received: string | null; fresh: boolean } | null> {
-    const chat = await resumableChat(root(this.config), key, 'plan', runtime);
+    const chat = await resumableChat(this.door.agentSteps, root(this.config), key, 'plan', runtime);
     if (chat?.chatId) return { received: chat.resultName ?? null, fresh: false };
     return startSession ? { received: null, fresh: true } : null;
   }

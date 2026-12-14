@@ -5,7 +5,7 @@ import { type PhaseTimes, timed } from '../../core/output/phase-times';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import { doneItems } from './done-items';
 import { DoneFigures, type RunFigures } from './done-figures';
-import { RunListRows } from '../run-queries/run-list-rows';
+import { RunListRows } from '../run-queries/run-list/rows';
 
 /**
  * The latest finished items for the Overview, with their cost and returns. A finished item's figures are the ones

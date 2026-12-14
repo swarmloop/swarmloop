@@ -1,16 +1,14 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { getFlow, getRunLog, replayStep, resumeRun, stopRun } from '../../lib/endpoints/endpoints';
+import { getFlow, replayStep, resumeRun, stopRun } from '../../lib/endpoints/endpoints';
 import { emitted, receive } from '../../test/environment/fake-socket';
 import { flowView } from '../../test/fixtures/fixtures';
-import { reviewLog } from '../../test/fixtures/review-log';
 import { LiveBridgeProvider } from '../shell';
 import { useRunFlow } from './use-run-flow';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
-  getRunLog: vi.fn(),
   stopRun: vi.fn(),
   replayStep: vi.fn(),
   resumeRun: vi.fn(),
@@ -28,42 +26,26 @@ function Probe({ runKey }: { runKey: string }) {
 }
 
 describe('useRunFlow', () => {
-  it('keeps pending review probes tied to their original effect', async () => {
+  it('shows a running reviewer as the flow view says it, and reads no log for it', async () => {
     const step = 'code-review-quality';
-    const reviewing = flowView({
-      name: 'Original review',
-      currentStep: 'code-review',
-      phases: [{ phase: 'code-review', steps: [{ name: step, status: 'running', current: true, attempts: 0 }] }],
-    });
-    let finish: ((raw: string | null) => void) | undefined;
-    const pending = new Promise<string | null>((resolve) => {
-      finish = resolve;
-    });
-    vi.mocked(getRunLog).mockResolvedValue(null).mockReturnValueOnce(pending);
-    vi.mocked(getFlow)
-      .mockResolvedValueOnce(reviewing)
-      .mockResolvedValueOnce(flowView({ key: 'run-2', name: 'Other run' }))
-      .mockResolvedValueOnce({ ...reviewing, name: 'Fresh review' });
+    const reviewing = (status: string) =>
+      flowView({
+        name: `Review ${status}`,
+        currentStep: 'code-review',
+        phases: [{ phase: 'code-review', steps: [{ name: step, status, current: true, attempts: 0 }] }],
+      });
+    vi.mocked(getFlow).mockResolvedValue(reviewing('running'));
 
     function ReviewProbe({ runKey }: { runKey: string }) {
       const { flow } = useRunFlow(runKey);
       return <p>{flow ? `${flow.name}: ${flow.phases[0].steps[0].status}` : 'Loading'}</p>;
     }
 
-    const { rerender } = render(<ReviewProbe runKey="run-1" />, { wrapper: LiveBridgeProvider });
-    await screen.findByText('Original review: running');
-    act(() => receive('log', { key: 'run-1', step, at: 0, text: 'working' }));
-    rerender(<ReviewProbe runKey="run-2" />);
-    await screen.findByText('Other run: running');
-    rerender(<ReviewProbe runKey="run-1" />);
-    await screen.findByText('Fresh review: running');
+    render(<ReviewProbe runKey="run-1" />, { wrapper: LiveBridgeProvider });
+    await screen.findByText('Review running: running');
+    act(() => receive('flow', { key: 'run-1', view: reviewing('done') }));
 
-    await act(async () => {
-      finish?.(reviewLog('return'));
-      await pending;
-    });
-
-    expect(screen.getByText('Fresh review: running')).toBeInTheDocument();
+    expect(await screen.findByText('Review done: done')).toBeInTheDocument();
   });
 
   it('applies the flow from GET /runs/:key on mount', async () => {

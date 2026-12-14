@@ -1,4 +1,3 @@
-import { mkdirSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { EventEmitter } from 'events';
@@ -13,7 +12,10 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { AgentProcessRunner, type AgentRunInput } from './runner';
+import type { SessionSlot } from './input';
 import { RunStop } from './stop';
+import { sessionSlot } from './session';
+import { memoryAgentSteps } from '../../testing/memory-agent-steps';
 import type { StoredModels } from '../models/stored-models';
 import { pricedModels } from '../models/stored-models.spec-helpers';
 
@@ -62,12 +64,16 @@ export function sandbox(spawn: jest.Mock): SandboxService {
   } as unknown as SandboxService;
 }
 
-export function input(root: string, outputFile: string, patch: Partial<AgentRunInput> = {}): AgentRunInput {
+export function input(root: string, patch: Partial<AgentRunInput> = {}): AgentRunInput {
   return {
     prompt: 'follow up',
     workspace: root,
-    outputFile,
-    sessionFile: join(root, 'data', 'run1-plan-session.json'),
+    sessionFile: sessionSlot(memoryAgentSteps(), {
+      runKey: 'run1',
+      chatKey: 'run1',
+      home: 'plan',
+      runtime: patch.runtime ?? 'cursor',
+    }),
     runtime: 'cursor',
     model: 'm',
     agentCalls: 0,
@@ -113,12 +119,10 @@ export async function start(
 ): Promise<{
   result: Awaited<ReturnType<AgentProcessRunner['run']>>;
   launches: SandboxLaunch[];
-  outputFile: string;
   root: string;
+  session: SessionSlot;
 }> {
   const root = await mkdtemp(join(tmpdir(), `swarmloop-agent-${label}-`));
-  const outputFile = join(root, 'data', 'run1-implement-output.txt');
-  mkdirSync(join(root, 'data'), { recursive: true });
   const pending = [...steps];
   let now = Date.now();
   const clock = steps.some((step) => step.advance) ? jest.spyOn(Date, 'now').mockImplementation(() => now) : null;
@@ -148,8 +152,9 @@ export async function start(
     const runtime = env.AGENTS_IMPLEMENT
       ? parseAgentList('AGENTS_IMPLEMENT', env.AGENTS_IMPLEMENT)[0].runtime
       : 'cursor';
-    const result = await runner.run(input(root, outputFile, { runtime, ...patch }));
-    return { result, launches, outputFile, root };
+    const request = input(root, { runtime, ...patch });
+    const result = await runner.run(request);
+    return { result, launches, root, session: request.sessionFile };
   } finally {
     clock?.mockRestore();
   }

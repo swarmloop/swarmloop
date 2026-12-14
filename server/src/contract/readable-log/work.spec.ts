@@ -1,4 +1,4 @@
-import { AgentWorkFeed, type AgentWork } from './readable-log';
+import { AgentWorkFeed, type AgentWork } from './work-feed';
 
 function lines(...records: object[]): string {
   return records.map((record) => `${JSON.stringify(record)}\n`).join('');
@@ -42,7 +42,16 @@ describe('AgentWorkFeed', () => {
     );
     expect(run(stream)).toEqual([
       { kind: 'message', text: 'Reading the file first.' },
-      { kind: 'tool', tool: 'read', target: 'src/app.ts', status: 'ok', durationMs: 10, resultLine: 'const app = 1;' },
+      {
+        kind: 'tool',
+        tool: 'read',
+        target: 'src/app.ts',
+        detail: '/work/demo/src/app.ts',
+        status: 'ok',
+        durationMs: 10,
+        resultLine: 'const app = 1;',
+        output: 'const app = 1;\nmore',
+      },
       {
         kind: 'tool',
         tool: 'shell',
@@ -51,6 +60,7 @@ describe('AgentWorkFeed', () => {
         durationMs: 10,
         resultLine: 'exit 2',
         errorLine: 'boom',
+        output: 'Exit code 2\nboom',
       },
       { kind: 'message', text: 'The tests fail.' },
     ]);
@@ -70,8 +80,17 @@ describe('AgentWorkFeed', () => {
       { type: 'item.completed', item: { id: 'm', type: 'agent_message', text: 'Done.' } },
     );
     expect(run(stream)).toEqual([
-      { kind: 'tool', tool: 'shell', target: 'ls', status: 'ok', durationMs: 10, resultLine: 'exit 0' },
-      { kind: 'tool', tool: 'edit', target: 'x.ts', status: 'ok', durationMs: 0, resultLine: '' },
+      { kind: 'tool', tool: 'shell', target: 'ls', status: 'ok', durationMs: 10, resultLine: 'exit 0', output: 'a\nb' },
+      {
+        kind: 'tool',
+        tool: 'edit',
+        target: 'x.ts',
+        detail: '/work/demo/x.ts',
+        status: 'ok',
+        durationMs: 0,
+        resultLine: '',
+        output: '',
+      },
       { kind: 'message', text: 'Done.' },
     ]);
   });
@@ -98,8 +117,24 @@ describe('AgentWorkFeed', () => {
       },
     );
     expect(run(stream)).toEqual([
-      { kind: 'tool', tool: 'grep', target: 'TODO src', status: 'ok', durationMs: 10, resultLine: '3 files' },
-      { kind: 'tool', tool: 'shell', target: 'git status', status: 'ok', durationMs: 10, resultLine: 'exit 0' },
+      {
+        kind: 'tool',
+        tool: 'grep',
+        target: 'TODO src',
+        status: 'ok',
+        durationMs: 10,
+        resultLine: '3 files',
+        output: '3 files',
+      },
+      {
+        kind: 'tool',
+        tool: 'shell',
+        target: 'git status',
+        status: 'ok',
+        durationMs: 10,
+        resultLine: 'exit 0',
+        output: 'clean',
+      },
     ]);
   });
 
@@ -114,5 +149,42 @@ describe('AgentWorkFeed', () => {
       message: { content: [{ type: 'tool_use', id: 'a', name: 'Bash', input: { command: 'sleep 99' } }] },
     });
     expect(run(stream)).toMatchObject([{ kind: 'tool', status: 'unfinished', target: 'sleep 99' }]);
+  });
+
+  it('hands out thinking, a result with only its unsaid text, a notice, a note and the end line as blocks, in order', () => {
+    const stream =
+      lines(
+        { type: 'thinking', text: 'Let me look.' },
+        { type: 'assistant', message: { content: [{ type: 'text', text: 'Already said.' }] } },
+        { type: 'error', message: 'rate limited' },
+        { type: 'result', result: 'Already said.\nNot said yet.' },
+      ) + 'a stray line\nprocess exited 0\n';
+    expect(run(stream).map((work) => work.kind === 'block' && [work.block, work.type, work.text])).toEqual([
+      ['thinking', 'thinking', 'Let me look.'],
+      false,
+      ['notice', 'error', expect.any(String)],
+      ['result', 'result', 'Not said yet.'],
+      ['notice', 'note', 'a stray line'],
+      ['status', 'status', 'process exited 0'],
+    ]);
+  });
+
+  it('hands out a result that repeats what was said as an empty result block', () => {
+    const stream = lines(
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'All done.' }] } },
+      { type: 'result', result: 'All done.' },
+    );
+    expect(run(stream)).toEqual([
+      { kind: 'message', text: 'All done.' },
+      { kind: 'block', block: 'result', type: 'result', text: '' },
+    ]);
+  });
+
+  it('gives an unfinished tool no output', () => {
+    const stream = lines({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', id: 'a', name: 'Bash', input: { command: 'sleep 99' } }] },
+    });
+    expect(run(stream)).toMatchObject([{ kind: 'tool', status: 'unfinished', output: '' }]);
   });
 });

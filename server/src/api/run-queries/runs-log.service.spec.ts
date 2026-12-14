@@ -1,12 +1,12 @@
 import 'reflect-metadata';
-import { storeRun } from '../../testing/store-run.spec-helpers';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import fsPromises, { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
+import { existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { checkOutputPath } from '../../core/output/check-output';
+import { runLogDir, runLogPath } from '../../core/output/run-logs';
 import { CheckCommandRepository } from '../../history/commands/check-command.repository';
-import type { RunEntity } from '../../history/entities';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -28,109 +28,62 @@ async function withApp(
   }
 }
 
-async function attempt(visits: VisitRepository, run: RunEntity, attemptId: string, step: string): Promise<void> {
-  const stat = await visits.finishVisit(run, { ...repositoryVisit(), step });
-  stat.attemptId = attemptId;
-  await visits.saveStat(stat);
-}
-
-const log = (root: string, name: string, body: string) => writeFile(join(root, 'data', name), body);
+/** Writes the output of a shell step where the step writes it: the run's log folder. */
+const shellOutput = (root: string, key: string, phase: string, body: string) =>
+  writeFile(runLogPath(root, key, `${phase}-output`), body);
 
 describe('step log api', () => {
-  it('reads the file of an attempt, the newest file without one, and a reviewer log of the parent attempt', async () => {
+  it('serves the output of a shell step from the run log folder by its path, and its size', async () => {
     await withApp(async (queries, app, root) => {
-      const run = await save(app.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const run = await save(app.get(RunRepository), 'proj-1', 'checks', 'waiting');
       const visits = app.get(VisitRepository);
-      await attempt(visits, run, 'att-1', 'implement');
-      await attempt(visits, run, 'rev-1', 'code-review');
-      await log(root, 'proj-1-implement-att-1-output.txt', 'first\n');
-      await log(root, 'proj-1-code-review-security-rev-1-output.txt', 'reviewer\n');
-      expect((await queries.stepLog('proj-1', 'implement', 'att-1')).text).toBe('first\n');
-      expect((await queries.stepLog('proj-1', 'implement', null)).text).toBe('first\n');
-      expect((await queries.stepLog('proj-1', 'code-review-security', 'rev-1')).text).toBe('reviewer\n');
+      await visits.finishVisit(run, { ...repositoryVisit(), step: 'checks' });
+      await shellOutput(root, 'proj-1', 'setup', 'installing\n');
+      await shellOutput(root, 'proj-1', 'checks', 'checking\n');
+      expect((await queries.stepLog('proj-1', 'setup', null)).text).toBe('installing\n');
+      expect((await queries.stepLog('proj-1', 'checks', null)).text).toBe('checking\n');
+      expect((await queries.step('proj-1', 'checks')).visits[0].logBytes).toBe('checking\n'.length);
     });
   });
 
-  it('reads the newest chat output with attempt rows stored, though no row names the chat attempt', async () => {
+  it('gives an agent visit no log size and no log, though a file of that name is in data/', async () => {
     await withApp(async (queries, app, root) => {
-      const run = await save(app.get(RunRepository), 'proj-4', 'implement', 'waiting');
-      await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
-      await log(root, 'proj-4-implement-att-1-output.txt', 'work\n');
-      await log(root, 'proj-4-chat-talk-9-output.txt', 'answer\n');
-      expect((await queries.stepLog('proj-4', 'chat', null)).text).toBe('answer\n');
-    });
-  });
-
-  it('lists data/ only for a lookup with no attempt to start from', async () => {
-    await withApp(async (queries, app, root) => {
-      const run = await save(app.get(RunRepository), 'proj-5', 'implement', 'waiting');
-      await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
-      await log(root, 'proj-5-implement-att-1-output.txt', 'work\n');
-      const listing = jest.spyOn(fsPromises, 'readdir');
-      try {
-        expect((await queries.stepLog('proj-5', 'implement', 'att-1')).text).toBe('work\n');
-        expect((await queries.step('proj-5', 'implement')).visits[0].logBytes).toBe(5);
-        expect(listing).not.toHaveBeenCalled();
-        await queries.stepLog('proj-5', 'implement', null);
-        expect(listing).toHaveBeenCalledTimes(1);
-      } finally {
-        listing.mockRestore();
-      }
-    });
-  });
-
-  it('counts every line of the log of a stored visit that is longer than one read chunk', async () => {
-    await withApp(async (queries, app, root) => {
-      const run = await save(app.get(RunRepository), 'proj-6', 'implement', 'waiting');
-      await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
-      const body = Array.from({ length: 20_000 }, (_, index) => `line ${index}`).join('\n');
-      await log(root, 'proj-6-implement-att-1-output.txt', body);
-      const [visit] = (await queries.step('proj-6', 'implement')).visits;
-      expect(Buffer.byteLength(body)).toBeGreaterThan(3 * 64 * 1024);
-      expect(visit).toMatchObject({ logBytes: Buffer.byteLength(body), logLines: 20_000 });
-    });
-  });
-
-  it('reads the active attempt of the running step and redacts tokens', async () => {
-    await withApp(async (queries, app, root) => {
-      const runs = app.get(RunRepository);
-      const run = await save(runs, 'proj-2', 'plan', 'running');
-      run.activeAttempt = 'live-1';
-      await storeRun(runs, run);
-      await log(root, 'proj-2-plan-live-1-output.txt', 'push ghp_abcdef123456 done\n');
-      expect((await queries.stepLog('proj-2', 'plan', 'live-1')).text).toBe('push *** done\n');
+      const run = await save(app.get(RunRepository), 'proj-2', 'implement', 'waiting');
+      const stat = await app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'implement' });
+      stat.attemptId = 'att-1';
+      await app.get(VisitRepository).saveStat(stat);
+      await writeFile(join(root, 'data', 'proj-2-implement-att-1-output.txt'), 'old output\n');
+      expect((await queries.step('proj-2', 'implement')).visits[0].logBytes).toBe(0);
+      await expect(queries.stepLog('proj-2', 'implement', 'att-1')).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 
   it('answers an empty file with an empty log', async () => {
     await withApp(async (queries, app, root) => {
       await save(app.get(RunRepository), 'proj-3', 'plan', 'waiting');
-      await log(root, 'proj-3-plan-output.txt', '');
-      expect((await queries.stepLog('proj-3', 'plan', null)).text).toBe('');
+      await shellOutput(root, 'proj-3', 'setup', '');
+      expect((await queries.stepLog('proj-3', 'setup', null)).text).toBe('');
     });
   });
 
-  it('refuses paths, unknown runs, unknown steps, foreign attempts and missing files with 404', async () => {
+  it('refuses paths, unknown runs, unknown steps and missing files with 404, and creates no folder', async () => {
     await withApp(async (queries, app, root) => {
-      const run = await save(app.get(RunRepository), 'proj-4', 'implement', 'waiting');
-      await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
-      await log(root, 'proj-4-implement-att-1-output.txt', 'x');
-      await log(root, 'proj-4-plan-att-1-output.txt', 'secret');
+      await save(app.get(RunRepository), 'proj-4', 'implement', 'waiting');
       const refused = [
-        ['../..', 'plan', null],
-        ['/etc', 'plan', null],
-        ['nope', 'plan', null],
-        ['proj-4', '../../etc/passwd', null],
-        ['proj-4', '/etc/passwd', null],
-        ['proj-4', 'swarmloop', null],
-        ['proj-4', 'implement', '../att-1'],
-        ['proj-4', 'implement', '/etc/passwd'],
-        ['proj-4', 'plan', 'att-1'],
-        ['proj-4', 'commit', null],
+        ['../..', 'setup'],
+        ['/etc', 'setup'],
+        ['nope', 'setup'],
+        ['proj-4', '../../etc/passwd'],
+        ['proj-4', '/etc/passwd'],
+        ['proj-4', 'swarmloop'],
+        ['proj-4', 'commit'],
+        ['proj-4', 'plan'],
+        ['proj-4', 'setup'],
       ] as const;
-      for (const [key, step, attempt] of refused) {
-        await expect(queries.stepLog(key, step, attempt)).rejects.toBeInstanceOf(NotFoundException);
+      for (const [key, step] of refused) {
+        await expect(queries.stepLog(key, step, null)).rejects.toBeInstanceOf(NotFoundException);
       }
+      expect(existsSync(runLogDir(root, 'proj-4'))).toBe(false);
     });
   });
 
@@ -139,38 +92,64 @@ describe('step log api', () => {
 
     async function seeded(test: (queries: RunQueriesService) => Promise<void>): Promise<void> {
       await withApp(async (queries, app, root) => {
-        const run = await save(app.get(RunRepository), 'proj-5', 'implement', 'waiting');
-        await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
-        await log(root, 'proj-5-implement-att-1-output.txt', numbered);
+        await save(app.get(RunRepository), 'proj-5', 'implement', 'waiting');
+        await shellOutput(root, 'proj-5', 'setup', numbered);
         await test(queries);
       });
     }
 
-    it('answers the last lines for tail, the lines from a 1-based line for from, and both together', async () => {
+    it('answers the last bytes first, an earlier slice by before, and starts each slice at a line start', async () => {
       await seeded(async (queries) => {
-        const read = async (paging: { tail?: string; from?: string }) =>
-          (await queries.stepLog('proj-5', 'implement', 'att-1', paging)).text;
-        expect(await read({ tail: '2' })).toBe('line 9\nline 10\n');
-        expect(await read({ tail: '50' })).toBe(numbered);
-        expect(await read({ from: '9' })).toBe('line 9\nline 10\n');
-        expect(await read({ from: '3', tail: '2' })).toBe('line 3\nline 4\n');
-        expect(await read({})).toBe(numbered);
-        expect((await queries.stepLog('proj-5', 'implement', 'att-1', { tail: '2' })).length).toBe(numbered.length);
+        const read = (paging: { before?: string; size?: string }) => queries.stepLog('proj-5', 'setup', null, paging);
+        const last = await read({ size: '20' });
+        expect(last).toEqual({ text: 'line 9\nline 10\n', length: numbered.length, from: numbered.length - 15 });
+        const earlier = await read({ before: String(last.from), size: '20' });
+        expect(earlier.text).toBe('line 7\nline 8\n');
+        expect(earlier.from).toBe(last.from - 14);
+        expect((await read({ before: '14', size: '20' })).text).toBe('line 1\nline 2\n');
+        expect(await read({ size: '1000' })).toEqual({ text: numbered, length: numbered.length, from: 0 });
+        expect((await read({})).text).toBe(numbered);
       });
     });
 
-    it('redacts the file before it cuts, and refuses a value that is not a count', async () => {
+    it('serves a slice with no newline from its own start, so a long line still pages', async () => {
       await withApp(async (queries, app, root) => {
-        const run = await save(app.get(RunRepository), 'proj-6', 'implement', 'waiting');
-        await attempt(app.get(VisitRepository), run, 'att-1', 'implement');
-        await log(root, 'proj-6-implement-att-1-output.txt', 'a\nBearer\nabc123\nb\n');
-        const tail = await queries.stepLog('proj-6', 'implement', 'att-1', { tail: '2' });
-        expect(tail.text).toBe('Bearer ***\nb\n');
-        expect(tail.length).toBe('a\nBearer\nabc123\nb\n'.length);
-        await expect(queries.stepLog('proj-6', 'implement', 'att-1', { tail: '-1' })).rejects.toBeInstanceOf(
+        await save(app.get(RunRepository), 'proj-7', 'implement', 'waiting');
+        await shellOutput(root, 'proj-7', 'setup', `a\n${'x'.repeat(30)}\n`);
+        const read = await queries.stepLog('proj-7', 'setup', null, { size: '10' });
+        expect(read).toMatchObject({ text: 'xxxxxxxxx\n', from: 23 });
+      });
+    });
+
+    it('reads one slice of a long log and never the whole file', async () => {
+      await withApp(async (queries, app, root) => {
+        await save(app.get(RunRepository), 'proj-8', 'implement', 'waiting');
+        const body = Array.from({ length: 20_000 }, (_, index) => `line ${index}`).join('\n');
+        await shellOutput(root, 'proj-8', 'setup', body);
+        const whole = jest.spyOn(fsPromises, 'readFile');
+        try {
+          const read = await queries.stepLog('proj-8', 'setup', null, { size: '100' });
+          expect(read.length).toBe(Buffer.byteLength(body));
+          expect(Buffer.byteLength(read.text)).toBeLessThanOrEqual(100);
+          expect(read.text.endsWith('line 19999')).toBe(true);
+          expect(whole).not.toHaveBeenCalled();
+        } finally {
+          whole.mockRestore();
+        }
+      });
+    });
+
+    it('redacts the slice, and refuses a value that is not a count', async () => {
+      await withApp(async (queries, app, root) => {
+        await save(app.get(RunRepository), 'proj-6', 'implement', 'waiting');
+        await shellOutput(root, 'proj-6', 'setup', 'a\npush ghp_abcdef123456 done\nb\n');
+        const tail = await queries.stepLog('proj-6', 'setup', null, { size: '30' });
+        expect(tail.text).toBe('push *** done\nb\n');
+        expect(tail.length).toBe('a\npush ghp_abcdef123456 done\nb\n'.length);
+        await expect(queries.stepLog('proj-6', 'setup', null, { size: '-1' })).rejects.toBeInstanceOf(
           BadRequestException,
         );
-        await expect(queries.stepLog('proj-6', 'implement', 'att-1', { from: 'x' })).rejects.toBeInstanceOf(
+        await expect(queries.stepLog('proj-6', 'setup', null, { before: 'x' })).rejects.toBeInstanceOf(
           BadRequestException,
         );
       });
@@ -190,14 +169,18 @@ describe('step log api', () => {
       await writeFile(checkOutputPath(root, key, 'checks', 'att-1', 0), body);
     }
 
-    it('reads the full output of a command with fifty thousand lines through the step log route', async () => {
+    it('pages the output of a command with fifty thousand lines through the step log route', async () => {
       await withApp(async (queries, app, root) => {
         const body = `${Array.from({ length: 50_000 }, (_, line) => `line ${line}`).join('\n')}\n`;
         await checksRun(app, root, 'proj-8', body);
-        expect((await queries.stepLog('proj-8', 'checks', 'att-1', { command: '0' })).text).toBe(body);
-        expect((await queries.stepLog('proj-8', 'checks', null, { command: '0', tail: '2' })).text).toBe(
-          'line 49998\nline 49999\n',
-        );
+        const last = await queries.stepLog('proj-8', 'checks', null, { command: '0', size: '30' });
+        expect(last).toMatchObject({ text: 'line 49998\nline 49999\n', length: Buffer.byteLength(body) });
+        const earlier = await queries.stepLog('proj-8', 'checks', 'att-1', {
+          command: '0',
+          before: String(last.from),
+          size: '12',
+        });
+        expect(earlier.text).toBe('line 49997\n');
       });
     });
 

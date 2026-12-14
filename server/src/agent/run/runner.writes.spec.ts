@@ -1,5 +1,5 @@
 import { mkdirSync } from 'fs';
-import { mkdtemp, readFile, readdir } from 'fs/promises';
+import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type * as FsPromises from 'fs/promises';
@@ -9,6 +9,9 @@ import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { SystemClock } from '../../core/clock';
 import { AgentProcessRunner } from './runner';
 import { RunStop } from './stop';
+import type { SessionSlot } from './input';
+import { sessionSlot } from './session';
+import { memoryAgentSteps } from '../../testing/memory-agent-steps';
 import { config, fakeChild, input, pricedStored, sandbox } from './runner.spec-helpers';
 
 let writeCalls = 0;
@@ -29,11 +32,10 @@ jest.mock('fs/promises', () => {
 });
 
 describe('AgentProcessRunner writes', () => {
-  it('resolves only after the log ending and the final session state are written', async () => {
+  it('resolves only after the final session state is written', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-writes-'));
     mkdirSync(join(root, 'data'), { recursive: true });
     writeCalls = 0;
-    const outputFile = join(root, 'data', 'run1-implement-output.txt');
     const stream = [
       `${JSON.stringify({ session_id: 'chat-7' })}\n`,
       `${JSON.stringify({ type: 'result', result: 'done' })}\n`,
@@ -46,12 +48,23 @@ describe('AgentProcessRunner writes', () => {
       new RunStop(),
       pricedStored(),
     );
-    const request = input(root, outputFile, { resumeChatId: null });
-    await runner.run(request);
-    expect(await readFile(outputFile, 'utf8')).toMatch(/process exited 0\n$/);
-    expect((await readdir(join(root, 'data'))).filter((name) => name.endsWith('.tmp'))).toEqual([]);
-    const session = JSON.parse(await readFile(request.sessionFile, 'utf8')) as { completed: boolean; chatId: string };
-    expect(session).toMatchObject({ completed: true, chatId: 'chat-7' });
+    // Earlier saves wait longer than later ones, so an unordered save lands last.
+    const slot = sessionSlot(memoryAgentSteps(), { runKey: 'run1', chatKey: 'run1', home: 'plan', runtime: 'cursor' });
+    let saves = 0;
+    const delayed: SessionSlot = {
+      ...slot,
+      save: async (state) => {
+        const turns = Math.max(1, 40 - 8 * saves++);
+        for (let turn = 0; turn < turns; turn += 1) {
+          await new Promise<void>((done) => setImmediate(done));
+        }
+        await slot.save(state);
+      },
+    };
+    const request = input(root, { resumeChatId: null, sessionFile: delayed });
+    const result = await runner.run(request);
+    expect(result.output).toMatch(/process exited 0\n$/);
+    expect(await slot.read()).toMatchObject({ completed: true, chatId: 'chat-7', model: 'm' });
   });
 
   it('keeps the CLI state under the chat key and the run log under the run key', async () => {
@@ -69,11 +82,9 @@ describe('AgentProcessRunner writes', () => {
       new RunStop(),
       pricedStored(),
     );
-    await runner.run(
-      input(root, join(root, 'data', 'turn-output.txt'), { resumeChatId: null, runKey: 'turn-1', chatKey: 'chat-a' }),
-    );
+    await runner.run(input(root, { resumeChatId: null, runKey: 'turn-1', chatKey: 'chat-a' }));
     expect(launches[0].runKey).toBe('turn-1');
-    expect(launches[0].statePath).toBe(join(root, 'data', 'agent-state', 'chat-a', sessionHome('implement')));
+    expect(launches[0].statePath).toBe(join(root, 'data', 'runs', 'chat-a', 'agent-state', sessionHome('implement')));
     expect(launches[0].mounts).toContainEqual(runLogMount(root, 'turn-1'));
   });
 });

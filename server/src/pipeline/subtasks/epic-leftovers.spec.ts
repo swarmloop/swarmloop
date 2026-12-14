@@ -34,7 +34,7 @@ describe('EpicLeftovers', () => {
 
   const folders = (key: string) => [
     join(app.root, 'worktrees', key),
-    join(app.root, 'data', 'agent-state', key),
+    join(app.root, 'data', 'runs', key, 'agent-state'),
     join(app.root, 'worktrees', '.tmp', key),
   ];
 

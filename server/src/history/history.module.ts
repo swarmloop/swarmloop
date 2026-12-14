@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
@@ -26,6 +26,9 @@ import { RuntimeModelsRepository } from './catalogs/runtime-models.repository';
 import { CheckoutRepository } from './accounts/checkout.repository';
 import { StatsRepository } from './stats/stats.repository';
 import { FactsRepository } from './stats/facts.repository';
+import { AgentStepRepository } from './visits/agent-step.repository';
+import { ServerSettingRepository } from './accounts/server-setting.repository';
+import { RetentionSetting } from './accounts/retention-setting';
 import { StepEventLog } from './documents/step-event.log';
 import { FlakyTestRepository } from './stats/flaky-test.repository';
 import { RuntimeCooldownRepository } from './waits/runtime-cooldown.repository';
@@ -49,6 +52,10 @@ import { EtaHistoryRepository } from './stats/eta-history.repository';
 import { FinalFiguresStore } from './figures/final-figures.store';
 import { FinalFiguresBackfill } from './figures/final-figures.backfill';
 import { KeptFiguresCatchUp } from './kept-figures/catch-up';
+import { LegacyFiles } from './upgrade/legacy-files';
+import { StateImport } from './upgrade/state-import';
+import { OutputImport } from './upgrade/output-import';
+import { RunFilesUpgrade } from './upgrade/run-files-upgrade';
 
 /**
  * In WAL mode with synchronous NORMAL a commit only appends to the WAL, without an fsync, and a committed
@@ -115,6 +122,9 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
+    ServerSettingRepository,
+    RetentionSetting,
+    AgentStepRepository,
     IntegrationSecretRepository,
     BacklogRepository,
     BacklogChatRepository,
@@ -133,10 +143,15 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     AgentCallRepository,
     AgentCallTextRepository,
     RunOpenItems,
+    LegacyFiles,
+    StateImport,
+    OutputImport,
+    RunFilesUpgrade,
     { provide: OpenItemRules, useClass: OpenItemFacts },
   ],
   exports: [
     RunRepository,
+    RunRemoval,
     RunDependencyRepository,
     DocumentRepository,
     VisitRepository,
@@ -153,6 +168,9 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
+    ServerSettingRepository,
+    RetentionSetting,
+    AgentStepRepository,
     IntegrationSecretRepository,
     BacklogRepository,
     BacklogChatRepository,
@@ -172,4 +190,11 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     TypeOrmModule,
   ],
 })
-export class HistoryModule {}
+export class HistoryModule implements OnModuleInit {
+  constructor(private readonly upgrade: RunFilesUpgrade) {}
+
+  /** The one-time move of an old installation's files ends here, before any onApplicationBootstrap starts the pipeline or a backfill. */
+  async onModuleInit(): Promise<void> {
+    await this.upgrade.run();
+  }
+}

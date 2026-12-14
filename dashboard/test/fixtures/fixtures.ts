@@ -1,9 +1,14 @@
 import type { ConnectionCard, SignInView } from '@contract/people/connections';
-import type { FlowView, HistoryView, RunSummary, StatsView, StepView } from '@contract/api';
+import type { FlowView, HistoryView, RunSummary, StepView } from '@contract/api';
 import { actionsFor } from '@contract/commands/run-actions';
 import type { RunFilesView, RunImageView } from '@contract/documents/run-files';
 import type { RunState } from '@contract/states/run-state';
+import type { RawLogEvent, RawLogPage } from '@contract/readable-log/raw-page';
 import { visitKey } from '@contract/steps/visit-key';
+
+export { statsView } from './stats-fixtures';
+
+import { stepEvent } from './step-events';
 
 const at = '2026-01-01T00:00:00.000Z';
 
@@ -110,7 +115,6 @@ export function visitView(overrides: Partial<StepView['visits'][number]> = {}): 
     decision: null,
     attemptId: null,
     logBytes: 0,
-    logLines: 0,
     documents: [],
     exchanges: [],
     samples: [],
@@ -126,6 +130,7 @@ export function stepView(overrides: Partial<StepView> = {}): StepView {
     checks: [],
     descriptor: { name: 'implement', kind: 'agent' },
     eventsCursor: 0,
+    filesRemoved: false,
     ...overrides,
   };
 }
@@ -186,170 +191,7 @@ export function historyView(overrides: Partial<HistoryView> = {}): HistoryView {
     calls: [],
     samples: [],
     stats: [],
-    ...overrides,
-  };
-}
-
-export function statsView(overrides: Partial<StatsView> = {}): StatsView {
-  const day = (date: string, values: Partial<StatsView['days'][number]> = {}) => ({
-    day: date,
-    done: 0,
-    active: 0,
-    failed: 0,
-    epics: { done: 0, active: 0, failed: 0 },
-    tasks: { done: 0, active: 0, failed: 0 },
-    usd: 0,
-    returns: 0,
-    merged: 0,
-    closed: 0,
-    medianToMergeMs: null,
-    stalls: { 'server-blocked': 0, 'host-paused': 0 },
-    stalledMs: 0,
-    ...values,
-  });
-  return {
-    from: '2026-11-08',
-    to: '2026-11-10',
-    epics: { finished: 1, active: 0, failed: 0, medianUsd: 3, medianMs: 3_600_000, back: 1, medianReturns: 2 },
-    tasks: { finished: 2, active: 1, failed: 1, medianUsd: 2.13, medianMs: 2_100_000, back: 1, medianReturns: 1 },
-    totals: {
-      runs: 4,
-      done: 2,
-      active: 1,
-      failed: 1,
-      usd: 4.25,
-      tokensIn: 4500,
-      tokensOut: 400,
-      reviewReturns: 2,
-      pipelineReturns: 1,
-      returnsByKind: [
-        { kind: 'review', returns: 2 },
-        { kind: 'pipeline', returns: 1 },
-      ],
-      firstPass: 1,
-      limits: 2,
-      agentMs: 300_000,
-      medianDoneMs: 2_100_000,
-      merged: 1,
-      closed: 1,
-      medianToMergeMs: 7_200_000,
-      requirementsMet: 0,
-      requirementsTotal: 0,
-      caughtAndFixed: 0,
-      personMessages: 0,
-    },
-    days: [
-      day('2026-11-08', {
-        done: 1,
-        epics: { done: 1, active: 0, failed: 0 },
-        usd: 3,
-        returns: 2,
-        merged: 1,
-        medianToMergeMs: 7_200_000,
-      }),
-      day('2026-11-09', {
-        tasks: { done: 1, active: 0, failed: 0 },
-        stalls: { 'server-blocked': 2, 'host-paused': 1 },
-        stalledMs: 150_000,
-      }),
-      day('2026-11-10', {
-        done: 1,
-        active: 1,
-        failed: 1,
-        tasks: { done: 1, active: 1, failed: 1 },
-        usd: 1.25,
-        returns: 1,
-        closed: 1,
-      }),
-    ],
-    steps: [
-      { name: 'implement', usd: 2.75, tokens: 2700, count: 3 },
-      { name: 'plan', usd: 1, tokens: 1100, count: 1 },
-    ],
-    models: [{ name: 'model-a', usd: 3.75, tokens: 3300, count: 3 }],
-    efforts: [{ name: 'runtime default', usd: 3.75, tokens: 3300, count: 3 }],
-    agents: [{ name: 'claude', usd: 4, tokens: 3300, count: 2 }],
-    reasons: [
-      { name: 'quality', returns: 2 },
-      { name: 'pipeline', returns: 1 },
-    ],
-    ciReturns: { only: 0, withChecks: 1, jobs: [] },
-    returnsPerRun: [
-      { returns: '0', runs: 2 },
-      { returns: '1', runs: 1 },
-      { returns: '2', runs: 1 },
-      { returns: '3', runs: 0 },
-      { returns: '4+', runs: 0 },
-    ],
-    runs: [
-      {
-        key: 'run-d',
-        name: 'One pass',
-        title: 'One pass',
-        status: 'done',
-        outcome: 'done',
-        kind: 'task',
-        usd: 0.25,
-        returns: 0,
-        shellEdits: 0,
-        durationMs: 600_000,
-        createdAt: '2026-11-10T09:00:00.000Z',
-      },
-      {
-        key: 'run-c',
-        name: 'Fix the bug',
-        title: 'Fix the bug',
-        status: 'waiting',
-        outcome: 'active',
-        kind: 'task',
-        usd: 1,
-        returns: 1,
-        shellEdits: 0,
-        durationMs: 0,
-        createdAt: '2026-11-10T08:00:00.000Z',
-      },
-      {
-        key: 'run-a',
-        name: 'Add a stats page',
-        title: 'Add a stats page',
-        status: 'done',
-        outcome: 'done',
-        kind: 'epic',
-        usd: 3,
-        returns: 2,
-        shellEdits: 7,
-        durationMs: 3_600_000,
-        createdAt: '2026-11-08T10:00:00.000Z',
-      },
-    ],
-    subtasks: [
-      {
-        key: 'run-f',
-        name: 'A subtask that failed',
-        title: 'A subtask that failed',
-        status: 'failed',
-        outcome: 'failed',
-        kind: 'task',
-        usd: 0.5,
-        returns: 0,
-        shellEdits: 0,
-        durationMs: 120_000,
-        createdAt: '2026-11-10T10:00:00.000Z',
-      },
-      {
-        key: 'run-g',
-        name: 'A subtask that is done',
-        title: 'A subtask that is done',
-        status: 'done',
-        outcome: 'done',
-        kind: 'task',
-        usd: 0.5,
-        returns: 0,
-        shellEdits: 0,
-        durationMs: 120_000,
-        createdAt: '2026-11-09T10:00:00.000Z',
-      },
-    ],
+    filesRemoved: false,
     ...overrides,
   };
 }
@@ -380,4 +222,17 @@ export function connectionCard(overrides: Partial<ConnectionCard> = {}): Connect
 
 export function signInView(overrides: Partial<SignInView> = {}): SignInView {
   return { id: 'session-1', state: 'waiting', link: null, code: null, message: null, ...overrides };
+}
+
+/** An agent message event, as a transcript page holds it. */
+export function transcriptMessage(seq: number, text: string): RawLogEvent {
+  return {
+    event: stepEvent(seq, { kind: 'agent.message', text, chars: text.length }),
+    output: null,
+  };
+}
+
+/** A transcript page: its events oldest first, and the seq to read before when earlier events exist. */
+export function transcriptPage(events: RawLogEvent[], before: number | null = null): RawLogPage {
+  return { events, before };
 }

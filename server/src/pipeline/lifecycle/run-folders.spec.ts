@@ -19,9 +19,14 @@ describe('run folders', () => {
     mkdirSync(join(tree, '..'), { recursive: true });
     git(clone, ['worktree', 'add', '-b', 'feature/PROJ-70-ship', tree, 'main']);
     writeFileSync(join(tree, 'dirty.txt'), 'dirty\n');
+    const run = join(swarm, 'data', 'runs', 'PROJ-70');
+    mkdirSync(join(run, 'agent-state', 'implement'), { recursive: true });
+    mkdirSync(join(run, 'logs'), { recursive: true });
     const app = await boot(swarm, '..');
     try {
       await app.get(RunFolders).remove('PROJ-70');
+      expect(existsSync(join(run, 'agent-state'))).toBe(false);
+      expect(existsSync(join(run, 'logs'))).toBe(true);
       expect(existsSync(tree)).toBe(false);
       expect(existsSync(join(swarm, 'worktrees', 'PROJ-70'))).toBe(false);
       expect(existsSync(join(clone, 'README'))).toBe(true);
@@ -68,33 +73,6 @@ describe('run folders', () => {
       expect(await readKeys()).toEqual(['LIVE-1']);
     } finally {
       jest.restoreAllMocks();
-      await app.close();
-    }
-  });
-
-  it('lists the Git metadata that containers left by run, and skips a folder that is not a state name', async () => {
-    const parent = await mkdtemp(join(tmpdir(), 'swarmloop-prepare-left-git-'));
-    const swarm = join(parent, 'swarm');
-    mkdirSync(swarm);
-    const app = await boot(swarm, '..');
-    try {
-      const states = join(swarm, 'data', 'agent-state');
-      expect(await app.get(RunFolders).leftGitMetadata()).toEqual(new Map());
-      for (const key of ['PROJ-1', 'PROJ-2', '.hidden']) {
-        mkdirSync(join(states, key, 'git-metadata', 'git-ab12'), { recursive: true });
-      }
-      mkdirSync(join(states, 'PROJ-1', 'git-metadata', 'git-cd34'));
-      mkdirSync(join(states, 'PROJ-3', 'implement'), { recursive: true });
-      mkdirSync(join(states, 'PROJ-4', 'git-metadata'), { recursive: true });
-
-      const left = await app.get(RunFolders).leftGitMetadata();
-
-      expect([...left.keys()].sort()).toEqual(['PROJ-1', 'PROJ-2']);
-      expect([...(left.get('PROJ-1') ?? [])].sort()).toEqual([
-        join(states, 'PROJ-1', 'git-metadata', 'git-ab12'),
-        join(states, 'PROJ-1', 'git-metadata', 'git-cd34'),
-      ]);
-    } finally {
       await app.close();
     }
   });

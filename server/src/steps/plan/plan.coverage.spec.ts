@@ -41,11 +41,11 @@ async function planWith(answers: string[], options: Options = {}) {
   await writeEnv(root, undefined, options.split ? 'auto' : 'off');
   mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
   await writeFile(join(root, 'worktrees', key, 'billing-api', 'AGENTS.md'), 'Keep it small.\n');
-  if (options.chat) writeChat(root, key, options.subtask ? 'claude' : undefined);
   const agent = jest.fn();
   for (const answer of answers) agent.mockResolvedValueOnce(result(answer));
   const app = await boot(root, agent);
   try {
+    if (options.chat) await writeChat(app, root, key, options.subtask ? 'claude' : undefined);
     await seed(app, key, '');
     const runs = app.get(RunRepository);
     const run = (await runs.findRun(key))!;

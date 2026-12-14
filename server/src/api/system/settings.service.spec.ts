@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { StoredModels } from '../../agent/models/stored-models';
 import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.repository';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -12,6 +12,8 @@ import { SettingSources } from '../../config/defaults/setting-sources';
 import { SystemClock } from '../../core/clock';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { SecretBox } from '../../auth/tokens/secret-box';
+import type { PeopleService } from '../../auth/people/people.service';
+import { RetentionSetting } from '../../history/accounts/retention-setting';
 import { IntegrationSecretRepository } from '../../history/accounts/integration-secret.repository';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { seededBoot } from '../runs-boot.spec-helpers';
@@ -56,6 +58,8 @@ async function world(backlog = 'claude:opus') {
     credentials,
     new SettingSources({}),
     new DefaultsLayout(parseDefaultsLayout(DEFAULTS_ENV)),
+    app.get(RetentionSetting),
+    { isAdmin: async (login: string) => login === 'ada' } as PeopleService,
   );
   return { app, service };
 }
@@ -146,6 +150,57 @@ describe('the backlog tier of the settings', () => {
         const body = { agents: { backlog: { [role]: [{ runtime: 'claude', model: 'opus' }] } } };
         await expect(service.save('alice', body)).rejects.toThrow(BadRequestException);
       }
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('the retention of the settings', () => {
+  beforeEach(() => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('offline'));
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('shows 7 days, changeable by an admin and not by another person or nobody', async () => {
+    const { app, service } = await world();
+    try {
+      expect((await service.view('ada')).retention).toEqual({ days: 7, canChange: true });
+      expect((await service.view('alice')).retention).toEqual({ days: 7, canChange: false });
+      expect((await service.view(null)).retention).toEqual({ days: 7, canChange: false });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('stores what an admin sends, also never, and shows it', async () => {
+    const { app, service } = await world();
+    try {
+      expect((await service.saveRetention('ada', { days: 30 })).retention.days).toBe(30);
+      expect((await service.saveRetention('ada', { days: null })).retention.days).toBeNull();
+      expect((await service.view('alice')).retention.days).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a person who is not an admin and changes nothing', async () => {
+    const { app, service } = await world();
+    try {
+      await expect(service.saveRetention('alice', { days: 3 })).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.saveRetention(null, { days: 3 })).rejects.toBeInstanceOf(ForbiddenException);
+      expect((await service.view('ada')).retention.days).toBe(7);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a number of days that is not offered', async () => {
+    const { app, service } = await world();
+    try {
+      await expect(service.saveRetention('ada', { days: 5 })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.saveRetention('ada', {})).rejects.toBeInstanceOf(BadRequestException);
+      expect((await service.view('ada')).retention.days).toBe(7);
     } finally {
       await app.close();
     }

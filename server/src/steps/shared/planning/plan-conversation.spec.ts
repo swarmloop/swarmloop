@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync } from 'fs';
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../../config/env/env';
@@ -6,7 +7,7 @@ import { testEnv } from '../../../config/env/env.spec-helpers';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import type { PlanChatLog } from '../../../contract/backlog/plan-chat';
 import type { RunEntity } from '../../../history/entities';
-import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
+import { sessionHome } from '../../../history/accounts/session-group';
 import type { VisitDraft } from '../../../history/visits/visit';
 import { agentStateDir } from '../../../sandbox/launch/launch';
 import { subtaskAnswer } from '../../../agent-result/definitions/starter/subtask-answer';
@@ -43,12 +44,11 @@ function setup(options: { chat?: boolean; split?: boolean; epic?: boolean; env?:
   const dir = mkdtempSync(join(tmpdir(), 'swarmloop-plan-conversation-'));
   mkdirSync(join(dir, 'data'), { recursive: true });
   mkdirSync(agentStateDir(dir, 'run-1', sessionHome('plan')), { recursive: true });
-  if (options.chat !== false) {
-    writeFileSync(
-      join(dir, 'data', sessionFileName('run-1', 'plan')),
-      JSON.stringify({ runtime: 'claude', chatId: 'chat-1', usd: 0, resultName: 'plan' }),
-    );
-  }
+  const steps = memoryAgentSteps(
+    options.chat === false
+      ? []
+      : [{ key: 'run-1', step: 'plan', chat: { runtime: 'claude', chatId: 'chat-1', usd: 0, resultName: 'plan' } }],
+  );
   const run = {
     key: 'run-1',
     targetPath: dir,
@@ -82,7 +82,7 @@ function setup(options: { chat?: boolean; split?: boolean; epic?: boolean; env?:
     latestDocument: async () => null,
   };
   const conversation = new PlanConversation(
-    launchingDoor(launch, links),
+    launchingDoor(launch, links, steps),
     {
       finishVisit: async (_run: unknown, visit: VisitDraft) => {
         finished.push(visit);

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-import { mkdtempSync, readFileSync } from 'fs';
-import { tmpdir } from 'os';
+import { memorySlot } from './memory-agent-steps';
+import { readFileSync } from 'fs';
 import { join } from 'path';
 import { AgentLaunchPrep } from '../agent/launch/prep';
 import { PlanChatService } from '../api/backlogs/plan-chat.service';
@@ -47,8 +47,7 @@ describe('files with a message or a new run', () => {
       {
         prompt: 'short',
         workspace: flow.tree,
-        outputFile: join(mkdtempSync(join(tmpdir(), 'attachments-')), 'out.txt'),
-        sessionFile: join(flow.app.root, 'session.json'),
+        sessionFile: memorySlot(),
         runtime: 'claude',
         model: 'claude-sonnet-5-5',
         agentCalls: 0,

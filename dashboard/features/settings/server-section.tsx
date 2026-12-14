@@ -3,8 +3,9 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { ServerSetting } from '@contract/views/settings';
+import type { ServerSetting, SettingsView } from '@contract/views/settings';
 import { usePhone } from '../../lib/appearance/use-phone';
+import { RetentionSetting } from './retention-setting';
 
 /** Consecutive settings of one group, as the server lists them in the order of defaults.env. */
 function groupsOf(settings: ServerSetting[]): { name: string; settings: ServerSetting[] }[] {
@@ -17,13 +18,20 @@ function groupsOf(settings: ServerSetting[]): { name: string; settings: ServerSe
   return groups;
 }
 
-/** The env-only settings of the server, read only, a heading per group of defaults.env. */
-export function ServerSection({ settings }: { settings: ServerSetting[] }): ReactElement {
+/** The env-only settings of the server, read only, a heading per group of defaults.env, and the retention an admin changes. */
+export function ServerSection({
+  settings,
+  retention,
+}: {
+  settings: ServerSetting[];
+  retention: SettingsView['retention'];
+}): ReactElement {
   const phone = usePhone();
   const wrap = phone ? { overflowWrap: 'anywhere' } : {};
   return (
     <Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <RetentionSetting retention={retention} />
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 3, mb: 2 }}>
         Read only. Each value comes from .env, the environment or defaults.env. To change one, edit its line in .env and
         run docker compose up -d.
       </Typography>

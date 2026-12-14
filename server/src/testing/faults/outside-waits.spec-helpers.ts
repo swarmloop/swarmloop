@@ -1,11 +1,12 @@
-import { mkdirSync, writeFileSync } from 'fs';
-import { join } from 'path';
+import { mkdirSync } from 'fs';
+import { seedSession } from '../memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { storeRun } from '../store-run.spec-helpers';
 import { epicLoop } from '../epic-loop.spec-helpers';
 import { agentFor } from '../../config/agents/agents';
 import { AppConfig } from '../../config/env/env';
 import type { RunEntity } from '../../history/entities';
-import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
+import { sessionHome } from '../../history/accounts/session-group';
 import { agentStateDir } from '../../sandbox/launch/launch';
 import { RunRepository } from '../../history/runs/run.repository';
 import { CommandService } from '../../pipeline/commands/command.service';
@@ -45,7 +46,7 @@ export async function reconcilerWorld(renderer?: RendererProbe) {
   };
   const outside: Outside = { docker: false, disk: false, connection: false };
   const none = undefined as never;
-  const door = new AgentDoor(none, fixture.runs, none, none, none, none, none, none, none, none, none);
+  const door = new AgentDoor(none, fixture.runs, none, none, none, none, none, none, none, none, none, none);
   const reconciler = new Reconciler(
     fixture.runs,
     {} as never,
@@ -79,22 +80,15 @@ export async function reconcilerWorld(renderer?: RendererProbe) {
 }
 
 /** The task has a plan chat to talk in, as a run whose plan step ran has: the planner of the run answers a question in it. */
-function planChatOf(flow: Awaited<ReturnType<typeof createFlowHarness>>, run: RunEntity): void {
+async function planChatOf(flow: Awaited<ReturnType<typeof createFlowHarness>>, run: RunEntity): Promise<void> {
   const key = run.key;
   const { runtime } = agentFor(flow.app.app.get(AppConfig).env, run, 'plan');
-  const file = join(flow.app.root, 'data', sessionFileName(key, 'plan'));
   mkdirSync(agentStateDir(flow.app.root, key, sessionHome('plan')), { recursive: true });
-  writeFileSync(
-    file,
-    JSON.stringify({
-      runtime,
-      chatId: 'chat-plan',
-      resultName: 'plan',
-      resumed: true,
-      completed: true,
-      killReason: null,
-    }),
-  );
+  await seedSession(flow.app.app.get(AgentStepRepository), key, 'plan', {
+    runtime,
+    chatId: 'chat-plan',
+    resultName: 'plan',
+  });
 }
 
 /**
@@ -109,6 +103,6 @@ export async function loopingTask(flow: Awaited<ReturnType<typeof createFlowHarn
   const visits = loop.fakeAgent();
   await flow.app.app.get(CommandService).submit('resume', loop.taskKey, { ...PERSON_RESUME });
   await loop.settle();
-  planChatOf(flow, (await runs.findRun(loop.taskKey))!);
+  await planChatOf(flow, (await runs.findRun(loop.taskKey))!);
   return { taskKey: loop.taskKey, settle: loop.settle, visits, task: () => runs.findRun(loop.taskKey) };
 }

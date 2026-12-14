@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { StartBy } from '../../../core/errors/pipeline-result';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
-import type { BacklogTurnRecord } from '../../../history/backlog/message-writers';
+import type { BacklogTurnRecord } from '../../../history/backlog/rows/message-writers';
 import type { ChainRefusal } from '../agent-start/start-refused';
 import { textDigest } from './visit-input';
 

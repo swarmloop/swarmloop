@@ -15,7 +15,7 @@ import { StatsRepository } from '../../history/stats/stats.repository';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { Clock } from '../../core/clock';
 import { REBASE_COUNTER } from '../../history/visits/loop-detail';
-import { RunListRows } from '../run-queries/run-list-rows';
+import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { meterDatabase, type SqliteMeter } from '../sqlite-meter.spec-helpers';
 import { StatsController } from '../stats/stats.controller';

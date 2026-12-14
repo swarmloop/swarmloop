@@ -1,3 +1,4 @@
+import { memoryAgentSteps } from '../../testing/memory-agent-steps';
 import 'reflect-metadata';
 import type { AppConfig } from '../../config/env/env';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
@@ -433,9 +434,9 @@ describe('AgentLauncher with a Stop', () => {
     runStop.halt('KEY-1');
     const run = jest.fn();
 
-    await expect(new AgentLauncher({ run } as never, runStop).launch({ key: 'KEY-1' } as never)).rejects.toBeInstanceOf(
-      StepStopped,
-    );
+    await expect(
+      new AgentLauncher({ run } as never, runStop, memoryAgentSteps()).launch({ key: 'KEY-1' } as never),
+    ).rejects.toBeInstanceOf(StepStopped);
     expect(run).not.toHaveBeenCalled();
   });
 });

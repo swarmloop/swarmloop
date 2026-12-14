@@ -4,13 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { createTheme } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckCommandView } from '@contract/api';
-import { getRunLog } from '../../../../lib/endpoints/endpoints';
+import { getRunLogPage } from '../../../../lib/endpoints/endpoints';
 import { receive } from '../../../../test/environment/fake-socket';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { CommandOutput } from './command-output';
 
-vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLog: vi.fn() }));
+vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLogPage: vi.fn() }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
 const command = (overrides: Partial<CheckCommandView> = {}): CheckCommandView => ({
@@ -62,7 +62,11 @@ beforeEach(() => {
 describe('CommandOutput', () => {
   it('gives each line its own numbered row, and a copy holds no numbers', async () => {
     const long = (letter: string) => letter.repeat(600);
-    vi.mocked(getRunLog).mockResolvedValue(`${long('a')}\n${long('b')}\n${long('c')}\n`);
+    vi.mocked(getRunLogPage).mockResolvedValue({
+      text: `${long('a')}\n${long('b')}\n${long('c')}\n`,
+      from: 0,
+      length: 0,
+    });
     show(command());
 
     const output = await screen.findByLabelText('Output of tsc --noEmit');
@@ -76,7 +80,11 @@ describe('CommandOutput', () => {
   });
 
   it('puts a line with error TS2741 in the error colour and Found 0 errors not', async () => {
-    vi.mocked(getRunLog).mockResolvedValue('src/a.ts(1,1): error TS2741: missing\nFound 0 errors.\n');
+    vi.mocked(getRunLogPage).mockResolvedValue({
+      text: 'src/a.ts(1,1): error TS2741: missing\nFound 0 errors.\n',
+      from: 0,
+      length: 0,
+    });
     show(command());
 
     expect(await screen.findByText(/error TS2741/)).toHaveStyle({ color: error });
@@ -84,7 +92,11 @@ describe('CommandOutput', () => {
   });
 
   it('opens a failed command at its first error line, and the first error link goes there again', async () => {
-    vi.mocked(getRunLog).mockResolvedValue('start\nsrc/a.ts: error TS1\nmore\nsrc/b.ts: error TS2\n');
+    vi.mocked(getRunLogPage).mockResolvedValue({
+      text: 'start\nsrc/a.ts: error TS1\nmore\nsrc/b.ts: error TS2\n',
+      from: 0,
+      length: 0,
+    });
     show(command({ status: 'failed', exitCode: 2 }));
 
     const output = await screen.findByLabelText('Output of tsc --noEmit');
@@ -98,7 +110,7 @@ describe('CommandOutput', () => {
 
   it('draws a row for every line of a very long output, the first and the last included', async () => {
     const lines = Array.from({ length: 5000 }, (_, index) => `line ${index + 1}`);
-    vi.mocked(getRunLog).mockResolvedValue(`${lines.join('\n')}\n`);
+    vi.mocked(getRunLogPage).mockResolvedValue({ text: `${lines.join('\n')}\n`, from: 0, length: 0 });
     show(command());
 
     const output = await screen.findByLabelText('Output of tsc --noEmit');
@@ -108,7 +120,7 @@ describe('CommandOutput', () => {
   });
 
   it('has no first error link for a command that passed', async () => {
-    vi.mocked(getRunLog).mockResolvedValue('error TS1\n');
+    vi.mocked(getRunLogPage).mockResolvedValue({ text: 'error TS1\n', from: 0, length: 0 });
     show(command());
 
     await screen.findByText('error TS1');

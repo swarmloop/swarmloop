@@ -1,3 +1,4 @@
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -34,7 +35,7 @@ function launcherOf(answers: ScriptedAnswer[], step = 'plan') {
   const agent = { run: (input: AgentRunInput) => runner.run(input) } as unknown as AgentProcessRunner;
   const prompts = (): string[] => runner.prompts.map((entry) => entry.prompt);
   return {
-    launcher: new AgentLauncher(agent, new RunStop()),
+    launcher: new AgentLauncher(agent, new RunStop(), memoryAgentSteps()),
     prompts,
     fresh: () => runner.prompts[0].freshPrompt,
   };
@@ -195,7 +196,7 @@ function launcherOfResults(results: AgentRunResult[]) {
       return next ? Promise.resolve(next) : Promise.reject(new Error('unexpected launch'));
     },
   } as unknown as AgentProcessRunner;
-  return { launcher: new AgentLauncher(agent, new RunStop()), prompts };
+  return { launcher: new AgentLauncher(agent, new RunStop(), memoryAgentSteps()), prompts };
 }
 
 describe('AgentLauncher model host outage', () => {

@@ -17,6 +17,7 @@ export const settingsView = (settings: SettingsView['settings'] = {}): SettingsV
   ],
   paidUse: [{ runtime: 'claude', label: 'Claude', readsPaidUse: true }],
   modelsLimited: false,
+  retention: { days: 7, canChange: true },
   server: [
     { name: 'MAX_RUN_USD', group: 'Limits.', secret: false, source: 'default', value: '5' },
     { name: 'SWARMLOOP_SECRET', group: 'Authentication.', secret: true, source: 'default', value: 'set' },

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { memoryAgentSteps, seedSession } from '../../testing/memory-agent-steps';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import type { Subtask } from '../../contract/steps/subtask';
@@ -8,7 +9,7 @@ import { writeRunState } from '../../history/run-state';
 import { createTestApp } from '../../testing/test-app';
 import type { TestApp } from '../../testing/test-app';
 import { save } from '../../testing/runs.spec-helpers';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { agentFor } from '../../config/agents/agents';
@@ -16,7 +17,7 @@ import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
-import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
+import { sessionHome } from '../../history/accounts/session-group';
 import { agentStateDir } from '../../sandbox/launch/launch';
 import { Reconciler } from './reconciler';
 import { launchingDoor } from '../../testing/agent-door.spec-helpers';
@@ -165,10 +166,8 @@ describe('the agents of an epic parent and of its subtasks', () => {
     const dir = mkdtempSync(join(tmpdir(), 'swarmloop-reconciler-subtasks-'));
     mkdirSync(join(dir, 'data'), { recursive: true });
     mkdirSync(agentStateDir(dir, KEY, sessionHome('plan')), { recursive: true });
-    writeFileSync(
-      join(dir, 'data', sessionFileName(KEY, 'plan')),
-      JSON.stringify({ runtime: 'claude', chatId: 'chat-1', usd: 0 }),
-    );
+    const steps = memoryAgentSteps();
+    await seedSession(steps, KEY, 'plan', { runtime: 'claude', chatId: 'chat-1', usd: 0 });
     const parent = { key: KEY, targetPath: dir, agentCalls: 0, spentUsd: 0, epicAt: '2026-11-13T10:00:00.000Z' };
     const launch = jest.fn().mockResolvedValue({
       responseText: 'use the shared helper',
@@ -201,7 +200,7 @@ describe('the agents of an epic parent and of its subtasks', () => {
         putDocument: async () => undefined,
       } as never,
       { submit: async () => undefined } as never,
-      launchingDoor(launch),
+      launchingDoor(launch, [], steps),
       { finishVisit: async () => ({ id: 1 }), listStats: async () => [] } as never,
       new AppConfig(env),
       new FakeClock(),

@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'fs';
-import { dirname, join } from 'path';
+import { dirname } from 'path';
 import { Logger } from '@nestjs/common';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
+import { attemptOutputPath } from '../../core/files/legacy-output-name';
 
 interface Totals {
   usd: number;
@@ -165,7 +166,7 @@ function readOutput(root: string | null, visit: StoredVisit, previous: Totals | 
   if (root === null || !visit.attemptId) {
     return null;
   }
-  const path = join(root, 'data', `${visit.key}-${visit.step}-${visit.attemptId}-output.txt`);
+  const path = attemptOutputPath(root, visit.key, visit.step, visit.attemptId);
   if (!existsSync(path)) {
     return null;
   }

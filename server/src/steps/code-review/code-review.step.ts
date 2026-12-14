@@ -113,6 +113,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       documents: this.documents,
       visits: this.visits,
       worktrees: this.worktrees,
+      events: this.kernel.stepEvents,
       config: this.config,
     };
   }

@@ -19,6 +19,7 @@ import type { DocumentDraft } from '../../../history/visits/visit';
 import type { Opinion } from '../report/record';
 import { reviewExchanges, type Exchange } from '../round/review-exchange';
 import type { Reviewer } from '../report/reviewer';
+import type { StepEventLog } from '../../../history/documents/step-event.log';
 import { selectReviewers } from '../round/review-select';
 
 /** What the preparation reads. */
@@ -28,6 +29,7 @@ export interface PrepareDeps {
   documents: DocumentRepository;
   visits: VisitRepository;
   worktrees: CheckoutService;
+  events: StepEventLog;
   config: AppConfig;
 }
 
@@ -77,8 +79,9 @@ export async function prepareReview(deps: PrepareDeps, notes: string | null, ctx
   const fingerprint = await (opened.run.targetPath ? checkoutFingerprint : worktreesFingerprint)(
     mounts.map((mount) => mount.hostPath),
   );
-  const { kept, pending, recovered } = await selectReviewers(deps.documents, root(deps.config), {
+  const { kept, pending, recovered } = await selectReviewers(deps.documents, deps.events, {
     key,
+    runId: opened.run.id,
     fresh,
     retry,
     attemptId,

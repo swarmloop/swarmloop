@@ -4,7 +4,7 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import { DisclosureIcon } from '../../../../components/ui/disclosure-icon';
-import { SeriesChart, type SeriesLine } from '../../history/series';
+import { SamplesRemoved, SeriesChart, type SeriesLine } from '../../history/series';
 import { cores, memory } from '../../../../lib/format/format';
 import type { CheckCommandView, StepView } from '@contract/api';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
@@ -91,6 +91,7 @@ export function StepChart({
   total = false,
   restarted = false,
   feed = false,
+  filesRemoved = false,
 }: {
   visit: StepView['visits'][number] | undefined;
   /** Draw the step total only, not a line for each source. */
@@ -99,11 +100,16 @@ export function StepChart({
   restarted?: boolean;
   /** The transcript is shown: it carries the no-container sentence in its top line. */
   feed?: boolean;
+  /** The run's old files were removed, and the samples with them. */
+  filesRemoved?: boolean;
 }): ReactElement | null {
   if (!visit) {
     return null;
   }
   const samples = visit.samples.filter((sample) => sample.source !== 'server');
+  if (samples.length === 0 && filesRemoved) {
+    return <SamplesRemoved />;
+  }
   if (samples.length === 0 && (visit.killReason === 'process died' || restarted)) {
     return <NoSamplesLine />;
   }

@@ -96,16 +96,13 @@ describe('applyReviewLog', () => {
     expect(current.phases[0].steps[0].status).toBe('idle');
   });
 
-  it.each(['waiting for output', ' waiting for output\n', 'starting', ' starting\n', '', '  '])(
-    'ignores placeholder %j',
-    (body) => {
-      const current = review();
-      const state = memory({ openReviews: ['code-review-quality'] });
-      const result = applyReviewLog(current, state, { key: current.key, step: 'code-review-quality', body });
-      expect(result.flow).toBe(current);
-      expect(result.memory).toEqual(state);
-    },
-  );
+  it.each(['waiting for output', ' waiting for output\n', '', '  '])('ignores placeholder %j', (body) => {
+    const current = review();
+    const state = memory({ openReviews: ['code-review-quality'] });
+    const result = applyReviewLog(current, state, { key: current.key, step: 'code-review-quality', body });
+    expect(result.flow).toBe(current);
+    expect(result.memory).toEqual(state);
+  });
 
   it.each([null, flowView({ status: 'waiting' }), flowView()])(
     'records live memory before a reviewing flow',

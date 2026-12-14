@@ -563,7 +563,7 @@ describe('SandboxService git metadata of a project container', () => {
       started.push(args);
       return child;
     };
-    const metadata = join(root, 'data', 'agent-state', 'k', 'git-metadata');
+    const metadata = join(root, 'data', 'runs', 'k', 'agent-state', 'git-metadata');
 
     await sandbox.spawn({
       runtime: 'claude',
@@ -575,7 +575,7 @@ describe('SandboxService git metadata of a project container', () => {
       command: [],
       userId: 501,
       project: projectLaunch,
-      statePath: join(root, 'data', 'agent-state', 'k', 'checks-0'),
+      statePath: join(root, 'data', 'runs', 'k', 'agent-state', 'checks-0'),
       tmp: { hostPath: join(root, 'worktrees', '.tmp', 'k', 'checks-0'), containerPath: '/tmp' },
     });
 

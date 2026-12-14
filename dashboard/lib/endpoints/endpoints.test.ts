@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, runLog } from '../api';
+import { api, runLogPage } from '../api';
 import {
   createRun,
   disconnectIntegration,
@@ -16,12 +16,13 @@ import {
   getProviders,
   getSession,
   logout,
-  getRunLog,
+  getRunLogPage,
   getOverview,
   getStats,
   getRunFiles,
   getStep,
   getStepEvents,
+  getRunTranscript,
   listProjects,
   listRemote,
   createRepository,
@@ -38,7 +39,7 @@ import {
   uploadFile,
 } from './endpoints';
 
-vi.mock('../api', () => ({ api: vi.fn(), runLog: vi.fn() }));
+vi.mock('../api', () => ({ api: vi.fn(), runLogPage: vi.fn() }));
 
 beforeEach(() => {
   vi.mocked(api).mockReset();
@@ -54,6 +55,20 @@ describe('endpoints', () => {
     expect(vi.mocked(api).mock.calls).toEqual([
       ['/runs/r%201/events?step=plan&after=7&limit=500'],
       ['/runs/r%201/events?after=0&limit=500'],
+    ]);
+  });
+
+  it('asks for the last page of a transcript, the page before a seq, or what came after one', async () => {
+    vi.mocked(api).mockResolvedValue({ events: [], before: null });
+
+    await getRunTranscript('r 1', 'implement');
+    await getRunTranscript('r 1', 'implement', { attempt: 'a-1', before: 9, limit: 50 });
+    await getRunTranscript('r 1', 'implement', { attempt: 'a-1', after: 12 });
+
+    expect(vi.mocked(api).mock.calls).toEqual([
+      ['/runs/r%201/steps/implement/transcript'],
+      ['/runs/r%201/steps/implement/transcript?attempt=a-1&before=9&limit=50'],
+      ['/runs/r%201/steps/implement/transcript?attempt=a-1&after=12'],
     ]);
   });
 
@@ -230,10 +245,11 @@ describe('endpoints', () => {
     ]);
   });
 
-  it('reads a run log through runLog', async () => {
-    vi.mocked(runLog).mockResolvedValue('notes');
+  it('reads a part of a run log through runLogPage', async () => {
+    const page = { text: 'notes', from: 12, length: 40 };
+    vi.mocked(runLogPage).mockResolvedValue(page);
 
-    await expect(getRunLog('run-1', 'code-review-quality')).resolves.toBe('notes');
-    expect(runLog).toHaveBeenCalledWith('run-1', 'code-review-quality', undefined, undefined);
+    await expect(getRunLogPage('run-1', 'checks', 'att-1', { size: 8, command: 1 })).resolves.toBe(page);
+    expect(runLogPage).toHaveBeenCalledWith('run-1', 'checks', 'att-1', { size: 8, command: 1 });
   });
 });

@@ -110,7 +110,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const branch = await this.runNames.branchOf(ctx.opened.run, names);
     const heads = await featureHeads(mounts, branch);
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
-    const continued = await resumableChat(root(this.config), key, 'implement-improve', runtime);
+    const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'implement-improve', runtime);
     const subtask = isSubtask(ctx.opened.run);
     const ask = implementImproveAsk(returned, subtask);
     const design = await designRulesOf(mounts);
@@ -165,7 +165,12 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       outputs: [],
       answered: Boolean(answer),
       mayAsk:
-        !answer && (await mayAsk(ctx.opened.run, this.planChat, { root: root(this.config), env: this.config.env })),
+        !answer &&
+        (await mayAsk(ctx.opened.run, this.planChat, {
+          root: root(this.config),
+          env: this.config.env,
+          steps: this.door.agentSteps,
+        })),
     });
   }
 

@@ -207,8 +207,8 @@ describe('kept figures migrations', () => {
     for (const field of KEPT_RUN_FIELDS) expect(metadata.findColumnWithPropertyName(field)).toBeDefined();
   });
 
-  it('is the last two migrations', () => {
-    expect(migrations.slice(-2).map((migration) => migration.name)).toEqual([
+  it('is followed only by the run-files migration', () => {
+    expect(migrations.slice(-3, -1).map((migration) => migration.name)).toEqual([
       VisitAttemptCalls1800300000000.name,
       KeptFigures1800300000001.name,
     ]);

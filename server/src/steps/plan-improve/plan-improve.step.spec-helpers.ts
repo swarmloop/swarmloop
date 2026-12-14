@@ -1,5 +1,7 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { Test } from '@nestjs/testing';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { mkdtemp, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -119,24 +121,20 @@ export async function improveSplit(
   await writeEnv(root, (options.split ?? true) ? 'auto' : 'off');
   mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
   if (options.received) {
-    mkdirSync(join(root, 'data', 'agent-state', key, 'plan'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', `${key}-plan-session.json`),
-      JSON.stringify({
-        runtime: 'cursor',
-        chatId: 'plan-chat',
-        resumed: true,
-        completed: true,
-        killReason: null,
-        ...(options.received === 'legacy' ? {} : { resultName: options.received }),
-      }),
-    );
+    mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'plan'), { recursive: true });
   }
   const agent = jest.fn();
   for (const answer of answers) agent.mockResolvedValueOnce(result(answer));
   const app = await boot(root, agent);
   try {
     await seed(app, key);
+    if (options.received) {
+      await seedSession(app.get(AgentStepRepository), key, 'plan', {
+        runtime: 'cursor',
+        chatId: 'plan-chat',
+        ...(options.received === 'legacy' ? {} : { resultName: options.received }),
+      });
+    }
     const runs = app.get(RunRepository);
     const run = (await runs.findRun(key))!;
     const documents = app.get(DocumentRepository);

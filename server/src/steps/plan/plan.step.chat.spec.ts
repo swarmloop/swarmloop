@@ -35,10 +35,10 @@ async function planned(
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-chat-'));
   await writeEnv(root, undefined, options.split ? 'auto' : 'off');
   mkdirSync(join(root, 'worktrees', KEY, 'billing-api'), { recursive: true });
-  if (options.chat !== false) writeChat(root, KEY);
   const agent = jest.fn();
   for (const answer of answers) agent.mockResolvedValueOnce(answer);
   const app = await boot(root, agent);
+  if (options.chat !== false) await writeChat(app, root, KEY);
   await seed(app, KEY, '');
   const runs = app.get(RunRepository);
   const documents = app.get(DocumentRepository);

@@ -1,23 +1,23 @@
 import type { AppConfig } from '../../../config/env/env';
 import { agentFor } from '../../../config/agents/agents';
-import { logStillOpen } from '../../../agent/stream/live-output';
 import type { StepView, VisitView } from '../../../contract/api';
 import type { LiveSample } from '../../../contract/views/live';
 import { visitKey } from '../../../contract/steps/visit-key';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { figuresOf } from '../../../history/agent-calls/agent-call';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
+import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { LiveHub } from '../../../live/live.hub';
 import { requireReviewer } from '../../../contract/steps/steps';
-import { reviewLogDecision } from '../../../contract/readable-log/review';
 import { storedReview } from '../../../agent-result/stored-review';
 import { requireRun } from '../../run-queries/run';
 import type { stepMeta } from '../../run-queries/run';
-import { outputsOf, visitLogSize } from '../../run-queries/log';
-import { decisionStatus, hasOutput, reviewerOutcome, roundLog } from '../flow/chips';
+import { textSize } from '../../run-queries/log';
+import { decisionStatus } from '../flow/chips';
+import { reviewDecision, reviewLaunch, type ReviewReads } from '../flow/review-launch';
 import { belongsToVisit, documentView } from './documents';
 import { effortOf, exchangesOf, samplesOf } from './visit-parts';
 
@@ -26,7 +26,8 @@ interface ReviewerStepDeps {
   runs: RunRepository;
   documents: DocumentRepository;
   visits: VisitRepository;
-  calls: Pick<AgentCallRepository, 'rowsOfAttempt' | 'rowsOfVisit'>;
+  calls: Pick<AgentCallRepository, 'rowsOfAttempt' | 'rowsOfAttemptStep' | 'rowsOfVisit'>;
+  events: Pick<StepEventLog, 'launchState' | 'agentText'>;
   config: AppConfig;
   live?: Pick<LiveHub, 'samplesOf'>;
   /** True while the code-review step runs, so its reviewers write the run's active attempt. */
@@ -42,13 +43,13 @@ export class ReviewerSteps {
   constructor(private readonly deps: ReviewerStepDeps) {}
 
   async step(key: string, name: string): Promise<StepView> {
-    const { runs, documents: documentRepository, visits: visitRepository, config, live } = this.deps;
+    const { runs, documents: documentRepository, visits: visitRepository, live } = this.deps;
     const run = await requireRun(runs, key);
     const documents = await documentRepository.listDocuments(run.id);
     const runStats = await visitRepository.listStats(run.id);
     const own = runStats.filter((stat) => stat.step === name);
     if (own.length > 0) {
-      return this.angleStep(run, name, documents, own, runStats);
+      return this.angleStep(run, name, documents, own);
     }
     const stats = runStats.filter((stat) => stat.step === 'code-review');
     const samples = await visitRepository.listSamples(stats.map((stat) => stat.id));
@@ -57,13 +58,10 @@ export class ReviewerSteps {
     const ownedStats = stats.filter((stat) =>
       documents.some((document) => document.stepStatId === stat.id && document.kind === kind),
     );
-    const attempt = parentRunning ? run.activeAttempt : (ownedStats.at(-1)?.attemptId ?? null);
-    const outputs = await outputsOf(config, run, runStats, !parentRunning && attempt === null);
-    const raw = parentRunning ? await roundLog(outputs, run, name) : await outputs.read(key, name, attempt);
-    const env = config.env;
-    const agent = agentFor(env, run, name);
+    const launch = parentRunning ? await reviewLaunch(this.reads(), run, name) : null;
+    const agent = agentFor(this.deps.config.env, run, name);
     const model = agent?.model ?? null;
-    const showsOpen = parentRunning && hasOutput(raw);
+    const showsOpen = launch !== null && launch.state !== 'none';
     const open = showsOpen ? await this.loggedBy(run.activeAttempt, name) : null;
     const latest = ownedStats.at(-1);
     const done = latest && !parentRunning ? await this.loggedBy(null, name, latest.id) : null;
@@ -71,9 +69,8 @@ export class ReviewerSteps {
       ownedStats.map(async (stat, index) => {
         const latestDone = index === ownedStats.length - 1 && !parentRunning;
         const owned = documents.filter((document) => document.stepStatId === stat.id && document.kind === kind);
-        const log = latestDone ? raw : '';
         const verdict =
-          reviewLogDecision(log) ??
+          (latestDone ? await reviewDecision(this.reads(), run, name, stat.attemptId) : null) ??
           storedReview(
             requireReviewer(name),
             documents.filter((document) => document.stepStatId === stat.id),
@@ -97,7 +94,7 @@ export class ReviewerSteps {
           memPeak: stat.memPeak,
           killReason: stat.killReason,
           decision: verdict ? `decision: ${verdict}` : null,
-          ...(await visitLogSize(outputs, run, name, stat)),
+          ...(await this.loggedSize(run, name, stat.attemptId)),
           documents: owned.map(documentView),
           exchanges: [],
           samples: samplesOf(samples, stat.id),
@@ -109,11 +106,35 @@ export class ReviewerSteps {
         ...(await this.deps.runningVisit(run, name, visits.length, live?.samplesOf(run.key, name))),
         model,
         mode: 'agent',
-        status: logStillOpen(raw) ? 'running' : reviewerOutcome(raw, 'failed'),
+        status:
+          launch.state === 'launched'
+            ? 'running'
+            : decisionStatus(await reviewDecision(this.reads(), run, name, run.activeAttempt), 'failed'),
         ...(open ?? {}),
       });
     }
     return { step: name, ...(await this.deps.meta(run, name)), visits, checks: [] };
+  }
+
+  private reads(): ReviewReads {
+    return { events: this.deps.events, calls: this.deps.calls };
+  }
+
+  /**
+   * The attempt a visit's agent ran in. A reviewer's own visit stores no attempt id: its latest visit is the active
+   * attempt while the review runs, else the attempt of the log rows linked to it.
+   */
+  private async attemptOf(stat: StepStatEntity, running: string | null): Promise<string | null> {
+    if (stat.attemptId || running) {
+      return stat.attemptId ?? running;
+    }
+    return (await this.deps.calls.rowsOfVisit(stat.id)).find((row) => row.attemptId)?.attemptId ?? null;
+  }
+
+  /** The size of what a reviewer's stored events say in one attempt: 0 bytes when it stored none. */
+  private async loggedSize(run: RunEntity, name: string, attemptId: string | null) {
+    const texts = attemptId ? await this.deps.events.agentText(run.id, name, attemptId) : [];
+    return { attemptId, ...textSize(texts.join('\n')) };
   }
 
   /**
@@ -134,13 +155,11 @@ export class ReviewerSteps {
     name: string,
     documents: DocumentEntity[],
     stats: StepStatEntity[],
-    runStats: StepStatEntity[],
   ): Promise<StepView> {
-    const { visits: visitRepository, config, live } = this.deps;
+    const { visits: visitRepository, live } = this.deps;
     const kind = reviewKind(name);
     const kinds = [kind, 'error'];
     const parentRunning = this.deps.reviewRunning(run);
-    const outputs = await outputsOf(config, run, runStats, !parentRunning);
     const exchanges = await visitRepository.exchangeLog(stats.map((stat) => stat.id));
     const samples = await visitRepository.listSamples(stats.map((stat) => stat.id));
     const visits = await Promise.all(
@@ -168,10 +187,11 @@ export class ReviewerSteps {
           memPeak: stat.memPeak,
           killReason: stat.killReason,
           decision: verdict ? `decision: ${verdict}` : null,
-          ...(await visitLogSize(outputs, run, name, stat, {
-            latest: index === stats.length - 1,
-            reviewRunning: parentRunning,
-          })),
+          ...(await this.loggedSize(
+            run,
+            name,
+            await this.attemptOf(stat, parentRunning && index === stats.length - 1 ? run.activeAttempt : null),
+          )),
           documents: documents
             .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
             .map(documentView),
@@ -180,7 +200,7 @@ export class ReviewerSteps {
         };
       }),
     );
-    if (parentRunning && logStillOpen(await roundLog(outputs, run, name))) {
+    if (parentRunning && (await reviewLaunch(this.reads(), run, name)).state === 'launched') {
       visits.push(await this.deps.runningVisit(run, name, stats.at(-1)?.attempt ?? 0, live?.samplesOf(run.key, name)));
     }
     return { step: name, ...(await this.deps.meta(run, name)), visits, checks: [] };

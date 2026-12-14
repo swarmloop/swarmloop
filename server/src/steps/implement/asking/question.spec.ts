@@ -1,9 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { sessionSlot } from '../../../agent/run/session';
 import { agentFor } from '../../../config/agents/agents';
 import { testEnv } from '../../../config/env/env.spec-helpers';
-import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
+import { sessionHome } from '../../../history/accounts/session-group';
+import type { AgentStepRepository } from '../../../history/visits/agent-step.repository';
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { agentStateDir } from '../../../sandbox/launch/launch';
 import type { RunEntity } from '../../../history/entities';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
@@ -31,6 +34,13 @@ async function asking() {
   const ask = (attemptId: string) =>
     waitForPlanner(run, { chat, clock: db.clock, step: 'implement', attemptId, startedAt: 'T0', question: QUESTION });
   return { db, run, chat, ask };
+}
+
+/** Where a step looks for its planner chat. */
+interface Place {
+  root: string;
+  env: ReturnType<typeof testEnv>;
+  steps: AgentStepRepository;
 }
 
 describe('a step that asks the planner', () => {
@@ -120,35 +130,41 @@ describe('a step that asks the planner', () => {
     const run = (parentRunId: number | null, currentStep = 'implement') =>
       ({ key: 'PROJ-1', parentRunId, currentStep }) as RunEntity;
 
-    /** A root where the plan step of PROJ-1 left its chat, as the planner does. */
-    async function planned(): Promise<string> {
+    /** The place where the plan step of PROJ-1 left its chat, as the planner does. */
+    async function planned(): Promise<Place> {
       const dir = await root();
-      await mkdir(join(dir, 'data'), { recursive: true });
       await mkdir(agentStateDir(dir, 'PROJ-1', sessionHome('plan')), { recursive: true });
       const { runtime } = agentFor(env, run(null), 'plan');
-      await writeFile(join(dir, 'data', sessionFileName('PROJ-1', 'plan')), JSON.stringify({ runtime, chatId: 'c1' }));
-      return dir;
+      const steps = memoryAgentSteps();
+      await sessionSlot(steps, { runKey: 'PROJ-1', chatKey: 'PROJ-1', home: sessionHome('plan'), runtime }).save({
+        chatId: 'c1',
+        resumed: true,
+        completed: true,
+        killReason: null,
+      });
+      return { root: dir, env, steps };
     }
+    const unplanned = async (): Promise<Place> => ({ root: await root(), env, steps: memoryAgentSteps() });
 
     it('lets a run that has a planner chat ask', async () => {
-      expect(await mayAsk(run(null), chat, { root: await planned(), env })).toBe(true);
+      expect(await mayAsk(run(null), chat, await planned())).toBe(true);
     });
 
     it('does not let a run ask that never planned, such as a review of another branch', async () => {
-      expect(await mayAsk(run(null, 'code-review'), chat, { root: await root(), env })).toBe(false);
+      expect(await mayAsk(run(null, 'code-review'), chat, await unplanned())).toBe(false);
     });
 
     it('does not let a run ask without a chat store', async () => {
-      expect(await mayAsk(run(null), undefined, { root: await planned(), env })).toBe(false);
+      expect(await mayAsk(run(null), undefined, await planned())).toBe(false);
     });
 
     it('lets a subtask ask its parent only at the steps that ask', async () => {
       // A subtask asks its own planner, like any run: it needs the plan chat its own plan step left.
-      const place = { root: await planned(), env };
+      const place = await planned();
       expect(await mayAsk(run(4), chat, place)).toBe(true);
       expect(await mayAsk(run(4, 'implement-improve'), chat, place)).toBe(true);
       expect(await mayAsk(run(4, 'code-review'), chat, place)).toBe(false);
-      expect(await mayAsk(run(4), chat, { root: await root(), env })).toBe(false);
+      expect(await mayAsk(run(4), chat, await unplanned())).toBe(false);
     });
   });
 });

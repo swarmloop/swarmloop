@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'fs';
+import { existsSync } from 'fs';
 import { join } from 'path';
 import { AppConfig, type SwarmloopEnv } from '../../../../config/env/env';
 import type { StoredAgents } from '../../../../contract/api';
@@ -244,7 +244,7 @@ describe('BacklogTurnPrompt', () => {
       expect(fresh).toContain('decided 23x');
       expect(fresh).not.toContain('decided 3x');
       expect(fresh).toContain(
-        '3 older decisions are left out; all of them, newest first, are in /work/brief/decisions.md.',
+        '3 older decisions are left out; all of them, in the order they were recorded, are in /work/brief/decisions.md.',
       );
     }));
 
@@ -314,7 +314,7 @@ describe('BacklogTurnPrompt', () => {
       expect(unreadable.prompt).toBe(unreadable.fresh);
     }));
 
-  it('writes the brief files of the planner chat before it returns', () =>
+  it('writes no brief file: a turn leaves the chat files as the writes of tasks and decisions made them', () =>
     withPrompt(async (h, prompt) => {
       const id = await h.addBacklog();
       await h.addTask(id, 'idea', { description: 'Gives a thing.' });
@@ -322,7 +322,7 @@ describe('BacklogTurnPrompt', () => {
       await prompt.build('alpha', 't1', mounts, ['web'], null);
 
       const dir = join(agentStateDir(root(h.config), plannerChatKey(id), sessionHome('backlog-plan')), 'briefs');
-      expect(readFileSync(join(dir, 'tasks', 'idea.md'), 'utf8')).toBe('Gives a thing.');
+      expect(existsSync(dir)).toBe(false);
     }));
 
   it('names the stored main-tier and subtask-tier agents of the tasks, in a fresh brief and in the changes of a chat', () =>

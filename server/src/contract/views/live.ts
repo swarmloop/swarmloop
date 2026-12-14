@@ -24,7 +24,7 @@ export interface LiveLogPart {
   step: string;
   /** The index of the check command the part belongs to. Only the checks step sets it. */
   command?: number;
-  /** Where `text` starts in the log file. A part at 0 starts the log over. */
+  /** Where `text` starts in the log file, in bytes. A part at 0 starts the log over. */
   at: number;
   text: string;
   /** Only the samples taken since the last part. */
@@ -32,12 +32,19 @@ export interface LiveLogPart {
   usage?: LiveUsage;
 }
 
-/** A line of words shown in place of the log until its next part. */
+/**
+ * A line of words shown in place of the log until its next part. A note without a body is an agent attempt's push: it
+ * carries the samples taken since the last one and the usage so far, and no text, since agent output is not a log file.
+ */
 export interface LiveLogNote {
   key: string;
   step: string;
   command?: number;
-  body: string;
+  body?: string;
+  /** Only the samples taken since the last push. */
+  samples?: LiveSample[];
+  /** The push of an attempt that begins: the samples held for the step start over. */
+  restart?: boolean;
   usage?: LiveUsage;
 }
 

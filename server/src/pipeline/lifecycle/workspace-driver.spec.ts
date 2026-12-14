@@ -1,6 +1,6 @@
+import { memoryAgentSteps } from '../../testing/memory-agent-steps';
 import 'reflect-metadata';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
-import { join } from 'path';
+import { existsSync } from 'fs';
 import type { AgentRunInput } from '../../agent/run/runner';
 import type { AgentRunResult } from '../../agent/run/result';
 import type { StepEventDraft } from '../../contract/steps/step-events';
@@ -65,11 +65,6 @@ describe('RunDriver before a step', () => {
     const documents = app.get(DocumentRepository);
     const setup = { repo: 'demo', ref: 'abc', config: {}, setup: { command: 'npm ci', exitCode: 0 } };
     await documents.putDocument(await freshRun(world), 'environment:demo', JSON.stringify(setup));
-    mkdirSync(join(world.swarm, 'data'), { recursive: true });
-    writeFileSync(
-      join(world.swarm, 'data', 'PROJ-4-implement-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'old-chat', resumed: false, completed: true, killReason: null })}\n`,
-    );
     await clean(world);
     const resumed: (string | null)[] = [];
     const runner = {
@@ -78,7 +73,13 @@ describe('RunDriver before a step', () => {
         return { chatId: 'new-chat', exitCode: 0, resumed: false, calls: 1 } as unknown as AgentRunResult;
       }),
     };
-    const launcher = new AgentLauncher(runner as never, new RunStop());
+    const launcher = new AgentLauncher(
+      runner as never,
+      new RunStop(),
+      memoryAgentSteps([
+        { key: 'PROJ-4', step: 'implement', chat: { runtime: 'cursor', chatId: 'old-chat', resumed: false } },
+      ]),
+    );
     const events: StepEventDraft[] = [];
     const seen: { worktree: boolean; setup: unknown }[] = [];
     const execute = jest.fn(async () => {
