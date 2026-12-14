@@ -348,3 +348,31 @@ test('the server checks are called through a member of a typed parameter or a na
   }
   assert.equal(await count('server-checks', path, other), 0);
 });
+
+test('the input door fails an input of a controller or gateway without input(schema)', async () => {
+  const path = 'server/src/api/x.controller.ts';
+  const controller = (parameter) =>
+    `@Controller('x')\nexport class XController {\n  @Post()\n  run(${parameter}): void {}\n}\n`;
+  const gateway = (parameter) =>
+    `@WebSocketGateway()\nexport class XGateway {\n  @SubscribeMessage('m')\n  run(${parameter}): void {}\n}\n`;
+
+  for (const bad of ['@Body() body: X', "@Query('x') x: string", "@Param('id', ParseIntPipe) id: number"]) {
+    assert.equal(await count('input-schema', path, controller(bad)), 1, bad);
+  }
+  assert.equal(await count('input-schema', path, gateway('@MessageBody() body: X, @ConnectedSocket() c: S')), 1);
+  assert.equal(await count('input-schema', path, gateway('body: X')), 1);
+  const good = "@Body(input(schema)) a: X, @Query(input(schema)) b: X, @Param('id', input(schema)) c: X";
+  assert.equal(await count('input-schema', path, controller(good)), 0);
+  assert.equal(
+    await count('input-schema', path, gateway('@MessageBody(input(schema)) b: X, @ConnectedSocket() c: S')),
+    0,
+  );
+});
+
+test('the input door skips a class that is no controller or gateway, and specs', async () => {
+  const plain = 'export class X {\n  run(@Body() body: X): void {}\n}\n';
+  const spec = "@Controller('x')\nexport class XController {\n  run(@Body() body: X): void {}\n}\n";
+
+  assert.equal(await count('input-schema', 'server/src/api/x.ts', plain), 0);
+  assert.equal(await count('input-schema', 'server/src/api/x.controller.spec.ts', spec), 0);
+});
