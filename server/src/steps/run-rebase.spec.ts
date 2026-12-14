@@ -319,6 +319,7 @@ describe('run rebase outcomes', () => {
       expect(await rebase.rebase('f36-1', ...MOVED_BY_PARENT)).toBe('start');
 
       expect(run.currentStep).toBe('implement');
+      expect(storedState(run).state).toBe('waiting');
     });
 
     it('goes on at its checks when it waited at its merge request', async () => {
