@@ -162,16 +162,12 @@ describe('AgentCallRepository', () => {
       const measured = await meter.measure(async () => ({
         run: await log.spendOfRun('run-1'),
         tokens: await log.tokensOfRun('run-1'),
-        turn: await log.spendOfTurn('turn-1'),
-        turnTokens: await log.turnTokens('turn-1'),
         chat: await log.spendOfChat('chat-1'),
         runs: await log.spendOfRuns(['run-1']),
       }));
       expect(measured.result).toEqual({
         run: 0.5,
         tokens: 135,
-        turn: 0.5,
-        turnTokens: { tokensIn: 130, tokensOut: 5 },
         chat: 0.5,
         runs: new Map([['run-1', 0.5]]),
       });
@@ -333,7 +329,7 @@ describe('AgentCallRepository', () => {
       expect(await log.tokensOfRun('run-none')).toBe(0);
     }));
 
-  it('sums the spend of a backlog turn and of a chat', () =>
+  it('sums the spend of a chat', () =>
     withLog(async (log) => {
       const turn = await log.open(start({ runKey: undefined, turnKey: 'turn-1', chatId: 'c-turn' }));
       await log.addRequest(turn, request({ usd: 0.75 }));
@@ -341,8 +337,6 @@ describe('AgentCallRepository', () => {
       await log.addRequest(resumed, request({ usd: 1 }));
       const again = await log.open(start({ chatId: 'chat-1', resumed: true }));
       await log.addRequest(again, request({ usd: 2 }));
-      expect(await log.spendOfTurn('turn-1')).toBe(0.75);
-      expect(await log.spendOfTurn('turn-2')).toBe(0);
       expect(await log.spendOfChat('chat-1')).toBe(3);
       expect(await log.lastCallOfChat('chat-1')).toMatchObject({ id: again });
     }));
@@ -358,16 +352,6 @@ describe('AgentCallRepository', () => {
       expect((await log.lastCallOfChat('chat-1'))?.lastPromptTokens).toBe(305);
       await log.addRequest(id, request({ output: 9 }), 400);
       expect((await log.lastCallOfChat('chat-1'))?.lastPromptTokens).toBe(400);
-    }));
-
-  it('splits the tokens a turn read from the tokens it wrote', () =>
-    withLog(async (log) => {
-      const first = await log.open(start({ runKey: undefined, turnKey: 'turn-1', chatId: 'c-a' }));
-      await log.addRequest(first, request({ input: 10, cacheRead: 100, cacheWrite: 20, output: 5 }));
-      const second = await log.open(start({ runKey: undefined, turnKey: 'turn-1', chatId: 'c-b' }));
-      await log.addRequest(second, request({ input: 1, cacheRead: 2, cacheWrite: 3, output: 4 }));
-      expect(await log.turnTokens('turn-1')).toEqual({ tokensIn: 136, tokensOut: 9 });
-      expect(await log.turnTokens('turn-none')).toEqual({ tokensIn: 0, tokensOut: 0 });
     }));
 
   it('reads the rows of an attempt that no visit holds yet', () =>

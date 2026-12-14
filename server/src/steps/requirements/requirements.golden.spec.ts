@@ -1,4 +1,3 @@
-import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { PasteNeeded, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { StepKernel } from '../step-kernel';
 import type { IssueBundle } from '../../integrations/issue-tracker/issue-bundle';
@@ -52,7 +51,6 @@ async function requirements(fetch: Fetch) {
     tracker,
     golden.app.get<RequirementsSource>(REQUIREMENTS_SOURCE),
     golden.app.get(RemoteRepositories),
-    golden.app.get(AgentCallRepository),
   );
   return { golden, step };
 }
