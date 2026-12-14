@@ -1,4 +1,5 @@
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
+import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall, seedPingCall } from '../agent-calls/agent-call.spec-helpers';
 import { BacklogTurnEntity } from '../backlog/planner.entities';
@@ -84,6 +85,7 @@ describe('FactsRepository', () => {
           loop(merged.id, 'checks'),
           loop(epic.id, 'review'),
         ] as LoopEventEntity[]);
+      await data.getRepository(RunEntity).update({ id: In([returned.id, merged.id]) }, { returns: 1 });
 
       // The tasks are solo, returned, watched and the merged subtask. The epic is no task, the closed run did not merge,
       // the planned run and the skipped subtask are in no count. Returned and the subtask have a return of their own.
@@ -131,6 +133,8 @@ describe('FactsRepository', () => {
           loop(big2.id, 'checks'),
           loop(big2.id, 'merge-watch'),
         ] as LoopEventEntity[]);
+      await data.getRepository(RunEntity).update({ id: In([big.id, big1.id, big2.id]) }, { returns: 1 });
+      await data.getRepository(RunEntity).update({ id: big1.id }, { activeMs: 4000 });
 
       expect(await db.app.get(FactsRepository).epics()).toEqual({
         epicCount: 2,
@@ -151,8 +155,13 @@ describe('FactsRepository', () => {
       });
       // The tasks merged (small-1, big-1, big-2, solo), the epics merged (small, big) by start and done time.
       const timed = await db.app.get(FactsRepository).timedUnits();
-      expect([...timed.taskIds].sort((a, b) => a - b)).toEqual(
-        [small1.id, big1.id, big2.id, solo.id].sort((a, b) => a - b),
+      expect([...timed.tasks].sort((a, b) => a.id - b.id)).toEqual(
+        [
+          { id: small1.id, activeMs: 0 },
+          { id: big1.id, activeMs: 4000 },
+          { id: big2.id, activeMs: 0 },
+          { id: solo.id, activeMs: 0 },
+        ].sort((a, b) => a.id - b.id),
       );
       expect([...timed.epics].sort((a, b) => (a.doneAt ?? '').localeCompare(b.doneAt ?? ''))).toEqual([
         { createdAt: '2026-11-10T00:00:00.000Z', doneAt: '2026-11-10T02:00:00.000Z' },
@@ -163,12 +172,27 @@ describe('FactsRepository', () => {
     }
   });
 
+  it('counts the calls of a run that no visit holds in its cost', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const calls = db.app.get(AgentCallRepository);
+      const solo = await seedRun(data, { key: 'solo' });
+      await spend(data, calls, solo, 2);
+      await seedCall(calls, { runKey: 'solo', usd: 3 });
+
+      expect((await db.app.get(FactsRepository).epics()).averageTaskUsd).toBe(5);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('answers with no figures before any run', async () => {
     const db = await repositoryDatabase();
     try {
       const facts = db.app.get(FactsRepository);
       expect(await facts.firstTry()).toEqual({ merged: 0, firstTry: 0 });
-      expect(await facts.timedUnits()).toEqual({ taskIds: [], epics: [] });
+      expect(await facts.timedUnits()).toEqual({ tasks: [], epics: [] });
       expect(await facts.epics()).toEqual({
         epicCount: 0,
         taskCount: 0,
@@ -207,6 +231,33 @@ describe('FactsRepository', () => {
       // An even number more, so the medians keep reading the same number of middle rows.
       await grow(2, 10);
       expect(await sizes()).toEqual(few);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads no call, step or loop row: the cost and the returns are on the run rows', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const calls = db.app.get(AgentCallRepository);
+      const epic = await seedRun(data, { key: 'epic' });
+      const sub = await seedRun(data, { key: 'epic-a', parent: epic.id });
+      await spend(data, calls, sub, 2);
+      await seedPingCall(data, calls, { runKey: 'epic', usd: 1 });
+      await data.getRepository(LoopEventEntity).save([loop(sub.id, 'review')] as LoopEventEntity[]);
+      const facts = db.app.get(FactsRepository);
+      const meter = meterDatabase(data);
+
+      const { sources } = await meter.measure(async () => {
+        await facts.mergedKeys();
+        await facts.firstTry();
+        await facts.epics();
+        await facts.timedUnits();
+      });
+
+      expect(sources.length).toBeGreaterThan(0);
+      expect(sources.filter((source) => /agent_exchanges|step_stats|loop_events/.test(source))).toEqual([]);
     } finally {
       await db.close();
     }

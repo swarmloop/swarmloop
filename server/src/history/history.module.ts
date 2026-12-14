@@ -48,6 +48,7 @@ import { OpenItemFacts } from '../steps/shared/questions/open-item-facts';
 import { EtaHistoryRepository } from './stats/eta-history.repository';
 import { FinalFiguresStore } from './figures/final-figures.store';
 import { FinalFiguresBackfill } from './figures/final-figures.backfill';
+import { KeptFiguresCatchUp } from './kept-figures/catch-up';
 
 /**
  * In WAL mode with synchronous NORMAL a commit only appends to the WAL, without an fsync, and a committed
@@ -127,6 +128,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     EtaHistoryRepository,
     FinalFiguresStore,
     FinalFiguresBackfill,
+    KeptFiguresCatchUp,
     VisitStartRepository,
     AgentCallRepository,
     AgentCallTextRepository,

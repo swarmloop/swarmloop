@@ -86,10 +86,11 @@ async function openChild(runs: RunRepository, parentId: number, key: string, tit
 describe('TaskFigures', () => {
   it('lists the subtasks of a split task and counts their spend in its cost', () =>
     withFigures(async ({ figures, runs, spend, advance }) => {
-      await spend('sub-a', 2);
       const parent = await open(runs, 'epic-1', { status: 'running' }, true);
-      await openChild(runs, parent.id, 'sub-a', 'First part', DONE);
+      await openChild(runs, parent.id, 'sub-a', 'First part', { status: 'running' });
       await openChild(runs, parent.id, 'sub-b', 'Second part', { status: 'running' });
+      await spend('sub-a', 2);
+      await runs.change('sub-a', (row) => writeRunState(row, DONE));
       await spend('epic-1', 1);
       await spend('sub-b', 0.5);
       advance(90 * SECOND);
@@ -158,8 +159,8 @@ describe('TaskFigures', () => {
 
   it('takes a done task from its stored figures, and a task that is not done live', () =>
     withFigures(async ({ figures, runs, spend, put }) => {
-      await spend('ended-1', 2);
       await open(runs, 'ended-1');
+      await spend('ended-1', 2);
       await put('ended-1', 'merge_request', 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n');
       await open(runs, 'going-1');
       await spend('going-1', 1);

@@ -29,8 +29,9 @@ describe('StatsRepository', () => {
       const [old, recent] = await data
         .getRepository(RunEntity)
         .save([run('old', '2026-10-01T00:00:00.000Z'), run('recent', '2026-11-05T00:00:00.000Z')]);
-      const stat = (runId: number): Partial<StepStatEntity> => ({
+      const stat = (runId: number, usd: number): Partial<StepStatEntity> => ({
         runId,
+        usd,
         step: 'implement',
         attempt: 1,
         model: 'm',
@@ -39,10 +40,8 @@ describe('StatsRepository', () => {
         durationMs: 60_000,
         status: 'done',
       });
-      const stored = await data.getRepository(StepStatEntity).save([stat(old.id), stat(recent.id)]);
-      const calls = db.app.get(AgentCallRepository);
-      await seedCall(calls, { runKey: 'old', statId: stored[0]?.id, usd: 1 });
-      await seedCall(calls, { runKey: 'recent', statId: stored[1]?.id, usd: 2 });
+      const stored = await data.getRepository(StepStatEntity).save([stat(old.id, 1), stat(recent.id, 2)]);
+      expect(stored).toHaveLength(2);
       await data.getRepository(LoopEventEntity).save([
         {
           runId: old.id,
@@ -85,7 +84,7 @@ describe('StatsRepository', () => {
     }
   });
 
-  it('takes the cost and tokens of a visit from the log rows linked to it, and the pings of a run as rows of their own', async () => {
+  it('takes the cost, tokens and report time of a visit from its step row, joining no call row, and the pings of a run as rows of their own', async () => {
     const db = await repositoryDatabase();
     try {
       const data = db.app.get(DataSource);
@@ -100,20 +99,34 @@ describe('StatsRepository', () => {
         finishedAt: '2026-11-05T00:01:00.000Z',
         durationMs: 60_000,
         status: 'done',
-        usd: 99,
-        tokensIn: 99,
-        tokensOut: 99,
+        usd: 0.75,
+        tokensIn: 131,
+        tokensOut: 9,
+        reportMs: 4_000,
+      });
+      await data.getRepository(StepStatEntity).save({
+        runId: one?.id,
+        step: 'merge-request',
+        attempt: 1,
+        model: 'm',
+        startedAt: '2026-11-05T00:02:00.000Z',
+        finishedAt: '2026-11-05T00:03:00.000Z',
+        durationMs: 60_000,
+        status: 'done',
+        usd: 0.5,
+        tokensIn: 7,
+        tokensOut: 3,
       });
       await seedCall(calls, {
         runKey: 'one',
         statId: visit.id,
-        usd: 0.5,
+        usd: 40,
         input: 10,
         cacheRead: 100,
         cacheWrite: 20,
         output: 5,
       });
-      await seedCall(calls, { runKey: 'one', statId: visit.id, usd: 0.25, input: 1, output: 4 });
+      await seedCall(calls, { runKey: 'one', statId: visit.id, usd: 40, input: 1000, output: 4 });
       // Left out: an unlinked row, a ping of a run nobody stored, and a turn of the backlog planner.
       await seedCall(calls, { runKey: 'one', usd: 7, output: 1000 });
       await seedPingCall(data, calls, { runKey: 'gone', usd: 3 });
@@ -131,7 +144,8 @@ describe('StatsRepository', () => {
 
       const { steps } = await db.app.get(StatsRepository).rows(null);
 
-      expect(steps).toHaveLength(2);
+      expect(steps).toHaveLength(3);
+      expect(steps[1]).toMatchObject({ step: 'merge-request', usd: 0.5, tokensIn: 7, tokensOut: 3 });
       expect(steps[0]).toMatchObject({
         step: 'implement',
         usd: 0.75,
@@ -141,7 +155,7 @@ describe('StatsRepository', () => {
         durationMs: 60_000,
       });
       expect(steps[0]?.ping).toBeUndefined();
-      expect(steps[1]).toMatchObject({
+      expect(steps[2]).toMatchObject({
         runId: one?.id,
         step: 'implement',
         usd: 0.125,
@@ -528,9 +542,7 @@ describe('StatsRepository', () => {
         expect(family.steps).toEqual(all.steps.filter((row) => ids.has(row.runId)));
         expect(family.steps.filter((row) => row.ping)).toHaveLength(2);
         expect(family.loops).toEqual(all.loops.filter((row) => ids.has(row.runId)));
-        expect(family.durationRows.stats).toEqual(all.durationRows.stats.filter((row) => ids.has(row.runId)));
-        expect(family.durationRows.stats).toHaveLength(2);
-        expect([...family.durationRows.reportMs.keys()]).toEqual(family.durationRows.stats.map((row) => row.id));
+        expect(family).not.toHaveProperty('durationRows');
       } finally {
         await db.close();
       }

@@ -351,6 +351,7 @@ describe('the shell follows the server', () => {
           finishedAt: app.clock.iso(),
           durationMs: 1000,
           status: 'done',
+          usd: 2,
         } as Partial<StepStatEntity>);
       await seedCall(app.app.get(AgentCallRepository), { runKey: KEY, statId: stat.id, usd: 2 });
       await moveTo('running', 'checks');

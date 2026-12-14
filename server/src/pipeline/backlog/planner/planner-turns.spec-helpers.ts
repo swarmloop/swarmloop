@@ -54,6 +54,7 @@ export type TurnAnswer = BacklogTurnResult | 'limit' | 'crash' | 'outage' | 'tim
 /** The planner's agent: it answers every launch from a script and records what it was asked. */
 export class ScriptedTurnAgent {
   readonly launches: {
+    spentUsd: number;
     runtime: string;
     prompt: string;
     mounts: { readonly?: boolean }[];
@@ -74,6 +75,7 @@ export class ScriptedTurnAgent {
   async run(input: {
     onRequest?: (request: PricedRequest) => void;
     onStartWait?: () => Promise<void>;
+    spentUsd: number;
     runtime: string;
     step: string;
     prompt: string;
@@ -88,6 +90,7 @@ export class ScriptedTurnAgent {
     continuePrompt?: string | null;
   }): Promise<AgentRunResult> {
     this.launches.push({
+      spentUsd: input.spentUsd,
       runtime: input.runtime,
       prompt: input.prompt,
       mounts: input.mounts,
@@ -213,6 +216,8 @@ export async function plannerTurnsHarness(
   const calls = db.app.get(AgentCallRepository);
   const recorder = new AgentCallRecorder(
     calls,
+    h.runs,
+    chat,
     new CallContexts(h.runs, h.backlogs, chat, db.app.get(VisitStartRepository)),
     db.clock,
   );
@@ -262,7 +267,7 @@ export async function plannerTurnsHarness(
     db.app.get(VisitRepository),
     db.app.get(VisitStartRepository),
     db.app.get(DocumentRepository),
-    new SpendLimit(h.runs, db.app.get(DocumentRepository), calls, config),
+    new SpendLimit(h.runs, db.app.get(DocumentRepository), chat, config),
     config,
     runStop,
     db.clock,

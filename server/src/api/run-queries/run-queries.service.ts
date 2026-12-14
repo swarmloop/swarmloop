@@ -128,7 +128,7 @@ export class RunQueriesService {
     const launches = await this.flows.listFlows(run.id);
     const { open, shown, state } = await this.ownState(run, documents);
     const maxReturns = this.config.env.MAX_RETURNS;
-    const reportMs = await this.visits.codeReviewReportMs(run.id);
+    const reportMs = new Map(stats.map((stat) => [stat.id, stat.reportMs]));
     const children = await this.runs.children(run);
     const loops = await this.events.listLoops(run.id);
     const checkCommands = latestCommandViews(await this.checkCommands.list(run.id));

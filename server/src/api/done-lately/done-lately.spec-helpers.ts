@@ -141,12 +141,7 @@ export function doneLately(app: TestingModule): { service: DoneLatelyService; ro
     app.get(LiveHub),
   );
   const queries = backlogQueriesOn(app, app.get(Clock));
-  const figures = new DoneFigures(
-    app.get(RunRepository),
-    app.get(FinalFiguresStore),
-    app.get(AgentCallRepository),
-    app.get(EventRepository),
-  );
+  const figures = new DoneFigures(app.get(RunRepository), app.get(FinalFiguresStore));
   const service = new DoneLatelyService(rows, queries, figures);
   return { service, rows, close: () => rows.onModuleDestroy() };
 }

@@ -2,13 +2,10 @@ import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In } from 'typeorm';
-import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { DocumentRepository } from '../documents/document.repository';
-import { EventRepository } from '../documents/event.repository';
 import { MERGE_REQUEST, mergeRequestUrls } from '../documents/merge-request-blocks';
 import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
-import { isReturn } from '../visits/loop-detail';
 import { waitsOfRuns } from '../waits/wait-stretches';
 import { FIGURE_RUN_COLUMNS, readFinalFigures, writeFinalFigures } from './final-figures';
 import type { FigureRun, FinalFigures } from './final-figures';
@@ -36,8 +33,6 @@ export class FinalFiguresStore implements OnModuleDestroy {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly runs: RunRepository,
-    private readonly calls: AgentCallRepository,
-    private readonly events: EventRepository,
     private readonly documents: DocumentRepository,
   ) {}
 
@@ -117,26 +112,20 @@ export class FinalFiguresStore implements OnModuleDestroy {
 
   private async compute(runs: readonly FigureRun[]): Promise<Map<string, FinalFigures>> {
     const ids = runs.map((run) => run.id);
-    const keys = runs.map((run) => run.key);
-    const [spend, loops, requests, durations, steps, waits] = await Promise.all([
-      this.calls.spendOfRuns(keys),
-      this.events.loopsOfRuns(keys),
+    const [requests, steps, waits] = await Promise.all([
       this.documents.latestDocuments(ids, [MERGE_REQUEST]),
-      this.runs.durationByRun(ids),
       stepsOfRuns(this.dataSource.manager, ids),
       waitsOfRuns(this.dataSource.manager, ids),
     ]);
-    const returns = new Map<string, number>();
-    for (const loop of loops.filter(isReturn)) returns.set(loop.runKey, (returns.get(loop.runKey) ?? 0) + 1);
     const bodies = new Map(requests.map((document) => [document.runId, document.body]));
     return new Map(
       runs.map((run) => [
         run.key,
         {
-          usd: spend.get(run.key) ?? 0,
+          usd: run.spentUsd,
           elapsedMs: Math.max(0, Date.parse(run.doneAt ?? run.updatedAt) - Date.parse(run.createdAt)),
-          durationMs: durations.get(run.id) ?? 0,
-          returns: returns.get(run.key) ?? 0,
+          durationMs: run.activeMs,
+          returns: run.returns,
           mergeRequests: mergeRequestUrls(bodies.get(run.id)),
           steps: steps.get(run.id) ?? [],
           waits: (waits.get(run.id) ?? []).map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),

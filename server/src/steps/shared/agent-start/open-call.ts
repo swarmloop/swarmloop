@@ -50,8 +50,6 @@ export class OpenCall {
     private readonly calls: AgentCallRepository,
     private readonly clock: Clock,
     private readonly logger: Logger,
-    /** The owner's spend as the log holds it now. */
-    readonly spent: () => Promise<number>,
   ) {
     this.ids = [id];
   }
