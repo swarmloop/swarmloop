@@ -20,13 +20,10 @@ import { reason, resumeState, sentence, stateView } from './waiting';
 const withState = (row: RunEntity): RunEntity => ({ ...row, ...stateOfStatus(row) });
 
 describe('usage figures', () => {
-  it('shows the cost and tokens of the log, and the highest peak of the stored visits and the open ones', () => {
-    const stats = [
-      { cpuPeak: 40, memPeak: 900, usd: 7, tokensIn: 5, tokensOut: 5 },
-      { cpuPeak: 10, memPeak: 100, usd: 7, tokensIn: 5, tokensOut: 5 },
-    ] as StepStatEntity[];
+  it('shows the cost and tokens the run keeps, and the highest peak of its stored visits and the open ones', () => {
+    const run = { spentUsd: 1.25, tokens: 300, cpuPeak: 40, memPeak: 900 } as RunEntity;
 
-    expect(usageFigures(stats, { usd: 1.25, tokens: 300 }, { cpuPeak: 55, memPeak: 200 })).toEqual({
+    expect(usageFigures(run, { cpuPeak: 55, memPeak: 200 })).toEqual({
       usd: 1.25,
       tokens: 300,
       cpuPeak: 55,

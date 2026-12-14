@@ -57,12 +57,10 @@ import { viewTitle } from '../run-view/run-title';
 import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
 import { RunListRows } from './run-list-rows';
 import { EtaSummary } from '../../pipeline/eta-summary';
-import { tasksAndEta, type TaskSection, type TaskSources } from './tasks';
+import { tasksAndEta, TASK_SECTION_DOCUMENT_KINDS, type TaskSection, type TaskSources } from './tasks';
 import { pageOf } from './run-list-page';
 import { readHistory } from './visit-reads/history';
 import { readCallTexts } from './visit-reads/call-texts';
-import { loggedUsage } from './spend';
-import { spendLookup } from '../../steps/shared/limits/run-spend';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { conversationView } from '../run-view/visits/conversation';
 import { readPlanChat } from '../../contract/backlog/plan-chat';
@@ -162,7 +160,7 @@ export class RunQueriesService {
       ...(run.mainAtStart ? { mainAtStart: run.mainAtStart } : {}),
       ...(run.ownerSince ? { ownerSince: run.ownerSince } : {}),
       ...(await tasksAndEta(this.taskSources(), run, documents, children, state)),
-      ...epicTotal(shown, children, await spendLookup([run, ...children], this.calls), this.clock.now()),
+      ...epicTotal(shown, children, (line) => line.spentUsd, this.clock.now()),
       ...state,
       conversation: conversationView({
         run,
@@ -181,13 +179,7 @@ export class RunQueriesService {
         shown.currentStep,
         latest(documents, 'ci_skip'),
       ),
-      metrics: metrics(
-        shown,
-        stats,
-        await loggedUsage(run, this.calls),
-        this.live?.peaksOf(run.key) ?? { cpuPeak: 0, memPeak: 0 },
-        reportMs,
-      ),
+      metrics: metrics(shown, stats, this.live?.peaksOf(run.key) ?? { cpuPeak: 0, memPeak: 0 }, reportMs),
       phases: withRestartWait(
         withPlaceChips(
           await phases(
@@ -222,12 +214,12 @@ export class RunQueriesService {
   /** The task section of the run page: its tasks, ETA and epic total, built as `flow` builds them. */
   async tasks(key: string): Promise<TaskSection> {
     const run = await requireRun(this.runs, key);
-    const documents = await this.documents.listDocuments(run.id);
+    const documents = await this.documents.latestDocuments([run.id], TASK_SECTION_DOCUMENT_KINDS);
     const children = await this.runs.childRuns(run);
     const { shown, state } = await this.ownState(run, documents);
     return {
       ...(await tasksAndEta(this.taskSources(), run, documents, children, state)),
-      ...epicTotal(shown, children, await spendLookup([run, ...children], this.calls), this.clock.now()),
+      ...epicTotal(shown, children, (line) => line.spentUsd, this.clock.now()),
     };
   }
 
@@ -260,9 +252,7 @@ export class RunQueriesService {
 
   private taskSources(): TaskSources {
     return {
-      runs: this.runs,
       visits: this.visits,
-      calls: this.calls,
       documents: this.documents,
       flows: this.flows,
       commands: this.commands,

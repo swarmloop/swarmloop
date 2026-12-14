@@ -220,14 +220,6 @@ export class AgentCallRepository {
     );
   }
 
-  async spendOfRun(runKey: string): Promise<number> {
-    return (await this.totals('run_key', runKey)).usd;
-  }
-
-  async tokensOfRun(runKey: string): Promise<number> {
-    return (await this.totals('run_key', runKey)).tokens;
-  }
-
   async spendOfChat(chatId: string): Promise<number> {
     return (await this.totals('chat_id', chatId)).usd;
   }
