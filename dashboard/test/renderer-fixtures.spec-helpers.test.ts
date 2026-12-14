@@ -13,7 +13,20 @@ function fixtureOf(name: keyof typeof rendererFixtures): { run: Fixture } {
 interface Log {
   events: string[];
   appFails?: boolean;
+  /** The handlers the fixtures put on the fake pages, by event. */
+  handlers: Record<string, ((arg: unknown) => void)[]>;
 }
+
+/** What a page of the fake browser's main frame sends: a navigation request, and a request of its app's code. */
+function requestOf(own: boolean, failure?: string): unknown {
+  return {
+    isNavigationRequest: () => own,
+    frame: () => mainFrame,
+    failure: () => (failure === undefined ? null : { errorText: failure }),
+  };
+}
+
+const mainFrame = {};
 
 function answerOf(): Response {
   return {
@@ -36,7 +49,10 @@ function fakeBrowser(log: Log): Browser {
         return Promise.resolve({ request: () => ({ timing: () => ({ responseEnd: 3 }) }) });
       },
       waitForResponse: () => Promise.resolve(answerOf()),
-      on: () => undefined,
+      on: (event: string, handler: (arg: unknown) => void) => {
+        (log.handlers[event] ??= []).push(handler);
+      },
+      mainFrame: () => mainFrame,
     }) as unknown as Page;
   let count = 0;
   const newContext = (): Promise<BrowserContext> => {
@@ -68,7 +84,7 @@ describe('rendererFixtures', () => {
   let written: string[];
 
   beforeEach(() => {
-    log = { events: [] };
+    log = { events: [], handlers: {} };
     written = [];
     vi.spyOn(process.stdout, 'write').mockImplementation((text) => {
       written.push(String(text));
@@ -187,5 +203,51 @@ describe('rendererFixtures', () => {
     );
     expect(written.at(-1)).toBe(`${testInfo.annotations[0]?.description}\n`);
     await run.finish();
+  });
+
+  /** Runs a test's page fixture, with the events the test's page sees while its steps run, and gives its phase line. */
+  async function lineOfTestThatSees(events: (emit: (event: string, arg: unknown) => void) => void): Promise<string> {
+    const run = await startWorker();
+    const { context, phases } = await runTest(run.worker);
+    const testInfo = { title: 'shows tasks', annotations: [] as { type: string; description: string }[] };
+    const emit = (event: string, arg: unknown): void => log.handlers[event]?.forEach((handler) => handler(arg));
+    await fixtureOf('page').run(
+      { context, phases, worker: run.worker },
+      () => {
+        events(emit);
+        return Promise.resolve();
+      },
+      testInfo,
+    );
+    await run.finish();
+    return testInfo.annotations[0]?.description ?? '';
+  }
+
+  it("a test's phase line names the navigation's request and response", async () => {
+    const own = requestOf(true);
+    const line = await lineOfTestThatSees((emit) => {
+      emit('request', own);
+      emit('response', { request: () => own, status: () => 200 });
+    });
+    expect(line).toMatch(
+      /page teardown \d+ ms, navigation's request \d+ ms, navigation's response 200 at \d+ ms, navigation's failure none$/,
+    );
+  });
+
+  it("a test's phase line names a navigation that failed, and takes no other request for it", async () => {
+    const own = requestOf(true, 'net::ERR_TIMED_OUT');
+    const line = await lineOfTestThatSees((emit) => {
+      emit('request', own);
+      emit('request', requestOf(false));
+      emit('requestfailed', own);
+    });
+    expect(line).toMatch(
+      /navigation's request \d+ ms, navigation's response not seen, navigation's failure net::ERR_TIMED_OUT$/,
+    );
+  });
+
+  it("a test's phase line has no navigation fields when its page sent no navigation request", async () => {
+    const line = await lineOfTestThatSees((emit) => emit('request', requestOf(false)));
+    expect(line).not.toContain("navigation's");
   });
 });
