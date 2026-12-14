@@ -2,7 +2,8 @@
 
 Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
 
-**Target.** A person acts by:
+**Target.**
+A person acts by:
 - a message to a planner;
 - an answer;
 - Stop and Resume;
@@ -10,8 +11,20 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 
 A Skip ends the task's started run as skipped and closes each of its open questions, a planner's escalation among them, with the skip as the reason; no planner or person is asked them afterwards.
 
-**Stop and Resume.** A Stop stops every run that a start has taken and that has not ended, whatever it waits on. A run has ended when it is done, waits on its merge, has failed or is already stopped. A step in flight is halted: its containers are stopped, the driver is awaited, and an unconfirmed stop leaves its cleanup document. A run in any wait (an outside service, main, another task or its parts, a planner, a person) is released to `stopped` with who stopped it and its step kept, so no wake, CI answer, main reading or merged dependency starts it again. A run that no start has taken yet (a planned backlog task, a part its epic has not launched) has nothing to stop and starts only through its owner's start. Stop is not a rollback: commits, pushes and merge requests stay. A Stop of an ended run changes nothing. Only a Resume with a person's word starts a stopped run, and it continues the step it was in: a pipeline step reads its CI again, and a wait for main or for a task waits again.
+**Stop and Resume.**
+A Stop stops every run that a start has taken and that has not ended, whatever it waits on.
+A run has ended when it is done, waits on its merge, has failed or is already stopped.
+A step in flight is halted: its containers are stopped, the driver is awaited, and an unconfirmed stop leaves its cleanup document.
+A run in any wait (an outside service, main, another task or its parts, a planner, a person) is released to `stopped` with who stopped it and its step kept, so no wake, CI answer, main reading or merged dependency starts it again.
+A run that no start has taken yet (a planned backlog task, a part its epic has not launched) has nothing to stop and starts only through its owner's start.
+Stop is not a rollback: commits, pushes and merge requests stay.
+A Stop of an ended run changes nothing.
+Only a Resume with a person's word starts a stopped run, and it continues the step it was in: a pipeline step reads its CI again, and a wait for main or for a task waits again.
 
-Each one is a command with an idempotency key that names its event (rule 11) and an expected revision. The server says which actions each state allows. A dangerous action asks through one confirm dialog. A planner sends the same commands; the backlog planner's skip of a started task (`skipBacklogTask`) is the person's Skip.
+Each one is a command with an idempotency key that names its event (rule 11) and an expected revision.
+The server says which actions each state allows.
+A dangerous action asks through one confirm dialog.
+A planner sends the same commands; the backlog planner's skip of a started task (`skipBacklogTask`) is the person's Skip.
 
-A command ended is replayed for its idempotency key: sending the same event again gives the same result without running it again. A command refused as already running (code `RUN_BUSY`) is the one exception: it is a wait and not an answer, so it releases its key and the same event sent again runs.
+A command ended is replayed for its idempotency key: sending the same event again gives the same result without running it again.
+A command refused as already running (code `RUN_BUSY`) is the one exception: it is a wait and not an answer, so it releases its key and the same event sent again runs.
