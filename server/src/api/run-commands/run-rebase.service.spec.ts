@@ -85,6 +85,13 @@ describe('run rebase service', () => {
     expect(seen.resume).toEqual({ by: 'machine', level: null });
   });
 
+  it('moves the open subtasks of an epic whose main move starts it at implement, and starts it as the machine', async () => {
+    const { service, seen, run } = splitEpic('start');
+    await service.rebase('PROJ-1', false, 'demo at abc123');
+    expect(seen.moved).toEqual([run]);
+    expect(seen.start).toEqual({ startBy: 'machine' });
+  });
+
   it('moves no subtask when the epic stayed on its branch after a conflict with main', async () => {
     const { service, seen } = splitEpic('resolve');
     await service.rebase('PROJ-1', false, 'demo at abc123');
