@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { docSentenceViolations } from './doc-sentences.mjs';
 import { folderViolations } from './folder-structure.mjs';
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
@@ -110,6 +111,7 @@ export function findViolations({ root, rules, files, isIgnored = gitIgnores(root
     );
   }
   violations.push(...agentsPathViolations(root, isIgnored));
+  violations.push(...docSentenceViolations(root, files));
   return violations;
 }
 

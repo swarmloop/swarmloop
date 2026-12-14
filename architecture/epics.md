@@ -2,33 +2,73 @@
 
 Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 apply.
 
-**Target.** An epic is a run (rule 1). Its plan splits the work into tasks, only when its own implement and review agents would not do the whole change well in one pass, and sizes each task for the subtask agents. A task has:
+**Target.**
+An epic is a run (rule 1).
+Its plan splits the work into tasks, only when its own implement and review agents would not do the whole change well in one pass, and sizes each task for the subtask agents.
+A task has:
 - `depends`, and `covers` (requirement ids);
 - a **contract**: decisions any task may rely on, with a log of who decided what;
-- **kept capabilities**: what must keep working, and which tasks touch it. The lines follow the task list: a dropped task leaves each line that names it, a line left with no task moves to the tasks that cover the dropped task's requirements, or goes with a recorded reason. A reply is checked only for what it adds, never for a stored line it cannot change.
+- **kept capabilities**: what must keep working, and which tasks touch it.
+  The lines follow the task list: a dropped task leaves each line that names it, a line left with no task moves to the tasks that cover the dropped task's requirements, or goes with a recorded reason.
+  A reply is checked only for what it adds, never for a stored line it cannot change.
 - **files**: every task names every file it changes, and tasks that share a file go one after another, except a file the docs list names, which ties nothing (rule 19).
 
-A task **has not started** while its status is `pending` (as planned) or `waiting` (as the split pass stores it); `hasStarted` (`contract/steps/subtask.ts`) is the one test. Only a task that has not started may change or go: the plan review, a plan reply, a starter answer and merge look all use it. Every other status (running, green, blocked, merged, skipped) is started, and is only taken as stored.
+A task **has not started** while its status is `pending` (as planned) or `waiting` (as the split pass stores it); `hasStarted` (`contract/steps/subtask.ts`) is the one test.
+Only a task that has not started may change or go: the plan review, a plan reply, a starter answer and merge look all use it.
+Every other status (running, green, blocked, merged, skipped) is started, and is only taken as stored.
 
-**An epic's Stop and Resume.** An epic's Stop records in `epic_stopped_tasks` every part it stops this way (a part that has started and not ended, whatever it waits on), kept with those an earlier Stop recorded, and sends a stop to each part. A part the epic has not launched stays as it is, and the epic's pass launches it after the Resume. A person's Resume of the epic resumes exactly the recorded parts that are still stopped and empties the record.
+**An epic's Stop and Resume.**
+An epic's Stop records in `epic_stopped_tasks` every part it stops this way (a part that has started and not ended, whatever it waits on), kept with those an earlier Stop recorded, and sends a stop to each part.
+A part the epic has not launched stays as it is, and the epic's pass launches it after the Resume.
+A person's Resume of the epic resumes exactly the recorded parts that are still stopped and empties the record.
 
-**A replay of an epic.** A replay halts the epic's work in flight without recording a stop, then removes part runs. A replay from plan or plan-improve removes only the runs of the tasks that have not started (the stored plan's `hasStarted`): the new plan keeps every started task as stored, so a started part keeps its run, work and merge requests. A replay from an earlier step removes every part's run, as does Remove of the epic. One removal path serves all three, with the task ids to keep.
+**A replay of an epic.**
+A replay halts the epic's work in flight without recording a stop, then removes part runs.
+A replay from plan or plan-improve removes only the runs of the tasks that have not started (the stored plan's `hasStarted`): the new plan keeps every started task as stored, so a started part keeps its run, work and merge requests.
+A replay from an earlier step removes every part's run, as does Remove of the epic.
+One removal path serves all three, with the task ids to keep.
 
-**When a run may split, and what marks an epic.** A run may split when it is not a subtask and either the server's `SPLIT` is `auto` or the run is already an epic (`splitLimits`, `steps/plan/tasks.ts`); there is no per-run flag, and no start, create body or row decides it. An epic keeps its tasks and may add tasks whatever `SPLIT` is now. An epic is a run whose plan split: plan-improve marks it with `epicAt` when the plan becomes a split and clears the mark when the improved plan does not split. Every check of an epic (stop, remove, rebase, branch names, implement, code review, wakes, epic leftovers, task figures, open items) reads that mark through `isEpic` (`contract/steps/subtask.ts`); a run whose plan did not split is no epic, whoever made its row and whatever `SPLIT` was.
+**When a run may split, and what marks an epic.**
+A run may split when it is not a subtask and either the server's `SPLIT` is `auto` or the run is already an epic (`splitLimits`, `steps/plan/tasks.ts`); there is no per-run flag, and no start, create body or row decides it.
+An epic keeps its tasks and may add tasks whatever `SPLIT` is now.
+An epic is a run whose plan split: plan-improve marks it with `epicAt` when the plan becomes a split and clears the mark when the improved plan does not split.
+Every check of an epic (stop, remove, rebase, branch names, implement, code review, wakes, epic leftovers, task figures, open items) reads that mark through `isEpic` (`contract/steps/subtask.ts`); a run whose plan did not split is no epic, whoever made its row and whatever `SPLIT` was.
 
-**A part's failure.** A failure in a part of an epic is fixed or asked about, never left as a silent block. A part fixes its red check, also in the files of a sibling that is already merged into the epic, or asks through `needs`: an unfinished sibling it waits for, or a question that goes up to the epic's planner. It never does an unfinished sibling's work, and the code reviewers hold the same line: they return a change to another task's file only when that task is not merged. An answer to a checks return that changes nothing and asks nothing is refused ([returns and loops](returns-and-loops.md)).
+**A part's failure.**
+A failure in a part of an epic is fixed or asked about, never left as a silent block.
+A part fixes its red check, also in the files of a sibling that is already merged into the epic, or asks through `needs`: an unfinished sibling it waits for, or a question that goes up to the epic's planner.
+It never does an unfinished sibling's work, and the code reviewers hold the same line: they return a change to another task's file only when that task is not merged.
+An answer to a checks return that changes nothing and asks nothing is refused ([returns and loops](returns-and-loops.md)).
 
-**A busy part.** Every start, resume and answer an epic sends to a part (launch of a task, a stopped part's resume, a planner's answer, a needs rerun) goes through the one part delivery, and the epic waits for the door's answer and for the command's outcome. A refusal as already running (code `RUN_BUSY`, one typed refusal wherever a start meets it: the door, the start itself, a lost claim) is stored on the part and sent again at the epic's next pass; the epic's step goes on and waits. A part that is busy is a wait of its epic, never a failure. Any other error fails the epic's step.
+**A busy part.**
+Every start, resume and answer an epic sends to a part (launch of a task, a stopped part's resume, a planner's answer, a needs rerun) goes through the one part delivery, and the epic waits for the door's answer and for the command's outcome.
+A refusal as already running (code `RUN_BUSY`, one typed refusal wherever a start meets it: the door, the start itself, a lost claim) is stored on the part and sent again at the epic's next pass; the epic's step goes on and waits.
+A part that is busy is a wait of its epic, never a failure.
+Any other error fails the epic's step.
 
 Its implement step is the **split pass**, which runs on every change and in this order:
 
-1. Commit the epic's own edits onto its branch. A conflict here goes to the epic's implement agent once every task is settled.
-2. Take the child runs' reports and questions, and answer them through the epic's planner (rule 8). An answer may add, change or drop a task that has not started (defined above), or make a task wait for a sibling. An answer that tells a started part to wait (`waitFor`, in the epic planner's answer or in its answer through the planners' chain) stores the part's needs and starts no pass, also when it answers a need of the part that names no task; the part waits as in step 4.
+1. Commit the epic's own edits onto its branch.
+   A conflict here goes to the epic's implement agent once every task is settled.
+2. Take the child runs' reports and questions, and answer them through the epic's planner (rule 8).
+   An answer may add, change or drop a task that has not started (defined above), or make a task wait for a sibling.
+   An answer that tells a started part to wait (`waitFor`, in the epic planner's answer or in its answer through the planners' chain) stores the part's needs and starts no pass, also when it answers a need of the part that names no task; the part waits as in step 4.
 3. Turn the final review's partial or missing requirements into new tasks (gaps).
-4. Take each task's *needs*: what it needs from a sibling, and wait for it. A part whose needs leave it waiting for siblings (each need names a sibling it depends on, or that this pass makes it depend on, and not every one has settled: `waitsForSiblings`) waits for them: the pass shows the wait on its run (`waiting for <sibling>: <what>`), it holds no place, and nothing is asked of a planner or a person. Every start of such a part that is not a person's (a held start sent again, a planner's answer or resume, the machine's resume) is held at the start gate with the same wait, so it is never the same input asked again; a person's start is not held and clears the needs, which belong to the visit that wrote them. Once every sibling it named has merged, the pass moves the part onto the epic's tip and reruns it, with the sibling's merge as a line of its handoff. A need on a sibling that depends on the part, on a task that does not exist or that merged before the need was written, and a need outside `depends`, are not held and keep their own paths: a refusal, a question, and a new edge.
-5. Follow each task's state from its run. A task marked running whose run never started (waiting at requirements, with no attempt), such as the new run `open` makes after a replay removed the old one, has its run launched through the one part delivery, and stays running.
-6. Merge the green tasks into the epic's branch (rule 7). After each merge, the planner looks at what merged (*merge look*): it is told which files the task changed outside its plan, and it may change the open tasks. The other tasks move onto the new tip (rule 6).
-7. Start the tasks whose dependencies are merged or skipped, up to `SUBTASKS_PARALLEL`. A task that waits for a sibling takes no place.
-8. Then wait on the open tasks, or go on when all are settled. The epic then runs its own checks, review, merge request and CI on the whole branch like any run.
+4. Take each task's *needs*: what it needs from a sibling, and wait for it.
+   A part whose needs leave it waiting for siblings (each need names a sibling it depends on, or that this pass makes it depend on, and not every one has settled: `waitsForSiblings`) waits for them: the pass shows the wait on its run (`waiting for <sibling>: <what>`), it holds no place, and nothing is asked of a planner or a person.
+   Every start of such a part that is not a person's (a held start sent again, a planner's answer or resume, the machine's resume) is held at the start gate with the same wait, so it is never the same input asked again; a person's start is not held and clears the needs, which belong to the visit that wrote them.
+   Once every sibling it named has merged, the pass moves the part onto the epic's tip and reruns it, with the sibling's merge as a line of its handoff.
+   A need on a sibling that depends on the part, on a task that does not exist or that merged before the need was written, and a need outside `depends`, are not held and keep their own paths: a refusal, a question, and a new edge.
+5. Follow each task's state from its run.
+   A task marked running whose run never started (waiting at requirements, with no attempt), such as the new run `open` makes after a replay removed the old one, has its run launched through the one part delivery, and stays running.
+6. Merge the green tasks into the epic's branch (rule 7).
+   After each merge, the planner looks at what merged (*merge look*): it is told which files the task changed outside its plan, and it may change the open tasks.
+   The other tasks move onto the new tip (rule 6).
+7. Start the tasks whose dependencies are merged or skipped, up to `SUBTASKS_PARALLEL`.
+   A task that waits for a sibling takes no place.
+8. Then wait on the open tasks, or go on when all are settled.
+   The epic then runs its own checks, review, merge request and CI on the whole branch like any run.
 
-When `main` moves while the epic waits, the epic takes it (rule 6). A conflict goes to its implement agent, and the resolution is checked and reviewed before the open tasks move. An epic that ends closes every child that did not finish.
+When `main` moves while the epic waits, the epic takes it (rule 6).
+A conflict goes to its implement agent, and the resolution is checked and reviewed before the open tasks move.
+An epic that ends closes every child that did not finish.
