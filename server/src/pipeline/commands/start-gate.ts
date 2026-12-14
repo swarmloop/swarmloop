@@ -8,6 +8,7 @@ import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import type { Admission } from '../../steps/shared/agent-start/agent-door';
 import { StepRegistry } from '../../steps/step.registry';
 import { RedMainWait } from '../backlog/main/red-main-wait';
+import { PartNeedsHold } from '../subtasks/needs-hold';
 import { CommandService } from './command.service';
 import { PERSON_RESUME } from './resume-sender';
 import { RunGuards } from '../lifecycle/run-guards';
@@ -38,6 +39,8 @@ export class StartGate {
     private readonly door: AgentDoor,
     /** Holds a run whose backlog task depends on a task that is not settled. */
     @Optional() private readonly waits?: RedMainWait,
+    /** Holds a part that holds needs, for every start but a person's. */
+    @Optional() private readonly needs?: PartNeedsHold,
   ) {}
 
   /** Whether the run's spend is under MAX_RUN_USD, so a run blocked at the limit may go on by itself. */
@@ -46,12 +49,15 @@ export class StartGate {
   }
 
   /**
-   * The one check before every hop's agent start. A run whose backlog task depends on a task that is not settled is
-   * released to waiting and no step starts; otherwise the door decides, with whether the step launches an agent.
+   * The one check before every hop's agent start. A run whose backlog task depends on a task that is not settled, and
+   * a part that holds needs when it is not a person who starts it, is released to waiting and no step starts;
+   * otherwise the door decides, with whether the step launches an agent.
    */
   async admit(key: string, step: StepName, options: StepOptions): Promise<Admission> {
     const message = await this.waits?.holdOnDependency(key);
     if (message) return { kind: 'blocked', message };
+    const needsMessage = await this.needs?.holdOnNeeds(key, options.startBy ?? 'person');
+    if (needsMessage) return { kind: 'blocked', message: needsMessage };
     return this.door.admitStep(key, step, options, await this.launchesAgent(key, step));
   }
 
