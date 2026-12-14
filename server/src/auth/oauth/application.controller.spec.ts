@@ -79,17 +79,17 @@ describe('the GitLab application: store, check and replace', () => {
     await start();
     expect((await post('', 'secret')).status).toBe(400);
     expect((await post(KNOWN_GITLAB_CLIENT, '')).status).toBe(400);
-    for (const body of [
-      { clientId: 1, clientSecret: 'secret' },
-      { clientId: KNOWN_GITLAB_CLIENT, clientSecret: { a: 1 } },
-    ]) {
+    for (const [body, message] of [
+      [{ clientId: 1, clientSecret: 'secret' }, '"clientId" must be a string'],
+      [{ clientId: KNOWN_GITLAB_CLIENT, clientSecret: { a: 1 } }, '"clientSecret" must be a string'],
+    ] as const) {
       const response = await fetch(`${app.url}/auth/gitlab/application`, {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify(body),
       });
       expect(response.status).toBe(400);
-      expect(((await response.json()) as { message: string }).message).toBe('clientId and clientSecret are required');
+      expect(((await response.json()) as { message: string }).message).toBe(message);
     }
     expect(stored()).toBeNull();
     expect((await post(KNOWN_GITLAB_CLIENT, 'secret')).status).toBe(201);

@@ -13,6 +13,8 @@ import {
   Res,
 } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
+import { input } from '../../core/input/pipe';
+import { callbackQuery, createdQuery, nameParam, nextQuery, orgQuery, tokenSignInBody } from '../route-inputs';
 import { AuthService, type Credentials } from './auth.service';
 import { callbackUrl } from '../oauth/callback-url';
 import { AppRejectedError } from '../../integrations/code-host/login/app-rejected-error';
@@ -61,7 +63,7 @@ export class AuthController {
   /** First run only: the manifest of the host's app, and the host page it is posted to. */
   @Get(appFlowRoutes('manifest'))
   async manifest(
-    @Query('org') org: string | undefined,
+    @Query(input(orgQuery)) { org }: { org?: string },
     @Req() request: RoutedRequest,
     @Res({ passthrough: true }) response: CookieResponse,
   ): Promise<ManifestForm> {
@@ -99,8 +101,7 @@ export class AuthController {
   /** Where the host redirects after the manifest, on first run or when the maker replaces the app. The app is stored, then the person installs and authorizes it. */
   @Get(appFlowRoutes('created'))
   async created(
-    @Query('code') code: string | undefined,
-    @Query('state') state: string | undefined,
+    @Query(input(createdQuery)) { code, state }: { code?: string; state?: string },
     @Req() request: RoutedRequest,
     @Res() response: CookieResponse,
   ): Promise<void> {
@@ -182,8 +183,8 @@ export class AuthController {
   /** Signs in with a personal access token the person made on the host: no application is needed. Open whenever the login is. A signed-in person's token is connected to them instead, with no new session. */
   @Post(':provider/token')
   async signInWithToken(
-    @Param('provider') name: string,
-    @Body() body: { token?: string; next?: string },
+    @Param('provider', input(nameParam)) name: string,
+    @Body(input(tokenSignInBody)) body: { token: string; next?: string },
     @Req() request: { headers: Headers },
     @Res({ passthrough: true }) response: CookieResponse,
   ): Promise<{ url: string }> {
@@ -191,11 +192,7 @@ export class AuthController {
     if (!codeHostAdapter(provider.name)?.signsInWithToken) {
       throw new NotFoundException(`${name} login is not configured`);
     }
-    const token = body.token?.trim() ?? '';
-    if (!token) {
-      throw new BadRequestException('token is required');
-    }
-    const identity = await provider.identifyToken(token).catch((error: unknown) => {
+    const identity = await provider.identifyToken(body.token).catch((error: unknown) => {
       throw new BadGatewayException(error instanceof Error ? error.message : `${provider.name} login failed`);
     });
     if (!identity) {
@@ -234,8 +231,8 @@ export class AuthController {
 
   @Get(':provider/login')
   login(
-    @Param('provider') name: string,
-    @Query('next') next: string | undefined,
+    @Param('provider', input(nameParam)) name: string,
+    @Query(input(nextQuery)) { next }: { next?: string },
     @Res() response: CookieResponse,
   ): void {
     const provider = this.provider(name);
@@ -245,11 +242,14 @@ export class AuthController {
 
   @Get(':provider/callback')
   async callback(
-    @Param('provider') name: string,
-    @Query('code') code: string | undefined,
-    @Query('state') state: string | undefined,
-    @Query('installation_id') installationId: string | undefined,
-    @Query('setup_action') setupAction: string | undefined,
+    @Param('provider', input(nameParam)) name: string,
+    @Query(input(callbackQuery))
+    {
+      code,
+      state,
+      installation_id: installationId,
+      setup_action: setupAction,
+    }: { code?: string; state?: string; installation_id?: string; setup_action?: string },
     @Req() request: { headers: Headers },
     @Res() response: CookieResponse,
   ): Promise<void> {

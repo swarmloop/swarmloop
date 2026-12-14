@@ -9,7 +9,6 @@ import {
   HttpCode,
   NotFoundException,
   Param,
-  ParseIntPipe,
   Post,
 } from '@nestjs/common';
 import type {
@@ -20,11 +19,11 @@ import type {
   TokenView,
   UseTokenBody,
 } from '../../contract/people/people';
+import { input } from '../../core/input/pipe';
 import { Actor, ActorVia } from '../guard/actor.decorator';
+import { createTokenBody, tokenIdParam, useTokenBody } from '../route-inputs';
 import { bearerOf, type Via } from '../sessions/auth.service';
 import { PersonalTokens } from './personal-tokens.service';
-
-const LIFETIMES = [30, 90, null];
 
 /** Only a signed-in browser session makes a token: no token can make another, and no route makes one without a person. */
 function sessionPerson(actor: string | null, via: Via | null): string {
@@ -41,17 +40,6 @@ function tokenPerson(actor: string | null, via: Via | null): string {
   return actor;
 }
 
-function checked(body: CreateTokenBody): CreateTokenBody {
-  const name = typeof body?.name === 'string' ? body.name.trim() : '';
-  if (!name) {
-    throw new BadRequestException('a token needs a name');
-  }
-  if (!LIFETIMES.includes(body.expiresInDays)) {
-    throw new BadRequestException('expiresInDays must be 30, 90 or null');
-  }
-  return { name, expiresInDays: body.expiresInDays };
-}
-
 /** A person's own API tokens. */
 @Controller('tokens')
 export class TokensController {
@@ -66,19 +54,21 @@ export class TokensController {
   create(
     @Actor() actor: string | null,
     @ActorVia() via: Via | null,
-    @Body() body: CreateTokenBody,
+    @Body(input(createTokenBody)) body: CreateTokenBody,
   ): Promise<CreatedTokenView> {
     const login = sessionPerson(actor, via);
-    const { name, expiresInDays } = checked(body);
-    return this.tokens.create(login, name, expiresInDays);
+    return this.tokens.create(login, body.name, body.expiresInDays);
   }
 
   /** A token value made elsewhere, stored under the person's name. */
   @Post('existing')
-  use(@Actor() actor: string | null, @ActorVia() via: Via | null, @Body() body: UseTokenBody): Promise<TokenView> {
+  use(
+    @Actor() actor: string | null,
+    @ActorVia() via: Via | null,
+    @Body(input(useTokenBody)) body: UseTokenBody,
+  ): Promise<TokenView> {
     const login = sessionPerson(actor, via);
-    const { name, expiresInDays } = checked(body);
-    return this.tokens.adopt(login, name, String(body.value ?? ''), expiresInDays);
+    return this.tokens.adopt(login, body.name, body.value, body.expiresInDays);
   }
 
   @Get('current')
@@ -104,7 +94,7 @@ export class TokensController {
 
   @Delete(':id')
   @HttpCode(204)
-  async revoke(@Actor() actor: string | null, @Param('id', ParseIntPipe) id: number): Promise<void> {
+  async revoke(@Actor() actor: string | null, @Param('id', input(tokenIdParam)) id: number): Promise<void> {
     await this.tokens.revoke(actor ?? '', id);
   }
 
