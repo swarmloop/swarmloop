@@ -373,6 +373,24 @@ describe('run rebase outcomes', () => {
     expect(storedState(run).state).toBe('waiting');
   });
 
+  it('runs again a main move that a restart cut after it started the epic at implement, and publishes its branch again', async () => {
+    const published: string[] = [];
+    const publisher = { publishRebased: async (key: string) => void published.push(key) };
+    const { rebase, run } = movingRun('implement', 'waiting', 'clean', {
+      epicAt: EPIC_AT,
+      publisher,
+      reason: ERROR_CODES.SUBTASKS_RUNNING,
+    });
+
+    expect(await rebase.rebase('f36-1', false, false, true, false, null)).toBe('start');
+    const afterFirst = storedState(run);
+    expect(await rebase.rebase('f36-1', false, false, true, false, null)).toBe('start');
+
+    expect(storedState(run)).toEqual(afterFirst);
+    expect(run.currentStep).toBe('implement');
+    expect(published).toEqual(['f36-1', 'f36-1']);
+  });
+
   it.each([
     ['the host text', 'CONFLICT in a.txt', 'CONFLICT in a.txt'],
     ['that the host gave no reason', '  \n', 'the code host reported a conflict and gave no reason'],

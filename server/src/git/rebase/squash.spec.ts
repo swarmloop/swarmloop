@@ -9,7 +9,7 @@ import { featureWorktree, git } from '../../testing/runs.spec-helpers';
 import { storedOrigin } from '../../testing/stored-origins.spec-helpers';
 import { git as gitAsync } from '../git';
 import { withWorktree } from '../worktree-lock';
-import { rebaseFeatureRepos } from '.';
+import { parkedConflict, rebaseFeatureRepos } from '.';
 import { completeRebase, fingerprintOf } from './journal';
 import { memoryJournal } from './journal.spec-helpers';
 import * as squash from './squash';
@@ -31,7 +31,7 @@ interface Setup {
   oldHead: string;
   base: string;
   journal: ReturnType<typeof memoryJournal>;
-  rebase: () => ReturnType<typeof rebaseFeatureRepos>;
+  rebase: (onBase?: (repo: string, sha: string) => void) => ReturnType<typeof rebaseFeatureRepos>;
 }
 
 /** A feature worktree with one commit of its own, and a base that moved on origin. */
@@ -56,7 +56,7 @@ async function setup(key: string): Promise<Setup> {
     oldHead,
     base,
     journal,
-    rebase: () =>
+    rebase: (onBase) =>
       rebaseFeatureRepos({
         root,
         key,
@@ -68,6 +68,7 @@ async function setup(key: string): Promise<Setup> {
         hosts,
         originOf: storedOrigin(tree),
         journal,
+        onBase,
       }),
   };
 }
@@ -170,6 +171,29 @@ describe('squash from the clone', () => {
     expect(git(run.tree, ['rev-parse', ref])).toBe(clone.made());
     await completeRebase(run.journal, run.key);
     expect(git(run.tree, ['for-each-ref', ref])).toBe('');
+  });
+
+  it('does not apply again a move a restart cut after it applied, and stands on its base', async () => {
+    const run = await setup('proj-f117-r');
+    process.env.SWARMLOOP_ROOT = run.root;
+    await run.rebase();
+    // The process died before the run's completeRebase: the entry stays applied.
+    const applied = await run.journal.entry('demo');
+    expect(applied?.checkpoint).toBe('applied');
+    const head = git(run.tree, ['rev-parse', 'HEAD']);
+    const bases: Array<[string, string]> = [];
+
+    const stop = await run.rebase((repo, sha) => bases.push([repo, sha]));
+
+    expect(stop.kind).toBe('clean');
+    expect(git(run.tree, ['rev-parse', 'HEAD'])).toBe(head);
+    const again = await run.journal.entry('demo');
+    expect(again).toMatchObject({
+      checkpoint: 'applied',
+      oldHead: applied?.oldHead,
+      fingerprint: applied?.fingerprint,
+    });
+    expect(bases).toEqual([['demo', applied?.baseSha]]);
   });
 
   it('starts no git in the worktree while another operation holds the worktree', async () => {
@@ -313,5 +337,27 @@ describe('a move after the base branch was rewritten', () => {
     expect(git(run.tree, ['rev-parse', 'HEAD'])).toBe(run.newTip);
     expect(git(run.tree, ['status', '--porcelain'])).toBe('');
     expect(existsSync(join(gitDir, 'swarmloop-rebase'))).toBe(false);
+  });
+
+  it('takes again a squash conflict parked with no own base, and parks the conflict again with its own base', async () => {
+    const run = await rewritten('proj-f129-d');
+    writeFileSync(join(run.tree, 'epic.ts'), 'epic part\n');
+    git(run.tree, ['add', 'epic.ts']);
+    git(run.tree, ['commit', '-m', 'part']);
+    const first = await run.rebase();
+    expect(first.kind).toBe('conflict');
+    // The process that parked it measured the change from git's merge base: an entry with no own base.
+    const parked = (await run.journal.entry('demo'))!;
+    const { ownBase, ...old } = parked;
+    expect(ownBase).toBe(run.epicTip);
+    await run.journal.put('demo', old);
+
+    const stop = await run.rebase();
+
+    expect(stop.kind).toBe('conflict');
+    const entry = (await run.journal.entry('demo'))!;
+    expect(entry).toMatchObject({ checkpoint: 'conflict', ownBase: run.epicTip });
+    const parkedStop = await parkedConflict(run.tree, 'demo', 'branch: epic-ship\n', entry);
+    expect(parkedStop).toMatchObject({ kind: 'conflict', repo: 'demo', files: ['epic.ts'] });
   });
 });
