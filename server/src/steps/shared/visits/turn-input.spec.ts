@@ -1,4 +1,4 @@
-import type { BacklogTurnRecord } from '../../../history/backlog/message-writers';
+import type { BacklogTurnRecord } from '../../../history/backlog/rows/message-writers';
 import { sameAsLastTurn } from './turn-input';
 
 function turn(turnKey: string, status: BacklogTurnRecord['status'], inputDigest: string | null): BacklogTurnRecord {

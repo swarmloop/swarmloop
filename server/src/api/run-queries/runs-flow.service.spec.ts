@@ -351,7 +351,8 @@ describe('runs api', () => {
       expect(chips.find((step) => step.name === 'code-review')?.status).toBe('running');
       const code = await runs.step('proj-20', 'code-review-code');
       expect(code.visits.at(-1)?.status).toBe('done');
-      expect(code.visits.at(-1)?.documents.some((item) => item.body.includes('look'))).toBe(true);
+      // A running step's answer carries no transcript: the paged transcript reads what the reviewer said.
+      expect(code.visits.at(-1)?.documents.some((item) => item.body.includes('look'))).toBe(false);
       const behavior = await runs.step('proj-20', 'code-review-behavior');
       expect(behavior.visits.at(-1)?.status).toBe('running');
     } finally {

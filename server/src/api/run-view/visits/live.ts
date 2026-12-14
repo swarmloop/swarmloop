@@ -1,4 +1,3 @@
-import { eventMessages } from '../../../contract/readable-log/event-messages';
 import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { HistoryView, LaunchView, VisitView } from '../../../contract/api';
 import type { LoopEventEntity } from '../../../history/entities';
@@ -7,27 +6,12 @@ import type { LiveSample } from '../../../contract/views/live';
 import { liveVisitKey } from '../../../contract/steps/visit-key';
 import { textSize } from '../../run-queries/log';
 
-/** What an attempt's agent has said and done so far, as the stored events give it, oldest first. Empty when it stored none. */
-async function storedBody(
-  events: Pick<StepEventLog, 'rawPage'>,
-  runId: number,
-  step: string,
-  attemptId: string | null,
-): Promise<string> {
-  const pages: string[] = [];
-  let before: number | undefined;
-  while (attemptId !== null) {
-    const page = await events.rawPage(runId, step, attemptId, before, 500);
-    pages.unshift(...eventMessages(page.events).map((message) => message.text));
-    if (page.before === null) break;
-    before = page.before;
-  }
-  return pages.join('\n');
-}
-
-/** The visit of a step that runs now, its log built from the events its agent has stored. */
+/**
+ * The visit of a step that runs now. Its log holds only the note that nothing is stored yet: what the agent has
+ * stored is read by the paged transcript, never here, so this answer does not grow with the attempt.
+ */
 export async function liveVisit(
-  events: Pick<StepEventLog, 'rawPage'>,
+  events: Pick<StepEventLog, 'launchState'>,
   runId: number,
   step: string,
   attemptId: string | null,
@@ -36,7 +20,8 @@ export async function liveVisit(
   now: number,
   samples: LiveSample[] = [],
 ): Promise<VisitView> {
-  const body = (await storedBody(events, runId, step, attemptId)) || 'waiting for output\n';
+  const stored = attemptId !== null && (await events.launchState(runId, step, attemptId)) !== 'none';
+  const body = stored ? '' : 'waiting for output\n';
   const started = Date.parse(startedAt);
   return {
     id: -1,

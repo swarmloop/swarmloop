@@ -7,8 +7,8 @@ import { Clock } from '../../core/clock';
 import type { TurnStatus } from '../../contract/backlog/chat';
 import { BacklogEventEntity } from './backlog.entities';
 import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
-import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './message-writers';
-import { messageWritersOn } from './message-writers';
+import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
+import { messageWritersOn } from './rows/message-writers';
 import { toEvent, type BacklogEventRecord } from './writers';
 import { transaction } from '../database/transaction';
 
