@@ -7,6 +7,9 @@ import { seededBoot } from '../../api/runs-boot.spec-helpers';
 import { REASON } from '../../contract/states/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall, seedTexts } from '../../history/agent-calls/agent-call.spec-helpers';
+import { SUBTASKS_KIND } from '../../contract/steps/subtask';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { runBusy } from '../../history/commands/run-busy';
 import { DataSource } from 'typeorm';
@@ -23,7 +26,10 @@ import { PERSON_RESUME, startByOf } from './resume-sender';
 import type { Step } from '../../steps/step';
 import { StepRegistry } from '../../steps/step.registry';
 import { StartGate } from './start-gate';
-import type { AgentDoor } from '../../steps/shared/agent-start/agent-door';
+import { ModuleRef } from '@nestjs/core';
+import { AgentDoor } from '../../steps/shared/agent-start/agent-door';
+import { PartNeedsHold } from '../subtasks/needs-hold';
+import { RunGuards } from '../lifecycle/run-guards';
 import type { RedMainWait } from '../backlog/main/red-main-wait';
 
 async function setup() {
@@ -258,6 +264,53 @@ describe('StartGate admit', () => {
         startLevel: 1,
         message: "Not started again: same input as visit 1; asked the epic's planner",
       });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    ['the machine', { startBy: 'machine' }],
+    ['a planner', { startBy: 'planner', level: 0 }],
+  ] as const)('holds a part that holds needs for %s on the input of its last finished visit', async (_who, start) => {
+    const { app, run, runs, digest, visit, stored } = await admitting();
+    try {
+      const documents = app.get(DocumentRepository);
+      const gate = new StartGate(
+        app.get(CommandService),
+        app.get(RunGuards),
+        app.get(ModuleRef),
+        app.get(AgentDoor),
+        undefined,
+        new PartNeedsHold(runs, documents),
+      );
+      const admit = (options: StepOptions) => gate.admit(run.key, 'implement', options);
+      const epic = await save(runs, 'proj-0', 'implement', 'running');
+      run.parentRunId = epic.id;
+      run.taskId = 'a';
+      await storeRun(runs, run);
+      const task = (id: string) => ({
+        id,
+        title: id,
+        description: '',
+        depends: [],
+        files: [],
+        proof: '',
+        status: 'running',
+      });
+      await documents.putDocument(epic, SUBTASKS_KIND, `${JSON.stringify([task('a'), task('b')])}\n`);
+      await documents.putDocument(run, ARTIFACTS.needs.kind, 'needs:\n- b: the writers\n');
+      await visit(1, { digest: await digest(), ended: { status: 'waiting' } });
+
+      expect(await admit(start)).toEqual({ kind: 'blocked', message: 'waiting for b: the writers' });
+      expect(storedState(await stored())).toMatchObject({
+        state: 'waiting',
+        reason: { code: 'SUBTASK_WAITING', message: 'waiting for b: the writers' },
+      });
+
+      expect((await admit({})).kind).toBe('admitted');
+      expect(await documents.latestBody(run.key, ARTIFACTS.needs.kind)).toBe('');
+      expect((await admit(start)).kind).toBe('refused');
     } finally {
       await app.close();
     }
