@@ -121,6 +121,7 @@ function lifecycleWith(run: Partial<RunEntity>, stopRun: jest.Mock, onRelease: (
     findRun: jest.fn(async () => state),
     held: async () => false,
     notify: jest.fn(),
+    recordPassFailure: jest.fn(async () => undefined),
     release: jest.fn(async (_run: RunEntity, change: RunStateChange) => {
       onRelease();
       writeRunState(state, { status: change.status, reason: change.reason });
