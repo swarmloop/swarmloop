@@ -1,7 +1,48 @@
 import { readResult } from '../read-result';
-import { resultPrompt } from '../result-prompt';
+import { requiredByOf } from '../required-by';
+import { describeResult, resultPrompt } from '../result-prompt';
 import { block } from '../result.spec-helpers';
 import { backlogTurn } from './backlog-turn';
+
+const TASK_CHANGE = [
+  'title',
+  'description',
+  'repositories',
+  'covers',
+  'depends',
+  'files',
+  'proof',
+  'attachments',
+  'milestone',
+  'position',
+];
+
+/** What each action needs and may also give, in the order the prompt lists them. */
+const ACTIONS: Record<string, { needs: string[]; takes: string[] }> = {
+  proposeMilestone: { needs: ['title', 'goal'], takes: ['reason'] },
+  acceptMilestone: { needs: ['milestone'], takes: ['reason'] },
+  addRequirements: { needs: ['milestone', 'texts'], takes: ['reason'] },
+  recordDecision: { needs: ['text'], takes: ['reason'] },
+  addTasks: { needs: ['tasks'], takes: ['reason'] },
+  changeTask: { needs: ['task', 'revision'], takes: [...TASK_CHANGE, 'reason'] },
+  deleteTask: { needs: ['task', 'revision'], takes: ['reason'] },
+  skipBacklogTask: { needs: ['task'], takes: ['reason'] },
+  addItem: { needs: ['id', 'title', 'description'], takes: ['reason'] },
+  moveItem: { needs: ['task', 'milestone'], takes: ['reason'] },
+  dropItem: { needs: ['task'], takes: ['reason'] },
+  pause: { needs: [], takes: ['reason'] },
+  unpause: { needs: [], takes: ['reason'] },
+  closeRequirement: { needs: ['id', 'evidence'], takes: ['reason'] },
+  answerRun: { needs: ['run', 'answers', 'source'], takes: ['personMessage', 'reason'] },
+  passQuestion: { needs: ['run', 'reason'], takes: ['question'] },
+  planChat: { needs: ['run', 'message'], takes: ['reason'] },
+  resume: { needs: ['run'], takes: ['reason'] },
+  replay: { needs: ['run', 'step', 'instruction'], takes: ['reason'] },
+  rebase: { needs: ['run'], takes: ['reason'] },
+  skipTask: { needs: ['run', 'task'], takes: ['reason'] },
+  stop: { needs: ['run'], takes: ['reason'] },
+  offerRun: { needs: [], takes: ['milestone', 'task', 'reason'] },
+};
 
 const errorsOf = (value: unknown): string[] => {
   const read = readResult(backlogTurn, block(value));
@@ -34,6 +75,33 @@ describe('backlog turn result', () => {
       }),
     );
     expect(read.ok).toBe(true);
+  });
+
+  it('needs and takes the fields it did before, for every action', () => {
+    const item = describeResult(backlogTurn).keys?.actions?.items?.[0];
+    const table = item && requiredByOf(item);
+    expect(table?.needs).toEqual(Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.needs])));
+    expect(table?.takes).toEqual(Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.takes])));
+    expect(Object.keys(table?.needs ?? {})).toEqual(Object.keys(ACTIONS));
+  });
+
+  it('refuses a string where a task field is a list, and an added task without its title or brief', () => {
+    const task = { id: 'a', title: 'A', description: 'D' };
+    expect(errorsOf({ say: '', actions: [{ action: 'addTasks', tasks: [{ ...task, proof: '' }] }] })).toEqual([
+      expect.stringContaining('actions.0.tasks.0.proof'),
+    ]);
+    for (const missing of ['title', 'description']) {
+      const { [missing]: _left, ...rest } = task as Record<string, string>;
+      expect(errorsOf({ say: '', actions: [{ action: 'addTasks', tasks: [rest] }] })).toEqual([
+        expect.stringContaining(`actions.0.tasks.0.${missing}`),
+      ]);
+    }
+  });
+
+  it('refuses an addTasks with no task, as its schema does', () => {
+    expect(errorsOf({ say: '', actions: [{ action: 'addTasks', tasks: [] }] })).toEqual([
+      expect.stringContaining('actions.0.tasks'),
+    ]);
   });
 
   it('reads a task change and a task delete that name a revision, and refuses a revision that is no count', () => {
