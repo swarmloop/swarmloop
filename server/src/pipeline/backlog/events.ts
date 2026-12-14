@@ -120,7 +120,7 @@ export class BacklogEvents {
   private async endFacts(run: RunEntity, code: string | undefined) {
     let ended = run;
     if (code === ERROR_CODES.SUBTASK_BLOCKED) {
-      for (const child of await this.runs.children(run)) {
+      for (const child of await this.runs.childRuns(run)) {
         const { state, reason } = storedState(child);
         if (etaPhase(state, reason) === 'person') {
           ended = child;
@@ -160,7 +160,7 @@ export class BacklogEvents {
         });
       }
     }
-    for (const child of await this.runs.children(run)) await this.observeHeld(backlogId, slug, child);
+    for (const child of await this.runs.childRuns(run)) await this.observeHeld(backlogId, slug, child);
   }
 
   /**
@@ -185,7 +185,7 @@ export class BacklogEvents {
         file,
       });
     }
-    for (const child of await this.runs.children(run)) await this.observeBroken(backlogId, slug, child);
+    for (const child of await this.runs.childRuns(run)) await this.observeBroken(backlogId, slug, child);
   }
 
   /** A person's message to the planner of a run and the planner's reply are one event, once per reply, so every level above learns what was said below. */

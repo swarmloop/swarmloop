@@ -23,7 +23,8 @@ import { RunOpenItems } from './run-open-items';
 import { RunRemoval } from './run-removal';
 import { transaction } from '../database/transaction';
 import { pidAlive } from '../database/pid-alive';
-import { children } from './subtasks/children';
+import { childLines, children } from './subtasks/children';
+import type { SubtaskLine } from './subtasks/line';
 import { subtaskFingerprint } from './subtasks/fingerprint';
 import { listDoneEpicsWithOpenSubtasks } from './subtasks/open-epics';
 import { durationByRun, type DurationRows } from './run-durations';
@@ -76,9 +77,21 @@ export class RunRepository {
     return this.runs.findOne({ where: { id } });
   }
 
-  /** The subtasks of a run, in the task order of its `subtasks` document. */
-  async children(run: RunEntity): Promise<RunEntity[]> {
-    return children(this.runs, this.documentRepository, run);
+  /** The subtask lines of each of the epics, read in one statement, in the task order of each epic's `subtasks` document. */
+  async children(epicIds: readonly number[]): Promise<Map<number, SubtaskLine[]>> {
+    return children(this.runs, this.documentRepository, epicIds);
+  }
+
+  /** The subtask lines of one epic, in the task order of its `subtasks` document. */
+  async childLines(epic: Pick<RunEntity, 'id'>): Promise<SubtaskLine[]> {
+    return childLines(this.runs, this.documentRepository, epic);
+  }
+
+  /** The whole rows of one epic's subtasks, in the order of `childLines`: the lines first, then each row by its key. */
+  async childRuns(epic: Pick<RunEntity, 'id'>): Promise<RunEntity[]> {
+    const lines = await this.childLines(epic);
+    const rows = new Map((await this.listByKeys(lines.map((line) => line.key))).map((row) => [row.key, row]));
+    return lines.flatMap((line) => rows.get(line.key) ?? []);
   }
 
   /** The key, revision and state of every subtask of a run: what a pass of the parent sees. */

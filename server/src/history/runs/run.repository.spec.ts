@@ -14,6 +14,7 @@ import { REASON } from '../../contract/states/run-state';
 import { startWaitColumns, storedState, writeRunState } from '../run-state';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { VisitRepository } from '../visits/visit.repository';
+import { meterSql } from '../../testing/sql-meter.spec-helpers';
 
 describe('RunRepository', () => {
   it('creates, reads, updates and removes a run through the facade', async () => {
@@ -388,6 +389,34 @@ describe('RunRepository', () => {
     }
   });
 
+  it('reads the subtasks of two epics in one statement, in each epic document order, with no epic row and no brief', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const documents = db.app.get(DocumentRepository);
+      const order = async (key: string, ids: string[]) => {
+        const epic = await runs.openWaiting(key, '/target');
+        const body = JSON.stringify(ids.map((id) => ({ id, title: id, description: '', files: [], proof: '' })));
+        await documents.putDocument(epic, 'subtasks', body);
+        for (const id of ['a', 'b']) await runs.openSubtask(`${key}-${id}`, epic.id, id);
+        return epic;
+      };
+      const first = await order('e-1', ['b', 'a']);
+      const second = await order('e-2', ['a', 'b']);
+      const stop = await meterSql(db.app.get(DataSource));
+      const lines = await runs.children([first.id, second.id]);
+      const sent = stop();
+      const runReads = sent.filter((sql) => /FROM "?runs"?/i.test(sql));
+      expect(runReads).toHaveLength(1);
+      expect(runReads[0]).not.toMatch(/prompt/i);
+      expect(lines.get(first.id)?.map((line) => line.key)).toEqual(['e-1-b', 'e-1-a']);
+      expect(lines.get(second.id)?.map((line) => line.key)).toEqual(['e-2-a', 'e-2-b']);
+      expect((await runs.childLines(first)).map((line) => line.key)).toEqual(['e-1-b', 'e-1-a']);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('lists the subtasks of a run in the task order of its subtasks document and finds one by task id', async () => {
     const db = await repositoryDatabase();
     try {
@@ -404,10 +433,10 @@ describe('RunRepository', () => {
       await runs.openSubtask('p-1-b', parent.id, 'b');
       await runs.openWaiting('other', '/target');
 
-      expect((await runs.children(parent)).map((run) => run.key)).toEqual(['p-1-b', 'p-1-a']);
+      expect((await runs.childLines(parent)).map((run) => run.key)).toEqual(['p-1-b', 'p-1-a']);
       expect((await runs.findSubtask(parent, 'a'))?.key).toBe('p-1-a');
       expect(await runs.findSubtask(parent, 'c')).toBeNull();
-      expect(await runs.children((await runs.findRun('other'))!)).toEqual([]);
+      expect(await runs.childLines((await runs.findRun('other'))!)).toEqual([]);
     } finally {
       await db.close();
     }

@@ -188,6 +188,9 @@ export function liveState(run: StoredRow, live: LiveFacts): DerivedState {
   return { state: 'working', reason: reasonOf(REASON.stopping, 'a stop is in flight'), outcome: null };
 }
 
+/** The columns that hold a run's stored state, for a read that takes them. */
+export const STATE_READ_COLUMNS = ['state', 'stateReason'] as const;
+
 /** The state columns a run's agent start wait is stored in. */
 export type StartWaitColumns = Pick<RunEntity, 'state' | 'stateReason'>;
 

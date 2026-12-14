@@ -129,7 +129,7 @@ export class RunQueriesService {
     const { open, shown, state } = await this.ownState(run, documents);
     const maxReturns = this.config.env.MAX_RETURNS;
     const reportMs = new Map(stats.map((stat) => [stat.id, stat.reportMs]));
-    const children = await this.runs.children(run);
+    const children = await this.runs.childRuns(run);
     const loops = await this.events.listLoops(run.id);
     const checkCommands = latestCommandViews(await this.checkCommands.list(run.id));
     const label = (await this.backlogs.labelsFor([run.key])).get(run.key);
@@ -223,7 +223,7 @@ export class RunQueriesService {
   async tasks(key: string): Promise<TaskSection> {
     const run = await requireRun(this.runs, key);
     const documents = await this.documents.listDocuments(run.id);
-    const children = await this.runs.children(run);
+    const children = await this.runs.childRuns(run);
     const { shown, state } = await this.ownState(run, documents);
     return {
       ...(await tasksAndEta(this.taskSources(), run, documents, children, state)),

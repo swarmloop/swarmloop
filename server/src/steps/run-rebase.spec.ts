@@ -53,7 +53,7 @@ const ROWS: {
 function rebaseOf(run: RunEntity, backToDraft: () => Promise<void> = async () => undefined): RunRebase {
   const runs = {
     findRun: async () => run,
-    children: async () => [],
+    childRuns: async () => [],
     held: () => false,
     bumpGeneration: async () => {
       throw new Error(PAST_GUARD);
@@ -190,7 +190,7 @@ function movingRun(
     );
   const runs = {
     findRun: async () => run,
-    children: async () => [],
+    childRuns: async () => [],
     held: () => false,
     bumpGeneration: async () => void (run.generation += 1),
     change: async (_key: string, change: (fresh: RunEntity) => void) => change(run),
