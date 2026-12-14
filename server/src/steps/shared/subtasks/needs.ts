@@ -12,7 +12,7 @@ export function renderNeeds(needs: Need[]): string {
 }
 
 /** What `needsWait` and the parent's pass say a task waits for. */
-function needsReason(needs: Need[]): string {
+export function needsReason(needs: Need[]): string {
   return needs.map((need) => `waiting for ${need.id}: ${need.what}`).join('; ');
 }
 

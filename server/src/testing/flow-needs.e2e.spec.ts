@@ -7,10 +7,11 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { StepStatEntity } from '../history/entities';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { RunRepository } from '../history/runs/run.repository';
-import { writeRunState } from '../history/run-state';
+import { storedState, writeRunState } from '../history/run-state';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { CommandRepository } from '../history/commands/command.repository';
 import { CommandService } from '../pipeline/commands/command.service';
+import { StartGate } from '../pipeline/commands/start-gate';
 import { startByOf } from '../pipeline/commands/resume-sender';
 import { SubtaskPlannerAnswer } from '../pipeline/subtasks/planner-answer';
 import { SubtaskPort } from '../pipeline/subtasks/port';
@@ -157,6 +158,39 @@ describe('a task that needs a sibling waits for it', () => {
       expect((await runs().findRun(KEY))?.currentStep).toBe('checks');
     },
   );
+
+  it('holds a task that needs an unmerged sibling it depends on with no question, and reruns it once that sibling merges', async () => {
+    await seedEpic([task('a'), task('b')]);
+    await needs('a', 'implement', '- b: the writers');
+    await pass();
+    await ran('a');
+
+    const waits = async () => {
+      const run = await child('a');
+      const reason = storedState(run).reason;
+      return { status: run.status, reason: { code: reason?.code, message: reason?.message } };
+    };
+    const held = {
+      status: 'waiting',
+      reason: { code: ERROR_CODES.SUBTASK_WAITING, message: 'waiting for b: the writers' },
+    };
+    expect(await waits()).toEqual(held);
+    expect((await view()).items).toEqual([]);
+
+    const admission = await flow.app.app.get(StartGate).admit(`${KEY}-a`, 'implement', { startBy: 'machine' });
+    expect(admission).toEqual({ kind: 'blocked', message: 'waiting for b: the writers' });
+    expect(await waits()).toEqual(held);
+    expect(relaunched('a')).toEqual([]);
+    expect((await view()).items).toEqual([]);
+
+    await done('b', 1, 'adds the writers');
+    await pass();
+    await pass();
+
+    expect(relaunched('a')).toHaveLength(1);
+    expect(await handoff()).toContain('b merged: adds the writers');
+    expect((await view()).items).toEqual([]);
+  });
 
   it('does not add the edge twice when the pass repeats', async () => {
     await seedEpic([task('a'), task('b')]);

@@ -3,7 +3,7 @@ import { settled, type Subtask } from '../../../contract/steps/subtask';
 import { withDecisions } from '../../plan/tasks';
 import { refusal } from '../asking/need-refusal';
 import { withDecision } from '../../shared/visits/handoff';
-import type { Need } from '../../shared/subtasks/needs';
+import { needsReason, renderNeeds, type Need } from '../../shared/subtasks/needs';
 import { isEscalated, type SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { OpenedStep } from '../../step-run';
 import type { StoredQuestion } from '../../shared/questions/question-parts';
@@ -29,6 +29,16 @@ function actionFor(task: Subtask, needs: Need[], tasks: Subtask[], early: Readon
   return done ? 'rerun' : 'wait';
 }
 
+/**
+ * Whether the pass leaves the task waiting for its needs: each names a sibling that the task depends on, or that the
+ * pass makes it depend on, and not every one has settled. The same rule as `actionFor` and `accept`, for a caller that
+ * holds the task's other starts while it waits.
+ */
+export function waitsForSiblings(task: Subtask, needs: Need[], tasks: Subtask[]): boolean {
+  const depends = [...new Set([...task.depends, ...needs.map((need) => need.id)])];
+  return actionFor({ ...task, depends }, needs, tasks, new Set()) === 'wait';
+}
+
 interface NeedsPass {
   tasks: Subtask[];
   /** The contract with the decisions this pass added, or the contract it was given. */
@@ -39,7 +49,8 @@ interface NeedsPass {
 
 /**
  * The parent's side of `needs:`: the one place that turns what a subtask asked for into a dependency edge, a decision
- * and a wait, and that ends the wait when the sibling is merged. The subtask itself only waits.
+ * and a wait, and that ends the wait when the sibling is merged. The subtask itself only waits: the start gate holds
+ * every other start of a task that holds needs, so only the rerun of this pass starts it again.
  */
 export class SplitNeeds {
   constructor(private readonly subtasks: SubtaskOps) {}
@@ -67,6 +78,7 @@ export class SplitNeeds {
       const action = actionFor(live, needs, current.tasks, early);
       if (action === 'ask') current = await this.ask(opened, current, live, child, needs);
       if (action === 'question') current = await this.question(opened, current, live, child, needs);
+      if (action === 'wait') await this.subtasks.waitFor(child, needsReason(needs));
       if (action === 'edge' || action === 'rerun') current = await this.accept(opened.run, current, live, child, needs);
     }
     return current;
@@ -108,8 +120,9 @@ export class SplitNeeds {
 
   /**
    * A decision written as a need goes up the planners' chain as a question, from the planner of the parent. A usable
-   * answer reruns the task as the start of the planner that gave it. With none the question is the person's, and the
-   * task waits for the answer, which reaches it through the parent's questions.
+   * answer reruns the task as the start of the planner that gave it, unless the answer told the task to wait for other
+   * tasks and so replaced its needs: then the decision is kept and the next pass acts on the new needs. With none the
+   * question is the person's, and the task waits for the answer, which reaches it through the parent's questions.
    */
   private async question(
     opened: OpenedStep,
@@ -123,8 +136,10 @@ export class SplitNeeds {
     if (answer === null) {
       return { ...pass, asks: [...pass.asks, askedQuestion(task.id, text, opened.startedAt, lines)] };
     }
+    const contract = withDecision(pass.contract, task.id, answer);
+    if (renderNeeds(await this.subtasks.needsOf(child)) !== renderNeeds(needs)) return { ...pass, contract };
     await this.subtasks.rerun(child, [answer], { by: 'planner', level });
-    return { ...pass, contract: withDecision(pass.contract, task.id, answer) };
+    return { ...pass, contract };
   }
 
   /**
@@ -167,7 +182,10 @@ export class SplitNeeds {
     return { ...pass, contract: lines.reduce((text, line) => withDecision(text, task.id, line), pass.contract) };
   }
 
-  /** Adds the edges of a valid need, with one decision line each. When every sibling is settled the task catches up and goes on. */
+  /**
+   * Adds the edges of a valid need, with one decision line each. When every sibling is settled the task catches up and
+   * goes on; otherwise it waits for them.
+   */
   private async accept(
     parent: RunEntity,
     pass: NeedsPass,
@@ -185,6 +203,8 @@ export class SplitNeeds {
     if (actionFor({ ...task, depends }, needs, tasks, new Set()) === 'rerun') {
       await this.subtasks.catchUp(parent, child);
       await this.subtasks.rerun(child, await this.lines(parent, tasks, needs));
+    } else {
+      await this.subtasks.waitFor(child, needsReason(needs));
     }
     return { ...pass, tasks, contract };
   }
