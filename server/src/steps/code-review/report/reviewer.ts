@@ -1,5 +1,3 @@
-import { mkdirSync, writeFileSync } from 'fs';
-import { join } from 'path';
 import { effortFields } from '../../../contract/steps/effort';
 import type { EffortFields } from '../../../contract/steps/effort';
 import type { Agent } from '../../../config/agents/agents';
@@ -21,7 +19,6 @@ import { reviewContinue, reviewResume } from '../code-review.prompts';
 import type { AgentDoor } from '../../shared/agent-start/agent-door';
 import { StartRefused } from '../../shared/agent-start/start-refused';
 import { StepStopped } from '../../../agent/run/step-stopped';
-import { runFileName } from '../../../core/files/run-files';
 import type { StartBy } from '../../../core/errors/pipeline-result';
 import { ResultInvalid } from '../../shared/questions/answer-errors';
 import { agentFailure, refusedWrite, withRefusal } from '../../shared/agent-start/agent-result';
@@ -189,9 +186,6 @@ async function one(
   let refused: string | null = null;
   let startId: string | undefined;
   try {
-    const directory = join(deps.root, 'data');
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, runFileName(key, `code-review-${job.reviewer.name}`, 'output')), 'starting\n');
     const result = await launchReview(deps, opened, key, env, job, auto, fresh, (id) => (startId = id));
     // A reviewer that took over from a limited agent is recorded and priced as the agent that ran.
     const agent = result.agent ?? job;

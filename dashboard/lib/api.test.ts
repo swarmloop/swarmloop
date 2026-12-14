@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, runLog, runLogPage } from './api';
+import { api, ApiError, runLogPage } from './api';
 
 function respond(status: number, body: unknown): void {
   const response = { ok: status < 400, status, json: () => Promise.resolve(body) };
@@ -108,16 +108,16 @@ function answer(status: number, body = ''): ReturnType<typeof vi.fn> {
   return fetchMock;
 }
 
-describe('runLog', () => {
+describe('the log request', () => {
   it('reads the log through the API', async () => {
     const fetchMock = answer(200, 'raw log');
-    await expect(runLog('proj-1', 'implement')).resolves.toBe('raw log');
+    await expect(runLogPage('proj-1', 'implement')).resolves.toMatchObject({ text: 'raw log' });
     expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/proj-1/steps/implement/log');
   });
 
   it('adds the attempt and encodes every part', async () => {
     const fetchMock = answer(200, '');
-    await runLog('../x', 'a/b', 'id&1');
+    await runLogPage('../x', 'a/b', 'id&1');
     expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/..%2Fx/steps/a%2Fb/log?attempt=id%261');
   });
 
@@ -126,7 +126,7 @@ describe('runLog', () => {
     vi.stubGlobal('location', { assign, pathname: '/runs/a', search: '' });
     const fetchMock = answer(401);
 
-    await expect(runLog('proj-1', 'plan')).resolves.toBeNull();
+    await expect(runLogPage('proj-1', 'plan')).resolves.toBeNull();
 
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'include' });
     expect(assign).toHaveBeenCalledWith('/login?next=%2Fruns%2Fa');
@@ -134,7 +134,7 @@ describe('runLog', () => {
 
   it('adds before and size to the query', async () => {
     const fetchMock = answer(200, '');
-    await runLog('proj-1', 'implement', 'att-1', { before: 4096, size: 2048 });
+    await runLogPage('proj-1', 'implement', 'att-1', { before: 4096, size: 2048 });
     expect(fetchMock.mock.calls[0][0]).toBe(
       '/swarmloop-api/runs/proj-1/steps/implement/log?attempt=att-1&before=4096&size=2048',
     );
@@ -142,13 +142,13 @@ describe('runLog', () => {
 
   it('sends a before of 0', async () => {
     const fetchMock = answer(200, '');
-    await runLog('proj-1', 'implement', undefined, { before: 0 });
+    await runLogPage('proj-1', 'implement', undefined, { before: 0 });
     expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/proj-1/steps/implement/log?before=0');
   });
 
   it('answers null when the API refuses', async () => {
     answer(404);
-    await expect(runLog('proj-1', 'plan')).resolves.toBeNull();
+    await expect(runLogPage('proj-1', 'plan')).resolves.toBeNull();
   });
 });
 

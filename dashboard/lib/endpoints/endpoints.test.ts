@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, runLog, runLogPage } from '../api';
+import { api, runLogPage } from '../api';
 import {
   createRun,
   disconnectIntegration,
@@ -16,7 +16,6 @@ import {
   getProviders,
   getSession,
   logout,
-  getRunLog,
   getRunLogPage,
   getOverview,
   getStats,
@@ -40,7 +39,7 @@ import {
   uploadFile,
 } from './endpoints';
 
-vi.mock('../api', () => ({ api: vi.fn(), runLog: vi.fn(), runLogPage: vi.fn() }));
+vi.mock('../api', () => ({ api: vi.fn(), runLogPage: vi.fn() }));
 
 beforeEach(() => {
   vi.mocked(api).mockReset();
@@ -244,13 +243,6 @@ describe('endpoints', () => {
       ['/connections/integrations/claude/sign-in/s%2F1/code', { method: 'POST', body: '{"code":"123"}' }],
       ['/connections/integrations/claude/sign-in/s%2F1'],
     ]);
-  });
-
-  it('reads a run log through runLog', async () => {
-    vi.mocked(runLog).mockResolvedValue('notes');
-
-    await expect(getRunLog('run-1', 'code-review-quality')).resolves.toBe('notes');
-    expect(runLog).toHaveBeenCalledWith('run-1', 'code-review-quality', undefined, undefined);
   });
 
   it('reads a part of a run log through runLogPage', async () => {

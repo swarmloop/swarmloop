@@ -1,7 +1,7 @@
 import type { StepEventDraft } from '../../contract/steps/step-events';
 import { enteredBefore } from './entered-marks';
 import { FakeClock } from '../fake-clock.spec-helpers';
-import { recordStepEvent, runInStepScope, startCommandSpan } from './step-event-scope';
+import { recordStepEvent, runInStepScope, startCommandSpan, withScopeStep } from './step-event-scope';
 
 function scope(runId: number, events: StepEventDraft[]) {
   return {
@@ -187,5 +187,34 @@ describe('step event scope', () => {
     await Promise.all([run(1, first), run(2, second)]);
     expect(first.map(({ runId }) => runId)).toEqual([1, 1, 1]);
     expect(second.map(({ runId }) => runId)).toEqual([2, 2, 2]);
+  });
+
+  it('records under another step with the same attempt and order, and back under its own step after it', async () => {
+    const events: StepEventDraft[] = [];
+    await runInStepScope(scope(3, events), async () => {
+      recordStepEvent({ kind: 'attempt.finished', route: 'ok', summary: 'one' });
+      await withScopeStep('code-review-ana', () => {
+        recordStepEvent({ kind: 'attempt.finished', route: 'ok', summary: 'two' });
+        return Promise.resolve();
+      });
+      recordStepEvent({ kind: 'attempt.finished', route: 'ok', summary: 'three' });
+    });
+    expect(events.map(({ step, attemptId }) => [step, attemptId])).toEqual([
+      ['commit', 'attempt-3'],
+      ['code-review-ana', 'attempt-3'],
+      ['commit', 'attempt-3'],
+    ]);
+  });
+
+  it('runs the callback as it is when the step is the scope step or there is no scope', async () => {
+    const events: StepEventDraft[] = [];
+    await runInStepScope(scope(3, events), () =>
+      withScopeStep('commit', () => {
+        recordStepEvent({ kind: 'attempt.finished', route: 'ok', summary: 'same' });
+        return Promise.resolve();
+      }),
+    );
+    expect(events.map(({ step }) => step)).toEqual(['commit']);
+    await expect(withScopeStep('commit', () => Promise.resolve(5))).resolves.toBe(5);
   });
 });

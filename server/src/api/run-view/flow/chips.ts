@@ -1,10 +1,8 @@
-import { stat } from 'fs/promises';
-import { liveLogFinished, logStillOpen } from '../../../agent/stream/live-output';
-import type { OutputFiles } from '../../../core/output/attempt-output';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { isReviewStep, pipelineStepOf, requireReviewer } from '../../../contract/steps/steps';
-import { reviewLogDecision } from '../../../contract/readable-log/review';
+import { reviewDecision, reviewLaunch, type ReviewLaunch, type ReviewReads } from './review-launch';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';
+import { knownAttempts } from '../../../core/output/attempt-output';
 import { LIMIT_VISIT } from '../../../history/visits/visit.repository';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { stepStatus, latest } from '../status';
@@ -18,23 +16,6 @@ export type LaunchCounts = (key: string, step: string) => Promise<number>;
 
 /** For a caller that has no row to read: no step launched. */
 const noLaunches: LaunchCounts = () => Promise.resolve(0);
-
-/** The log of one reviewer or the report, only when it was written since the open round began. */
-export async function roundLog(outputs: OutputFiles, run: RunEntity, name: string): Promise<string> {
-  const path = await outputs.path(run.key, name, run.activeAttempt);
-  if (!path) {
-    return '';
-  }
-  const started = Date.parse(run.stepStartedAt ?? '');
-  try {
-    if (Number.isFinite(started) && (await stat(path)).mtimeMs < started) {
-      return '';
-    }
-  } catch {
-    return '';
-  }
-  return outputs.read(run.key, name, run.activeAttempt);
-}
 
 /** True while code-review runs: its reviewers and its report belong to the round that began at `stepStartedAt`. */
 function roundOpen(run: RunEntity): boolean {
@@ -57,8 +38,8 @@ export function chipStatus(
   stat: StepStatEntity | undefined,
   documents: DocumentEntity[],
   round: { attempts: number; status: string } | null,
-  /** The last log of a reviewer that has no stored visit of its own, when no round is open. */
-  log = '',
+  /** What the stored events say of a reviewer that has no stored visit of its own, when no round is open. */
+  seen: ReviewSeen = NOT_SEEN,
   relaunch?: RelaunchView,
 ): string {
   if (!isReviewStep(name)) {
@@ -70,7 +51,7 @@ export function chipStatus(
   const status =
     stat?.step === name
       ? storedReviewerStatus(stat, documents, requireReviewer(name))
-      : storedReviewerChip(run, documents, name, log);
+      : storedReviewerChip(run, documents, name, seen);
   return settledEarlier(run, status);
 }
 
@@ -79,42 +60,67 @@ function settledEarlier(run: RunEntity, status: string): string {
   return roundOpen(run) && status === 'returned' ? 'done' : status;
 }
 
-function storedReviewerChip(run: RunEntity, documents: DocumentEntity[], name: string, log: string): string {
+function storedReviewerChip(run: RunEntity, documents: DocumentEntity[], name: string, seen: ReviewSeen): string {
   const saved = storedDecision(documents, requireReviewer(name));
-  const fromLog = reviewLogDecision(log);
-  const decision = run.currentStep === 'code-review' && fromLog ? fromLog : (saved ?? fromLog);
-  return decisionStatus(decision, hasOutput(log) ? 'failed' : 'idle');
+  const decision = run.currentStep === 'code-review' && seen.decision ? seen.decision : (saved ?? seen.decision);
+  return decisionStatus(decision, seen.started ? 'failed' : 'idle');
 }
 
-/** A log that holds output of an attempt: still being written, or finished. */
-export function hasOutput(body: string): boolean {
-  return logStillOpen(body) || liveLogFinished(body);
+/** What a reviewer's stored events say of its latest attempt: whether it launched, and the decision it answered. */
+interface ReviewSeen {
+  decision: 'ok' | 'return' | null;
+  started: boolean;
 }
 
-/** True while code-review is open and none of its reviewers or its report has written a log in this round: the step is still preparing. */
-export async function reviewPreparing(outputs: OutputFiles, run: RunEntity): Promise<boolean> {
+const NOT_SEEN: ReviewSeen = { decision: null, started: false };
+
+/** The newest attempt the flow knows in which the reviewer launched: the active one, else the newest stored one. */
+export async function reviewSeen(
+  reads: ReviewReads,
+  run: RunEntity,
+  name: string,
+  stats: readonly { attemptId: string | null }[],
+): Promise<ReviewSeen> {
+  for (const attempt of knownAttempts(run.activeAttempt, stats).reverse()) {
+    if ((await reviewLaunch(reads, run, name, attempt)).state !== 'none') {
+      return { decision: await reviewDecision(reads, run, name, attempt), started: true };
+    }
+  }
+  return NOT_SEEN;
+}
+
+/** True while code-review is open and none of its reviewers or its report has launched in this round: the step is still preparing. */
+export async function reviewPreparing(reads: ReviewReads, run: RunEntity): Promise<boolean> {
   if (!roundOpen(run)) {
     return false;
   }
   const names = [...REVIEW_KINDS.map((kind) => `code-review-${kind.slice('review_'.length)}`), 'code-review-report'];
-  const logs = await Promise.all(names.map((name) => roundLog(outputs, run, name)));
-  return logs.every((log) => log.trim() === '');
+  const launches = await Promise.all(names.map((name) => reviewLaunch(reads, run, name)));
+  return launches.every((launch) => launch.state === 'none');
 }
 
-/** Where a reviewer or the report stands in the open round, from what it wrote in this round only. */
-function roundStanding(
-  body: string,
+/**
+ * Where a reviewer or the report stands in the open round, from its stored launch events in this round only: ended once
+ * its process end is stored, running once it launched, preparing while only its call row exists.
+ */
+async function roundStanding(
+  reads: ReviewReads,
+  run: RunEntity,
+  name: string,
   prior: number,
   preparing: boolean,
-  decision: (body: string) => 'ok' | 'return' | null,
-): { attempts: number; status: string } {
-  if (liveLogFinished(body)) {
-    return { attempts: prior + 1, status: decisionStatus(decision(body), 'failed') };
+): Promise<{ attempts: number; status: string }> {
+  const launch: ReviewLaunch = await reviewLaunch(reads, run, name);
+  if (launch.state === 'ended') {
+    return {
+      attempts: prior + 1,
+      status: decisionStatus(await reviewDecision(reads, run, name, run.activeAttempt), 'failed'),
+    };
   }
-  if (logStillOpen(body)) {
+  if (launch.state === 'launched') {
     return { attempts: prior + 1, status: 'running' };
   }
-  return { attempts: prior, status: preparing ? 'preparing' : 'running' };
+  return { attempts: prior, status: preparing || launch.admitted ? 'preparing' : 'running' };
 }
 
 /** A due report whose own agent has not started waits for the reviewers that still run. */
@@ -136,7 +142,7 @@ export async function reportChip(
   run: RunEntity,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
-  outputs: OutputFiles,
+  reads: ReviewReads,
   preparing = false,
   round?: OpenReviewRound,
   working: string[] = [],
@@ -146,12 +152,7 @@ export async function reportChip(
     return waitingReport(saved, working);
   }
   if (roundOpen(run) && (!round || round.reportDue)) {
-    const standing = roundStanding(
-      await roundLog(outputs, run, 'code-review-report'),
-      saved,
-      round ? false : preparing,
-      reviewLogDecision,
-    );
+    const standing = await roundStanding(reads, run, 'code-review-report', saved, round ? false : preparing);
     return {
       name: 'code-review',
       status: standing.status,
@@ -181,7 +182,6 @@ export async function chipAttempts(
   run: RunEntity,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
-  outputs: OutputFiles,
   round: { attempts: number; status: string } | null,
   serverSteps: ReadonlySet<string> = new Set(),
   launches: LaunchCounts = noLaunches,
@@ -232,7 +232,7 @@ export async function reviewerRound(
   run: RunEntity,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
-  outputs: OutputFiles,
+  reads: ReviewReads,
   preparing = false,
   round?: OpenReviewRound,
 ): Promise<{ attempts: number; status: string } | null> {
@@ -244,7 +244,7 @@ export async function reviewerRound(
     return { attempts: last.attempt, status: storedReviewerStatus(last, documents, requireReviewer(name)) };
   }
   const prior = reviewerAttempts(name, stats, documents);
-  return roundStanding(await roundLog(outputs, run, name), prior, preparing, reviewLogDecision);
+  return roundStanding(reads, run, name, prior, preparing);
 }
 
 function storedReviewerStatus(stat: StepStatEntity, documents: DocumentEntity[], reviewer: string): string {
@@ -264,10 +264,6 @@ function storedReviewerStatus(stat: StepStatEntity, documents: DocumentEntity[],
 
 function reportAttempts(stats: StepStatEntity[], documents: DocumentEntity[]): number {
   return ownedVisits(stats, documents, 'review_report');
-}
-
-export function reviewerOutcome(text: string, fallback: string): string {
-  return decisionStatus(reviewLogDecision(text), fallback);
 }
 
 /** The verdict of the angles that decided: return when one of them returned, else ok, else null. */

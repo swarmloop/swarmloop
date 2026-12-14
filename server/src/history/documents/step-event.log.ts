@@ -16,6 +16,9 @@ interface StepEventOutput {
   text: string;
 }
 
+/** Whether an attempt's agent has not launched, is running, or has ended. */
+export type LaunchState = 'none' | 'launched' | 'ended';
+
 const AGENT_KINDS = ['agent.message', 'agent.tool', 'agent.block', 'agent.relaunched'];
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
@@ -233,5 +236,22 @@ export class StepEventLog {
       [runId, step, attemptId],
     );
     return found.length > 0;
+  }
+
+  /**
+   * Where an attempt's agent launch stands: 'none' before any `agent.launched` event, 'launched' while the last launch
+   * or relaunch has no status block after it, and 'ended' once its process end line is stored. One query.
+   */
+  async launchState(runId: number, step: string, attemptId: string): Promise<LaunchState> {
+    const [row]: Array<{ launched: number | null; ended: number | null }> = await this.events.query(
+      `SELECT MAX(CASE WHEN kind IN ('agent.launched', 'agent.relaunched') THEN seq END) AS launched,
+              MAX(CASE WHEN kind = 'agent.block' AND json_extract(payload, '$.block') = 'status' THEN seq END) AS ended
+       FROM step_events WHERE run_id = ? AND step = ? AND attempt_id = ?`,
+      [runId, step, attemptId],
+    );
+    if (row.launched === null) {
+      return 'none';
+    }
+    return row.ended !== null && row.ended > row.launched ? 'ended' : 'launched';
   }
 }

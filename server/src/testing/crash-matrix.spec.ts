@@ -12,6 +12,8 @@ import { StepEventEntity, StepStatEntity } from '../history/entities';
 import type { RunEntity } from '../history/entities';
 import { RunHosts } from '../integrations/code-host/run-hosts';
 import { CheckCommandRepository } from '../history/commands/check-command.repository';
+import type { StepName } from '../contract/steps/steps';
+import { StepEventLog } from '../history/documents/step-event.log';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { CommandRepository } from '../history/commands/command.repository';
 import { RunRepository } from '../history/runs/run.repository';
@@ -23,7 +25,6 @@ import { createTestApp } from './test-app';
 import type { TestApp } from './test-app';
 
 const KEY = 'PROJ-1';
-const RESULT_LINE = '{"type":"result","subtype":"success"}\n';
 
 /** The process stops at the barrier for good, as a crash does. The promise settles when it got there. */
 function crashAt(name: BarrierName): Promise<void> {
@@ -50,11 +51,24 @@ async function orphan(app: TestApp, step = 'implement'): Promise<RunEntity> {
   return app.app.get(RunRepository).begin(KEY, step);
 }
 
-function writeOutput(app: TestApp, run: RunEntity, body: string): void {
-  mkdirSync(join(app.root, 'data'), { recursive: true });
-  writeFileSync(join(app.root, 'data', `${KEY}-${run.currentStep}-${run.activeAttempt}-output.txt`), body);
+/** The agent of the cut attempt stored its final result block, as its stream does when the answer arrives. */
+async function storeResult(app: TestApp, run: RunEntity): Promise<void> {
+  await app.app.get(StepEventLog).append([
+    {
+      payloadVersion: 1,
+      eventId: 'result-1',
+      runId: run.id,
+      attemptId: run.activeAttempt!,
+      step: run.currentStep as StepName,
+      occurredAt: new Date().toISOString(),
+      parentSpanId: null,
+      kind: 'agent.block',
+      block: 'result',
+      type: 'result',
+      text: '',
+    },
+  ]);
 }
-
 /** The relaunch is stored with the visit and its command ends at once, so a case reads the run as the cut left it. */
 const endsAtOnce = () => Promise.resolve(undefined);
 
@@ -283,7 +297,7 @@ describe('crash matrix', () => {
     const killAttempt = jest.fn().mockResolvedValue(true);
     app = await createTestApp({ sandbox: { attemptRunning: () => Promise.resolve(true), killAttempt } });
     const run = await orphan(app);
-    writeOutput(app, run, `thinking\n${RESULT_LINE}`);
+    await storeResult(app, run);
 
     await app.app.get(Reconciler).reconcile(run);
 

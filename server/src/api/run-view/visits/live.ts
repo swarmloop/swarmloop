@@ -1,4 +1,5 @@
-import { stepOutput } from '../../../core/output/attempt-output';
+import { eventMessages } from '../../../contract/readable-log/event-messages';
+import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { HistoryView, LaunchView, VisitView } from '../../../contract/api';
 import type { LoopEventEntity } from '../../../history/entities';
 import { readLoopDetail } from '../../../history/visits/loop-detail';
@@ -6,17 +7,36 @@ import type { LiveSample } from '../../../contract/views/live';
 import { liveVisitKey } from '../../../contract/steps/visit-key';
 import { textSize } from '../../run-queries/log';
 
-export async function liveVisit(
-  key: string,
+/** What an attempt's agent has said and done so far, as the stored events give it, oldest first. Empty when it stored none. */
+async function storedBody(
+  events: Pick<StepEventLog, 'rawPage'>,
+  runId: number,
   step: string,
-  root: string,
+  attemptId: string | null,
+): Promise<string> {
+  const pages: string[] = [];
+  let before: number | undefined;
+  while (attemptId !== null) {
+    const page = await events.rawPage(runId, step, attemptId, before, 500);
+    pages.unshift(...eventMessages(page.events).map((message) => message.text));
+    if (page.before === null) break;
+    before = page.before;
+  }
+  return pages.join('\n');
+}
+
+/** The visit of a step that runs now, its log built from the events its agent has stored. */
+export async function liveVisit(
+  events: Pick<StepEventLog, 'rawPage'>,
+  runId: number,
+  step: string,
   attemptId: string | null,
   previousAttempt: number,
   startedAt: string,
   now: number,
   samples: LiveSample[] = [],
 ): Promise<VisitView> {
-  const body = (await stepOutput(root, key, step, attemptId)) || 'waiting for output\n';
+  const body = (await storedBody(events, runId, step, attemptId)) || 'waiting for output\n';
   const started = Date.parse(startedAt);
   return {
     id: -1,

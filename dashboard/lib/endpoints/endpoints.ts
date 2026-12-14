@@ -1,4 +1,4 @@
-import { api, runLog, runLogPage, type LogPage, type LogPaging } from '../api';
+import { api, runLogPage, type LogPage, type LogPaging } from '../api';
 import type {
   AddProjectBody,
   CreateRepositoryBody,
@@ -162,8 +162,6 @@ export const getRunLogPage = (
   attempt?: string,
   paging?: LogPaging,
 ): Promise<LogPage | null> => runLogPage(key, name, attempt, paging);
-export const getRunLog = (key: string, name: string, attempt?: string, paging?: LogPaging): Promise<string | null> =>
-  runLog(key, name, attempt, paging);
 
 export const createRun = (body: CreateRunBody): Promise<RunRef> => api<RunRef>('/runs', post(body));
 /** Stores the create as a command; `idempotencyKey` names the attempt, so a repeated send is the same command. */

@@ -2,14 +2,13 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'f
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { stepOutput } from '../../core/output/attempt-output';
+import { OutputFiles } from '../../core/output/attempt-output';
 import type { LiveLogPart } from '../../contract/views/live';
 import type { LiveHub } from '../../live/live.hub';
-import { AttemptLog, liveLogFinished, logStillOpen } from './live-output';
+import { AttemptLog } from './live-output';
 
-const liveLogBody = (root: string, key: string, step: string): Promise<string> => stepOutput(root, key, step, null);
-const liveLogCurrent = async (root: string, key: string, step: string): Promise<boolean> =>
-  logStillOpen(await liveLogBody(root, key, step));
+const liveLogBody = (root: string, key: string, step: string): Promise<string> =>
+  new OutputFiles(root).read(key, step, null);
 
 describe('live log files', () => {
   it('reads a per-repo implement file and skips implement-improve', async () => {
@@ -29,38 +28,6 @@ describe('live log files', () => {
     expect(await liveLogBody(root, 'run-1', 'code-review')).toBe('');
     expect(await liveLogBody(root, 'run-1', 'code-review-quality')).toBe('quality\n');
     expect(await liveLogBody(root, 'run-1', 'code-review-security')).toBe('security\n');
-  });
-
-  it('treats a result or exit line as finished', () => {
-    expect(liveLogFinished('{"type":"thinking"}\n')).toBe(false);
-    expect(liveLogFinished('{"type":"result"}\n')).toBe(true);
-    expect(liveLogFinished('process exited 0\n')).toBe(true);
-    expect(liveLogFinished('process killed: idle\n')).toBe(true);
-    expect(liveLogFinished('thinking\nprocess killed: time\nthinking\n')).toBe(false);
-    expect(liveLogFinished('process killed: time\nprocess started\n')).toBe(false);
-    expect(liveLogFinished('{"type":"tool_call","snippet":"process exited 0"}\n')).toBe(false);
-  });
-
-  it('keeps every open reviewer current while they run together', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-current-log-'));
-    const directory = join(root, 'data');
-    mkdirSync(directory);
-    const older = join(directory, 'run-1-code-review-security-output.txt');
-    const newer = join(directory, 'run-1-code-review-performance-output.txt');
-    const chat = join(directory, 'run-1-chat-output.txt');
-    writeFileSync(older, 'thinking\nprocess killed: time\nthinking\n');
-    writeFileSync(newer, 'process started\n');
-    writeFileSync(chat, 'asking\n');
-    expect(await liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
-    expect(await liveLogCurrent(root, 'run-1', 'code-review-performance')).toBe(true);
-    expect(await liveLogBody(root, 'run-1', 'code-review-security')).toBe('thinking\nprocess killed: time\nthinking\n');
-    writeFileSync(newer, 'notes\ndecision: ok\nprocess exited 0\n');
-    expect(await liveLogCurrent(root, 'run-1', 'code-review-performance')).toBe(false);
-    expect(await liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
-    writeFileSync(older, 'starting\n');
-    expect(await liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(false);
-    writeFileSync(older, 'starting\nprocess started\n');
-    expect(await liveLogCurrent(root, 'run-1', 'code-review-security')).toBe(true);
   });
 
   it('finishes an attempt with one ending line and appends it to the file', async () => {

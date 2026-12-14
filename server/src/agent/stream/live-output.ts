@@ -3,8 +3,6 @@ import { dirname } from 'path';
 import type { SampleDraft } from '../../history/visits/visit';
 import type { LiveHub } from '../../live/live.hub';
 
-export { liveLogFinished, logStillOpen } from '../../core/output/live-output';
-
 interface LogUsage {
   tokensIn: number;
   tokensOut: number;

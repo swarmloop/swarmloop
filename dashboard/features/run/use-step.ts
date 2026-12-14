@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { getRunLog, getStep } from '../../lib/endpoints/endpoints';
+import { getStep, getStepEvents } from '../../lib/endpoints/endpoints';
 import { type ShownLog, useLiveBridge } from '../shell';
 import { liveLogStep } from './status/phases';
-import { fileView, withFileUsage, withLog, withSamples } from './status/step-view';
+import { eventsView, withFileUsage, withLog, withSamples } from './status/step-view';
 import type { LiveUsage } from '@contract/views/live';
 import type { StepView } from '@contract/api';
+import type { StepEvent } from '@contract/steps/step-events';
 
 export function useStep(
   runKey: string,
@@ -69,10 +70,15 @@ export function useStep(
         }
         if (step.startsWith('code-review-')) {
           try {
-            const raw = await getRunLog(runKey, step);
-            if (raw !== null) {
-              const fetched = withFileUsage(fileView(step, raw));
-              setView(fetched);
+            const events: StepEvent[] = [];
+            let after: number | null = 0;
+            while (after !== null) {
+              const page = await getStepEvents(runKey, step, after);
+              events.push(...page.events);
+              after = page.next;
+            }
+            if (events.length > 0) {
+              setView(withFileUsage(eventsView(step, events)));
               setError(null);
               return;
             }

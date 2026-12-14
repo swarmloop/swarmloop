@@ -17,7 +17,6 @@ import { FlowRepository } from '../../history/documents/flow.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
-import { root } from '../../history/files/run-paths';
 import { reviewRunning, runningVisit, type StepVisitDeps } from './visit-reads/step-visits';
 import { readStepDetail } from './step-detail';
 import { LiveHub } from '../../live/live.hub';
@@ -107,6 +106,7 @@ export class RunQueriesService {
       documents,
       visits,
       calls,
+      events: stepEventLog,
       config,
       live,
       reviewRunning: (run) => reviewRunning(this.visitDeps(), run),
@@ -195,7 +195,7 @@ export class RunQueriesService {
             shown,
             stats,
             documents,
-            root(this.config),
+            { events: this.stepEventLog, calls: this.calls },
             loops,
             this.openRounds?.of(run.key),
             checkCommands,
@@ -348,7 +348,7 @@ export class RunQueriesService {
   }
 
   private visitDeps(): StepVisitDeps {
-    return { config: this.config, clock: this.clock, pipeline: this.pipeline, live: this.live };
+    return { events: this.stepEventLog, clock: this.clock, pipeline: this.pipeline, live: this.live };
   }
 
   private meta(run: RunEntity, name: string): ReturnType<typeof stepMeta> {
