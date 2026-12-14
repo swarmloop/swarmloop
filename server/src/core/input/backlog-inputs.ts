@@ -35,19 +35,22 @@ export const createBacklogBody = Joi.object({
   mergeMode: Joi.string()
     .valid(...MERGE_MODES)
     .required(),
-});
+}).required();
 
-export const proposeMilestoneBody = Joi.object({ title: text.required(), goal: Joi.string().allow('').required() });
+export const proposeMilestoneBody = Joi.object({
+  title: text.required(),
+  goal: Joi.string().allow('').required(),
+}).required();
 
-export const moveMilestoneBody = Joi.object({ after: milestoneNumber.allow(null).required() });
+export const moveMilestoneBody = Joi.object({ after: milestoneNumber.allow(null).required() }).required();
 
-export const addRequirementsBody = Joi.object({ texts: Joi.array().items(text).min(1).required() });
+export const addRequirementsBody = Joi.object({ texts: Joi.array().items(text).min(1).required() }).required();
 
-export const addRepositoryBody = Joi.object({ repository: text.required() });
+export const addRepositoryBody = Joi.object({ repository: text.required() }).required();
 
-export const recordDecisionBody = Joi.object({ text: text.required() });
+export const recordDecisionBody = Joi.object({ text: text.required() }).required();
 
-export const closeRequirementBody = Joi.object({ evidence: text.required() });
+export const closeRequirementBody = Joi.object({ evidence: text.required() }).required();
 
 export const addTaskBody = Joi.object({
   id: taskSlug.required(),
@@ -56,7 +59,10 @@ export const addTaskBody = Joi.object({
   ...taskFields,
 });
 
-export const addTasksBody = Joi.array().items(addTaskBody).min(1);
+/** A list of tasks to add, at least one; the planner's turn gives it its own task object, with prompt words. */
+export const tasksOf = (task: Joi.ObjectSchema): Joi.ArraySchema => Joi.array().items(task).min(1);
+
+export const addTasksBody = tasksOf(addTaskBody).required();
 
 /** Every field of a task change except `expectedRevision`; `manual` and the fixes stay out, as in the contract. */
 export const changeTaskFields = {
@@ -72,12 +78,12 @@ export const changeTaskFields = {
   position,
 };
 
-export const changeTaskBody = Joi.object({ ...changeTaskFields, expectedRevision: revision });
+export const changeTaskBody = Joi.object({ ...changeTaskFields, expectedRevision: revision }).required();
 
 export const addItemBody = Joi.object({
   id: taskSlug.required(),
   title: text.required(),
   description: text.required(),
-});
+}).required();
 
-export const moveItemBody = Joi.object({ milestone: milestoneNumber.required() });
+export const moveItemBody = Joi.object({ milestone: milestoneNumber.required() }).required();

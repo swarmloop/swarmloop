@@ -146,6 +146,16 @@ describe.each(cases)('$name', ({ schema, full, required, wrong, message }) => {
 });
 
 describe('auth input rules', () => {
+  it.each([
+    ['createTokenBody', createTokenBody],
+    ['useTokenBody', useTokenBody],
+    ['setRoleBody', setRoleBody],
+    ['applicationBody', applicationBody],
+    ['tokenSignInBody', tokenSignInBody],
+  ])('refuses an absent %s, naming it', (_name, schema) => {
+    expect(refusal(schema, undefined)).toBe('"value" is required');
+  });
+
   it('trims a token name and refuses a blank one', () => {
     expect(checkInput(createTokenBody, { ...create, name: ' laptop ' })).toEqual(create);
     expect(refusal(createTokenBody, { ...create, name: '  ' })).toBe('"name" is not allowed to be empty');

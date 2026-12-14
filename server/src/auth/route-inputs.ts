@@ -7,23 +7,23 @@ const optionalText = Joi.string().allow('');
 /** `expiresInDays` of `TokenLifetime`. */
 const lifetime = Joi.valid(30, 90, null).required();
 
-export const createTokenBody = Joi.object({ name: text.required(), expiresInDays: lifetime });
+export const createTokenBody = Joi.object({ name: text.required(), expiresInDays: lifetime }).required();
 
 /** `UseTokenBody`: the length of the value is checked by the service, which the environment token also reaches. */
 export const useTokenBody = Joi.object({
   name: text.required(),
   expiresInDays: lifetime,
   value: Joi.string().required(),
-});
+}).required();
 
 /** `SetRoleBody`. */
-export const setRoleBody = Joi.object({ role: Joi.valid('member', 'admin').required() });
+export const setRoleBody = Joi.object({ role: Joi.valid('member', 'admin').required() }).required();
 
 /** The OAuth application a person pastes in. */
-export const applicationBody = Joi.object({ clientId: text.required(), clientSecret: text.required() });
+export const applicationBody = Joi.object({ clientId: text.required(), clientSecret: text.required() }).required();
 
 /** The body of `POST /auth/:provider/token`. */
-export const tokenSignInBody = Joi.object({ token: text.required(), next: optionalText });
+export const tokenSignInBody = Joi.object({ token: text.required(), next: optionalText }).required();
 
 /** The body of `PUT /connections/integrations/:id`. */
 export const connectionFieldsBody = Joi.object({

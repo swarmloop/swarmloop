@@ -11,6 +11,7 @@ import {
   FULL_CHANGE,
   FULL_TASK,
   overviewRequest,
+  postWithoutBody,
   runCommandRequest,
   runEventsRequest,
   runsListRequest,
@@ -99,6 +100,22 @@ describe('the input door, with the whole application', () => {
       expect(await refusal(await send('/tokens', 'POST', { name: 'laptop', color: 'red' }, session))).toContain(
         'color',
       );
+      expect(await tokens.list('ann')).toEqual([]);
+    });
+
+    it('refuses a request without a body on a backlog, a run and an auth route', async () => {
+      const session = await app.sessionCookie('ann');
+      const tokens = app.app.get(PersonalTokens);
+      const bare = async (path: string, headers: Record<string, string>) => {
+        const response = await postWithoutBody(app.url, path, headers);
+        expect(response.status).toBe(400);
+        return response.message;
+      };
+
+      expect(await bare(`/backlogs/${BACKLOG}/tasks`, app.auth)).toContain('\\"value\\" is required');
+      expect(await bare('/runs/PROJ-1/answers', app.auth)).toContain('\\"value\\" is required');
+      expect(await bare('/tokens', session)).toContain('\\"value\\" is required');
+      expect(await taskCount()).toBe(0);
       expect(await tokens.list('ann')).toEqual([]);
     });
 

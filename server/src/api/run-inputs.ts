@@ -44,7 +44,7 @@ export const logQuery = Joi.object({ attempt: word, before: count, size: count, 
 
 export const transcriptQuery = Joi.object({ attempt: word, before: count, after: count, limit: count });
 
-export const ticketKeysBody = Joi.object({ prompt: word.required(), key: word });
+export const ticketKeysBody = Joi.object({ prompt: word.required(), key: word }).required();
 
 export const createRunBody = Joi.object({
   ...command,
@@ -54,20 +54,20 @@ export const createRunBody = Joi.object({
   projects: words,
   phases: words,
   attachments: words,
-});
+}).required();
 
-export const replayBody = Joi.object({ ...command, prompt: word, phases: words, attachments: words });
+export const replayBody = Joi.object({ ...command, prompt: word, phases: words, attachments: words }).required();
 
 export const resumeBody = Joi.object({ ...command, prompt: word }).optional();
 
 export const answersBody = Joi.object({
   ...command,
   answers: Joi.array().items(Joi.object({ kind: word, id: word, body: word })),
-});
+}).required();
 
-export const addProjectBody = Joi.object({ ...command, name: word });
+export const addProjectBody = Joi.object({ ...command, name: word }).required();
 
-export const skipTaskBody = Joi.object({ ...command, taskId: word });
+export const skipTaskBody = Joi.object({ ...command, taskId: word }).required();
 
 /** The body of stop, remove and rebase, which may be absent. */
 export const commandBody = Joi.object(command).optional();

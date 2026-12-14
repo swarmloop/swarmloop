@@ -1,3 +1,4 @@
+import { connect } from 'net';
 import type { AddTaskBody, ChangeTaskBody } from '../contract/commands/backlog-actions';
 
 /** A request as the dashboard builds it: a path with its query, and the fetch options. */
@@ -7,6 +8,30 @@ export interface DashboardRequest {
 }
 
 const encode = encodeURIComponent;
+
+/**
+ * A POST with a JSON content type and no content-length or transfer-encoding, as `curl -X POST` sends it.
+ * Its `req.body` is undefined, which fetch never produces: it always sends a content-length.
+ */
+export function postWithoutBody(
+  url: string,
+  path: string,
+  headers: Record<string, string>,
+): Promise<{ status: number; message: string }> {
+  const { hostname, port } = new URL(url);
+  const lines = [`POST ${path} HTTP/1.1`, `host: ${hostname}`, 'content-type: application/json', 'connection: close'];
+  lines.push(...Object.entries(headers).map(([name, value]) => `${name}: ${value}`), '', '');
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    const socket = connect({ host: hostname, port: Number(port) }, () => socket.write(lines.join('\r\n')));
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+    socket.on('error', reject);
+    socket.on('close', () => {
+      const [head, body = ''] = Buffer.concat(chunks).toString().split('\r\n\r\n');
+      resolve({ status: Number(/^HTTP\/1\.1 (\d+)/.exec(head)?.[1]), message: body });
+    });
+  });
+}
 
 /** `listRuns` in dashboard/lib/endpoints/endpoints.ts: a filter is sent only when it is set. */
 export function runsListRequest(query: {
