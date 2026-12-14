@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import type { StatsRows, StatsStepRow } from '../../history/stats/stats.repository';
 import { buildStats, localDay, outcomeOf, rangeStart } from './stats';
 import { StatsController } from './stats.controller';
@@ -384,7 +383,7 @@ describe('stats range', () => {
     expect(['done', 'failed', 'waiting', 'running'].map(outcomeOf)).toEqual(['done', 'failed', 'active', 'active']);
   });
 
-  it('refuses a range that is not a whole number of days', async () => {
+  it('reads the report for a time-zone offset west of UTC', async () => {
     const controller = new StatsController(
       {
         read: async () => ({
@@ -403,9 +402,7 @@ describe('stats range', () => {
       { durationByRun: async () => new Map() } as never,
       { now: () => NOW, iso: () => new Date(NOW).toISOString() },
     );
-    await expect(controller.report('7.5')).rejects.toBeInstanceOf(BadRequestException);
-    await expect(controller.report('30', '9999')).rejects.toBeInstanceOf(BadRequestException);
-    await expect(controller.report(undefined, '-60')).resolves.toMatchObject({ to: '2026-11-10' });
+    await expect(controller.report({ days: 30, tz: -60 })).resolves.toMatchObject({ to: '2026-11-10' });
   });
 
   it('titles a run by its stored title, else by its requirements or prompt, and keeps the name', () => {

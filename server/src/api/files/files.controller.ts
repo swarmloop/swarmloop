@@ -2,12 +2,18 @@ import { Controller, Get, Header, NotFoundException, Param, StreamableFile } fro
 import { createReadStream } from 'fs';
 import { realpath, stat } from 'fs/promises';
 import { resolve, sep } from 'path';
+import Joi from 'joi';
 import { AppConfig } from '../../config/env/env';
 import type { RunFilesView } from '../../contract/documents/run-files';
+import { input } from '../../core/input/pipe';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { fileKind } from './content-types';
 import { RunFiles } from './run-files';
+
+const word = Joi.string().min(1);
+/** The file name under `*name`: one segment, or the segments of a nested path. */
+export const fileName = Joi.alternatives(word, Joi.array().items(word));
 
 /** The file at `name` inside `folder`, or null when it is outside, missing or not a file. */
 async function fileInside(folder: string, name: string): Promise<string | null> {
@@ -33,7 +39,7 @@ export class FilesController {
 
   /** Every file a person can open from a run: its pictures and its attachments. */
   @Get('runs/:key/files')
-  list(@Param('key') key: string): Promise<RunFilesView> {
+  list(@Param('key', input(word)) key: string): Promise<RunFilesView> {
     return this.runFiles.view(key);
   }
 
@@ -41,9 +47,9 @@ export class FilesController {
   @Get('files/:owner/:folder/*name')
   @Header('X-Content-Type-Options', 'nosniff')
   async serve(
-    @Param('owner') owner: string,
-    @Param('folder') folder: string,
-    @Param('name') name: string | string[],
+    @Param('owner', input(word)) owner: string,
+    @Param('folder', input(word)) folder: string,
+    @Param('name', input(fileName)) name: string | string[],
   ): Promise<StreamableFile> {
     const file = await fileInside(this.folderOf(owner, folder), Array.isArray(name) ? name.join('/') : name);
     if (file === null) {

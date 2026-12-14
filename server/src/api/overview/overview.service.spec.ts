@@ -2,7 +2,6 @@ import 'reflect-metadata';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { OverviewRange, OverviewView } from '../../contract/api';
 import { NEEDS_ANSWERS } from '../../contract/reasons/reason-words';
@@ -311,7 +310,7 @@ describe('OverviewService', () => {
       const { period, money } = await overviewOf(app, 'day');
       const stats = await new StatsController(app.get(StatsRepository), app.get(RunRepository), {
         now: () => NOW,
-      } as Clock).report('7', String(WARSAW));
+      } as Clock).report({ days: 7, tz: WARSAW });
 
       expect(period.buckets).toHaveLength(24);
       // 08:00 the planner turn, 09:00 solo's 2 and 1, 10:00 epic-b's 4; the merges of 09:15 and 11:00.
@@ -397,11 +396,11 @@ describe('OverviewService', () => {
       await seedFixture(app);
       const open = await seedRun(app.get(DataSource), { key: 'open', createdAt: '2026-11-09T09:00:00.000Z' });
       await sendBack(app, open, 'checks', '2026-11-10T07:00:00.000Z');
-      const stats = (days: string) =>
-        new StatsController(app.get(StatsRepository), app.get(RunRepository), { now: () => NOW } as Clock).report(
+      const stats = (days: number) =>
+        new StatsController(app.get(StatsRepository), app.get(RunRepository), { now: () => NOW } as Clock).report({
           days,
-          String(WARSAW),
-        );
+          tz: WARSAW,
+        });
 
       const day = await overviewOf(app, 'day');
       const week = await overviewOf(app, 'week');
@@ -412,8 +411,8 @@ describe('OverviewService', () => {
       expect(week.period.returns).toBe(2);
       expect(week.period.buckets[6].start).toBe(day.period.from);
       expect(day.returns[0]).toMatchObject({ name: 'Checks', count: 1 });
-      expect(today(await stats('1'))?.returns).toBe(1);
-      expect(today(await stats('7'))?.returns).toBe(1);
+      expect(today(await stats(1))?.returns).toBe(1);
+      expect(today(await stats(7))?.returns).toBe(1);
     }));
 
   it('does not count a task as merged on the first try when it was sent back before the range', () =>
@@ -605,16 +604,7 @@ describe('OverviewController', () => {
     );
   }
 
-  it('answers a week and no time offset when asked for nothing', async () => {
-    expect(await controller().answer()).toMatchObject({ range: 'week' });
-  });
-
-  it.each([
-    ['year', '0'],
-    ['day', '1.5'],
-    ['day', '841'],
-    ['day', 'abc'],
-  ])('answers 400 to range %s with tz %s', async (range, tz) => {
-    await expect(controller().answer(range, tz)).rejects.toBeInstanceOf(BadRequestException);
+  it('answers the range and the offset it is given', async () => {
+    expect(await controller().answer({ range: 'week', tz: 0 })).toMatchObject({ range: 'week' });
   });
 });

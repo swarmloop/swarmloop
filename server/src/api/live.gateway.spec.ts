@@ -641,15 +641,11 @@ describe('LiveGateway', () => {
       return { hub, gateway, watched, refreshed, refreshedKeys, forgotten };
     }
 
-    it('answers a query at once and ignores a bad one', async () => {
+    it('answers a query at once', async () => {
       const { gateway, watched } = setup();
       const client = { id: 'a' } as never;
 
       await gateway.overview(client, { range: '30d', tz: -60 });
-      await gateway.overview(client, { range: 'year', tz: 0 });
-      await gateway.overview(client, { range: 'day', tz: 1.5 });
-      await gateway.overview(client, { range: 'day', tz: 841 });
-      await gateway.overview(client, undefined);
 
       expect(watched).toEqual([{ socket: 'a', query: { range: '30d', tz: -60 } }]);
       gateway.onModuleDestroy();

@@ -16,7 +16,8 @@ import { Clock, SystemClock } from '../../core/clock';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
-import { FilesController } from './files.controller';
+import { checkInput } from '../../core/input/check-input';
+import { FilesController, fileName } from './files.controller';
 import { RunFiles } from './run-files';
 
 interface Answer {
@@ -169,5 +170,19 @@ describe('the files routes', () => {
     ]);
     expect(body.attachments).toHaveLength(4);
     expect((await get(port, '/runs/proj-9/files')).status).toBe(404);
+  });
+});
+
+describe('the file name of a files route', () => {
+  it('is a name or the segments of a nested path', () => {
+    expect(checkInput(fileName, 'a.png')).toBe('a.png');
+    expect(checkInput(fileName, ['dir', 'a.png'])).toEqual(['dir', 'a.png']);
+  });
+
+  it.each([
+    [4, '"value" must be one of'],
+    [[1], '"[0]" must be a string'],
+  ])('refuses %j', (name, message) => {
+    expect(() => checkInput(fileName, name)).toThrow(message);
   });
 });

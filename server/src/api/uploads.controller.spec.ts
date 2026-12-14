@@ -117,10 +117,22 @@ describe('POST /uploads', () => {
     expect(kept()).toBe(before);
   });
 
-  it('asks for the name when it is missing', async () => {
-    const response = await post(port, '/uploads', { type: OCTETS, body: Buffer.from('x') });
-    expect(response.status).toBe(400);
-    expect(response.body.message).toBe('name is missing');
+  it('refuses a missing or empty name with 400 naming it, and an unknown query key', async () => {
+    const missing = await post(port, '/uploads', { type: OCTETS, body: Buffer.from('x') });
+    expect(missing.status).toBe(400);
+    expect(missing.body.message).toBe('"name" is required');
+    const blank = await post(port, '/uploads?name=%20', { type: OCTETS, body: Buffer.from('x') });
+    expect(blank.status).toBe(400);
+    expect(blank.body.message).toBe('"name" is not allowed to be empty');
+    const unknown = await post(port, '/uploads?name=a&size=1', { type: OCTETS, body: Buffer.from('x') });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.message).toBe('"size" is not allowed');
+  });
+
+  it('accepts raw bytes of any content, an empty file included', async () => {
+    const empty = await post(port, '/uploads?name=empty.txt', { type: OCTETS, body: Buffer.alloc(0) });
+    expect(empty.status).toBe(201);
+    expect(empty.body).toEqual({ id: expect.any(String), name: 'empty.txt', size: 0 });
   });
 
   it('keeps the guard: a foreign origin is refused, and any other route still refuses a raw body', async () => {

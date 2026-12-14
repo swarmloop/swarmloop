@@ -16,11 +16,13 @@ import { PeopleService } from '../../auth/people/people.service';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import type { SettingsBody, StoredAgents } from '../../contract/api';
 import type { ServerSetting, SettingsView } from '../../contract/views/settings';
-import { isEffort, type Effort } from '../../contract/steps/effort';
-import { isRetentionDays, RetentionSetting } from '../../history/accounts/retention-setting';
+import type { Effort } from '../../contract/steps/effort';
+import { RetentionSetting } from '../../history/accounts/retention-setting';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { codeHostAdapters } from '../../integrations/code-host/adapters';
 import { RUNTIME_NAMES, runtimeFor, type RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
+
+type StoredList = NonNullable<NonNullable<StoredAgents['main']>['plan']>;
 
 const TIERS = ['main', 'subtask', 'backlog'] as const;
 /** The role and the step whose agents are that role's list. */
@@ -105,15 +107,11 @@ export class SettingsService {
   }
 
   /** Stores the retention days for an admin: 3, 7, 30 or null for never. Anyone else is refused. */
-  async saveRetention(actor: string | null, body: unknown): Promise<SettingsView> {
+  async saveRetention(actor: string | null, body: { days: 3 | 7 | 30 | null }): Promise<SettingsView> {
     if (!actor || !(await this.people.isAdmin(actor))) {
       throw new ForbiddenException('only an admin can change the retention');
     }
-    const days = (body as { days?: unknown } | null)?.days;
-    if (!isRetentionDays(days)) {
-      refuse('days must be 3, 7, 30 or null for never');
-    }
-    await this.retention.set(days);
+    await this.retention.set(body.days);
     return this.view(actor);
   }
 
@@ -150,7 +148,7 @@ export class SettingsService {
   }
 
   /** Checks the whole body, then replaces the person's settings. A refused body changes nothing. */
-  async save(login: string, body: unknown): Promise<SettingsView> {
+  async save(login: string, body: SettingsBody): Promise<SettingsView> {
     const settings = await this.validate(body, login);
     await this.stored.save(login, settings);
     return this.view(login);
@@ -213,58 +211,44 @@ export class SettingsService {
     return found.filter((runtime) => runtime !== null);
   }
 
-  private async validate(body: unknown, login: string): Promise<SettingsBody> {
-    const given = this.record(body, 'settings');
-    this.onlyKeys(given, ['agents', 'paysPastLimit'], 'settings');
+  private async validate(given: SettingsBody, login: string): Promise<SettingsBody> {
     const settings: SettingsBody = {};
     if (given.agents !== undefined) {
       settings.agents = await this.validateAgents(given.agents, login);
     }
     if (given.paysPastLimit !== undefined) {
-      if (typeof given.paysPastLimit !== 'boolean') {
-        refuse('paysPastLimit must be true or false');
-      }
       settings.paysPastLimit = given.paysPastLimit;
     }
     return settings;
   }
 
-  private async validateAgents(value: unknown, login: string): Promise<StoredAgents> {
-    const tiers = this.record(value, 'agents');
-    this.onlyKeys(tiers, TIERS, 'agents');
+  private async validateAgents(tiers: StoredAgents, login: string): Promise<StoredAgents> {
     const agents: StoredAgents = {};
     const { runtimes } = await this.models(login);
     for (const tier of TIERS) {
-      if (tiers[tier] === undefined) {
+      const roles = tiers[tier];
+      if (roles === undefined) {
         continue;
       }
-      const roles = this.record(tiers[tier], `agents.${tier}`);
       const allowed = tier === 'backlog' ? BACKLOG_ROLES : ROLES;
-      this.onlyKeys(roles, allowed, `agents.${tier}`);
       agents[tier] = Object.fromEntries(
-        allowed
-          .filter((role) => roles[role] !== undefined)
-          .map((role) => [role, this.validateList(roles[role], role, runtimes)]),
+        allowed.flatMap((role) => {
+          const list = (roles as Record<string, StoredList | undefined>)[role];
+          return list === undefined ? [] : [[role, this.validateList(list, role, runtimes)]];
+        }),
       );
     }
     return agents;
   }
 
   private validateList(
-    list: unknown,
+    list: StoredList,
     role: string,
     runtimes: SettingsView['runtimes'],
   ): { runtime: string; model: string; effort?: string }[] {
-    if (!Array.isArray(list) || list.length === 0) {
-      refuse(`the agents of ${role} must be a non-empty list; leave the role out to use the server default`);
-    }
-    return list.map((item: unknown) => {
-      const entry = this.record(item, `an agent of ${role}`);
-      const { runtime, model, effort } = entry;
-      const name = RUNTIME_NAMES.find((candidate) => candidate === runtime);
-      if (!name || typeof model !== 'string') {
-        refuse(`an agent of ${role} needs a known runtime and a model`);
-      }
+    return list.map(({ runtime, model, effort }) => {
+      // The settings schema allows the names of RUNTIME_NAMES only.
+      const name = runtime as RuntimeName;
       const offered = runtimes.find((candidate) => candidate.runtime === name);
       if (!offered) {
         refuse(`agent ${name}:${model} of ${role} has no credential: ${missingCredential(name)}`);
@@ -275,9 +259,6 @@ export class SettingsService {
       if (effort === undefined) {
         return { runtime: name, model };
       }
-      if (typeof effort !== 'string' || !isEffort(effort)) {
-        refuse(`agent ${name}:${model} of ${role} has an unknown effort`);
-      }
       try {
         parseAgent(role, `${name}:${model}:${effort}`);
       } catch (error) {
@@ -285,19 +266,5 @@ export class SettingsService {
       }
       return { runtime: name, model, effort };
     });
-  }
-
-  private record(value: unknown, what: string): Record<string, unknown> {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      refuse(`${what} must be an object`);
-    }
-    return value as Record<string, unknown>;
-  }
-
-  private onlyKeys(value: Record<string, unknown>, allowed: readonly string[], what: string): void {
-    const extra = Object.keys(value).find((key) => !allowed.includes(key));
-    if (extra !== undefined) {
-      refuse(`${what} has an unknown key "${extra}"`);
-    }
   }
 }
