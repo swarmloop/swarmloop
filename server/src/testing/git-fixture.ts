@@ -13,10 +13,12 @@ import {
 import { rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join, sep } from 'path';
+import { rawEnv } from '../config/env/process-env';
 
 /** The one file of the shared test helpers that runs git: it owns the real git calls of test setup. */
 export function gitOutput(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  // The env is passed on as the spec sees it: Jest's `process.env` is a copy that child processes do not read.
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: rawEnv() });
 }
 
 export function git(cwd: string, args: string[]): string {
@@ -102,12 +104,26 @@ export class RepoTemplates {
     const clone = join(base, name);
     const remote = join(base, `${name}.git`);
     git(base, ['init', '-b', branch, clone]);
+    turnOffUpkeep(clone);
     git(base, ['init', '--bare', remote]);
+    turnOffUpkeep(remote);
     git(clone, ['remote', 'add', 'origin', remote]);
     commits({ clone, remote, name, branch });
     git(clone, ['push', '-u', 'origin', branch]);
     return base;
   }
+}
+
+/**
+ * Makes a repository run no git upkeep (`gc --auto`, `maintenance run --auto`) after a write. The worker's
+ * GIT_CONFIG_* env does not reach the `receive-pack` that a push to a local path starts, so that process would start an
+ * upkeep child in the template's bare origin, which can still be changing its objects while a copy reads them. The
+ * setting lives in the repository's own config, and every copy carries it.
+ */
+function turnOffUpkeep(repo: string): void {
+  git(repo, ['config', 'gc.auto', '0']);
+  git(repo, ['config', 'maintenance.auto', 'false']);
+  git(repo, ['config', 'receive.autoGc', 'false']);
 }
 
 /** An empty folder, such as a test makes for a checkout that is not one yet, holds nothing: a copy may take its place. */
