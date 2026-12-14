@@ -1,7 +1,14 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { makeRepo, writeFiles } from '../../git/repo.spec-helpers';
 import { fromDevcontainer, lifecycleCommand, stripJsonComments } from '../image/devcontainer-config';
-import { DEVCONTAINER_FILES, SWARMLOOP_FILE, fromSwarmloop, isEnvironmentFile, readEnvironmentConfig } from './config';
+import {
+  DEVCONTAINER_FILES,
+  SWARMLOOP_FILE,
+  checkCores,
+  fromSwarmloop,
+  isEnvironmentFile,
+  readEnvironmentConfig,
+} from './config';
 
 describe('fromSwarmloop', () => {
   it('reads the new keys', () => {
@@ -44,7 +51,7 @@ describe('fromSwarmloop', () => {
 
   it('rejects a check that is neither a string nor an object, and names the accepted forms', () => {
     expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', checks: [5] }))).toThrow(
-      '.swarmloop.json: "checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser" and "artifacts"',
+      '.swarmloop.json: "checks" entries must be a command string or an object with "run", and optionally "name", "paths", "browser", "artifacts", "cores" and "browserCores"',
     );
   });
 
@@ -54,6 +61,19 @@ describe('fromSwarmloop', () => {
     ['an unknown key', { run: 'x', path: ['a'] }, '"checks[0].path" is not allowed'],
     ['paths that are not an array', { run: 'x', paths: 'server/' }, '"checks[0].paths" must be an array'],
     ['empty paths', { run: 'x', paths: [] }, '"checks[0].paths" must contain at least 1 items'],
+    ['no cores at all', { run: 'x', cores: 0 }, '"checks[0].cores" must be greater than or equal to 1'],
+    ['half a core', { run: 'x', cores: 1.5 }, '"checks[0].cores" must be an integer'],
+    ['cores as text', { run: 'x', cores: '4' }, '"checks[0].cores" must be a number'],
+    [
+      'browser cores on a check without a browser',
+      { run: 'x', browserCores: 2 },
+      '"checks[0].browserCores" is only for a check with "browser": true',
+    ],
+    [
+      'browser cores below one',
+      { run: 'x', browser: true, browserCores: 0 },
+      '"checks[0].browserCores" must be greater than or equal to 1',
+    ],
   ])('rejects a check object with %s and names the field', (_label, entry, message) => {
     expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', checks: [entry] }))).toThrow(
       `.swarmloop.json: ${message}`,
@@ -142,6 +162,30 @@ describe('browser checks of the manifest', () => {
     expect(() => fromSwarmloop(manifest([{ run: 'npx e2e', browser: true }]))).toThrow(
       'a browser check needs "screens"',
     );
+  });
+});
+
+describe('the cores of a check', () => {
+  it('reads cores and browserCores, and leaves a check without them as it is', () => {
+    const screens = {
+      serve: 's',
+      url: 'http://localhost:3000',
+      pages: [{ name: 'h', path: '/', sizes: [{ width: 1, height: 1 }] }],
+    };
+    const checks = [{ run: 'a', cores: 1 }, { run: 'b', browser: true, cores: 2, browserCores: 3 }, 'c'];
+    expect(fromSwarmloop(JSON.stringify({ version: 1, image: 'a', checks, screens })).checks).toEqual(checks);
+  });
+
+  it('gives a check that names none 4 cores and no browser cores, and a browser check that names none 2 for its browser', () => {
+    expect([checkCores('npm test'), checkCores({ run: 'x' }), checkCores(undefined)]).toEqual(
+      Array(3).fill({ command: 4, browser: 0 }),
+    );
+    expect(checkCores({ run: 'x', browser: true })).toEqual({ command: 4, browser: 2 });
+  });
+
+  it('gives the cores a check names', () => {
+    expect(checkCores({ run: 'x', cores: 1 })).toEqual({ command: 1, browser: 0 });
+    expect(checkCores({ run: 'x', browser: true, cores: 2, browserCores: 3 })).toEqual({ command: 2, browser: 3 });
   });
 });
 

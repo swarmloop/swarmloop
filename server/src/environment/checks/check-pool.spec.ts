@@ -40,6 +40,8 @@ function setup(options: {
   /** Wraps the fake spawn the way the real sandbox holds a container while the gate is paused. */
   gate?: ContainerGate;
   readCores?: () => Promise<{ cpus: number } | undefined>;
+  /** Holds the cores of a browser check's browser, as the sandbox does. */
+  holdCores?: (cores: number[]) => () => void;
   /** Keeps a command running until it resolves, so a spec orders which place frees first. */
   holdClose?: (launch: SandboxLaunch) => Promise<void> | undefined;
   /** Runs a browser check, as the environment does with the renderer. */
@@ -102,6 +104,7 @@ function setup(options: {
   const pool = new CheckPool({
     checksParallel: () => limit.value,
     readCores: options.readCores,
+    holdCores: options.holdCores,
     halted: options.stopped,
     clock,
     documents,
@@ -171,11 +174,8 @@ describe('CheckPool', () => {
     await pool.runAll(input, 'a2', [repoOf(['g', 'h', 'i'])]);
     expect(alive.max).toBe(2);
     const slices = spawned.map((launch) => launch.cpuSlice);
-    expect(slices.slice(0, 2)).toEqual([
-      { cores: 8, places: 2, index: 0 },
-      { cores: 8, places: 2, index: 1 },
-    ]);
-    expect(slices[2]).toEqual({ cores: 8, places: 2, index: 0 });
+    expect(slices.slice(0, 2)).toEqual([{ cores: [0, 1, 2, 3] }, { cores: [4, 5, 6, 7] }]);
+    expect(slices[2]).toEqual({ cores: [0, 1, 2, 3] });
   });
 
   it('starts no check command while the server is paused, says so, and starts them in line order after', async () => {
@@ -369,13 +369,16 @@ describe('CheckPool', () => {
     const { pool, input } = setup({ exits: () => 0, limit: { value: 1 } });
     let finish: () => void = () => undefined;
     const events: string[] = [];
+    const need = { command: 1, browser: 0 };
     const first = pool.withPlace(
       input,
+      need,
       () => undefined,
       () => new Promise<void>((resolve) => (finish = resolve)).then(() => void events.push('first done')),
     );
     const second = pool.withPlace(
       input,
+      need,
       (ahead) => void events.push(`waits ${ahead} ahead`),
       () => Promise.resolve().then(() => void events.push('second ran')),
     );
@@ -394,6 +397,110 @@ describe('CheckPool', () => {
     live.onChanged((key) => seen.push(`${key}:${repo.rows[0].status}`));
     await pool.runAll(input, 'a1', [repo]);
     expect(seen).toEqual(['r1:undefined', 'r1:running', 'r1:passed']);
+  });
+
+  describe('the cores of a check', () => {
+    const eight = async () => ({ cpus: 8 });
+    const e2e = { run: 'npx e2e run', browser: true, artifacts: 'shots', cores: 2, browserCores: 2 };
+    /** A fake sandbox that keeps the cores a browser holds, as MachineLimits does. */
+    const holds = () => {
+      const held = new Set<number>();
+      const events: string[] = [];
+      return {
+        held,
+        events,
+        holdCores: (cores: number[]) => {
+          cores.forEach((core) => held.add(core));
+          events.push(`hold ${cores.join(',')}`);
+          return () => {
+            cores.forEach((core) => held.delete(core));
+            events.push(`release ${cores.join(',')}`);
+          };
+        },
+      };
+    };
+
+    it('runs a check that names no cores on four cores, and one that names cores on those', async () => {
+      const { pool, input, repoOf, spawned } = setup({ exits: () => 0, readCores: eight, limit: { value: 1 } });
+      const repo = repoOf(
+        ['npm test', 'node a.js', 'node b.js'],
+        ['npm test', { run: 'node a.js', cores: 1 }, { run: 'node b.js', cores: 12 }],
+      );
+      await pool.runAll(input, 'a1', [repo]);
+      const byCommand = Object.fromEntries(spawned.map((launch) => [launch.project?.shell, launch.cpuSlice]));
+      expect(byCommand).toEqual({
+        'npm test': { cores: [0, 1, 2, 3] },
+        'node a.js': { cores: [0] },
+        'node b.js': { cores: [0, 1, 2, 3, 4, 5, 6, 7] },
+      });
+    });
+
+    it('holds the browser cores of a browser check until it ends and gives its command the others', async () => {
+      const sandbox = holds();
+      const seen: { held: number[]; events: string[] }[] = [];
+      const browser: BrowserRunner = async (_input, _repo, _entry, run) => {
+        const outcome = await run({ network: 'swarmloop-check-r1-1', env: [] });
+        seen.push({ held: [...sandbox.held], events: [...sandbox.events] });
+        return outcome;
+      };
+      const { pool, input, repoOf, spawned } = setup({
+        exits: () => 0,
+        readCores: eight,
+        holdCores: sandbox.holdCores,
+        browser,
+      });
+      await pool.runAll(input, 'a1', [repoOf(['npx e2e run'], [e2e])]);
+      expect(spawned[0]?.cpuSlice).toEqual({ cores: [0, 1] });
+      expect(seen).toEqual([{ held: [2, 3], events: ['hold 2,3'] }]);
+      expect(sandbox.events).toEqual(['hold 2,3', 'release 2,3']);
+    });
+
+    it('releases the browser cores when the browser check fails', async () => {
+      const sandbox = holds();
+      const browser: BrowserRunner = () => Promise.reject(new Error('serve failed'));
+      const { pool, input, repoOf } = setup({
+        exits: () => 0,
+        readCores: eight,
+        holdCores: sandbox.holdCores,
+        browser,
+      });
+      await expect(pool.runAll(input, 'a1', [repoOf(['npx e2e run'], [e2e])])).rejects.toThrow('serve failed');
+      expect(sandbox.events).toEqual(['hold 2,3', 'release 2,3']);
+    });
+
+    it('shares eight CPUs between two runs in turn, never above CHECKS_PARALLEL, with the browser cores held to its end', async () => {
+      const sandbox = holds();
+      let finishBrowser: () => void = () => undefined;
+      const browserDone = new Promise<void>((resolve) => (finishBrowser = resolve));
+      const browser: BrowserRunner = async (_input, _repo, _entry, run) => {
+        const outcome = await run({ network: 'swarmloop-check-r2-1', env: [] });
+        const during = [...sandbox.held];
+        finishBrowser();
+        return Object.assign(outcome, { tail: JSON.stringify(during) });
+      };
+      const { pool, inputOf, repoOf, spawned, alive } = setup({
+        exits: () => 0,
+        readCores: eight,
+        holdCores: sandbox.holdCores,
+        browser,
+        limit: { value: 3 },
+        holdClose: (launch) => (['a', 'b'].includes(launch.project?.shell ?? '') ? browserDone : undefined),
+      });
+      const small = repoOf(
+        ['a', 'b'],
+        [
+          { run: 'a', cores: 1 },
+          { run: 'b', cores: 2 },
+        ],
+      );
+      const big = repoOf(['c', 'npx e2e run'], ['c', { ...e2e, cores: 1, browserCores: 3 }]);
+      await Promise.all([pool.runAll(inputOf('r1'), 'a1', [small]), pool.runAll(inputOf('r2'), 'a2', [big])]);
+      const cores = Object.fromEntries(spawned.map((launch) => [launch.project?.shell, launch.cpuSlice?.cores]));
+      expect(cores).toEqual({ a: [0], b: [1, 2], c: [3, 4, 5, 6], 'npx e2e run': [3] });
+      expect(big.results[1]?.tail).toContain('[4,5,6]');
+      expect(sandbox.events).toEqual(['hold 4,5,6', 'release 4,5,6']);
+      expect(alive.max).toBeLessThanOrEqual(3);
+    });
   });
 
   describe('a browser check', () => {

@@ -4,9 +4,19 @@ export const DEFAULT_CHECK_ARTIFACTS = 'test-results/';
 /**
  * A check: a command string, or the command with a short name and the git pathspecs it covers. A `browser` check
  * gets the renderer's browser and the app `screens` serves, and its `artifacts` folder is kept with the run.
+ * `cores` is the cores its command uses, and `browserCores` the cores its browser uses on the renderer while it runs.
  */
 export type CheckEntry =
-  string | { run: string; name?: string; paths?: string[]; browser?: boolean; artifacts?: string };
+  | string
+  | {
+      run: string;
+      name?: string;
+      paths?: string[];
+      browser?: boolean;
+      artifacts?: string;
+      cores?: number;
+      browserCores?: number;
+    };
 
 /** Where the agent's toolchain comes from: the image, one setup command, caches, and the checks it must run. */
 export interface EnvironmentConfig {

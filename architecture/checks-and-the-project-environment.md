@@ -74,10 +74,13 @@ When the environment of the base does not build, the one path of the agent's sta
 
 A change to the shape of `.swarmloop.json` is made in two steps, because the server that checks the change reads the file with the schema it already runs: first the schema accepts both shapes (a field that goes becomes optional and nothing reads it, and the file keeps it), and the old part is removed only after the server runs the new build.
 
-Each check gets its own cores.
-Only as many checks run at once as fit with at least four cores each (`CHECKS_PARALLEL`), and agents and setup use cores only after the checks.
+Each check takes the cores it names: `cores` in its entry, four when it names none, and all of Docker's CPUs when it names more than Docker has.
+A command starts when its cores are free among Docker's CPUs and fewer than `CHECKS_PARALLEL` commands run, and its container gets those cores as its own.
+The checks never hold more cores than Docker has.
+A browser check's place also holds `browserCores` (two when it names none) for its browser on the renderer, for as long as the check runs, so no other check takes them and no agent or setup that starts meanwhile is given them; one that already runs keeps its cores at its lower weight.
+Agents and setup otherwise take a share of the cores in turns, and use cores only after the checks by their lower weight.
 Commands that wait for a check place are served in the order their checks step took its first place, then by arrival, so a step's later commands, such as its browser checks, keep its place and never queue behind a run that reached checks after it; a checks step that runs again starts a new turn.
-CI runs the same commands from the one workflow, and the tests besides: a run's checks run the static checks and the build, and only CI runs the server and dashboard tests, the server suite also under the seeds.
+CI runs the same commands from the one workflow, lint included (the strict lint of the changed files against `origin/main` and the strict config over the repository are checks), and the tests besides: a run's checks run the static checks and the build, and only CI runs the server and dashboard tests, the server suite also under the seeds.
 The one exception is swarmloop's own `.swarmloop.json`: its browser check runs the dashboard's Playwright tests (`npm run test:browser --prefix dashboard`) on the renderer when a change touches `dashboard/` or `server/src/contract`, so their failure returns to implement at checks.
 The Playwright config records a trace for a failing test, and only for one that fails, under `dashboard/test-results/`, the check's artifacts folder, so the trace is kept with the check's files and a flaky failure can be read; CI still runs every test in full.
 Before handing over, the implement agent runs the specs of the files it changed and the golden specs.

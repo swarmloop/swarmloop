@@ -16,6 +16,7 @@ describe('portable project Git metadata', () => {
   it('lets checks read a linked worktree without exposing host config or mutable Git state', async () => {
     const source = makeRepo({ 'test.py': 'print(1)\n' });
     runGit(source, ['config', 'http.extraheader', 'Authorization: secret']);
+    runGit(source, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
     const directory = mkdtempSync(join(tmpdir(), 'swarmloop-project-git-'));
     const tree = join(directory, 'worktree');
     runGit(source, ['worktree', 'add', '--detach', tree]);
@@ -43,6 +44,9 @@ describe('portable project Git metadata', () => {
     expect(config).not.toContain(source);
     expect(existsSync(join(mount.hostPath, 'objects/info/alternates'))).toBe(false);
     expect(gitOutput(tree, ['--git-dir', mount.hostPath, '--work-tree', tree, 'ls-files'])).toBe('test.py\n');
+    expect(gitOutput(tree, ['--git-dir', mount.hostPath, '--work-tree', tree, 'rev-parse', 'origin/main'])).toBe(
+      runGit(source, ['rev-parse', 'HEAD']),
+    );
     expect(runGit(source, ['config', 'http.extraheader']).trim()).toBe('Authorization: secret');
   });
 

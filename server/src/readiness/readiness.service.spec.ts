@@ -159,28 +159,18 @@ describe('ReadinessService', () => {
     const service = setup();
     docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '8 16750372454\n' : ''));
     await sandbox.machine();
-    expect((await itemOf(service, 'docker')).line).toBe(
-      '8 CPUs · 15.6 GB · 2 checks × 4 cores (CHECKS_PARALLEL 3; 2 fit with 4 cores each)',
-    );
+    expect((await itemOf(service, 'docker')).line).toBe('8 CPUs · 15.6 GB · up to 3 checks at once (CHECKS_PARALLEL)');
   });
 
-  it('names the checks and their cores in the docker line', async () => {
-    const service = setup({ CHECKS_PARALLEL: 3 });
+  it("names Docker's CPUs and CHECKS_PARALLEL in the docker line", async () => {
+    const five = setup({ CHECKS_PARALLEL: 5 });
     docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '8 25125558681\n' : ''));
     await sandbox.machine();
-    expect((await itemOf(service, 'docker')).line).toBe(
-      '8 CPUs · 23.4 GB · 2 checks × 4 cores (CHECKS_PARALLEL 3; 2 fit with 4 cores each)',
-    );
-    const two = setup({ CHECKS_PARALLEL: 2 });
+    expect((await itemOf(five, 'docker')).line).toBe('8 CPUs · 23.4 GB · up to 5 checks at once (CHECKS_PARALLEL)');
+    const one = setup({ CHECKS_PARALLEL: 1 });
     docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '8 25125558681\n' : ''));
     await sandbox.machine();
-    expect((await itemOf(two, 'docker')).line).toBe('8 CPUs · 23.4 GB · 2 checks × 4 cores');
-    const small = setup({ CHECKS_PARALLEL: 3 });
-    docker.mockImplementation(async (args: string[]) => (args.includes('--format') ? '2 25125558681\n' : ''));
-    await sandbox.machine();
-    expect((await itemOf(small, 'docker')).line).toMatch(
-      /· 1 check × 2 cores \(CHECKS_PARALLEL 3; 1 fits with 4 cores each\)$/,
-    );
+    expect((await itemOf(one, 'docker')).line).toBe('8 CPUs · 23.4 GB · up to 1 check at once (CHECKS_PARALLEL)');
   });
 
   it('cuts a short of every item, and the model key joins its runtimes', async () => {

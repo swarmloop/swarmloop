@@ -90,26 +90,14 @@ describe('sandbox launch', () => {
         const args = sandboxArgs(launch(patch), home, '');
         return args.includes('--cpuset-cpus') ? args[args.indexOf('--cpuset-cpus') + 1] : undefined;
       };
-      const check = (index: number, machine: number): string | undefined =>
-        cores({
-          command: [],
-          project: { ...project, shell: 'npm test' },
-          cpuSlice: { cores: machine, places: 3, index },
-        });
+      const withCores = (slice: number[]): string | undefined =>
+        cores({ command: [], project: { ...project, shell: 'npm test' }, cpuSlice: { cores: slice } });
 
-      it('gives the checks of 8 cores and 3 places two cores each', () => {
-        expect([0, 1, 2].map((place) => check(place, 8))).toEqual(['0-1', '2-3', '4-5']);
+      it('gives a container the cores of its slice as a run, a single core or a list', () => {
+        expect([[0, 1, 2, 3], [6], [0, 1, 4]].map(withCores)).toEqual(['0-3', '6', '0-1,4']);
       });
 
-      it('gives every check one core when there are fewer cores than places', () => {
-        expect([0, 1, 2].map((place) => check(place, 2))).toEqual(['0', '1', '0']);
-      });
-
-      it('gives an agent in a project image a slice of the same size', () => {
-        expect(cores({ project, cpuSlice: { cores: 8, places: 3, index: 0 } })).toBe('0-1');
-      });
-
-      it('gives a check the weight of 1024 and the cores of its place, an agent and a setup 256 and a slice of the same size', () => {
+      it('gives a check the weight of 1024 and its cores, an agent and a setup 256 and their slice', () => {
         const shares = (patch: Partial<SandboxLaunch>): string => {
           const args = sandboxArgs(launch(patch), home, '');
           return args[args.indexOf('--cpu-shares') + 1] ?? '';
@@ -118,15 +106,15 @@ describe('sandbox launch', () => {
           command: [],
           project: { ...project, shell: 'npm test' },
           checkPlace: 1,
-          cpuSlice: { cores: 8, places: 2, index: 1 },
+          cpuSlice: { cores: [4, 5, 6, 7] },
         };
         const setupLaunch = {
           step: 'setup',
           command: [],
           project: { ...project, shell: 'npm ci' },
-          cpuSlice: { cores: 8, places: 2, index: 0 },
+          cpuSlice: { cores: [0, 1, 2, 3] },
         };
-        const agentLaunch = { project, cpuSlice: { cores: 8, places: 2, index: 0 } };
+        const agentLaunch = { project, cpuSlice: { cores: [0, 1, 2, 3] } };
         expect([shares(checkLaunch), cores(checkLaunch)]).toEqual(['1024', '4-7']);
         expect([shares(setupLaunch), cores(setupLaunch)]).toEqual(['256', '0-3']);
         expect([shares(agentLaunch), cores(agentLaunch)]).toEqual(['256', '0-3']);
@@ -147,10 +135,8 @@ describe('sandbox launch', () => {
       });
 
       it('leaves a container outside a project image and a container with unknown cores as they are', () => {
-        expect(cores({ cpuSlice: { cores: 8, places: 3, index: 0 } })).toBeUndefined();
-        expect(sandboxArgs(launch({ cpuSlice: { cores: 8, places: 3, index: 0 } }), home, '')).toEqual(
-          sandboxArgs(launch(), home, ''),
-        );
+        expect(cores({ cpuSlice: { cores: [0, 1] } })).toBeUndefined();
+        expect(sandboxArgs(launch({ cpuSlice: { cores: [0, 1] } }), home, '')).toEqual(sandboxArgs(launch(), home, ''));
         expect(cores({ project })).toBeUndefined();
       });
     });

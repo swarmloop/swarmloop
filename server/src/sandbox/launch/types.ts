@@ -54,11 +54,9 @@ export interface SandboxLaunch {
   cpuSlice?: CpuSlice | null;
 }
 
-/** One share of the cores: slice `index` of `places` equal shares of `cores`. */
+/** The core numbers a container gets, in order. */
 export interface CpuSlice {
-  cores: number;
-  places: number;
-  index: number;
+  cores: number[];
 }
 
 export interface ProjectLaunch {

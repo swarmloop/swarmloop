@@ -12,8 +12,8 @@ For how the server keeps itself healthy, see [The server process, health and rea
 
 **What it checks.**
 That swarmloop can talk to Docker, and that Docker Engine is version 26 or newer, which is the first that can mount a part of a volume.
-When Docker answers, the item also shows how many CPUs and how much memory it has, and how many check commands fit at once with their own cores.
-When `CHECKS_PARALLEL` asks for more checks than fit, the line says so.
+When Docker answers, the item also shows how many CPUs and how much memory it has, and `CHECKS_PARALLEL`, the most check commands at once.
+Each command takes the cores its check names, so fewer run at once when they name more cores.
 
 **On fail.**
 
