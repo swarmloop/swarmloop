@@ -54,7 +54,7 @@ describe('run attempts', () => {
     }
   });
 
-  it('stores one visit and counts the spend once when an attempt is finalized twice', async () => {
+  it('stores one visit when an attempt is finalized twice, and never writes a kept figure from the copy', async () => {
     const { database, runs, visits, dataSource } = await setup();
     try {
       const run = await runs.begin('A-3', 'code-review');
@@ -69,7 +69,7 @@ describe('run attempts', () => {
       expect(await runs.findRun('A-3')).toMatchObject({
         status: 'done',
         agentCalls: 2,
-        spentUsd: 1.5,
+        spentUsd: 0,
         ownerPid: null,
         stepStartedAt: null,
         activeAttempt: null,

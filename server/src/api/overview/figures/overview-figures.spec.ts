@@ -29,6 +29,8 @@ function run(id: number, key: string, createdAt: string, extra: Partial<StatsRun
     createdAt,
     state: 'working',
     milestoneId: null,
+    spentUsd: 0,
+    activeMs: 0,
     ...extra,
   };
 }
@@ -70,19 +72,20 @@ function familyOf(reading: FiguresReading, topId: number): FamilyRows {
     doneRuns: reading.doneRuns.filter(({ id }) => ids.has(id)),
     steps: reading.steps.filter(({ runId }) => ids.has(runId)),
     loops: reading.loops.filter(({ runId }) => ids.has(runId)),
-    durationRows: reading.durationRows,
   };
 }
 
 function base(): FiguresReading {
-  const epic = done(1, 'epic', '2026-11-09T08:00:00.000Z', '2026-11-10T08:30:00.000Z');
+  const epic = done(1, 'epic', '2026-11-09T08:00:00.000Z', '2026-11-10T08:30:00.000Z', { spentUsd: 0.5 });
   const task = done(2, 'epic-task', '2026-11-09T08:30:00.000Z', '2026-11-10T08:00:00.000Z', {
     parentRunId: 1,
     state: 'done',
+    spentUsd: 1.5,
+    activeMs: 90_000,
   });
   return {
     firstRunAt: '2026-11-01T08:00:00.000Z',
-    runs: [epic, task, run(3, 'other', '2026-11-10T09:00:00.000Z')],
+    runs: [epic, task, run(3, 'other', '2026-11-10T09:00:00.000Z', { spentUsd: 0.125, activeMs: 30_000 })],
     doneRuns: [{ id: 1, state: 'done', mergeOutcome: epic.mergeOutcome, doneAt: epic.doneAt }],
     steps: [
       step(1, 0.5, '2026-11-09T09:00:00.000Z', 'plan'),
@@ -92,18 +95,12 @@ function base(): FiguresReading {
     ],
     turns: [turn(1, 0.3, '2026-11-08T10:00:00.000Z')],
     loops: [loop(2, 'checks', '2026-11-10T07:40:00.000Z')],
-    durationRows: { stats: [], reportMs: new Map() },
     tasks: [],
   };
 }
 
-const DURATIONS = new Map<number, number>([
-  [2, 90_000],
-  [3, 30_000],
-]);
-
 function counted(reading: FiguresReading, range: OverviewRange): OverviewFigures {
-  return OverviewFigures.count(reading, DURATIONS, { range, tzOffset: WARSAW }, NOW);
+  return OverviewFigures.count(reading, { range, tzOffset: WARSAW }, NOW);
 }
 
 /** What the figures answer for `now`. */
@@ -116,7 +113,7 @@ describe('OverviewFigures', () => {
       const figures = counted(base(), range);
       const after = base();
       after.steps.push(step(3, 0.75, '2026-11-10T10:00:00.000Z', 'code-review-security'));
-      figures.moveFamilies(familyOf(after, 3), DURATIONS, ['other']);
+      figures.moveFamilies(familyOf(after, 3), ['other']);
       expect(answerOf(figures)).toEqual(answerOf(counted(after, range)));
     });
 
@@ -124,8 +121,8 @@ describe('OverviewFigures', () => {
       const figures = counted(base(), range);
       const after = base();
       after.loops.push(loop(3, 'checks', '2026-11-10T10:00:00.000Z'), loop(2, 'pipeline', '2026-11-10T10:10:00.000Z'));
-      figures.moveFamilies(familyOf(after, 3), DURATIONS, ['other']);
-      figures.moveFamilies(familyOf(after, 1), DURATIONS, ['epic']);
+      figures.moveFamilies(familyOf(after, 3), ['other']);
+      figures.moveFamilies(familyOf(after, 1), ['epic']);
       expect(answerOf(figures)).toEqual(answerOf(counted(after, range)));
     });
 
@@ -135,7 +132,7 @@ describe('OverviewFigures', () => {
       const at = '2026-11-10T10:45:00.000Z';
       after.runs[2] = done(3, 'other', '2026-11-10T09:00:00.000Z', at);
       after.doneRuns.push({ id: 3, state: 'done', mergeOutcome: merged(at), doneAt: at });
-      figures.moveFamilies(familyOf(after, 3), DURATIONS, ['other']);
+      figures.moveFamilies(familyOf(after, 3), ['other']);
       expect(answerOf(figures)).toEqual(answerOf(counted(after, range)));
       expect(answerOf(figures).units.tasks.count).toBe(2);
     });
@@ -147,7 +144,7 @@ describe('OverviewFigures', () => {
       after.doneRuns = [];
       after.steps = after.steps.filter(({ runId }) => runId === 3);
       after.loops = [];
-      figures.moveFamilies({ ...familyOf(after, 99) }, DURATIONS, ['epic']);
+      figures.moveFamilies({ ...familyOf(after, 99) }, ['epic']);
       expect(answerOf(figures)).toEqual(answerOf(counted(after, range)));
     });
 
@@ -191,13 +188,7 @@ describe('OverviewFigures', () => {
 
   it('starts the last turn id at the one the count was given', () => {
     const floor = { lastId: 9, openIds: [3] };
-    const figures = OverviewFigures.count(
-      { ...base(), turns: [] },
-      DURATIONS,
-      { range: 'week', tzOffset: 0 },
-      NOW,
-      floor,
-    );
+    const figures = OverviewFigures.count({ ...base(), turns: [] }, { range: 'week', tzOffset: 0 }, NOW, floor);
     expect(figures.lastTurnId).toBe(9);
     expect(figures.openTurnIds).toEqual([3]);
   });
@@ -261,7 +252,7 @@ describe('OverviewFigures', () => {
       after.doneRuns.push({ id: 3, state: 'done', mergeOutcome: merged(at), doneAt: at });
       after.loops.push(loop(3, 'review', '2026-11-10T10:00:00.000Z'), loop(3, 'pipeline', '2026-11-10T10:10:00.000Z'));
       after.steps.push(step(3, 0.75, '2026-11-10T10:00:00.000Z'));
-      figures.moveFamilies(familyOf(after, 3), DURATIONS, ['other']);
+      figures.moveFamilies(familyOf(after, 3), ['other']);
       expect(figures.blocksByMilestone(NOW, READS)).toEqual(counted(after, range).blocksByMilestone(NOW, READS));
     });
 
@@ -270,7 +261,7 @@ describe('OverviewFigures', () => {
       const after = inMilestone();
       after.runs[0] = { ...after.runs[0], milestoneId: 8 };
       after.runs[1] = { ...after.runs[1], milestoneId: 8 };
-      figures.moveFamilies(familyOf(after, 1), DURATIONS, ['epic']);
+      figures.moveFamilies(familyOf(after, 1), ['epic']);
       expect(blockOf(figures)?.money.epic).toBeNull();
       expect(blockOf(figures)?.sentBack.total).toBe(0);
     });

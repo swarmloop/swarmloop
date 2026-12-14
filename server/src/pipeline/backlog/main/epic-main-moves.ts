@@ -87,11 +87,12 @@ export class EpicMainMoves {
 
   /**
    * The run that holds the epic on the main wait: the epic itself, or one of its parts; null when none does. A part that waits
-   * for main's environment is not one: its wake is the environment try of `MainWaitWake`, which this move does not repeat.
+   * for main's environment is not one: such a part (one with a stored broken build) waits for a new green head of main,
+   * which this move's newHeads path gives it.
    */
   private async heldOnMain(epic: RunEntity): Promise<RunEntity | null> {
     if (waitsForMain(epic)) return epic;
-    for (const part of (await this.runs.children(epic)).filter(waitsForMain)) {
+    for (const part of (await this.runs.childRuns(epic)).filter(waitsForMain)) {
       if (!(await brokenBuild(this.documents, part))) return part;
     }
     return null;

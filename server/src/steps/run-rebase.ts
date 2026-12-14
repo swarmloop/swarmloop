@@ -236,7 +236,7 @@ export class RunRebase {
   /** True when no subtask of the run runs or is held; a run with no subtasks is idle. */
   async subtasksIdle(run: RunEntity): Promise<boolean> {
     if (!isEpic(run)) return true;
-    const children = await this.runs.children(run);
+    const children = await this.runs.childRuns(run);
     return !children.some((child) => child.status === 'running' || this.runs.held(child));
   }
 

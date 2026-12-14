@@ -136,7 +136,6 @@ export class OverviewFigures {
   /** The figures counted at once from one full reading; `floor` is where the turns are followed from afterwards. */
   static count(
     reading: FiguresReading,
-    durations: ReadonlyMap<number, number>,
     query: { range: OverviewRange; tzOffset: number },
     now: number,
     floor: TurnFloor = { lastId: 0, openIds: [] },
@@ -146,7 +145,7 @@ export class OverviewFigures {
     const figures = new OverviewFigures({ range, tzOffset, since, to: localDay(now, tzOffset) }, reading.firstRunAt);
     figures.lastTurnId = floor.lastId;
     for (const id of floor.openIds) figures.openTurns.add(id);
-    figures.moveFamilies(reading, durations, []);
+    figures.moveFamilies(reading, []);
     // The reading holds the turns the range counts: each is counted as it is, whatever its time.
     for (const turn of reading.turns) {
       figures.countTurn(turn);
@@ -173,7 +172,7 @@ export class OverviewFigures {
    * Puts the families in `rows` in place of what was kept of them. A kept family that holds one of the asked run keys and
    * is not in `rows` is gone, and so is its contribution.
    */
-  moveFamilies(rows: FamilyReading, durations: ReadonlyMap<number, number>, askedKeys: string[]): void {
+  moveFamilies(rows: FamilyReading, askedKeys: string[]): void {
     const next = groupFamilies(rows);
     const affected = new Set<number>();
     for (const [id, family] of next) {
@@ -189,7 +188,7 @@ export class OverviewFigures {
       if (found !== undefined) affected.add(found);
     }
     for (const id of affected) this.removeFamily(id);
-    for (const [id, family] of next) this.addFamily(id, contributionOf(family, durations, this.query));
+    for (const [id, family] of next) this.addFamily(id, contributionOf(family, this.query));
   }
 
   /**

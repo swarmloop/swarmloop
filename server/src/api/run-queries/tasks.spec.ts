@@ -8,6 +8,8 @@ import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { writeRunState } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
+import { DataSource } from 'typeorm';
+import { meterDatabase } from '../sqlite-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
 import { TASK_SECTION_KEYS } from './tasks';
@@ -58,6 +60,41 @@ describe('RunQueriesService.tasks', () => {
       expect(Object.keys(section).every((name) => (TASK_SECTION_KEYS as readonly string[]).includes(name))).toBe(true);
     } finally {
       now.mockRestore();
+      await app.close();
+    }
+  });
+
+  it('reads the latest documents of the kinds it shows, not every document of the run', async () => {
+    const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-tasks-meter-')));
+    try {
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const parent = await runs.begin('proj-t2', 'implement');
+      await storeRun(runs, parent);
+      await documents.putDocument(
+        parent,
+        'requirements',
+        JSON.stringify({ prompt: 'x', plan: { items: ['x'], decision: 'approve' } }),
+      );
+      const task = { id: 'a', title: 'a', description: '', depends: [], files: [], proof: '', status: 'running' };
+      await documents.putDocument(parent, 'subtasks', JSON.stringify([task]));
+      await documents.putDocument(parent, 'contract', 'decisions:\n- subtask a: store UTC\n');
+      for (const n of [1, 2, 3]) {
+        await documents.putDocument(parent, 'implement_log', `other document ${n}`);
+      }
+      const child = await runs.openSubtask('proj-t2-a', parent.id, 'a');
+      writeRunState(child, { status: 'running', currentStep: 'implement' });
+      await storeRun(runs, child);
+      await seedCall(app.get(AgentCallRepository), { runKey: child.key, usd: 1 });
+
+      const queries = app.get(RunQueriesService);
+      const measured = await meterDatabase(app.get(DataSource)).measure(() => queries.tasks('proj-t2'));
+
+      expect(measured.result.tasks).toHaveLength(1);
+      expect(measured.result.tasks?.[0]?.run?.usd).toBe(1);
+      expect(measured.strings.filter((text) => text.startsWith('other document'))).toEqual([]);
+      expect(measured.sources.join(' ')).not.toContain('agent_exchanges');
+    } finally {
       await app.close();
     }
   });

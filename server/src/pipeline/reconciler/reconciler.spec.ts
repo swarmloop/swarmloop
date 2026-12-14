@@ -476,7 +476,18 @@ describe('reconciler waits and automatic tries', () => {
       await seedCall(calls, { runKey: KEY, attemptId: 'other-attempt', usd: 9, output: 999 });
       await seedCall(calls, { runKey: KEY, attemptId, usd: 8, output: 888, statId: 4242 });
 
+      // The copy the settler stores the visit with carries the run row's spend, which holds the charge once.
+      const visits = world.app.get(VisitRepository);
+      const finalize = visits.finalize.bind(visits);
+      const spentOnCopy: number[] = [];
+      jest.spyOn(visits, 'finalize').mockImplementation((attempt, copy, ...rest) => {
+        spentOnCopy.push(copy.spentUsd);
+        return finalize(attempt, copy, ...rest);
+      });
+
       await world.app.get(Reconciler).reconcile(begun);
+
+      expect(spentOnCopy).toEqual([17.75]);
 
       const run = (await world.app.get(RunRepository).findRun(KEY))!;
       const [visit] = await world.app.get(VisitRepository).listStats(run.id);
@@ -487,7 +498,8 @@ describe('reconciler waits and automatic tries', () => {
         tokensIn: 130,
         tokensOut: 5,
       });
-      expect(run.spentUsd).toBe(0.5);
+      // The run keeps the sum of every call row with its key, written as each request arrived.
+      expect(run.spentUsd).toBe(17.75);
 
       const empty = await world.app.get(RunRepository).begin('PROJ-799', 'implement');
       await world.app.get(Reconciler).reconcile(empty);

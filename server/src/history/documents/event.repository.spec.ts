@@ -4,6 +4,7 @@ import { readLoopDetail } from '../visits/loop-detail';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
 import { VisitRepository } from '../visits/visit.repository';
+import { DataSource } from 'typeorm';
 
 describe('EventRepository', () => {
   it('records and reads loops, then appends the next attempt and reads visit HTTP calls', async () => {
@@ -30,6 +31,29 @@ describe('EventRepository', () => {
       expect(await events.listHttpCalls(run.id)).toEqual([
         expect.objectContaining({ runId: run.id, stepStatId: stat.id, statusCode: 200 }),
       ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds one to the returns of the run for a return, and none for a watch, a wait, a stall or a rebase', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const events = db.app.get(EventRepository);
+      const run = await db.app.get(RunRepository).begin('run-returns', 'code-review');
+      const returns = async () =>
+        (
+          await db.app.get(DataSource).query<{ returns: number }[]>(`SELECT returns FROM runs WHERE id = ?`, [run.id])
+        )[0].returns;
+      await events.recordLoop(run, 'review', 1, 'first');
+      await events.recordLoop(run, 'checks', 1, 'again');
+      expect(await returns()).toBe(2);
+      for (const counter of ['merge-watch', 'ci-wait', 'stall', 'rebase']) {
+        await events.recordLoop(run, counter, 1, 'x');
+      }
+      expect(await returns()).toBe(2);
+      const kept = await db.app.get(DataSource).query(`SELECT COUNT(*) AS n FROM loop_events WHERE kept = 1`);
+      expect(kept).toEqual([{ n: 6 }]);
     } finally {
       await db.close();
     }

@@ -340,13 +340,7 @@ describe('RunListRows', () => {
         new ContainerGate(),
         app.get(RunListRows),
         app.get(Clock),
-        new RunUsageReader(
-          app.get(RunRepository),
-          app.get(VisitRepository),
-          app.get(PipelineService),
-          app.get(Clock),
-          app.get(AgentCallRepository),
-        ),
+        new RunUsageReader(app.get(RunRepository), app.get(PipelineService), app.get(Clock)),
         noDone(),
         noPush(),
       );

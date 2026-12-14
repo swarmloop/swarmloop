@@ -52,7 +52,7 @@ export class SubtaskWakes {
     const record = await this.documents.latestDocument(parent.key, EPIC_STOPPED_TASKS);
     const recorded = new Set(keysOf(record?.body));
     if (!record || recorded.size === 0) return;
-    for (const child of await this.runs.children(parent)) {
+    for (const child of await this.runs.childRuns(parent)) {
       if (!recorded.has(child.key) || storedState(child).state !== 'stopped') continue;
       const event = `epic-resume-${child.key}-${record.id}`;
       const start = { type: 'resume', key: event, by: 'person', level: null } as const;
@@ -70,7 +70,7 @@ export class SubtaskWakes {
    * first, with those an earlier Stop recorded, so the person's Resume of the epic reaches exactly them.
    */
   async stopAll(parent: RunEntity, by?: string): Promise<void> {
-    const children = (await this.runs.children(parent)).filter((child) => storedState(child).outcome !== 'skipped');
+    const children = (await this.runs.childRuns(parent)).filter((child) => storedState(child).outcome !== 'skipped');
     const going: string[] = [];
     for (const child of children) if (await stopReaches(child, this.visits)) going.push(child.key);
     const known = keysOf((await this.documents.latestBody(parent.key, EPIC_STOPPED_TASKS)) ?? '');
@@ -81,7 +81,7 @@ export class SubtaskWakes {
 
   /** Stops every subtask of the parent and removes its run and worktrees. The subtasks of the tasks in `keep` stay as they are. */
   async removeAll(parent: RunEntity, keep: ReadonlySet<string> = new Set()): Promise<void> {
-    for (const child of await this.runs.children(parent)) {
+    for (const child of await this.runs.childLines(parent)) {
       if (child.taskId && keep.has(child.taskId)) continue;
       await this.commands.submit('remove', child.key, {});
     }
@@ -117,7 +117,7 @@ export class SubtaskWakes {
   /** A split parent in implement with subtask runs: a pass that already runs, or is queued, is enough for a resume. */
   async hasPass(key: string): Promise<boolean> {
     const run = await this.runs.findRun(key);
-    return !!run && isEpic(run) && run.currentStep === 'implement' && (await this.runs.children(run)).length > 0;
+    return !!run && isEpic(run) && run.currentStep === 'implement' && (await this.runs.childLines(run)).length > 0;
   }
 
   /** Between passes: the parent waits for its subtasks, or a blocked subtask stopped it. */

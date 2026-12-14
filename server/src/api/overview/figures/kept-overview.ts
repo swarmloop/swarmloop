@@ -1,7 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import type { OverviewRange } from '../../../contract/api';
 import { Clock } from '../../../core/clock';
-import { RunRepository } from '../../../history/runs/run.repository';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import { StatsRepository, type FamilyRows } from '../../../history/stats/stats.repository';
 import type { StatsTurnRow } from '../../../history/stats/turns';
@@ -33,7 +32,6 @@ interface Kept {
 interface Reading {
   keys: string[];
   rows: FamilyRows;
-  durations: ReadonlyMap<number, number>;
   turns: StatsTurnRow[];
   tasks: StatsTaskRow[];
 }
@@ -57,7 +55,6 @@ export class KeptOverview implements OnModuleDestroy {
   constructor(
     private readonly clock: Clock,
     private readonly stats: StatsRepository,
-    private readonly runs: RunRepository,
     private readonly overview: OverviewService,
   ) {}
 
@@ -158,15 +155,14 @@ export class KeptOverview implements OnModuleDestroy {
 
   private async read(keys: string[], entries: Kept[]): Promise<Reading> {
     const rows = await this.stats.families(keys);
-    const durations = await this.runs.durationByRun(undefined, rows.durationRows);
     const after = Math.min(...entries.map(({ figures }) => figures.lastTurnId));
     const open = entries.flatMap(({ figures }) => figures.openTurnIds);
     const turns = await this.stats.changedTurns(after, [...new Set(open)]);
-    return { keys, rows, durations, turns, tasks: await this.stats.milestoneTasks() };
+    return { keys, rows, turns, tasks: await this.stats.milestoneTasks() };
   }
 
-  private apply(entry: Kept, { keys, rows, durations, turns, tasks }: Reading): void {
-    entry.figures.moveFamilies(rows, durations, keys);
+  private apply(entry: Kept, { keys, rows, turns, tasks }: Reading): void {
+    entry.figures.moveFamilies(rows, keys);
     entry.figures.moveTurns(turns);
     entry.figures.setTasks(tasks);
   }

@@ -1,7 +1,6 @@
 import type { Type } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
-import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
@@ -19,7 +18,6 @@ import { TaskFigures } from './task-figures';
 export function taskFiguresOn(app: { get<T>(token: Type<T>): T }, clock: Clock): TaskFigures {
   return new TaskFigures(
     app.get(RunRepository),
-    app.get(AgentCallRepository),
     app.get(RunWaitLog),
     app.get(DocumentRepository),
     new EtaSummary(app.get(EtaHistoryRepository), app.get(FinalFiguresStore)),

@@ -1,6 +1,7 @@
 import { EventSubscriber } from 'typeorm';
 import type { EntitySubscriberInterface } from 'typeorm';
 import { RunEntity } from '../entities';
+import { KEPT_RUN_FIELDS } from './run.entity';
 
 /** The value of a column as the copy read it: an object column by its JSON, so a change inside it shows. */
 function snapshotOf(value: unknown): unknown {
@@ -44,15 +45,19 @@ export function wasRead(run: RunEntity): boolean {
   return reads.has(run);
 }
 
+const KEPT_COLUMNS: ReadonlySet<string> = new Set(KEPT_RUN_FIELDS);
+
 /**
- * The columns of the copy, except its id, whose value differs from what the copy read.
+ * The columns of the copy, except its id and the kept figures, whose value differs from what the copy read.
+ * The kept figures belong to their writers: a write of a copy never takes or compares one.
  * A copy that was never read has no such value: all its columns are returned.
  */
 export function changedColumns(run: RunEntity): Partial<RunEntity> {
   const read = reads.get(run);
   const { id: _id, ...columns } = run;
   const changed = Object.entries(columns).filter(
-    ([column, value]) => !read || read.get(column)?.snapshot !== snapshotOf(value),
+    ([column, value]) =>
+      !KEPT_COLUMNS.has(column) && (!read || read.get(column)?.snapshot !== snapshotOf(value)),
   );
   return Object.fromEntries(changed);
 }

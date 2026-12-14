@@ -211,9 +211,6 @@ export class AgentLauncher {
     };
     recordStart(request, launch, existsSync(sessionFile), removed);
     const call = await this.calls?.begin(request, { chatId, ...link });
-    if (call) {
-      request.run.spentUsd = call.before.spentUsd;
-    }
     const feed = new AgentWorkFeed([request.workspace, ...request.mounts.map((mount) => mount.containerPath)], () =>
       performance.now(),
     );
@@ -245,8 +242,6 @@ export class AgentLauncher {
       usd: result.usd,
     });
     request.run.agentCalls += result.calls;
-    // The owner's spend is the log's: launches that overlap on one owner never count a request twice.
-    request.run.spentUsd = call ? await call.spent() : request.run.spentUsd + result.usd;
     return { result, ids: call?.ids ?? [] };
   }
 
@@ -275,7 +270,7 @@ export class AgentLauncher {
       ...(request.effort ? { effort: request.effort } : {}),
       ...helperInput(request),
       agentCalls: request.run.agentCalls,
-      spentUsd: request.run.spentUsd,
+      spentUsd: call?.before.spentUsd ?? request.run.spentUsd,
       resumeChatId: chatId,
       prior: call?.before.prior ?? NO_USAGE,
       chatSpentUsd: call?.before.chatSpentUsd ?? 0,

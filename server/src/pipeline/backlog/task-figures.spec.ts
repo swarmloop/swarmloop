@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { meterDatabase, type SqliteMeter } from '../../api/sqlite-meter.spec-helpers';
 import { writeRunState, type RunStateChange } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { CallStart } from '../../history/agent-calls/agent-call';
@@ -21,6 +23,7 @@ async function withFigures(
     spend: (runKey: string | undefined, usd: number, turnKey?: string) => Promise<void>;
     advance: (ms: number) => void;
     put: (key: string, kind: string, body: string) => Promise<void>;
+    meter: SqliteMeter;
   }) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase();
@@ -34,6 +37,7 @@ async function withFigures(
       figures,
       runs,
       advance: (ms) => db.clock.advance(ms),
+      meter: meterDatabase(db.app.get(DataSource)),
       spend: async (runKey, usd, turnKey) => {
         const start: CallStart = {
           kind: 'call',
@@ -86,10 +90,11 @@ async function openChild(runs: RunRepository, parentId: number, key: string, tit
 describe('TaskFigures', () => {
   it('lists the subtasks of a split task and counts their spend in its cost', () =>
     withFigures(async ({ figures, runs, spend, advance }) => {
-      await spend('sub-a', 2);
       const parent = await open(runs, 'epic-1', { status: 'running' }, true);
-      await openChild(runs, parent.id, 'sub-a', 'First part', DONE);
+      await openChild(runs, parent.id, 'sub-a', 'First part', { status: 'running' });
       await openChild(runs, parent.id, 'sub-b', 'Second part', { status: 'running' });
+      await spend('sub-a', 2);
+      await runs.change('sub-a', (row) => writeRunState(row, DONE));
       await spend('epic-1', 1);
       await spend('sub-b', 0.5);
       advance(90 * SECOND);
@@ -101,6 +106,30 @@ describe('TaskFigures', () => {
         { title: 'First part', state: 'done', step: 'checks', runKey: 'sub-a', usd: 2, elapsedMs: 90 * SECOND },
         { title: 'Second part', state: 'working', step: 'checks', runKey: 'sub-b', usd: 0.5, elapsedMs: 90 * SECOND },
       ]);
+    }));
+
+  it('reads the subtask lines of every epic in one statement, and no call, step, loop row or subtask brief', () =>
+    withFigures(async ({ figures, runs, spend, advance, meter }) => {
+      const first = await open(runs, 'epic-1', { status: 'running' }, true);
+      const second = await open(runs, 'epic-2', { status: 'running' }, true);
+      await openChild(runs, first.id, 'sub-a', 'First part', { status: 'running' });
+      await openChild(runs, second.id, 'sub-b', 'Second part', { status: 'running' });
+      await spend('sub-a', 2);
+      await spend('sub-b', 0.5);
+      await spend('epic-2', 1);
+      advance(90 * SECOND);
+      const started = new Map([
+        ['epic-1', (await runs.findRun('epic-1'))!],
+        ['epic-2', (await runs.findRun('epic-2'))!],
+      ]);
+
+      const { result, sources: sent } = await meter.measure(() => figures.of(started));
+      const found = result.byRun;
+
+      expect(found.get('epic-1')).toMatchObject({ usd: 2, subtasks: [{ runKey: 'sub-a', usd: 2 }] });
+      expect(found.get('epic-2')).toMatchObject({ usd: 1.5, subtasks: [{ runKey: 'sub-b', usd: 0.5 }] });
+      expect(sent.filter((sql) => /"RunEntity"\."\w+" IN/.test(sql))).toHaveLength(1);
+      expect(sent.filter((sql) => /agent_exchanges|step_stats|loop_events|"prompt"/.test(sql))).toEqual([]);
     }));
 
   it('gives a task that has not split no subtasks, and leaves a planner turn out of its cost', () =>
@@ -158,8 +187,8 @@ describe('TaskFigures', () => {
 
   it('takes a done task from its stored figures, and a task that is not done live', () =>
     withFigures(async ({ figures, runs, spend, put }) => {
-      await spend('ended-1', 2);
       await open(runs, 'ended-1');
+      await spend('ended-1', 2);
       await put('ended-1', 'merge_request', 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n');
       await open(runs, 'going-1');
       await spend('going-1', 1);

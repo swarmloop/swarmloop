@@ -6,6 +6,7 @@ import { VisitStartRepository } from './visit-start.repository';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { LIMIT_VISIT, VisitRepository } from './visit.repository';
 import { DataSource } from 'typeorm';
+import type { CallStart } from '../agent-calls/agent-call';
 
 describe('VisitRepository', () => {
   it('keeps a per-visit record on each visit when their contents are identical', async () => {
@@ -149,7 +150,7 @@ describe('VisitRepository', () => {
       expect(await visits.listExchanges([stat.id])).toEqual([
         expect.objectContaining({ stepStatId: stat.id, chatId: 'chat-1' }),
       ]);
-      expect(await visits.codeReviewReportMs(run.id)).toEqual(new Map([[stat.id, 1000]]));
+      expect(stat.reportMs).toBe(1000);
       expect(await runs.durationByRun()).toEqual(new Map([[run.id, 1000]]));
       expect(await db.app.get(DocumentRepository).latestBody(run.key, 'review_report')).toBe('first report');
       stat.tokensOut = 8;
@@ -301,7 +302,8 @@ describe('VisitRepository', () => {
         responseText: '',
       });
       const stat = await visits.finishVisit(run, { ...repositoryVisit(), callIds: [call, helper] });
-      expect(await visits.codeReviewReportMs(run.id)).toEqual(new Map([[stat.id, 1000]]));
+      expect(stat.reportMs).toBe(1000);
+      expect(await db.app.get(RunRepository).durationByRun([run.id])).toEqual(new Map([[run.id, 1000]]));
     } finally {
       await db.close();
     }
@@ -360,6 +362,98 @@ describe('VisitRepository', () => {
       expect(await visits.latestChecked(run.id)).toEqual({ 'g/p': 'tree-1' });
       await visits.finishVisit(run, { ...repositoryVisit(), step: 'checks' });
       expect(await visits.latestChecked(run.id)).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  async function paidCall(app: Parameters<typeof repositoryCall>[0], values: Partial<CallStart>, usd: number) {
+    const calls = app.get(AgentCallRepository);
+    const id = await calls.open({
+      kind: 'call',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      resumed: false,
+      runtime: 'claude',
+      model: 'm',
+      requestText: '',
+      ...values,
+    });
+    await calls.addRequest(id, {
+      model: 'm',
+      input: 1,
+      cacheRead: 2,
+      cacheWrite: 3,
+      output: 4,
+      usd,
+      price: { input: 5, output: 25 },
+    });
+    await calls.finish(id, {
+      endKind: 'done',
+      finishedAt: '2026-01-01T00:00:01.000Z',
+      durationMs: 500,
+      responseText: '',
+    });
+    return id;
+  }
+
+  it('sets the active time and raises the peaks of the run for a visit stored by finishVisit and by finalize', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const data = db.app.get(DataSource);
+      const run = await db.app.get(RunRepository).begin('run-kept', 'implement');
+      const figures = async () =>
+        (
+          await data.query(`SELECT active_ms AS activeMs, cpu_peak AS cpu, mem_peak AS mem FROM runs WHERE id = ?`, [
+            run.id,
+          ])
+        )[0];
+      const draft = { ...repositoryVisit(), step: 'implement' };
+      await visits.finishVisit(run, draft);
+      expect(await figures()).toEqual({ activeMs: 1000, cpu: 10, mem: 100 });
+      await visits.finalize(run.activeAttempt, run, {
+        ...draft,
+        samples: [{ sampledAt: draft.startedAt, cpuPercent: 4, rssBytes: 300, source: 'agent' }],
+      });
+      expect(await figures()).toEqual({ activeMs: 2000, cpu: 10, mem: 300 });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('writes the money and tokens of a visit as the sums of every call it holds, helpers included', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).begin('run-sums', 'implement');
+      const first = await paidCall(db.app, { runKey: run.key }, 0.5);
+      const second = await paidCall(db.app, { runKey: run.key }, 0.25);
+      const helper = await paidCall(db.app, { runKey: run.key, kind: 'helper' }, 9);
+      const stat = await db.app.get(VisitRepository).finishVisit(run, {
+        ...repositoryVisit(),
+        usd: 99,
+        tokensIn: 99,
+        tokensOut: 99,
+        callIds: [first, second, helper],
+      });
+      expect(stat).toMatchObject({ usd: 9.75, tokensIn: 18, tokensOut: 12 });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('links a call made outside a step during its attempt to the visit of that attempt, and a ping to none', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const run = await db.app.get(RunRepository).begin('run-outside', 'merge-request');
+      const attemptId = run.activeAttempt!;
+      const ask = await paidCall(db.app, { runKey: run.key, attemptId }, 0.5);
+      const ping = await paidCall(db.app, { runKey: run.key, attemptId }, 0.1);
+      await db.app.get(DataSource).query(`UPDATE agent_exchanges SET kind = 'ping' WHERE id = ?`, [ping]);
+      const stat = await visits.finalize(attemptId, run, { ...repositoryVisit(), step: 'merge-request' });
+      expect((await visits.listExchanges([stat!.id])).map((row) => row.id)).toEqual([ask]);
+      expect(stat!.usd).toBe(0.5);
+      expect((await db.app.get(AgentCallRepository).row(ping))?.stepStatId).toBe(0);
     } finally {
       await db.close();
     }
