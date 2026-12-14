@@ -1,0 +1,172 @@
+import type Joi from 'joi';
+import type { MergeMode } from '../../contract/backlog/backlog';
+import type {
+  AddItemBody,
+  AddRepositoryBody,
+  AddRequirementsBody,
+  AddTaskBody,
+  ChangeTaskBody,
+  CloseRequirementBody,
+  CreateBacklogBody,
+  MoveItemBody,
+  MoveMilestoneBody,
+  ProposeMilestoneBody,
+  RecordDecisionBody,
+} from '../../contract/commands/backlog-actions';
+import { checkInput } from './check-input';
+import {
+  MERGE_MODES,
+  addItemBody,
+  addRepositoryBody,
+  addRequirementsBody,
+  addTaskBody,
+  addTasksBody,
+  changeTaskBody,
+  changeTaskFields,
+  closeRequirementBody,
+  createBacklogBody,
+  moveItemBody,
+  milestoneNumber,
+  moveMilestoneBody,
+  position,
+  proposeMilestoneBody,
+  recordDecisionBody,
+  requirementRef,
+  revision,
+  taskSlug,
+} from './backlog-inputs';
+
+const create: CreateBacklogBody = { name: 'swarmloop', repositories: ['a'], mergeMode: 'green' };
+const propose: ProposeMilestoneBody = { title: 'T', goal: 'G' };
+const move: MoveMilestoneBody = { after: 2 };
+const requirements: AddRequirementsBody = { texts: ['one'] };
+const repository: AddRepositoryBody = { repository: 'a' };
+const decision: RecordDecisionBody = { text: 'why' };
+const close: CloseRequirementBody = { evidence: 'spec' };
+const task: Required<AddTaskBody> = {
+  id: 'a',
+  title: 'T',
+  description: 'D',
+  repositories: ['r'],
+  covers: ['c'],
+  depends: ['b'],
+  files: ['f'],
+  proof: ['p'],
+  manual: false,
+  fixesMain: null,
+  fixesFlaky: 'x',
+  milestone: 1,
+  attachments: ['u'],
+};
+const change: Required<ChangeTaskBody> = {
+  title: 'T',
+  description: 'D',
+  repositories: ['r'],
+  covers: ['c'],
+  depends: ['b'],
+  files: ['f'],
+  proof: ['p'],
+  milestone: null,
+  attachments: ['u'],
+  expectedRevision: 3,
+  position: 0,
+};
+const item: AddItemBody = { id: 'a', title: 'T', description: 'D' };
+const moveItem: MoveItemBody = { milestone: 2 };
+
+function refusal(schema: Joi.Schema, value: unknown): string {
+  try {
+    checkInput(schema, value);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error('not refused');
+}
+
+interface Case {
+  name: string;
+  schema: Joi.Schema;
+  full: object;
+  required?: string;
+  array?: string;
+}
+
+const cases: Case[] = [
+  { name: 'createBacklogBody', schema: createBacklogBody, full: create, required: 'name', array: 'repositories' },
+  { name: 'proposeMilestoneBody', schema: proposeMilestoneBody, full: propose, required: 'title' },
+  { name: 'moveMilestoneBody', schema: moveMilestoneBody, full: move, required: 'after' },
+  { name: 'addRequirementsBody', schema: addRequirementsBody, full: requirements, required: 'texts', array: 'texts' },
+  { name: 'addRepositoryBody', schema: addRepositoryBody, full: repository, required: 'repository' },
+  { name: 'recordDecisionBody', schema: recordDecisionBody, full: decision, required: 'text' },
+  { name: 'closeRequirementBody', schema: closeRequirementBody, full: close, required: 'evidence' },
+  { name: 'addTaskBody', schema: addTaskBody, full: task, required: 'title', array: 'proof' },
+  { name: 'changeTaskBody', schema: changeTaskBody, full: change, array: 'proof' },
+  { name: 'addItemBody', schema: addItemBody, full: item, required: 'id' },
+  { name: 'moveItemBody', schema: moveItemBody, full: moveItem, required: 'milestone' },
+];
+
+describe.each(cases)('$name', ({ schema, full, required, array }) => {
+  it('accepts a full value of its contract type', () => {
+    expect(checkInput(schema, full)).toEqual(full);
+  });
+
+  it('refuses an unknown field and names it', () => {
+    expect(refusal(schema, { ...full, extra: 1 })).toBe('"extra" is not allowed');
+  });
+
+  if (required) {
+    it('refuses a missing required field and names it', () => {
+      const { [required]: _gone, ...rest } = full as Record<string, unknown>;
+      expect(refusal(schema, rest)).toBe(`"${required}" is required`);
+    });
+  }
+
+  if (array) {
+    it('refuses a string where an array is due and names the field', () => {
+      expect(refusal(schema, { ...full, [array]: '' })).toBe(`"${array}" must be an array`);
+    });
+  }
+});
+
+describe('backlog input rules', () => {
+  it('checks the field schemas of the targets', () => {
+    expect(refusal(taskSlug, '')).toBe('"value" is not allowed to be empty');
+    expect(refusal(requirementRef, '')).toBe('"value" is not allowed to be empty');
+    expect(refusal(milestoneNumber, 0)).toBe('"value" must be greater than or equal to 1');
+    expect(refusal(revision, -1)).toBe('"value" must be greater than or equal to 0');
+    expect(refusal(position, 1.5)).toBe('"value" must be an integer');
+    expect(checkInput(position, '2')).toBe(2);
+  });
+
+  it('keeps the fields of a task change in changeTaskFields', () => {
+    expect(Object.keys(changeTaskFields).sort()).toEqual(
+      Object.keys(change)
+        .filter((k) => k !== 'expectedRevision')
+        .sort(),
+    );
+  });
+
+  it('accepts an empty goal and refuses a missing one', () => {
+    expect(checkInput(proposeMilestoneBody, { title: 'T', goal: '' })).toEqual({ title: 'T', goal: '' });
+    expect(refusal(proposeMilestoneBody, { title: 'T' })).toBe('"goal" is required');
+  });
+
+  it('refuses a blank text', () => {
+    expect(refusal(recordDecisionBody, { text: '  ' })).toBe('"text" is not allowed to be empty');
+  });
+
+  it('refuses an empty list of tasks and names the field of a bad second task', () => {
+    expect(refusal(addTasksBody, [])).toBe('"value" must contain at least 1 items');
+    expect(refusal(addTasksBody, [task, { ...task, proof: '' }])).toBe('"[1].proof" must be an array');
+  });
+
+  it('refuses a bad backlog name and a bad merge mode', () => {
+    expect(refusal(createBacklogBody, { ...create, name: '-x' })).toContain('"name" with value "-x" fails to match');
+    expect(refusal(createBacklogBody, { ...create, mergeMode: 'fast' })).toBe('"mergeMode" must be one of [green, ok]');
+  });
+
+  it('keeps the merge modes equal to MergeMode', () => {
+    const modes: Record<MergeMode, true> = { green: true, ok: true };
+    expect([...MERGE_MODES].sort()).toEqual(Object.keys(modes).sort());
+  });
+});

@@ -238,7 +238,7 @@ describe('ReadinessPanel refresh', () => {
   it('shows placeholder tiles while the first report loads', () => {
     vi.mocked(getReadiness).mockReturnValue(new Promise(() => undefined));
     renderPanel();
-    expect(screen.getAllByTestId('readiness-placeholder')).toHaveLength(8);
+    expect(screen.getAllByTestId('readiness-placeholder')).toHaveLength(9);
     expect(screen.getByRole('region', { name: 'Readiness' })).toHaveAttribute('id', 'readiness');
   });
 
