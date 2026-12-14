@@ -4,6 +4,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { milestoneWork } from '../../contract/steps/milestone-work';
 import { PhaseTimes } from '../../core/output/phase-times';
+import { meterSql } from '../../testing/sql-meter.spec-helpers';
 import { backlogHarness } from './main/backlog.spec-helpers';
 import { backlogQueriesOn } from './queries.spec-helpers';
 
@@ -157,6 +158,22 @@ describe('BacklogQueries list', () => {
         await db.query('ALTER TABLE runs RENAME COLUMN hidden_prompt TO prompt');
         for (const table of hidden) await db.query(`ALTER TABLE hidden_${table} RENAME TO ${table}`);
       }
+    }));
+
+  it('sums the money of the tasks and their subtasks in one statement over the run rows', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const phases = new PhaseTimes(h.db.clock);
+      const stop = await meterSql(h.db.app.get(DataSource));
+
+      const [shop] = await queries.list(phases);
+      const sent = stop();
+
+      expect(shop.active?.usd).toBe(4.75);
+      expect(sent.filter((sql) => /SUM\(.*FROM runs/s.test(sql))).toEqual([expect.stringContaining('spent_usd')]);
+      expect(sent.filter((sql) => sql.includes('agent_exchanges'))).toEqual([]);
+      expect(phases.line()).toMatch(/^backlogs \d+ ms, active tasks \d+ ms, money \d+ ms, time left \d+ ms$/);
     }));
 
   it('times its four reads as phases', () =>
