@@ -17,7 +17,16 @@ import { writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import { seedFinished } from '../api/done-lately/done-lately.spec-helpers';
-import { connect, fakeBatchTimer, HeldList, newSocket, open, pass } from './live-clients.spec-helpers';
+import {
+  askOverview,
+  connect,
+  fakeBatchTimer,
+  HeldList,
+  newSocket,
+  open,
+  pass,
+  stopOverview,
+} from './live-clients.spec-helpers';
 import { remember } from './runs.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
@@ -298,8 +307,7 @@ describe('the shell follows the server', () => {
       const received: OverviewView[] = [];
       socket.on('overview', (view: OverviewView) => received.push(view));
       await connect(socket);
-      socket.emit('overview', { range, tz: 0 });
-      await pass();
+      await askOverview(socket, { range, tz: 0 });
       return { held: () => received.at(-1), sent: () => received.length };
     }
 
@@ -384,12 +392,10 @@ describe('the shell follows the server', () => {
       const received: OverviewView[] = [];
       socket.on('overview', (view: OverviewView) => received.push(view));
       await connect(socket);
-      socket.emit('overview', { range: 'day', tz: 0 });
-      await pass();
+      await askOverview(socket, { range: 'day', tz: 0 });
       expect(received).toHaveLength(1);
 
-      socket.emit('overview', null);
-      await pass();
+      await stopOverview(socket);
       await moveTo('running', 'checks');
       await pass();
 
