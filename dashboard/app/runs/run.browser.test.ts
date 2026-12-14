@@ -8,6 +8,7 @@ import {
   scrollWindowToEnd,
   windowScrollTop,
 } from '../../test/scroll-box.spec-helpers';
+import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
 test('the run page shows its steps and the events of a step', async ({ page }) => {
   const responses = collectApiAnswers(page);
@@ -32,8 +33,7 @@ const REVIEW_LINE = 'code review → implement · 2 times · Code review sent it
 for (const size of SIZES) {
   test(`the run page draws a line for each return inside its board on a ${size.name}`, async ({ page }) => {
     const responses = collectApiAnswers(page);
-    await page.setViewportSize({ width: size.width, height: size.height });
-    await page.goto('/runs/run-working');
+    await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
 
     const lines = page.locator('[data-testid="return-lines"] path[data-return]');
     await expect(lines).toHaveCount(2);
@@ -64,8 +64,7 @@ test('picking a run on the left leaves the page and the list where they were, wi
   page,
 }) => {
   const responses = collectApiAnswers(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/runs/run-active-01');
+  await gotoAtSize(page, '/runs/run-active-01', { width: 1440, height: 900 });
   await expect(page.getByRole('textbox', { name: 'Message to the planner' })).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const picked = page.locator('[data-nav]').filter({ hasText: 'Title of run-active-18' });

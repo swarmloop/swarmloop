@@ -18,6 +18,34 @@ export async function openInWindowOfItsOwn(context: BrowserContext): Promise<Pag
   return page;
 }
 
+interface WindowSize {
+  width: number;
+  height: number;
+}
+
+/**
+ * Gives the page a size and returns only once the page itself reports it. In a failed check the page reported 390x844
+ * before its `goto` and 1280x720 after it, and kept that until the test ended: a navigation can take the size off the
+ * page, and Playwright sends a size only when it differs from the last one it sent, so the same size set again is not
+ * sent. So the size goes through a size beside it. The wait is on what the page reports (`window.innerWidth` and
+ * `innerHeight`), which its layout and media queries follow, under Playwright's own limits.
+ */
+async function sizeWindow(page: Page, size: WindowSize): Promise<void> {
+  await page.setViewportSize({ width: size.width + 1, height: size.height });
+  await page.setViewportSize(size);
+  await page.waitForFunction(({ width, height }) => window.innerWidth === width && window.innerHeight === height, size);
+}
+
+/**
+ * Opens the url in a page of the given size: the size is set before the page loads anything and again once it has
+ * loaded, because the load can take it off the page (see sizeWindow). Every test that sets a size opens its page here.
+ */
+export async function gotoAtSize(page: Page, url: string, size: WindowSize): Promise<void> {
+  await sizeWindow(page, size);
+  await page.goto(url);
+  await sizeWindow(page, size);
+}
+
 // The share of the start's own timer that the app's load leaves free for closing the window and the rest of the start.
 const RESERVE_DIVISOR = 5;
 
