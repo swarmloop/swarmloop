@@ -1,3 +1,4 @@
+import { withoutLaunchMarkers } from '../../../agent/stream/launch-marker';
 import type { AgentRunResult } from '../../../agent/run/runner';
 
 export function combineAgentResults(results: AgentRunResult[]): AgentRunResult | null {
@@ -43,6 +44,14 @@ function endOf(last: AgentRunResult | undefined): Pick<AgentRunResult, 'limit' |
   };
 }
 
+function outputCovers(later: string, earlier: string): boolean {
+  if (later.includes(earlier)) {
+    return true;
+  }
+  const plain = withoutLaunchMarkers(earlier);
+  return plain.length > 0 && withoutLaunchMarkers(later).includes(plain);
+}
+
 /** A later output that already contains an earlier launch replaces it. One that does not is appended. */
 function foldedOutput(results: AgentRunResult[]): string | undefined {
   const parts: string[] = [];
@@ -51,7 +60,7 @@ function foldedOutput(results: AgentRunResult[]): string | undefined {
     if (!next) {
       continue;
     }
-    const kept = parts.filter((part) => !next.includes(part));
+    const kept = parts.filter((part) => !outputCovers(next, part));
     parts.length = 0;
     parts.push(...kept, next);
   }

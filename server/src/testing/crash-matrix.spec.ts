@@ -2,7 +2,6 @@ import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { gitWorktree } from './git-worktree.spec-helpers';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { Repository } from 'typeorm';
 import { setBarrierHook } from '../core/runtime/barrier';
@@ -559,17 +558,17 @@ describe('crash matrix', () => {
     await documents.putDocument(seeded, 'repos', 'billing-api\n');
     await documents.putDocument(seeded, 'implementation', '- changed the field parser\n');
     const delegate = blocks.run.bind(blocks);
-    jest.spyOn(blocks, 'run').mockImplementation(async (input: { step: string; outputFile?: string }) => {
-      const answered = await delegate(input);
-      if (input.step !== 'code-review-code' || !input.outputFile) return answered;
-      // The process sent its block and was killed before it exited.
-      mkdirSync(join(app.root, 'data'), { recursive: true });
-      writeFileSync(
-        input.outputFile,
-        `${JSON.stringify({ type: 'result', result: answered.responseText })}\nprocess killed: time\n`,
-      );
-      return { ...answered, killReason: 'time', exitCode: 1 };
-    });
+    jest
+      .spyOn(blocks, 'run')
+      .mockImplementation(async (input: { step: string; onOutput?: (chunk: string) => void }) => {
+        const answered = await delegate(input);
+        if (input.step !== 'code-review-code') return answered;
+        // The process sent its block and was killed before it exited.
+        input.onOutput?.(
+          `${JSON.stringify({ type: 'result', result: answered.responseText })}\nprocess killed: time\n`,
+        );
+        return { ...answered, killReason: 'time', exitCode: 1 };
+      });
 
     const killed = await app.pipeline.step('code-review', KEY);
     expect(killed.exitCode).toBe(1);
