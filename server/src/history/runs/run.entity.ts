@@ -241,4 +241,8 @@ export class RunEntity {
   /** When the retention pass removed the run's folder and heavy rows; null until then. */
   @Column({ name: 'files_removed_at', type: 'text', nullable: true })
   filesRemovedAt!: string | null;
+
+  /** The failure of the last pass of a run that waits, as JSON; null when the last pass did not fail. */
+  @Column({ name: 'last_pass_failure', type: 'text', nullable: true })
+  lastPassFailure!: string | null;
 }

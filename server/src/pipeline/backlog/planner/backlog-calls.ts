@@ -85,13 +85,13 @@ export class PlannerBacklogCalls {
     const name = backlog.name;
     switch (action.action) {
       case 'proposeMilestone':
-        return this.actions.proposeMilestone(owner, name, action, context);
+        return this.actions.proposeMilestone(owner, name, { title: action.title, goal: action.goal }, context);
       case 'acceptMilestone':
         return this.actions.acceptMilestone(owner, name, action.milestone, context);
       case 'addRequirements':
-        return this.actions.addRequirements(owner, name, action.milestone, action, context);
+        return this.actions.addRequirements(owner, name, action.milestone, { texts: action.texts }, context);
       case 'recordDecision':
-        return this.actions.recordDecision(owner, name, action, context);
+        return this.actions.recordDecision(owner, name, { text: action.text }, context);
       case 'addTasks':
         return this.actions.addTasks(owner, name, action.tasks, context);
       case 'changeTask': {
@@ -117,9 +117,14 @@ export class PlannerBacklogCalls {
       case 'skipBacklogTask':
         return this.actions.skipTask(owner, name, action.task, context);
       case 'addItem':
-        return this.actions.addItem(owner, name, action, context);
+        return this.actions.addItem(
+          owner,
+          name,
+          { id: action.id, title: action.title, description: action.description },
+          context,
+        );
       case 'moveItem':
-        return this.actions.moveItem(owner, name, action.task, action, context);
+        return this.actions.moveItem(owner, name, action.task, { milestone: action.milestone }, context);
       case 'dropItem':
         return this.actions.dropItem(owner, name, action.task, context);
       case 'pause':
@@ -127,7 +132,7 @@ export class PlannerBacklogCalls {
       case 'unpause':
         return this.actions.unpause(owner, name, context);
       case 'closeRequirement':
-        return this.actions.closeRequirement(owner, name, action.id, action, context);
+        return this.actions.closeRequirement(owner, name, action.id, { evidence: action.evidence }, context);
     }
   }
 

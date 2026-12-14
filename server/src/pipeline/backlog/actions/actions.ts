@@ -14,6 +14,20 @@ import type {
   RecordDecisionBody,
 } from '../../../contract/commands/backlog-actions';
 import { Clock } from '../../../core/clock';
+import {
+  addItemBody,
+  addRepositoryBody,
+  addRequirementsBody,
+  addTasksBody,
+  changeTaskBody,
+  closeRequirementBody,
+  createBacklogBody,
+  moveItemBody,
+  moveMilestoneBody,
+  proposeMilestoneBody,
+  recordDecisionBody,
+} from '../../../core/input/backlog-inputs';
+import { checkInput } from '../../../core/input/check-input';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogActionSupport, outcome, type Milestone, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
@@ -21,7 +35,7 @@ import { MilestoneMoves } from './milestone-moves';
 import { BacklogRequirementActions } from './requirement-actions';
 import { BacklogScopeActions } from './scope-actions';
 import { BacklogTaskActions } from './task-actions';
-import { checkText, checkTransition, checkWorkDone, nextMilestoneNumber, queueMilestones } from '../scheduling/rules';
+import { checkTransition, checkWorkDone, nextMilestoneNumber, queueMilestones } from '../scheduling/rules';
 
 /** The only writer of backlogs: it validates, writes in one transaction and records who did it and when. */
 @Injectable()
@@ -37,8 +51,8 @@ export class BacklogActions {
     private readonly milestoneMoves: MilestoneMoves,
   ) {}
 
-  createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogView> {
-    return this.scope.createBacklog(actor, body);
+  async createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogView> {
+    return this.scope.createBacklog(actor, checkInput<CreateBacklogBody>(createBacklogBody, body));
   }
 
   async proposeMilestone<Context extends PlannerContext | undefined = undefined>(
@@ -47,10 +61,10 @@ export class BacklogActions {
     body: ProposeMilestoneBody,
     context?: Context,
   ): Promise<Outcome<Context>> {
+    const { title, goal: given } = checkInput<ProposeMilestoneBody>(proposeMilestoneBody, body);
     const who = this.support.person(actor);
     const backlog = await this.support.load(name, context);
-    const title = checkText(body.title, 'the title');
-    const goal = typeof body.goal === 'string' ? body.goal.trim() : '';
+    const goal = given.trim();
     const number = nextMilestoneNumber(
       (await this.support.reads(context).milestones(backlog.id as number)).map((m) => m.number),
     );
@@ -110,8 +124,18 @@ export class BacklogActions {
     return outcome(this.queries, name, context);
   }
 
-  moveMilestone(actor: string | null, name: string, number: number, body: MoveMilestoneBody): Promise<BacklogView> {
-    return this.milestoneMoves.moveMilestone(actor, name, number, body);
+  async moveMilestone(
+    actor: string | null,
+    name: string,
+    number: number,
+    body: MoveMilestoneBody,
+  ): Promise<BacklogView> {
+    return this.milestoneMoves.moveMilestone(
+      actor,
+      name,
+      number,
+      checkInput<MoveMilestoneBody>(moveMilestoneBody, body),
+    );
   }
 
   /** Starts the milestone when none is active; while one is active it queues behind the end of the queue, by the rule Run backlog uses. */
@@ -158,14 +182,20 @@ export class BacklogActions {
     });
   }
 
-  addRequirements<Context extends PlannerContext | undefined = undefined>(
+  async addRequirements<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
     number: number,
     body: AddRequirementsBody,
     context?: Context,
   ): Promise<Outcome<Context>> {
-    return this.requirementActions.addRequirements(actor, name, number, body, context);
+    return this.requirementActions.addRequirements(
+      actor,
+      name,
+      number,
+      checkInput<AddRequirementsBody>(addRequirementsBody, body),
+      context,
+    );
   }
 
   pause<Context extends PlannerContext | undefined = undefined>(
@@ -184,8 +214,8 @@ export class BacklogActions {
     return this.setPaused(actor, name, false, context);
   }
 
-  addRepository(actor: string | null, name: string, body: AddRepositoryBody): Promise<BacklogView> {
-    return this.scope.addRepository(actor, name, body);
+  async addRepository(actor: string | null, name: string, body: AddRepositoryBody): Promise<BacklogView> {
+    return this.scope.addRepository(actor, name, checkInput<AddRepositoryBody>(addRepositoryBody, body));
   }
 
   async recordDecision<Context extends PlannerContext | undefined = undefined>(
@@ -194,9 +224,9 @@ export class BacklogActions {
     body: RecordDecisionBody,
     context?: Context,
   ): Promise<Outcome<Context>> {
+    const { text } = checkInput<RecordDecisionBody>(recordDecisionBody, body);
     const who = this.support.person(actor);
     const backlog = await this.support.load(name, context);
-    const text = checkText(body.text, 'the decision');
     await this.support.write(context, async (writers) => {
       await writers.addDecision({ backlogId: backlog.id as number, text, who, createdAt: this.clock.iso() });
       await this.support.record(writers, backlog.id as number, who, 'record decision', {}, context);
@@ -204,33 +234,39 @@ export class BacklogActions {
     return outcome(this.queries, name, context);
   }
 
-  closeRequirement<Context extends PlannerContext | undefined = undefined>(
+  async closeRequirement<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
     ref: string,
     body: CloseRequirementBody,
     context?: Context,
   ): Promise<Outcome<Context>> {
-    return this.requirementActions.closeRequirement(actor, name, ref, body, context);
+    return this.requirementActions.closeRequirement(
+      actor,
+      name,
+      ref,
+      checkInput<CloseRequirementBody>(closeRequirementBody, body),
+      context,
+    );
   }
 
-  addTasks<Context extends PlannerContext | undefined = undefined>(
+  async addTasks<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
     body: AddTaskBody[],
     context?: Context,
   ): Promise<Outcome<Context>> {
-    return this.taskActions.addTasks(actor, name, body, context);
+    return this.taskActions.addTasks(actor, name, checkInput<AddTaskBody[]>(addTasksBody, body), context);
   }
 
-  changeTask<Context extends PlannerContext | undefined = undefined>(
+  async changeTask<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
     slug: string,
     body: ChangeTaskBody,
     context?: Context,
   ): Promise<Outcome<Context>> {
-    return this.taskActions.changeTask(actor, name, slug, body, context);
+    return this.taskActions.changeTask(actor, name, slug, checkInput<ChangeTaskBody>(changeTaskBody, body), context);
   }
 
   deleteTask<Context extends PlannerContext | undefined = undefined>(
@@ -269,23 +305,23 @@ export class BacklogActions {
     return this.taskActions.dropItem(actor, name, slug, context);
   }
 
-  addItem<Context extends PlannerContext | undefined = undefined>(
+  async addItem<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
     body: AddItemBody,
     context?: Context,
   ): Promise<Outcome<Context>> {
-    return this.taskActions.addItem(actor, name, body, context);
+    return this.taskActions.addItem(actor, name, checkInput<AddItemBody>(addItemBody, body), context);
   }
 
-  moveItem<Context extends PlannerContext | undefined = undefined>(
+  async moveItem<Context extends PlannerContext | undefined = undefined>(
     actor: string | null,
     name: string,
     slug: string,
     body: MoveItemBody,
     context?: Context,
   ): Promise<Outcome<Context>> {
-    return this.taskActions.moveItem(actor, name, slug, body, context);
+    return this.taskActions.moveItem(actor, name, slug, checkInput<MoveItemBody>(moveItemBody, body), context);
   }
 
   private async setPaused<Context extends PlannerContext | undefined>(

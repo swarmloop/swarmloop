@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { AddressInfo } from 'net';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { PhaseTimes, SLOW_MS } from '../../core/output/phase-times';
 import type { BacklogActions } from '../../pipeline/backlog/actions/actions';
@@ -9,6 +11,8 @@ import type { TaskFigures } from '../../pipeline/backlog/task-figures';
 import type { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import type { BacklogSummaries } from '../../pipeline/backlog/summaries';
 import { timed } from '../../core/output/phase-times';
+import { Clock } from '../../core/clock';
+import { BacklogActions as ActionsToken } from '../../pipeline/backlog/actions/actions';
 import { BacklogsController } from './backlogs.controller';
 
 const VIEW = { name: 'shop' };
@@ -253,5 +257,77 @@ describe('BacklogQueries view', () => {
     const requirements = [requirement('M3.R1', 'closed'), requirement('M3.R2', 'closed'), requirement('M3.R3', 'open')];
     const view = await queriesOver('green', requirements, tasks).view('shop');
     expect(view.requirements.map((item) => item.closedBy)).toEqual([['first', 'second'], [], []]);
+  });
+});
+
+describe('BacklogsController input door', () => {
+  const addTasks = jest.fn().mockResolvedValue(VIEW);
+  const changeTask = jest.fn().mockResolvedValue(VIEW);
+  const moveMilestone = jest.fn().mockResolvedValue(VIEW);
+  let app: Awaited<ReturnType<typeof boot>>;
+
+  async function boot() {
+    const module = await Test.createTestingModule({
+      controllers: [BacklogsController],
+      providers: [
+        { provide: ActionsToken, useValue: { addTasks, changeTask, moveMilestone } },
+        { provide: BacklogQueries, useValue: {} },
+        { provide: Clock, useValue: new FakeClock() },
+      ],
+    }).compile();
+    const nest = module.createNestApplication({ logger: false });
+    await nest.listen(0, '127.0.0.1');
+    return nest;
+  }
+
+  async function send(method: string, path: string, body: unknown): Promise<{ status: number; message: string }> {
+    const port = (app.getHttpServer().address() as AddressInfo).port;
+    const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const json = (await answer.json()) as { message: string };
+    return { status: answer.status, message: json.message };
+  }
+
+  const task = { id: 'a', title: 'A', description: 'd' };
+
+  beforeAll(async () => {
+    app = await boot();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+  beforeEach(() => jest.clearAllMocks());
+
+  it('refuses a string where an array is due, naming the field, and does not call the action', async () => {
+    const answer = await send('POST', '/backlogs/shop/tasks', [{ ...task, proof: '' }]);
+    expect(answer.status).toBe(400);
+    expect(answer.message).toContain('proof');
+    expect(addTasks).not.toHaveBeenCalled();
+  });
+
+  it('refuses a missing title and an unknown field', async () => {
+    const missing = await send('POST', '/backlogs/shop/tasks', [{ id: 'a', description: 'd' }]);
+    expect(missing.status).toBe(400);
+    expect(missing.message).toContain('title');
+    const unknown = await send('PATCH', '/backlogs/shop/tasks/a', { colour: 'red' });
+    expect(unknown.status).toBe(400);
+    expect(unknown.message).toContain('colour');
+    expect(addTasks).not.toHaveBeenCalled();
+    expect(changeTask).not.toHaveBeenCalled();
+  });
+
+  it('refuses a milestone number that is not a count', async () => {
+    const answer = await send('PATCH', '/backlogs/shop/milestones/abc', { after: null });
+    expect(answer.status).toBe(400);
+    expect(moveMilestone).not.toHaveBeenCalled();
+  });
+
+  it('hands a valid request to the action with the number converted', async () => {
+    const answer = await send('PATCH', '/backlogs/shop/milestones/2', { after: 1 });
+    expect(answer.status).toBe(200);
+    expect(moveMilestone).toHaveBeenCalledWith(null, 'shop', 2, { after: 1 });
   });
 });

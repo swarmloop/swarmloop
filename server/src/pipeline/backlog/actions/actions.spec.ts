@@ -222,12 +222,12 @@ describe('BacklogActions', () => {
 
   it('refuses a bad name, scope, mode and status and writes nothing', () =>
     withActions(async (harness) => {
-      await expect(harness.actions.createBacklog('ada', { ...NEW, name: 'a b' })).rejects.toThrow('backlog name');
+      await expect(harness.actions.createBacklog('ada', { ...NEW, name: 'a b' })).rejects.toThrow('"name"');
       await expect(harness.actions.createBacklog('ada', { ...NEW, repositories: ['elsewhere'] })).rejects.toThrow(
         'not a checkout project',
       );
       await expect(harness.actions.createBacklog('ada', { ...NEW, mergeMode: 'yolo' as never })).rejects.toThrow(
-        'merge mode',
+        '"mergeMode"',
       );
       expect(await harness.queries.list()).toEqual([]);
 
@@ -237,7 +237,7 @@ describe('BacklogActions', () => {
       await expect(harness.actions.addRepository('ada', 'shop', { repository: 'elsewhere' })).rejects.toThrow(
         'not a checkout project',
       );
-      await expect(harness.actions.addRequirements('ada', 'shop', 1, { texts: ['  '] })).rejects.toThrow('empty');
+      await expect(harness.actions.addRequirements('ada', 'shop', 1, { texts: ['  '] })).rejects.toThrow('"texts[0]"');
       await expect(harness.actions.addRequirements('ada', 'shop', 9, { texts: ['x'] })).rejects.toThrow(
         NotFoundException,
       );

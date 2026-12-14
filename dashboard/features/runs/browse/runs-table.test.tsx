@@ -80,6 +80,18 @@ describe('RunsTable', () => {
     expect(cells.getByText(/^\d\d:\d\d:\d\d$/)).toBeInTheDocument();
   });
 
+  it('says under the title that the last pass of a waiting run failed, and says nothing otherwise', () => {
+    const failing = listRun({
+      key: 'r-pass',
+      title: 'Passing run',
+      lastPassFailure: { message: 'implement failed: boom (E-abcd1234)', errorId: 'E-abcd1234', since: '2026-12-14T10:00:00.000Z' },
+    });
+    table([failing, merged]);
+
+    expect(within(row('Passing run')).getByText(/Last pass failed since/)).toHaveTextContent('implement failed: boom');
+    expect(within(row('Merged run')).queryByText(/Last pass failed/)).not.toBeInTheDocument();
+  });
+
   it('says failed for a failed run, the step for an active run and the state word for a planned run', () => {
     table([working, failed, planned]);
 

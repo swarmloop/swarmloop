@@ -9,4 +9,5 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Large file walks, metadata writes and deletions run off the main thread, and a lint rule keeps them there.
   A worker thread ticks every second, so a blocked main loop or a sleeping machine is recorded as a stall.
 - **Health and readiness.** `/health` answers whether the server is up and paused. `/readiness` lists what the server needs and whether it has it: docker, volume mounts, a model credential for every role, and stalls in the last hour.
+  The backlog pass is an item too: a warning while the pass fails, with since when, the error's first line and its id, and ok again after a pass that works.
   Each item links to where it is fixed.

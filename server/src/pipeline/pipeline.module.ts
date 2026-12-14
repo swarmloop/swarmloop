@@ -99,6 +99,7 @@ import { PartNeedsHold } from './subtasks/needs-hold';
 import { MainHeld } from './backlog/main/held';
 import { ServerStallWatch } from './housekeeping/server-stall-watch';
 import { BacklogScheduler } from './backlog/scheduling/scheduler';
+import { BacklogPassHealth } from './backlog/scheduling/pass-health';
 import { EpicFiles } from './backlog/scheduling/epic-files';
 import { OneActiveMilestone } from './backlog/scheduling/one-active-milestone';
 import { BacklogStartPort } from './backlog/scheduling/start-port';
@@ -235,6 +236,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     OneActiveMilestone,
     EpicFiles,
     BacklogScheduler,
+    BacklogPassHealth,
     ServerStallWatch,
     BacklogStartPort,
     PlannerRules,
@@ -279,6 +281,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     TaskFigures,
     EtaSummary,
     BacklogScheduler,
+    BacklogPassHealth,
     RedMainWait,
     BacklogPlanner,
     BacklogActionSupport,

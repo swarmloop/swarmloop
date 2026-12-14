@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
+import { checkInput } from '../../core/input/check-input';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { CheckoutsController } from './checkouts.controller';
+import { addBody, CheckoutsController, createRepositoryBody } from './checkouts.controller';
 import type { RemoteListService } from './remote-list.service';
 
 function controller(remote: Partial<Record<keyof RemoteListService, jest.Mock>>): CheckoutsController {
@@ -35,5 +36,28 @@ describe('CheckoutsController remote routes', () => {
     const subject = controller({ view, refresh });
     await expect(subject.listRemote(null)).rejects.toThrow(BadRequestException);
     await expect(subject.refreshRemote(null)).rejects.toThrow(BadRequestException);
+  });
+});
+
+describe('the bodies of the checkout routes', () => {
+  it('accepts a name to clone and a repository to create', () => {
+    expect(checkInput(addBody, { name: 'web' })).toEqual({ name: 'web' });
+    const body = { host: 'github', owner: 'acme', name: 'x', public: true };
+    expect(checkInput(createRepositoryBody, body)).toEqual(body);
+    expect(checkInput(createRepositoryBody, { owner: 'acme', name: 'x' })).toEqual({ owner: 'acme', name: 'x' });
+  });
+
+  it.each([
+    [addBody, {}, '"name" is required'],
+    [addBody, { name: 3 }, '"name" must be a string'],
+    [addBody, { name: 'web', path: '/' }, '"path" is not allowed'],
+    [addBody, undefined, 'is required'],
+    [createRepositoryBody, { name: 'x' }, '"owner" is required'],
+    [createRepositoryBody, { owner: 'acme' }, '"name" is required'],
+    [createRepositoryBody, { owner: 'acme', name: 'x', public: 'true' }, '"public" must be a boolean'],
+    [createRepositoryBody, { owner: ['a'], name: 'x' }, '"owner" must be a string'],
+    [createRepositoryBody, { owner: 'acme', name: 'x', private: true }, '"private" is not allowed'],
+  ])('refuses %#, naming the field', (schema, body, message) => {
+    expect(() => checkInput(schema, body)).toThrow(message);
   });
 });

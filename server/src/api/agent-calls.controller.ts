@@ -1,4 +1,5 @@
-import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
+import Joi from 'joi';
 import type {
   CallTimelineScope,
   CallTimelineView,
@@ -6,20 +7,32 @@ import type {
   CallTotalsView,
   KeepWarmView,
 } from '../contract/views/agent/calls';
+import { input } from '../core/input/pipe';
 import { AgentCallQueries } from '../history/agent-calls/agent-call-queries';
 
 const TOTALS_BY: readonly CallTotalsBy[] = ['task', 'epic', 'step', 'level', 'backlog'];
-const DEFAULT_TTL_MINUTES = 60;
 const MAX_TTL_MINUTES = 7 * 24 * 60;
 
-/** A query value is a string given once: a repeated key arrives as an array. */
-function givenOnce(values: Record<string, unknown>): void {
-  for (const [name, value] of Object.entries(values)) {
-    if (value !== undefined && typeof value !== 'string') {
-      throw new BadRequestException(`${name} is given once`);
-    }
-  }
-}
+/** A value given once; a repeated key arrives as an array, which a string refuses. */
+const given = Joi.string().allow('');
+
+export const totalsQuery = Joi.object({
+  by: Joi.string()
+    .valid(...TOTALS_BY)
+    .required(),
+  step: given,
+});
+export const timelineQuery = Joi.object({
+  task: Joi.string(),
+  step: Joi.string(),
+  epic: Joi.string(),
+}).xor('task', 'step', 'epic');
+export const keepWarmQuery = Joi.object({
+  ttl: Joi.number().integer().min(1).max(MAX_TTL_MINUTES).default(60),
+  task: given,
+  epic: given,
+  step: given,
+});
 
 @Controller('agent-calls')
 export class AgentCallsController {
@@ -27,54 +40,25 @@ export class AgentCallsController {
 
   /** `by`: task, epic, step, level or backlog. `step` keeps only that step's rows. */
   @Get('totals')
-  async totals(@Query('by') by?: string, @Query('step') step?: string): Promise<CallTotalsView> {
-    givenOnce({ by, step });
-    const grouping = TOTALS_BY.find((name) => name === by);
-    if (!grouping) {
-      throw new BadRequestException(`by must be one of ${TOTALS_BY.join(', ')}`);
-    }
-    return { by: grouping, lines: await this.queries.totals(grouping, step || undefined) };
+  async totals(@Query(input(totalsQuery)) { by, step }: { by: CallTotalsBy; step?: string }): Promise<CallTotalsView> {
+    return { by, lines: await this.queries.totals(by, step || undefined) };
   }
 
   /** Exactly one of `task`, `step` or `epic`. */
   @Get('timeline')
   async timeline(
-    @Query('task') task?: string,
-    @Query('step') step?: string,
-    @Query('epic') epic?: string,
+    @Query(input(timelineQuery)) query: Partial<Record<CallTimelineScope, string>>,
   ): Promise<CallTimelineView> {
-    givenOnce({ task, step, epic });
-    const named = (
-      [
-        ['task', task],
-        ['step', step],
-        ['epic', epic],
-      ] as [CallTimelineScope, string | undefined][]
-    ).filter(([, key]) => key);
-    if (named.length !== 1) {
-      throw new BadRequestException('give exactly one of task, step or epic');
-    }
-    const [scope, key] = named[0] as [CallTimelineScope, string];
+    const [scope, key] = Object.entries(query)[0] as [CallTimelineScope, string];
     return { scope, key, entries: await this.queries.timeline(scope, key) };
   }
 
   /** `ttl`: the cache lifetime in minutes (default 60). `task`, `epic` and `step` narrow the figures. */
   @Get('keep-warm')
   keepWarm(
-    @Query('ttl') ttl?: string,
-    @Query('task') task?: string,
-    @Query('epic') epic?: string,
-    @Query('step') step?: string,
+    @Query(input(keepWarmQuery))
+    { ttl, task, epic, step }: { ttl: number; task?: string; epic?: string; step?: string },
   ): Promise<KeepWarmView> {
-    givenOnce({ ttl, task, epic, step });
-    const minutes = ttl === undefined || ttl === '' ? DEFAULT_TTL_MINUTES : Number(ttl);
-    if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_TTL_MINUTES) {
-      throw new BadRequestException(`ttl must be a whole number from 1 to ${MAX_TTL_MINUTES}`);
-    }
-    return this.queries.keepWarm(minutes, {
-      task: task || undefined,
-      epic: epic || undefined,
-      step: step || undefined,
-    });
+    return this.queries.keepWarm(ttl, { task: task || undefined, epic: epic || undefined, step: step || undefined });
   }
 }

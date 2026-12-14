@@ -1,6 +1,8 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Put } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Put } from '@nestjs/common';
 import type { PeopleView, PersonView, SetRoleBody } from '../../contract/people/people';
+import { input } from '../../core/input/pipe';
 import { Actor } from '../guard/actor.decorator';
+import { setRoleBody, nameParam } from '../route-inputs';
 import { PeopleService } from './people.service';
 
 /** The people of the server, for admins. */
@@ -19,12 +21,9 @@ export class PeopleController {
   @Put(':login/role')
   setRole(
     @Actor() actor: string | null,
-    @Param('login') login: string,
-    @Body() body: SetRoleBody,
+    @Param('login', input(nameParam)) login: string,
+    @Body(input(setRoleBody)) body: SetRoleBody,
   ): Promise<PersonView> {
-    if (body?.role !== 'member' && body?.role !== 'admin') {
-      throw new BadRequestException('role must be member or admin');
-    }
     return this.people.setRole(actor ?? '', login, body.role);
   }
 }

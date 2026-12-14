@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import { BadRequestException } from '@nestjs/common';
 import type { CommandService } from '../pipeline/commands/command.service';
 import type { RunCommandsService } from './run-commands/run-commands.service';
 import type { RunQueriesService } from './run-queries/run-queries.service';
@@ -34,34 +33,6 @@ describe('httpStatus', () => {
 });
 
 describe('RunsController', () => {
-  it('answers 400 when part, q or cursor is given twice', () => {
-    const controller = controllerWith();
-    for (const repeated of [
-      ['a', 'b'],
-      ['all', 'done'],
-    ]) {
-      expect(() => controller.list(undefined, repeated as unknown as string)).toThrow(BadRequestException);
-      expect(() => controller.list(repeated as unknown as string)).toThrow(BadRequestException);
-      expect(() => controller.list('all', 'a', repeated as unknown as string)).toThrow(BadRequestException);
-    }
-  });
-
-  it('answers 400 when backlog, outcome or ended is given twice, before it reads their values', () => {
-    const controller = controllerWith();
-    const repeated = ['a', 'b'] as unknown as string;
-    expect(() => controller.list(undefined, undefined, undefined, repeated)).toThrow(/each given once/);
-    expect(() => controller.list(undefined, undefined, undefined, undefined, repeated)).toThrow(/each given once/);
-    expect(() => controller.list(undefined, undefined, undefined, undefined, undefined, repeated)).toThrow(
-      /each given once/,
-    );
-  });
-
-  it('answers 400 in plain words for an unknown outcome and an unreadable ended', () => {
-    const controller = controllerWith();
-    expect(() => controller.list(undefined, undefined, undefined, undefined, 'done')).toThrow(/outcome is one of/);
-    expect(() => controller.list(undefined, undefined, undefined, undefined, undefined, 'x..y')).toThrow(/ended is/);
-  });
-
   it('passes the filters to the queries, and none when they are absent or empty', async () => {
     const list = jest.fn().mockResolvedValue({});
     const controller = new RunsController(
@@ -70,7 +41,13 @@ describe('RunsController', () => {
       {} as CommandService,
       {} as UserSettingRepository,
     );
-    await controller.list('done', 'x', undefined, 'core', 'failed', '2026-12-01T00:00:00.000Z..');
+    await controller.list({
+      part: 'done',
+      q: 'x',
+      backlog: 'core',
+      outcome: 'failed',
+      ended: '2026-12-01T00:00:00.000Z..',
+    });
     expect(list).toHaveBeenLastCalledWith({
       part: 'done',
       q: 'x',
@@ -79,7 +56,7 @@ describe('RunsController', () => {
       outcome: 'failed',
       ended: { from: '2026-12-01T00:00:00.000Z', to: null },
     });
-    await controller.list('all', undefined, undefined, '', '', '');
+    await controller.list({ part: 'all', backlog: '', outcome: '', ended: '' });
     expect(list).toHaveBeenLastCalledWith({ part: 'all', q: '', cursor: undefined });
   });
 
@@ -92,7 +69,7 @@ describe('RunsController', () => {
       {} as CommandService,
       {} as UserSettingRepository,
     );
-    expect(await controller.events('proj-1', 'commit', '4', '50')).toBe(page);
+    expect(await controller.events('proj-1', { step: 'commit', after: '4', limit: '50' })).toBe(page);
     expect(queries.stepEventPage).toHaveBeenCalledWith('proj-1', { step: 'commit', after: '4', limit: '50' });
   });
 
@@ -104,9 +81,9 @@ describe('RunsController', () => {
       {} as CommandService,
       {} as UserSettingRepository,
     );
-    expect(await controller.stepLog('proj-1', 'plan', 'a-1')).toBe('log');
+    expect(await controller.stepLog('proj-1', 'plan', { attempt: 'a-1' })).toBe('log');
     expect(queries.stepLog).toHaveBeenCalledWith('proj-1', 'plan', 'a-1', { tail: undefined, from: undefined });
-    await controller.stepLog('proj-1', 'plan');
+    await controller.stepLog('proj-1', 'plan', {});
     expect(queries.stepLog).toHaveBeenLastCalledWith('proj-1', 'plan', null, { tail: undefined, from: undefined });
   });
 

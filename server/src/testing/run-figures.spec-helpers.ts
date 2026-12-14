@@ -50,7 +50,7 @@ async function collect(app: TestApp, key: string): Promise<Record<string, unknow
       app.app.get(StatsRepository),
       app.app.get(RunRepository),
       app.app.get(Clock),
-    ).report(undefined, '0'),
+    ).report({ days: 30, tz: 0 }),
     run: { metrics: flow.metrics, steps },
     history: {
       stats: history.stats.map(({ step, attempt, model, durationMs, usd, tokensIn, tokensOut, cpuPeak, memPeak }) => ({
