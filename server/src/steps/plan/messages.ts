@@ -62,6 +62,7 @@ async function replyRoute(
   limits: TaskLimits,
   subtask: boolean,
   contract: string | null,
+  docs: readonly string[],
 ) {
   const { run } = ctx.opened;
   const graph = await storedGraph(ctx);
@@ -79,7 +80,7 @@ async function replyRoute(
     followUp,
     implemented,
     check: adding
-      ? addTasksCheck(graph, limits)
+      ? addTasksCheck(graph, limits, docs)
       : (value: unknown) => {
           const read = completePlan(value as Partial<PlanResult>);
           return [...planErrors(read, limits, subtask), ...deps.exchange.check(run, read, contract)];
@@ -130,6 +131,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
     limits,
     subtask,
     parent?.contract ?? null,
+    await conversation.docs.ofRun(run.key),
   );
   const received = chat.resultName ?? null;
   const impact = storedImpact(await ctx.reread(ARTIFACTS.researchResult), await ctx.reread(ARTIFACTS.impact));

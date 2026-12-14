@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync } from 'fs';
+import type { RepositoryDocs } from '../subtasks/repository-docs';
 import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -102,6 +103,7 @@ function setup(options: { chat?: boolean; split?: boolean; epic?: boolean; env?:
     ),
     new FakeClock(),
     store as never,
+    { of: async () => [], ofRun: async () => [] } as unknown as RepositoryDocs,
   );
   const relaunch = jest.fn();
   const ctx = {

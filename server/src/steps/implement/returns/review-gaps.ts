@@ -26,6 +26,7 @@ interface GapState {
   contract: string;
   tasks: Subtask[];
   requirements: Requirement[];
+  docs: readonly string[];
 }
 
 /** What taking a gap did: the new contract and task list, the plan changes, and the question for whoever started the run. */

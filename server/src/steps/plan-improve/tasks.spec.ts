@@ -100,6 +100,7 @@ describe('keepStored', () => {
     const stored = [task('a', 'merged', { merged: { demo: 'abc' }, note: 'delivered' }), task('c', 'pending')];
     const graph = buildGraph(
       answer([task('a', 'pending'), task('c', 'pending', { title: 'New' }), task('d', 'pending')]),
+      [],
     );
 
     const kept = keepStored(stored, graph);
@@ -116,6 +117,7 @@ describe('keepStored', () => {
     const stored = [task('a', 'running', { note: 'busy' }), task('b', 'waiting')];
     const graph = buildGraph(
       answer([task('a', 'pending', { title: 'Other' }), task('b', 'pending', { title: 'New' })]),
+      [],
     );
 
     const kept = keepStored(stored, graph);

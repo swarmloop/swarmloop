@@ -32,6 +32,7 @@ import type { SplitMerge } from './merge';
 import { REBASED_PREFIX } from './rebase';
 import type { SplitNeeds } from './needs';
 import { SplitQuestions } from './questions';
+import type { RepositoryDocs } from '../../shared/subtasks/repository-docs';
 import { SplitRoute } from './route';
 import type { InboxPass, StarterInbox } from '../asking/starter-inbox';
 import { gapOf, gapReturn, takeGap } from '../returns/review-gaps';
@@ -58,6 +59,7 @@ interface SplitPassDeps {
   inbox: StarterInbox;
   documents: DocumentRepository;
   look: MergeLook;
+  docs: RepositoryDocs;
   clock: Clock;
   config: AppConfig;
   flows: FlowRepository;
@@ -222,7 +224,12 @@ export class SplitPass {
     if (!gap) return answered;
     const requirements = (await ctx.reread(ARTIFACTS.requirementList)) ?? [];
     const gapped = takeGap(
-      { contract: answered.contract, tasks: answered.tasks, requirements },
+      {
+        contract: answered.contract,
+        tasks: answered.tasks,
+        requirements,
+        docs: await this.deps.docs.ofRun(run.key),
+      },
       gap,
       stored,
       startedAt,

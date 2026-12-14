@@ -78,7 +78,7 @@ describe('splitLimits', () => {
 describe('taskErrors', () => {
   it('has none for a valid graph, and the graph keeps every field', () => {
     expect(taskErrors(answer([column, api]), limits)).toEqual([]);
-    const graph = buildGraph(answer([column, api]));
+    const graph = buildGraph(answer([column, api]), []);
     expect(graph.contract).toBe('- the field is called `split`');
     expect(graph.tasks).toEqual([
       { ...column, status: 'pending' },
@@ -186,7 +186,7 @@ describe('a task description', () => {
   };
 
   it.each(['f49-plan.answer.md', 'f49-plan-improve.answer.md'])('keeps all four tasks of %s', (name) => {
-    const tasks = buildGraph({ ...answer([]), tasks: tasksOf(name) }).tasks;
+    const tasks = buildGraph({ ...answer([]), tasks: tasksOf(name) }, []).tasks;
     expect(tasks.map((task) => task.id)).toEqual(IDS);
     expect(tasks[2].description).toContain('names no project, file or tool:');
     expect(tasks[3].description).toContain('one rule per line');
@@ -233,8 +233,11 @@ describe('shared files', () => {
     files,
     proof: `${id}.spec.ts`,
   });
-  const stored = (tasks: SplitTask[]): { depends: Record<string, string[]>; contract: string } => {
-    const graph = buildGraph(answer(tasks));
+  const stored = (
+    tasks: SplitTask[],
+    docs: readonly string[] = [],
+  ): { depends: Record<string, string[]>; contract: string } => {
+    const graph = buildGraph(answer(tasks), docs);
     const doc = splitOutputs(graph).find((output) => output.artifact === ARTIFACTS.contract);
     return {
       depends: Object.fromEntries(graph.tasks.map((item) => [item.id, item.depends])),
@@ -300,7 +303,7 @@ describe('shared files', () => {
 
   it('counts a started task as earlier than every task that has not started, and never adds an edge to it', () => {
     const [b, a] = [plain('b', ['x.ts']), plain('a', ['x.ts'])];
-    const lines = chainSharedFiles([b, a], new Set(['a']));
+    const lines = chainSharedFiles([b, a], [], new Set(['a']));
     expect(a.depends).toEqual([]);
     expect(b.depends).toEqual(['a']);
     expect(lines).toEqual(['b depends on a: both change x.ts']);
@@ -324,9 +327,27 @@ describe('shared files', () => {
     expect(result.contract).not.toContain('decisions:');
   });
 
+  it('two parts that share only a file under a docs entry get no depends and no decision line', () => {
+    const result = stored([task('a', [], ['docs/x.md']), task('b', [], ['docs/x.md'])], ['docs/']);
+    expect(result.depends).toEqual({ a: [], b: [] });
+    expect(result.contract).not.toContain('decisions:');
+  });
+
+  it('two parts that share a doc file and a code file get the edge, and the line names the code file', () => {
+    const result = stored([task('a', [], ['docs/x.md', 'x.ts']), task('b', [], ['docs/x.md', 'x.ts'])], ['docs/']);
+    expect(result.depends).toEqual({ a: [], b: ['a'] });
+    expect(result.contract).toContain('- b depends on a: both change x.ts');
+    expect(result.contract).not.toContain('docs/x.md');
+  });
+
+  it('ties parts that share only a doc file when the docs list is empty', () => {
+    const result = stored([task('a', [], ['docs/x.md']), task('b', [], ['docs/x.md'])], []);
+    expect(result.depends).toEqual({ a: [], b: ['a'] });
+  });
+
   it('leaves two started tasks that share a file as they are', () => {
     const [a, b] = [plain('a', ['x.ts']), plain('b', ['x.ts'])];
-    expect(chainSharedFiles([a, b], new Set(['a', 'b']))).toEqual([]);
+    expect(chainSharedFiles([a, b], [], new Set(['a', 'b']))).toEqual([]);
     expect(b.depends).toEqual([]);
   });
 
@@ -338,6 +359,7 @@ describe('shared files', () => {
         task('c', ['b'], ['z.ts']),
         task('d', [], ['w.ts']),
       ]),
+      [],
     ).tasks;
     expect(reaches(tasks, 'b', 'a')).toBe(true);
     expect(reaches(tasks, 'c', 'a')).toBe(true);
@@ -354,7 +376,7 @@ describe('keep lines', () => {
   const line = { capability: 'login works', proof: 'login.spec.ts', tasks: ['a', 'b'] };
 
   it('stores a valid line as the keep document, and keeps it out of the stored contract', () => {
-    const graph = buildGraph(answer(tasks, { keep: [line] }));
+    const graph = buildGraph(answer(tasks, { keep: [line] }), []);
     expect(taskErrors(answer(tasks, { keep: [line] }), limits)).toEqual([]);
     expect(graph.keep).toEqual([line]);
     expect(splitOutputs(graph).find((out) => out.artifact === ARTIFACTS.keep)?.value).toEqual([line]);
@@ -379,7 +401,7 @@ describe('keep lines', () => {
 
 describe('withAddedTasks', () => {
   const stored = () => {
-    const graph = buildGraph(answer([column, api]));
+    const graph = buildGraph(answer([column, api]), []);
     return {
       contract: graph.contract,
       tasks: graph.tasks.map((task) => ({ ...task, status: 'running' as const })),
@@ -397,11 +419,25 @@ describe('withAddedTasks', () => {
     description: 'Docs.',
   };
 
+  it('adds no edge for an added task that shares only a doc file with a stored task', () => {
+    const doc = { ...test, id: 'notes', files: ['docs/x.md'] };
+    const base = {
+      ...stored(),
+      tasks: stored().tasks.map((task) => ({ ...task, files: ['docs/x.md'] })),
+    };
+    const ties = withAddedTasks(base, added([doc]), limits, []).graph;
+    const free = withAddedTasks(base, added([doc]), limits, ['docs/']).graph;
+    expect(ties?.tasks.find((task) => task.id === 'notes')?.depends.length).toBeGreaterThan(0);
+    expect(free?.tasks.find((task) => task.id === 'notes')?.depends).toEqual([]);
+    expect(free?.decisions).toEqual([]);
+  });
+
   it('appends the tasks, contract entries and keep lines and leaves the stored tasks as they are', () => {
     const { graph, errors } = withAddedTasks(
       stored(),
       added([test], { keep: [{ capability: 'old', proof: 'o.spec.ts', tasks: ['docs'] }] }),
       limits,
+      [],
     );
 
     expect(errors).toEqual([]);
@@ -418,7 +454,7 @@ describe('withAddedTasks', () => {
   it('chains an added task that shares a file with a stored one, and changes the stored task in no way', () => {
     const sharing = { ...test, files: ['c.ts'] };
 
-    const { graph } = withAddedTasks(stored(), added([sharing]), limits);
+    const { graph } = withAddedTasks(stored(), added([sharing]), limits, []);
 
     expect(graph?.tasks.find((task) => task.id === 'docs')?.depends).toEqual(['api']);
     expect(graph?.tasks.find((task) => task.id === 'api')).toEqual(stored().tasks[1]);
@@ -430,27 +466,27 @@ describe('withAddedTasks', () => {
     const orphan = { capability: 'orphan', proof: 'o.spec.ts', tasks: ['lost'] };
     const dropped = { ...stored(), keep: [{ ...line, tasks: ['api', 'gone'] }, orphan] };
 
-    const { graph, errors, gone } = withAddedTasks(dropped, added([test]), limits);
+    const { graph, errors, gone } = withAddedTasks(dropped, added([test]), limits, []);
 
     expect(errors).toEqual([]);
     expect(graph?.keep).toEqual([{ ...line, tasks: ['api'] }]);
     expect(gone).toEqual([orphan]);
-    expect(addTasksCheck(dropped, limits)({ reply: 'x', tasks: [test] })).toEqual([]);
+    expect(addTasksCheck(dropped, limits, [])({ reply: 'x', tasks: [test] })).toEqual([]);
   });
 
   it('refuses a keep line of the reply that names an unknown task', () => {
     const line = { capability: 'docs work', proof: 'd.spec.ts', tasks: ['zed'] };
-    expect(addTasksCheck(stored(), limits)({ reply: 'x', tasks: [test], keep: [line] })).toEqual([
+    expect(addTasksCheck(stored(), limits, [])({ reply: 'x', tasks: [test], keep: [line] })).toEqual([
       'keep line names unknown task zed: docs work',
     ]);
   });
 
   it('lets an added task depend on a stored task', () => {
-    expect(withAddedTasks(stored(), added([{ ...test, depends: ['api'] }]), limits).errors).toEqual([]);
+    expect(withAddedTasks(stored(), added([{ ...test, depends: ['api'] }]), limits, []).errors).toEqual([]);
   });
 
   it('refuses an existing id, an unknown dependency, a cycle and a missing proof, and builds no graph', () => {
-    const refused = (task: SplitTask) => withAddedTasks(stored(), added([task]), limits);
+    const refused = (task: SplitTask) => withAddedTasks(stored(), added([task]), limits, []);
     expect(refused({ ...test, id: 'api' }).errors).toContain('duplicate task id api');
     expect(refused({ ...test, depends: ['nope'] }).errors).toContain('task docs depends on unknown task nope');
     expect(refused({ ...test, depends: ['docs'] }).errors.join()).toContain('dependency cycle');
@@ -460,7 +496,7 @@ describe('withAddedTasks', () => {
   });
 
   it('gives the errors as the check of a reply and refuses a plan next to the tasks', () => {
-    const check = addTasksCheck(stored(), limits);
+    const check = addTasksCheck(stored(), limits, []);
     expect(check({ reply: 'x', tasks: [test], contract: [{ id: 'item-1', text: 'c', owner: 'a' }] })).toEqual([]);
     expect(
       check({ reply: 'x', tasks: [{ ...test, id: 'api' }], contract: [{ id: 'item-1', text: 'c', owner: 'a' }] }),
@@ -471,7 +507,7 @@ describe('withAddedTasks', () => {
   it('counts a task as started once its status is not the pending of a plan', () => {
     const tasks = stored().tasks;
     expect(startedTasks(tasks)).toHaveLength(2);
-    expect(startedTasks(buildGraph(answer([column])).tasks)).toEqual([]);
+    expect(startedTasks(buildGraph(answer([column]), []).tasks)).toEqual([]);
     expect(startedTasks(tasks.map((task) => ({ ...task, status: 'waiting' as const })))).toEqual([]);
   });
 });

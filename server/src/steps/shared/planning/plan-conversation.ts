@@ -1,5 +1,6 @@
 import { join } from 'path';
 import { Injectable } from '@nestjs/common';
+import { RepositoryDocs } from '../subtasks/repository-docs';
 import { agentFor } from '../../../config/agents/agents';
 import { AppConfig } from '../../../config/env/env';
 import { resumableChat } from '../../../agent/run/session';
@@ -27,11 +28,11 @@ import {
   addTasksCheck,
   buildGraph,
   isSplit,
+  mergedGraph,
   planItemsFromTasks,
   splitLimits,
   splitOutputs,
   startedTasks,
-  withAddedTasks,
   withTasksOf,
   type StoredGraph,
   type TaskLimits,
@@ -85,6 +86,7 @@ export class PlanConversation {
     private readonly config: AppConfig,
     readonly clock: Clock,
     readonly chat: PlanChatStore,
+    readonly docs: RepositoryDocs,
   ) {}
 
   private readonly replyingKeys = new Set<string>();
@@ -275,8 +277,9 @@ export class PlanConversation {
     stored: StoredGraph | null,
   ): Promise<Required<AppliedReply>> {
     const run = ctx.opened.run;
-    const added = stored ? this.merged(stored, result) : null;
-    const graph = added?.graph ?? (isSplit(result) ? buildGraph(result) : null);
+    const docs = await this.docs.ofRun(run.key);
+    const added = stored ? mergedGraph(stored, result, docs) : null;
+    const graph = added?.graph ?? (isSplit(result) ? buildGraph(result, docs) : null);
     const body = (await ctx.reread(ARTIFACTS.requirements)) ?? '';
     const before = readPlan(body);
     const fields = graph
@@ -306,19 +309,20 @@ export class PlanConversation {
     const subtask = isSubtask(run);
     const coverage = (await ctx.reread(ARTIFACTS.requirementCoverage)) ?? [];
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
+    const docs = await this.docs.ofRun(run.key);
     return correctCoverage(
       ctx,
       {
         mounts: mountsForStep(root(this.config), run.key, names, run.targetPath),
         result: planReplyFor({ split: limits.maySplit, subtask, ...(stored ? { addTasksOnly: true } : {}) }),
         check: stored
-          ? addTasksCheck(stored, limits)
+          ? addTasksCheck(stored, limits, docs)
           : (value) => planErrors(completePlan(value as Partial<PlanResult>), limits, subtask),
         read: (value) => ({ ...(value as PlanReplyResult), requirements: reply.requirements }),
         listOf: () => grown,
         unitsOf: (value) =>
           stored
-            ? coverageUnits({ ...completePlan({}), tasks: this.merged(stored, completePlan(value)).graph.tasks })
+            ? coverageUnits({ ...completePlan({}), tasks: mergedGraph(stored, completePlan(value), docs).graph.tasks })
             : improveUnits(completePlan(value), coverage),
       },
       reply,
@@ -331,16 +335,6 @@ export class PlanConversation {
     if (!(await this.limits(run)).maySplit) return null;
     const stored = await storedGraph(ctx);
     return startedTasks(stored.tasks).length > 0 ? stored : null;
-  }
-
-  /** The stored graph with the tasks of a checked reply appended, and the kept capabilities that no task carries any more. */
-  private merged(stored: StoredGraph, reply: PlanResult) {
-    const { graph, errors, gone } = withAddedTasks(stored, reply, {
-      maySplit: true,
-      maxTasks: Number.POSITIVE_INFINITY,
-    });
-    if (!graph) throw new SwarmloopError(`added tasks are not valid: ${errors.join('; ')}`);
-    return { graph, gone };
   }
 
   /**
