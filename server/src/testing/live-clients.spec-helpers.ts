@@ -15,9 +15,10 @@ import {
 import { filterRuns, type Part, type RunChange, type RunsPage } from '../contract/views/run-list';
 import { LiveFlowRooms } from '../api/live-flow-rooms';
 import { LivePublisher } from '../api/live-publisher';
+import { LivePush } from '../api/overview/live-push';
 import type { TestApp } from './test-app';
 
-/** The background work of the gateway: the batches it publishes and the pages it sends to a watcher. */
+/** The background work of the gateway: the batches it publishes, the pages it sends to a watcher and the Overview it counts for one. */
 let background: jest.SpyInstance<Promise<void>>[] = [];
 let waitedFor = 0;
 
@@ -243,7 +244,11 @@ function backgroundWork(): Promise<void>[] {
 
 /** Timers are the only thing faked, from before the app starts, so no real batch timer is pending. */
 export function fakeBatchTimer(): void {
-  background = [jest.spyOn(LivePublisher.prototype, 'publish'), jest.spyOn(LiveFlowRooms.prototype, 'watch')];
+  background = [
+    jest.spyOn(LivePublisher.prototype, 'publish'),
+    jest.spyOn(LiveFlowRooms.prototype, 'watch'),
+    jest.spyOn(LivePush.prototype, 'watch'),
+  ];
   waitedFor = 0;
   jest.useFakeTimers({
     doNotFake: [
