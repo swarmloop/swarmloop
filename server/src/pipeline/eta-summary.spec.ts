@@ -39,6 +39,9 @@ function heardRun(id: number, implementMinutes: number, mergeOutcome: string | n
     epicAt: null,
     mergeOutcome,
     finalFigures: null,
+    spentUsd: 0,
+    activeMs: 0,
+    returns: 0,
   } satisfies FigureRun;
   const figures = { steps: run.steps, waits: [] } as unknown as FinalFigures;
   return { row, figures };

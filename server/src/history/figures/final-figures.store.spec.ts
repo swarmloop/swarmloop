@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall } from '../agent-calls/agent-call.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
@@ -26,7 +27,9 @@ const rowOf = (db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string) 
 describe('FinalFiguresStore', () => {
   it('works out the figures of a done run from its rows, and stores the same on its row', async () => {
     await withDatabase(async (db) => {
-      const run = await seedFinishedRun(db, 'done-1', 3);
+      await seedFinishedRun(db, 'done-1', 3);
+      await db.app.get(DataSource).getRepository(RunEntity).update({ key: 'done-1' }, { activeMs: 1_234_000 });
+      const run = await rowOf(db, 'done-1');
       const store = db.app.get(FinalFiguresStore);
 
       const figures = (await store.of([run])).get('done-1');
@@ -34,7 +37,7 @@ describe('FinalFiguresStore', () => {
       expect(figures).toEqual({
         usd: 3,
         elapsedMs: Date.parse(run.doneAt as string) - Date.parse(run.createdAt),
-        durationMs: (await db.app.get(RunRepository).durationByRun([run.id])).get(run.id),
+        durationMs: 1_234_000,
         returns: 1,
         mergeRequests: ['https://host/web/-/merge_requests/4'],
         steps: [
@@ -44,6 +47,23 @@ describe('FinalFiguresStore', () => {
         waits: [{ from: '2026-01-01T02:11:00.000Z', to: '2026-01-01T02:12:00.000Z' }],
       });
       expect(readFinalFigures(await rowOf(db, 'done-1'))).toEqual(figures);
+    });
+  });
+
+  it('takes money, active time and returns from the run row and reads no call, step or loop row for them', async () => {
+    await withDatabase(async (db) => {
+      await seedFinishedRun(db, 'done-1', 3);
+      await db.app
+        .get(DataSource)
+        .getRepository(RunEntity)
+        .update({ key: 'done-1' }, { spentUsd: 7.5, activeMs: 4_000, returns: 6 });
+      const run = await rowOf(db, 'done-1');
+      const meter = meterDatabase(db.app.get(DataSource));
+
+      const { result, sources } = await meter.measure(() => db.app.get(FinalFiguresStore).of([run]));
+
+      expect(result.get('done-1')).toMatchObject({ usd: 7.5, durationMs: 4_000, returns: 6 });
+      expect(sources.filter((source) => /agent_exchanges|loop_events/.test(source))).toEqual([]);
     });
   });
 
