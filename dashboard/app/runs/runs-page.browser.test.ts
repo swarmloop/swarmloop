@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
 import { test } from '../../test/renderer.spec-helpers';
 import { scrollWindowToEnd, windowScrollTop } from '../../test/scroll-box.spec-helpers';
+import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
 const SIZES = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -11,9 +12,8 @@ const SCHEMES = ['light', 'dark'] as const;
 
 /** Sets the window's size before the page loads anything, opens the Runs page and waits for the first run and the layout of that width. */
 async function openRuns(page: Page, scheme: (typeof SCHEMES)[number], size: (typeof SIZES)[number]): Promise<void> {
-  await page.setViewportSize({ width: size.width, height: size.height });
   await page.emulateMedia({ colorScheme: scheme });
-  await page.goto('/runs?show=all');
+  await gotoAtSize(page, '/runs?show=all', { width: size.width, height: size.height });
   await expect(page.getByText('Title of run-working').first()).toBeVisible();
   // The page may first draw for a wider window, until the window's own size reaches it: wait for the layout of its width.
   await expect(page.getByTestId('column-names')).toHaveCount(size.name === 'desktop' ? 1 : 0);

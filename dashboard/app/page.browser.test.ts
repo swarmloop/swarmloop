@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { collectApiAnswers, failedAnswers } from '../test/api-answers.spec-helpers';
 import { test } from '../test/renderer.spec-helpers';
+import { gotoAtSize } from '../test/worker-start.spec-helpers';
 
 /** The page's blocks that clip their own content: a box wider inside than out, or a text cut by its box. */
 async function clippedBlocks(page: Page): Promise<string[]> {
@@ -12,10 +13,10 @@ async function clippedBlocks(page: Page): Promise<string[]> {
   );
 }
 
-/** Opens the page and waits for the Overview's answer, which the heading is drawn from. */
-async function openOverview(page: Page, path: string): Promise<void> {
+/** Opens the page at a size and waits for the Overview's answer, which the heading is drawn from. */
+async function openOverview(page: Page, path: string, size: { width: number; height: number }): Promise<void> {
   const answered = page.waitForResponse((response) => response.url().includes('/swarmloop-api/overview'));
-  await page.goto(path);
+  await gotoAtSize(page, path, size);
   await answered;
 }
 
@@ -33,16 +34,14 @@ test('the overview heading is the milestone title and nothing is clipped at 1440
   page,
 }) => {
   const responses = collectApiAnswers(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openOverview(page, '/?planner=');
+  await openOverview(page, '/?planner=', { width: 1440, height: 900 });
   await expectOverviewFits(page);
   expect(await failedAnswers(responses)).toEqual([]);
 });
 
 test('the overview heading is the milestone title and nothing is clipped at phone width', async ({ page }) => {
   const responses = collectApiAnswers(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openOverview(page, '/');
+  await openOverview(page, '/', { width: 390, height: 844 });
   await expectOverviewFits(page);
   expect(await failedAnswers(responses)).toEqual([]);
 });
