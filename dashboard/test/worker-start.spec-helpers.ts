@@ -1,4 +1,6 @@
-import type { Browser, BrowserContext, Page, Request } from '@playwright/test';
+import type { BrowserContext, Page, Response } from '@playwright/test';
+import { answerMs, timed, type WorkerReady } from './phase-lines.spec-helpers';
+import type { WorkerTargets } from './worker-targets.spec-helpers';
 
 // Pages of one context open as tabs of one window, and only the tab in front is visible: a tab behind another is hidden, and
 // a hidden tab runs no animation frames, so a click that waits for its element to stand still can wait on a frame that
@@ -16,62 +18,59 @@ export async function openInWindowOfItsOwn(context: BrowserContext): Promise<Pag
   return page;
 }
 
-export async function timed<T>(work: () => Promise<T>): Promise<{ result: T; ms: number }> {
-  const start = performance.now();
-  const result = await work();
-  return { result, ms: performance.now() - start };
+// The share of the start's own timer that the app's load leaves free for closing the window and the rest of the start.
+const RESERVE_DIVISOR = 5;
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TimeoutError';
 }
 
-/** What a worker's start made ready, and where its time went; the phases are the ones a test's own line carries. */
-export interface WorkerReady {
-  contextMs: number;
-  windowMs: number;
-  firstAnswerMs?: number;
-  firstApiAnswerMs?: number;
-}
-
-/** A request's own time to its last byte, from Playwright's request timing. */
-export function answerMs(request: Pick<Request, 'timing'>): number {
-  return request.timing().responseEnd;
-}
-
-/** A time in whole milliseconds, or 'not seen' for a phase that was not seen; the lines of a worker and of a test use it. */
-export function formatMs(value: number | undefined): string {
-  return value === undefined ? 'not seen' : `${Math.round(value)} ms`;
+/** The app's first document and first API answer, or undefined when the app did not answer within the time given. */
+async function loadApp(
+  page: Page,
+  timeoutMs: number,
+): Promise<{ document: Response | null; api: Response } | undefined> {
+  const apiAnswer = page.waitForResponse((response) => response.url().includes('/swarmloop-api/'), {
+    timeout: timeoutMs,
+  });
+  try {
+    const [document, api] = await Promise.all([page.goto('/', { timeout: timeoutMs }), apiAnswer]);
+    await api.finished();
+    return { document, api };
+  } catch (error) {
+    if (isTimeout(error)) return undefined;
+    throw error;
+  }
 }
 
 /**
  * Makes a worker ready before its first test: in a context of its own, a window of its own loads the app up to its
- * first answer of the API, so that the worker's first test waits only for its own page. The context, and with it the
- * window, is closed again, so that no page-less context outlives the start; every test makes its own context. It sets
- * no wait of its own: an app that does not load rejects.
+ * first answer of the API, so that the worker's first test waits only for its own page. It closes its window again, but
+ * not its context, which stays with the worker's owner of contexts (the window leaves the app first, for a blank page). The load is a warm-up and not a part of what a test
+ * proves: it has the time that is left of the start's own timer (`timerMs`, less a reserve for the rest of the start), and
+ * an app that has not answered by then leaves its first load to the first test, so that a busy machine does not fail the
+ * whole worker. An app that does not load, with an error of its own, rejects.
  */
 export async function startWorker(
-  browser: Pick<Browser, 'newContext'>,
+  targets: Pick<WorkerTargets, 'newContext'>,
   baseURL: string | undefined,
+  timerMs: number,
 ): Promise<WorkerReady> {
-  const { result: context, ms: contextMs } = await timed(() => browser.newContext({ baseURL }));
-  try {
-    const { result: page, ms: windowMs } = await timed(() => openInWindowOfItsOwn(context));
-    const apiAnswer = page.waitForResponse((response) => response.url().includes('/swarmloop-api/'));
-    const [document, api] = await Promise.all([page.goto('/'), apiAnswer]);
-    await api.finished();
-    return {
-      contextMs,
-      windowMs,
-      firstAnswerMs: document ? answerMs(document.request()) : undefined,
-      firstApiAnswerMs: answerMs(api.request()),
-    };
-  } finally {
-    await context.close();
-  }
-}
-
-/** The one line of a worker's start: the phases it waited in before its first test. */
-export function workerLine(attachMs: number, ready: WorkerReady): string {
-  return (
-    `worker ready: attach through the CDP door and relay ${formatMs(attachMs)}, context ${formatMs(ready.contextMs)}, ` +
-    `page in its own window ${formatMs(ready.windowMs)}, app's first answer ${formatMs(ready.firstAnswerMs)}, ` +
-    `first API answer ${formatMs(ready.firstApiAnswerMs)}`
-  );
+  const began = performance.now();
+  const { result: context, ms: contextMs } = await timed(() => targets.newContext({ baseURL }));
+  const { result: page, ms: windowMs } = await timed(() => openInWindowOfItsOwn(context));
+  // A timeout of 0 would mean no timeout at all, so what is left is never less than one millisecond.
+  const loadTimeoutMs = Math.max(timerMs - timerMs / RESERVE_DIVISOR - (performance.now() - began), 1);
+  const { result: loaded, ms } = await timed(() => loadApp(page, loadTimeoutMs));
+  // The app stops working before its window closes: an answer of a load that is still going on must not reach a page that
+  // is gone, which fails the test that runs next with 'Object with guid ... was not bound in the connection'.
+  await page.goto('about:blank');
+  await page.close();
+  return {
+    contextMs,
+    windowMs,
+    loadMs: loaded ? ms : undefined,
+    firstAnswerMs: loaded?.document ? answerMs(loaded.document.request()) : undefined,
+    firstApiAnswerMs: loaded ? answerMs(loaded.api.request()) : undefined,
+  };
 }
