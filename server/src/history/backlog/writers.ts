@@ -18,6 +18,7 @@ import {
 } from './backlog.entities';
 import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } from './message-writers';
 import { saveRow } from './save-row';
+import { TASK_RUN_COLUMNS } from './task-run-columns';
 import {
   isPlannedRun,
   plannedColumns,
@@ -173,7 +174,11 @@ export async function taskRunsOn(
   manager: EntityManager,
   backlogId: number,
 ): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
-  const rows = await manager.find(RunEntity, { where: { backlogId }, order: { position: 'ASC', id: 'ASC' } });
+  const rows = await manager.find(RunEntity, {
+    select: TASK_RUN_COLUMNS,
+    where: { backlogId },
+    order: { position: 'ASC', id: 'ASC' },
+  });
   const tasks = await toTasks(manager, rows);
   const runs = new Map(
     tasks.flatMap((task, index) => (task.runKey === null ? [] : [[task.runKey, rows[index]] as const])),

@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { meterSql } from '../../testing/sql-meter.spec-helpers';
 import { writeRunState, type RunStateChange } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { CallStart } from '../../history/agent-calls/agent-call';
@@ -21,6 +23,7 @@ async function withFigures(
     spend: (runKey: string | undefined, usd: number, turnKey?: string) => Promise<void>;
     advance: (ms: number) => void;
     put: (key: string, kind: string, body: string) => Promise<void>;
+    meter: () => ReturnType<typeof meterSql>;
   }) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase();
@@ -34,6 +37,7 @@ async function withFigures(
       figures,
       runs,
       advance: (ms) => db.clock.advance(ms),
+      meter: () => meterSql(db.app.get(DataSource)),
       spend: async (runKey, usd, turnKey) => {
         const start: CallStart = {
           kind: 'call',
@@ -102,6 +106,31 @@ describe('TaskFigures', () => {
         { title: 'First part', state: 'done', step: 'checks', runKey: 'sub-a', usd: 2, elapsedMs: 90 * SECOND },
         { title: 'Second part', state: 'working', step: 'checks', runKey: 'sub-b', usd: 0.5, elapsedMs: 90 * SECOND },
       ]);
+    }));
+
+  it('reads the subtask lines of every epic in one statement, and no call, step, loop row or subtask brief', () =>
+    withFigures(async ({ figures, runs, spend, advance, meter }) => {
+      const first = await open(runs, 'epic-1', { status: 'running' }, true);
+      const second = await open(runs, 'epic-2', { status: 'running' }, true);
+      await openChild(runs, first.id, 'sub-a', 'First part', { status: 'running' });
+      await openChild(runs, second.id, 'sub-b', 'Second part', { status: 'running' });
+      await spend('sub-a', 2);
+      await spend('sub-b', 0.5);
+      await spend('epic-2', 1);
+      advance(90 * SECOND);
+      const started = new Map([
+        ['epic-1', (await runs.findRun('epic-1'))!],
+        ['epic-2', (await runs.findRun('epic-2'))!],
+      ]);
+      const stop = await meter();
+
+      const found = (await figures.of(started)).byRun;
+      const sent = stop();
+
+      expect(found.get('epic-1')).toMatchObject({ usd: 2, subtasks: [{ runKey: 'sub-a', usd: 2 }] });
+      expect(found.get('epic-2')).toMatchObject({ usd: 1.5, subtasks: [{ runKey: 'sub-b', usd: 0.5 }] });
+      expect(sent.filter((sql) => /"RunEntity"\."\w+" IN/.test(sql))).toHaveLength(1);
+      expect(sent.filter((sql) => /agent_exchanges|step_stats|loop_events|"prompt"/.test(sql))).toEqual([]);
     }));
 
   it('gives a task that has not split no subtasks, and leaves a planner turn out of its cost', () =>

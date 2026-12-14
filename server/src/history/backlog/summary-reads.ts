@@ -88,16 +88,14 @@ export class BacklogSummaryReads {
   async taskSpend(milestoneIds: readonly number[]): Promise<Map<number, number>> {
     if (milestoneIds.length === 0) return new Map();
     const marks = milestoneIds.map(() => '?').join(', ');
-    // Two indexed joins, the task's own run and its subtasks' runs, so no join falls back to a scan of every run.
+    // Each run keeps its own spend: the task's run and its subtasks' runs, one indexed read each.
     const rows: ByIdRows = await this.dataSource.query(
       `SELECT id, SUM(usd) AS usd FROM (
-         SELECT task.milestone_id AS id, call.own_usd AS usd FROM runs task
-         JOIN agent_exchanges call ON call.run_key = task.key
+         SELECT task.milestone_id AS id, task.spent_usd AS usd FROM runs task
          WHERE task.milestone_id IN (${marks})
          UNION ALL
-         SELECT task.milestone_id AS id, call.own_usd AS usd FROM runs task
+         SELECT task.milestone_id AS id, child.spent_usd AS usd FROM runs task
          JOIN runs child ON child.parent_run_id = task.id
-         JOIN agent_exchanges call ON call.run_key = child.key
          WHERE task.milestone_id IN (${marks})
        ) GROUP BY id`,
       [...milestoneIds, ...milestoneIds],
