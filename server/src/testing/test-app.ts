@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { isEpic } from '../contract/steps/subtask';
 import { mkdirSync } from 'fs';
-import { mkdtemp, rm } from 'fs/promises';
+import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
@@ -47,6 +47,7 @@ import { AGENT_RUNNER, type AgentRunInput } from '../agent/run/runner';
 import { SwarmloopConfigModule } from '../config/config.module';
 import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { Clock } from '../core/clock';
+import { removeCopyRoot } from './git-fixture';
 import { writeEnvOverrides } from './env.spec-helpers';
 import { realStep } from './real-steps';
 import { seedMigratedDatabase } from './migrated-database.spec-helpers';
@@ -327,7 +328,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     await app.listen(0, '127.0.0.1');
   } catch (error) {
     await module.close();
-    if (ownsRoot) await rm(root, { recursive: true, force: true });
+    if (ownsRoot) await removeCopyRoot(root);
     throw error;
   }
   if (options.reconcilerTimer) app.get(Reconciler).schedule();
@@ -336,7 +337,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const address = server.address() as AddressInfo | null;
   if (!address || typeof address === 'string') {
     await app.close();
-    if (ownsRoot) await rm(root, { recursive: true, force: true });
+    if (ownsRoot) await removeCopyRoot(root);
     throw new Error('test app did not bind to a TCP port');
   }
 
@@ -368,7 +369,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       try {
         await app.close();
       } finally {
-        if (ownsRoot) await rm(root, { recursive: true, force: true });
+        if (ownsRoot) await removeCopyRoot(root);
       }
     },
     restart: async () => {
