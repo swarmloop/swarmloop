@@ -23,6 +23,42 @@ describe('chatRows', () => {
     expect(rows[1]).toMatchObject({ type: 'info', sentence: 'ada paused the backlog.' });
   });
 
+  it('puts each decision among the messages by its time as a decision row', () => {
+    const view = backlogView({
+      events: [],
+      decisions: [{ text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }],
+    });
+    const chat = backlogChatView({
+      messages: [
+        chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' }),
+        chatMessage({ id: 2, text: 'Ok', createdAt: '2026-01-01T10:10:00.000Z' }),
+      ],
+    });
+
+    const rows = chatRows(chat, view, 'ada');
+
+    expect(rows.map((row) => row.key)).toEqual(['message-1', 'decision-0', 'message-2']);
+    expect(rows[1]).toEqual({ type: 'decision', key: 'decision-0', sentence: 'planner decided: Use cards only' });
+  });
+
+  it('puts a decision older than every message first and one newer last, before the turn row', () => {
+    const view = backlogView({
+      events: [],
+      decisions: [
+        { text: 'Late', who: 'ada', at: '2026-01-01T11:00:00.000Z' },
+        { text: 'Early', who: 'ada', at: '2026-01-01T09:00:00.000Z' },
+      ],
+    });
+    const chat = backlogChatView({
+      messages: [chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' })],
+      turns: [{ status: 'waiting', reason: 'Busy.', nextTryAt: null }],
+    });
+
+    const rows = chatRows(chat, view, 'ada');
+
+    expect(rows.map((row) => row.key)).toEqual(['decision-1', 'message-1', 'decision-0', 'turn']);
+  });
+
   it('puts a line first that says how many older messages are left out', () => {
     const rows = chatRows(backlogChatView({ older: 3 }), backlogView(), 'ada');
 
