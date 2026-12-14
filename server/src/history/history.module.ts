@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
@@ -52,6 +52,10 @@ import { EtaHistoryRepository } from './stats/eta-history.repository';
 import { FinalFiguresStore } from './figures/final-figures.store';
 import { FinalFiguresBackfill } from './figures/final-figures.backfill';
 import { KeptFiguresCatchUp } from './kept-figures/catch-up';
+import { LegacyFiles } from './upgrade/legacy-files';
+import { StateImport } from './upgrade/state-import';
+import { OutputImport } from './upgrade/output-import';
+import { RunFilesUpgrade } from './upgrade/run-files-upgrade';
 
 /**
  * In WAL mode with synchronous NORMAL a commit only appends to the WAL, without an fsync, and a committed
@@ -139,6 +143,10 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     AgentCallRepository,
     AgentCallTextRepository,
     RunOpenItems,
+    LegacyFiles,
+    StateImport,
+    OutputImport,
+    RunFilesUpgrade,
     { provide: OpenItemRules, useClass: OpenItemFacts },
   ],
   exports: [
@@ -182,4 +190,11 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     TypeOrmModule,
   ],
 })
-export class HistoryModule {}
+export class HistoryModule implements OnModuleInit {
+  constructor(private readonly upgrade: RunFilesUpgrade) {}
+
+  /** The one-time move of an old installation's files ends here, before any onApplicationBootstrap starts the pipeline or a backfill. */
+  async onModuleInit(): Promise<void> {
+    await this.upgrade.run();
+  }
+}

@@ -131,6 +131,43 @@ describe('StepEventLog', () => {
     const block = (text: string, name: 'thinking' | 'result', overrides: Where = {}) =>
       agent({ kind: 'agent.block', block: name, type: 'x', text, ...overrides });
 
+    it("replaces an attempt's agent events and their outputs, and keeps every other event", async () => {
+      await log.append(
+        [message('old'), tool(), message('other attempt', { attemptId: 'attempt-2' }), event(1, { step: 'implement' })],
+        [{ index: 1, text: 'old output' }],
+      );
+      await log.replaceAgentEvents(
+        1,
+        'implement',
+        'attempt-1',
+        [message('new'), tool()],
+        [{ index: 1, text: 'new output' }],
+      );
+      const raw = await log.rawPage(1, 'implement', 'attempt-1');
+      expect(raw.events.map((item) => [item.event.kind, item.output])).toEqual([
+        ['agent.message', null],
+        ['agent.tool', 'new output'],
+      ]);
+      expect(await log.agentText(1, 'implement', 'attempt-1')).toEqual(['new']);
+      expect(await log.agentText(1, 'implement', 'attempt-2')).toEqual(['other attempt']);
+      expect((await log.page(1, {})).events.some((item) => item.kind === 'attempt.finished')).toBe(true);
+      expect((await outputs().find()).map((row) => row.text)).toEqual(['new output']);
+    });
+
+    it('keeps the old events and outputs when the new ones cannot be stored', async () => {
+      await log.append([message('old'), tool()], [{ index: 1, text: 'old output' }]);
+      const cycle: Record<string, unknown> = {};
+      cycle.self = cycle;
+      await expect(
+        log.replaceAgentEvents(1, 'implement', 'attempt-1', [
+          message('new'),
+          agent({ kind: 'agent.message', text: 'x', cycle }),
+        ]),
+      ).rejects.toThrow();
+      expect(await log.agentText(1, 'implement', 'attempt-1')).toEqual(['old']);
+      expect((await outputs().find()).map((row) => row.text)).toEqual(['old output']);
+    });
+
     it('stores an output apart from its event, so a page reads none of it', async () => {
       await log.append([message('hi'), tool()], [{ index: 1, text: 'full output' }]);
       const stored = await outputs().find();

@@ -36,6 +36,17 @@ export class AgentStepRepository {
     );
   }
 
+  /** Sets the launch count of `step` of the run `key` to `count`, unless the row already counts more. */
+  async setLaunches(key: string, step: string, count: number): Promise<void> {
+    await transaction(this.rows.manager.connection, (manager) =>
+      manager.query(
+        `INSERT INTO agent_steps (owner_key, step, launches, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (owner_key, step) DO UPDATE SET launches = MAX(launches, excluded.launches), updated_at = excluded.updated_at`,
+        [key, step, count, this.clock.iso()],
+      ),
+    );
+  }
+
   /** How many launches `step` of the run `key` has had. */
   async launches(key: string, step: string): Promise<number> {
     return (await this.rows.findOneBy({ ownerKey: key, step }))?.launches ?? 0;

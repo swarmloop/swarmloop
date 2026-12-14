@@ -34,6 +34,21 @@ describe('AgentStepRepository', () => {
     expect(await steps.launches('run-2', 'plan')).toBe(1);
   });
 
+  it('sets a launch count and never lowers one', async () => {
+    await steps.setLaunches('run-1', 'plan', 3);
+    expect(await steps.launches('run-1', 'plan')).toBe(3);
+    await steps.setLaunches('run-1', 'plan', 2);
+    expect(await steps.launches('run-1', 'plan')).toBe(3);
+    await steps.setLaunches('run-1', 'plan', 5);
+    expect(await steps.launches('run-1', 'plan')).toBe(5);
+  });
+
+  it('keeps the session of a row when its launch count is set', async () => {
+    await steps.saveSession('run-1', 'plan', session);
+    await steps.setLaunches('run-1', 'plan', 4);
+    expect((await steps.session('run-1', 'plan'))?.chatId).toBe('chat-1');
+  });
+
   it('loses no count when launches are counted at once', async () => {
     await Promise.all(Array.from({ length: 20 }, () => steps.countLaunch('run-1', 'plan')));
     expect(await steps.launches('run-1', 'plan')).toBe(20);

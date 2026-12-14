@@ -1,4 +1,4 @@
-import { withoutLaunchMarkers } from '../../../agent/stream/launch-marker';
+import { withoutLaunchMarkers } from '../../../core/files/legacy-output-name';
 import type { AgentRunResult } from '../../../agent/run/runner';
 
 export function combineAgentResults(results: AgentRunResult[]): AgentRunResult | null {
