@@ -92,7 +92,7 @@ describe('BacklogScreen', () => {
     expect(await screen.findByRole('heading', { name: 'swarmloop' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Board' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Requirements (9)' })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: 'Decisions (0)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Decisions/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Chat' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
