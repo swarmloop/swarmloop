@@ -1,6 +1,7 @@
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
+import type { RepositoryDocs } from '../../shared/subtasks/repository-docs';
 import type { RebaseEvent, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { SplitRebase } from './rebase';
 
@@ -8,14 +9,14 @@ const parent = { key: 'f1', startedBy: 'ada', codeHost: 'gitlab' } as RunEntity;
 const task = (id: string, files: string[] = []) => ({ id, status: 'waiting', files, note: '' }) as unknown as Subtask;
 
 /** Fakes of the part runs: which keep their wait, which conflict, and the moves they were sent. */
-function setup(options: { keeps: string[]; conflicting: string[] }) {
+function setup(options: { keeps: string[]; conflicting: string[]; docs?: string[]; named?: string[] }) {
   const moved: { key: string; event?: RebaseEvent }[] = [];
   const subtasks = {
     find: (_parent: RunEntity, id: string) => Promise.resolve({ key: id } as RunEntity),
     keepsWait: (run: RunEntity) => Promise.resolve(options.keeps.includes(run.key)),
     mergeRequests: (run: RunEntity) =>
       Promise.resolve(options.conflicting.includes(run.key) ? [{ repo: 'web', project: 'acme/web', iid: 1 }] : []),
-    conflictFiles: () => Promise.resolve([]),
+    conflictFiles: () => Promise.resolve(options.named ?? []),
     rebase: (run: RunEntity, event?: RebaseEvent) => {
       moved.push({ key: run.key, event });
       return Promise.resolve(!options.keeps.includes(run.key));
@@ -24,7 +25,8 @@ function setup(options: { keeps: string[]; conflicting: string[] }) {
   const hosts = {
     hostFor: () => Promise.resolve({ readMergeRequest: () => Promise.resolve({ conflicts: true }) }),
   } as unknown as CodeHostRegistry;
-  return { moved, rebase: new SplitRebase(subtasks, hosts) };
+  const docs = { ofRun: () => Promise.resolve(options.docs ?? []) } as unknown as RepositoryDocs;
+  return { moved, rebase: new SplitRebase(subtasks, hosts, docs) };
 }
 
 describe('SplitRebase.afterMerge', () => {
@@ -61,5 +63,26 @@ describe('SplitRebase.afterMerge', () => {
     const next = await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
     expect(moved.map((sent) => sent.key)).toEqual(['b']);
     expect(next[1].status).toBe('running');
+  });
+
+  it('has no conflict list in the note when the tasks share only a doc file and git names none', async () => {
+    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: ['docs/'] });
+    const tasks = [task('a', ['docs/x.md']), task('b', ['docs/x.md'])];
+    await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
+    expect(moved[0].event?.note).toBe('rebased onto the epic after a merged');
+  });
+
+  it('names only the code file when the tasks share a doc file and a code file', async () => {
+    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: ['docs/'] });
+    const tasks = [task('a', ['docs/x.md', 'x.ts']), task('b', ['docs/x.md', 'x.ts'])];
+    await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
+    expect(moved[0].event?.note).toBe('rebased onto the epic after a merged (conflict in x.ts)');
+  });
+
+  it('names the doc file that git names, as for any conflict', async () => {
+    const { moved, rebase } = setup({ keeps: [], conflicting: ['b'], docs: ['docs/'], named: ['docs/x.md'] });
+    const tasks = [task('a', ['docs/x.md']), task('b', ['docs/x.md'])];
+    await rebase.afterMerge(parent, tasks, tasks[0], 'web@tip');
+    expect(moved[0].event?.note).toBe('rebased onto the epic after a merged (conflict in docs/x.md)');
   });
 });

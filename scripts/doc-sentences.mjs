@@ -1,0 +1,68 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const sentenceBreak = /[.!?][*_)"'\]]*\s+[*_("[`]?[\p{Lu}\d]/u;
+
+/** The text of a prose line as the sentence check reads it: no code spans, no link targets, no list marker. */
+export function proseOf(line) {
+  return line
+    .replace(/`[^`]*`/g, '')
+    .replace(/\]\([^)]*\)/g, ']')
+    .replace(/^\s*(?:[-*]|\d+\.)\s+/, '');
+}
+
+/** Whether a line of prose holds a sentence end followed by the start of another sentence. */
+export function holdsTwoSentences(line) {
+  return sentenceBreak.test(proseOf(line));
+}
+
+/** The 1-based numbers of the prose lines of a text that hold two sentences. */
+export function sentenceLines(text) {
+  const numbers = [];
+  let fence = null;
+  text.split('\n').forEach((line, index) => {
+    const marker = /^\s*(```|~~~)/.exec(line)?.[1];
+    if (fence) {
+      fence = marker === fence ? null : fence;
+      return;
+    }
+    if (marker) {
+      fence = marker;
+      return;
+    }
+    const first = line.trimStart()[0];
+    if (first !== '|' && first !== '#' && holdsTwoSentences(line)) {
+      numbers.push(index + 1);
+    }
+  });
+  return numbers;
+}
+
+function docEntries(root) {
+  const config = join(root, '.swarmloop.json');
+  if (!existsSync(config)) {
+    return [];
+  }
+  const { docs } = JSON.parse(readFileSync(config, 'utf8'));
+  return Array.isArray(docs) ? docs : [];
+}
+
+function covers(entry, path) {
+  const base = entry.replace(/\/+$/, '');
+  return path === base || path.startsWith(`${base}/`);
+}
+
+/** Violations `<path>:<line>: two sentences on one line` in the files the `docs` list of the repository names. */
+export function docSentenceViolations(root, files) {
+  const entries = docEntries(root);
+  const violations = [];
+  for (const rel of files) {
+    if (!entries.some((entry) => covers(entry, rel)) || !existsSync(join(root, rel))) {
+      continue;
+    }
+    for (const number of sentenceLines(readFileSync(join(root, rel), 'utf8'))) {
+      violations.push(`${rel}:${number}: two sentences on one line`);
+    }
+  }
+  return violations;
+}

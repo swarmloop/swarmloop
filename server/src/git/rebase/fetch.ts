@@ -10,6 +10,9 @@ import { withGitHostRetries } from '../host-retry';
 import { cloneSource } from './clone-index';
 import { resolveGitPath } from './hidden-worktree';
 
+/** The names of a repository's default branch, tried in this order. */
+export const DEFAULT_BRANCHES = ['main', 'master'];
+
 export async function storedBase(
   cwd: string,
   repo: string,
@@ -25,7 +28,7 @@ export async function storedBase(
     }
     return 'HEAD';
   }
-  const names = wanted.kind === 'named' ? [wanted.name] : ['main', 'master'];
+  const names = wanted.kind === 'named' ? [wanted.name] : DEFAULT_BRANCHES;
   for (const name of names) {
     if (await fetchSource(cwd, repo, origin, name, hosts, step)) {
       return originRef(name);

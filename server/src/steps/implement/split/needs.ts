@@ -50,7 +50,8 @@ interface NeedsPass {
 /**
  * The parent's side of `needs:`: the one place that turns what a subtask asked for into a dependency edge, a decision
  * and a wait, and that ends the wait when the sibling is merged. The subtask itself only waits: the start gate holds
- * every other start of a task that holds needs, so only the rerun of this pass starts it again.
+ * only a start of a part whose needs leave it waiting for siblings (`waitsForSiblings`), never a person's, which clears
+ * the needs; so the rerun of this pass, or a person, starts it again.
  */
 export class SplitNeeds {
   constructor(private readonly subtasks: SubtaskOps) {}
