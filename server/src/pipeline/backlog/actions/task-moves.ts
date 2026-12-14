@@ -13,6 +13,7 @@ import {
 } from './action-support';
 import { BacklogQueries } from '../queries';
 import { saveEdges, chainBacklog, type ChainedBacklog } from '../scheduling/file-chain';
+import { RepositoryDocs } from '../../../steps/shared/subtasks/repository-docs';
 import { claimOrRefuse } from './task-claim';
 import {
   checkNotSettled,
@@ -36,6 +37,7 @@ export class TaskMoves {
     private readonly queries: BacklogQueries,
     private readonly clock: Clock,
     private readonly support: BacklogActionSupport,
+    private readonly docs: RepositoryDocs,
   ) {}
 
   async moveItem<Context extends PlannerContext | undefined = undefined>(
@@ -150,7 +152,11 @@ export class TaskMoves {
   ): Promise<{ chained: ChainedBacklog; mine: BacklogTaskRecord[] }> {
     const scope = await this.scope(backlog, others, reads);
     checkTasks(own, scope);
-    const chained = chainBacklog([...others, ...own], await reads.milestones(backlog.id as number));
+    const chained = chainBacklog(
+      [...others, ...own],
+      await reads.milestones(backlog.id as number),
+      await this.docs.of(backlog.repositories),
+    );
     const mine = chained.tasks.slice(others.length);
     checkTasks(mine, { ...scope, others: chained.tasks.slice(0, others.length) });
     return { chained, mine };

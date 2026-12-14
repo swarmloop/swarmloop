@@ -11,6 +11,7 @@ import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskAttachments } from '../actions/task-attachments';
 import { MilestoneMoves } from '../actions/milestone-moves';
 import { TaskMoves } from '../actions/task-moves';
+import type { RepositoryDocs } from '../../../steps/shared/subtasks/repository-docs';
 import { HostUnavailable, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
@@ -99,6 +100,12 @@ function remoteOf(checkouts: string | null, known: string[]): RemoteRepositories
   } as unknown as RemoteRepositories;
 }
 
+/** A stand-in for the docs lists of a backlog's repositories: a spec sets `list`, which is empty by default. */
+export function docsFake() {
+  const fake = { list: [] as string[], of: async () => fake.list };
+  return { fake, docs: fake as unknown as RepositoryDocs };
+}
+
 /** The action service over a database, with a command door that only records the stops it is asked for. */
 function actionParts(
   db: Awaited<ReturnType<typeof repositoryDatabase>>,
@@ -124,7 +131,8 @@ function actionParts(
     commands,
   );
   const files = new AttachmentStore(config, db.clock);
-  const moves = new TaskMoves(backlogs, queries, db.clock, support);
+  const docs = docsFake();
+  const moves = new TaskMoves(backlogs, queries, db.clock, support, docs.docs);
   const taskActions = new BacklogTaskActions(
     backlogs,
     queries,
@@ -137,6 +145,7 @@ function actionParts(
   const requirementActions = new BacklogRequirementActions(queries, support);
   return {
     hub,
+    docs: docs.fake,
     queries,
     stops,
     taskRun,
@@ -478,13 +487,19 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
   for (const project of projects) mkdirSync(join(checkouts, project, '.git'), { recursive: true });
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: db.root, CHECKOUTS_ROOT: checkouts }));
   const backlogs = db.app.get(BacklogRepository);
-  const { queries, actions, stops, hub, files } = actionParts(db, config, remoteOf(checkouts, REMOTE_REPOSITORIES));
+  const { queries, actions, stops, hub, files, docs } = actionParts(
+    db,
+    config,
+    remoteOf(checkouts, REMOTE_REPOSITORIES),
+  );
   return {
     backlogs,
     /** The live hub the actions tell after a person's write. */
     hub,
     queries,
     actions,
+    /** The docs list the chain reads for the backlog's repositories; empty until a spec sets it. */
+    docs,
     /** The attachment store the task actions claim files from. */
     files,
     /** The stop commands the actions asked for, as `stop <run key>`. */
