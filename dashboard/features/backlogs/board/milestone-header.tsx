@@ -13,8 +13,8 @@ import { ConfirmDialog } from '../../shell';
 import { DragHandle } from '../drag/row-handle';
 import type { DragTarget } from '../drag/use-row-drag';
 import { MilestoneDetails } from '../panel/milestone-details';
-import { requirementsMet, type Milestone } from './milestone-groups';
-import { MILESTONE_ID_PREFIX } from './use-board-order';
+import { requirementsMet, type Milestone } from '../drag/milestone-groups';
+import { MILESTONE_ID_PREFIX } from '../drag/use-board-order';
 
 const STATE_WORDS: Record<Milestone['status'], string> = {
   active: 'Active',

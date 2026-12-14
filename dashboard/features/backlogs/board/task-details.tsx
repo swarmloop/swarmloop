@@ -6,7 +6,7 @@ import type { BacklogView } from '@contract/backlog/backlog';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { TaskEditorForm } from '../task-editing/task-editor-form';
 import { TaskFiles } from '../task-editing/task-files';
-import type { Task } from './milestone-groups';
+import type { Task } from '../drag/milestone-groups';
 import { SubtaskRows } from './subtask-rows';
 
 /** How many lines of a task's description show before `Show all`. */
