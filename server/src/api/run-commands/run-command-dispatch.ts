@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import type { CommandAccepted, CommandReceipt, CommandType } from '../../contract/commands/command';
 import type { CommandService, SubmitOptions } from '../../pipeline/commands/command.service';
 
@@ -9,15 +8,12 @@ export async function dispatchCommand<T extends object>(
   key: string,
   payload: Record<string, unknown> | object,
   idempotencyKey: string | undefined,
-  options: Pick<SubmitOptions, 'create' | 'actor'> & { expectedRevision?: unknown } = {},
+  options: Pick<SubmitOptions, 'create' | 'actor'> & { expectedRevision?: number } = {},
 ): Promise<T & CommandReceipt> {
   const { expectedRevision, create, actor } = options;
-  if (expectedRevision !== undefined && !Number.isInteger(expectedRevision)) {
-    throw new BadRequestException('expectedRevision is not a count');
-  }
   const { value, receipt } = await commands.submit<T>(type, key, payload as Record<string, unknown>, {
     idempotencyKey: idempotencyKey?.trim() || undefined,
-    expectedRevision: expectedRevision as number | undefined,
+    expectedRevision,
     create,
     actor,
   });
