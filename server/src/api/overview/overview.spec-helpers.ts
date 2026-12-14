@@ -8,7 +8,6 @@ import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogTurnEntity } from '../../history/backlog/planner.entities';
 import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entities';
-import { RunRepository } from '../../history/runs/run.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { taskFiguresOn } from '../../pipeline/backlog/queries.spec-helpers';
@@ -88,6 +87,7 @@ export async function spend(
       finishedAt,
       durationMs: 60_000,
       status: 'done',
+      usd,
     } as Partial<StepStatEntity>);
   await seedCall(app.get(AgentCallRepository), { runKey: run.key, statId: stat.id, usd });
   // The visit writer keeps the run's active time with the step row.
@@ -182,5 +182,5 @@ export function overviewOn(app: TestingModule, readiness: ReadinessItem[] = []):
   const allTime = ALL_TIME.get(app) ?? new AllTimeFactsService(app.get(FactsRepository));
   ALL_TIME.set(app, allTime);
   const facts = backlogFactsOn(app, clock, readiness);
-  return new OverviewService(clock, app.get(StatsRepository), allTime, app.get(RunRepository), facts);
+  return new OverviewService(clock, app.get(StatsRepository), allTime, facts);
 }

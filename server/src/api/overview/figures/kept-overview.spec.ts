@@ -72,10 +72,9 @@ async function keeperOn(
     clock,
     stats,
     { of: async () => facts } as unknown as AllTimeFactsService,
-    runs,
     backlogs,
   );
-  const kept = new KeptOverview(clock, stats, runs, wrap(overview));
+  const kept = new KeptOverview(clock, stats, wrap(overview));
   await kept.seed(query, await overview.figuresOf(query.range, query.tz), kept.begin());
   const answer = (): OverviewView | undefined => kept.figures(query)?.answer(VIEW, facts, NO_BACKLOGS, clock.now());
   const fresh = async (): Promise<OverviewView> =>
