@@ -1,0 +1,813 @@
+{
+  "history": {
+    "calls": 2,
+    "samples": 24,
+    "stats": [
+      {
+        "attempt": 1,
+        "cpuPeak": 60,
+        "memPeak": 314572800,
+        "model": "claude-opus-5-5",
+        "step": "research",
+        "timeMs": 30000,
+        "tokensIn": 10,
+        "tokensOut": 5,
+        "usd": 0.5
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 60,
+        "memPeak": 314572800,
+        "model": "claude-opus-5-5",
+        "step": "plan",
+        "timeMs": 30000,
+        "tokensIn": 10,
+        "tokensOut": 5,
+        "usd": 0.5
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 60,
+        "memPeak": 314572800,
+        "model": "claude-opus-5-5",
+        "step": "plan-improve",
+        "timeMs": 30000,
+        "tokensIn": 10,
+        "tokensOut": 5,
+        "usd": 0.5
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 0,
+        "memPeak": 268435456,
+        "model": null,
+        "step": "branch",
+        "timeMs": 0,
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "usd": 0
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 60,
+        "memPeak": 314572800,
+        "model": "claude-sonnet-5-5",
+        "step": "implement",
+        "timeMs": 30000,
+        "tokensIn": 10,
+        "tokensOut": 5,
+        "usd": 0.5
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 60,
+        "memPeak": 314572800,
+        "model": "claude-sonnet-5-5",
+        "step": "implement-improve",
+        "timeMs": 30000,
+        "tokensIn": 10,
+        "tokensOut": 5,
+        "usd": 0.5
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 0,
+        "memPeak": 268435456,
+        "model": null,
+        "step": "checks",
+        "timeMs": 0,
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "usd": 0
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 60,
+        "memPeak": 314572800,
+        "model": "claude-opus-5-5",
+        "step": "code-review-requirements",
+        "timeMs": 30000,
+        "tokensIn": 10,
+        "tokensOut": 5,
+        "usd": 0.5
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 60,
+        "memPeak": 314572800,
+        "model": "claude-opus-5-5",
+        "step": "code-review-code",
+        "timeMs": 30000,
+        "tokensIn": 10,
+        "tokensOut": 5,
+        "usd": 0.5
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 60,
+        "memPeak": 314572800,
+        "model": "claude-opus-5-5",
+        "step": "code-review-behavior",
+        "timeMs": 30000,
+        "tokensIn": 10,
+        "tokensOut": 5,
+        "usd": 0.5
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 60,
+        "memPeak": 314572800,
+        "model": "claude-opus-5-5",
+        "step": "code-review",
+        "timeMs": 120000,
+        "tokensIn": 10,
+        "tokensOut": 5,
+        "usd": 0.5
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 0,
+        "memPeak": 268435456,
+        "model": null,
+        "step": "commit",
+        "timeMs": 0,
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "usd": 0
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 0,
+        "memPeak": 268435456,
+        "model": null,
+        "step": "merge-request",
+        "timeMs": 0,
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "usd": 0
+      },
+      {
+        "attempt": 1,
+        "cpuPeak": 0,
+        "memPeak": 268435456,
+        "model": null,
+        "step": "pipeline",
+        "timeMs": 0,
+        "tokensIn": 0,
+        "tokensOut": 0,
+        "usd": 0
+      },
+      {
+        "attempt": 2,
+        "cpuPeak": 80,
+        "memPeak": 524288000,
+        "model": null,
+        "step": "checks",
+        "timeMs": 12000,
+        "tokensIn": 5500,
+        "tokensOut": 250,
+        "usd": 1.25
+      }
+    ]
+  },
+  "overview": {
+    "facts": {
+      "epicInTasks": null,
+      "firstTry": {
+        "allTimeOneIn": null,
+        "firstTry": 0,
+        "merged": 0
+      },
+      "priciestEpic": null
+    },
+    "milestones": [],
+    "money": {
+      "backlogPlanner": 0,
+      "code": 2.25,
+      "planning": 1.5,
+      "reviewers": 0.5
+    },
+    "period": {
+      "buckets": [
+        {
+          "future": false,
+          "label": "1 Jan",
+          "merged": 0,
+          "start": "<t>",
+          "usd": 4.25
+        }
+      ],
+      "busiest": 0,
+      "from": "<t>",
+      "merged": 0,
+      "returns": 0,
+      "returnsPerTask": 0,
+      "usd": 4.25
+    },
+    "range": "week",
+    "returns": [
+      {
+        "count": 0,
+        "kind": "reviewer",
+        "name": "behavior",
+        "retired": false
+      },
+      {
+        "count": 0,
+        "kind": "check",
+        "name": "Checks",
+        "retired": false
+      },
+      {
+        "count": 0,
+        "kind": "check",
+        "name": "CI",
+        "retired": false
+      },
+      {
+        "count": 0,
+        "kind": "reviewer",
+        "name": "code",
+        "retired": false
+      },
+      {
+        "count": 0,
+        "kind": "reviewer",
+        "name": "requirements",
+        "retired": false
+      }
+    ],
+    "running": {
+      "more": 0,
+      "runs": []
+    },
+    "scopes": [
+      {
+        "activeMilestone": null,
+        "activePercent": null,
+        "all": {
+          "money": {
+            "epic": null,
+            "subtask": null,
+            "total": {
+              "ms": null,
+              "plannerUsd": 0,
+              "tasksUsd": 0,
+              "usd": 0
+            }
+          },
+          "sentBack": {
+            "checks": 0,
+            "pipeline": 0,
+            "review": 0,
+            "total": 0
+          },
+          "tasks": {
+            "epics": 0,
+            "merged": 0,
+            "percent": 0,
+            "repositories": 0,
+            "running": 0,
+            "subtasks": 0,
+            "total": 0,
+            "waiting": 0
+          },
+          "time": {
+            "elapsedMs": null,
+            "endAt": null,
+            "finished": false,
+            "leftMs": null,
+            "noEstimate": null,
+            "percentOfTime": null,
+            "startedAt": null
+          }
+        },
+        "backlog": null,
+        "lastMergeAt": null,
+        "main": {
+          "green": 0,
+          "red": [],
+          "repositories": 0,
+          "unchecked": 0
+        },
+        "milestones": [],
+        "sinceMergeMs": null,
+        "working": {
+          "count": 0,
+          "runs": []
+        }
+      }
+    ],
+    "units": {
+      "epics": {
+        "averageUsd": 0,
+        "count": 0,
+        "medianMs": 0,
+        "medianTasks": 0,
+        "medianUsd": 0
+      },
+      "tasks": {
+        "averageUsd": 0,
+        "count": 0,
+        "medianMs": 0,
+        "medianUsd": 0
+      }
+    }
+  },
+  "run": {
+    "metrics": {
+      "attemptsChecks": 0,
+      "attemptsPipeline": 0,
+      "attemptsReview": 0,
+      "closedStarts": ["<t>", "<t>", "<t>", "<t>", "<t>", "<t>", "<t>", "<t>", "<t>", "<t>", "<t>", "<t>"],
+      "cpuPeak": 80,
+      "memPeak": 524288000,
+      "status": "done",
+      "timeMs": 282000,
+      "tokens": 5885,
+      "usd": 5.75
+    },
+    "steps": {
+      "branch": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 0,
+            "cpuAvg": 0,
+            "cpuPeak": 0,
+            "memAvg": 268435456,
+            "memPeak": 268435456,
+            "status": "done",
+            "timeMs": 0,
+            "tokensIn": 0,
+            "tokensOut": 0,
+            "usd": 0
+          }
+        ]
+      },
+      "checks": {
+        "visitCount": 2,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 0,
+            "cpuAvg": 0,
+            "cpuPeak": 0,
+            "memAvg": 268435456,
+            "memPeak": 268435456,
+            "status": "done",
+            "timeMs": 0,
+            "tokensIn": 0,
+            "tokensOut": 0,
+            "usd": 0
+          },
+          {
+            "attempt": 2,
+            "calls": 1,
+            "cpuAvg": 80,
+            "cpuPeak": 80,
+            "memAvg": 524288000,
+            "memPeak": 524288000,
+            "status": "ok",
+            "timeMs": 12000,
+            "tokensIn": 5500,
+            "tokensOut": 250,
+            "usd": 1.25
+          }
+        ]
+      },
+      "code-review": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 1,
+            "cpuAvg": 40,
+            "cpuPeak": 60,
+            "memAvg": 209715200,
+            "memPeak": 314572800,
+            "status": "done",
+            "timeMs": 120000,
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "usd": 0.5
+          }
+        ]
+      },
+      "code-review-behavior": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 1,
+            "cpuAvg": 40,
+            "cpuPeak": 60,
+            "memAvg": 209715200,
+            "memPeak": 314572800,
+            "status": "done",
+            "timeMs": 30000,
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "usd": 0.5
+          }
+        ]
+      },
+      "code-review-code": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 1,
+            "cpuAvg": 40,
+            "cpuPeak": 60,
+            "memAvg": 209715200,
+            "memPeak": 314572800,
+            "status": "done",
+            "timeMs": 30000,
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "usd": 0.5
+          }
+        ]
+      },
+      "code-review-requirements": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 1,
+            "cpuAvg": 40,
+            "cpuPeak": 60,
+            "memAvg": 209715200,
+            "memPeak": 314572800,
+            "status": "done",
+            "timeMs": 30000,
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "usd": 0.5
+          }
+        ]
+      },
+      "commit": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 0,
+            "cpuAvg": 0,
+            "cpuPeak": 0,
+            "memAvg": 268435456,
+            "memPeak": 268435456,
+            "status": "done",
+            "timeMs": 0,
+            "tokensIn": 0,
+            "tokensOut": 0,
+            "usd": 0
+          }
+        ]
+      },
+      "implement": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 1,
+            "cpuAvg": 40,
+            "cpuPeak": 60,
+            "memAvg": 209715200,
+            "memPeak": 314572800,
+            "status": "done",
+            "timeMs": 30000,
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "usd": 0.5
+          }
+        ]
+      },
+      "implement-improve": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 1,
+            "cpuAvg": 40,
+            "cpuPeak": 60,
+            "memAvg": 209715200,
+            "memPeak": 314572800,
+            "status": "done",
+            "timeMs": 30000,
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "usd": 0.5
+          }
+        ]
+      },
+      "merge-request": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 0,
+            "cpuAvg": 0,
+            "cpuPeak": 0,
+            "memAvg": 268435456,
+            "memPeak": 268435456,
+            "status": "done",
+            "timeMs": 0,
+            "tokensIn": 0,
+            "tokensOut": 0,
+            "usd": 0
+          }
+        ]
+      },
+      "pipeline": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 0,
+            "cpuAvg": 0,
+            "cpuPeak": 0,
+            "memAvg": 268435456,
+            "memPeak": 268435456,
+            "status": "done",
+            "timeMs": 0,
+            "tokensIn": 0,
+            "tokensOut": 0,
+            "usd": 0
+          }
+        ]
+      },
+      "plan": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 1,
+            "cpuAvg": 40,
+            "cpuPeak": 60,
+            "memAvg": 209715200,
+            "memPeak": 314572800,
+            "status": "done",
+            "timeMs": 30000,
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "usd": 0.5
+          }
+        ]
+      },
+      "plan-improve": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 1,
+            "cpuAvg": 40,
+            "cpuPeak": 60,
+            "memAvg": 209715200,
+            "memPeak": 314572800,
+            "status": "done",
+            "timeMs": 30000,
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "usd": 0.5
+          }
+        ]
+      },
+      "research": {
+        "visitCount": 1,
+        "visits": [
+          {
+            "attempt": 1,
+            "calls": 1,
+            "cpuAvg": 40,
+            "cpuPeak": 60,
+            "memAvg": 209715200,
+            "memPeak": 314572800,
+            "status": "done",
+            "timeMs": 30000,
+            "tokensIn": 10,
+            "tokensOut": 5,
+            "usd": 0.5
+          }
+        ]
+      }
+    }
+  },
+  "stats": {
+    "agents": [
+      {
+        "count": 1,
+        "name": "claude",
+        "tokens": 5885,
+        "usd": 5.75
+      }
+    ],
+    "ciReturns": {
+      "jobs": [],
+      "only": 0,
+      "withChecks": 0
+    },
+    "days": [
+      {
+        "active": 0,
+        "closed": 0,
+        "day": "2026-01-01",
+        "done": 1,
+        "epics": {
+          "active": 0,
+          "done": 0,
+          "failed": 0
+        },
+        "failed": 0,
+        "medianToMergeMs": null,
+        "merged": 0,
+        "returns": 0,
+        "stalledMs": 0,
+        "stalls": {
+          "host-paused": 0,
+          "server-blocked": 0
+        },
+        "tasks": {
+          "active": 0,
+          "done": 1,
+          "failed": 0
+        },
+        "usd": 4.25
+      }
+    ],
+    "efforts": [
+      {
+        "count": 9,
+        "name": "high",
+        "tokens": 135,
+        "usd": 4.5
+      },
+      {
+        "count": 1,
+        "name": "runtime default",
+        "tokens": 5750,
+        "usd": 1.25
+      }
+    ],
+    "epics": {
+      "active": 0,
+      "back": 0,
+      "failed": 0,
+      "finished": 0,
+      "medianMs": null,
+      "medianReturns": null,
+      "medianUsd": 0
+    },
+    "from": "2026-01-01",
+    "models": [
+      {
+        "count": 7,
+        "name": "claude-opus-5-5",
+        "tokens": 105,
+        "usd": 3.5
+      },
+      {
+        "count": 2,
+        "name": "claude-sonnet-5-5",
+        "tokens": 30,
+        "usd": 1
+      }
+    ],
+    "reasons": [],
+    "returnsPerRun": [
+      {
+        "returns": "0",
+        "runs": 1
+      },
+      {
+        "returns": "1",
+        "runs": 0
+      },
+      {
+        "returns": "2",
+        "runs": 0
+      },
+      {
+        "returns": "3",
+        "runs": 0
+      },
+      {
+        "returns": "4+",
+        "runs": 0
+      }
+    ],
+    "runs": [
+      {
+        "createdAt": "<t>",
+        "key": "PROJ-472",
+        "kind": "task",
+        "name": "PROJ-472",
+        "outcome": "done",
+        "returns": 0,
+        "shellEdits": 0,
+        "status": "done",
+        "timeMs": 282000,
+        "title": "PROJ-472 Ship the field",
+        "usd": 5.75
+      }
+    ],
+    "steps": [
+      {
+        "count": 1,
+        "name": "checks",
+        "tokens": 5750,
+        "usd": 1.25
+      },
+      {
+        "count": 1,
+        "name": "code-review",
+        "tokens": 15,
+        "usd": 0.5
+      },
+      {
+        "count": 1,
+        "name": "code-review-behavior",
+        "tokens": 15,
+        "usd": 0.5
+      },
+      {
+        "count": 1,
+        "name": "code-review-code",
+        "tokens": 15,
+        "usd": 0.5
+      },
+      {
+        "count": 1,
+        "name": "code-review-requirements",
+        "tokens": 15,
+        "usd": 0.5
+      },
+      {
+        "count": 1,
+        "name": "implement",
+        "tokens": 15,
+        "usd": 0.5
+      },
+      {
+        "count": 1,
+        "name": "implement-improve",
+        "tokens": 15,
+        "usd": 0.5
+      },
+      {
+        "count": 1,
+        "name": "plan",
+        "tokens": 15,
+        "usd": 0.5
+      },
+      {
+        "count": 1,
+        "name": "plan-improve",
+        "tokens": 15,
+        "usd": 0.5
+      },
+      {
+        "count": 1,
+        "name": "research",
+        "tokens": 15,
+        "usd": 0.5
+      }
+    ],
+    "subtasks": [],
+    "tasks": {
+      "active": 0,
+      "back": 0,
+      "failed": 0,
+      "finished": 1,
+      "medianMs": 282000,
+      "medianReturns": 0,
+      "medianUsd": 5.75
+    },
+    "to": "2026-01-01",
+    "totals": {
+      "active": 0,
+      "agentMs": 372000,
+      "caughtAndFixed": 0,
+      "closed": 0,
+      "done": 1,
+      "failed": 0,
+      "firstPass": 1,
+      "limits": 0,
+      "medianDoneMs": 282000,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "personMessages": 0,
+      "pipelineReturns": 0,
+      "requirementsMet": 0,
+      "requirementsTotal": 0,
+      "returnsByKind": [],
+      "reviewReturns": 0,
+      "runs": 1,
+      "tokensIn": 5590,
+      "tokensOut": 295,
+      "usd": 4.25
+    }
+  }
+}

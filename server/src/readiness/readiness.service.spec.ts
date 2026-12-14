@@ -81,7 +81,7 @@ describe('ReadinessService', () => {
     docker = jest.fn(async () => '');
     sandbox = new SandboxService();
     sandbox.useDocker(docker);
-    const disk = new DiskGuard(config, {} as never, sandbox);
+    const disk = new DiskGuard(config, {} as never, sandbox, {} as never);
     disk.useFreeBytes(async () => free);
     fetched = [];
     global.fetch = jest.fn(async (url: string, init?: { method?: string }) => {

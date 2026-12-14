@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync } from 'fs';
+import { memoryAgentSteps, seedSession } from '../../testing/memory-agent-steps';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { RunNames } from '../../steps/shared/reports/run-names';
 import { tmpdir } from 'os';
@@ -10,7 +11,7 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { runBusy } from '../../history/commands/run-busy';
 import type { RunEntity } from '../../history/entities';
 import type { Subtask } from '../../contract/steps/subtask';
-import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
+import { sessionHome } from '../../history/accounts/session-group';
 import type { VisitDraft } from '../../history/visits/visit';
 import { agentStateDir } from '../../sandbox/launch/launch';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
@@ -52,13 +53,10 @@ async function asked(
   const dir = mkdtempSync(join(tmpdir(), 'swarmloop-subtask-port-'));
   mkdirSync(join(dir, 'data'), { recursive: true });
   mkdirSync(agentStateDir(dir, 'parent', sessionHome('plan')), { recursive: true });
-  const receive = (resultName: string): void => {
-    writeFileSync(
-      join(dir, 'data', sessionFileName('parent', 'plan')),
-      JSON.stringify({ runtime: 'claude', chatId: 'chat-1', usd: 0, resultName }),
-    );
-  };
-  receive('plan');
+  const steps = memoryAgentSteps();
+  const receive = (resultName: string): Promise<void> =>
+    seedSession(steps, 'parent', 'plan', { runtime: 'claude', chatId: 'chat-1', usd: 0, resultName });
+  await receive('plan');
   const parent = {
     key: 'parent',
     targetPath: dir,
@@ -66,9 +64,9 @@ async function asked(
     spentUsd: 0,
     epicAt: epic ? '2026-01-01T00:00:00.000Z' : null,
   } as unknown as RunEntity;
-  const launch = jest.fn((input: { result: { name: string } }) => {
-    receive(input.result.name);
-    return Promise.resolve({ ...answered, resultValue: value });
+  const launch = jest.fn(async (input: { result: { name: string } }) => {
+    await receive(input.result.name);
+    return { ...answered, resultValue: value };
   });
   const submit = jest.fn().mockResolvedValue(undefined);
   const finished: VisitDraft[] = [];
@@ -84,7 +82,7 @@ async function asked(
         putDocument: async (_run: unknown, kind: string, body: string) => void (written[kind] = body),
       } as never,
       { submit } as never,
-      launchingDoor(launch),
+      launchingDoor(launch, [], steps),
       {
         finishVisit: async (_run: unknown, visit: VisitDraft) => {
           finished.push(visit);
@@ -152,7 +150,7 @@ describe('the result prompt of the planner answer', () => {
 
   it('asks in full again once the parent has made a new plan visit', async () => {
     const { launch, again, receive } = await asked({}, false, { questions: '- one?\n' });
-    receive('plan');
+    await receive('plan');
     await again();
 
     expect(prompts(launch)[1]).toContain('- decision (string, optional)');
@@ -160,7 +158,7 @@ describe('the result prompt of the planner answer', () => {
 
   it('asks in full after plan-improve changed the shared chat definition', async () => {
     const { launch, again, receive } = await asked({}, false, { questions: '- one?\n' });
-    receive('plan_improve');
+    await receive('plan_improve');
     await again();
 
     expect(prompts(launch)[1]).toContain('- decision (string, optional)');
@@ -678,7 +676,7 @@ describe('SubtaskPort rerun', () => {
       childLines: async () => [run],
     };
     const none = undefined as never;
-    const door = new AgentDoor(none, runs as never, none, none, none, none, none, none, none, none, none);
+    const door = new AgentDoor(none, runs as never, none, none, none, none, none, none, none, none, none, none);
     let busy = false;
     let busyAtExecution = false;
     const commands = {

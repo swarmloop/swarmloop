@@ -22,7 +22,7 @@ import { storeRun } from '../../testing/store-run.spec-helpers';
 import { DoneFigures } from './done-figures';
 import { DoneLatelyService } from './done-lately.service';
 import { EtaSummary } from '../../pipeline/eta-summary';
-import { RunListRows } from '../run-queries/run-list-rows';
+import { RunListRows } from '../run-queries/run-list/rows';
 
 /** What a seeded finished run holds. `usd` lands as one row of the log under the run's key. */
 export interface FinishedRun {

@@ -26,6 +26,7 @@ import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { uploadsDir } from '../../history/files/run-paths';
+import { RetentionSetting } from '../../history/accounts/retention-setting';
 import { RunRetention } from './run-retention';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { StoredModels } from '../../agent/models/stored-models';
@@ -107,6 +108,32 @@ describe('Housekeeping startup', () => {
     expect(existsSync(join(world.swarm, 'data', 'retention-catch-up'))).toBe(true);
   });
 
+  it.each<[Parameters<RetentionSetting['set']>[0], number]>([
+    [30, 30],
+    [null, 0],
+  ])('passes the stored retention %s to the daily pass as %s', async (stored, passed) => {
+    world = await makeWorld('PROJ-3');
+    await world.app.get(RetentionSetting).set(stored);
+    const retention = world.app.get(RunRetention);
+    const apply = jest.spyOn(retention, 'apply');
+    const removeEnded = jest.spyOn(retention, 'removeEndedCommands');
+
+    await world.app.get(Housekeeping).startup();
+
+    expect(apply).toHaveBeenCalledWith(passed);
+    expect(removeEnded).toHaveBeenCalledWith(passed);
+  });
+
+  it('keeps a run older than the stored days when it is never', async () => {
+    world = await makeWorld('PROJ-3');
+    await ageRun(world.app, 'PROJ-3', 'done', 40);
+    await world.app.get(RetentionSetting).set(null);
+
+    await world.app.get(Housekeeping).startup();
+
+    expect(existsSync(world.worktree)).toBe(true);
+  });
+
   it('does not repeat the catch-up on the next start', async () => {
     world = await makeWorld('PROJ-4');
     await world.app.get(Housekeeping).startup();
@@ -127,11 +154,11 @@ describe('Housekeeping startup', () => {
 
     lastRun(1);
     await world.app.get(Housekeeping).startup();
-    expect(existsSync(files.output)).toBe(true);
+    expect(existsSync(files.state)).toBe(true);
 
     lastRun(25);
     await world.app.get(Housekeeping).startup();
-    expect(existsSync(files.output)).toBe(false);
+    expect(existsSync(files.state)).toBe(false);
     expect(Date.now() - Date.parse(readFileSync(marker, 'utf8').trim())).toBeLessThan(3_600_000);
   });
 
@@ -184,27 +211,10 @@ describe('Housekeeping packs the checkouts', () => {
     expect(objectCounts(world.clone).loose).toBe(0);
   });
 
-  it("removes the Git metadata that a container of a finished run left, and keeps the run's other state", async () => {
-    world = await makeWorld('PROJ-10');
-    await ageRun(world.app, 'PROJ-10', 'done', 10);
-    writeFileSync(
-      join(world.swarm, 'data', 'retention-catch-up'),
-      `${new Date(Date.now() - 3_600_000).toISOString()}\n`,
-    );
-    const state = join(world.swarm, 'data', 'agent-state', 'PROJ-10');
-    mkdirSync(join(state, 'git-metadata', 'git-ab12'), { recursive: true });
-    mkdirSync(join(state, 'implement'), { recursive: true });
-
-    await world.app.get(Housekeeping).startup();
-
-    expect(readdirSync(join(state, 'git-metadata'))).toEqual([]);
-    expect(existsSync(join(state, 'implement'))).toBe(true);
-  });
-
   it("lets a container read its worktree's diff through its own metadata before and after the checkout is packed", async () => {
     world = await makeWorld('PROJ-11');
     gatherLooseObjects(world.clone, LOOSE);
-    const folder = join(world.swarm, 'data', 'agent-state', 'PROJ-11', 'git-metadata');
+    const folder = join(world.swarm, 'data', 'runs', 'PROJ-11', 'agent-state', 'git-metadata');
     const { mounts, owned } = await projectGitMounts(
       [{ hostPath: world.worktree, containerPath: '/work/demo' }],
       folder,
@@ -377,11 +387,11 @@ describe('Housekeeping schedule', () => {
     await jest.advanceTimersByTimeAsync(5 * 60_000);
     await freeSettled.mock.results[0].value;
     expect(apply).not.toHaveBeenCalled();
-    expect(existsSync(files.output)).toBe(true);
+    expect(existsSync(files.state)).toBe(true);
 
     await jest.advanceTimersByTimeAsync(86_400_000 - 5 * 60_000);
     await Promise.all([...freeSettled.mock.results, ...apply.mock.results].map((result) => result.value));
-    expect(existsSync(files.output)).toBe(false);
+    expect(existsSync(files.state)).toBe(false);
     await housekeeping.onModuleDestroy();
   });
 

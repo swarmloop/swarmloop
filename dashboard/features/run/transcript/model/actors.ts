@@ -28,7 +28,9 @@ type AgentEvent = Extract<
       | 'agent.effort_capped'
       | 'agent.loop_hint'
       | 'agent.tool'
-      | 'agent.message';
+      | 'agent.message'
+      | 'agent.block'
+      | 'agent.relaunched';
   }
 >;
 
@@ -40,7 +42,9 @@ function isAgentEvent(event: StepEvent): event is AgentEvent {
     event.kind === 'agent.effort_capped' ||
     event.kind === 'agent.loop_hint' ||
     event.kind === 'agent.tool' ||
-    event.kind === 'agent.message'
+    event.kind === 'agent.message' ||
+    event.kind === 'agent.block' ||
+    event.kind === 'agent.relaunched'
   );
 }
 

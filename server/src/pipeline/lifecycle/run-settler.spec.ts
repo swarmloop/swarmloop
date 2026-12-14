@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import type { RunEntity } from '../../history/entities';
+import { AppConfig } from '../../config/env/env';
+import { testEnv } from '../../config/env/env.spec-helpers';
 import { RunSettler } from './run-settler';
 
 const JOURNAL = JSON.stringify({ repo: { checkpoint: 'applying', generation: 1, path: '/none', fingerprint: 'x' } });
@@ -22,7 +24,6 @@ function settlerWith(pending: string[]) {
     nothing,
     nothing,
     nothing,
-    nothing,
     { pending: async () => pending.map((type) => ({ type })) } as never,
   );
   return { settler, rebased };
@@ -42,5 +43,50 @@ describe('RunSettler.settleRebase', () => {
     const { settler } = settlerWith(['resume']);
 
     expect(await settler.settleRebase(run)).toBe(true);
+  });
+});
+
+describe('RunSettler.settleAttempt with a stored result', () => {
+  it('settles an attempt whose agent stored a final result as interrupted, with no container probe and no output file', async () => {
+    const nothing = null as never;
+    const attemptRunning = jest.fn();
+    const finalize = jest.fn();
+    const hasResult = jest.fn().mockResolvedValue(true);
+    const settler = new RunSettler(
+      nothing,
+      nothing,
+      { finalize } as never,
+      { attemptRunning } as never,
+      new AppConfig(testEnv()),
+      { iso: () => '2026-01-01T00:00:00.000Z', now: () => 0 },
+      { hasResult, lastOfAttempt: async () => ({ kind: 'attempt.finished' }) } as never,
+      nothing,
+      nothing,
+      nothing,
+      { closeOpen: async () => undefined } as never,
+      { closeLeftOpen: async () => undefined } as never,
+      { read: async () => ({ tokensIn: 7, tokensOut: 3, usd: 0.5, callIds: [11] }) } as never,
+      nothing,
+    );
+    const attempt = {
+      id: 5,
+      key: 'K-1',
+      currentStep: 'implement',
+      activeAttempt: 'a1',
+      status: 'running',
+      spentUsd: 1,
+    } as RunEntity;
+    const decision = { relaunch: false as const, cause: null };
+    expect(await settler.settleAttempt(attempt, [], async () => decision)).toEqual(decision);
+    expect(hasResult).toHaveBeenCalledWith(5, 'implement', 'a1');
+    expect(attemptRunning).not.toHaveBeenCalled();
+    expect(finalize).toHaveBeenCalledWith(
+      'a1',
+      attempt,
+      expect.objectContaining({ status: 'failed', killReason: 'process died', tokensIn: 7, usd: 0.5, callIds: [11] }),
+      undefined,
+    );
+    // The settler no longer copies the spend onto the run: the call rows keep it (kept figures).
+    expect(attempt.spentUsd).toBe(1);
   });
 });

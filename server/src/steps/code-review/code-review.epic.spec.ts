@@ -1,7 +1,9 @@
 import 'reflect-metadata';
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -9,7 +11,7 @@ import type { AgentRunInput } from '../../agent/run/runner';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { agentStateDir } from '../../sandbox/launch/launch';
-import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
+import { sessionHome } from '../../history/accounts/session-group';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { EpicRound } from '../shared/epics/epic-round';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
@@ -125,16 +127,17 @@ describe('a resumed reviewer chat of a subtask', () => {
     await writeEnv(root);
     gitWorktree(join(root, 'worktrees', key, 'billing-api'));
     mkdirSync(agentStateDir(root, key, sessionHome('code-review-code')), { recursive: true });
-    writeFileSync(
-      join(root, 'data', sessionFileName(key, 'code-review-code')),
-      `${JSON.stringify({ runtime: 'claude', chatId: CHAT, resumed: true, completed: true, killReason: null, usd: 3 })}\n`,
-    );
     const agent = jest.fn(async (input: AgentRunInput) => ({
       ...result(input.step.endsWith('report') ? reportReply('It holds.') : reply(input.step, 'ok'), input.step),
       chatId: `${input.step}-chat`,
     }));
     const app = await boot(root, agent);
     try {
+      await seedSession(app.get(AgentStepRepository), key, 'code-review-code', {
+        runtime: 'claude',
+        chatId: CHAT,
+        usd: 3,
+      });
       await seed(app, key);
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);

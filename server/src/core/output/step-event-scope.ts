@@ -18,8 +18,8 @@ interface StepEventScope {
   /** The server root, which a command's cwd is made relative to. */
   root: string;
   clock: Clock;
-  /** Stores an event. It must not throw. */
-  sink: (event: StepEventDraft) => Promise<void>;
+  /** Stores an event, and the output of its tool call when it has one. It must not throw. */
+  sink: (event: StepEventDraft, output?: string) => Promise<void>;
   sequence: Sequence;
   /** The activity the code runs in. Its events name it as their parent. */
   activitySpanId: string | null;
@@ -41,13 +41,24 @@ export async function runInStepScope<T>(
   }
 }
 
+/**
+ * Runs `fn` with what it records stored under `step`, in the same attempt, sink and order as the scope it runs in.
+ * A reviewer's launch records under the reviewer's own step this way. Does nothing when `step` is the scope's step
+ * or when there is no scope.
+ */
+export function withScopeStep<T>(step: string, fn: () => Promise<T>): Promise<T> {
+  const scope = storage.getStore();
+  // The log keeps a step as text, and a reviewer's step is not one of the flow's step names.
+  return scope && scope.step !== step ? storage.run({ ...scope, step: step as StepEvent['step'] }, fn) : fn();
+}
+
 /** Wraps a callback so that what it records belongs to the step that is running now, even when a stream calls it later. */
 export function bindToStepScope<Args extends unknown[]>(fn: (...args: Args) => void): (...args: Args) => void {
   return AsyncLocalStorage.bind(fn);
 }
 
-/** Records an event of the current step. Outside a scope it does nothing. */
-export function recordStepEvent(body: StepEventBody): void {
+/** Records an event of the current step, with the output of its tool call beside it. Outside a scope it does nothing. */
+export function recordStepEvent(body: StepEventBody, output?: string): void {
   const scope = storage.getStore();
   if (!scope) {
     return;
@@ -62,7 +73,7 @@ export function recordStepEvent(body: StepEventBody): void {
     parentSpanId: scope.activitySpanId,
     ...body,
   } as StepEventDraft;
-  scope.sequence.tail = scope.sequence.tail.then(() => scope.sink(event));
+  scope.sequence.tail = scope.sequence.tail.then(() => scope.sink(event, output));
 }
 
 /**

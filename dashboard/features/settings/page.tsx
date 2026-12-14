@@ -98,7 +98,7 @@ export function SettingsPage(): ReactElement {
         <Box sx={{ flex: 1, minWidth: 0 }}>
           {section === 'Connections' ? <ConnectionsPage /> : null}
           {section === 'API tokens' ? <ApiTokensSection /> : null}
-          {section === 'Server' && view ? <ServerSection settings={view.server} /> : null}
+          {section === 'Server' && view ? <ServerSection settings={view.server} retention={view.retention} /> : null}
           {section === 'Server' && !view && !error ? (
             <Placeholders count={6} height={40} testId="server-placeholder" grid={false} />
           ) : null}

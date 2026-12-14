@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { isEpic } from '../contract/steps/subtask';
-import { mkdirSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import type { AddressInfo } from 'net';
@@ -35,7 +35,7 @@ import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { RunSubtaskCommandsService } from '../api/run-commands/run-subtask-commands.service';
 import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
-import { RunListRows } from '../api/run-queries/run-list-rows';
+import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunUsageReader } from '../api/run-usage';
 import { EtaSummary } from '../pipeline/eta-summary';
 import { RunRebaseService } from '../api/run-commands/run-rebase.service';
@@ -91,6 +91,18 @@ function answersInBlocks(step: string): boolean {
   return BLOCK_STEPS.includes(step) || step.startsWith('code-review-');
 }
 
+/**
+ * A reviewer's process says its answer on its stream and then ends, as a real one does, so the events that the chips and
+ * the recovery of a review read exist here too. Other steps' fakes leave no stream.
+ */
+function saidByReviewer(input: AgentRunInput, answer: unknown): void {
+  const text = (answer as { responseText?: unknown } | undefined)?.responseText;
+  if (!input.step.startsWith('code-review-') || typeof text !== 'string' || text === '') return;
+  const said = { type: 'assistant', message: { content: [{ type: 'text', text }] } };
+  input.onOutput?.(`${JSON.stringify(said)}\n`);
+  input.onOutput?.('\nprocess exited 0\n');
+}
+
 type FakeSandbox = Record<string, (...args: never[]) => Promise<unknown>>;
 
 /**
@@ -99,8 +111,11 @@ type FakeSandbox = Record<string, (...args: never[]) => Promise<unknown>>;
  */
 export interface FakeAgentRunner {
   readonly steps: string[];
-  run(step: string, input: AgentRunInput): Promise<unknown>;
+  run(step: string, input: FakeAgentInput): Promise<unknown>;
 }
+
+/** The launch a fake agent is told of, and the file where it may write the stream its process would print: outside data/. */
+export type FakeAgentInput = AgentRunInput & { outputFile: string; root: string };
 
 interface TestAppOptions {
   root?: string;
@@ -298,9 +313,19 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .useValue(registry)
     .overrideProvider(AGENT_RUNNER)
     .useValue({
-      run: async (input: AgentRunInput) => {
+      run: async (launch: AgentRunInput) => {
+        const input = {
+          ...launch,
+          root,
+          outputFile: join(root, 'fake-agent-streams', `${launch.runKey}-${launch.step}.txt`),
+        };
+        rmSync(input.outputFile, { force: true });
         const answer = await runner.run(input.step, input);
-        return answer ?? (answersInBlocks(input.step) ? blocks.run(input) : undefined);
+        // A fake agent that wrote a stream to its file is read as the real process's stdout is: through the launch's parser.
+        if (input.onOutput && existsSync(input.outputFile)) input.onOutput(readFileSync(input.outputFile, 'utf8'));
+        const given = answer ?? (answersInBlocks(input.step) ? await blocks.run(input) : undefined);
+        saidByReviewer(input, given);
+        return given;
       },
     })
     .overrideProvider(SCREEN_CAPTURE)

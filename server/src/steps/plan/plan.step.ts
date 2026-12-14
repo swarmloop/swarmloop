@@ -303,6 +303,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       conversation,
       documents: this.documents,
       visits: this.visits,
+      agentSteps: this.door.agentSteps,
       root: root(this.config),
       runtimeOf: (run) => this.profile(this.config.env, run).runtime,
       exchange: new StarterExchange(planChat, this.clock),
@@ -322,7 +323,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
   /** A stored visit of the plan step itself makes this a re-plan (a planner's turn in the chat is no plan visit); the session records the last definition sent into the shared chat. */
   private async sessionFor(run: RunEntity) {
     const { runtime } = this.profile(this.config.env, run);
-    const chat = await resumableChat(root(this.config), run.key, 'plan', runtime);
+    const chat = await resumableChat(this.door.agentSteps, root(this.config), run.key, 'plan', runtime);
     const planVisit = await this.visits.hasStepVisit(run.id, 'plan');
     const continued = planVisit ? chat : null;
     const received = chat?.chatId ? (chat.resultName ?? null) : null;

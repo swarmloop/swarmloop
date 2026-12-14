@@ -31,7 +31,6 @@ import { PaidUseWatch } from '../limits/paid-use-watch';
 import { LimitGuard } from '../limits/limit-guard';
 import { SERVER_PAUSE_NOTE } from '../../contract/states/server-pause';
 import { AttemptLog } from '../stream/live-output';
-import { withLaunchMarker } from '../stream/launch-marker';
 import { StartHold } from '../limits/start-hold';
 import { containerSampler } from '../../sandbox/containers/container-sampler';
 
@@ -95,12 +94,7 @@ export class AgentLaunch {
   }
 
   /** One launch of the process: spawn it, read its stream until it exits, and return what it did. */
-  async once(
-    input: LaunchInput,
-    runtime: AgentRuntime,
-    resumed: boolean,
-    priorOutput: string,
-  ): Promise<AgentRunResult> {
+  async once(input: LaunchInput, runtime: AgentRuntime, resumed: boolean): Promise<AgentRunResult> {
     const env = this.config.env;
     const credential = await this.credentialOf(input.runKey, runtime.name, input.login);
     const paidUse = await PaidUseWatch.open(runtime, this.settings, credential.owner);
@@ -152,7 +146,6 @@ export class AgentLaunch {
       awake = new AwakeTime(this.clock, SAMPLE_MS);
       live?.changed(input.runKey);
     }
-    const baseline = withLaunchMarker(priorOutput);
     const meter = new AttemptMeter(
       {
         model: input.model,
@@ -164,11 +157,11 @@ export class AgentLaunch {
       input.onRequest,
       input.onFinal,
     );
-    const log = new AttemptLog(input.outputFile, input.runKey, step, baseline, () => meter.billed(), live);
-    const sessionWrites = new SessionWrites(scope.sessionFile, runtime.name);
+    const log = new AttemptLog(input.runKey, step, () => meter.billed(), live);
+    const sessionWrites = new SessionWrites(scope.sessionFile);
     try {
       await scope.countLaunch(step);
-      await log.begin();
+      log.begin();
       const sessionUsd = (): number => (input.chatSpentUsd ?? 0) + meter.billed().usd;
 
       let chatId = input.resumeChatId;
@@ -185,6 +178,7 @@ export class AgentLaunch {
           completed: false,
           killReason,
           usd: sessionUsd(),
+          model: input.model,
           resultName: input.resultName,
         });
         process.kill();
@@ -232,6 +226,7 @@ export class AgentLaunch {
               completed: false,
               killReason: null,
               usd: sessionUsd(),
+              model: input.model,
               resultName: input.resultName,
             });
           }
@@ -274,7 +269,7 @@ export class AgentLaunch {
           timeout: () => guard.check(),
         },
       );
-      await log.close();
+      log.close();
       input.onLaunchEnd?.();
       const finished = this.clock.now();
       const priced = meter.billed();
@@ -285,13 +280,15 @@ export class AgentLaunch {
         completed: finishedByResult || (killReason === null && exitCode === 0),
         killReason: finalKillReason,
         usd: sessionUsd(),
+        model: input.model,
         resultName: input.resultName,
       });
       meter.flush(buffer);
       const end = tail.ending(runtime, buffer, this.clock.now(), paidUse.endedOn(finalKillReason));
       const exit = exitOutcome(finishedByResult, killReason, exitCode);
       const output = log.finish(exit.ending);
-      await log.close();
+      // The end line goes through the parser too, so it is stored as a status block. A newline first closes a line the stream left open.
+      input.onOutput?.(`\n${exit.ending}\n`);
       return {
         responseText: meter.answer(),
         chatId,
@@ -316,7 +313,7 @@ export class AgentLaunch {
       };
     } finally {
       await process.end();
-      await log.close();
+      log.close();
       await sessionWrites.settled();
     }
   }

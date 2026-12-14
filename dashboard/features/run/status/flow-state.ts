@@ -53,7 +53,7 @@ export function applyReviewLog(
   const chip = reviewChipName(entry.step);
   const status = reviewChipStatus(entry.body);
   const trimmed = entry.body.trim();
-  const live = trimmed !== '' && trimmed !== 'waiting for output' && trimmed !== 'starting';
+  const live = trimmed !== '' && trimmed !== 'waiting for output';
   const openReviews = new Set(memory.openReviews);
   if (status) {
     openReviews.delete(chip);

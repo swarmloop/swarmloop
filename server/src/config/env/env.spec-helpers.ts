@@ -29,7 +29,7 @@ export function testEnv(overrides: Partial<SwarmloopEnv> = {}): SwarmloopEnv {
     RECONCILE_MS: 60_000,
     MERGE_WATCH_MIN: 5,
     RECOVER_WAIT_MS: 600_000,
-    RETAIN_DONE_DAYS: 3,
+    LEGACY_RETAIN_DONE_DAYS: null,
     MIN_FREE_GB: 10,
     DOCKER_PRUNE: true,
     MAX_RUN_USD: 50,

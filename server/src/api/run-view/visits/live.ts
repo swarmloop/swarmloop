@@ -1,4 +1,4 @@
-import { stepOutput } from '../../../core/output/attempt-output';
+import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { HistoryView, LaunchView, VisitView } from '../../../contract/api';
 import type { LoopEventEntity } from '../../../history/entities';
 import { readLoopDetail } from '../../../history/visits/loop-detail';
@@ -6,17 +6,22 @@ import type { LiveSample } from '../../../contract/views/live';
 import { liveVisitKey } from '../../../contract/steps/visit-key';
 import { textSize } from '../../run-queries/log';
 
+/**
+ * The visit of a step that runs now. Its log holds only the note that nothing is stored yet: what the agent has
+ * stored is read by the paged transcript, never here, so this answer does not grow with the attempt.
+ */
 export async function liveVisit(
-  key: string,
+  events: Pick<StepEventLog, 'launchState'>,
+  runId: number,
   step: string,
-  root: string,
   attemptId: string | null,
   previousAttempt: number,
   startedAt: string,
   now: number,
   samples: LiveSample[] = [],
 ): Promise<VisitView> {
-  const body = (await stepOutput(root, key, step, attemptId)) || 'waiting for output\n';
+  const stored = attemptId !== null && (await events.launchState(runId, step, attemptId)) !== 'none';
+  const body = stored ? '' : 'waiting for output\n';
   const started = Date.parse(startedAt);
   return {
     id: -1,

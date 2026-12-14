@@ -1,55 +1,27 @@
 import { Injectable } from '@nestjs/common';
-import { StoredModels } from '../../agent/models/stored-models';
-import type { PricedRequest } from '../../agent/stream/request-usage';
-import { requestsOfStream } from '../../agent/stream/requests';
-import { AppConfig } from '../../config/env/env';
-import { agentFor } from '../../config/agents/agents';
-import { REVIEW_STEPS } from '../../contract/steps/steps';
+import { figuresOf } from '../../history/agent-calls/agent-call';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { RunEntity } from '../../history/entities';
-import type { AgentLaunchRequest } from '../../steps/shared/agent-start/agent-launch-request';
-import type { CallSubject } from '../../steps/shared/agent-start/call-context';
 
-/** The output files a step's attempt wrote: a code review writes one for each reviewer. */
-function filesOf(step: string): readonly string[] {
-  return step === 'code-review' ? REVIEW_STEPS : [step];
-}
-
-/** The requests one output file of an attempt holds, with what names their call and the agent that made them. */
-interface StreamedRequests {
-  subject: CallSubject;
-  agent: Pick<AgentLaunchRequest, 'runtime' | 'model' | 'effort'>;
-  requests: PricedRequest[];
-  /** The CLI's final usage was among them: the rows that count them hold its figures. */
-  final: boolean;
+/** What the log's rows hold for an attempt that no stored visit holds yet. */
+interface AttemptCalls {
+  tokensIn: number;
+  tokensOut: number;
+  usd: number;
+  callIds: number[];
 }
 
 /**
- * Reads what the output files of an attempt hold when its process died or a restart left its container running. The
- * agent kept making model requests that no server read. The settler hands them to the launcher, the one writer of the
- * log, before the visit is charged from the log's rows.
+ * Reads what an attempt whose process died has in the log. Every request was written to its row as it streamed, so the
+ * attempt's rows, whatever step they name (a reviewer, the report, a helper), hold its tokens and cost; no output is
+ * read. The settler charges the visit from them.
  */
 @Injectable()
 export class AttemptStream {
-  constructor(
-    private readonly config: AppConfig,
-    private readonly stored: StoredModels,
-  ) {}
+  constructor(private readonly calls: AgentCallRepository) {}
 
-  /** `outputOf` gives what the output file of a step of the attempt holds. */
-  async read(run: RunEntity, outputOf: (step: string) => Promise<string>): Promise<StreamedRequests[]> {
-    const found: StreamedRequests[] = [];
-    if (run.activeAttempt === null) return found;
-    for (const step of filesOf(run.currentStep)) {
-      const raw = await outputOf(step);
-      const agent =
-        raw.trim() === ''
-          ? null
-          : (agentFor(this.config.env, run, step) ?? agentFor(this.config.env, run, run.currentStep));
-      if (!agent) continue;
-      const prices = await this.stored.prices(agent.runtime);
-      const streamed = requestsOfStream(raw, prices, agent.model, agent.runtime);
-      found.push({ subject: { key: run.key, step, run }, agent, ...streamed });
-    }
-    return found;
+  async read(run: RunEntity): Promise<AttemptCalls> {
+    const rows = run.activeAttempt === null ? [] : await this.calls.rowsOfAttempt(run.activeAttempt);
+    return { ...figuresOf(rows), callIds: rows.map((row) => row.id) };
   }
 }

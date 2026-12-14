@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { attachmentsMount, briefMounts } from '../agent/launch/args';
 import { AppConfig } from '../config/env/env';
@@ -20,7 +20,8 @@ import { REASON } from '../contract/reasons/reason-words';
 import type { BacklogTurnResult } from '../agent-result/definitions/backlog-turn';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { plannerChatKey } from '../pipeline/backlog/planner/chat-key';
-import { sessionFileName, sessionHome } from '../history/accounts/session-group';
+import type { SessionState } from '../agent/limits/limits';
+import { sessionHome } from '../history/accounts/session-group';
 import { agentStateDir } from '../sandbox/launch/launch';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { CommandService } from '../pipeline/commands/command.service';
@@ -60,7 +61,9 @@ describe('a backlog of two repositories is planned, run and accepted through the
   let launches: {
     prompt: string;
     mount: ReturnType<typeof attachmentsMount>;
-    sessionFile?: string;
+    chatKey?: string;
+    /** The session its chat held when the turn started. */
+    stored: SessionState | null;
   }[];
 
   beforeEach(async () => {
@@ -72,13 +75,14 @@ describe('a backlog of two repositories is planned, run and accepted through the
       tasks: TASKS,
     });
     const scripted = blocks.run.bind(blocks);
-    blocks.run = (input) => {
+    blocks.run = async (input) => {
       if (input.step === 'backlog-plan') {
         const config = flow.app.app.get(AppConfig);
         launches.push({
           prompt: input.prompt ?? '',
           mount: attachmentsMount(attachmentsDir(config, input.runKey ?? '')),
-          sessionFile: input.sessionFile,
+          chatKey: input.chatKey,
+          stored: (await input.sessionFile?.read()) ?? null,
         });
       }
       return scripted(input);
@@ -137,6 +141,16 @@ describe('a backlog of two repositories is planned, run and accepted through the
     await storeRun(runs(), run);
   }
 
+  /** The brief file of a task in the planner chat's home. */
+  function briefOf(backlogId: number, slug: string): string {
+    const home = agentStateDir(
+      root(flow.app.app.get(AppConfig)),
+      plannerChatKey(backlogId),
+      sessionHome('backlog-plan'),
+    );
+    return join(home, 'briefs', 'tasks', `${slug}.md`);
+  }
+
   /** Every pass: the scheduler starts and merges, each run it started is delivered, and the server's own pass runs. */
   async function drive(id: number): Promise<void> {
     const { scheduler } = flow.backlog();
@@ -173,6 +187,10 @@ describe('a backlog of two repositories is planned, run and accepted through the
     expect((await backlogs().tasks(id)).map((task) => task.runKey)).toEqual([null, null]);
 
     await actions.runMilestone(OWNER, BACKLOG, 1);
+    // The start of a task takes its brief file away; the task that waits for it keeps its own.
+    expect([existsSync(briefOf(id, 'a')), existsSync(briefOf(id, 'b'))]).toEqual([true, true]);
+    await flow.backlog().scheduler.tick();
+    expect([existsSync(briefOf(id, 'a')), existsSync(briefOf(id, 'b'))]).toEqual([false, true]);
     await drive(id);
     await planner.whenIdle();
     await flow.tick();
@@ -222,9 +240,9 @@ describe('a backlog of two repositories is planned, run and accepted through the
 
     expect(launches).toHaveLength(2);
     const [first, second] = launches;
-    const session = sessionFileName(plannerChatKey(id), 'backlog-plan');
-    expect(first.sessionFile).toMatch(new RegExp(`${session}$`));
-    expect(second.sessionFile).toBe(first.sessionFile);
+    expect([first.chatKey, second.chatKey]).toEqual([plannerChatKey(id), plannerChatKey(id)]);
+    expect(first.stored).toBeNull();
+    expect(second.stored?.chatId).toBe('chat-backlog-plan');
     expect(first.prompt).toContain('You keep one chat for this backlog');
     expect(second.prompt).toContain('Thanks, carry on.');
     expect(second.prompt).not.toContain('You keep one chat for this backlog');
@@ -234,8 +252,29 @@ describe('a backlog of two repositories is planned, run and accepted through the
       [],
     );
     expect(mount).toMatchObject({ containerPath: '/work/brief', readonly: true });
-    expect(existsSync(join(mount.hostPath, 'decisions.md'))).toBe(true);
-    expect(existsSync(join(mount.hostPath, 'tasks', 'a.md'))).toBe(true);
+    const briefFile = join(mount.hostPath, 'tasks', 'a.md');
+    expect(existsSync(briefFile)).toBe(true);
+
+    const task = (await backlogs().tasks(id)).find((item) => item.slug === 'a')!;
+    await backlogs().saveTask({ ...task, description: 'A new brief of a.' });
+    expect(readFileSync(briefFile, 'utf8')).toBe('A new brief of a.');
+    await backlogs().addDecision({
+      backlogId: id,
+      text: 'Keep it small',
+      who: OWNER,
+      createdAt: '2026-11-12T10:00:00Z',
+    });
+    expect(readFileSync(join(mount.hostPath, 'decisions.md'), 'utf8')).toBe(
+      `- Keep it small (${OWNER}, 2026-11-12T10:00:00Z)\n`,
+    );
+
+    writeFileSync(briefFile, 'left alone');
+    await chat.post(OWNER, BACKLOG, 'One more thing.', 'third');
+    await planner.whenIdle();
+    expect(readFileSync(briefFile, 'utf8')).toBe('left alone');
+
+    await backlogs().deleteTask(task.id as number);
+    expect(existsSync(briefFile)).toBe(false);
   });
 });
 

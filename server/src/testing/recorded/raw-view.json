@@ -1,0 +1,108 @@
+{
+  "claude": [
+    {
+      "code": null,
+      "text": "I should read the file first.",
+      "type": "thinking"
+    },
+    {
+      "code": null,
+      "text": "I will read the file and run the tests.",
+      "type": "assistant"
+    },
+    {
+      "code": null,
+      "text": "<work>/demo/src/field.ts\nexport const field = 1;",
+      "type": "read"
+    },
+    {
+      "code": "shell",
+      "text": "npm test\nExit code 2\nfield is not 2",
+      "type": "shell"
+    },
+    {
+      "code": null,
+      "text": "api_retry, attempt 2",
+      "type": "retry"
+    },
+    {
+      "code": null,
+      "text": "The field test fails: it expects 2.",
+      "type": "result"
+    },
+    {
+      "code": null,
+      "text": "process exited 0",
+      "type": "status"
+    }
+  ],
+  "codex": [
+    {
+      "code": null,
+      "text": "I will run the tests.",
+      "type": "assistant"
+    },
+    {
+      "code": "shell",
+      "text": "npm test\nfield is not 2",
+      "type": "shell"
+    },
+    {
+      "code": null,
+      "text": "src/field.ts",
+      "type": "edit"
+    },
+    {
+      "code": null,
+      "text": "stream disconnected, retrying",
+      "type": "turn.failed"
+    },
+    {
+      "code": null,
+      "text": "The field test fails: it expects 2.",
+      "type": "assistant"
+    },
+    {
+      "code": null,
+      "text": "process exited 0",
+      "type": "status"
+    }
+  ],
+  "cursor": [
+    {
+      "code": null,
+      "text": "Look at the field.",
+      "type": "thinking"
+    },
+    {
+      "code": null,
+      "text": "I will run the tests.",
+      "type": "assistant"
+    },
+    {
+      "code": "shell",
+      "text": "npm test\nfield is not 2",
+      "type": "shell"
+    },
+    {
+      "code": null,
+      "text": "<work>/demo/src/field.ts\n1 files",
+      "type": "read"
+    },
+    {
+      "code": null,
+      "text": "reconnecting",
+      "type": "connection"
+    },
+    {
+      "code": null,
+      "text": "The field test fails: it expects 2.",
+      "type": "result"
+    },
+    {
+      "code": null,
+      "text": "process exited 0",
+      "type": "status"
+    }
+  ]
+}

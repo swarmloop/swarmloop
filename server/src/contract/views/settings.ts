@@ -60,4 +60,6 @@ export interface SettingsView {
   /** True when a runtime's price table could not be read: its list holds env's models only. */
   modelsLimited: boolean;
   server: ServerSetting[];
+  /** The days a finished run keeps its files, null for never, and whether the signed-in person may change it. */
+  retention: { days: 3 | 7 | 30 | null; canChange: boolean };
 }

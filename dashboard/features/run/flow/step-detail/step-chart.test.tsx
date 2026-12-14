@@ -43,6 +43,19 @@ describe('StepChart', () => {
     expect(screen.queryByRole('img', { name: 'CPU and memory' })).not.toBeInTheDocument();
   });
 
+  it('says the samples were removed with the run’s old files, only when the files were removed', () => {
+    const visit = visitView({ status: 'done', samples: [] });
+    const { rerender } = render(<StepChart visit={visit} filesRemoved />);
+    expect(screen.getByText(/CPU and memory samples were removed with the run.s old files/)).toBeInTheDocument();
+
+    rerender(<StepChart visit={visit} />);
+    expect(screen.queryByText(/were removed/)).not.toBeInTheDocument();
+
+    rerender(<StepChart visit={visitView({ samples: minute(2) })} filesRemoved />);
+    expect(screen.queryByText(/were removed/)).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'CPU and memory' })).toBeInTheDocument();
+  });
+
   it('does not count the sample of the server process as a container', () => {
     render(
       <StepChart

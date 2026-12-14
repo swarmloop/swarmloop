@@ -1,6 +1,8 @@
+import { seedSession } from '../../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { AGENT_RUNNER, type AgentRunInput, type AgentRunResult } from '../../../agent/run/runner';
 import { agentFor } from '../../../config/agents/agents';
@@ -45,7 +47,7 @@ describe('merge look', () => {
     const runtime = agentFor(app.app.get(AppConfig).env, parent, 'plan').runtime;
     mkdirSync(join(app.root, 'data'), { recursive: true });
     mkdirSync(agentStateDir(app.root, KEY, 'plan'), { recursive: true });
-    writeFileSync(join(app.root, 'data', `${KEY}-plan-session.json`), JSON.stringify({ chatId: 'chat-1', runtime }));
+    await seedSession(app.app.get(AgentStepRepository), KEY, 'plan', { chatId: 'chat-1', runtime });
     mkdirSync(join(app.root, 'worktrees', KEY, 'demo'), { recursive: true });
     const prompts: string[] = [];
     const startedAtVisit: string[][] = [];

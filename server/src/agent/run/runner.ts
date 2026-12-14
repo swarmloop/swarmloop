@@ -6,6 +6,7 @@ import { UserSettingRepository } from '../../history/accounts/user-setting.repos
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { Clock } from '../../core/clock';
+import { recordStepEvent } from '../../core/output/step-event-scope';
 import type { AgentTools } from '../../integrations/agent-runtime/agent-runtime';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { SandboxService } from '../../sandbox/sandbox.service';
@@ -23,13 +24,12 @@ import {
   foldAttempt,
   relaunchPlan,
   resendAfterOrphans,
-  carriedOutput,
   chatMissingAnswer,
   dropMissingChat,
 } from './session';
 
 export { buildAgentArgs, reviewBriefMount, spillPrompt } from '../launch/args';
-export { AGENT_CONTINUE, readSession } from './session';
+export { AGENT_CONTINUE } from './session';
 
 export const AGENT_RUNNER = Symbol('AGENT_RUNNER');
 
@@ -50,6 +50,24 @@ function chatSpendOf(input: AgentRunInput): ChatSpend {
 /** A launch that reported no session totals leaves the chat with none: the next session total counts whole. */
 function chatSpendAfter(chat: ChatSpend, attempt: AgentRunResult): ChatSpend {
   return { prior: attempt.reported ?? NO_USAGE, usd: chat.usd + attempt.usd };
+}
+
+/** Why the loop launches again in the same chat, in plain words. */
+function relaunchReason(attempt: AgentRunResult, prompt: string | null, ending: string | undefined): string {
+  if (attempt.killReason === 'loop') {
+    return 'loop hint';
+  }
+  if (prompt === null) {
+    return 'retry after a crash';
+  }
+  return prompt === backgroundKilledContinue(ending) ? 'orphaned background work' : 'continued';
+}
+
+/** A launch in the same chat is marked in the step's events; a launch with no chat starts a new one and is not. */
+function recordRelaunch(reason: string, chatId: string | null): void {
+  if (typeof chatId === 'string') {
+    recordStepEvent({ kind: 'agent.relaunched', reason, chatId });
+  }
 }
 
 @Injectable()
@@ -91,11 +109,9 @@ export class AgentProcessRunner {
       const env = this.config.env;
       const runtime = runtimeFor(input.runtime);
       await this.sandbox.assertReady(input.runtime);
-      const carried = await carriedOutput(input);
       let calls = 0;
       let tries = 0;
       let prompt = input.prompt;
-      let prior = carried;
       let chatId = input.resumeChatId;
       let resumed = chatId !== null;
       let chat = chatSpendOf(input);
@@ -115,7 +131,6 @@ export class AgentProcessRunner {
           },
           runtime,
           resumed,
-          prior,
         );
         merged = foldAttempt(merged, attempt);
         calls += attempt.calls;
@@ -132,7 +147,6 @@ export class AgentProcessRunner {
           // A container stopped from outside: relaunching into it only burns launches. The caller waits.
           return merged;
         }
-        prior = `${carried}${merged.output ?? ''}`;
         const budget = {
           halted: this.runStop.halted(input.runKey),
           attempts: tries,
@@ -141,6 +155,7 @@ export class AgentProcessRunner {
         if (resendAfterOrphans({ attempt, resumed, resent, budget })) {
           resent = true;
           chatId = attempt.chatId ?? chatId;
+          recordRelaunch('orphaned background work', chatId);
           prompt = backgroundKilledContinue(input.answerEnding);
           continue;
         }
@@ -172,6 +187,7 @@ export class AgentProcessRunner {
           return merged;
         }
         endedEarlyUsed ||= relaunch.prompt === backgroundKilledContinue(input.answerEnding);
+        recordRelaunch(relaunchReason(attempt, relaunch.prompt, input.answerEnding), relaunch.chatId);
         chatId = relaunch.chatId;
         resumed = relaunch.resumed;
         chat = resumed ? chat : NO_CHAT_SPEND;

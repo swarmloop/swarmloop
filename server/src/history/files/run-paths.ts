@@ -1,8 +1,8 @@
 import { rm } from 'fs/promises';
-import { basename, join, resolve, sep } from 'path';
+import { join } from 'path';
 import type { AppConfig } from '../../config/env/env';
 import { resolveRepoRoot } from '../../config/env/repo-root';
-import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { runStateFolder } from '../../core/files/run-folder';
 
 export function root(config: AppConfig): string {
   return resolveRepoRoot(config.env.SWARMLOOP_ROOT, __dirname);
@@ -27,12 +27,12 @@ export function uploadsDir(config: AppConfig): string {
  * sandbox layer, which history may not import).
  */
 export function attachmentsDir(config: AppConfig, key: string): string {
-  return runStateFolder(config, key, 'attachments');
+  return stateFolder(config, key, 'attachments');
 }
 
 /** The run's pictures: references, mockups and screenshots, read only for every agent. */
 export function imagesDir(config: AppConfig, key: string): string {
-  return runStateFolder(config, key, 'images');
+  return stateFolder(config, key, 'images');
 }
 
 /** Where the files a check wrote (screenshots, videos, traces) are kept, under the run's pictures. */
@@ -40,11 +40,6 @@ export function checkFilesDir(config: AppConfig, key: string): string {
   return join(imagesDir(config, key), 'check-files');
 }
 
-function runStateFolder(config: AppConfig, key: string, folder: string): string {
-  const states = resolve(root(config), 'data', 'agent-state');
-  const dir = resolve(states, key, folder);
-  if (basename(key) !== key || !dir.startsWith(`${states}${sep}`)) {
-    throw new SwarmloopError('run key is invalid');
-  }
-  return dir;
+function stateFolder(config: AppConfig, key: string, folder: string): string {
+  return join(runStateFolder(root(config), key), folder);
 }

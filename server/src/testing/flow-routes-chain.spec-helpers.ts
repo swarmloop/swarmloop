@@ -1,4 +1,5 @@
 import { storeRun } from './store-run.spec-helpers';
+import { memoryAgentSteps } from './memory-agent-steps';
 import type { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import type { RunEntity } from '../history/entities';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -84,7 +85,7 @@ export async function observeChain(): Promise<ObservedChain> {
     const again = await gate.askChain('ALONE-1', refusal('first'));
     turns.push(null);
     const ends = await gate.askChain('ALONE-1', refusal('second'));
-    const place = { root: '', env: {} as never };
+    const place = { root: '', env: {} as never, steps: memoryAgentSteps() };
     const asks = await mayAsk({ ...task, currentStep: 'code-review' }, {} as PlanChatStore, place);
     return {
       ...levels,
