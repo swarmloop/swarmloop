@@ -141,6 +141,16 @@ describe('a backlog of two repositories is planned, run and accepted through the
     await storeRun(runs(), run);
   }
 
+  /** The brief file of a task in the planner chat's home. */
+  function briefOf(backlogId: number, slug: string): string {
+    const home = agentStateDir(
+      root(flow.app.app.get(AppConfig)),
+      plannerChatKey(backlogId),
+      sessionHome('backlog-plan'),
+    );
+    return join(home, 'briefs', 'tasks', `${slug}.md`);
+  }
+
   /** Every pass: the scheduler starts and merges, each run it started is delivered, and the server's own pass runs. */
   async function drive(id: number): Promise<void> {
     const { scheduler } = flow.backlog();
@@ -177,6 +187,10 @@ describe('a backlog of two repositories is planned, run and accepted through the
     expect((await backlogs().tasks(id)).map((task) => task.runKey)).toEqual([null, null]);
 
     await actions.runMilestone(OWNER, BACKLOG, 1);
+    // The start of a task takes its brief file away; the task that waits for it keeps its own.
+    expect([existsSync(briefOf(id, 'a')), existsSync(briefOf(id, 'b'))]).toEqual([true, true]);
+    await flow.backlog().scheduler.tick();
+    expect([existsSync(briefOf(id, 'a')), existsSync(briefOf(id, 'b'))]).toEqual([false, true]);
     await drive(id);
     await planner.whenIdle();
     await flow.tick();

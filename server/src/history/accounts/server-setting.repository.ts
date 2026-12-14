@@ -21,8 +21,4 @@ export class ServerSettingRepository {
       manager.upsert(ServerSettingEntity, { key, value: JSON.stringify(value) }, ['key']),
     );
   }
-
-  async delete(key: string): Promise<void> {
-    await transaction(this.rows.manager.connection, (manager) => manager.delete(ServerSettingEntity, { key }));
-  }
 }

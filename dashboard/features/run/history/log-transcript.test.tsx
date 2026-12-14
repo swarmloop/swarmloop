@@ -37,14 +37,16 @@ describe('LogTranscript', () => {
     expect(fontOf(container.querySelector('pre'))).toContain('var(--font-mono)');
   });
 
-  it('offers earlier output only when there is some, and asks for it on a click', () => {
+  it('asks for earlier output when the person scrolls the log to its top, and only when there is some', () => {
     const loadEarlier = vi.fn();
     const messages = logMessages('starting the agent');
-    const { rerender } = render(<LogTranscript messages={messages} loadEarlier={loadEarlier} />);
+    const { container, rerender } = render(<LogTranscript messages={messages} loadEarlier={loadEarlier} />);
     expect(screen.queryByRole('button', { name: 'Show earlier output' })).toBeNull();
+    fireEvent.scroll(container.firstElementChild as Element);
+    expect(loadEarlier).not.toHaveBeenCalled();
 
     rerender(<LogTranscript messages={messages} hasEarlier loadEarlier={loadEarlier} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Show earlier output' }));
+    fireEvent.scroll(container.firstElementChild as Element);
 
     expect(loadEarlier).toHaveBeenCalledTimes(1);
   });

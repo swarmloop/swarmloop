@@ -161,6 +161,24 @@ export class BacklogRepository implements BacklogWriters {
     return (await toTasks(this.dataSource.manager, [row]))[0];
   }
 
+  /**
+   * Makes a change to the run row of a task outside the task writers (its start, or the return of a start that failed),
+   * then tells the listener what the task was and what it is, as it hears a task write.
+   */
+  async noting<T>(key: string, change: () => Promise<T>): Promise<T> {
+    const before = await this.taskOfRow(key);
+    const result = await change();
+    const after = await this.taskOfRow(key);
+    if (before && after && this.listener) await this.listener.taskSaved(before, after);
+    return result;
+  }
+
+  /** The task a run row holds as stored now, planned or started; null for a run outside a backlog. */
+  private async taskOfRow(key: string): Promise<BacklogTaskRecord | null> {
+    const row = await this.dataSource.manager.findOne(RunEntity, { where: { key, backlogId: Not(IsNull()) } });
+    return row ? (await toTasks(this.dataSource.manager, [row]))[0] : null;
+  }
+
   /** The task a run belongs to: its own, else the one of its epic (the run it is a part of); null for a run outside a backlog. */
   async findTaskOfRun(run: RunEntity): Promise<BacklogTaskRecord | null> {
     const own = await this.findTaskByRunKey(run.key);

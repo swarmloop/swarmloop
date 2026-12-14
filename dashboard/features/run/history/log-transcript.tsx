@@ -1,14 +1,19 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
 import { pieces } from './log-pieces';
 import type { LogMessage } from '@contract/readable-log/readable-log';
 
-/** The messages of a log, with a way to read earlier ones when the log was read in parts, and a note when its files were removed. */
+const WINDOW_HEIGHT = 360;
+
+/**
+ * The messages of a log and a note when its files were removed. A log read in parts has its own scrolling window:
+ * `loadEarlier` is called when the person scrolls it to the top while `hasEarlier`, and the window keeps the message
+ * it showed when the earlier ones arrive above it.
+ */
 export function LogTranscript({
   messages,
   hasEarlier = false,
@@ -21,20 +26,33 @@ export function LogTranscript({
   /** The run's old files were removed, and the full transcript with them. */
   filesRemoved?: boolean;
 }): ReactNode {
+  const scroller = useRef<HTMLDivElement>(null);
+  const heightBefore = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    if (node && heightBefore.current !== null) {
+      node.scrollTop = node.scrollHeight - heightBefore.current;
+      heightBefore.current = null;
+    }
+  }, [messages]);
   if (messages.length === 0 && !filesRemoved) {
     return null;
   }
   return (
-    <Box sx={{ display: 'grid', gap: 1 }}>
+    <Box
+      ref={scroller}
+      onScroll={(event) => {
+        if (hasEarlier && loadEarlier && event.currentTarget.scrollTop === 0) {
+          heightBefore.current = event.currentTarget.scrollHeight;
+          loadEarlier();
+        }
+      }}
+      sx={{ display: 'grid', gap: 1, ...(loadEarlier ? { maxHeight: WINDOW_HEIGHT, overflow: 'auto' } : {}) }}
+    >
       {filesRemoved ? (
         <Typography variant="body2" color="text.secondary">
           The full transcript was removed with the run&apos;s old files.
         </Typography>
-      ) : null}
-      {hasEarlier && loadEarlier ? (
-        <Button size="small" onClick={loadEarlier}>
-          Show earlier output
-        </Button>
       ) : null}
       {messages.map((message, index) => (
         <Message key={`${message.type}-${index}`} message={message} />

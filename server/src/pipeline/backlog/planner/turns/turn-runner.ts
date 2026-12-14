@@ -132,7 +132,6 @@ export class BacklogTurnRunner {
       await this.copyFiles(backlog.id as number, turnKey, held.messages);
       const stored = (await this.settings.read(backlog.owner))?.agents ?? null;
       const agents = backlogPlanAgents(this.config.env, stored);
-      // Before the brief: building it writes into the chat's state folder, which would hide a chat whose state is gone.
       const env = this.config.env;
       const planner = await plannerChatFor(
         {

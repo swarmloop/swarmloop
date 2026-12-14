@@ -67,7 +67,7 @@ export function AgentLogPanel({
             {tools ? 'show raw log' : open ? 'hide log' : 'show log'}
           </Button>
           {open ? (
-            <Box sx={{ mt: 1, maxHeight: DETAIL.maxHeight, overflow: 'auto' }}>
+            <Box sx={{ mt: 1 }}>
               <RawLog agent={agent} />
             </Box>
           ) : null}
