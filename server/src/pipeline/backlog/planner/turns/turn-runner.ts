@@ -18,7 +18,6 @@ import type { BacklogMessageRecord, BacklogRecord, BacklogTurnRecord } from '../
 import { BacklogRepository } from '../../../../history/backlog/backlog.repository';
 import { root } from '../../../../history/files/run-paths';
 import { UserSettingRepository } from '../../../../history/accounts/user-setting.repository';
-import { outputFileFor } from '../../../../core/output/attempt-output';
 import { ResultInvalid } from '../../../../steps/shared/questions/answer-errors';
 import { isModelOutage } from '../../../../steps/shared/limits/model-host-unavailable';
 import { AgentCallRecorder } from '../../../../steps/shared/agent-start/agent-call-recorder';
@@ -251,7 +250,6 @@ export class BacklogTurnRunner {
         runtime: ran.runtime,
         model: ran.model,
         effort: ran.effort ?? null,
-        transcript: outputFileFor(dir, turnKey, TURN_STEP, null),
       });
     };
     return async ({ prompt, resume, brief = planner.fresh, agent = agents[0] }) => {

@@ -105,6 +105,7 @@ import { PlannerRunPort } from './backlog/planner/run-port';
 import { BacklogPlanner } from './backlog/planner/backlog-planner';
 import { PlannerTurnActions } from './backlog/planner/actions';
 import { LeftQuestions } from './backlog/planner/facts/left-questions';
+import { TurnBriefFiles } from './backlog/planner/turns/turn-brief-files';
 import { BacklogTurnPrompt } from './backlog/planner/turns/turn-prompt';
 import { BacklogTurnRunner } from './backlog/planner/turns/turn-runner';
 import { TurnTakes } from './backlog/planner/turns/turn-takes';
@@ -240,6 +241,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     RunReasons,
     BacklogTurnState,
     BacklogTurnPrompt,
+    TurnBriefFiles,
     BacklogTurnWorkspace,
     BacklogTurnRunner,
     TurnTies,

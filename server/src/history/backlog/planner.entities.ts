@@ -82,7 +82,7 @@ export class BacklogTurnEntity {
   @Column({ name: 'duration_ms', type: 'integer', default: 0 })
   durationMs!: number;
 
-  /** The path of the transcript of the turn's agent visit. */
+  /** The path of the transcript an older turn stored. No turn stores one now; the column stays because migrations are additive. */
   @Column({ type: 'text', default: '' })
   transcript!: string;
 
