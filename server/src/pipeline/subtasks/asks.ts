@@ -115,15 +115,20 @@ export class SubtaskAsks {
     return this.planner.deliver(child, text);
   }
 
-  /** The decision of the planner to a question about a task, as text, or its escalation as it is. Null when it gave no usable answer. */
+  /**
+   * The decision of the planner to a question about a task, as text, or its escalation as it is. Null when it gave no
+   * usable answer. With `asker`, the run that asked, an answer that tells it to wait stores the tasks as its needs.
+   */
   async askAbout(
     opened: OpenedStep,
     task: Subtask,
     questions: string,
     contract: string,
+    asker?: RunEntity,
   ): Promise<string | Escalated | null> {
     const given = await this.planner.askAbout(opened, task, questions, contract);
     if (given === null || isEscalated(given)) return given;
+    if (asker && given.waitFor?.length) await this.planner.writeNeeds(asker, given.waitFor);
     return given.decision.trim();
   }
 

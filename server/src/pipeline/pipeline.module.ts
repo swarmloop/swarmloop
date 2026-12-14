@@ -94,6 +94,7 @@ import { MainRebaseSend } from './backlog/main/rebase-send';
 import { MainEnvironmentTry, MainImageBuild } from './backlog/main/environment-try';
 import { MainWaitWake } from './backlog/main/wait-wake';
 import { RedMainWait } from './backlog/main/red-main-wait';
+import { PartNeedsHold } from './subtasks/needs-hold';
 import { MainHeld } from './backlog/main/held';
 import { ServerStallWatch } from './housekeeping/server-stall-watch';
 import { BacklogScheduler } from './backlog/scheduling/scheduler';
@@ -226,6 +227,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     MainWaitWake,
     MainEnvironmentTry,
     RedMainWait,
+    PartNeedsHold,
     MainHeld,
     OneActiveMilestone,
     EpicFiles,
