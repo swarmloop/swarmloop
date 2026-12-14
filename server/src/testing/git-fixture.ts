@@ -10,8 +10,9 @@ import {
   statSync,
   writeFileSync,
 } from 'fs';
+import { rm } from 'fs/promises';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, sep } from 'path';
 
 /** The one file of the shared test helpers that runs git: it owns the real git calls of test setup. */
 export function gitOutput(cwd: string, args: string[]): string {
@@ -39,11 +40,13 @@ interface TemplateRepo {
  * The templates of one spec file: one folder, a template built once for each copier, name and branch, and one removal
  * of the folder. A copy goes through a staging folder in the test's root and is renamed into place, so the root never
  * holds half a repository, and a copy never writes into a repository that is already there. After `close`, a copy
- * fails: a template built then would have no owner to remove it.
+ * fails: a template built then would have no owner to remove it. A removal waits for the copies the store is serving:
+ * `close` during a copy leaves the folder to the copy, which removes it when it ends.
  */
 export class RepoTemplates {
   private folder: string | undefined;
   private closed = false;
+  private open = 0;
   private readonly copiers: Map<string, string>[] = [];
 
   /** The folder of the templates is made in `parent`. */
@@ -56,29 +59,44 @@ export class RepoTemplates {
     const built = new Map<string, string>();
     this.copiers.push(built);
     return (root, name, branch = 'main') => {
-      const id = `${name}\0${branch}`;
-      let base = built.get(id);
-      if (base === undefined) {
-        base = this.build(name, branch, commits);
-        built.set(id, base);
+      this.refuseAfterClose(name);
+      this.open += 1;
+      try {
+        const id = `${name}\0${branch}`;
+        let base = built.get(id);
+        if (base === undefined) {
+          base = this.build(name, branch, commits);
+          if (!this.closed) built.set(id, base);
+        }
+        return copyInto(root, base, name);
+      } finally {
+        this.open -= 1;
+        if (this.closed && this.open === 0) this.removeFolder();
       }
-      return copyInto(root, base, name);
     };
   }
 
   close(): void {
     this.closed = true;
-    if (this.folder) rmSync(this.folder, { recursive: true, force: true });
-    this.folder = undefined;
     for (const built of this.copiers) built.clear();
+    if (this.open === 0) this.removeFolder();
   }
 
-  private build(name: string, branch: string, commits: (repo: TemplateRepo) => void): string {
+  private removeFolder(): void {
+    if (this.folder) rmSync(this.folder, { recursive: true, force: true });
+    this.folder = undefined;
+  }
+
+  private refuseAfterClose(name: string): void {
     if (this.closed) {
       throw new Error(
         `The template of ${name} was asked for after the last test of its spec file ended: a test body ran on.`,
       );
     }
+  }
+
+  private build(name: string, branch: string, commits: (repo: TemplateRepo) => void): string {
+    this.refuseAfterClose(name);
     this.folder ??= mkdtempSync(join(this.parent, 'swarmloop-git-fixture-'));
     const base = mkdtempSync(join(this.folder, `${name}-`));
     const clone = join(base, name);
@@ -97,7 +115,34 @@ function holdsAnything(path: string): boolean {
   return existsSync(path) && (!statSync(path).isDirectory() || readdirSync(path).length > 0);
 }
 
+/** The roots being removed, each with the number of removals of it that are still running. */
+const removing = new Map<string, number>();
+
+/**
+ * Removes a test's root, which copies go into. From the first moment of the removal, a copy into the root or under it
+ * fails plainly, so no copy starts in a folder that is going away.
+ */
+export async function removeCopyRoot(root: string): Promise<void> {
+  removing.set(root, (removing.get(root) ?? 0) + 1);
+  try {
+    await rm(root, { recursive: true, force: true });
+  } finally {
+    const left = (removing.get(root) ?? 1) - 1;
+    if (left === 0) removing.delete(root);
+    else removing.set(root, left);
+  }
+}
+
+function refuseUnderRemoval(root: string): void {
+  for (const removed of removing.keys()) {
+    if (root === removed || root.startsWith(`${removed}${sep}`)) {
+      throw new Error(`${root} is being removed: a copy does not start after its folder's removal began.`);
+    }
+  }
+}
+
 function copyInto(root: string, base: string, name: string): { clone: string; remote: string } {
+  refuseUnderRemoval(root);
   const clone = join(root, name);
   const remote = join(root, `${name}.git`);
   mkdirSync(root, { recursive: true });
