@@ -1,8 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
 import type { StepView } from '../../contract/api';
-import { isReviewStep } from '../../contract/steps/steps';
+import { isReviewStep, type StepName } from '../../contract/steps/steps';
 import type { Clock } from '../../core/clock';
-import { isStep } from '../../core/errors/pipeline-result';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
@@ -32,13 +30,12 @@ interface StepDetailSources {
 }
 
 /** The page of one step of a run: its visits, and the commands, checks and report of the steps that have them. */
-export async function readStepDetail(sources: StepDetailSources, key: string, name: string): Promise<StepView> {
-  if (isReviewStep(name)) {
-    return sources.reviewers.step(key, name);
+export async function readStepDetail(sources: StepDetailSources, key: string, step: string): Promise<StepView> {
+  if (isReviewStep(step)) {
+    return sources.reviewers.step(key, step);
   }
-  if (!isStep(name)) {
-    throw new BadRequestException(`${name} is unknown`);
-  }
+  // The step route's schema allows only the steps of a run and the code-review steps.
+  const name = step as StepName;
   const run = await requireRun(sources.runs, key);
   const documents = await sources.documents.listDocuments(run.id);
   const stats = (await sources.visits.listStats(run.id)).filter((stat) => stat.step === name);

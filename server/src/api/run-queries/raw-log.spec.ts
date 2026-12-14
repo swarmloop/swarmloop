@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -99,16 +99,10 @@ describe('raw log from stored events', () => {
     }
   });
 
-  it('refuses an unknown attempt and a bad paging, and gives an empty page to a step that has not run', async () => {
+  it('refuses an unknown attempt, and gives an empty page to a step that has not run', async () => {
     const { queries, done } = await boot();
     try {
       await expect(queries.rawLog('proj-9', 'implement', 'nope')).rejects.toBeInstanceOf(NotFoundException);
-      await expect(queries.rawLog('proj-9', 'implement', null, { before: 'x' })).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
-      for (const query of [{ after: '-1' }, { limit: 'many' }]) {
-        await expect(queries.rawLog('proj-9', 'implement', null, query)).rejects.toBeInstanceOf(BadRequestException);
-      }
       await expect(queries.rawLog('missing', 'implement', null)).rejects.toBeInstanceOf(NotFoundException);
       expect(await queries.rawLog('proj-9', 'plan', null)).toEqual({ events: [], before: null });
     } finally {

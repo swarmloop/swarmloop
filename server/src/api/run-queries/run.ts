@@ -1,5 +1,5 @@
 import { roleOf } from '../../config/agents/agents';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import type { SwarmloopEnv } from '../../config/env/env';
 import type { FlowItem, FlowView, StepView } from '../../contract/api';
 import { pipelineStepOf } from '../../contract/steps/steps';
@@ -19,15 +19,9 @@ export async function requireRun(runs: RunRepository, key: string): Promise<RunE
   return run;
 }
 
-function count(value: string | undefined, name: string): number | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    throw new BadRequestException(`${name} is not a count`);
-  }
-  return parsed;
+/** The routes' query schemas proved the shape of a count, so a present value is a whole number. */
+function count(value: string | undefined): number | undefined {
+  return value === undefined ? undefined : Number(value);
 }
 
 /** The paging of the events route, from its query strings. */
@@ -36,7 +30,7 @@ export function eventPaging(query: { step?: string; after?: string; limit?: stri
   after?: number;
   limit?: number;
 } {
-  return { step: query.step, after: count(query.after, 'after'), limit: count(query.limit, 'limit') };
+  return { step: query.step, after: count(query.after), limit: count(query.limit) };
 }
 
 /** The `before`, `after` and `limit` of the transcript route: seqs and a page size, each a count. */
@@ -46,15 +40,15 @@ export function rawPaging(query: { before?: string; after?: string; limit?: stri
   limit?: number;
 } {
   return {
-    before: count(query.before, 'before'),
-    after: count(query.after, 'after'),
-    limit: count(query.limit, 'limit'),
+    before: count(query.before),
+    after: count(query.after),
+    limit: count(query.limit),
   };
 }
 
 /** The `before` and `size` of the log route: `size` bytes ending at the byte offset `before`, or at the end of the file. */
 export function logPaging(query: { before?: string; size?: string }): { before?: number; size?: number } {
-  return { before: count(query.before, 'before'), size: count(query.size, 'size') };
+  return { before: count(query.before), size: count(query.size) };
 }
 
 /** Whether the retention pass removed the run's files: its full transcripts and its CPU and memory samples. */
