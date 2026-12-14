@@ -7,6 +7,7 @@ import type {
   PlaywrightTestOptions,
   PlaywrightWorkerArgs,
   PlaywrightWorkerOptions,
+  Request,
 } from '@playwright/test';
 import { answerMs, phaseLine, timed, workerLine, type Phases } from './phase-lines.spec-helpers';
 import { openInWindowOfItsOwn, startWorker } from './worker-start.spec-helpers';
@@ -52,6 +53,29 @@ function watchFirstAnswers(page: Page, phases: Phases): void {
     if ((type === 'fetch' || type === 'xhr') && phases.firstApiAnswerMs === undefined) {
       phases.firstApiAnswerMs = answerMs(request);
     }
+  });
+}
+
+/**
+ * Keeps the page's last navigation of its main frame in the phases: when its request was sent, its response and why it
+ * failed, so that a test whose page never loaded says where its navigation stopped. The times count from `since`.
+ */
+function watchNavigation(page: Page, phases: Phases, since: number): void {
+  const isOwn = (request: Request): boolean => request.isNavigationRequest() && request.frame() === page.mainFrame();
+  let current: Request | undefined;
+  page.on('request', (request) => {
+    if (!isOwn(request)) return;
+    current = request;
+    phases.navigation = { requestMs: performance.now() - since };
+  });
+  page.on('response', (response) => {
+    if (response.request() !== current || !phases.navigation) return;
+    phases.navigation.status = response.status();
+    phases.navigation.responseMs = performance.now() - since;
+  });
+  page.on('requestfailed', (request) => {
+    if (request !== current || !phases.navigation) return;
+    phases.navigation.failure = request.failure()?.errorText ?? 'unknown';
   });
 }
 
@@ -119,6 +143,7 @@ export const rendererFixtures: Fixtures<
       phases.windowMs = ms;
       watchFirstAnswers(page, phases);
       const handedOutAt = performance.now();
+      watchNavigation(page, phases, handedOutAt);
       await use(page);
       phases.stepsMs = performance.now() - handedOutAt;
       phases.teardownMs = (await timed(() => page.close())).ms;
