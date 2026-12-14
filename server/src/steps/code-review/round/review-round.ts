@@ -83,7 +83,11 @@ interface RoundInput {
 export async function runRound(deps: ReviewDeps, input: RoundInput): Promise<Finished[]> {
   const documents = await deps.documents.listDocuments(input.opened.run.id);
   const changes = planChangesOf(documents);
-  const may = await mayAsk(input.opened.run, deps.chat, { root: deps.root, env: input.env });
+  const may = await mayAsk(input.opened.run, deps.chat, {
+    root: deps.root,
+    env: input.env,
+    steps: deps.door.agentSteps,
+  });
   const design = await designRulesOf(input.mounts, input.pages);
   const jobs = input.pending.map((reviewer) => reviewJob(reviewer, input, changes, may, design));
   const fix = fixNotes(documents, input.handoff);

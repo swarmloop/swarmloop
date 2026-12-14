@@ -7,6 +7,7 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { isPlannedRun } from '../../history/backlog/task-rows';
+import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { CommandService } from '../../pipeline/commands/command.service';
@@ -43,7 +44,8 @@ function doubles(row: Partial<RunEntity> = { title: null }) {
       return stored;
     }),
   };
-  return { runs, commands, settings, files, clock, runRows, stored, backlog };
+  const backlogs = { noting: jest.fn(<T>(_key: string, change: () => Promise<T>) => change()) };
+  return { runs, commands, settings, files, clock, runRows, backlogs, stored, backlog };
 }
 
 /** The start of the doubles, registered on a port, as the API registers it. */
@@ -53,6 +55,7 @@ function started(test: ReturnType<typeof doubles>): BacklogStartPort {
     port,
     test.runs as unknown as RunCommandsService,
     test.runRows as unknown as RunRepository,
+    test.backlogs as unknown as BacklogRepository,
     test.commands as unknown as CommandService,
     test.settings as unknown as UserSettingRepository,
     test.files,
@@ -165,6 +168,15 @@ describe('BacklogStart', () => {
     expect(test.files.names('backlog-task-7')).toEqual(['mockup.png']);
     expect(test.files.names('task-1')).toEqual([]);
     expect(test.stored).toEqual({ title: null });
+  });
+
+  it('tells the backlog about the claim and about the return of a start that failed, so the brief files hear them', async () => {
+    const test = doubles({ title: null });
+    test.commands.submit.mockRejectedValue(new Error('no start'));
+
+    await expect(started(test).start(request())).rejects.toThrow('no start');
+
+    expect(test.backlogs.noting.mock.calls.map(([key]) => key)).toEqual(['task-1', 'task-1']);
   });
 
   it('starts with no stored agents when the owner has no settings', async () => {

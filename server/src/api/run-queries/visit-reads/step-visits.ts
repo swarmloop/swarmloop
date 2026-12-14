@@ -1,9 +1,8 @@
-import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import type { VisitView } from '../../../contract/api';
 import type { LiveSample } from '../../../contract/views/live';
 import type { RunEntity } from '../../../history/entities';
-import { root } from '../../../history/files/run-paths';
+import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { LiveHub } from '../../../live/live.hub';
 import type { PipelineService } from '../../../pipeline/pipeline.service';
 import { liveVisit } from '../../run-view/visits/live';
@@ -11,7 +10,7 @@ import { storedVisits } from '../../run-view/visits/stored-visits';
 
 /** What the visits of one step are built from, read of the service that builds the step. */
 export interface StepVisitDeps {
-  config: AppConfig;
+  events: Pick<StepEventLog, 'launchState'>;
   clock: Clock;
   pipeline: Pick<PipelineService, 'claimed'>;
   live?: Pick<LiveHub, 'samplesOf'>;
@@ -23,22 +22,13 @@ export function reviewRunning({ pipeline }: StepVisitDeps, run: RunEntity): bool
 }
 
 export function runningVisit(
-  { config, clock }: StepVisitDeps,
+  { events, clock }: StepVisitDeps,
   run: RunEntity,
   name: string,
   previousAttempt: number,
   samples?: LiveSample[],
 ): Promise<VisitView> {
-  return liveVisit(
-    run.key,
-    name,
-    root(config),
-    run.activeAttempt,
-    previousAttempt,
-    run.updatedAt,
-    clock.now(),
-    samples,
-  );
+  return liveVisit(events, run.id, name, run.activeAttempt, previousAttempt, run.updatedAt, clock.now(), samples);
 }
 
 /** The visits of a step: the stored ones, then the one running now when the step is the current one. */

@@ -1,3 +1,4 @@
+import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { AgentProcessRunner } from '../../../agent/run/runner';
@@ -84,6 +85,7 @@ async function visitsOfOneChat(
     const launcher = new AgentLauncher(
       runner,
       new RunStop(),
+      db.app.get(AgentStepRepository),
       undefined,
       config,
       undefined,

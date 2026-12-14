@@ -1,3 +1,5 @@
+import { seedSession } from './memory-agent-steps';
+import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -257,7 +259,7 @@ export function epicMainKit(flow: () => Flow) {
     mkdirSync(join(root, 'data'), { recursive: true });
     mkdirSync(agentStateDir(root, KEY, 'plan'), { recursive: true });
     const runtime = agentFor(flow().app.app.get(AppConfig).env, await runs().findRun(KEY), 'plan').runtime;
-    writeFileSync(join(root, 'data', `${KEY}-plan-session.json`), JSON.stringify({ chatId: 'chat-1', runtime }));
+    await seedSession(flow().app.app.get(AgentStepRepository), KEY, 'plan', { chatId: 'chat-1', runtime });
     await documents().putDocument((await runs().findRun(KEY))!, 'contract', '- api (owner a): the api\n');
     await flow().app.pipeline.step('implement', KEY);
     await flow().app.app.get(CommandService).idle();

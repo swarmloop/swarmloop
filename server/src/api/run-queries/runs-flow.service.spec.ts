@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { resultAnswer, reviewLog } from '../../testing/result-answer';
+import { checkedSections, resultAnswer } from '../../testing/result-answer';
 
-import { mkdir, mkdtemp, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp } from 'fs/promises';
 
 import { tmpdir } from 'os';
 
@@ -22,7 +22,15 @@ import { LiveHub } from '../../live/live.hub';
 import { RunQueriesService } from './run-queries.service';
 
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
-import { seededBoot } from '../runs-boot.spec-helpers';
+import { countLaunches, seededBoot, storeLaunch } from '../runs-boot.spec-helpers';
+
+/** What a reviewer's agent says to end its review. */
+function reviewLog(decision: 'ok' | 'return'): string {
+  return resultAnswer('notes', { decision, review: 'notes', summary: ['notes'], ...checkedSections('code') });
+}
+
+/** An agent that decided: it said its answer and its process ended. */
+const decided = (decision: 'ok' | 'return') => ({ launched: true, ended: true, said: [reviewLog(decision)] });
 
 /** The model an agent's visit names; a visit that names none is no agent visit and the board does not count it. */
 const AGENT_MODEL = 'claude-opus-5-5';
@@ -47,8 +55,7 @@ describe('runs api', () => {
         0,
       );
       expect(flow.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'prepare')?.attempts).toBe(0);
-      await mkdir(join(root, 'data'), { recursive: true });
-      await writeFile(join(root, 'data', 'proj-6-requirements-launches.txt'), '1\n1\n');
+      await countLaunches(app, 'proj-6', 'requirements', 2);
       const recorded = await app.get(RunQueriesService).flow('proj-6');
       expect(
         recorded.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'requirements')?.attempts,
@@ -145,7 +152,7 @@ describe('runs api', () => {
       const run = await save(app.get(RunRepository), 'proj-rerun', 'implement', 'running');
       await app.get(VisitRepository).finishVisit(run, { ...visit('implement', 'waiting'), model: AGENT_MODEL });
       await mkdir(join(root, 'data'), { recursive: true });
-      await writeFile(join(root, 'data', 'proj-rerun-implement-launches.txt'), '1\n');
+      await countLaunches(app, 'proj-rerun', 'implement', 1);
       const runs = app.get(RunQueriesService);
       const detail = await runs.step('proj-rerun', 'implement');
       const chip = (await runs.flow('proj-rerun')).phases
@@ -283,11 +290,10 @@ describe('runs api', () => {
         samples: [{ sampledAt: now, cpuPercent: 40, rssBytes: 2048, source: 'agent' }],
         documents: [{ kind: 'review_requirements', fileName: '', body: 'old\ndecision: return\n' }],
       });
-      await mkdir(join(root, 'data'), { recursive: true });
-      await writeFile(
-        join(root, 'data', 'proj-30-code-review-requirements-output.txt'),
-        `old\n${reviewLog('ok', 'cleared')}`,
-      );
+      // The finished visit names its attempt, which is where the reviewer's agent said its answer.
+      const [stat] = await visits.listStats(run.id);
+      await visits.saveStat(Object.assign(stat, { attemptId: run.activeAttempt }));
+      await storeLaunch(app, run, 'code-review-requirements', decided('ok'));
       const runs = app.get(RunQueriesService);
       const detail = await runs.step('proj-30', 'code-review-requirements');
       expect(detail.visits.at(-1)?.status).toBe('done');
@@ -323,20 +329,13 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-reviewers-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
-      await save(app.get(RunRepository), 'proj-20', 'code-review', 'running');
-      await writeFile(
-        join(root, 'data', 'proj-20-code-review-code-output.txt'),
-        `${JSON.stringify({ type: 'thinking', text: 'look' })}\n${JSON.stringify({
-          type: 'result',
-          result: resultAnswer('notes', { decision: 'ok', review: 'notes', summary: [] }),
-          usage: { inputTokens: 8, outputTokens: 2 },
-        })}\nprocess exited 0\n`,
-      );
-      await writeFile(
-        join(root, 'data', 'proj-20-code-review-behavior-output.txt'),
-        `${JSON.stringify({ type: 'thinking', text: 'still' })}\n`,
-      );
+      const run = await save(app.get(RunRepository), 'proj-20', 'code-review', 'running');
+      await storeLaunch(app, run, 'code-review-code', {
+        launched: true,
+        ended: true,
+        said: ['look', resultAnswer('notes', { decision: 'ok', review: 'notes', summary: [] })],
+      });
+      await storeLaunch(app, run, 'code-review-behavior', { launched: true, said: ['still'] });
       const runs = app.get(RunQueriesService);
       const flow = await runs.flow('proj-20');
       const chips = flow.phases.find((phase) => phase.phase === 'code-review')?.steps ?? [];
@@ -352,7 +351,8 @@ describe('runs api', () => {
       expect(chips.find((step) => step.name === 'code-review')?.status).toBe('running');
       const code = await runs.step('proj-20', 'code-review-code');
       expect(code.visits.at(-1)?.status).toBe('done');
-      expect(code.visits.at(-1)?.documents.some((item) => item.body.includes('"look"'))).toBe(true);
+      // A running step's answer carries no transcript: the paged transcript reads what the reviewer said.
+      expect(code.visits.at(-1)?.documents.some((item) => item.body.includes('look'))).toBe(false);
       const behavior = await runs.step('proj-20', 'code-review-behavior');
       expect(behavior.visits.at(-1)?.status).toBe('running');
     } finally {
@@ -364,12 +364,8 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-spend-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
       const run = await save(app.get(RunRepository), 'proj-21', 'code-review', 'running');
-      await writeFile(
-        join(root, 'data', 'proj-21-code-review-security-output.txt'),
-        `${JSON.stringify({ type: 'thinking', text: 'still' })}\n`,
-      );
+      await storeLaunch(app, run, 'code-review-security', { launched: true, said: ['still'] });
       const calls = app.get(AgentCallRepository);
       const attemptId = run.activeAttempt!;
       await seedCall(calls, {
@@ -433,18 +429,12 @@ describe('runs api', () => {
     }
   });
 
-  it('leaves a starting reviewer idle while code-review is running', async () => {
+  it('shows a reviewer that has not launched as running with no visit while another has launched', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-starting-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
-      await save(app.get(RunRepository), 'proj-32', 'code-review', 'running');
-      await writeFile(join(root, 'data', 'proj-32-code-review-requirements-output.txt'), 'starting\n');
-      await writeFile(join(root, 'data', 'proj-32-code-review-report-output.txt'), 'starting\n');
-      await writeFile(
-        join(root, 'data', 'proj-32-code-review-behavior-output.txt'),
-        `${JSON.stringify({ type: 'thinking', text: 'still' })}\n`,
-      );
+      const run = await save(app.get(RunRepository), 'proj-32', 'code-review', 'running');
+      await storeLaunch(app, run, 'code-review-behavior', { launched: true, said: ['still'] });
       const runs = app.get(RunQueriesService);
       const chips = (await runs.flow('proj-32')).phases.find((phase) => phase.phase === 'code-review')?.steps ?? [];
       expect(chips.find((step) => step.name === 'code-review-requirements')?.status).toBe('running');
@@ -458,21 +448,20 @@ describe('runs api', () => {
     }
   });
 
-  it('leaves the report idle while its log is starting and angles are stored', async () => {
+  it('shows the report running once it launched, with angles stored', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-report-starting-'));
     const app = await seededBoot(root);
     try {
       const runRepository = app.get(RunRepository);
       const visits = app.get(VisitRepository);
-      await mkdir(join(root, 'data'), { recursive: true });
       const ok = await save(runRepository, 'proj-33', 'code-review', 'running');
-      await writeFile(join(root, 'data', 'proj-33-code-review-report-output.txt'), 'starting\n');
+      await storeLaunch(app, ok, 'code-review-report', { launched: true });
       await visits.finishVisit(ok, {
         ...visit('code-review', 'done'),
         documents: [{ kind: 'review_quality', fileName: '', body: 'notes\ndecision: ok\n' }],
       });
       const returned = await save(runRepository, 'proj-34', 'code-review', 'running');
-      await writeFile(join(root, 'data', 'proj-34-code-review-report-output.txt'), 'starting\n');
+      await storeLaunch(app, returned, 'code-review-report', { launched: true });
       await visits.finishVisit(returned, {
         ...visit('code-review', 'waiting'),
         documents: [{ kind: 'review_quality', fileName: '', body: 'notes\ndecision: return\n' }],
@@ -484,7 +473,7 @@ describe('runs api', () => {
           ?.steps.find((step) => step.name === 'code-review');
       expect((await chip('proj-33'))?.status).toBe('running');
       expect((await chip('proj-34'))?.status).toBe('running');
-      await writeFile(join(root, 'data', 'proj-33-code-review-report-output.txt'), 'process started\n');
+      await storeLaunch(app, ok, 'code-review-report', { said: ['working'] });
       expect((await chip('proj-33'))?.status).toBe('running');
     } finally {
       await app.close();
@@ -495,9 +484,8 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-live-chart-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
-      await save(app.get(RunRepository), 'proj-31', 'code-review', 'running');
-      await writeFile(join(root, 'data', 'proj-31-code-review-quality-output.txt'), reviewLog('ok'));
+      const run = await save(app.get(RunRepository), 'proj-31', 'code-review', 'running');
+      await storeLaunch(app, run, 'code-review-quality', decided('ok'));
       const now = new Date().toISOString();
       app.get(LiveHub).log({
         key: 'proj-31',
@@ -518,13 +506,9 @@ describe('runs api', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-fail-'));
     const app = await seededBoot(root);
     try {
-      await mkdir(join(root, 'data'), { recursive: true });
-      await writeFile(join(root, 'data', 'proj-22-code-review-code-output.txt'), reviewLog('ok'));
-      await writeFile(
-        join(root, 'data', 'proj-22-code-review-behavior-output.txt'),
-        `${JSON.stringify({ type: 'thinking', text: 'nope' })}\nprocess exited 0\n`,
-      );
-      await save(app.get(RunRepository), 'proj-22', 'code-review', 'failed');
+      const run = await save(app.get(RunRepository), 'proj-22', 'code-review', 'failed');
+      await storeLaunch(app, run, 'code-review-code', decided('ok'));
+      await storeLaunch(app, run, 'code-review-behavior', { launched: true, said: ['nope'], ended: true });
       const chips =
         (await app.get(RunQueriesService).flow('proj-22')).phases.find((phase) => phase.phase === 'code-review')
           ?.steps ?? [];
@@ -544,7 +528,7 @@ describe('runs api', () => {
       const visits = app.get(VisitRepository);
       const run = await save(runs, 'proj-25', 'code-review', 'waiting');
       await mkdir(join(root, 'data'), { recursive: true });
-      await writeFile(join(root, 'data', 'proj-25-code-review-quality-launches.txt'), '1\n');
+      await countLaunches(app, 'proj-25', 'code-review-quality', 1);
       await visits.finishVisit(run, {
         ...visit('code-review', 'done'),
         documents: [{ kind: 'review_quality', fileName: '', body: 'notes\ndecision: ok\n' }],

@@ -1,0 +1,353 @@
+import 'reflect-metadata';
+import { storeRun } from '../../../testing/store-run.spec-helpers';
+import { mkdtemp } from 'fs/promises';
+import { DataSource } from 'typeorm';
+import { PhaseTimes } from '../../../core/output/phase-times';
+import { FakeClock } from '../../../core/fake-clock.spec-helpers';
+import { meterDatabase } from '../../sqlite-meter.spec-helpers';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { AuthService } from '../../../auth/sessions/auth.service';
+import { Clock } from '../../../core/clock';
+import { PipelineService } from '../../../pipeline/pipeline.service';
+import { RunUsageReader } from '../../run-usage';
+import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
+import { seedCall } from '../../../history/agent-calls/agent-call.spec-helpers';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { VisitRepository } from '../../../history/visits/visit.repository';
+import { RunWaitLog } from '../../../history/waits/run-wait.log';
+import { LiveHub } from '../../../live/live.hub';
+import { CommandService } from '../../../pipeline/commands/command.service';
+import { ContainerGate } from '../../../sandbox/containers/container-gate';
+import { writeRunState } from '../../../history/run-state';
+import { visit } from '../../../testing/runs.spec-helpers';
+import { LiveGateway } from '../../live.gateway';
+import { noDone, noPush } from '../../live.gateway.spec-helpers';
+import { pageOf } from './page';
+import { RunListRows } from './rows';
+import { freshView, runOf, seedRuns, SEEDED } from './rows.spec-helpers';
+import { RunQueriesService } from '../run-queries.service';
+import { seededBoot } from '../../runs-boot.spec-helpers';
+
+const NOW = '2026-11-12T10:00:00Z';
+
+async function withApp(body: (app: Awaited<ReturnType<typeof seededBoot>>) => Promise<void>): Promise<void> {
+  const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-run-list-rows-')));
+  // The estimates move with the clock, and these specs compare lists read at different moments.
+  const frozen = jest.spyOn(Date, 'now').mockReturnValue(Date.parse(NOW));
+  try {
+    await body(app);
+  } finally {
+    frozen.mockRestore();
+    await app.close();
+  }
+}
+
+const backlogFor = (name: string) => ({
+  name,
+  owner: 'ada',
+  repositories: ['web'],
+  mergeMode: 'green' as const,
+  paused: false,
+  createdAt: NOW,
+});
+
+const taskIn = (backlogId: number, milestoneId: number | null, runKey: string | null) => ({
+  backlogId,
+  milestoneId,
+  slug: 'one',
+  title: 'One',
+  description: 'Do it',
+  repositories: ['web'],
+  covers: [],
+  depends: [],
+  files: [],
+  proof: [],
+  attachments: [],
+  manual: false,
+  fixesMain: null,
+  fixesFlaky: null,
+  status: 'running' as const,
+  runKey,
+  note: '',
+  runNow: false,
+  mergeOk: false,
+  merged: {},
+  madeBy: 'person' as const,
+  position: 1,
+  createdAt: NOW,
+});
+
+describe('RunListRows', () => {
+  describe('update', () => {
+    /** One changed subtask of a list of `total` runs: what its update reads and returns, and the statements it runs. */
+    async function changedSubtask(app: Awaited<ReturnType<typeof seededBoot>>, total: number) {
+      await seedRuns(app, total);
+      const rows = app.get(RunListRows);
+      const meter = meterDatabase(app.get(DataSource));
+      await rows.read();
+      const child = await runOf(app, SEEDED.open);
+      await storeRun(app.get(RunRepository), child);
+      app.get(RunRepository).notify(child.key);
+      return meter.measure(() => rows.update([child.key], new PhaseTimes(app.get(Clock))));
+    }
+
+    it('reads and returns only the changed subtask and its parent, whatever the size of the list', () =>
+      withApp(async (app) => {
+        const small = await changedSubtask(app, 400);
+        expect(small.result.read).toEqual([SEEDED.open, SEEDED.parent]);
+        expect(small.result.rows.map((row) => row.key).sort()).toEqual([SEEDED.parent, SEEDED.open].sort());
+        expect(small.result.removed).toEqual([]);
+        expect(small.strings.filter((text) => text.startsWith('plain-'))).toEqual([]);
+      }));
+
+    it('runs the same statements when the kept runs double', async () => {
+      let few: string[] = [];
+      await withApp(async (app) => {
+        few = (await changedSubtask(app, 100)).sources;
+      });
+      await withApp(async (app) => {
+        expect((await changedSubtask(app, 200)).sources).toEqual(few);
+      });
+      expect(few.length).toBeGreaterThan(0);
+    });
+
+    it('sums no spend of an open run it did not read again', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        const calls = app.get(AgentCallRepository);
+        await seedCall(calls, { runKey: SEEDED.plain, usd: 1 });
+        await rows.read();
+        await seedCall(calls, { runKey: SEEDED.plain, usd: 0.5 });
+        const child = await runOf(app, SEEDED.open);
+        app.get(RunRepository).notify(child.key);
+        await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        const plain = (await rows.update([SEEDED.plain], new PhaseTimes(app.get(Clock)))).rows[0];
+        expect(plain.usd).toBe(1);
+        expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.plain)?.usd).toBe(1.5);
+      }));
+
+    it('times each phase on the PhaseTimes it is given', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await runOf(app, SEEDED.open);
+        app.get(RunRepository).notify(child.key);
+        const phases = new PhaseTimes(new FakeClock());
+        await rows.update([child.key], phases);
+        const named = phases
+          .line()
+          .split(', ')
+          .map((part) => part.replace(/ \d+ ms$/, ''));
+        expect(named).toEqual([
+          'wait log',
+          'eta table',
+          're-read',
+          'documents',
+          'figures',
+          'states',
+          'waits',
+          'spend',
+          'assemble',
+        ]);
+      }));
+
+    it('returns a removed run and the parent row without it', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await runOf(app, SEEDED.open);
+        await app.get(RunRepository).remove(child);
+        app.get(RunRepository).notify(child.key);
+        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        expect(update.removed).toEqual([child.key]);
+        expect(update.rows.map((row) => row.key)).toEqual([SEEDED.parent]);
+        expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.parent)).toEqual(update.rows[0]);
+      }));
+
+    it('still reports a removed run when the update that found it failed', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await runOf(app, SEEDED.open);
+        await app.get(RunRepository).remove(child);
+        app.get(RunRepository).notify(child.key);
+        jest.spyOn(app.get(BacklogRepository), 'labelsFor').mockRejectedValueOnce(new Error('boom'));
+        await expect(rows.update([child.key], new PhaseTimes(app.get(Clock)))).rejects.toThrow('boom');
+        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        expect(update.removed).toEqual([child.key]);
+      }));
+
+    it('still reports a removed run after a page read found it first', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await runOf(app, SEEDED.open);
+        await app.get(RunRepository).remove(child);
+        app.get(RunRepository).notify(child.key);
+        expect((await rows.read()).view.runs.map((row) => row.key)).not.toContain(child.key);
+        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        expect(update.removed).toEqual([child.key]);
+        expect(update.rows.map((row) => row.key)).toEqual([SEEDED.parent]);
+        const next = await rows.update([], new PhaseTimes(app.get(Clock)));
+        expect(next).toEqual({ rows: [], removed: [], read: [] });
+      }));
+
+    it('still returns a run a page read read again, once', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        await app.get(DocumentRepository).putDocument(await runOf(app, SEEDED.plain), 'requirements', 'changed');
+        await rows.read();
+        const update = await rows.update([], new PhaseTimes(app.get(Clock)));
+        expect(update.read).toEqual([SEEDED.plain]);
+        expect(update.rows.map((row) => row.key)).toEqual([SEEDED.plain]);
+        expect((await rows.update([], new PhaseTimes(app.get(Clock)))).read).toEqual([]);
+      }));
+  });
+
+  it('gives an ended run its ended time and a plain run its steps, and an epic neither', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 10);
+      const runs = app.get(RunRepository);
+      const ended = await runOf(app, SEEDED.open);
+      writeRunState(ended, { status: 'done', currentStep: 'commit', doneAt: '2026-11-12T09:00:00Z' });
+      await storeRun(runs, ended);
+      const rows = (await freshView(app)).runs;
+      const row = (key: string) => rows.find((entry) => entry.key === key);
+      expect(row(SEEDED.open)?.endedAt).toBe('2026-11-12T09:00:00Z');
+      expect(row(SEEDED.plain)).not.toHaveProperty('endedAt');
+      expect(row(SEEDED.plain)?.steps).toEqual(expect.objectContaining({ done: expect.any(Number) }));
+      expect(row(SEEDED.parent)).not.toHaveProperty('steps');
+      expect(row(SEEDED.parent)).toHaveProperty('taskCounts');
+    }));
+
+  it('reads the cost of an open run on each read, and takes that of a done run from its stored figures', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 10);
+      await app.get(RunWaitLog).settled();
+      const rows = app.get(RunListRows);
+      const costOf = async (key: string) => (await rows.read()).view.runs.find((run) => run.key === key)?.usd;
+      const calls = app.get(AgentCallRepository);
+      await seedCall(calls, { runKey: SEEDED.plain, usd: 1 });
+      await seedCall(calls, { runKey: SEEDED.done, usd: 2 });
+      expect(await costOf(SEEDED.plain)).toBe(1);
+      expect(await costOf(SEEDED.done)).toBe(0);
+
+      await seedCall(calls, { runKey: SEEDED.plain, usd: 0.5 });
+      app.get(RunRepository).notify(SEEDED.done);
+      expect(await costOf(SEEDED.plain)).toBe(1.5);
+      expect(await costOf(SEEDED.done)).toBe(0);
+    }));
+
+  it('works out the figures of a done run that has none when it reads it', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 10);
+      await app.get(RunWaitLog).settled();
+      const rows = app.get(RunListRows);
+      await seedCall(app.get(AgentCallRepository), { runKey: SEEDED.done, usd: 2 });
+      await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = ?`, [SEEDED.done]);
+      app.get(RunRepository).notify(SEEDED.done);
+
+      expect((await rows.read()).view.runs.find((run) => run.key === SEEDED.done)?.usd).toBe(2);
+    }));
+
+  it('keeps a list equal to a fresh build after changes, a new run, a removed run and a merged subtask', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 400);
+      const rows = app.get(RunListRows);
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      await rows.read();
+      const same = async () => expect((await rows.read()).view).toEqual(await freshView(app));
+
+      await documents.putDocument(await runOf(app, SEEDED.untitled), 'requirements', 'Another\n');
+      await same();
+
+      const open = await runOf(app, SEEDED.open);
+      open.status = 'failed';
+      open.currentStep = 'checks';
+      await storeRun(runs, open);
+      await same();
+
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const commands = app.get(CommandService);
+      commands.register('answer', () => held.then(() => null));
+      await commands.accept('answer', SEEDED.plain, {});
+      await same();
+      release();
+      await commands.idle();
+      await same();
+
+      await app.get(VisitRepository).finishVisit(await runOf(app, SEEDED.plain), {
+        ...visit('implement', 'done'),
+        durationMs: 4000,
+      });
+      await same();
+
+      const backlogs = app.get(BacklogRepository);
+      const backlog = await backlogs.saveBacklog(backlogFor('swarmloop'));
+      const third = await backlogs.saveMilestone({
+        backlogId: backlog.id as number,
+        number: 3,
+        title: 'Third',
+        goal: '',
+        status: 'active',
+        createdAt: NOW,
+      });
+      const fourth = await backlogs.saveMilestone({
+        backlogId: backlog.id as number,
+        number: 4,
+        title: 'Fourth',
+        goal: '',
+        status: 'active',
+        createdAt: NOW,
+      });
+      const saved = await backlogs.saveTask(taskIn(backlog.id as number, third.id as number, 'plain-2'));
+      await same();
+      await backlogs.transaction((writers) =>
+        writers.saveTask({ ...taskIn(backlog.id as number, fourth.id as number, 'plain-2'), id: saved.id }),
+      );
+      await same();
+
+      await runs.openWaiting('brand-new', '/target');
+      await same();
+      await runs.remove(await runOf(app, 'plain-3'));
+      await same();
+
+      const done = await runOf(app, SEEDED.done);
+      done.mergeOutcome = JSON.stringify({ merged: {} });
+      await storeRun(runs, done);
+      await same();
+    }));
+
+  it('sends a connecting socket the runs of a fresh build', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 40);
+      const gateway = new LiveGateway(
+        app.get(LiveHub),
+        app.get(RunQueriesService),
+        app.get(AuthService),
+        new ContainerGate(),
+        app.get(RunListRows),
+        app.get(Clock),
+        new RunUsageReader(app.get(RunRepository), app.get(PipelineService), app.get(Clock)),
+        noDone(),
+        noPush(),
+      );
+      const told: Array<[string, unknown]> = [];
+      await gateway.handleConnection({ emit: (name: string, entry: unknown) => told.push([name, entry]) } as never);
+      expect(told.find(([name]) => name === 'runs')?.[1]).toEqual(
+        pageOf((await freshView(app)).runs, { part: 'active', q: '' }),
+      );
+    }));
+});

@@ -1,3 +1,4 @@
+import { memoryAgentSteps } from '../testing/memory-agent-steps';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { RunStop } from '../agent/run/stop';
 import { tmpdir } from 'os';
@@ -125,6 +126,7 @@ describe('working directory block', () => {
         },
       } as never,
       new RunStop(),
+      memoryAgentSteps(),
     ).launch({
       root,
       run: { agentCalls: 0, spentUsd: 0 } as never,
@@ -155,6 +157,7 @@ describe('working directory block', () => {
         },
       } as never,
       new RunStop(),
+      memoryAgentSteps(),
     ).launch({
       root,
       run: { agentCalls: 0, spentUsd: 0 } as never,
@@ -600,6 +603,7 @@ describe('agent step whose start the door refused', () => {
         golden.stepEvents,
       );
       const door = {
+        agentSteps: memoryAgentSteps(),
         inVisit: async () => {
           throw error;
         },

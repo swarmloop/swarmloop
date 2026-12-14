@@ -4,6 +4,7 @@ import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
@@ -34,6 +35,8 @@ export interface MessageDeps {
   conversation: PlanConversation;
   documents: DocumentRepository;
   visits: VisitRepository;
+  /** Where the plan chat's session is kept. */
+  agentSteps: AgentStepRepository;
   /** The root the run's worktrees and chats live under. */
   root: string;
   /** The runtime the plan step runs the run's agent on. */
@@ -112,7 +115,8 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
   if (!deps) return null;
   const { planChat, conversation } = deps;
   const pending = await planChat.pending(run.key);
-  const chat = pending.length > 0 ? await resumableChat(deps.root, run.key, 'plan', deps.runtimeOf(run)) : null;
+  const chat =
+    pending.length > 0 ? await resumableChat(deps.agentSteps, deps.root, run.key, 'plan', deps.runtimeOf(run)) : null;
   // The chat can exist before the first plan (research shares it): a message waits until there is a plan to change.
   if (!chat?.chatId || !readPlan(await ctx.reread(ARTIFACTS.requirements))) return null;
   const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);

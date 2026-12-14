@@ -6,7 +6,7 @@ describe('LiveHub', () => {
     const keys: string[] = [];
     const logs: string[] = [];
     const stopChanged = hub.onChanged((key) => keys.push(key));
-    const stopLog = hub.onLog((entry) => logs.push('body' in entry ? entry.body : entry.text));
+    const stopLog = hub.onLog((entry) => logs.push('at' in entry ? entry.text : (entry.body ?? '')));
 
     hub.changed('run-1');
     hub.log({ key: 'run-1', step: 'research', body: 'hello\n' });
@@ -118,6 +118,37 @@ describe('LiveHub', () => {
     expect(hub.samplesOf('run-1', 'checks').map((item) => item.source + item.at)).toEqual(['1t1']);
     hub.log({ key: 'run-1', step: 'checks', command: 1, body: 'waiting\n' });
     expect(hub.samplesOf('run-1', 'checks')).toHaveLength(1);
+  });
+
+  it('keeps the samples of a push with no text, so a page that joins mid-run gets the chart', () => {
+    const hub = new LiveHub();
+    const spent: string[] = [];
+    hub.onSpend((key) => spent.push(key));
+    const sample = (at: string, cpu: number) => ({ at, cpu, memory: 1, source: 'agent' });
+    hub.log({
+      key: 'run-1',
+      step: 'implement',
+      samples: [sample('t1', 10)],
+      usage: { tokensIn: 1, tokensOut: 1, usd: 0 },
+    });
+    hub.log({ key: 'run-1', step: 'implement', samples: [sample('t2', 30), sample('t1', 10)] });
+    hub.log({ key: 'run-1', step: 'implement', samples: [] });
+    expect(hub.samplesOf('run-1', 'implement').map((item) => item.at)).toEqual(['t1', 't2']);
+    expect(hub.peaksOf('run-1').cpuPeak).toBe(30);
+    expect(spent).toContain('run-1');
+  });
+
+  it('starts the samples of a step over when an attempt begins, and keeps its check commands', () => {
+    const hub = new LiveHub();
+    const sample = (at: string, cpu: number) => ({ at, cpu, memory: 1, source: 'agent' });
+    hub.log({ key: 'run-1', step: 'implement', samples: [sample('t1', 40)] });
+    hub.log({ key: 'run-1', step: 'checks', command: 0, at: 0, text: 'x\n', samples: [sample('t1', 5)] });
+    hub.log({ key: 'run-1', step: 'implement', restart: true });
+    expect(hub.samplesOf('run-1', 'implement')).toEqual([]);
+    hub.log({ key: 'run-1', step: 'implement', samples: [sample('t2', 10)] });
+    expect(hub.samplesOf('run-1', 'implement').map((item) => item.at)).toEqual(['t2']);
+    expect(hub.samplesOf('run-1', 'checks')).toHaveLength(1);
+    expect(hub.peaksOf('run-1').cpuPeak).toBe(10);
   });
 
   it('passes an appended-events entry to its listeners until they unsubscribe', () => {

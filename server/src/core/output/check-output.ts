@@ -1,6 +1,4 @@
-import { resolve, sep } from 'path';
 import { readIfPresent } from '../files/read-if-present';
-import { runFileName } from '../files/run-files';
 import { runLogPath } from './run-logs';
 
 /** A name part holds no separator, so the file stays in its folder whatever the caller passed. */
@@ -17,28 +15,13 @@ export function checkOutputPath(root: string, key: string, step: string, attempt
   return runLogPath(root, key, `${step}-${attemptId}-command-${index}`);
 }
 
-/** The file runs wrote flat in `data/` before the log folder; it is read and removed for those runs. */
-function flatCheckOutputPath(root: string, key: string, step: string, attemptId: string, index: number): string {
-  const data = resolve(root, 'data');
-  const file = resolve(data, runFileName(key, `${step}-${attemptId}-command-${index}`, 'check-output'));
-  if (!file.startsWith(`${data}${sep}`)) {
-    throw new Error('check output name is invalid');
-  }
-  return file;
-}
-
-/** What the command wrote, in the run's log folder or, for an older run, flat in `data/`. Null when no file exists. */
-export async function readCheckOutput(
+/** What the command wrote, in the run's log folder. Null when no file exists. */
+export function readCheckOutput(
   root: string,
   key: string,
   step: string,
   attemptId: string,
   index: number,
 ): Promise<string | null> {
-  const path = checkOutputPath(root, key, step, attemptId, index);
-  const own = await readIfPresent(path);
-  if (own !== null) {
-    return own;
-  }
-  return readIfPresent(flatCheckOutputPath(root, key, step, attemptId, index));
+  return readIfPresent(checkOutputPath(root, key, step, attemptId, index));
 }

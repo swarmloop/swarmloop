@@ -1,3 +1,4 @@
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -49,7 +50,16 @@ function setup() {
       return { ...emptyResult('time', 0, 1, '2026-01-01T00:00:00.000Z'), killReason: null };
     },
   } as unknown as AgentProcessRunner;
-  const launcher = new AgentLauncher(agent, new RunStop(), undefined, undefined, undefined, undefined, startWaits);
+  const launcher = new AgentLauncher(
+    agent,
+    new RunStop(),
+    memoryAgentSteps(),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    startWaits,
+  );
   return { gate, startWaits, launcher, reachedGate };
 }
 

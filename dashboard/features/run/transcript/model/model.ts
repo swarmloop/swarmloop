@@ -195,6 +195,8 @@ class ItemBuilder {
       case 'command.finished':
       case 'activity.finished':
       case 'host.suspended':
+      case 'agent.block':
+      case 'agent.relaunched':
         return;
       case 'input.received':
       case 'handoff.received':

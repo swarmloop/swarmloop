@@ -2,7 +2,7 @@
 
 import type { Dispatch, SetStateAction } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { getFlow, getRunLog } from '../../lib/endpoints/endpoints';
+import { getFlow } from '../../lib/endpoints/endpoints';
 import { openElapsed, visitStored } from '../../lib/format/elapsed';
 import { type ShownLog, useLiveActions, useLiveBridge } from '../shell';
 import { runPath, runViewOf } from '../../lib/view-paths';
@@ -12,7 +12,6 @@ import { followedStep } from './status/followed-step';
 import { withUsage } from './status/flow-usage';
 import { applyFlow, applyReviewLog, type FlowMemory } from './status/flow-state';
 import type { PhaseName } from '@contract/steps/steps';
-import { reviewChipStatus } from '@contract/readable-log/review';
 import type { FlowView } from '@contract/api';
 import type { LiveRunUsage } from '@contract/views/live';
 
@@ -58,7 +57,6 @@ export function useRunFlow(runKey: string): {
   const seenUsage = useRef(new WeakSet<LiveRunUsage>());
 
   const applyBody = (body: FlowView | null): void => {
-    const mine = generation.current;
     if (!body || body.key !== runKey) {
       return;
     }
@@ -68,19 +66,6 @@ export function useRunFlow(runKey: string): {
       return result.flow;
     });
     setError(null);
-    void probeFinishedReviews(body, runKey, (name, raw) => {
-      if (generation.current !== mine || memory.current.openReviews.includes(name)) {
-        return;
-      }
-      setFlow((current) => {
-        if (current?.key !== runKey) {
-          return current;
-        }
-        const result = applyReviewLog(current, memory.current, { key: runKey, step: name, body: raw });
-        memory.current = result.memory;
-        return result.flow;
-      });
-    });
   };
 
   useEffect(() => {
@@ -215,31 +200,4 @@ export function useRunFlow(runKey: string): {
     reload,
     applyWaiting,
   };
-}
-
-async function probeFinishedReviews(
-  flow: FlowView,
-  runKey: string,
-  mark: (name: string, raw: string) => void,
-): Promise<void> {
-  const names = flow.phases
-    .flatMap((phase) => phase.steps)
-    .filter((step) => step.name.startsWith('code-review-') && step.status === 'running')
-    .map((step) => step.name);
-  await Promise.all(
-    names.map(async (name) => {
-      try {
-        const raw = await getRunLog(runKey, name);
-        if (raw === null) {
-          return;
-        }
-        const status = reviewChipStatus(raw);
-        if (status) {
-          mark(name, raw);
-        }
-      } catch {
-        // the server still owns the live board until the next rebuild
-      }
-    }),
-  );
 }

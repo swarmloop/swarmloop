@@ -1,10 +1,9 @@
 import { createHash } from 'crypto';
 import { createWriteStream, mkdirSync, writeFileSync } from 'fs';
-import { basename, dirname, join } from 'path';
+import { basename, dirname } from 'path';
 import { SAMPLE_MS } from '../../core/runtime/awake-time';
 import type { Clock } from '../../core/clock';
 import { markedInterval } from '../../core/output/entered-marks';
-import { runFileName } from '../../core/files/run-files';
 import { markedTail, runLogPath } from '../../core/output/run-logs';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { startCommandSpan } from '../../core/output/step-event-scope';
@@ -87,7 +86,7 @@ export async function runShell(
     }
   };
   view.show(true);
-  const outputFile = join(root, 'data', runFileName(input.key, phase, 'output'));
+  const outputFile = runLogPath(root, input.key, `${phase}-output`);
   const finish = startCommandSpan({
     actor: 'server',
     repo: basename(mount.hostPath),

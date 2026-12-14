@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'fs';
+import { memoryAgentSteps, seedSession } from '../../../testing/memory-agent-steps';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { mergeRequestText } from '../../../agent-result/definitions/implementation/merge-request-text';
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import type { AppConfig } from '../../../config/env/env';
 import type { RunEntity } from '../../../history/entities';
-import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
+import { sessionHome } from '../../../history/accounts/session-group';
 import { agentStateDir } from '../../../sandbox/launch/launch';
 import type { AgentDoor } from '../agent-start/agent-door';
 import type { AgentLaunchRequest } from '../agent-start/agent-launch-request';
@@ -21,7 +22,11 @@ describe('implement chat', () => {
   let answer: Record<string, unknown>;
   let failure: Error | null;
 
+  let steps = memoryAgentSteps();
   const door = {
+    get agentSteps() {
+      return steps;
+    },
     outside: async (_start: unknown, request: AgentLaunchRequest) => {
       requests.push(request);
       if (failure) throw failure;
@@ -48,17 +53,16 @@ describe('implement chat', () => {
     return new ImplementChat(door, config);
   }
 
-  function storeImplementChat(): void {
-    mkdirSync(join(dir, 'data'), { recursive: true });
+  async function storeImplementChat(): Promise<void> {
     mkdirSync(agentStateDir(dir, KEY, sessionHome('implement')), { recursive: true });
-    const session = { chatId: 'chat-7', resumed: true, completed: true, killReason: null, runtime: 'cursor' };
-    writeFileSync(join(dir, 'data', sessionFileName(KEY, 'implement')), JSON.stringify(session));
+    await seedSession(steps, KEY, 'implement', { chatId: 'chat-7', runtime: 'cursor' });
   }
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'swarmloop-implement-chat-'));
     mkdirSync(join(dir, 'worktrees', KEY, 'demo'), { recursive: true });
     requests = [];
+    steps = memoryAgentSteps();
     answer = { resultValue: { text: 'filled' } };
     failure = null;
   });
@@ -66,7 +70,7 @@ describe('implement chat', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('asks in the implement chat of the run when it has one, with no file edits', async () => {
-    storeImplementChat();
+    await storeImplementChat();
     expect(await chat().ask(RUN, ['demo'], 'fill it', mergeRequestText)).toEqual({ value: { text: 'filled' } });
     expect(requests[0]).toMatchObject({ step: 'implement', tools: 'none', mode: 'plan', prompt: 'fill it' });
     expect(requests[0]?.result).toBe(mergeRequestText);

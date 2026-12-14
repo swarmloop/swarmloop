@@ -1,4 +1,4 @@
-import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'fs';
 import { basename, dirname, join } from 'path';
 import { pipeline } from 'stream/promises';
 import { createGzip } from 'zlib';
@@ -9,7 +9,6 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 const BACKUPS = 'backups';
 const KEPT_BACKUPS = 3;
 const BACKUP_FILE = /^swarmloop-.+\.sqlite(\.gz)?$/;
-const SESSION_FILE = /-session\.json$/;
 /** `2026-01-01T00-00-00-000Z`: the same length for every backup, so the names sort by time. */
 const TIME_LENGTH = 24;
 
@@ -64,18 +63,6 @@ function refuse(unknown: string[], backups: string): SwarmloopError {
   );
 }
 
-/** The session files of the runs, next to the backup. Nothing is written when there are none. */
-function copySessions(data: string, destination: string): void {
-  const sessions = readdirSync(data).filter((name) => SESSION_FILE.test(name));
-  if (sessions.length === 0) {
-    return;
-  }
-  mkdirSync(destination, { recursive: true });
-  for (const name of sessions) {
-    copyFileSync(join(data, name), join(destination, name));
-  }
-}
-
 async function gzipFile(source: string, destination: string): Promise<void> {
   try {
     await pipeline(createReadStream(source), createGzip(), createWriteStream(destination));
@@ -95,7 +82,6 @@ async function backUp(dataSource: DataSource, data: string, now: string): Promis
       dataSource.driver as unknown as { databaseConnection: { backup(file: string): Promise<unknown> } }
     ).databaseConnection.backup(plain);
     await gzipFile(plain, join(backups, `${stem}.sqlite.gz`));
-    copySessions(data, join(backups, `${stem}.sessions`));
   } catch (error) {
     throw new SwarmloopError(
       `The database was not migrated: its backup in ${backups} failed (${error instanceof Error ? error.message : String(error)}). Fix that, then start again.`,

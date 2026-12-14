@@ -1,8 +1,7 @@
 import { effortFields } from '../../../contract/steps/effort';
 import type { EffortFields } from '../../../contract/steps/effort';
 import { agentFor } from '../../../config/agents/agents';
-import { mkdirSync, writeFileSync } from 'fs';
-import { basename, join } from 'path';
+import { basename } from 'path';
 import type { AgentRunResult } from '../../../agent/run/result';
 import type { SwarmloopEnv } from '../../../config/env/env';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
@@ -10,7 +9,6 @@ import type { DocumentDraft } from '../../../history/visits/visit';
 import type { OpenedStep } from '../../step-run';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import type { PipelineResult } from '../../../core/errors/pipeline-result';
-import { runFileName } from '../../../core/files/run-files';
 import { visitStatus } from '../../../core/errors/pipeline-result';
 import { reportFailure } from '../../shared/visits/step-failure';
 import { isHostOutage, isUsageLimit } from '../../../core/errors/swarmloop-error';
@@ -120,9 +118,6 @@ export async function writeReport(
   const empty: Usage = { tokensIn: 0, tokensOut: 0, usd: 0, samples: [] };
   let startId: string | undefined;
   try {
-    const directory = join(deps.root, 'data');
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, runFileName(key, 'code-review-report', 'output')), 'starting\n');
     deps.onReportStart?.();
     const { by, level, round: admittedRound } = deps.start;
     const input = { visitOf: 'code-review' as const, prompt: deps.start.prompt, texts: [brief] };

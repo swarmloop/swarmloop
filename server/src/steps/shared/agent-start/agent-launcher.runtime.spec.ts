@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
+import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { RunStop } from '../../../agent/run/stop';
@@ -7,7 +8,6 @@ import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { StepEventDraft } from '../../../contract/steps/step-events';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { runInStepScope } from '../../../core/output/step-event-scope';
-import { sessionFileName } from '../../../history/accounts/session-group';
 import { AgentLauncher } from './agent-launcher';
 import { LimitFailover } from '../limits/limit-failover';
 import { readerPrompt } from '../prompts/skill-prompt';
@@ -15,9 +15,7 @@ import { readerPrompt } from '../prompts/skill-prompt';
 describe('AgentLauncher runtime of the agent', () => {
   it('starts a new chat with the full brief when the stored chat belongs to another runtime than the step agent', async () => {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-agent-runtime-'));
-    mkdirSync(join(root, 'data', 'agent-state', 'run', 'review'), { recursive: true });
-    const file = join(root, 'data', sessionFileName('run', 'review'));
-    writeFileSync(file, JSON.stringify({ runtime: 'cursor', chatId: 'chat-1', usd: 0 }));
+    mkdirSync(join(root, 'data', 'runs', 'run', 'agent-state', 'review'), { recursive: true });
     const runner = {
       run: jest.fn().mockResolvedValue({
         responseText: 'ok',
@@ -47,7 +45,11 @@ describe('AgentLauncher runtime of the agent', () => {
         return Promise.resolve();
       },
     };
-    const launcher = new AgentLauncher(runner as never, new RunStop());
+    const launcher = new AgentLauncher(
+      runner as never,
+      new RunStop(),
+      memoryAgentSteps([{ key: 'run', step: 'review', chat: { runtime: 'cursor', chatId: 'chat-1', usd: 0 } }]),
+    );
     const launch = (runtime: 'cursor' | 'claude') =>
       runInStepScope(scope, () =>
         launcher.launch({
@@ -76,6 +78,48 @@ describe('AgentLauncher runtime of the agent', () => {
     await launch('cursor');
     expect(runner.run.mock.calls[1][0]).toMatchObject({ runtime: 'cursor', resumeChatId: 'chat-1' });
   });
+  it('starts a new chat when the stored chat of the same runtime lost its agent state', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-agent-removed-'));
+    const home = join(root, 'data', 'runs', 'run', 'agent-state', 'review');
+    mkdirSync(home, { recursive: true });
+    const runner = {
+      run: jest.fn().mockResolvedValue({
+        chatId: null,
+        tokensIn: 0,
+        tokensOut: 0,
+        usd: 0,
+        calls: 1,
+        exitCode: 0,
+        resumed: false,
+        samples: [],
+      }),
+    };
+    const launcher = new AgentLauncher(
+      runner as never,
+      new RunStop(),
+      memoryAgentSteps([{ key: 'run', step: 'review', chat: { runtime: 'cursor', chatId: 'chat-1', usd: 0 } }]),
+    );
+    const request = {
+      root,
+      run: { agentCalls: 0, spentUsd: 0 } as never,
+      key: 'run',
+      step: 'review',
+      mode: 'ask' as const,
+      tools: 'write' as const,
+      runtime: 'cursor' as const,
+      model: 'm',
+      timeLimitMs: 1,
+      prompt: 'follow up',
+      workspace: root,
+      mounts: [],
+    };
+    await launcher.launch(request);
+    expect(runner.run.mock.calls[0][0]).toMatchObject({ resumeChatId: 'chat-1' });
+    rmSync(home, { recursive: true });
+    await launcher.launch(request);
+    expect(runner.run.mock.calls[1][0]).toMatchObject({ resumeChatId: null });
+  });
+
   it('mounts the CLI of the agent that took over after a limit, and never a second launch on the old one', async () => {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-launcher-failover-'));
     const ran = { chatId: null, tokensIn: 0, tokensOut: 0, usd: 0, calls: 1, exitCode: 0, resumed: false, samples: [] };
@@ -91,7 +135,7 @@ describe('AgentLauncher runtime of the agent', () => {
         Promise.resolve({ ...request, runtime: 'codex', model: 'm-codex', resume: false, prompt: 'the full brief' }),
     };
     const projectFor = jest.fn((runtime: string) => Promise.resolve({ cliVolume: `cli-${runtime}` }));
-    const launcher = new AgentLauncher(runner as never, new RunStop(), failover as never);
+    const launcher = new AgentLauncher(runner as never, new RunStop(), memoryAgentSteps(), failover as never);
     const result = await launcher.launch({
       root,
       run: { agentCalls: 0, spentUsd: 0 } as never,
@@ -154,7 +198,7 @@ describe('AgentLauncher runtime of the agent', () => {
         } as never,
         { finishVisit: async () => undefined } as never,
       );
-      const launcher = new AgentLauncher(runner as never, new RunStop(), failover);
+      const launcher = new AgentLauncher(runner as never, new RunStop(), memoryAgentSteps(), failover);
       const launch = (extra: object) =>
         launcher.launch({
           root,
@@ -205,7 +249,7 @@ describe('AgentLauncher runtime of the agent', () => {
     async function helperOf(tools: 'none' | 'read') {
       const root = mkdtempSync(join(tmpdir(), 'swarmloop-launcher-readers-'));
       const runner = { run: jest.fn().mockResolvedValue({ ...ran, responseText: 'done' }) };
-      await new AgentLauncher(runner as never, new RunStop()).launch({
+      await new AgentLauncher(runner as never, new RunStop(), memoryAgentSteps()).launch({
         root,
         run: { agentCalls: 0, spentUsd: 0 } as never,
         key: 'run',

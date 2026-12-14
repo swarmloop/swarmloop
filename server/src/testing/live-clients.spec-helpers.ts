@@ -7,8 +7,8 @@ import {
   applyLogNote,
   applyLogPart,
   isLogPart,
-  LIVE_CHECK_LINES,
-  LIVE_LOG_LINES,
+  LIVE_CHECK_BYTES,
+  LIVE_LOG_BYTES,
   shownFromTail,
   type ShownLog,
 } from '../contract/views/live-parts';
@@ -123,16 +123,25 @@ export class HeldRunPage {
   }
 
   /** The tail of a log from the log route, as the dashboard reads it on a gap; null when the route has none. */
-  private async readTail(step: string, command?: number): Promise<{ text: string; length: number } | null> {
-    const lines = command === undefined ? LIVE_LOG_LINES : LIVE_CHECK_LINES;
+  private async readTail(
+    step: string,
+    command?: number,
+  ): Promise<{ text: string; from: number; length: number } | null> {
+    const size = command === undefined ? LIVE_LOG_BYTES : LIVE_CHECK_BYTES;
     const query = new URLSearchParams({
-      tail: String(lines),
+      size: String(size),
       ...(command === undefined ? {} : { command: String(command) }),
     });
     const response = await fetch(`${this.app.url}/runs/${this.key}/steps/${step}/log?${query.toString()}`, {
       headers: this.app.auth,
     });
-    return response.ok ? { text: await response.text(), length: Number(response.headers.get('x-log-length')) } : null;
+    return response.ok
+      ? {
+          text: await response.text(),
+          from: Number(response.headers.get('x-log-from')),
+          length: Number(response.headers.get('x-log-length')),
+        }
+      : null;
   }
 
   /** A `log` message by the rule of the dashboard's log follower: a part is applied, or follows a read of the tail when it leaves a gap; a note shows in place of the text. */
@@ -144,7 +153,7 @@ export class HeldRunPage {
       if (next === 'gap') {
         const tail = await this.readTail(entry.step, entry.command);
         next = tail
-          ? applyLogPart(shownFromTail(entry.key, entry.step, entry.command, tail.text, tail.length), entry)
+          ? applyLogPart(shownFromTail(entry.key, entry.step, entry.command, tail.text, tail.from, tail.length), entry)
           : 'gap';
       }
     } else {

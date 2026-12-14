@@ -9,8 +9,8 @@ import { DoneLatelyChanges } from './done-lately/changes';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import { type LiveFlowRooms, room } from './live-flow-rooms';
 import type { LivePush } from './overview/live-push';
-import { RunListChanges } from './run-queries/run-list-changes';
-import type { RunListRows } from './run-queries/run-list-rows';
+import { RunListChanges } from './run-queries/run-list/changes';
+import type { RunListRows } from './run-queries/run-list/rows';
 import type { RunUsageReader } from './run-usage';
 
 /** Works out and sends what one batch of changed keys changed, to every socket and the rooms that watch it. */

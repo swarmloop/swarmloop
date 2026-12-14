@@ -105,67 +105,67 @@
     },
     {
       "kind": "session.changed",
-      "step": "code-review"
+      "step": "code-review-behavior"
     },
     {
       "kind": "context.manifest",
-      "step": "code-review"
+      "step": "code-review-behavior"
     },
     {
       "kind": "agent.launched",
-      "step": "code-review"
+      "step": "code-review-behavior"
     },
     {
       "kind": "agent.finished",
-      "step": "code-review"
+      "step": "code-review-behavior"
     },
     {
       "kind": "session.changed",
-      "step": "code-review"
+      "step": "code-review-code"
     },
     {
       "kind": "context.manifest",
-      "step": "code-review"
+      "step": "code-review-code"
     },
     {
       "kind": "agent.launched",
-      "step": "code-review"
+      "step": "code-review-code"
     },
     {
       "kind": "agent.finished",
-      "step": "code-review"
+      "step": "code-review-code"
     },
     {
       "kind": "session.changed",
-      "step": "code-review"
+      "step": "code-review-requirements"
     },
     {
       "kind": "context.manifest",
-      "step": "code-review"
+      "step": "code-review-requirements"
     },
     {
       "kind": "agent.launched",
-      "step": "code-review"
+      "step": "code-review-requirements"
     },
     {
       "kind": "agent.finished",
-      "step": "code-review"
+      "step": "code-review-requirements"
     },
     {
       "kind": "session.changed",
-      "step": "code-review"
+      "step": "code-review-report"
     },
     {
       "kind": "context.manifest",
-      "step": "code-review"
+      "step": "code-review-report"
     },
     {
       "kind": "agent.launched",
-      "step": "code-review"
+      "step": "code-review-report"
     },
     {
       "kind": "agent.finished",
-      "step": "code-review"
+      "step": "code-review-report"
     },
     {
       "kind": "artifact.produced",

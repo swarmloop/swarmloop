@@ -1,8 +1,8 @@
 import { reviewStoredDefinition } from '../../../agent-result/definitions/review';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
-import { readResultFromOutput } from '../../../agent-result/read-result';
+import { readResult } from '../../../agent-result/read-result';
 import { latestReview } from '../../../agent-result/stored-review';
-import { stepOutput } from '../../../core/output/attempt-output';
+import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { DocumentDraft } from '../../../history/visits/visit';
 import { opinionOf, reviewDocuments } from '../report/record';
@@ -18,6 +18,7 @@ interface Selection {
 
 interface SelectInput {
   key: string;
+  runId: number;
   fresh: boolean;
   retry: boolean;
   /** The attempt of the code-review visit that was interrupted. Set when `retry`. */
@@ -32,17 +33,18 @@ async function storedOpinion(documents: DocumentRepository, key: string, reviewe
   return review ? opinionOf(reviewer.kind, review) : null;
 }
 
-/** The review a reviewer sent before its process died, read from the output of the interrupted attempt. */
+/** The review a reviewer sent before its process died, read from what its agent said in the interrupted attempt. */
 async function recoveredOpinion(
-  root: string,
-  key: string,
+  events: Pick<StepEventLog, 'agentText'>,
+  runId: number,
   attemptId: string | null,
   reviewer: Reviewer,
 ): Promise<Opinion | null> {
-  const read = readResultFromOutput(
-    reviewStoredDefinition(reviewer.name),
-    await stepOutput(root, key, `code-review-${reviewer.name}`, attemptId),
-  );
+  if (attemptId === null) {
+    return null;
+  }
+  const said = await events.agentText(runId, `code-review-${reviewer.name}`, attemptId);
+  const read = readResult(reviewStoredDefinition(reviewer.name), said.join('\n'));
   return read.ok ? opinionOf(reviewer.kind, read.value as ReviewResult) : null;
 }
 
@@ -57,10 +59,10 @@ function take(round: Selection, opinion: Opinion | null, keeps: boolean): boolea
 
 export async function selectReviewers(
   documents: DocumentRepository,
-  root: string,
+  events: Pick<StepEventLog, 'agentText'>,
   input: SelectInput,
 ): Promise<Selection> {
-  const { key, fresh, retry, attemptId, counts } = input;
+  const { key, runId, fresh, retry, attemptId, counts } = input;
   const round: Selection = { kept: [], pending: [], recovered: [] };
   for (const reviewer of REVIEWERS) {
     if (fresh) {
@@ -71,7 +73,7 @@ export async function selectReviewers(
     if (take(round, stored, retry || stored?.decision === 'ok')) {
       continue;
     }
-    const found = retry ? await recoveredOpinion(root, key, attemptId, reviewer) : null;
+    const found = retry ? await recoveredOpinion(events, runId, attemptId, reviewer) : null;
     if (take(round, found, true) && found) {
       round.recovered.push(...reviewDocuments(found));
       continue;

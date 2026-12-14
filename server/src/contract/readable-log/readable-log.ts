@@ -38,13 +38,13 @@ interface CallState {
   closedAt: number;
 }
 
-interface Block {
+export interface Block {
   type: string;
   text: string;
   call?: CallState;
 }
 
-class LogWriter {
+export class LogWriter {
   private readonly blocks: Block[] = [];
   private speech: { type: 'thinking' | 'assistant'; text: string } | null = null;
   private readonly openTools = new Map<string, number[]>();
@@ -75,7 +75,9 @@ class LogWriter {
 
   messages(): LogMessage[] {
     this.closeSpeech();
-    return this.blocks.map((block) => ({ type: block.type, text: block.text, code: codeKind(block) }));
+    return this.blocks
+      .filter((block) => block.type !== 'result' || block.text !== '')
+      .map((block) => ({ type: block.type, text: block.text, code: codeKind(block) }));
   }
 
   /**
@@ -118,10 +120,7 @@ class LogWriter {
     }
     if (event.kind === 'result') {
       this.closeSpeech();
-      const fresh = novel(event.text, this.said());
-      if (fresh) {
-        this.blocks.push({ type: 'result', text: fresh });
-      }
+      this.blocks.push({ type: 'result', text: novel(event.text, this.said()) ?? '' });
       return;
     }
     this.closeSpeech();
@@ -229,7 +228,7 @@ function fallbackEvent(record: Record<string, unknown>): ReadableLogEvent {
   };
 }
 
-function codeKind(block: Block): 'json' | 'shell' | null {
+export function codeKind(block: Block): 'json' | 'shell' | null {
   if (block.type === 'shell') {
     return 'shell';
   }
@@ -279,80 +278,4 @@ function covered(line: string, have: string): boolean {
 
 function tight(text: string): string {
   return text.replace(/\s+/g, '');
-}
-
-/** One thing the agent did: a tool call, or a stretch of its own text. */
-export type AgentWork =
-  | {
-      kind: 'tool';
-      tool: string;
-      target: string;
-      status: 'ok' | 'failed' | 'unfinished';
-      durationMs: number;
-      resultLine: string;
-      /** The first line of a failed shell call's output. Not redacted here. */
-      errorLine?: string;
-    }
-  | { kind: 'message'; text: string };
-
-/** The first line of a failed command's output that says more than its exit code. */
-function errorLineOf(outcome: string): string {
-  const line = outcome.split('\n').find((text) => text.trim() !== '' && !/^\s*(?:exit|exit code) \d+\s*$/i.test(text));
-  return line?.trim() ?? '';
-}
-
-function workOf(block: Block, roots: string[]): AgentWork | null {
-  const call = block.call;
-  if (!call) {
-    return block.type === 'assistant' ? { kind: 'message', text: block.text } : null;
-  }
-  const target = roots.reduce((text, root) => text.split(`${root.replace(/\/$/, '')}/`).join(''), call.detail);
-  const first = call.outcome.split('\n').find((line) => line.trim() !== '') ?? '';
-  const shell = block.type === 'shell';
-  const errorLine = shell && call.done && call.failed ? errorLineOf(call.outcome) : '';
-  return {
-    kind: 'tool',
-    tool: block.type,
-    target,
-    status: !call.done ? 'unfinished' : call.failed ? 'failed' : 'ok',
-    durationMs: Math.round(call.closedAt - call.openedAt),
-    resultLine: shell && call.done ? `exit ${call.exit ?? (call.failed ? 1 : 0)}` : first.trim(),
-    ...(errorLine === '' ? {} : { errorLine }),
-  };
-}
-
-/** Reads an agent stream as it arrives and hands out its work in order. The same parsers as `logMessages`. */
-export class AgentWorkFeed {
-  private readonly writer: LogWriter;
-  private partial = '';
-
-  /** `roots` are the directories a path is shown relative to. */
-  constructor(
-    private readonly roots: string[],
-    now: () => number,
-  ) {
-    this.writer = new LogWriter(now);
-  }
-
-  /** The work that a chunk of output settled. */
-  push(chunk: string): AgentWork[] {
-    const lines = (this.partial + chunk).split('\n');
-    this.partial = lines.pop() ?? '';
-    lines.forEach((line) => this.writer.add(line));
-    return this.take(false);
-  }
-
-  /** The rest: an unfinished tool is handed out as it stands. */
-  finish(): AgentWork[] {
-    this.writer.add(this.partial);
-    this.partial = '';
-    return this.take(true);
-  }
-
-  private take(final: boolean): AgentWork[] {
-    return this.writer
-      .settled(final)
-      .map((block) => workOf(block, this.roots))
-      .filter((work): work is AgentWork => work !== null);
-  }
 }

@@ -39,9 +39,27 @@ export function eventPaging(query: { step?: string; after?: string; limit?: stri
   return { step: query.step, after: count(query.after, 'after'), limit: count(query.limit, 'limit') };
 }
 
-/** The `tail` and `from` of the log route: the last lines, or the lines from a 1-based line. */
-export function logPaging(query: { tail?: string; from?: string }): { tail?: number; from?: number } {
-  return { tail: count(query.tail, 'tail'), from: count(query.from, 'from') };
+/** The `before`, `after` and `limit` of the transcript route: seqs and a page size, each a count. */
+export function rawPaging(query: { before?: string; after?: string; limit?: string }): {
+  before?: number;
+  after?: number;
+  limit?: number;
+} {
+  return {
+    before: count(query.before, 'before'),
+    after: count(query.after, 'after'),
+    limit: count(query.limit, 'limit'),
+  };
+}
+
+/** The `before` and `size` of the log route: `size` bytes ending at the byte offset `before`, or at the end of the file. */
+export function logPaging(query: { before?: string; size?: string }): { before?: number; size?: number } {
+  return { before: count(query.before, 'before'), size: count(query.size, 'size') };
+}
+
+/** Whether the retention pass removed the run's files: its full transcripts and its CPU and memory samples. */
+export function filesRemoved(run: RunEntity): boolean {
+  return run.filesRemovedAt !== null;
 }
 
 /** What a step is, and how far the events of the run go. A reviewer is a part of `code-review`; `done` has no entry. */
@@ -51,7 +69,7 @@ export async function stepMeta(
   env: SwarmloopEnv,
   run: RunEntity,
   name: string,
-): Promise<Pick<StepView, 'descriptor' | 'eventsCursor'>> {
+): Promise<Pick<StepView, 'descriptor' | 'eventsCursor' | 'filesRemoved'>> {
   const step = pipelineStepOf(name);
   const found = registry.describe(env).find((entry) => entry.name === step);
   return {
@@ -64,6 +82,7 @@ export async function stepMeta(
         }
       : { name: step, kind: 'server' },
     eventsCursor: await log.lastSeq(run.id),
+    filesRemoved: filesRemoved(run),
   };
 }
 

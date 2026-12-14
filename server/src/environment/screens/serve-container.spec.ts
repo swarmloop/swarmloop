@@ -189,7 +189,7 @@ describe('serveOn', () => {
     ]);
     expect(seen[0]).toMatchObject({ code: 0, tail: 'line one\nline two' });
     expect(seen[0]?.log).toContain('$ echo hi');
-    const file = join(root, 'data', 'run-logs', 'r1', 'checks-screens-1-log.txt');
+    const file = join(root, 'data', 'runs', 'r1', 'logs', 'checks-screens-1-log.txt');
     expect(readFileSync(file, 'utf8')).toContain('$ npm run serve');
     expect(readFileSync(file, 'utf8')).toContain('line two');
   });
@@ -245,7 +245,7 @@ describe('serveOn', () => {
     const { deps, network, events, root } = setup({ killFails: new Error('no such container') });
     await serveOn(network, deps, () => Promise.resolve());
     expect(events).toEqual(['kill', 'closed']);
-    const file = join(root, 'data', 'run-logs', 'r1', 'checks-screens-1-log.txt');
+    const file = join(root, 'data', 'runs', 'r1', 'logs', 'checks-screens-1-log.txt');
     expect(readFileSync(file, 'utf8')).toContain(`docker kill ${NAME} failed: no such container`);
   });
 });

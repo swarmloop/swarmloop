@@ -1,11 +1,11 @@
 import { existsSync } from 'fs';
-import { readFile, rm, writeFile } from 'fs/promises';
-import { join } from 'path';
 import { recordStepEvent } from '../../core/output/step-event-scope';
-import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
+import { sessionHome } from '../../history/accounts/session-group';
+import type { AgentStepRepository, StoredSession } from '../../history/visits/agent-step.repository';
 import { agentStateDir } from '../../sandbox/launch/launch';
 import { retryCrash } from '../limits/limits';
 import type { KillReason, SessionState } from '../limits/limits';
+import type { SessionSlot } from './input';
 import type { AgentRunResult } from './result';
 
 /**
@@ -36,22 +36,54 @@ export function backgroundKilledContinue(ending: string | undefined): string {
   return withEnding(AGENT_BACKGROUND_KILLED_CONTINUE, ending);
 }
 
-/** The session a file holds, whatever runtime opened its chat. */
-async function readStoredSession(path: string): Promise<SessionState | null> {
-  try {
-    return JSON.parse(await readFile(path, 'utf8')) as SessionState;
-  } catch {
-    return null;
-  }
+/** The session of a stored row, in the shape the runner works with. */
+function stateOf(stored: StoredSession): SessionState {
+  return {
+    // A launch that ended before the agent named its chat saves an empty id: no chat to resume.
+    chatId: stored.chatId === '' ? null : stored.chatId,
+    resumed: stored.resumed,
+    completed: stored.completed,
+    killReason: stored.killReason as KillReason | null,
+    runtime: stored.runtime,
+    model: stored.model,
+    ...(stored.usd === null ? {} : { usd: stored.usd }),
+    ...(stored.resultName === null ? {} : { resultName: stored.resultName }),
+  };
 }
 
-export async function readSession(path: string, runtime: string): Promise<SessionState | null> {
-  const session = await readStoredSession(path);
-  return session?.runtime === runtime ? session : null;
+/** The session a chat keeps in its step's row, when the runtime that opened it is the one asked for. */
+async function readSession(
+  steps: AgentStepRepository,
+  chatKey: string,
+  home: string,
+  runtime: string,
+): Promise<SessionState | null> {
+  const stored = await steps.session(chatKey, home);
+  return stored?.runtime === runtime ? stateOf(stored) : null;
 }
 
-export async function writeSession(path: string, runtime: string, session: SessionState): Promise<void> {
-  await writeFile(path, `${JSON.stringify({ ...session, runtime })}\n`);
+/** The slot of a launch: the chat of `chatKey` in session home `home`, and the launch count of the run `runKey`. */
+export function sessionSlot(
+  steps: AgentStepRepository,
+  place: { runKey: string; chatKey: string; home: string; runtime: string },
+): SessionSlot {
+  const { runKey, chatKey, home, runtime } = place;
+  return {
+    read: () => readSession(steps, chatKey, home, runtime),
+    save: (state) =>
+      steps.saveSession(chatKey, home, {
+        chatId: state.chatId ?? '',
+        runtime,
+        model: state.model ?? '',
+        resumed: state.resumed,
+        completed: state.completed,
+        killReason: state.killReason,
+        usd: state.usd ?? null,
+        resultName: state.resultName ?? null,
+      }),
+    drop: () => steps.dropSession(chatKey, home),
+    countLaunch: (step) => steps.countLaunch(runKey, step),
+  };
 }
 
 /** True when a chat id is stored but the CLI state that holds the chat is gone, as after retention of a done run. */
@@ -61,12 +93,13 @@ export function chatStateRemoved(root: string, key: string, step: string, sessio
 
 /** The stored session of a step, or null when its chat cannot be resumed: then the step starts a fresh chat. */
 export async function resumableChat(
+  steps: AgentStepRepository,
   root: string,
   key: string,
   step: string,
   runtime: string,
 ): Promise<SessionState | null> {
-  const session = await readSession(join(root, 'data', sessionFileName(key, step)), runtime);
+  const session = await readSession(steps, key, sessionHome(step), runtime);
   return chatStateRemoved(root, key, step, session) ? null : session;
 }
 
@@ -79,14 +112,14 @@ export function chatMissingAnswer(attempt: AgentRunResult): boolean {
 }
 
 /**
- * The CLI answered that the stored chat does not exist: its session file goes. Returns the prompt of the fresh chat
+ * The CLI answered that the stored chat does not exist: its stored session goes. Returns the prompt of the fresh chat
  * to start, or null when the step gave no full prompt or the fresh chat was started already.
  */
 export async function dropMissingChat(
-  input: { sessionFile: string; model: string; runtime: string },
+  input: { sessionFile: SessionSlot; model: string; runtime: string },
   freshPrompt: string | undefined,
 ): Promise<string | null> {
-  await rm(input.sessionFile, { force: true });
+  await input.sessionFile.drop();
   if (freshPrompt === undefined) {
     return null;
   }
@@ -98,14 +131,6 @@ export async function dropMissingChat(
     reason: 'chat state removed',
   });
   return freshPrompt;
-}
-
-/** The output of earlier launches in a resumed chat. The log keeps it, so the new attempt is appended to it. */
-export async function carriedOutput(input: { resumeChatId: string | null; outputFile: string }): Promise<string> {
-  if (!input.resumeChatId) {
-    return '';
-  }
-  return readFile(input.outputFile, 'utf8').catch(() => '');
 }
 
 /** How many launches the run has used so far, and whether it was halted. */

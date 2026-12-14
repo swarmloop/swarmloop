@@ -6,6 +6,7 @@ import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
 import { ASKS_PLANNER_WORDS, REASON } from '../../../contract/states/run-state';
 import { isSubtask } from '../../../contract/steps/subtask';
 import type { RunEntity } from '../../../history/entities';
+import type { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { StepResult } from '../../contract/step-contract';
 
@@ -25,12 +26,12 @@ export const SUBTASK_ASKING_STEPS: readonly string[] = ['implement', 'implement-
 export async function mayAsk(
   run: RunEntity,
   chat: PlanChatStore | undefined,
-  place: { root: string; env: SwarmloopEnv },
+  place: { root: string; env: SwarmloopEnv; steps: AgentStepRepository },
 ): Promise<boolean> {
   if (!chat) return false;
   if (isSubtask(run) && !SUBTASK_ASKING_STEPS.includes(run.currentStep)) return false;
   const { runtime } = agentFor(place.env, run, 'plan');
-  const got = await resumableChat(place.root, run.key, 'plan', runtime);
+  const got = await resumableChat(place.steps, place.root, run.key, 'plan', runtime);
   return Boolean(got?.chatId);
 }
 

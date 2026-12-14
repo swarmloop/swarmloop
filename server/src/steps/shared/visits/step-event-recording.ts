@@ -37,10 +37,13 @@ function documentSummary(kind: string, body: string, step: StepName): string {
 }
 
 /** Stores an event of a step. A failed write is logged and never thrown, so it cannot fail the step. */
-export function stepEventSink(log: StepEventLog, extra?: object): (event: StepEventDraft) => Promise<void> {
-  return async (event) => {
+export function stepEventSink(
+  log: StepEventLog,
+  extra?: object,
+): (event: StepEventDraft, output?: string) => Promise<void> {
+  return async (event, output) => {
     try {
-      await log.append([event]);
+      await log.append([event], output === undefined ? [] : [{ index: 0, text: output }]);
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       new Logger('StepEvents').error(`${event.kind} of ${event.step} was not recorded: ${redact(text, extra)}`);

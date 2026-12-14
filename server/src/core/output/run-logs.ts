@@ -1,5 +1,6 @@
 import { mkdirSync } from 'fs';
 import { basename, resolve, sep } from 'path';
+import { runLogsFolder } from '../files/run-folder';
 import type { SandboxMount } from '../files/sandbox-mount';
 
 /** Where a run's log folder is mounted, read-only, inside the agent sandbox. */
@@ -17,7 +18,7 @@ export function runLogDir(root: string, key: string): string {
   if (!key || !SAFE_PART.test(key)) {
     throw invalid();
   }
-  return resolve(root, 'data', 'run-logs', key);
+  return runLogsFolder(root, key);
 }
 
 function ensureDir(root: string, key: string): string {
@@ -26,17 +27,23 @@ function ensureDir(root: string, key: string): string {
   return dir;
 }
 
-/** The file of one whole log of a run. The run's log folder is created. */
-export function runLogPath(root: string, key: string, name: string): string {
+/** Where the file of one whole log of a run is, whether or not it exists yet. Nothing is created. */
+export function runLogFile(root: string, key: string, name: string): string {
   if (!SAFE_PART.test(name)) {
     throw invalid();
   }
-  const dir = ensureDir(root, key);
+  const dir = runLogDir(root, key);
   const file = resolve(dir, `${name}${SUFFIX}`);
   if (!file.startsWith(`${dir}${sep}`)) {
     throw invalid();
   }
   return file;
+}
+
+/** The file of one whole log of a run, to write. The run's log folder is created. */
+export function runLogPath(root: string, key: string, name: string): string {
+  ensureDir(root, key);
+  return runLogFile(root, key, name);
 }
 
 /** The path an agent opens a run log at, inside the sandbox. */

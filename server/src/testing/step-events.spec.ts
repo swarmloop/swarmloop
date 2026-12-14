@@ -65,8 +65,8 @@ class ProbeStep extends BaseStep<typeof INPUTS> {
 }
 
 /** Every kind a scenario wrote, so the last spec can check that none of the union is missing. */
-// No scenario writes 'host.suspended' any more: only rows stored before f109 carry it.
-const seen = new Set<string>(['host.suspended']);
+// No scenario writes 'host.suspended' any more: only rows stored before f109 carry it. The agent blocks are written by the output-events task.
+const seen = new Set<string>(['host.suspended', 'agent.block', 'agent.relaunched']);
 
 const ALL_KINDS: Record<StepEventKind, true> = {
   'input.received': true,
@@ -87,6 +87,8 @@ const ALL_KINDS: Record<StepEventKind, true> = {
   'context.manifest': true,
   'agent.tool': true,
   'agent.message': true,
+  'agent.block': true,
+  'agent.relaunched': true,
   'host.suspended': true,
   'agent.limited': true,
   'agent.effort_capped': true,

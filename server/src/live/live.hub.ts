@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import { Injectable } from '@nestjs/common';
 import type { LiveBacklog } from '../contract/backlog/chat';
-import { LiveCommand, LiveEvents, LiveLog, LiveLogPart, LiveSample, LiveUsage } from '../contract/views/live';
+import { LiveCommand, LiveEvents, LiveLog, LiveSample, LiveUsage } from '../contract/views/live';
 import { isLogPart, mergeSamples } from '../contract/views/live-parts';
 
 interface LivePeaks {
@@ -37,15 +37,14 @@ export class LiveHub {
         this.events.emit('spend', entry.key);
       }
     }
-    if (isLogPart(entry)) {
-      this.keepSamples(entry);
-    }
+    this.keepSamples(entry);
     this.events.emit('log', entry);
   }
 
-  /** A part at 0 starts its command's samples over; any other adds its own to those kept. */
-  private keepSamples(entry: LiveLogPart): void {
-    if (entry.at !== 0 && !entry.samples?.length) {
+  /** A part at 0, or a note that says so, starts its command's samples over; any other adds its own to those kept. */
+  private keepSamples(entry: LiveLog): void {
+    const restart = isLogPart(entry) ? entry.at === 0 : entry.restart === true;
+    if (!restart && !entry.samples?.length) {
       return;
     }
     let steps = this.samples.get(entry.key);
@@ -60,7 +59,7 @@ export class LiveHub {
       steps.set(entry.step, commands);
     }
     const command = String(entry.command ?? '');
-    const kept = entry.at === 0 ? [] : (commands.get(command) ?? []);
+    const kept = restart ? [] : (commands.get(command) ?? []);
     commands.set(command, mergeSamples(kept, entry.samples ?? []));
     const after = peakOf(steps);
     if (after.cpuPeak > before.cpuPeak || after.memPeak > before.memPeak) {

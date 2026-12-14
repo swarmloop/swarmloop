@@ -15,6 +15,15 @@ import type {
 /** What the log keeps that is not an exchange of the chat: a helper's call, a keep-warm ping and the mark where pings stopped. */
 const NOT_EXCHANGES = new Set(['helper', 'ping', 'ping-stop']);
 
+/**
+ * The cost row the log's migration made for an old visit that had no exchange: it carries the visit's cost and nothing
+ * a call has (no chat, no start reason, no counted request). It is no launch. A call whose texts the retention pass
+ * removed is not such a row: it keeps its request count, so the visit shows the same launches before and after.
+ */
+function isBackfilledCost(row: ExchangeLog['rows'][number]): boolean {
+  return row.chatId === null && row.startReason === null && row.usage === null && row.prices === null;
+}
+
 /** One agent launch of a stored visit: its first and last call, which are the same call when it had no follow-up. */
 interface Launch {
   firstId: number;
@@ -25,14 +34,14 @@ interface Launch {
 
 /**
  * The agent launches of one stored visit: a launch is its first call and the follow-ups after it, each linked to the
- * call before by `previousId`. Its duration is the sum of its calls. A row with no stored text (the cost row the log's
- * migration made for an old visit that had no exchange) is no launch; the texts themselves are not read here.
+ * call before by `previousId`. Its duration is the sum of its calls. The backfilled cost row of an old visit is no launch. Whether a call still has its texts does not matter here, and the
+ * texts themselves are not read.
  */
 export function launchesOf(log: ExchangeLog, statId: number): Launch[] {
   const launches: Launch[] = [];
   const byLastCall = new Map<number, Launch>();
   for (const row of log.rows) {
-    if (row.stepStatId !== statId || NOT_EXCHANGES.has(row.kind) || !log.withText.has(row.id)) {
+    if (row.stepStatId !== statId || NOT_EXCHANGES.has(row.kind) || isBackfilledCost(row)) {
       continue;
     }
     const launch =

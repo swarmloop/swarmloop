@@ -51,7 +51,7 @@ export function CommandOutput({ runKey, command }: { runKey: string; command: Ch
   const live = useLiveBridge((snapshot) =>
     snapshot.logs.find((entry) => entry.key === runKey && entry.step === 'checks' && entry.command === command.index),
   );
-  const stored = useCommandLog(runKey, command, true);
+  const { text: stored, loadEarlier } = useCommandLog(runKey, command, true);
   const text = command.status === 'running' || command.status === 'waiting' ? (live?.body ?? stored) : stored;
   const neverRan = command.status === 'waiting' || command.status === 'skipped';
   const lines = useMemo(() => (text ? linesOf(text) : []), [text]);
@@ -80,6 +80,7 @@ export function CommandOutput({ runKey, command }: { runKey: string; command: Ch
       ref={box}
       role="group"
       aria-label={`Output of ${command.command}`}
+      onScroll={(event) => event.currentTarget.scrollTop === 0 && loadEarlier()}
       sx={{
         position: 'relative',
         m: 0,
