@@ -23,7 +23,7 @@ import {
   type StarterState,
 } from '../../steps/implement/asking/starter-actions';
 import { handBackErrors } from '../../steps/shared/visits/hand-back';
-import { renderNeeds } from '../../steps/shared/subtasks/needs';
+import { renderNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { askPerson, partsOfOpen } from '../../steps/shared/questions/person-questions';
 import {
   readAnsweredQuestions,
@@ -182,7 +182,12 @@ export class SubtaskPlannerAnswer {
    */
   private async waitOn(child: RunEntity, given: StarterAnswerResult): Promise<void> {
     await this.close(child, given.decision.trim());
-    await this.documents.putDocument(child, ARTIFACTS.needs.kind, renderNeeds(given.waitFor ?? []));
+    await this.writeNeeds(child, given.waitFor ?? []);
+  }
+
+  /** Stores the tasks a child waits for as its needs, which its parent's needs path acts on. */
+  async writeNeeds(child: RunEntity, waitFor: Need[]): Promise<void> {
+    await this.documents.putDocument(child, ARTIFACTS.needs.kind, renderNeeds(waitFor));
   }
 
   /**

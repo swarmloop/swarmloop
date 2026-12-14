@@ -37,7 +37,14 @@ const ENTRY_PREFIX = 'up-';
 
 /** What the chain needs of the levels above a subtask: its parent's planner, and its parent's questions for the person. */
 interface ChainAncestors {
-  askAbout(opened: OpenedStep, task: Subtask, question: string, contract: string): Promise<string | Escalated | null>;
+  /** With `asker`, the run of the task asked about, an answer that tells it to wait for tasks stores them as its needs. */
+  askAbout(
+    opened: OpenedStep,
+    task: Subtask,
+    question: string,
+    contract: string,
+    asker?: RunEntity,
+  ): Promise<string | Escalated | null>;
   /**
    * Puts a question of a task of `parent` among the questions of `parent` for whoever started the run, with the line of
    * each planner that tried. The answer the person gave to it before, when there is one, and nothing is put.
@@ -218,7 +225,13 @@ export class PlannerChain {
       status: 'waiting' as const,
     };
     const contract = (await this.documents.latestBody(epic.key, CONTRACT_KIND)) ?? '';
-    const decision = await this.ancestors.askAbout(openedFor(epic, this.clock), task, question.text, contract);
+    const decision = await this.ancestors.askAbout(
+      openedFor(epic, this.clock),
+      task,
+      question.text,
+      contract,
+      level === 1 ? run : undefined,
+    );
     if (!decision) return { kind: 'none' };
     if (isEscalated(decision)) return { kind: 'escalated', words: decision.escalate };
     const handoff = await this.documents.latestBody(run.key, ARTIFACTS.handoff.kind);
