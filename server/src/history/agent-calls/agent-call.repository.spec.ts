@@ -160,14 +160,10 @@ describe('AgentCallRepository', () => {
       await log.addRequest(id, request());
       await log.finish(id, end);
       const measured = await meter.measure(async () => ({
-        run: await log.spendOfRun('run-1'),
-        tokens: await log.tokensOfRun('run-1'),
         chat: await log.spendOfChat('chat-1'),
         runs: await log.spendOfRuns(['run-1']),
       }));
       expect(measured.result).toEqual({
-        run: 0.5,
-        tokens: 135,
         chat: 0.5,
         runs: new Map([['run-1', 0.5]]),
       });
@@ -181,7 +177,6 @@ describe('AgentCallRepository', () => {
     withLog(async (log) => {
       const id = await log.open(start());
       await log.addRequest(id, request());
-      expect(await log.spendOfRun('run-1')).toBe(0.5);
       await log.addRequest(id, request({ usd: 0.25 }));
       await log.addRequest(
         id,
@@ -314,7 +309,7 @@ describe('AgentCallRepository', () => {
       expect(await log.lastCallOfChat('chat-none')).toBeNull();
     }));
 
-  it('sums the spend and tokens of a run over calls, helpers and pings, cache tokens included', () =>
+  it('sums the spend of a run over calls, helpers and pings', () =>
     withLog(async (log, data) => {
       const call = await log.open(start());
       await log.addRequest(call, request());
@@ -323,10 +318,7 @@ describe('AgentCallRepository', () => {
       const pinged = await seedPastPing(data, { chatId: 'chat-1', previousId: call, startedAt: AT, runKey: 'run-1' });
       await log.addRequest(pinged, request({ usd: 0.125, input: 0, cacheRead: 100, cacheWrite: 0, output: 1 }));
       await log.open(start({ runKey: 'run-2', chatId: 'c-run-2' }));
-      expect(await log.spendOfRun('run-1')).toBe(0.875);
-      expect(await log.tokensOfRun('run-1')).toBe(135 + 10 + 101);
-      expect(await log.spendOfRun('run-none')).toBe(0);
-      expect(await log.tokensOfRun('run-none')).toBe(0);
+      expect(await log.spendOfRuns(['run-1', 'run-none'])).toEqual(new Map([['run-1', 0.875]]));
     }));
 
   it('sums the spend of a chat', () =>
@@ -362,7 +354,6 @@ describe('AgentCallRepository', () => {
       await log.addRequest(open, request({ usd: 0.5 }));
       await log.linkVisit([linked], 4);
       expect((await log.rowsOfAttempt('a1')).map((row) => row.id)).toEqual([open]);
-      expect(await log.spendOfRun('run-1')).toBe(1.5);
     }));
   it('sums the cost of several runs in one read and leaves out a run with no row', () =>
     withLog(async (log) => {

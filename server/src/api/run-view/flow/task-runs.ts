@@ -1,9 +1,6 @@
-import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
-import type { RunRepository } from '../../../history/runs/run.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { PipelineService } from '../../../pipeline/pipeline.service';
-import { spendLookup } from '../../../steps/shared/limits/run-spend';
 import type { TaskEntry } from '../../../contract/api';
 import { blockedOnPerson, waitsOnMerge } from '../../../contract/states/waits';
 import { parsePaths } from '../../../git/commit-paths';
@@ -45,9 +42,7 @@ interface TaskRunViews {
 
 /** The own run of each task of a split run, with its state, step, spend and time. The state is read as the run list reads it. */
 export async function taskRuns(
-  runs: RunRepository,
   visits: Pick<VisitRepository, 'latestVisits'>,
-  calls: Pick<AgentCallRepository, 'spendOfRuns'>,
   rows: RunEntity[],
   documents: DocumentEntity[],
   pipeline: PipelineService,
@@ -61,14 +56,12 @@ export async function taskRuns(
   if (tasks.length === 0) {
     return { runs: children, lives };
   }
-  const durations = await runs.durationByRun(rows.map((row) => row.id));
   const planned = rows.filter((child) => child.taskId && tasks.some((task) => task.id === child.taskId));
   const states = await ownStates(sources, planned, (key) => pipeline.claimed(key));
   const stored = await sources.documents.latestDocuments(
     planned.map((child) => child.id),
     ['interruption', ARTIFACTS.mergeRequest.kind, ARTIFACTS.mergedFiles.kind, ARTIFACTS.commit.kind],
   );
-  const usdOf = await spendLookup(planned, calls);
   const latestVisits = await visits.latestVisits(planned.map((child) => child.id));
   for (const child of planned) {
     const own = states.get(child.key);
@@ -84,8 +77,8 @@ export async function taskRuns(
         stateReason: own.stateReason,
         outcome: own.outcome,
         currentStep: child.currentStep,
-        usd: usdOf(child),
-        durationMs: durations.get(child.id) ?? 0,
+        usd: child.spentUsd,
+        durationMs: child.activeMs,
         ...(note ? { interruption: note } : {}),
         ...(result ? { result } : {}),
       });
