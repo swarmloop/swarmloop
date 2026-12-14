@@ -9,6 +9,8 @@ import type {
   PlaywrightWorkerOptions,
   Request,
 } from '@playwright/test';
+import { CdpTraffic } from './cdp-traffic.spec-helpers';
+import { openTracedTransport } from './cdp-transport.spec-helpers';
 import { answerMs, phaseLine, timed, workerLine, type Phases } from './phase-lines.spec-helpers';
 import { openInWindowOfItsOwn, startWorker } from './worker-start.spec-helpers';
 import { WorkerTargets } from './worker-targets.spec-helpers';
@@ -32,6 +34,8 @@ const setupLoadedMs = performance.now();
 /** A worker's one attach through the CDP door and relay. */
 interface Attach {
   browser: Browser;
+  /** The CDP messages of this connection, which a test's page reads its navigate command's fate from. */
+  traffic: CdpTraffic;
   ms: number;
   /** The worker process's time when the attach began (Node's performance clock starts with the process). */
   processToAttachMs: number;
@@ -42,6 +46,7 @@ interface Attach {
 /** A worker that has finished its start: the owner of its contexts, and the time of the worker's last step. */
 interface WorkerState {
   targets: WorkerTargets;
+  traffic: CdpTraffic;
   lastStepAt: number;
 }
 
@@ -99,10 +104,11 @@ export const rendererFixtures: Fixtures<
   attach: [
     async ({ playwright }, use) => {
       const processToAttachMs = performance.now();
-      const { result: browser, ms } = await timed(() =>
-        playwright.chromium.connectOverCDP(process.env.SWARMLOOP_CDP_URL ?? ''),
+      const traffic = new CdpTraffic();
+      const { result: browser, ms } = await timed(async () =>
+        playwright.chromium.connectOverCDP(await openTracedTransport(process.env.SWARMLOOP_CDP_URL ?? '', traffic)),
       );
-      await use({ browser, ms, processToAttachMs, setupToAttachMs: processToAttachMs - setupLoadedMs });
+      await use({ browser, traffic, ms, processToAttachMs, setupToAttachMs: processToAttachMs - setupLoadedMs });
       await browser.close();
     },
     { scope: 'worker' },
@@ -116,7 +122,7 @@ export const rendererFixtures: Fixtures<
         process.stdout.write(
           `${workerLine(attach.ms, ready, { processToAttachMs: attach.processToAttachMs, setupToAttachMs: attach.setupToAttachMs, wholeMs })}\n`,
         );
-        await use({ targets, lastStepAt: performance.now() });
+        await use({ targets, traffic: attach.traffic, lastStepAt: performance.now() });
       } finally {
         await targets.closeAll();
       }
@@ -144,8 +150,10 @@ export const rendererFixtures: Fixtures<
       watchFirstAnswers(page, phases);
       const handedOutAt = performance.now();
       watchNavigation(page, phases, handedOutAt);
+      const stopWatchingTraffic = worker.traffic.watchNavigation(phases, handedOutAt);
       await use(page);
       phases.stepsMs = performance.now() - handedOutAt;
+      stopWatchingTraffic();
       phases.teardownMs = (await timed(() => page.close())).ms;
       const line = phaseLine(testInfo.title, phases);
       process.stdout.write(`${line}\n`);

@@ -62,3 +62,29 @@ describe('phaseLine', () => {
     );
   });
 });
+
+describe('phaseLine with the connection watched', () => {
+  it("prints the navigate command's fields after the navigation's fields", () => {
+    const line = phaseLine('shows tasks', {
+      teardownMs: 45.5,
+      navigation: { requestMs: 12.4, responseMs: 340.6, status: 200 },
+      browserNavigation: { sentMs: 3.2, answeredMs: 5.4, requestMs: 11.6 },
+    });
+    expect(line).toMatch(
+      /navigation's failure none, the page's navigate command sent 3 ms, answered 5 ms, the browser's navigation request 12 ms$/,
+    );
+  });
+
+  it('says not seen for a command, an answer or a request that was not seen', () => {
+    expect(phaseLine('shows tasks', { browserNavigation: {} })).toMatch(
+      /page teardown not seen, the page's navigate command sent not seen, answered not seen, the browser's navigation request not seen$/,
+    );
+    expect(phaseLine('shows tasks', { browserNavigation: { sentMs: 7 } })).toMatch(
+      /navigate command sent 7 ms, answered not seen, the browser's navigation request not seen$/,
+    );
+  });
+
+  it('is the line it was before when the connection was not watched', () => {
+    expect(phaseLine('shows tasks', { teardownMs: 45.5 })).not.toContain('navigate command');
+  });
+});
