@@ -8,6 +8,25 @@ import { backlogHarness } from '../main/backlog.spec-helpers';
 import { started, startRun, task, tasksOf, withActions, type Harness } from './task-actions.spec-helpers';
 
 describe('task actions', () => {
+  it('chains an added task by its code files only, not by a doc file the docs list names', () =>
+    withActions(async (harness) => {
+      harness.docs.list = ['docs/'];
+      const backlog = (await harness.backlogs.findBacklog('shop')) as { id: number };
+      await harness.actions.addTasks('ada', 'shop', [task('one', { files: ['docs/x.md', 'one.ts'] })]);
+      await harness.actions.addTasks('ada', 'shop', [task('doc', { files: ['docs/x.md'] })]);
+      let [, added] = await tasksOf(harness);
+      expect(added.depends).toEqual([]);
+      expect(added.files).toEqual(['docs/x.md']);
+      expect(await harness.backlogs.decisions(backlog.id)).toEqual([]);
+
+      await harness.actions.addTasks('ada', 'shop', [task('both', { files: ['docs/x.md', 'one.ts'] })]);
+      added = (await tasksOf(harness)).find((record) => record.slug === 'both')!;
+      expect(added.depends).toEqual(['one']);
+      expect((await harness.backlogs.decisions(backlog.id)).map((row) => row.text)).toEqual([
+        'both depends on one: both change one.ts',
+      ]);
+    }));
+
   it('refuses a task with no files, for an add and a change, and writes nothing', () =>
     withActions(async (harness) => {
       await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });

@@ -19,6 +19,7 @@ import { BacklogTaskActions } from '../actions/task-actions';
 import { TaskAttachments } from '../actions/task-attachments';
 import { MilestoneMoves } from '../actions/milestone-moves';
 import { TaskMoves } from '../actions/task-moves';
+import { docsFake } from '../main/backlog.spec-helpers';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { TaskRunSkip } from '../actions/task-run-skip';
 import { DocumentRepository } from '../../../history/documents/document.repository';
@@ -59,7 +60,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
   const queries = backlogQueriesOn(app, clock);
   const support = new BacklogActionSupport(backlogs, clock);
   const taskRun = new TaskRunSkip(backlogs, runs, app.get(DocumentRepository), app.get(PlanChatStore), commands);
-  const moves = new TaskMoves(backlogs, queries, clock, support);
+  const moves = new TaskMoves(backlogs, queries, clock, support, docsFake().docs);
   const taskActions = new BacklogTaskActions(
     backlogs,
     queries,
