@@ -1,7 +1,7 @@
 import type { EntityManager } from 'typeorm';
-import type { MessageAuthor, MessageKind, StartOffer, TurnStatus } from '../../contract/backlog/chat';
-import type { AttachmentRef } from '../../contract/documents/attachments';
-import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
+import type { MessageAuthor, MessageKind, StartOffer, TurnStatus } from '../../../contract/backlog/chat';
+import type { AttachmentRef } from '../../../contract/documents/attachments';
+import { BacklogMessageEntity, BacklogTurnEntity } from '../planner.entities';
 import { saveRow } from './save-row';
 
 export interface BacklogMessageRecord {

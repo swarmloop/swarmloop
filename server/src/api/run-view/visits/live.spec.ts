@@ -1,27 +1,12 @@
-import type { StepEvent } from '../../../contract/steps/step-events';
 import { liveVisitKey, visitKey } from '../../../contract/steps/visit-key';
 import { liveVisit } from './live';
 
-type Stored = { event: StepEvent; output: string | null };
-
-const message = (seq: number, text: string): Stored => ({
-  event: { kind: 'agent.message', seq, text, chars: text.length } as StepEvent,
-  output: null,
-});
-
-/** The stored events of one attempt, paged newest first like the log gives them. */
-function eventsOf(all: Stored[], pageSize = 2) {
-  return {
-    rawPage: async (_run: number, _step: string, _attempt: string, before?: number) => {
-      const older = all.filter((entry) => before === undefined || entry.event.seq < before);
-      const events = older.slice(-pageSize);
-      const lowest = events[0]?.event.seq ?? null;
-      return { events, before: lowest !== null && older.length > events.length ? lowest : null };
-    },
-  };
+/** The launch state an attempt's stored events give: 'none' until the agent launched. */
+function eventsOf(state: 'none' | 'launched' | 'ended') {
+  return { launchState: async () => state };
 }
 
-const NO_EVENTS = eventsOf([]);
+const NO_EVENTS = eventsOf('none');
 
 describe('visit keys', () => {
   it('gives a live visit a key of its step and attempt, distinct from stored visit keys', async () => {
@@ -56,11 +41,18 @@ describe('visit keys', () => {
 });
 
 describe('running visit log', () => {
-  it('holds every stored message of the attempt in order, across pages, and reads no file', async () => {
-    const stored = [message(1, 'first'), message(2, 'second'), message(3, 'third')];
-    const live = await liveVisit(eventsOf(stored), 1, 'implement', 'aaa', 1, '2026-11-07T10:00:00.000Z', Date.now());
-    expect(live.documents[0]?.body).toBe('first\nsecond\nthird');
-    expect(live).toMatchObject({ attemptId: 'aaa', logBytes: 18 });
+  it('holds no stored text: the transcript is paged elsewhere, so the answer does not grow with the attempt', async () => {
+    const live = await liveVisit(
+      eventsOf('launched'),
+      1,
+      'implement',
+      'aaa',
+      1,
+      '2026-11-07T10:00:00.000Z',
+      Date.now(),
+    );
+    expect(live.documents[0]?.body).toBe('');
+    expect(live).toMatchObject({ attemptId: 'aaa', logBytes: 0 });
   });
 
   it('shows the placeholder while the attempt has stored nothing', async () => {

@@ -1,5 +1,5 @@
 import type { FindOptionsSelect } from 'typeorm';
-import type { RunEntity } from '../entities';
+import type { RunEntity } from '../../entities';
 
 /**
  * The columns of a task's run row that the code above `history/` reads: what `toTask` makes of it, the state of its

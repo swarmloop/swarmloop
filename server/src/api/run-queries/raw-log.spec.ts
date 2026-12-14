@@ -6,6 +6,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { Repository } from 'typeorm';
 import type { StepEventDraft } from '../../contract/steps/step-events';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { RunEntity } from '../../history/entities';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -117,12 +119,17 @@ describe('raw log from stored events', () => {
   it('answers a run whose files were removed with an empty page, says so in both views and keeps the step’s figures', async () => {
     const { app, run, runs, queries, log, done } = await boot();
     try {
+      // A visit's tokens and money are the sums of the calls it holds.
+      const callId = await seedCall(app.get(AgentCallRepository), {
+        runKey: 'proj-9',
+        usd: 1.5,
+        input: 120,
+        output: 30,
+      });
       await app.get(VisitRepository).finishVisit(run, {
         ...visit('implement', 'done'),
         durationMs: 4000,
-        tokensIn: 120,
-        tokensOut: 30,
-        usd: 1.5,
+        callIds: [callId],
       });
       const figures = async () =>
         (await queries.step('proj-9', 'implement')).visits

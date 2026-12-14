@@ -10,7 +10,7 @@ import { storedVisits } from '../../run-view/visits/stored-visits';
 
 /** What the visits of one step are built from, read of the service that builds the step. */
 export interface StepVisitDeps {
-  events: Pick<StepEventLog, 'rawPage'>;
+  events: Pick<StepEventLog, 'launchState'>;
   clock: Clock;
   pipeline: Pick<PipelineService, 'claimed'>;
   live?: Pick<LiveHub, 'samplesOf'>;
