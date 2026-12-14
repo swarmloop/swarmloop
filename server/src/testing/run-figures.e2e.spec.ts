@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { join } from 'path';
+import { DataSource } from 'typeorm';
 import type { AgentRunInput } from '../agent/run/runner';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
@@ -55,7 +56,17 @@ describe('the figures of one run that ends done', () => {
       // A checks visit with its own samples and calls of the code host, and the model calls of the implement visit.
       const visits = flow.app.app.get(VisitRepository);
       const at = new Date(flow.app.clock.now()).toISOString();
-      const checks = await visits.finishVisit(run, {
+      const calls = flow.app.app.get(AgentCallRepository);
+      const checkCall = await seedCall(calls, {
+        runKey: KEY,
+        step: 'checks',
+        usd: 1.25,
+        input: 1000,
+        cacheRead: 4000,
+        cacheWrite: 500,
+        output: 250,
+      });
+      await visits.finishVisit(run, {
         step: 'checks',
         model: null,
         mode: null,
@@ -89,18 +100,10 @@ describe('the figures of one run that ends done', () => {
         ],
         document: null,
         resumed: false,
+        callIds: [checkCall],
       });
-      const calls = flow.app.app.get(AgentCallRepository);
-      await seedCall(calls, {
-        runKey: KEY,
-        step: 'checks',
-        statId: checks.id,
-        usd: 1.25,
-        input: 1000,
-        cacheRead: 4000,
-        cacheWrite: 500,
-        output: 250,
-      });
+      // The visit and its call come after the run is done: its figures are worked out again, not read from those stored at done.
+      await flow.app.app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = ?`, [KEY]);
 
       expectGolden('run-figures', await figuresOf(flow.app, KEY), RECORDED);
     } finally {

@@ -8,6 +8,7 @@ import { Clock } from '../../core/clock';
 import { redact } from '../../config/env/redact';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, StepEventEntity } from '../entities';
+import { transaction } from '../database/transaction';
 import { StepEventOutputEntity } from './step-event-output.entity';
 
 /** The output of the tool call that is the event at `index` of a batch. */
@@ -75,6 +76,27 @@ export class StepEventLog {
     const outputOf = new Map(outputs.map(({ index, text }) => [index, text]));
     const seq = await this.store(this.events.manager, events, outputOf);
     await this.notify(events[events.length - 1], seq);
+  }
+
+  /**
+   * Replaces the agent messages, tool calls and blocks an attempt has with `events` and their outputs, in one
+   * transaction: the old events and their outputs go, the new ones come, or nothing changes. For the upgrade, which
+   * runs before any other writer; the events of other kinds and of other attempts stay. Nothing is pushed.
+   */
+  async replaceAgentEvents(
+    runId: number,
+    step: string,
+    attemptId: string,
+    events: StepEventDraft[],
+    outputs: StepEventOutput[] = [],
+  ): Promise<void> {
+    const outputOf = new Map(outputs.map(({ index, text }) => [index, text]));
+    await transaction(this.events.manager.connection, async (manager) => {
+      const old = `SELECT id FROM step_events WHERE run_id = ? AND step = ? AND attempt_id = ? AND kind IN ('agent.message', 'agent.tool', 'agent.block')`;
+      await manager.query(`DELETE FROM step_event_outputs WHERE event_id IN (${old})`, [runId, step, attemptId]);
+      await manager.query(`DELETE FROM step_events WHERE id IN (${old})`, [runId, step, attemptId]);
+      await this.store(manager, events, outputOf);
+    });
   }
 
   /** Inserts the events one after another with their outputs; gives the `seq` of the last. */

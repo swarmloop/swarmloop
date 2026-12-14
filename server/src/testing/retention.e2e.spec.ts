@@ -57,7 +57,17 @@ async function finishedRun(flow: FlowHarness): Promise<void> {
   await flow.person('resume');
   expect((await runs.findRun(KEY))?.status).toBe('done');
   const at = new Date(flow.app.clock.now()).toISOString();
-  const checks = await flow.app.app.get(VisitRepository).finishVisit(run, {
+  const calls = flow.app.app.get(AgentCallRepository);
+  const checkCall = await seedCall(calls, {
+    runKey: KEY,
+    step: 'checks',
+    usd: 1.25,
+    input: 1000,
+    cacheRead: 4000,
+    cacheWrite: 500,
+    output: 250,
+  });
+  await flow.app.app.get(VisitRepository).finishVisit(run, {
     step: 'checks',
     model: null,
     mode: null,
@@ -91,17 +101,10 @@ async function finishedRun(flow: FlowHarness): Promise<void> {
     ],
     document: null,
     resumed: false,
+    callIds: [checkCall],
   });
-  await seedCall(flow.app.app.get(AgentCallRepository), {
-    runKey: KEY,
-    step: 'checks',
-    statId: checks.id,
-    usd: 1.25,
-    input: 1000,
-    cacheRead: 4000,
-    cacheWrite: 500,
-    output: 250,
-  });
+  // The visit and its call come after the run is done: its figures are worked out again, not read from those stored at done.
+  await flow.app.app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = ?`, [KEY]);
 }
 
 /** The part of the figures this spec reads: the history's resource samples and HTTP calls. */
