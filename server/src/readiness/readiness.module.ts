@@ -6,12 +6,13 @@ import { PipelineModule } from '../pipeline/pipeline.module';
 import { SandboxModule } from '../sandbox/sandbox.module';
 import { ReadinessModelCredential } from './model-credential';
 import { ReadinessPaths } from './paths';
+import { ReadinessBacklogPass } from './backlog-pass';
 import { ReadinessStalls } from './stalls';
 import { ReadinessService } from './readiness.service';
 
 @Module({
   imports: [SandboxModule, PipelineModule, ProvidersModule, AuthModule, HistoryModule],
-  providers: [ReadinessService, ReadinessModelCredential, ReadinessPaths, ReadinessStalls],
+  providers: [ReadinessService, ReadinessModelCredential, ReadinessPaths, ReadinessStalls, ReadinessBacklogPass],
   exports: [ReadinessService],
 })
 export class ReadinessModule {}
