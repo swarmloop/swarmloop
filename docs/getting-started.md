@@ -12,7 +12,7 @@ This page takes you from an empty machine to a first merge request: what swarmlo
   Your project's own tools decide what one of them takes: a visit that only edits files is light, and a check command that runs a whole test suite is heavy.
   To size Docker:
   - Memory: about 2 GB for the server and the dashboard, plus what one agent visit takes times `AGENTS_PARALLEL`, plus what one check command takes times `CHECKS_PARALLEL`.
-  - Cores: every CPU but two (macOS and its file sharing need them) given to Docker Desktop. swarmloop runs only as many checks at once as fit with at least four cores each, and gives each of them its own cores.
+  - Cores: every CPU but two (macOS and its file sharing need them) given to Docker Desktop. swarmloop starts a check command when the cores it names are free (four when it names none) and fewer than `CHECKS_PARALLEL` commands run, and gives each command those cores as its own.
   - On a smaller machine, lower `AGENTS_PARALLEL` and `CHECKS_PARALLEL`.
     The Readiness list shows the server's stalls when the machine is short: see [Troubleshooting](troubleshooting.md#server-stalls).
 - **A model account for each runtime you use**: Claude, Codex or Cursor.
@@ -246,7 +246,7 @@ Give one of these; swarmloop reads the first it finds on the committed branch:
    | `image` | The image to work in. Give this or `dockerfile`, not both. |
    | `dockerfile` | A file under `.swarmloop/` that builds the image, with `.swarmloop/` as its build context. |
    | `setup` | One command that installs dependencies. Optional. |
-   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"?, "browser"?, "artifacts"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository, and a command with `paths` runs only when the run's change touches them. A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`; so is a command without `paths` that passed earlier in the run on the very same tree. `"browser": true` makes it a browser check (see below); `artifacts` is the folder it writes screenshots, videos and traces to, `test-results/` by default. |
+   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"?, "browser"?, "artifacts"?, "cores"?, "browserCores"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository, and a command with `paths` runs only when the run's change touches them. A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`; so is a command without `paths` that passed earlier in the run on the very same tree. `"browser": true` makes it a browser check (see below); `artifacts` is the folder it writes screenshots, videos and traces to, `test-results/` by default. `cores` is the cores the command uses, four when absent, and all of Docker's CPUs when it is more than Docker has. `browserCores` is the cores a browser check's browser uses on the renderer while it runs, two when absent, and only for a check with `"browser": true`. |
    | `docs` | Git pathspecs of files that no check reads unless its own `paths` name them, such as documentation. Optional. A change only there no longer runs the commands with `paths`; a command whose `paths` name the file still runs, and commands without `paths` still run on every change. |
    | `cache` | Absolute paths below `/home/sandbox/` that survive between runs, such as a package-manager cache. |
    | `network` | `registries` (default): the agent may install and upgrade packages itself. `setup`: only the setup reaches the registries, and the agent gets the model API alone. Choose `setup` when dependencies should change only by hand. Optional. |
@@ -273,7 +273,7 @@ How it runs:
   The sandbox's limits are in [Sandbox and network](../architecture/sandbox-and-network.md).
 - After `implement-improve`, the `checks` step runs every declared check in each repository's project image, without network or model credentials.
   It has no agent.
-  Up to `CHECKS_PARALLEL` commands run at once on the whole server, and the rest wait in line (`waiting for a free check slot (<n> ahead)`).
+  Up to `CHECKS_PARALLEL` commands run at once on the whole server, each on the cores it names, and the rest wait in line (`waiting for a free check slot (<n> ahead)`).
   All of them run: a failure does not stop the others.
   When any failed, one return lists every failed command with its repository, exit code and the last lines of its output, and the run goes back to `implement`.
   The full output of every command is kept in the data volume under `data/`, and its CPU and memory are sampled like the agent's.
