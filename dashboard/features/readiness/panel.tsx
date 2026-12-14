@@ -32,6 +32,7 @@ export const NAMES: Record<ReadinessItem['id'], string> = {
   'model-credential': 'Model key',
   'code-host-token': 'Git token',
   stalls: 'Server stalls',
+  'backlog-pass': 'Backlog pass',
 };
 
 /** The text of an alert's link, by the start of its target. */

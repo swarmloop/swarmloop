@@ -1,0 +1,83 @@
+import Joi from 'joi';
+import type { MergeMode } from '../../contract/backlog/backlog';
+
+/** The merge modes of a backlog; the spec fails when this list drifts from `MergeMode`. */
+export const MERGE_MODES = ['green', 'ok'] as const satisfies readonly MergeMode[];
+
+const BACKLOG_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+const text = Joi.string().trim().min(1);
+const strings = Joi.array().items(Joi.string().allow(''));
+
+export const taskSlug = Joi.string().min(1);
+export const milestoneNumber = Joi.number().integer().min(1);
+export const revision = Joi.number().integer().min(0);
+export const position = Joi.number().integer().min(0);
+export const requirementRef = Joi.string().min(1);
+
+/** The fields of a task that a person or the planner writes, all optional. */
+const taskFields = {
+  repositories: strings,
+  covers: strings,
+  depends: strings,
+  files: strings,
+  proof: strings,
+  attachments: strings,
+  manual: Joi.boolean(),
+  fixesMain: Joi.string().allow(null),
+  fixesFlaky: Joi.string().allow(null),
+  milestone: milestoneNumber.allow(null),
+};
+
+export const createBacklogBody = Joi.object({
+  name: Joi.string().pattern(BACKLOG_NAME).required(),
+  repositories: strings.required(),
+  mergeMode: Joi.string()
+    .valid(...MERGE_MODES)
+    .required(),
+});
+
+export const proposeMilestoneBody = Joi.object({ title: text.required(), goal: Joi.string().allow('').required() });
+
+export const moveMilestoneBody = Joi.object({ after: milestoneNumber.allow(null).required() });
+
+export const addRequirementsBody = Joi.object({ texts: Joi.array().items(text).min(1).required() });
+
+export const addRepositoryBody = Joi.object({ repository: text.required() });
+
+export const recordDecisionBody = Joi.object({ text: text.required() });
+
+export const closeRequirementBody = Joi.object({ evidence: text.required() });
+
+export const addTaskBody = Joi.object({
+  id: taskSlug.required(),
+  title: text.required(),
+  description: text.required(),
+  ...taskFields,
+});
+
+export const addTasksBody = Joi.array().items(addTaskBody).min(1);
+
+/** Every field of a task change except `expectedRevision`; `manual` and the fixes stay out, as in the contract. */
+export const changeTaskFields = {
+  title: text,
+  description: text,
+  repositories: taskFields.repositories,
+  covers: taskFields.covers,
+  depends: taskFields.depends,
+  files: taskFields.files,
+  proof: taskFields.proof,
+  attachments: taskFields.attachments,
+  milestone: taskFields.milestone,
+  position,
+};
+
+export const changeTaskBody = Joi.object({ ...changeTaskFields, expectedRevision: revision });
+
+export const addItemBody = Joi.object({
+  id: taskSlug.required(),
+  title: text.required(),
+  description: text.required(),
+});
+
+export const moveItemBody = Joi.object({ milestone: milestoneNumber.required() });
