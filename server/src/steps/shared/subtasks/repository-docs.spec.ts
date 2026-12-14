@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { Logger } from '@nestjs/common';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
@@ -52,6 +53,20 @@ describe('RepositoryDocs', () => {
 
   it('gives nothing for a config without docs and for a missing checkout', async () => {
     await expect(docs.of(['bare', 'missing'])).resolves.toEqual([]);
+  });
+
+  it('warns that a config without docs gives no list, and not for one with docs', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      await docs.of(['web']);
+      expect(warn).not.toHaveBeenCalled();
+      await docs.of(['bare']);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('bare docs list not read: its committed config has no docs list'),
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('reads the repositories of a run, and gives nothing without a repos document', async () => {
