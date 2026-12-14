@@ -5,7 +5,7 @@ export const RESULT_AS_BEFORE = 'End with the result block as before.';
 
 export interface Described {
   type?: string;
-  flags?: { presence?: string; description?: string };
+  flags?: { presence?: string; description?: string; only?: boolean };
   keys?: Record<string, Described>;
   items?: Described[];
   allow?: unknown[];
@@ -17,7 +17,7 @@ export function typeOf(node: Described): string {
   if (node.type === 'array') {
     return `array of ${node.items?.[0] ? typeOf(node.items[0]) : 'values'}`;
   }
-  const choices = node.allow?.filter((item) => typeof item === 'string');
+  const choices = node.flags?.only ? node.allow?.filter((item) => typeof item === 'string') : undefined;
   return choices?.length ? `one of ${choices.map((item) => JSON.stringify(item)).join(', ')}` : (node.type ?? 'any');
 }
 
