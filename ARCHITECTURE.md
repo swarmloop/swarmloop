@@ -1,10 +1,14 @@
 # swarmloop architecture
 
-swarmloop brings a task to a merged change. Agents write the code. The project's own checks and three reviewers judge it. A person is asked only what no planner can answer.
+swarmloop brings a task to a merged change.
+Agents write the code.
+The project's own checks and three reviewers judge it.
+A person is asked only what no planner can answer.
 
 This page is the yardstick for every change to swarmloop:
 
-- **Part 1** is the core: the concepts, the states of a run and one rule per mechanism. It fits on a page and every contributor, human or agent, reads it first.
+- **Part 1** is the core: the concepts, the states of a run and one rule per mechanism.
+  It fits on a page and every contributor, human or agent, reads it first.
 - **Part 2** maps the code onto the concepts.
 - **Part 3** is an index of the processes, one file each under `architecture/`, stating the target and its rules.
 - **Part 4** lists the decisions this model rests on.
@@ -13,7 +17,8 @@ How the page is used:
 
 - A brief names the rule it carries out and the old path it removes.
 - A reviewer returns a change that adds a second way to do something this page does once, as it returns a red test.
-- A change that changes a rule or the design of a mechanism updates that mechanism's file in the same change; a change that carries out a rule as written touches no architecture file. A task names the architecture files it changes in its files, as any other file.
+- A change that changes a rule or the design of a mechanism updates that mechanism's file in the same change; a change that carries out a rule as written touches no architecture file.
+  A task names the architecture files it changes in its files, as any other file.
 
 ---
 
@@ -79,32 +84,87 @@ The tables of allowed returns and jumps are the only place a route is decided.
 
 ## 1.4 Rules, one per mechanism
 
-1. **One kind of run.** A top-level run, a child run and an epic go through the same flow and the same code. A difference between them is data (the base, the parent, the task list), never a separate path.
-2. **One door for every start.** Every agent start goes through one door: a step's agent, a reviewer, a planner visit or turn, a conflict agent, a merge look. The door checks that the input changed since the last start, that the run's one budget (money, `MAX_RUN_USD`, for every start but a person's) and the loop limits allow it, and that a place is free. Then it records the start.
-3. **One door for every state change.** A run's state changes only through `history/run-state.ts`, in the same write as the change that causes it.
-4. **Gates by generation.** A review, a check pass or a CI result counts only for the generation and the files it judged. Replay and Rebase raise the generation, so stale judgements stop counting by themselves.
-5. **Returns go to the step that can fix.** A defect found by checks, review, commit or CI returns the run to implement with the reason. A run is never left waiting for a fix that no step will make.
-6. **Base moves.** When a run's base moves, the run moves onto it. A conflict goes to that run's implement agent, and the resolution passes checks and review like any change. No conflict waits for a person.
-7. **One merge rule.** Work lands only in order, with green checks, reviews and, when the repository has CI, CI on the very tree that merges. This applies to a child run merging into its parent's branch and to a run merging into `main`.
-8. **Questions go up one chain.** An agent that cannot decide asks its run's planner. A planner that cannot decide asks the next one up, and the last one asks the person. The answer comes back the same way. No question is dropped and none is asked twice.
-9. **A person steers through planners.** A person's message goes to a run's planner. The planner changes the plan, answers, or sends a command, and a person's command goes the same way.
-10. **Named waits, one wake rule.** A run waits only on a named thing. It says what that thing is and when the next try comes, and it wakes by one rule when the thing changes. A delay or outage of anything outside swarmloop is a wait, never a failure. A person is asked only when such a wait runs out.
-11. **Commands are events.** Every command carries an idempotency key that names its event (the attempt that died, the outage, the commit), never a counter. Sending it twice does the work once.
-12. **Recovery by one reconciler.** After a crash or a restart, one reconciler looks at every run. Each one either goes on from its journal or waits with a reason. Nothing needs a person to edit data.
-13. **Verification before landing.** Every change passes the project's checks and the reviewers before it lands, including a conflict resolution and a fix after review. A check gives the same result on a busy machine. A red check the run did not cause goes to its planner, and it does not go into the run's diff.
-14. **Agents hand data only in result blocks.** The server never reads structured data out of an agent's prose.
-15. **Vendors only in adapters.** Code hosts, agent runtimes and trackers live behind their interface in `integrations/`. No vendor name appears in core code.
-16. **The server never runs project commands.** Project commands run only in the project's image: in the agent sandbox, in the checks, and in CI.
-17. **What a person sees is the run's own live state.** Every wait says what it waits on and until when. No screen shows a copy that another run wrote.
-18. **Limits are waits with a reason.** Money, time and loop limits stop a run in a wait that says which limit it hit and what clears it.
-19. **Tasks that change one file go one after another.** Every task of an epic or a backlog names every file it changes, docs included (`ARCHITECTURE.md`, `AGENTS.md`, skills), and one with no file is refused with `task <id> has no file to change`. Two entries of the files overlap when they are equal, or when one is a folder above the other at a `/` boundary, with or without a trailing slash (`server/src/agent` covers `server/src/agent/launch/launch.ts`, not `server/src/agents/x.ts`); one function, `filesOverlap` (`steps/shared/subtasks/file-overlap.ts`), decides it, and the chain and the subtask rebase note both use it. One function, `sharedFileEdges` (`steps/plan/tasks.ts`, `chainSharedFiles` for an epic's lines), makes the later of two tasks that are not settled and overlap in their files depend on the earlier one: a started task whose run is `working` or `waiting` counts as earlier than every task that has not started (one whose run is `failed` or `stopped` counts as no earlier task, see 3.15), the others go in plan order (in a backlog, by the order the milestones start in, then position: first the tasks that may start now (the active milestone, and a task the owner asked to run now, also when no milestone is active), then the chain queued behind the active one, the other milestones by number, and a task with no milestone last; so a task never waits for one that cannot start before it), and the chain adds no edge to a started task: only a person or the backlog planner adds one, by a change that gives its `depends` alone and keeps every current dependency (any other change of a started task stays refused), and the run waits for that task through the main wait (see `architecture/waits-places-and-timers.md`). Each edge is a decisions line, `<later> depends on <earlier>: both change <file>`, naming the narrower of the two overlapping entries. In a backlog the edges the chain makes are its own, marked in `run_dependencies.chained`, apart from the dependencies a person or the planner wrote: every run of the chain drops the chain edges of the tasks that have not started and makes them again from the current order, so an edge never outlives the order it was made in, and a decisions line is written only for an edge that was not there before. It runs on every task an epic splits or adds, and on every add, change and move of a backlog task, on every move of a milestone, and when an epic's files grow, over every task of the backlog that is not settled. An epic's backlog task names the files of its brief and every file its parts name: when the epic splits or its plan changes its parts, the pass of the backlog scheduler adds the files of the parts to the task's files, and the chain runs again. A backlog task with no file waits for its files, and one event asks the planner to name them.
-20. **Figures are kept where their data arrives; a read takes only what it shows.** A figure summed from many rows is kept on its owner's row by the one writer of those rows, in the same write: a run's and a planner turn's money and tokens by the call log's writer, a visit's money, tokens and report time and a run's active time and peaks by the visit writer, its returns by the loop writer. No reader sums those rows for a figure it shows or a limit it checks; an epic's, a milestone's and a backlog's figures are one statement over their runs' rows. A read takes the columns it shows, and a part a page shows folded is read by its own request when it opens.
+1. **One kind of run.**
+   A top-level run, a child run and an epic go through the same flow and the same code.
+   A difference between them is data (the base, the parent, the task list), never a separate path.
+2. **One door for every start.**
+   Every agent start goes through one door: a step's agent, a reviewer, a planner visit or turn, a conflict agent, a merge look.
+   The door checks that the input changed since the last start, that the run's one budget (money, `MAX_RUN_USD`, for every start but a person's) and the loop limits allow it, and that a place is free.
+   Then it records the start.
+3. **One door for every state change.**
+   A run's state changes only through `history/run-state.ts`, in the same write as the change that causes it.
+4. **Gates by generation.**
+   A review, a check pass or a CI result counts only for the generation and the files it judged.
+   Replay and Rebase raise the generation, so stale judgements stop counting by themselves.
+5. **Returns go to the step that can fix.**
+   A defect found by checks, review, commit or CI returns the run to implement with the reason.
+   A run is never left waiting for a fix that no step will make.
+6. **Base moves.**
+   When a run's base moves, the run moves onto it.
+   A conflict goes to that run's implement agent, and the resolution passes checks and review like any change.
+   No conflict waits for a person.
+7. **One merge rule.**
+   Work lands only in order, with green checks, reviews and, when the repository has CI, CI on the very tree that merges.
+   This applies to a child run merging into its parent's branch and to a run merging into `main`.
+8. **Questions go up one chain.**
+   An agent that cannot decide asks its run's planner.
+   A planner that cannot decide asks the next one up, and the last one asks the person.
+   The answer comes back the same way.
+   No question is dropped and none is asked twice.
+9. **A person steers through planners.**
+   A person's message goes to a run's planner.
+   The planner changes the plan, answers, or sends a command, and a person's command goes the same way.
+10. **Named waits, one wake rule.**
+    A run waits only on a named thing.
+    It says what that thing is and when the next try comes, and it wakes by one rule when the thing changes.
+    A delay or outage of anything outside swarmloop is a wait, never a failure.
+    A person is asked only when such a wait runs out.
+11. **Commands are events.**
+    Every command carries an idempotency key that names its event (the attempt that died, the outage, the commit), never a counter.
+    Sending it twice does the work once.
+12. **Recovery by one reconciler.**
+    After a crash or a restart, one reconciler looks at every run.
+    Each one either goes on from its journal or waits with a reason.
+    Nothing needs a person to edit data.
+13. **Verification before landing.**
+    Every change passes the project's checks and the reviewers before it lands, including a conflict resolution and a fix after review.
+    A check gives the same result on a busy machine.
+    A red check the run did not cause goes to its planner, and it does not go into the run's diff.
+14. **Agents hand data only in result blocks.**
+    The server never reads structured data out of an agent's prose.
+15. **Vendors only in adapters.**
+    Code hosts, agent runtimes and trackers live behind their interface in `integrations/`.
+    No vendor name appears in core code.
+16. **The server never runs project commands.**
+    Project commands run only in the project's image: in the agent sandbox, in the checks, and in CI.
+17. **What a person sees is the run's own live state.**
+    Every wait says what it waits on and until when.
+    No screen shows a copy that another run wrote.
+18. **Limits are waits with a reason.**
+    Money, time and loop limits stop a run in a wait that says which limit it hit and what clears it.
+19. **Tasks that change one file go one after another.**
+    Every task of an epic or a backlog names every file it changes, docs included (`ARCHITECTURE.md`, `AGENTS.md`, skills), and one with no file is refused with `task <id> has no file to change`.
+    A file that the `docs` list of the repository's .swarmloop.json names ties nothing: `sharedFiles` leaves it out for the backlog chain, an epic's part order and the subtask rebase note, and `RepositoryDocs` (`steps/shared/subtasks/repository-docs.ts`) reads the list.
+    Two entries of the files overlap when they are equal, or when one is a folder above the other at a `/` boundary, with or without a trailing slash (`server/src/agent` covers `server/src/agent/launch/launch.ts`, not `server/src/agents/x.ts`); one function, `filesOverlap` (`steps/shared/subtasks/file-overlap.ts`), decides it, and the chain and the subtask rebase note both use it.
+    One function, `sharedFileEdges` (`steps/plan/tasks.ts`, `chainSharedFiles` for an epic's lines), makes the later of two tasks that are not settled and overlap in their files depend on the earlier one: a started task whose run is `working` or `waiting` counts as earlier than every task that has not started (one whose run is `failed` or `stopped` counts as no earlier task, see 3.15), the others go in plan order (in a backlog, by the order the milestones start in, then position: first the tasks that may start now (the active milestone, and a task the owner asked to run now, also when no milestone is active), then the chain queued behind the active one, the other milestones by number, and a task with no milestone last; so a task never waits for one that cannot start before it), and the chain adds no edge to a started task: only a person or the backlog planner adds one, by a change that gives its `depends` alone and keeps every current dependency (any other change of a started task stays refused), and the run waits for that task through the main wait (see `architecture/waits-places-and-timers.md`).
+    Each edge is a decisions line, `<later> depends on <earlier>: both change <file>`, naming the narrower of the two overlapping entries.
+    In a backlog the edges the chain makes are its own, marked in `run_dependencies.chained`, apart from the dependencies a person or the planner wrote: every run of the chain drops the chain edges of the tasks that have not started and makes them again from the current order, so an edge never outlives the order it was made in, and a decisions line is written only for an edge that was not there before.
+    It runs on every task an epic splits or adds, and on every add, change and move of a backlog task, on every move of a milestone, and when an epic's files grow, over every task of the backlog that is not settled.
+    An epic's backlog task names the files of its brief and every file its parts name: when the epic splits or its plan changes its parts, the pass of the backlog scheduler adds the files of the parts to the task's files, and the chain runs again.
+    A backlog task with no file waits for its files, and one event asks the planner to name them.
+20. **Figures are kept where their data arrives; a read takes only what it shows.**
+    A figure summed from many rows is kept on its owner's row by the one writer of those rows, in the same write: a run's and a planner turn's money and tokens by the call log's writer, a visit's money, tokens and report time and a run's active time and peaks by the visit writer, its returns by the loop writer.
+    No reader sums those rows for a figure it shows or a limit it checks; an epic's, a milestone's and a backlog's figures are one statement over their runs' rows.
+    A read takes the columns it shows, and a part a page shows folded is read by its own request when it opens.
 
 ---
 
 # Part 2. Map of the code
 
-A folder under `server/src` or `dashboard` holds at most 12 product files (specs, spec helpers and fixtures are not counted); with more, its files go into subfolders by responsibility, named for it, and a subfolder holds at least 3. Three kinds of folder are units and skip the at-least-3 rule only, known by their position: a page folder anywhere under `dashboard/app`, a step folder directly under `steps/`, and an adapter folder directly under `integrations/<kind>/`. A file name does not repeat its folder, and no folder is named `utils`, `helpers`, `misc` or `common`. The entry files of a layer stay at its root, by kind: its Nest module, its `index.ts` barrel, a door that the project's rules name by path, and a file a tool loads by its path. `history/migrations/` is the one exception: its files are an ordered list, not responsibilities. `scripts/check-structure.mjs` enforces the rule, with its numbers in `scripts/structure-rules.json`.
+A folder under `server/src` or `dashboard` holds at most 12 product files (specs, spec helpers and fixtures are not counted); with more, its files go into subfolders by responsibility, named for it, and a subfolder holds at least 3.
+Three kinds of folder are units and skip the at-least-3 rule only, known by their position: a page folder anywhere under `dashboard/app`, a step folder directly under `steps/`, and an adapter folder directly under `integrations/<kind>/`.
+A file name does not repeat its folder, and no folder is named `utils`, `helpers`, `misc` or `common`.
+The entry files of a layer stay at its root, by kind: its Nest module, its `index.ts` barrel, a door that the project's rules name by path, and a file a tool loads by its path. `history/migrations/` is the one exception: its files are an ordered list, not responsibilities. `scripts/check-structure.mjs` enforces the rule, with its numbers in `scripts/structure-rules.json`.
 
 ## 2.1 Server layers (`server/src`)
 
@@ -126,11 +186,15 @@ The ESLint boundaries enforce these layers: input and output â†’ orchestration â
 
 ## 2.2 Other parts
 
-- **Dashboard** (`dashboard/`, Next.js): Overview, Runs, the Run page (flow board, conversation, history, logs), Backlogs (board, chat with the planner, progress), Stats, Settings (agents, API tokens, and the read-only server settings, grouped and described as in `defaults.env` through `DefaultsLayout`), Connections and Login. It reaches the API only through `lib/api.ts`, and live events only through `features/shell/use-live-bridge.ts`.
-- **Skills** (`skills/`): one per agent step, plus `code-review/<reviewer>`, `backlog-plan` and `reader` (the prompt of a helper). `plan/planner-core.md` is the core text the three planners share; the `plan` and `backlog-plan` skills include it through one `[planner core]` line, the `plan` skill also takes the core's one section `A repository's environment` into its first prompt through a `[planner core: <heading>]` line, and `backlog-plan` takes its list of actions and their fields through one `[backlog actions]` line, written from the backlog turn's definition. Every skill of a role that can have a reader (`research`, `plan`, `plan-improve`, `backlog-plan`, `implement`, `implement-improve`, the three reviewers and the report) takes the shared `skills/reader/asking.md` through one `[reading with a reader]` line; the reviewers', the report's and implement's skills add one line that the diff and the lines being edited are read by the agent itself.
-- **Images** (`docker/`): `server`, `dashboard`, `egress`, `renderer`, and one agent image per runtime. A project image is built from the project's own config, and the agent CLI is mounted into it.
+- **Dashboard** (`dashboard/`, Next.js): Overview, Runs, the Run page (flow board, conversation, history, logs), Backlogs (board, chat with the planner, progress), Stats, Settings (agents, API tokens, and the read-only server settings, grouped and described as in `defaults.env` through `DefaultsLayout`), Connections and Login.
+  It reaches the API only through `lib/api.ts`, and live events only through `features/shell/use-live-bridge.ts`.
+- **Skills** (`skills/`): one per agent step, plus `code-review/<reviewer>`, `backlog-plan` and `reader` (the prompt of a helper). `plan/planner-core.md` is the core text the three planners share; the `plan` and `backlog-plan` skills include it through one `[planner core]` line, the `plan` skill also takes the core's one section `A repository's environment` into its first prompt through a `[planner core: <heading>]` line, and `backlog-plan` takes its list of actions and their fields through one `[backlog actions]` line, written from the backlog turn's definition.
+  Every skill of a role that can have a reader (`research`, `plan`, `plan-improve`, `backlog-plan`, `implement`, `implement-improve`, the three reviewers and the report) takes the shared `skills/reader/asking.md` through one `[reading with a reader]` line; the reviewers', the report's and implement's skills add one line that the diff and the lines being edited are read by the agent itself.
+- **Images** (`docker/`): `server`, `dashboard`, `egress`, `renderer`, and one agent image per runtime.
+  A project image is built from the project's own config, and the agent CLI is mounted into it.
 - **Docs** (`docs/`): the public documentation that `README.md` links: getting started, how it works, philosophy, configuration, metrics and troubleshooting.
-- **Data** (`data/`): the `swarmloop-data` volume, with the database, the run logs, the secret key and backups. Worktrees and checkouts have their own volumes.
+- **Data** (`data/`): the `swarmloop-data` volume, with the database, the run logs, the secret key and backups.
+  Worktrees and checkouts have their own volumes.
 
 ---
 
@@ -169,8 +233,12 @@ Each process has its own file under `architecture/` with its target and its rule
 # Part 4. Decisions (24.11)
 
 1. **An epic is a run with child runs**, not a separate concept (rule 1).
-2. **`blocked` goes.** A block becomes *waiting on a person* or *failed*. *Done* means merged, closed or skipped, and a run whose merge request is ready waits on its merge.
+2. **`blocked` goes.**
+   A block becomes *waiting on a person* or *failed*.
+   *Done* means merged, closed or skipped, and a run whose merge request is ready waits on its merge.
 3. **One merge rule and one merge path** for children into an epic and for tasks into `main` (rule 7).
-4. **A waiting run holds no place.** A run that waits on a person, a merge or a sibling frees its place, and takes one again when it goes on.
-5. **The IDE bridge goes**, and with it `chat`, `shell`, `rewind`, the snapshots and the CLI login flow. A person steers only through planners (rule 9).
+4. **A waiting run holds no place.**
+   A run that waits on a person, a merge or a sibling frees its place, and takes one again when it goes on.
+5. **The IDE bridge goes**, and with it `chat`, `shell`, `rewind`, the snapshots and the CLI login flow.
+   A person steers only through planners (rule 9).
 6. **The backlog planner's turns go through the same door** as every other agent start (rule 2).

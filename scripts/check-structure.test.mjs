@@ -444,3 +444,14 @@ test('findViolations reports a folder that holds a 13th product file', () => {
     'server/src/pipeline: 13 product files, at most 12',
   ]);
 });
+
+test('reports a line with two sentences in a file the docs list names', () => {
+  const root = makeRoot({
+    '.swarmloop.json': '{ "docs": ["docs/"] }\n',
+    'docs/a.md': 'One sentence.\nTwo here. Not one.\n',
+  });
+
+  const violations = findViolations({ root, rules, files: ['docs/a.md'] });
+
+  assert.deepEqual(violations, ['docs/a.md:2: two sentences on one line']);
+});

@@ -17,6 +17,7 @@ import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS
 import { planAmended } from '../shared/planning/amendment';
 import { designRulesOf, projectRules } from '../shared/git-work/project-rules';
 import { AgentDoor } from '../shared/agent-start/agent-door';
+import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { appendImpact, withHandoff, withImpact } from '../shared/visits/handoff';
 import { PLAN_EXECUTION_RULE, skillPrompt } from '../shared/prompts/skill-prompt';
@@ -88,6 +89,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     kernel: StepKernel,
     sandbox: SandboxService,
     door: AgentDoor,
+    private readonly repositoryDocs: RepositoryDocs,
     @Optional() private readonly planChat?: PlanChatStore,
   ) {
     super(kernel, sandbox, door);
@@ -228,7 +230,9 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const { plan, tasks, list } = start;
     const { coverage, value } = answer;
     // A split answer is written back as tasks. A plan answer turns a split back into one plan, and an empty one keeps it.
-    const graph = isSplit(value) ? keepStored(tasks, buildGraph(value)) : null;
+    const graph = isSplit(value)
+      ? keepStored(tasks, buildGraph(value, await this.repositoryDocs.of(start.names)))
+      : null;
     const items = graph ? planItemsFromTasks(graph.tasks) : value.plan;
     const next = { ...plan, items: items.length > 0 ? items : plan.items, decision: 'approve' as const };
     const route = this.epicRoute(
