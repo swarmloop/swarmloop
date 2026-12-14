@@ -6,13 +6,14 @@ import type { DockerRunner } from '../containers/run-containers';
 import { readDockerMachine } from '../containers/docker-machine';
 import type { DockerMachine } from '../containers/docker-machine';
 import { memoryCapOf } from './memory-cap';
-import { checksAtOnce, CoreTurns } from './core-slices';
+import { agentSliceSize, CoreTurns } from './core-slices';
 
 /** What Docker's machine allows each container: its kept reading, the memory cap and the cores. */
 export class MachineLimits {
   private machineInfo: DockerMachine | undefined;
   private reading: Promise<DockerMachine | undefined> | undefined;
   private readonly coreTurns = new CoreTurns();
+  private readonly heldCores = new Set<number>();
 
   constructor(
     private readonly docker: () => DockerRunner,
@@ -54,10 +55,23 @@ export class MachineLimits {
     );
   }
 
-  /** The cores a project container may use, from the cores Docker has and the checks that fit on them. */
+  /** The cores an agent or setup container may use: its share in turns, without the cores a browser check holds. A check's cores come from the check line. */
   coreSlice(given: Pick<SandboxLaunch, 'project' | 'checkPlace'>): CpuSlice | undefined {
     const parallel = this.config?.env.CHECKS_PARALLEL ?? Number(readDefaultSettings().CHECKS_PARALLEL);
     const machine = this.knownMachine();
-    return this.coreTurns.sliceFor(machine, checksAtOnce(machine?.cpus, parallel), given);
+    const size = agentSliceSize(machine?.cpus ?? 1, parallel);
+    return this.coreTurns.sliceFor(machine, size, this.heldCores, given);
+  }
+
+  /** Keeps cores from the containers that start after this call, until the returned function gives them back. It gives them back once. */
+  holdCores(cores: number[]): () => void {
+    cores.forEach((core) => this.heldCores.add(core));
+    let given = false;
+    return () => {
+      if (!given) {
+        given = true;
+        cores.forEach((core) => this.heldCores.delete(core));
+      }
+    };
   }
 }

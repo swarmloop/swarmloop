@@ -4,7 +4,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import { addCheckRows } from '../checks/check-rows';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
-import { checkRun } from './config';
+import { checkCores, checkRun } from './config';
 import { flakyPasses, type FlakyPass } from '../checks/browser-flaky';
 import { failuresOf, withCommand, type FailureDeps } from '../checks/check-failures';
 import { checksFingerprint } from '../checks/fingerprint';
@@ -58,6 +58,7 @@ export class ProjectEnvironments extends ProjectPreparation {
     this.pool = new CheckPool({
       checksParallel: () => deps.env().CHECKS_PARALLEL,
       readCores: () => deps.sandbox.machine(),
+      holdCores: (cores) => deps.sandbox.holdCores(cores),
       clock: deps.clock,
       documents: deps.documents,
       commands: deps.commands,
@@ -191,12 +192,16 @@ export class ProjectEnvironments extends ProjectPreparation {
       }
       const repo = prepared.record.repo;
       // A browser check needs the renderer and the app, which only the checks step gives it: that step judges it.
-      const listed = (prepared.record.config.checks ?? [])
-        .filter((entry) => typeof entry === 'string' || entry.browser !== true)
-        .map(checkRun);
-      for (const { command } of failed.filter((item) => item.repo === repo && listed.includes(item.command))) {
+      const listed = (prepared.record.config.checks ?? []).filter(
+        (entry) => typeof entry === 'string' || entry.browser !== true,
+      );
+      const rerunnable = failed.filter(
+        (item) => item.repo === repo && listed.some((entry) => checkRun(entry) === item.command),
+      );
+      for (const { command } of rerunnable) {
         const result = await this.pool.withPlace(
           input,
+          checkCores(listed.find((entry) => checkRun(entry) === command)),
           (ahead) => this.live?.log({ key: input.key, step: input.step, body: `${waitingText(ahead)}\n` }),
           (place, cpuSlice) =>
             runOnceMore(this.shellDeps(), input, prepared.launch, command, mount, undefined, place, cpuSlice),

@@ -18,6 +18,14 @@
       "name": "eslint"
     },
     {
+      "run": "bash scripts/lint-changed.sh origin/main",
+      "name": "strict lint of changed files"
+    },
+    {
+      "run": "npx eslint --config eslint.strict.config.mjs .",
+      "name": "strict lint"
+    },
+    {
       "run": "node scripts/check-installed.mjs dashboard",
       "name": "dashboard tree"
     },
