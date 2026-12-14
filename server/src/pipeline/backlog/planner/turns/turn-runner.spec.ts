@@ -49,7 +49,7 @@ describe('BacklogTurnRunner', () => {
       expect(h.workspace.closed).toEqual(['turn-a']);
     }));
 
-  it("writes the turn's cost and tokens from the sums of its log rows, and ties the row to what its events and actions name", () =>
+  it("keeps the turn's cost and tokens as its requests arrive, and ties the row to what its events and actions name", () =>
     withTurn(async (h, id) => {
       await h.seedTask(id, 'a', { status: 'waiting' });
       await h.seedTask(id, 'b', { status: 'waiting' });
@@ -64,10 +64,31 @@ describe('BacklogTurnRunner', () => {
         { task: 'b', general: false },
         { task: 'a', general: false },
       ]);
+      expect(await h.chat.findTurn('turn-a')).toMatchObject({ usd: 0.5, tokensIn: 10, tokensOut: 5 });
+    }));
+
+  it('grows a running turn row with each request and leaves it as the log kept it when the turn ends', () =>
+    withTurn(async (h) => {
+      await h.leaveOpen('turn-a', 0.4);
       expect(await h.chat.findTurn('turn-a')).toMatchObject({
-        usd: await h.calls.spendOfTurn('turn-a'),
-        ...(await h.calls.turnTokens('turn-a')),
+        status: 'running',
+        usd: 0.4,
+        tokensIn: 10,
+        tokensOut: 5,
       });
+
+      h.agent.script = [turnResult('Done.', { action: 'deleteTask', task: 'a', revision: 0 })];
+      await h.runner.run('one', 'turn-a', 'machine');
+
+      expect(h.agent.launches[0].spentUsd).toBe(0.4);
+      const ended = await h.chat.findTurn('turn-a');
+      const rows = await h.logOf('turn-a');
+      expect(rows.length).toBeGreaterThan(1);
+      expect(ended?.usd).toBeCloseTo(
+        rows.reduce((sum, row) => sum + row.ownUsd, 0),
+        9,
+      );
+      expect(ended?.usd).toBeGreaterThan(0.4);
     }));
 
   it('ties a turn that names nothing to the first running task, marked general', () =>
@@ -606,7 +627,7 @@ describe('BacklogTurnRunner', () => {
             'The planner stopped at its time limit of 2 minutes.',
           );
           expect(await h.chat.findTurn('turn-a')).toMatchObject({
-            usd: await h.calls.spendOfTurn('turn-a'),
+            usd: 0.3,
             tokensIn: 10,
             tokensOut: 5,
           });

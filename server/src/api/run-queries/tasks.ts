@@ -2,16 +2,16 @@ import type { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
 import type { FlowView } from '../../contract/api';
 import type { DocumentEntity, RunEntity } from '../../history/entities';
-import type { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { CommandRepository } from '../../history/commands/command.repository';
 import type { FlowRepository } from '../../history/documents/flow.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
-import type { RunRepository } from '../../history/runs/run.repository';
 import type { RunWaitLog } from '../../history/waits/run-wait.log';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { PipelineService } from '../../pipeline/pipeline.service';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import type { EtaSummary } from '../../pipeline/eta-summary';
+import { OPEN_ITEM_KINDS } from '../../steps/shared/questions/open-items';
+import { PARKED_CONFLICT_KINDS } from '../../pipeline/commands/parked-conflict';
 import { taskView } from '../run-view/visits/documents';
 import { latest } from '../run-view/flow/flow';
 import { liveRunOf, runViewEta, taskEtas } from '../run-view/run-eta';
@@ -19,9 +19,7 @@ import { relaunchSteps } from '../run-view/flow/relaunch';
 import { taskRuns } from '../run-view/flow/task-runs';
 
 export interface TaskSources {
-  runs: RunRepository;
   visits: VisitRepository;
-  calls: AgentCallRepository;
   documents: DocumentRepository;
   flows: FlowRepository;
   commands: CommandRepository;
@@ -34,6 +32,15 @@ export interface TaskSources {
 
 /** The part of a run page that a subtask's change moves. */
 export const TASK_SECTION_KEYS = ['tasks', 'taskLine', 'mergeQueue', 'decisions', 'eta', 'epic'] as const;
+
+/** The kinds of document the task section reads, its latest of each: the plan, the tasks, the open items and the parked conflict. */
+export const TASK_SECTION_DOCUMENT_KINDS = [
+  'requirements',
+  SUBTASKS_KIND,
+  'contract',
+  ...OPEN_ITEM_KINDS,
+  ...PARKED_CONFLICT_KINDS,
+];
 
 export type TaskSection = Pick<FlowView, (typeof TASK_SECTION_KEYS)[number]>;
 
@@ -53,9 +60,7 @@ export async function tasksAndEta(
     ...children.filter((child) => child.status !== 'done').map((child) => child.id),
   ]);
   const { runs, lives } = await taskRuns(
-    sources.runs,
     sources.visits,
-    sources.calls,
     children,
     documents,
     sources.pipeline,

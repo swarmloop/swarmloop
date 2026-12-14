@@ -1,6 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { RunsView } from '../../contract/api';
-import { RunRepository } from '../../history/runs/run.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
 import { epicMs, medianMs, taskMs } from '../stats/units';
 import type { AllTimeFacts } from './period/facts';
@@ -27,10 +26,7 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
   private tail: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
 
-  constructor(
-    private readonly facts: FactsRepository,
-    private readonly runs: RunRepository,
-  ) {}
+  constructor(private readonly facts: FactsRepository) {}
 
   onModuleInit(): void {
     void this.count().catch((error: unknown) => {
@@ -85,12 +81,13 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** The median time of a task and of an epic merged: the units module's definitions over every run's working time. */
+  /** The median time of a task and of an epic merged: the units module's definitions over the runs' kept active time. */
   private async timesOf(): Promise<AllTimeFacts['times']> {
-    const { taskIds, epics } = await this.facts.timedUnits();
-    const durations = await this.runs.durationByRun();
-    const workMsOf = (id: number): number => durations.get(id) ?? 0;
-    return { taskMs: medianMs(taskIds.map((id) => taskMs(id, workMsOf))), epicMs: medianMs(epics.map(epicMs)) };
+    const { tasks, epics } = await this.facts.timedUnits();
+    return {
+      taskMs: medianMs(tasks.map(({ id, activeMs }) => taskMs(id, () => activeMs))),
+      epicMs: medianMs(epics.map(epicMs)),
+    };
   }
 
   /** Counts from the aggregates, one count after another; none when the figures are already counted for `wanted` keys. */

@@ -8,11 +8,13 @@ import { Clock } from '../core/clock';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall, seedPingCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { DocumentRepository } from '../history/documents/document.repository';
-import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
+import { RunRepository } from '../history/runs/run.repository';
 import { LiveHub } from '../live/live.hub';
 import { PipelineService } from '../pipeline/pipeline.service';
-import { save } from '../testing/runs.spec-helpers';
+import { EventRepository } from '../history/documents/event.repository';
+import { save, visit } from '../testing/runs.spec-helpers';
+import { meterDatabase } from './sqlite-meter.spec-helpers';
 import { seededBoot } from './runs-boot.spec-helpers';
 import { RunListRows } from './run-queries/run-list-rows';
 import { RunQueriesService } from './run-queries/run-queries.service';
@@ -22,14 +24,7 @@ async function setup(prefix: string) {
   const app = await seededBoot(await mkdtemp(join(tmpdir(), prefix)));
   const runs = app.get(RunRepository);
   const hub = app.get(LiveHub);
-  const reader = new RunUsageReader(
-    runs,
-    app.get(VisitRepository),
-    app.get(PipelineService),
-    app.get(Clock),
-    app.get(AgentCallRepository),
-    hub,
-  );
+  const reader = new RunUsageReader(runs, app.get(PipelineService), app.get(Clock), hub);
   return { app, runs, hub, reader, queries: app.get(RunQueriesService) };
 }
 
@@ -88,6 +83,48 @@ describe('RunUsageReader', () => {
       expect(task).toMatchObject({ key: 'proj-u2-a', usd: 3 });
       expect(task?.epic).toBeUndefined();
       expect(up).toEqual(own);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('reads only the run row, the epic row and the subtask lines for one usage event', async () => {
+    const { app, runs, hub, reader } = await setup('swarmloop-usage-meter-');
+    try {
+      const parent = await save(runs, 'proj-u3', 'implement', 'waiting');
+      parent.epicAt = '2026-01-01T00:00:00.000Z';
+      await storeRun(runs, parent);
+      await seedCall(app.get(AgentCallRepository), { runKey: parent.key, usd: 2, input: 10 });
+      await app.get(DocumentRepository).putDocument(parent, 'subtasks', `${JSON.stringify([{ id: 'a' }])}\n`);
+      const child = await runs.openSubtask('proj-u3-a', parent.id, 'a');
+      const call = await seedCall(app.get(AgentCallRepository), { runKey: child.key, usd: 3, input: 60 });
+      await app.get(VisitRepository).finishVisit(child, {
+        ...visit('implement', 'done'),
+        callIds: [call],
+        samples: [{ sampledAt: '2026-01-01T00:00:00.000Z', cpuPercent: 40, rssBytes: 900, source: 'agent' }],
+      });
+      const sibling = await runs.openSubtask('proj-u3-b', parent.id, 'b');
+      sibling.prompt = 'sibling brief';
+      await storeRun(runs, sibling);
+      await app.get(EventRepository).recordLoop(child, 'review', 1, 'first');
+      hub.log({
+        key: child.key,
+        step: 'implement',
+        at: 0,
+        text: '',
+        samples: [{ at: '2026-01-01T00:00:00Z', cpu: 55, memory: 300, source: 'agent' }],
+      });
+
+      const measured = await meterDatabase(app.get(DataSource)).measure(() => reader.entries(child.key));
+
+      const [task, up] = measured.result;
+      expect(task).toMatchObject({ key: child.key, usd: 3, tokens: 60, cpuPeak: 55, memPeak: 900 });
+      expect(up).toMatchObject({ key: parent.key, usd: 2, epic: { usd: 5 } });
+      const read = measured.sources.join(' ');
+      for (const table of ['agent_exchanges', 'step_stats', 'loop_events']) {
+        expect(read).not.toContain(table);
+      }
+      expect(measured.strings).not.toContain('sibling brief');
     } finally {
       await app.close();
     }

@@ -76,7 +76,7 @@ describe('split implement', () => {
 
     const runs = app.app.get(RunRepository);
     const parent = (await runs.findRun(KEY))!;
-    expect((await runs.children(parent)).map((run) => run.key)).toEqual([`${KEY}-a`, `${KEY}-b`, `${KEY}-c`]);
+    expect((await runs.childLines(parent)).map((run) => run.key)).toEqual([`${KEY}-a`, `${KEY}-b`, `${KEY}-c`]);
     expect(built.launched).toEqual([`${KEY}-a`, `${KEY}-c`]);
     expect(existsSync(join(app.root, 'worktrees', `${KEY}-b`))).toBe(false);
     expect(await statuses(app)).toEqual({ a: 'running', b: 'waiting', c: 'running' });
@@ -322,13 +322,13 @@ describe('split implement', () => {
     const commands = app.app.get(CommandService);
 
     await commands.submit('replay', KEY, { step: 'checks', prompt: 'again' });
-    expect(await runs.children((await runs.findRun(KEY))!)).toHaveLength(2);
+    expect(await runs.childLines((await runs.findRun(KEY))!)).toHaveLength(2);
 
     // A replay at plan keeps the runs of the tasks that have started, as the plan keeps those tasks.
     await setStatus(app, 'a', 'waiting');
     await setStatus(app, 'b', 'waiting');
     await commands.submit('replay', KEY, { step: 'plan', prompt: 'again' });
-    expect(await runs.children((await runs.findRun(KEY))!)).toEqual([]);
+    expect(await runs.childLines((await runs.findRun(KEY))!)).toEqual([]);
     expect((await runs.listRuns()).map((run) => run.key)).toEqual([KEY]);
   });
 

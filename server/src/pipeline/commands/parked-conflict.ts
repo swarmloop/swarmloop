@@ -4,6 +4,9 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { DocumentEntity, RunEntity } from '../../history/entities';
 import { latest } from '../../history/documents/latest-document';
 
+/** The kinds of document `parkedConflictIn` reads: its latest of each is all it needs. */
+export const PARKED_CONFLICT_KINDS = [REBASE_CONFLICT, REBASE_JOURNAL];
+
 const PARKED_MARKERS = ['pending', 'pending-implement'];
 
 interface ParkedFacts {

@@ -23,7 +23,7 @@ export interface LookPage {
 
 interface LookDeps {
   config: AppConfig;
-  runs: Pick<RunRepository, 'findById' | 'children'>;
+  runs: Pick<RunRepository, 'findById' | 'childRuns'>;
   documents: DocumentRepository;
 }
 

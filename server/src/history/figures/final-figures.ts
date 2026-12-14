@@ -31,6 +31,9 @@ export type FigureRun = Pick<
   | 'epicAt'
   | 'mergeOutcome'
   | 'finalFigures'
+  | 'spentUsd'
+  | 'activeMs'
+  | 'returns'
 >;
 
 export const FIGURE_RUN_COLUMNS: FindOptionsSelect<RunEntity> = {
@@ -44,6 +47,9 @@ export const FIGURE_RUN_COLUMNS: FindOptionsSelect<RunEntity> = {
   epicAt: true,
   mergeOutcome: true,
   finalFigures: true,
+  spentUsd: true,
+  activeMs: true,
+  returns: true,
 };
 
 /** The figures a row stores; null for a run with none, or whose stored text cannot be read. */

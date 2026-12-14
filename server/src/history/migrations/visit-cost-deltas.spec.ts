@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { GuardedDataSource } from '../database/guarded-data-source';
 import { historyDatabaseOptions } from '../history.module';
 import { VisitCostDeltas1797000000001 } from './1797000000001-visit-cost-deltas';
+import { VisitAttemptCalls1800300000000 } from './1800300000000-visit-attempt-calls';
 import { migrations } from './index';
 
 interface Column {
@@ -84,6 +85,11 @@ async function seedOldDatabase(directory: string): Promise<void> {
   }
 }
 
+/** The migrations before the kept figures, which recount spent_usd from the log. */
+const BEFORE_KEPT_FIGURES = {
+  migrations: migrations.slice(0, migrations.indexOf(VisitAttemptCalls1800300000000)),
+};
+
 describe('VisitCostDeltas', () => {
   let directory: string;
 
@@ -97,7 +103,10 @@ describe('VisitCostDeltas', () => {
 
   it('rewrites the visits of a resumed chat as deltas in id order and leaves the others', async () => {
     await seedOldDatabase(directory);
-    const dataSource = await new GuardedDataSource(historyDatabaseOptions(directory)).initialize();
+    const dataSource = await new GuardedDataSource({
+      ...historyDatabaseOptions(directory),
+      ...BEFORE_KEPT_FIGURES,
+    }).initialize();
     try {
       const rows = await dataSource.query<{ id: number; usd: number; tokens_in: number; tokens_out: number }[]>(
         `SELECT id, usd, tokens_in, tokens_out FROM step_stats ORDER BY id`,
@@ -118,7 +127,10 @@ describe('VisitCostDeltas', () => {
 
   it('sets spent_usd of a run with a rewritten visit to the sum of its visits and leaves the other runs', async () => {
     await seedOldDatabase(directory);
-    const dataSource = await new GuardedDataSource(historyDatabaseOptions(directory)).initialize();
+    const dataSource = await new GuardedDataSource({
+      ...historyDatabaseOptions(directory),
+      ...BEFORE_KEPT_FIGURES,
+    }).initialize();
     try {
       const runs = await dataSource.query<{ id: number; spent_usd: number }[]>(
         `SELECT id, spent_usd FROM runs ORDER BY id`,

@@ -172,9 +172,9 @@ describe('call texts', () => {
       const meter = meterDatabase(app.get(DataSource));
       const spend = await meter.measure(async () => {
         const log = app.get(AgentCallRepository);
-        return { run: await log.spendOfRun('proj-1'), runs: await log.spendOfRuns(['proj-1']) };
+        return { runs: await log.spendOfRuns(['proj-1']) };
       });
-      expect(spend.result).toEqual({ run: 10.75, runs: new Map([['proj-1', 10.75]]) });
+      expect(spend.result).toEqual({ runs: new Map([['proj-1', 10.75]]) });
       expect(spend.sources.join(' ')).not.toContain('agent_exchange_texts');
       expect(spend.strings).not.toContain('first prompt');
 

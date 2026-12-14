@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { StepCapabilities } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
-import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { runDir } from '../../history/files/run-paths';
 import { RunEntity } from '../../history/entities';
 import { SampleDraft, sampleSelf } from '../../history/visits/visit';
@@ -54,7 +53,6 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
     @Inject(ISSUE_TRACKER) private readonly tracker: IssueTracker,
     @Inject(REQUIREMENTS_SOURCE) private readonly source: RequirementsSource,
     private readonly remote: RemoteRepositories,
-    private readonly calls: AgentCallRepository,
   ) {
     super(kernel);
   }
@@ -138,7 +136,7 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
         prompt: effectivePrompt,
         issueKeys: loadedKeys,
         agentCalls: opened.run.agentCalls,
-        spentUsd: await this.calls.spendOfRun(opened.run.key),
+        spentUsd: (await this.runs.findRun(opened.run.key))?.spentUsd ?? 0,
       });
       samples.push(...written.samples, sampleSelf(this.clock.iso()));
       const stopped = stopReason(key, written);
@@ -204,7 +202,6 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
 
   private finish(ctx: StepContext, samples: SampleDraft[], input: RequirementsFinish): StepResult {
     ctx.opened.run.agentCalls += input.written.calls;
-    ctx.opened.run.spentUsd += input.written.usd;
     return {
       route: routeOf(input),
       summary: `${ctx.opened.startedAt} ${input.message}`,

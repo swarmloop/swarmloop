@@ -24,36 +24,22 @@ import { lastOutcome } from './last-outcome';
 export { latest } from '../status';
 import { PHASES } from '../run-view.types';
 
-/** What the log holds of a run: the cost and the tokens of all its rows. */
-interface LoggedUsage {
-  usd: number;
-  tokens: number;
-}
-
-/** The token and cost totals of a run from the log, and the peaks of its visits and of the visits open now. */
+/** The token and cost totals a run keeps, and its highest peak: the kept one or the open visits' one. */
 export function usageFigures(
-  stats: StepStatEntity[],
-  logged: LoggedUsage,
+  run: Pick<RunEntity, 'spentUsd' | 'tokens' | 'cpuPeak' | 'memPeak'>,
   peaks: { cpuPeak: number; memPeak: number },
 ): Pick<FlowView['metrics'], 'tokens' | 'usd' | 'cpuPeak' | 'memPeak'> {
   return {
-    tokens: logged.tokens,
-    usd: logged.usd,
-    cpuPeak: Math.max(
-      stats.reduce((peak, stat) => Math.max(peak, stat.cpuPeak), 0),
-      peaks.cpuPeak,
-    ),
-    memPeak: Math.max(
-      stats.reduce((peak, stat) => Math.max(peak, stat.memPeak), 0),
-      peaks.memPeak,
-    ),
+    tokens: run.tokens,
+    usd: run.spentUsd,
+    cpuPeak: Math.max(run.cpuPeak, peaks.cpuPeak),
+    memPeak: Math.max(run.memPeak, peaks.memPeak),
   };
 }
 
 export function metrics(
   run: RunEntity,
   stats: StepStatEntity[],
-  logged: LoggedUsage,
   peaks: { cpuPeak: number; memPeak: number },
   reportMs: Map<number, number>,
 ): FlowView['metrics'] {
@@ -65,7 +51,7 @@ export function metrics(
     attemptsReview: run.attemptsReview,
     attemptsPipeline: run.attemptsPipeline,
     attemptsChecks: run.attemptsChecks,
-    ...usageFigures(stats, logged, peaks),
+    ...usageFigures(run, peaks),
   };
 }
 

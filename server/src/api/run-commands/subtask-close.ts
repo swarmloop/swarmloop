@@ -40,7 +40,7 @@ export class SubtaskClose {
 
   /** A close that fails is logged: the replay or removal goes on. A merged request stays as it is. */
   private async closeAll(parent: RunEntity, keep: ReadonlySet<string>): Promise<void> {
-    for (const child of await this.runs.children(parent)) {
+    for (const child of await this.runs.childRuns(parent)) {
       if (child.taskId && keep.has(child.taskId)) continue;
       await closeRequests(this.hosts, parent, child, () => this.subtasks.mergeRequests(child), this.logger);
     }

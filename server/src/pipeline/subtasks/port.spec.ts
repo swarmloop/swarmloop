@@ -367,7 +367,8 @@ describe('SubtaskPort merge requests', () => {
       const runs = {
         findById: async () => child,
         findRun: async () => parent,
-        children: async () => [child],
+        childRuns: async () => [child],
+        childLines: async () => [child],
         release: async (_run: RunEntity, change: { merge: unknown }) => {
           child.mergeOutcome = JSON.stringify(change.merge);
         },
@@ -671,7 +672,11 @@ describe('SubtaskPort rerun', () => {
     };
     /** The first read, before the documents are written, sees the run going; every later read sees it stopped. */
     let stopAfter = Infinity;
-    const runs = { findRun: async () => (reads++ >= stopAfter ? stoppedRun : run), children: async () => [run] };
+    const runs = {
+      findRun: async () => (reads++ >= stopAfter ? stoppedRun : run),
+      childRuns: async () => [run],
+      childLines: async () => [run],
+    };
     const none = undefined as never;
     const door = new AgentDoor(none, runs as never, none, none, none, none, none, none, none, none, none);
     let busy = false;

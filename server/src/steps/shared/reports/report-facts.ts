@@ -11,6 +11,7 @@ import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { reportExchanges, type ReportExchange } from './report-exchange';
 import { reportPath, returnCount, returnsText, type PathStep } from './report-path';
+import type { SubtaskLine } from '../../../history/runs/subtasks/line';
 import { epicTotal } from '../epics/epic-total';
 import { readOutcome, storedState } from '../../../history/run-state';
 import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/steps/subtask';
@@ -98,7 +99,7 @@ function ciFact(
   return phases.includes('ci') ? 'waiting' : null;
 }
 
-const mergedRun = (run: RunEntity): boolean => 'merged' in (readOutcome(run.mergeOutcome) ?? {});
+const mergedRun = (run: Pick<RunEntity, 'mergeOutcome'>): boolean => 'merged' in (readOutcome(run.mergeOutcome) ?? {});
 
 /** The verdict the run page shows: `merged` or `closed` once the run's outcome says so, else the verdict of the facts. */
 export function pageVerdict(run: RunEntity, verdict: Verdict): Verdict {
@@ -108,7 +109,7 @@ export function pageVerdict(run: RunEntity, verdict: Verdict): Verdict {
 }
 
 /** One line of a task of a split parent: its title, its state and its returns. */
-async function taskLine(deps: ReportFactsDeps, child: RunEntity, title: string | undefined): Promise<string> {
+async function taskLine(deps: ReportFactsDeps, child: SubtaskLine, title: string | undefined): Promise<string> {
   const documents = await deps.documents.listDocuments(child.id);
   const path = reportPath(await deps.visits.listStats(child.id), documents);
   return `${title ?? MISSING}: ${mergedRun(child) ? 'merged' : storedState(child).state}, ${returnsText(returnCount(path))}`;
@@ -118,7 +119,7 @@ async function taskLine(deps: ReportFactsDeps, child: RunEntity, title: string |
 async function tasksFact(
   deps: ReportFactsDeps,
   documents: StoredDocument[],
-  children: RunEntity[],
+  children: SubtaskLine[],
 ): Promise<ReportFacts['tasks']> {
   if (children.length === 0) {
     return undefined;
@@ -163,7 +164,7 @@ export async function readReportFacts(
   const reviewVisit = [...stats].reverse().find((stat) => stat.step === 'code-review')?.id ?? 0;
   const ci = ciFact(documents, reviewVisit, phases, round.length > 0);
   const path = reportPath(stats, documents);
-  const children = await deps.runs.children(run);
+  const children = await deps.runs.childLines(run);
   // The report shows only the epic's time, so no cost is read.
   const epic = epicTotal(run, children, () => 0, deps.clock.now()).epic;
   const end = run.doneAt ? Date.parse(run.doneAt) : deps.clock.now();

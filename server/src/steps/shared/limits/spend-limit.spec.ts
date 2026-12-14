@@ -3,6 +3,7 @@ import { AppConfig, type SwarmloopEnv } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { seedCall, seedPingCall, seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
+import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
@@ -27,7 +28,13 @@ async function withLimit(
     const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: db.root, ...env }));
     const run = await save(runs, 'proj-1', 'implement', 'running');
     const data = db.app.get(DataSource);
-    await test(new SpendLimit(runs, db.app.get(DocumentRepository), calls, config), run, calls, data, runs);
+    await test(
+      new SpendLimit(runs, db.app.get(DocumentRepository), db.app.get(BacklogChatRepository), config),
+      run,
+      calls,
+      data,
+      runs,
+    );
   } finally {
     await db.close();
   }
