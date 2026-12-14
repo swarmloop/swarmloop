@@ -44,7 +44,11 @@ export class RepositoryDocs {
       for (const ref of CONFIG_REFS) {
         try {
           const found = await readEnvironmentConfig(path, ref);
-          if (found) return found.docs ?? [];
+          if (found) {
+            if (found.docs) return found.docs;
+            reason = 'its committed config has no docs list';
+            break;
+          }
         } catch (error) {
           reason = error instanceof Error ? error.message : String(error);
         }

@@ -58,7 +58,8 @@ Its implement step is the **split pass**, which runs on every change and in this
    A part whose needs leave it waiting for siblings (each need names a sibling it depends on, or that this pass makes it depend on, and not every one has settled: `waitsForSiblings`) waits for them: the pass shows the wait on its run (`waiting for <sibling>: <what>`), it holds no place, and nothing is asked of a planner or a person.
    Every start of such a part that is not a person's (a held start sent again, a planner's answer or resume, the machine's resume) is held at the start gate with the same wait, so it is never the same input asked again; a person's start is not held and clears the needs, which belong to the visit that wrote them.
    Once every sibling it named has merged, the pass moves the part onto the epic's tip and reruns it, with the sibling's merge as a line of its handoff.
-   A need on a sibling that depends on the part, on a task that does not exist or that merged before the need was written, and a need outside `depends`, are not held and keep their own paths: a refusal, a question, and a new edge.
+   A need outside `depends` on an open sibling gets its new edge from this pass and then waits, and is held like the others.
+   A need on a sibling that depends on the part, or on a task that does not exist or that merged before the need was written, is not held and keeps its own path: a refusal or a question.
 5. Follow each task's state from its run.
    A task marked running whose run never started (waiting at requirements, with no attempt), such as the new run `open` makes after a replay removed the old one, has its run launched through the one part delivery, and stays running.
 6. Merge the green tasks into the epic's branch (rule 7).
