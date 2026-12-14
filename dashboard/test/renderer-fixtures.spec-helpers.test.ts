@@ -1,6 +1,10 @@
 import type { Browser, BrowserContext, Page, Response } from '@playwright/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CdpTraffic } from './cdp-traffic.spec-helpers';
 import { rendererFixtures } from './renderer-fixtures.spec-helpers';
+
+// The worker's attach opens the browser's endpoint itself; the fake browser has none, and the fake playwright takes no transport.
+vi.mock('./cdp-transport.spec-helpers', () => ({ openTracedTransport: () => Promise.resolve({}) }));
 
 type Fixture = (args: Record<string, unknown>, use: (value: unknown) => Promise<void>, info?: unknown) => Promise<void>;
 
@@ -199,7 +203,7 @@ describe('rendererFixtures', () => {
     const testInfo = { title: 'shows tasks', annotations: [] as { type: string; description: string }[] };
     await fixtureOf('page').run({ context, phases, worker: run.worker }, () => Promise.resolve(), testInfo);
     expect(testInfo.annotations[0]?.description).toMatch(
-      /^phases of shows tasks: page in its own window \d+ ms, app's first answer not seen, first API answer not seen, context \d+ ms, runner's work since the worker's previous step \d+ ms, test steps \d+ ms, page teardown \d+ ms$/,
+      /^phases of shows tasks: page in its own window \d+ ms, app's first answer not seen, first API answer not seen, context \d+ ms, runner's work since the worker's previous step \d+ ms, test steps \d+ ms, page teardown \d+ ms, the page's navigate command sent not seen, answered not seen, the browser's navigation request not seen$/,
     );
     expect(written.at(-1)).toBe(`${testInfo.annotations[0]?.description}\n`);
     await run.finish();
@@ -230,7 +234,7 @@ describe('rendererFixtures', () => {
       emit('response', { request: () => own, status: () => 200 });
     });
     expect(line).toMatch(
-      /page teardown \d+ ms, navigation's request \d+ ms, navigation's response 200 at \d+ ms, navigation's failure none$/,
+      /page teardown \d+ ms, navigation's request \d+ ms, navigation's response 200 at \d+ ms, navigation's failure none, the page's navigate command sent not seen, answered not seen, the browser's navigation request not seen$/,
     );
   });
 
@@ -242,12 +246,38 @@ describe('rendererFixtures', () => {
       emit('requestfailed', own);
     });
     expect(line).toMatch(
-      /navigation's request \d+ ms, navigation's response not seen, navigation's failure net::ERR_TIMED_OUT$/,
+      /navigation's request \d+ ms, navigation's response not seen, navigation's failure net::ERR_TIMED_OUT, the page's navigate command sent not seen, answered not seen, the browser's navigation request not seen$/,
     );
   });
 
   it("a test's phase line has no navigation fields when its page sent no navigation request", async () => {
     const line = await lineOfTestThatSees((emit) => emit('request', requestOf(false)));
     expect(line).not.toContain("navigation's");
+  });
+
+  it("a test's phase line says where the browser's navigation stopped, and the test's end stops the watch", async () => {
+    const run = await startWorker();
+    const { traffic } = run.worker as { traffic: CdpTraffic };
+    const { context, phases } = await runTest(run.worker);
+    const testInfo = { title: 'shows tasks', annotations: [] as { type: string; description: string }[] };
+    await fixtureOf('page').run(
+      { context, phases, worker: run.worker },
+      () => {
+        traffic.note('sent', { id: 7, method: 'Page.navigate', sessionId: 'S-PAGE' });
+        traffic.note('received', { id: 7, sessionId: 'S-PAGE' });
+        return Promise.resolve();
+      },
+      testInfo,
+    );
+    traffic.note('received', {
+      method: 'Network.requestWillBeSent',
+      sessionId: 'S-PAGE',
+      params: { type: 'Document' },
+    });
+    await run.finish();
+    expect(testInfo.annotations[0]?.description).toMatch(
+      /page teardown \d+ ms, the page's navigate command sent \d+ ms, answered \d+ ms, the browser's navigation request not seen$/,
+    );
+    expect((phases as { browserNavigation?: { requestMs?: number } }).browserNavigation?.requestMs).toBeUndefined();
   });
 });
