@@ -16,6 +16,7 @@ import type { RunEntity } from '../../../history/entities';
 import { FlowRepository } from '../../../history/documents/flow.repository';
 import { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import { RunRepository } from '../../../history/runs/run.repository';
+import { parsePassFailure } from '../../../history/waits/pass-failure';
 import { runOver } from '../../../history/runs/run-over';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import type { RunWaitEntity } from '../../../history/waits/run-wait.entity';
@@ -325,6 +326,7 @@ export class RunListRows implements OnModuleDestroy {
         stepStartedAt: run.stepStartedAt,
         durationMs,
         usd: usdOf(run),
+        lastPassFailure: parsePassFailure(run.lastPassFailure),
         ...listExtras(run, keys),
         ...(label ? { backlog: label } : {}),
         ...waits.get(run.key),

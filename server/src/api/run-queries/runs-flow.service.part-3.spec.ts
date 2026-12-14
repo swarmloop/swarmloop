@@ -465,4 +465,33 @@ describe('runs api', () => {
       await app.close();
     }
   });
+
+  it('carries the failed pass of a waiting run on its view and its list row, and drops it once cleared', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-pass-failure-'));
+    const app = await seededBoot(root);
+    try {
+      const runs = app.get(RunRepository);
+      const queries = app.get(RunQueriesService);
+      const run = await runs.openWaiting('proj-pass', root);
+      const failure = {
+        message: 'implement failed: boom (E-abcd1234)',
+        errorId: 'E-abcd1234',
+        since: '2026-12-14T10:00:00.000Z',
+      };
+      expect((await queries.flow('proj-pass')).lastPassFailure).toBeNull();
+      await runs.recordPassFailure(run.key, failure);
+      const flow = await queries.flow('proj-pass');
+      const listed = await queries.list({ part: 'all', q: '' });
+      expect(flow.lastPassFailure).toEqual(failure);
+      expect(listed.runs.find((row) => row.key === 'proj-pass')?.lastPassFailure).toEqual(failure);
+      expect(flow.status).toBe('waiting');
+      await runs.recordPassFailure(run.key, null);
+      expect((await queries.flow('proj-pass')).lastPassFailure).toBeNull();
+      expect(
+        (await queries.list({ part: 'all', q: '' })).runs.find((row) => row.key === 'proj-pass')?.lastPassFailure,
+      ).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
 });

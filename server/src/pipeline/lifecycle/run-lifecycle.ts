@@ -61,39 +61,57 @@ export class RunLifecycle implements OnApplicationBootstrap {
       this.runStop.clear(key);
       void this.driver
         .drive(step, key, options)
-        .catch(async (error: unknown) => {
-          // A failed lookup must not hide the crash: it is reported below with the key as the step.
-          const run = await this.runs.findRun(key).catch(() => null);
-          const failure = reportFailure(run?.currentStep ?? key, error);
-          if (run?.status === 'running' && run.ownerPid === process.pid) {
-            const now = this.clock.iso();
-            writeRunState(run, { status: 'failed', ownerPid: null, at: now });
-            await this.visits.finalize(run.activeAttempt, run, {
-              step: run.currentStep,
-              model: null,
-              mode: null,
-              startedAt: run.stepStartedAt ?? now,
-              finishedAt: now,
-              durationMs: stepElapsed(run.stepStartedAt, this.clock.now()),
-              status: 'failed',
-              exitCode: 1,
-              killReason: null,
-              tokensIn: 0,
-              tokensOut: 0,
-              usd: 0,
-              samples: [],
-              httpCalls: [],
-              document: null,
-              documents: [{ kind: 'error', fileName: '', body: `${failure.message}\n` }],
-              resumed: false,
-            });
-          }
-        })
+        .then(
+          () => this.clearPassFailure(key),
+          async (error: unknown) => {
+            // A failed lookup must not hide the crash: it is reported below with the key as the step.
+            const run = await this.runs.findRun(key).catch(() => null);
+            const failure = reportFailure(run?.currentStep ?? key, error);
+            if (run?.status === 'running' && run.ownerPid === process.pid) {
+              const now = this.clock.iso();
+              writeRunState(run, { status: 'failed', ownerPid: null, at: now });
+              await this.visits.finalize(run.activeAttempt, run, {
+                step: run.currentStep,
+                model: null,
+                mode: null,
+                startedAt: run.stepStartedAt ?? now,
+                finishedAt: now,
+                durationMs: stepElapsed(run.stepStartedAt, this.clock.now()),
+                status: 'failed',
+                exitCode: 1,
+                killReason: null,
+                tokensIn: 0,
+                tokensOut: 0,
+                usd: 0,
+                samples: [],
+                httpCalls: [],
+                document: null,
+                documents: [{ kind: 'error', fileName: '', body: `${failure.message}\n` }],
+                resumed: false,
+              });
+            } else if (run && run.status !== 'running') {
+              await this.runs.recordPassFailure(key, {
+                message: failure.message,
+                errorId: failure.errorId,
+                since: this.clock.iso(),
+              });
+            }
+          },
+        )
         .finally(() => this.release(key));
       return { exitCode: 0, message: `${key} started` };
     } finally {
       if (!started) this.release(key);
     }
+  }
+
+  /** A drive that ended without throwing ends the failure of the last pass; a failed clear is logged, never a drive failure. */
+  private async clearPassFailure(key: string): Promise<void> {
+    await this.runs.recordPassFailure(key, null).catch((error: unknown) => {
+      this.logger.error(
+        `${key} could not clear its failed pass: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
   }
 
   private async prepareDetached(
