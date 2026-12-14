@@ -54,6 +54,7 @@ import type { RunEntity } from '../../../history/entities';
 import { EpicFiles } from '../scheduling/epic-files';
 import { OneActiveMilestone } from '../scheduling/one-active-milestone';
 import { BacklogScheduler } from '../scheduling/scheduler';
+import { BacklogPassHealth } from '../scheduling/pass-health';
 import { BacklogStartPort, type BacklogStart } from '../scheduling/start-port';
 
 const NOW = '2026-11-12T10:00:00Z';
@@ -280,6 +281,7 @@ export async function backlogHarness(parallel = 3) {
   let position = 0;
   const { actions, stops, taskRun, epicFiles } = actionParts(db, config, remoteOf(null, []));
 
+  const health = new BacklogPassHealth(db.clock);
   const make = () =>
     new BacklogScheduler(
       backlogs,
@@ -295,6 +297,7 @@ export async function backlogHarness(parallel = 3) {
       mainWake,
       new OneActiveMilestone(backlogs),
       epicFiles,
+      health,
     );
   let current = make();
 
@@ -322,6 +325,8 @@ export async function backlogHarness(parallel = 3) {
     /** The commands the merge asked for, in order. */
     accepts,
     payloads,
+    /** Whether the last backlog pass failed. */
+    health,
     /** The scheduler that tick() drives. */
     scheduler: () => current,
     /** A new scheduler over the same database, like a server that restarted. */

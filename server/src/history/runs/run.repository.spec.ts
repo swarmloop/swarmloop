@@ -7,6 +7,7 @@ import { root, runDir } from '../files/run-paths';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
 import { refusedAsBusy } from '../commands/run-busy';
 import { RunRepository } from './run.repository';
+import { parsePassFailure } from '../waits/pass-failure';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity } from './run.entity';
 import { DataSource } from 'typeorm';
@@ -573,6 +574,54 @@ describe('RunRepository', () => {
       } finally {
         await db.close();
       }
+    });
+  });
+
+  describe('recordPassFailure', () => {
+    const first = { message: 'implement failed: boom (E-aaaaaaaa)', errorId: 'E-aaaaaaaa', since: '2026-12-14T10:00:00.000Z' };
+
+    async function opened() {
+      const db = await repositoryDatabase();
+      const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      const noticed: string[] = [];
+      db.app.get(LiveHub).onChanged((key) => noticed.push(key));
+      const row = () => db.app.get(DataSource).getRepository(RunEntity).findOneByOrFail({ id: run.id });
+      return { db, runs: db.app.get(RunRepository), run, noticed, row };
+    }
+
+    it('sets only its column, keeps the first since and clears it', async () => {
+      const { db, runs, run, noticed, row } = await opened();
+      try {
+        const seen = await row();
+        await runs.recordPassFailure(run.key, first);
+        expect(parsePassFailure((await row()).lastPassFailure)).toEqual(first);
+        expect(await row()).toMatchObject({ status: seen.status, stateReason: seen.stateReason, revision: seen.revision, updatedAt: seen.updatedAt });
+        const later = { message: 'implement failed: bang (E-bbbbbbbb)', errorId: 'E-bbbbbbbb', since: '2026-12-14T11:00:00.000Z' };
+        await runs.recordPassFailure(run.key, later);
+        expect(parsePassFailure((await row()).lastPassFailure)).toEqual({ ...later, since: first.since });
+        await runs.recordPassFailure(run.key, null);
+        expect((await row()).lastPassFailure).toBeNull();
+        expect(noticed).toEqual([run.key, run.key, run.key]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('does nothing when it clears an empty column', async () => {
+      const { db, runs, run, noticed, row } = await opened();
+      try {
+        await runs.recordPassFailure(run.key, null);
+        expect((await row()).lastPassFailure).toBeNull();
+        expect(noticed).toEqual([]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('reads no failure from an unset or malformed column', () => {
+      expect(parsePassFailure(null)).toBeNull();
+      expect(parsePassFailure('{not json')).toBeNull();
+      expect(parsePassFailure('{"message":1}')).toBeNull();
     });
   });
 });

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -43,7 +43,6 @@ describe('run events api', () => {
       expect(page.events.map(({ seq }) => seq)).toEqual([2]);
       expect(page.next).toBe(2);
       await expect(queries.stepEventPage('missing', {})).rejects.toBeInstanceOf(NotFoundException);
-      await expect(queries.stepEventPage('proj-7', { limit: 'many' })).rejects.toBeInstanceOf(BadRequestException);
     } finally {
       await app.close();
       await rm(root, { recursive: true, force: true });

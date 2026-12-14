@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { Logger } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { RunEntity } from '../history/runs/run.entity';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
 import { mkdtemp } from 'fs/promises';
@@ -10,6 +12,7 @@ import { SwarmloopConfigModule } from '../config/config.module';
 import { writeEnvOverrides } from '../testing/env.spec-helpers';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { parsePassFailure } from '../history/waits/pass-failure';
 import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { writeRunState } from '../history/run-state';
@@ -231,6 +234,72 @@ describe('pipeline service', () => {
     }
   });
 
+  it('keeps the wait of a waiting run whose drive throws, shows the failed pass and clears it after a good drive', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-pass-failure-'));
+    const app = await boot(root);
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const runs = app.get(RunRepository);
+      const waiting = await runs.begin('PROJ-67', 'code-review');
+      writeRunState(waiting, { status: 'waiting', currentStep: 'code-review' });
+      await storeRun(runs, waiting);
+      const before = (await runs.findRun('PROJ-67'))!;
+      const execute = jest.spyOn(app.get(CodeReviewStep), 'execute').mockRejectedValue(new Error('boom\nsecond line'));
+      const pipeline = app.get(PipelineService);
+      await pipeline.startDetached('PROJ-67', { path: root }, 'code-review');
+      await settle(pipeline, 'PROJ-67');
+      const failed = (await runs.findRun('PROJ-67'))!;
+      expect(failed.status).toBe('waiting');
+      expect(failed.stateReason).toBe(before.stateReason);
+      expect(failed.revision).toBe(before.revision);
+      expect(parsePassFailure(failed.lastPassFailure)).toMatchObject({
+        message: expect.stringMatching(/^code-review failed: boom \(E-[0-9a-z]{8}\)$/),
+        errorId: expect.stringMatching(/^E-[0-9a-z]{8}$/),
+        since: expect.any(String),
+      });
+      const first = parsePassFailure(failed.lastPassFailure)!;
+      const earlier = { ...first, since: '2020-01-01T00:00:00.000Z' };
+      await app
+        .get(DataSource)
+        .getRepository(RunEntity)
+        .update({ key: 'PROJ-67' }, { lastPassFailure: JSON.stringify(earlier) });
+      await pipeline.startDetached('PROJ-67', { path: root }, 'code-review');
+      await settle(pipeline, 'PROJ-67');
+      const again = parsePassFailure((await runs.findRun('PROJ-67'))!.lastPassFailure)!;
+      expect(again.since).toBe(earlier.since);
+      expect(again.errorId).not.toBe(first.errorId);
+      execute.mockResolvedValue({ exitCode: 0, message: 'reviewed' });
+      await pipeline.startDetached('PROJ-67', { path: root }, 'code-review');
+      await settle(pipeline, 'PROJ-67');
+      expect((await runs.findRun('PROJ-67'))?.lastPassFailure).toBeNull();
+    } finally {
+      error.mockRestore();
+      await app.close();
+    }
+  });
+
+  it('logs a failed write of the failed pass, keeps the wait and settles the drive', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-pass-write-'));
+    const app = await boot(root);
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const runs = app.get(RunRepository);
+      const waiting = await runs.begin('PROJ-68', 'code-review');
+      writeRunState(waiting, { status: 'waiting', currentStep: 'code-review' });
+      await storeRun(runs, waiting);
+      jest.spyOn(app.get(CodeReviewStep), 'execute').mockRejectedValue(new Error('boom'));
+      jest.spyOn(runs, 'recordPassFailure').mockRejectedValue(new Error('database is locked'));
+      const pipeline = app.get(PipelineService);
+      await pipeline.startDetached('PROJ-68', { path: root }, 'code-review');
+      await settle(pipeline, 'PROJ-68');
+      expect((await runs.findRun('PROJ-68'))?.status).toBe('waiting');
+      expect(error).toHaveBeenCalledWith('PROJ-68 could not record its failed pass: database is locked');
+    } finally {
+      error.mockRestore();
+      await app.close();
+    }
+  });
+
   it('stores a redacted crash with its error id and logs the same id', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-crash-'));
     const app = await boot(root);
@@ -252,6 +321,7 @@ describe('pipeline service', () => {
       const documents = await app.get(DocumentRepository).listDocuments(run?.id ?? 0);
       const bodies = documents.filter((document) => document.kind === 'error').map((document) => document.body);
       expect(bodies).toHaveLength(1);
+      expect(run?.lastPassFailure).toBeNull();
       const match = /^code-review failed: (.*) \((E-[0-9a-z]{8})\)\n$/.exec(bodies[0]);
       expect(match?.[1]).toBe('push to https://***@host/x failed with ***');
       const logged = String(error.mock.calls[0][0]);

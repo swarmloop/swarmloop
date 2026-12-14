@@ -1,10 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { MergeMode, MilestoneStatus, RequirementStatus } from '../../../contract/backlog/backlog';
+import type { MilestoneStatus, RequirementStatus } from '../../../contract/backlog/backlog';
 import { milestoneWorkDone } from '../../../contract/steps/milestone-work';
 import { settled, type Subtask } from '../../../contract/steps/subtask';
-
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const MERGE_MODES: MergeMode[] = ['green', 'ok'];
 
 const TRANSITIONS: Record<MilestoneStatus, MilestoneStatus[]> = {
   proposed: ['queued', 'active'],
@@ -12,13 +9,6 @@ const TRANSITIONS: Record<MilestoneStatus, MilestoneStatus[]> = {
   active: ['accepted', 'queued'],
   accepted: [],
 };
-
-export function checkBacklogName(name: unknown): string {
-  if (typeof name !== 'string' || !NAME.test(name)) {
-    throw new BadRequestException('a backlog name is letters, digits, dots, dashes and underscores, up to 64');
-  }
-  return name;
-}
 
 /** Every repository is a checkout project; the list is not empty and has no repeat. */
 export function checkRepositories(repositories: unknown, checkouts: string[]): string[] {
@@ -32,13 +22,6 @@ export function checkRepositories(repositories: unknown, checkouts: string[]): s
     }
   }
   return [...new Set(names as string[])];
-}
-
-export function checkMergeMode(mode: unknown): MergeMode {
-  if (!MERGE_MODES.includes(mode as MergeMode)) {
-    throw new BadRequestException(`the merge mode is one of: ${MERGE_MODES.join(', ')}`);
-  }
-  return mode as MergeMode;
 }
 
 export function checkText(text: unknown, what: string): string {

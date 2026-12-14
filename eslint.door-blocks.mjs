@@ -144,4 +144,5 @@ export const doorRuleBlocks = [
     ignores: ['**/*.test.{ts,tsx}', 'dashboard/test/**', 'dashboard/features/run/status/state-word.tsx'],
     message: 'The one table from a state to its icon is in features/run/status/state-word.tsx.',
   }),
+  door('input-schema', { message: 'Check this input through input(schema), the one input door.' }),
 ];

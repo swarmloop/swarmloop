@@ -1,8 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { MilestoneStatus } from '../../../contract/backlog/backlog';
 import {
-  checkBacklogName,
-  checkMergeMode,
   checkRepositories,
   checkTransition,
   nextMilestoneNumber,
@@ -13,24 +11,11 @@ import {
 } from './rules';
 
 describe('backlog rules', () => {
-  it('accepts a plain name and refuses an empty, spaced or path-like one', () => {
-    expect(checkBacklogName('swarmloop')).toBe('swarmloop');
-    for (const name of ['', 'a b', '../x', '-x', 3, undefined]) {
-      expect(() => checkBacklogName(name)).toThrow(BadRequestException);
-    }
-  });
-
   it('keeps repositories that are checkout projects and refuses the rest', () => {
     expect(checkRepositories(['web', 'web', 'server'], ['web', 'server'])).toEqual(['web', 'server']);
     expect(() => checkRepositories(['other'], ['web'])).toThrow('other is not a checkout project');
     expect(() => checkRepositories([], ['web'])).toThrow(BadRequestException);
     expect(() => checkRepositories('web', ['web'])).toThrow(BadRequestException);
-  });
-
-  it('knows the two merge modes', () => {
-    expect(checkMergeMode('green')).toBe('green');
-    expect(checkMergeMode('ok')).toBe('ok');
-    expect(() => checkMergeMode('yolo')).toThrow(BadRequestException);
   });
 
   it('allows only the milestone transitions of the flow', () => {

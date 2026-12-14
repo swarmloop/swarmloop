@@ -16,6 +16,7 @@ import { usePhone } from '../../../../../lib/appearance/use-phone';
 import { etaText } from '../../../../../lib/format/eta-words';
 import { duration, money, tokens } from '../../../../../lib/format/format';
 import { runWord } from '../../../status/word';
+import { PassFailureNote } from '../../../status/pass-failure-note';
 import { RunStateIcon, toneColor } from '../../../status/state-word';
 import { RunIdentity } from './run-identity';
 import { RunDelivery } from './run-delivery';
@@ -101,12 +102,15 @@ export function RunHeader({
               </Typography>
             </Button>
           </Tooltip>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: toneColor(word.tone) }}>
-            <RunStateIcon view={word} />
-            <Typography variant="body2" sx={{ color: 'inherit' }}>
-              {word.word}
-              {flow.brief.planned ? <AfterLinks waitsFor={flow.dependsOn.filter((run) => !run.merged)} /> : null}
-            </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1.5 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: toneColor(word.tone) }}>
+              <RunStateIcon view={word} />
+              <Typography variant="body2" sx={{ color: 'inherit' }}>
+                {word.word}
+                {flow.brief.planned ? <AfterLinks waitsFor={flow.dependsOn.filter((run) => !run.merged)} /> : null}
+              </Typography>
+            </Box>
+            <PassFailureNote failure={flow.lastPassFailure ?? null} />
           </Box>
           <DependencyChips flow={flow} />
           <RelaunchNote flow={flow} />

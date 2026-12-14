@@ -92,6 +92,8 @@ export type ServerToClientEvents = {
   /** The Overview for the range the socket asked for; sent when it differs from the last one sent. */
   overview: (view: OverviewView) => void;
   command: (entry: LiveCommand) => void;
+  /** A message the input door refused, answered to its sender only. */
+  exception: (refusal: { status: 400; message: string }) => void;
 };
 
 export type ClientToServerEvents = {

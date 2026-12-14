@@ -24,6 +24,8 @@ import { ReadinessModelCredential } from './model-credential';
 import type { ConnectionsService } from '../auth/connections/connections.service';
 import { ReadinessPaths } from './paths';
 import { ReadinessStalls } from './stalls';
+import { ReadinessBacklogPass } from './backlog-pass';
+import { BacklogPassHealth } from '../pipeline/backlog/scheduling/pass-health';
 import { ReadinessService } from './readiness.service';
 
 const GB = 1024 ** 3;
@@ -42,6 +44,7 @@ describe('ReadinessService', () => {
   let freePort = 0;
   let fetched: { method: string; url: string }[];
   let clock: FakeClock;
+  let passHealth: BacklogPassHealth;
   let sandbox: SandboxService;
   let config: AppConfig;
 
@@ -98,7 +101,19 @@ describe('ReadinessService', () => {
       clock,
     );
     const folders = new ReadinessPaths(config, sandbox);
-    return new ReadinessService(config, sandbox, disk, hosts, clock, folders, connections, person?.(config), stalls);
+    passHealth = new BacklogPassHealth(clock);
+    return new ReadinessService(
+      config,
+      sandbox,
+      disk,
+      hosts,
+      clock,
+      folders,
+      connections,
+      person?.(config),
+      stalls,
+      new ReadinessBacklogPass(passHealth),
+    );
   }
 
   /** The calls that left for a code host. The port probes stay on this machine. */
@@ -147,6 +162,7 @@ describe('ReadinessService', () => {
       'ports',
       'model-credential',
       'code-host-token',
+      'backlog-pass',
     ]);
     expect(items.filter((item) => item.status !== 'ok').map((item) => item.id)).toEqual(['code-host-token']);
     for (const item of items) {
@@ -239,6 +255,24 @@ describe('ReadinessService', () => {
       { startedAt: '2025-12-31T22:00:00.000Z', durationMs: 20_000, kind: 'host-paused' },
     ]);
     expect((await firstReport(service)).items.map((item) => item.id)).not.toContain('stalls');
+  });
+
+  it('lists the backlog pass as ok, then as a warning with since, the first line and the id, then ok again', async () => {
+    expect(await itemOf(setup(), 'backlog-pass')).toMatchObject({ status: 'ok', short: 'works' });
+
+    const failing = setup();
+    passHealth.failed(new Error('record.proof.join is not a function\n    at x'));
+    const id = passHealth.current()?.errorId;
+    expect(await itemOf(failing, 'backlog-pass')).toMatchObject({
+      status: 'warn',
+      line: `The backlog pass fails since ${clock.iso()}: record.proof.join is not a function (${id})`,
+      short: 'pass fails',
+    });
+
+    const healed = setup();
+    passHealth.failed(new Error('x'));
+    passHealth.succeeded();
+    expect(await itemOf(healed, 'backlog-pass')).toMatchObject({ status: 'ok' });
   });
 
   it('does not start a version probe when Docker info fails', async () => {

@@ -1,6 +1,7 @@
 export { HistoryScreen } from './history/screen';
 export { RunScreen } from './flow/run-screen';
 export { RunStateIcon, toneColor } from './status/state-word';
+export { PassFailureNote } from './status/pass-failure-note';
 export { StepStateIcon } from './status/step-state-icon';
 export { WorkingIcon } from './status/working-icon';
 export { runWord } from './status/word';

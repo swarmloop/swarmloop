@@ -110,6 +110,19 @@ Otherwise, for each code host whose token is set in `.env` (`GITHUB_TOKEN`, `GIT
 - **Problem, `<token> was rejected`**: the host refused the token.
   Replace it with a valid one with the permissions "Getting started" lists.
 
+## Backlog pass
+
+**What it checks.**
+Whether the last pass over the backlogs failed.
+The item shows `The backlog pass works`, or a warning while the pass fails: `The backlog pass fails since <time>: <first line> (<error id>)`.
+It names since when the pass fails, the first line of the error and the error id.
+
+**On warn.**
+Look the error id up in the server log, where its whole stack is written.
+Fix the data or the cause it names, for example a task field of the wrong type, through a PATCH on the task.
+While the pass fails, no task starts and no task is merged.
+The next pass that works clears the item.
+
 ## Server stalls
 
 **What it checks.**

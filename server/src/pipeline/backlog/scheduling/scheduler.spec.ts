@@ -580,6 +580,37 @@ describe('BacklogScheduler run keys and requirement cycles', () => {
       expect(calls).toEqual(['pass', 'pass']);
     }));
 
+  describe('a pass that fails', () => {
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }));
+    afterEach(() => jest.useRealTimers());
+
+    it('sets the failure, keeps the first since, rejects with the error and is cleared by a pass that works', () =>
+      withHarness(async (h) => {
+        const { id, milestoneId } = await activeBacklog(h);
+        await h.seedTask(id, 'a', { milestoneId });
+        const broken = jest
+          .spyOn(h.backlogs, 'listBacklogs')
+          .mockRejectedValue(new Error('proof.join is not a function'));
+        expect(h.health.current()).toBeNull();
+
+        await expect(h.tick()).rejects.toThrow('proof.join is not a function');
+        const first = h.health.current();
+        expect(first?.message).toBe(`backlog pass failed: proof.join is not a function (${first?.errorId})`);
+        expect(first?.since).toBe(h.db.clock.iso());
+
+        jest.advanceTimersByTime(60_000);
+        await expect(h.tick()).rejects.toThrow('proof.join is not a function');
+        const second = h.health.current();
+        expect(second?.since).toBe(first?.since);
+        expect(second?.errorId).not.toBe(first?.errorId);
+
+        broken.mockRestore();
+        await h.tick();
+        expect(h.health.current()).toBeNull();
+        expect(h.started()).toEqual(['a']);
+      }));
+  });
+
   it('goes on with the pass when a listener fails', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
