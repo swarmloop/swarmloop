@@ -293,7 +293,7 @@ describe('OverviewService scopes', () => {
         const { view } = await rows.read();
         const service = overviewOn(app);
         const figures = await service.figuresOf('all', WARSAW);
-        const allTime = await new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(view);
+        const allTime = await new AllTimeFactsService(app.get(FactsRepository)).of(view);
         const answer = figures.answer(view, allTime, await backlogFactsOn(app, new FakeClock(NOW)).read(), NOW);
         expect(answer.scopes).toHaveLength(3);
         expect(answer).toEqual(await service.answer(view, 'all', WARSAW));
@@ -526,7 +526,7 @@ describe('OverviewService', () => {
         const figures = await service.figuresOf('week', WARSAW);
         const answer = figures.answer(
           view,
-          await new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)).of(view),
+          await new AllTimeFactsService(app.get(FactsRepository)).of(view),
           await backlogFactsOn(app, new FakeClock(NOW)).read(),
           NOW,
         );

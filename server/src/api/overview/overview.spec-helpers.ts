@@ -90,6 +90,8 @@ export async function spend(
       status: 'done',
     } as Partial<StepStatEntity>);
   await seedCall(app.get(AgentCallRepository), { runKey: run.key, statId: stat.id, usd });
+  // The visit writer keeps the run's active time with the step row.
+  await app.get(DataSource).getRepository(RunEntity).increment({ id: run.id }, 'activeMs', 60_000);
 }
 
 /** A return the run recorded at a time. */
@@ -177,7 +179,7 @@ export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: Read
 /** The Overview service over the app's repositories, with a clock that stands at `NOW`; one app keeps one set of all-time figures. */
 export function overviewOn(app: TestingModule, readiness: ReadinessItem[] = []): OverviewService {
   const clock: Clock = new FakeClock(NOW);
-  const allTime = ALL_TIME.get(app) ?? new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository));
+  const allTime = ALL_TIME.get(app) ?? new AllTimeFactsService(app.get(FactsRepository));
   ALL_TIME.set(app, allTime);
   const facts = backlogFactsOn(app, clock, readiness);
   return new OverviewService(clock, app.get(StatsRepository), allTime, app.get(RunRepository), facts);
