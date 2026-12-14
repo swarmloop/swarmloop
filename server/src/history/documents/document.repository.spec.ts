@@ -1,3 +1,4 @@
+import { meterSql } from '../../testing/sql-meter.spec-helpers';
 import { DataSource } from 'typeorm';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { DocumentEntity } from '../entities';
@@ -129,6 +130,30 @@ describe('DocumentRepository', () => {
         { stepStatId: 3, body: 'visit 3' },
       ]);
       expect(await documents.bodiesOfVisits(run.id, 'answer_errors', [])).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads only the id of the run when a read takes a key', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      await documents.putDocument(run, 'subtasks', 'plan');
+      const stop = await meterSql(db.app.get(DataSource));
+      const found = [
+        await documents.latestBody('run-1', 'subtasks'),
+        await documents.hasDocument('run-1', 'subtasks'),
+        await documents.bodyBefore('run-1', 'subtasks', 1e9),
+        (await documents.latestStamp('run-1', 'subtasks')) === null,
+        (await documents.latestCreatedAt('run-1', 'subtasks')) !== null,
+      ];
+      const sent = stop();
+      expect(found).toEqual(['plan', true, 'plan', true, true]);
+      const runReads = sent.filter((sql) => /FROM "?runs"?/i.test(sql));
+      expect(runReads).toHaveLength(5);
+      for (const sql of runReads) expect(sql).toMatch(/^SELECT "\w+"\."id" AS "\w+_id" FROM "runs"/);
     } finally {
       await db.close();
     }

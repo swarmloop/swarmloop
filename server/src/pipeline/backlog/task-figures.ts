@@ -66,9 +66,14 @@ export class TaskFigures {
   async of(runs: ReadonlyMap<string, RunEntity>): Promise<BacklogFigures> {
     const started = [...runs.values()];
     // Only a split run has subtasks, so the others cost no read of them.
+    const lines = await this.runs.children(started.filter(isEpic).map((run) => run.id));
+    // The lines carry no final figures and no brief: each part is read whole, by key, in the order of its line.
+    const wholeRows = new Map(
+      (await this.runs.listByKeys([...lines.values()].flat().map((line) => line.key))).map((row) => [row.key, row]),
+    );
     const children = new Map(
-      await Promise.all(
-        started.map(async (run) => [run.key, isEpic(run) ? await this.runs.children(run) : []] as const),
+      started.map(
+        (run) => [run.key, (lines.get(run.id) ?? []).flatMap((line) => wholeRows.get(line.key) ?? [])] as const,
       ),
     );
     const everyRun = [...started, ...[...children.values()].flat()];

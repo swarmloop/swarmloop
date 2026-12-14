@@ -77,7 +77,7 @@ export class RunSubtaskCommandsService {
     if (!run || run.status !== 'waiting' || run.currentStep !== 'requirements' || this.runs.held(run)) {
       return;
     }
-    const links = dependencyLinks(run.id, task.depends, await this.runs.children(parent));
+    const links = dependencyLinks(run.id, task.depends, await this.runs.childLines(parent));
     await this.dependencies.replace(
       run.id,
       links.map((link) => link.dependsOnRunId),

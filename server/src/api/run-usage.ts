@@ -47,7 +47,7 @@ export class RunUsageReader {
       await loggedUsage(run, this.calls),
       this.live?.peaksOf(run.key) ?? { cpuPeak: 0, memPeak: 0 },
     );
-    const children = await this.runs.children(run);
+    const children = await this.runs.childLines(run);
     const usdOf = await spendLookup([run, ...children], this.calls);
     return { key: run.key, ...figures, ...epicTotal(shown, children, usdOf, this.clock.now()) };
   }

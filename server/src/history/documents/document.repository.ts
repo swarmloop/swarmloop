@@ -53,6 +53,12 @@ export class DocumentRepository {
     this.live?.changed(run.key);
   }
 
+  /** The id of the run with this key, read without the run's row. Null when there is none. */
+  private async runIdOf(key: string): Promise<number | null> {
+    const found = await this.runs.findOne({ select: { id: true }, where: { key } });
+    return found?.id ?? null;
+  }
+
   /** Stamps the latest document of `kind` as a gate for a generation and the files it judged. */
   async stampLatest(run: RunEntity, kind: string, stamp: GateStamp): Promise<void> {
     const latest = await this.documents.findOne({ where: { runId: run.id, kind }, order: { id: 'DESC' } });
@@ -63,8 +69,9 @@ export class DocumentRepository {
 
   /** The stamp of the latest document of `kind`. Null when there is none or it has no stamp. */
   async latestStamp(key: string, kind: string): Promise<GateStamp | null> {
-    const run = await this.runs.findOne({ where: { key } });
-    const latest = run && (await this.documents.findOne({ where: { runId: run.id, kind }, order: { id: 'DESC' } }));
+    const runId = await this.runIdOf(key);
+    const latest =
+      runId === null ? null : await this.documents.findOne({ where: { runId, kind }, order: { id: 'DESC' } });
     return latest?.stamp ? (JSON.parse(latest.stamp) as GateStamp) : null;
   }
 
@@ -73,12 +80,12 @@ export class DocumentRepository {
   }
 
   async latestDocument(key: string, kind: string): Promise<{ id: number; body: string } | null> {
-    const run = await this.runs.findOne({ where: { key } });
-    if (!run) {
+    const runId = await this.runIdOf(key);
+    if (runId === null) {
       return null;
     }
     const found = await this.documents.findOne({
-      where: { runId: run.id, kind },
+      where: { runId, kind },
       order: { id: 'DESC' },
     });
     return found ? { id: found.id, body: found.body } : null;
@@ -86,12 +93,12 @@ export class DocumentRepository {
 
   /** The body of the latest document of `kind` that was stored before the document `beforeId`. Null when there is none. */
   async bodyBefore(key: string, kind: string, beforeId: number): Promise<string | null> {
-    const run = await this.runs.findOne({ where: { key } });
-    if (!run) {
+    const runId = await this.runIdOf(key);
+    if (runId === null) {
       return null;
     }
     const found = await this.documents.findOne({
-      where: { runId: run.id, kind, id: LessThan(beforeId) },
+      where: { runId, kind, id: LessThan(beforeId) },
       order: { id: 'DESC' },
     });
     return found?.body ?? null;
@@ -123,11 +130,11 @@ export class DocumentRepository {
   }
 
   async hasDocument(key: string, kind: string): Promise<boolean> {
-    const run = await this.runs.findOne({ where: { key } });
-    if (!run) {
+    const runId = await this.runIdOf(key);
+    if (runId === null) {
       return false;
     }
-    const found = await this.documents.findOne({ where: { runId: run.id, kind } });
+    const found = await this.documents.findOne({ where: { runId, kind } });
     return found !== null;
   }
 
@@ -156,8 +163,8 @@ export class DocumentRepository {
 
   /** The time the latest document of `kind` was written. Null when the run has none. */
   async latestCreatedAt(key: string, kind: string): Promise<string | null> {
-    const run = await this.runs.findOne({ where: { key } });
-    const latest = run && (await this.documents.findOne({ where: { runId: run.id, kind }, order: { id: 'DESC' } }));
+    const runId = await this.runIdOf(key);
+    const latest = runId !== null && (await this.documents.findOne({ where: { runId, kind }, order: { id: 'DESC' } }));
     return latest ? latest.createdAt : null;
   }
 

@@ -45,7 +45,7 @@ function wakesWith(children: RunEntity[]) {
     putDocument: async (_run: RunEntity, kind: string, body: string) => void bodies.set(kind, body),
   };
   const wakes = new SubtaskWakes(
-    { children: async () => children } as never,
+    { childRuns: async () => children, childLines: async () => children } as never,
     {
       submit: async (kind: string, key: string, _input: unknown, options: { actor?: string }) =>
         void submitted.push({ kind, key, actor: options?.actor }),
