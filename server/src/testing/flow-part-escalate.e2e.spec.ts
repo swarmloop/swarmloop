@@ -1,6 +1,8 @@
+import { seedSession } from './memory-agent-steps';
+import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { agentFor } from '../config/agents/agents';
 import { AppConfig } from '../config/env/env';
@@ -137,7 +139,7 @@ describe('the planner of an epic escalates the question of a part', () => {
     mkdirSync(join(root, 'data'), { recursive: true });
     mkdirSync(agentStateDir(root, KEY, 'plan'), { recursive: true });
     const runtime = agentFor(get(AppConfig).env, epic, 'plan').runtime;
-    writeFileSync(join(root, 'data', `${KEY}-plan-session.json`), JSON.stringify({ chatId: 'chat-1', runtime }));
+    await seedSession(get(AgentStepRepository), KEY, 'plan', { chatId: 'chat-1', runtime });
     await seedBacklog();
     await epicPass();
     const child = (await get(RunRepository).findRun(`${KEY}-a`))!;

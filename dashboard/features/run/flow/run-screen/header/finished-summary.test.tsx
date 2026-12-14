@@ -6,7 +6,7 @@ import { flowView, stepView, visitView } from '../../../../../test/fixtures/fixt
 import { LiveBridgeProvider } from '../../../../shell';
 import { FinishedSummary } from './finished-summary';
 
-vi.mock('../../../../../lib/endpoints/endpoints', () => ({ getStep: vi.fn(), getRunLog: vi.fn() }));
+vi.mock('../../../../../lib/endpoints/endpoints', () => ({ getStep: vi.fn() }));
 vi.mock('../../../../../lib/live', async () =>
   (await import('../../../../../test/environment/fake-socket')).fakeLive(),
 );

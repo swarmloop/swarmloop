@@ -17,6 +17,8 @@ import type { SettingsBody } from '../../contract/api';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { SecretBox } from '../../auth/tokens/secret-box';
 import { IntegrationSecretRepository } from '../../history/accounts/integration-secret.repository';
+import type { PeopleService } from '../../auth/people/people.service';
+import { RetentionSetting } from '../../history/accounts/retention-setting';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { fakeConnection } from '../../testing/fakes/fake-connection';
 import { seededBoot } from '../runs-boot.spec-helpers';
@@ -78,6 +80,8 @@ async function world(extra: Partial<SwarmloopEnv> = {}, sources = new SettingSou
       credentials,
       sources,
       DefaultsLayout.fromDefaultsFile(),
+      app.get(RetentionSetting),
+      { isAdmin: async (login: string) => login === 'ada' } as PeopleService,
     ),
   );
   return { app, repo, controller, env, root, credentials };
@@ -367,6 +371,8 @@ describe('settings', () => {
           credentials,
           module.get(SettingSources),
           module.get(DefaultsLayout),
+          app.get(RetentionSetting),
+          { isAdmin: async (login: string) => login === 'ada' } as PeopleService,
         );
         return (await service.view('alice')).server.find((entry) => entry.name === 'MAX_RETURNS');
       };

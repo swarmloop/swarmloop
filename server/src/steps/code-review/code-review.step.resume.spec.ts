@@ -1,7 +1,9 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
-import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { rmSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -33,15 +35,18 @@ describe('code-review step after an interruption', () => {
   /** Runs the retried visit of a run whose behavior chat was stored as agent-launch writes it, and returns the launches. */
   async function retried(key: string, completed: boolean): Promise<AgentRunInput[]> {
     gitWorktree(join(root, 'worktrees', key, 'billing-api'));
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', `${key}-code-review-behavior-session.json`),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'behavior-chat', resumed: false, completed, killReason: completed ? null : 'time', usd: 1 })}\n`,
-    );
     const agent = jest.fn(async (input: AgentRunInput) =>
       result(input.step.endsWith('report') ? reportReply('The checks are in.') : reply(input.step, 'ok'), input.step),
     );
     current = agent;
+    await seedSession(app.get(AgentStepRepository), key, 'code-review-behavior', {
+      runtime: 'cursor',
+      chatId: 'behavior-chat',
+      resumed: false,
+      completed,
+      killReason: completed ? null : 'time',
+      usd: 1,
+    });
     await seed(app, key);
     const runs = app.get(RunRepository);
     const run = await runs.findRun(key);

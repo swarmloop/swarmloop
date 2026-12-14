@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import type { OverviewView } from '../../contract/api';
-import { RunListRows } from '../run-queries/run-list-rows';
+import { RunListRows } from '../run-queries/run-list/rows';
 import { MAX_TZ_OFFSET } from '../stats/stats';
 import { integer } from '../stats/stats.controller';
 import { OVERVIEW_RANGES } from './range-query';

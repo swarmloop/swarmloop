@@ -1,16 +1,23 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getCallTexts, getFlow, getHistory } from '../../../lib/endpoints/endpoints';
+import { getCallTexts, getFlow, getHistory, getRunLogPage, getRunTranscript } from '../../../lib/endpoints/endpoints';
 import { when } from '../../../lib/format/format';
 import userEvent from '@testing-library/user-event';
 import { receive } from '../../../test/environment/fake-socket';
-import { flowView, historyView, runSummary } from '../../../test/fixtures/fixtures';
+import { flowView, historyView, runSummary, transcriptMessage, transcriptPage } from '../../../test/fixtures/fixtures';
 import { runsPage } from '../../../test/fixtures/runs-page';
 import { expectNoRawJson } from '../../../test/render/raw-json';
 import { LiveBridgeProvider } from '../../shell';
+import { LOG_CHUNK } from './paged-log';
 import { HistoryScreen } from './screen';
 
-vi.mock('../../../lib/endpoints/endpoints', () => ({ getCallTexts: vi.fn(), getFlow: vi.fn(), getHistory: vi.fn() }));
+vi.mock('../../../lib/endpoints/endpoints', () => ({
+  getCallTexts: vi.fn(),
+  getFlow: vi.fn(),
+  getHistory: vi.fn(),
+  getRunLogPage: vi.fn(),
+  getRunTranscript: vi.fn(),
+}));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 describe('HistoryScreen', () => {
@@ -150,11 +157,63 @@ describe('HistoryScreen', () => {
     expect(screen.getByText('checks 1: required checks failed')).toBeInTheDocument();
   });
 
+  describe('the log of a visit', () => {
+    const logged = (logBytes: number) => ({
+      attemptId: 'att-1',
+      logBytes,
+      id: 1,
+      step: 'implement',
+      attempt: 1,
+      model: null,
+      durationMs: 1000,
+      usd: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      cpuPeak: 0,
+      memPeak: 0,
+    });
+
+    it('lists a visit with log bytes, reads its last part and says how many bytes are left out', async () => {
+      vi.mocked(getHistory).mockResolvedValue(historyView({ stats: [logged(9000)] }));
+      vi.mocked(getRunLogPage).mockResolvedValue({ text: 'the end of the log\n', from: 8000, length: 9000 });
+      const user = userEvent.setup({ delay: null });
+
+      render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+      await user.click(await screen.findByRole('button', { name: 'Documents' }));
+      await user.click(await screen.findByRole('button', { name: 'log · implement · attempt 1' }));
+
+      expect(await screen.findByText(/8000 bytes of earlier output are not shown/)).toBeInTheDocument();
+      expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'implement', 'att-1', { size: LOG_CHUNK });
+    });
+
+    it('lists an agent visit with no log bytes and reads its transcript, not a file', async () => {
+      vi.mocked(getHistory).mockResolvedValue(historyView({ stats: [{ ...logged(0), model: 'claude-opus' }] }));
+      vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'reading the plan')]));
+      const user = userEvent.setup({ delay: null });
+
+      render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+      await user.click(await screen.findByRole('button', { name: 'Documents' }));
+      await user.click(await screen.findByRole('button', { name: 'log · implement · attempt 1' }));
+
+      expect(await screen.findByText('reading the plan')).toBeInTheDocument();
+      expect(getRunTranscript).toHaveBeenCalledWith('run-1', 'implement', { attempt: 'att-1' });
+      expect(getRunLogPage).not.toHaveBeenCalled();
+    });
+
+    it('lists no log for a visit with no log bytes', async () => {
+      vi.mocked(getHistory).mockResolvedValue(historyView({ stats: [logged(0)] }));
+
+      render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+      await screen.findByRole('heading', { name: 'run-1' });
+
+      expect(screen.queryByText('log · implement · attempt 1')).not.toBeInTheDocument();
+    });
+  });
+
   describe('the URL', () => {
     const stat = (id: number, step: string, attempt: number) => ({
       attemptId: null,
       logBytes: 0,
-      logLines: 0,
       id,
       step,
       attempt,

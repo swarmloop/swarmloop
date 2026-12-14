@@ -1,12 +1,14 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'fs';
+import { rmSync, writeFileSync } from 'fs';
 
-import { mkdtemp, writeFile } from 'fs/promises';
+import { mkdtemp, readdir } from 'fs/promises';
 
 import { tmpdir } from 'os';
 
@@ -14,7 +16,7 @@ import { join } from 'path';
 
 import { MoreThan, type Repository } from 'typeorm';
 
-import { AgentExchangeEntity, DocumentEntity, LoopEventEntity } from '../../history/entities';
+import { AgentExchangeEntity, DocumentEntity, LoopEventEntity, StepStatEntity } from '../../history/entities';
 
 import { putStamped } from '../shared/visits/gate.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -22,6 +24,9 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { VisitRepository } from '../../history/visits/visit.repository';
+
+import { StepEventLog } from '../../history/documents/step-event.log';
+import type { StepName } from '../../contract/steps/steps';
 
 import type { AgentRunInput } from '../../agent/run/runner';
 
@@ -96,6 +101,9 @@ describe('code-review step', () => {
     const done = await app.get(PipelineService).step('code-review', 'PROJ-80');
     expect(done.exitCode).toBe(0);
     expect(done.message).toContain('review_requirements ok');
+    // Neither a reviewer nor the report leaves an output file of its own: no 'starting' placeholder is written.
+    const files = await readdir(join(root, 'data')).catch(() => [] as string[]);
+    expect(files.filter((file) => file.includes('PROJ-80-code-review'))).toEqual([]);
     const calls = agent.mock.calls.map((call) => call[0]);
     expect(calls.map((call) => call.step).sort()).toEqual([
       'code-review-behavior',
@@ -334,13 +342,8 @@ describe('code-review step', () => {
     expect(agent).toHaveBeenCalled();
   });
 
-  it("recovers a reviewer's result block from the log on retry", async () => {
+  it("recovers a reviewer's result block from its stored messages on retry, with no output file", async () => {
     gitWorktree(join(root, 'worktrees', 'PROJ-201', 'billing-api'));
-    mkdirSync(join(root, 'data'), { recursive: true });
-    await writeFile(
-      join(root, 'data', 'PROJ-201-code-review-behavior-output.txt'),
-      `${JSON.stringify({ type: 'result', result: reply('code-review-behavior', 'ok') })}\nprocess exited 0\n`,
-    );
     const agent = jest.fn(async (input: AgentRunInput) => result(reportReply('The three checks agree.'), input.step));
     useAgent(agent);
     await seed(app, 'PROJ-201');
@@ -349,7 +352,36 @@ describe('code-review step', () => {
     run!.status = 'failed';
     run!.currentStep = 'code-review';
     await storeRun(runs, run!);
-    for (const name of ['requirements', 'code', 'behavior']) {
+    const now = new Date().toISOString();
+    await app.get(VisitRepository).saveStat(
+      Object.assign(new StepStatEntity(), {
+        runId: run!.id,
+        step: 'code-review',
+        attempt: 1,
+        attemptId: 'attempt-dead',
+        startedAt: now,
+        finishedAt: now,
+        durationMs: 0,
+        status: 'failed',
+        killReason: 'process died',
+      }),
+    );
+    const said = reply('code-review-behavior', 'ok');
+    await app.get(StepEventLog).append([
+      {
+        payloadVersion: 1,
+        eventId: 'said-1',
+        runId: run!.id,
+        attemptId: 'attempt-dead',
+        step: 'code-review-behavior' as StepName,
+        occurredAt: now,
+        parentSpanId: null,
+        kind: 'agent.message',
+        text: said,
+        chars: said.length,
+      },
+    ]);
+    for (const name of ['requirements', 'code']) {
       await putStamped(app, run!, `review_${name}`, `notes\ndecision: ok\n`, ['billing-api']);
     }
     const done = await app.get(PipelineService).step('code-review', 'PROJ-201');
@@ -482,15 +514,18 @@ describe('code-review step', () => {
 
   it('continues an interrupted reviewer and keeps a finished return', async () => {
     gitWorktree(join(root, 'worktrees', 'PROJ-94', 'billing-api'));
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-94-code-review-behavior-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'behavior-chat', resumed: false, completed: false, killReason: 'time', usd: 1 })}\n`,
-    );
     const agent = jest.fn(async (input: AgentRunInput) =>
       result(input.step.endsWith('report') ? reportReply('The checks are in.') : reply(input.step, 'ok'), input.step),
     );
     useAgent(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-94', 'code-review-behavior', {
+      runtime: 'cursor',
+      chatId: 'behavior-chat',
+      resumed: false,
+      completed: false,
+      killReason: 'time',
+      usd: 1,
+    });
     await seed(app, 'PROJ-94');
     const runs = app.get(RunRepository);
     const run = await runs.findRun('PROJ-94');
@@ -511,25 +546,25 @@ describe('code-review step', () => {
     expect((await runs.findRun('PROJ-94'))?.currentStep).toBe('implement');
   });
 
-  it('does not recover an ok from a reviewer file of an older round', async () => {
-    const workdir = await mkdtemp(join(tmpdir(), 'swarmloop-code-review-older-round-'));
-    mkdirSync(join(workdir, 'data'), { recursive: true });
-    const finished = (text: string): string =>
-      `${JSON.stringify({ type: 'result', result: text })}\nprocess exited 0\n`;
-    // Ids sort opposite to age: round 1 is 'zzz' and says ok, round 2 is 'aaa' and says return.
-    const older = join(workdir, 'data', 'PROJ-88-code-review-code-zzz-output.txt');
-    const newer = join(workdir, 'data', 'PROJ-88-code-review-code-aaa-output.txt');
-    writeFileSync(older, finished(reply('code-review-code', 'ok')));
-    writeFileSync(newer, finished(reply('code-review-code', 'return')));
-    utimesSync(older, new Date(1000), new Date(1000));
-    utimesSync(newer, new Date(2000), new Date(2000));
+  it('recovers a reviewer only from the messages of the interrupted attempt, not from an older round', async () => {
+    const said = (text: string): string[] => [text];
+    // Round 1 is 'zzz' and says ok, round 2 is 'aaa' and says return.
+    const stored: Record<string, string[]> = {
+      'code-review-code/zzz': said(reply('code-review-code', 'ok')),
+      'code-review-code/aaa': said(reply('code-review-code', 'return')),
+    };
+    const events = {
+      agentText: async (_run: number, step: string, attempt: string) => stored[`${step}/${attempt}`] ?? [],
+    };
     const documents = { latestBody: async () => null } as unknown as DocumentRepository;
-    const input = { key: 'PROJ-88', fresh: false, retry: true };
+    const input = { key: 'PROJ-88', runId: 88, fresh: false, retry: true };
     const counts = async (): Promise<boolean> => false;
-    const second = await selectReviewers(documents, workdir, { ...input, attemptId: 'aaa', counts });
+    const second = await selectReviewers(documents, events, { ...input, attemptId: 'aaa', counts });
     expect(second.kept.find((item) => item.kind === 'review_code')?.decision).toBe('return');
-    const missing = await selectReviewers(documents, workdir, { ...input, attemptId: 'missing', counts });
+    const missing = await selectReviewers(documents, events, { ...input, attemptId: 'missing', counts });
     expect(missing.kept.find((item) => item.kind === 'review_code')).toBeUndefined();
     expect(missing.pending.some((reviewer) => reviewer.name === 'code')).toBe(true);
+    const none = await selectReviewers(documents, events, { ...input, attemptId: null, counts });
+    expect(none.kept).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import type { VisitView } from '../../../contract/api';
 import { visitKey } from '../../../contract/steps/visit-key';
-import type { OutputFiles } from '../../../core/output/attempt-output';
+import type { AppConfig } from '../../../config/env/env';
 import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
 import type { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { visitLogSize } from '../../run-queries/log';
@@ -17,7 +17,7 @@ interface StoredVisitSources {
   documents: DocumentEntity[];
   exchanges: ExchangeLog;
   samples: ResourceSampleEntity[];
-  outputs: OutputFiles;
+  config: AppConfig;
   /** The kinds of document a visit of this step shows. */
   kinds: string[];
 }
@@ -30,7 +30,7 @@ export async function storedVisits({
   documents,
   exchanges,
   samples,
-  outputs,
+  config,
   kinds,
 }: StoredVisitSources): Promise<VisitView[]> {
   return Promise.all(
@@ -58,7 +58,7 @@ export async function storedVisits({
         killReason: stat.killReason,
         ...(interruption ? { interruption } : {}),
         decision: verdict ? `decision: ${verdict}` : decisionLine(owned.map((document) => document.body).join('\n')),
-        ...(await visitLogSize(outputs, run, name, stat)),
+        ...(await visitLogSize(config, run.key, name, stat.attemptId)),
         documents: documents
           .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
           .map(documentView),

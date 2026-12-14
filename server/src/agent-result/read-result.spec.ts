@@ -1,4 +1,4 @@
-import { readResult, readResultFromOutput } from './read-result';
+import { readResult } from './read-result';
 import { block, FENCE, sample } from './result.spec-helpers';
 
 const valid = { title: 't', items: ['a: b', '1. c'], decision: 'ok' };
@@ -44,22 +44,5 @@ describe('readResult', () => {
   it('reads the last block after an earlier json example', () => {
     const text = `Example:\n${block({ example: true })}\nResult:\n${block(valid)}`;
     expect(readResult(sample, text)).toEqual({ ok: true, value: valid });
-  });
-});
-
-describe('readResultFromOutput', () => {
-  it('reads the block of the final answer of a stored stream', () => {
-    const output = [
-      JSON.stringify({ type: 'system', session_id: 'c1' }),
-      JSON.stringify({ type: 'result', result: `Done.\n${block(valid)}` }),
-    ].join('\n');
-    expect(readResultFromOutput(sample, output)).toEqual({ ok: true, value: valid });
-  });
-
-  it('reports a stream with no answer', () => {
-    expect(readResultFromOutput(sample, '')).toEqual({
-      ok: false,
-      errors: [expect.stringContaining('no result block')],
-    });
   });
 });

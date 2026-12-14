@@ -33,7 +33,8 @@ export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv {
   RECONCILE_MS: number;
   MERGE_WATCH_MIN: number;
   RECOVER_WAIT_MS: number;
-  RETAIN_DONE_DAYS: number;
+  /** The retired RETAIN_DONE_DAYS as the environment gives it, read only by the one-time import of the retention setting. */
+  LEGACY_RETAIN_DONE_DAYS: number | null;
   MIN_FREE_GB: number;
   DOCKER_PRUNE: boolean;
   MAX_RUN_USD: number;
@@ -180,7 +181,7 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys): Swarmloop
     RECONCILE_MS: config.getOrThrow<number>('RECONCILE_MS'),
     MERGE_WATCH_MIN: config.getOrThrow<number>('MERGE_WATCH_MIN'),
     RECOVER_WAIT_MS: config.getOrThrow<number>('RECOVER_WAIT_MS'),
-    RETAIN_DONE_DAYS: config.getOrThrow<number>('RETAIN_DONE_DAYS'),
+    LEGACY_RETAIN_DONE_DAYS: optionalLimit(config.get('RETAIN_DONE_DAYS')),
     MIN_FREE_GB: config.getOrThrow<number>('MIN_FREE_GB'),
     DOCKER_PRUNE: config.getOrThrow<boolean>('DOCKER_PRUNE'),
     MAX_RUN_USD: config.getOrThrow<number>('MAX_RUN_USD'),

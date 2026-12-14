@@ -88,6 +88,8 @@ export interface SessionState {
   killReason: KillReason | null;
   /** Agent that opened the chat. A different one cannot resume it. */
   runtime?: string;
+  /** The model that last ran the chat. */
+  model?: string;
   /** Dollars already charged for this chat, so a later turn does not add them again. */
   usd?: number;
   /** The last result definition sent to this chat; absent on sessions opened before result blocks. */

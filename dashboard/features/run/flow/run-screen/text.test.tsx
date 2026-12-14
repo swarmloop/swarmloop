@@ -19,7 +19,6 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getRunFiles: vi.fn(() => Promise.resolve({ images: [], attachments: [] })),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
-  getRunLog: vi.fn(),
   listProjects: vi.fn(),
   listRemote: vi.fn(),
   createRun: vi.fn(),

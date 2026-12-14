@@ -53,6 +53,8 @@ describe('env schema', () => {
       'PROJECT_HOSTS_ALLOW',
     ]);
     const optionalLimits = new Set(['STEP_USD_MAX', 'STEP_TOKEN_MAX']);
+    // The retired retention value has no default: it reads as null until an installation's environment gives one.
+    const legacy = { LEGACY_RETAIN_DONE_DAYS: null };
     const expected = Object.fromEntries(
       Object.entries(shippedDefaults())
         .filter(([key]) => !rawOnly.has(key))
@@ -71,7 +73,7 @@ describe('env schema', () => {
           return [key, /^\d+(\.\d+)?$/.test(value) ? Number(value) : value];
         }),
     );
-    expect(config.env).toEqual(expected);
+    expect(config.env).toEqual({ ...expected, ...legacy });
   });
 
   it('treats a blank spend cap as unlimited and zero as a cap', () => {
@@ -139,13 +141,12 @@ describe('env schema', () => {
     expect(bad.error?.message).toContain('twitter:bob');
   });
 
-  it('defaults the retention, disk and docker settings and rejects a negative retention', () => {
+  it('defaults the disk and docker settings and ignores the retired retention value', () => {
     const { value } = validateSettings(complete, { abortEarly: false, convert: true });
-    expect(value).toMatchObject({ RETAIN_DONE_DAYS: 3, MIN_FREE_GB: 10, DOCKER_PRUNE: true, MERGE_WATCH_MIN: 5 });
+    expect(value).toMatchObject({ MIN_FREE_GB: 10, DOCKER_PRUNE: true, MERGE_WATCH_MIN: 5 });
+    expect(value.RETAIN_DONE_DAYS).toBeUndefined();
     const off = validateSettings({ ...complete, DOCKER_PRUNE: 'false' }, { convert: true });
     expect(off.value.DOCKER_PRUNE).toBe(false);
-    const bad = validateSettings({ ...complete, RETAIN_DONE_DAYS: -1 }, { convert: true });
-    expect(bad.error?.message).toContain('RETAIN_DONE_DAYS');
   });
 
   it('defaults the renderer address to its fixed one and rejects a value that is not a URL', () => {

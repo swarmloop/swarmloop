@@ -6,9 +6,8 @@ import type { AgentRunResult } from '../agent/run/result';
 import type { KillReason } from '../agent/limits/limits';
 import type { LimitHit } from '../integrations/agent-runtime/runtime-limit';
 import type { ModelHostOutage } from '../integrations/agent-runtime/runtime-outage';
-import { mkdirSync, writeFileSync } from 'fs';
-import { dirname, join } from 'path';
-import { sessionHome } from '../history/accounts/session-group';
+import type { SessionSlot } from '../agent/run/input';
+import { leaveSession } from './leave-session';
 
 /** A result for a launch that never started. */
 export function emptyResult(killReason: KillReason, exitCode: number, calls: number, now: string): AgentRunResult {
@@ -158,13 +157,13 @@ export class BlockAgentRunner {
     this.scripts = new Map(Object.entries(scripts).map(([step, answers]) => [step, [...answers]]));
   }
 
-  run(input: {
+  async run(input: {
     step: string;
     prompt?: string;
     freshPrompt?: string;
-    sessionFile?: string;
+    sessionFile?: SessionSlot;
+    root?: string;
     resultName?: string;
-    runtime?: string;
     runKey?: string;
     chatKey?: string;
   }): Promise<AgentRunResult> {
@@ -177,23 +176,8 @@ export class BlockAgentRunner {
     const answer = next ?? { block: asked ?? {} };
     const now = new Date(0).toISOString();
     const chatId = `chat-${input.step}`;
-    if (input.sessionFile && input.runKey) {
-      const directory = dirname(input.sessionFile);
-      const chat = input.chatKey ?? input.runKey;
-      mkdirSync(join(directory, 'agent-state', chat, sessionHome(input.step)), { recursive: true });
-      writeFileSync(
-        input.sessionFile,
-        JSON.stringify({
-          runtime: input.runtime,
-          chatId,
-          resultName: input.resultName,
-          resumed: true,
-          completed: true,
-          killReason: null,
-        }),
-      );
-    }
-    return Promise.resolve({
+    if (input.root) await leaveSession(input, chatId, input.root);
+    return {
       ...emptyResult('time', 0, 1, now),
       ...('limit' in answer ? { limit: answer.limit } : {}),
       ...('outage' in answer ? { outage: answer.outage } : {}),
@@ -202,7 +186,7 @@ export class BlockAgentRunner {
       tokensOut: 5,
       responseText: textOf(answer, script),
       chatId,
-    });
+    };
   }
 }
 

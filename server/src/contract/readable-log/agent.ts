@@ -22,6 +22,10 @@ function agentText(line: string): string | null {
   } catch {
     return line;
   }
+  if (record.type === undefined && record.result === undefined && record.message === undefined) {
+    // Not a record of the stream: text that is JSON, such as a result block written on one line.
+    return line;
+  }
   if (record.type === 'user') {
     return null;
   }

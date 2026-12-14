@@ -1,3 +1,6 @@
+import { leaveSession } from '../../testing/leave-session';
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
@@ -151,11 +154,7 @@ describe('implement step', () => {
       const root = once.root();
       const worktree = once.tree(key, 'billing-api');
       if (resumed) {
-        mkdirSync(join(root, 'data', 'agent-state', key, 'implement'), { recursive: true });
-        writeFileSync(
-          join(root, 'data', `${key}-implement-session.json`),
-          JSON.stringify({ runtime: 'cursor', chatId: 'impl-chat', completed: true, usd: 0 }),
-        );
+        mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'implement'), { recursive: true });
       }
       const agent = jest.fn(async (_input: AgentRunInput) => {
         writeFileSync(join(worktree, 'field.ts'), 'export const field = 2;\n');
@@ -163,6 +162,13 @@ describe('implement step', () => {
       });
       const app = once.app();
       once.use(agent);
+      if (resumed) {
+        await seedSession(app.get(AgentStepRepository), key, 'implement', {
+          runtime: 'cursor',
+          chatId: 'impl-chat',
+          usd: 0,
+        });
+      }
       await seed(app, key, 'approve');
       const runs = app.get(RunRepository);
       const documents = app.get(DocumentRepository);
@@ -214,14 +220,15 @@ describe('implement step', () => {
     const root = once.root();
     once.tree('PROJ-1482', 'other');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-1482', 'implement'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-1482-implement-session.json'),
-      JSON.stringify({ runtime: 'cursor', chatId: 'impl-chat', completed: true, usd: 0 }),
-    );
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-1482', 'agent-state', 'implement'), { recursive: true });
     const agent = jest.fn().mockResolvedValue(result(reply));
     const app = once.app();
     once.use(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-1482', 'implement', {
+      runtime: 'cursor',
+      chatId: 'impl-chat',
+      usd: 0,
+    });
     await seed(app, 'PROJ-1482', 'approve', 'other\n');
     const run = (await app.get(RunRepository).findRun('PROJ-1482'))!;
     await app
@@ -251,15 +258,9 @@ describe('implement step', () => {
   });
 
   it('fails when a pipeline return leaves the worktree unchanged', async () => {
-    const root = once.root();
     once.tree('PROJ-142', 'billing-api');
-    const agent = jest.fn(async (_input: AgentRunInput) => {
-      mkdirSync(join(root, 'data'), { recursive: true });
-      mkdirSync(join(root, 'data', 'agent-state', 'PROJ-142', 'implement'), { recursive: true });
-      writeFileSync(
-        join(root, 'data', 'PROJ-142-implement-session.json'),
-        `${JSON.stringify({ runtime: 'cursor', chatId: 'impl-chat', resumed: true, completed: true, killReason: null, usd: 0 })}\n`,
-      );
+    const agent = jest.fn(async (input: AgentRunInput) => {
+      await leaveSession(input, 'impl-chat', once.root());
       return result(reply);
     });
     const app = once.app();

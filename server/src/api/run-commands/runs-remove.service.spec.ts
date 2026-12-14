@@ -85,14 +85,12 @@ describe('runs api', () => {
       await documents.putDocument(kept, 'requirements', 'stay\n');
       await visits.finishVisit(kept, { ...visit('plan', 'done'), callIds: [keptCall] });
       const data = join(root, 'data');
-      await mkdir(join(root, 'runs', 'PROJ-20'), { recursive: true });
+      await mkdir(join(data, 'runs', 'PROJ-20', 'logs'), { recursive: true });
+      await mkdir(join(data, 'runs', 'PROJ-20-b', 'logs'), { recursive: true });
       await mkdir(join(root, 'worktrees', 'PROJ-20'), { recursive: true });
-      await writeFile(join(data, 'PROJ-20-plan-output.txt'), 'out\n');
-      await writeFile(join(data, 'PROJ-20-plan-launches.txt'), '1\n');
-      await writeFile(join(data, 'PROJ-20-plan-session.json'), '{}\n');
-      await writeFile(join(data, 'PROJ-20--2-plan-session.json'), '{}\n');
+      await writeFile(join(data, 'runs', 'PROJ-20', 'logs', 'a-log.txt'), 'out\n');
+      await writeFile(join(data, 'runs', 'PROJ-20-b', 'logs', 'a-log.txt'), 'out\n');
       await writeFile(join(data, 'swarmloop-empty-env'), '');
-      await writeFile(join(root, 'runs', 'PROJ-20', 'state.json'), '{}\n');
       await writeFile(join(root, 'worktrees', 'PROJ-20', 'keep.txt'), 'keep\n');
       const stats = await visits.listStats(run.id);
       const ids = stats.map((stat) => stat.id);
@@ -118,11 +116,8 @@ describe('runs api', () => {
       expect(await runs.findRun('keep')).not.toBeNull();
       expect(await documents.listDocuments(kept.id)).toHaveLength(1);
       expect((await checkouts.listCheckouts()).map((row) => row.name)).toEqual(['demo']);
-      expect(existsSync(join(data, 'PROJ-20-plan-output.txt'))).toBe(false);
-      expect(existsSync(join(data, 'PROJ-20-plan-launches.txt'))).toBe(false);
-      expect(existsSync(join(data, 'PROJ-20-plan-session.json'))).toBe(false);
-      expect(existsSync(join(root, 'runs', 'PROJ-20'))).toBe(false);
-      expect(existsSync(join(data, 'PROJ-20--2-plan-session.json'))).toBe(true);
+      expect(existsSync(join(data, 'runs', 'PROJ-20'))).toBe(false);
+      expect(existsSync(join(data, 'runs', 'PROJ-20-b', 'logs', 'a-log.txt'))).toBe(true);
       expect(existsSync(join(data, 'swarmloop-empty-env'))).toBe(true);
       expect(existsSync(join(data, 'swarmloop.sqlite'))).toBe(true);
       expect(existsSync(join(root, 'worktrees', 'PROJ-20', 'keep.txt'))).toBe(true);
@@ -131,116 +126,29 @@ describe('runs api', () => {
     }
   });
 
-  it('leaves a longer run id and the shared data names', async () => {
+  it('removes only the run folder of the run, not that of a run whose key it prefixes or ends in', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-prefix-'));
     const app = await seededBoot(root);
     try {
       const runs = app.get(RunRepository);
-      const duration = await save(runs, 'proj-duration', 'plan', 'waiting');
-      await save(runs, 'proj-duration-short', 'plan', 'waiting');
-      const agent = await save(runs, 'agent', 'plan', 'waiting');
-      const price = await save(runs, 'price', 'plan', 'waiting');
-      const loop = await save(runs, 'swarmloop', 'plan', 'waiting');
+      const proj = await save(runs, 'proj', 'plan', 'waiting');
+      await save(runs, 'proj-plan', 'plan', 'waiting');
       const data = join(root, 'data');
       await mkdir(join(data, 'agent-state', 'marker'), { recursive: true });
       await writeFile(join(data, 'agent-state', 'marker', 'keep.txt'), 'keep\n');
-      await writeFile(join(data, 'proj-duration-plan-output.txt'), 'out\n');
-      await writeFile(join(data, 'proj-duration-plan-launches.txt'), '1\n');
-      await writeFile(join(data, 'proj-duration-plan-session.json'), '{}\n');
-      await writeFile(join(data, 'proj-duration-short-plan-output.txt'), 'out\n');
-      await writeFile(join(data, 'proj-duration-short-plan-launches.txt'), '1\n');
-      await writeFile(join(data, 'proj-duration-short-plan-session.json'), '{}\n');
-      await writeFile(join(data, 'agent-plan-output.txt'), 'out\n');
+      for (const key of ['proj', 'proj-plan']) {
+        await mkdir(join(data, 'runs', key, 'logs'), { recursive: true });
+        await writeFile(join(data, 'runs', key, 'logs', 'a-log.txt'), 'out\n');
+      }
       await writeFile(join(data, 'swarmloop-empty-env'), '');
-      await runs.remove(duration);
-      await runs.remove(agent);
-      await runs.remove(price);
-      await runs.remove(loop);
-      expect(existsSync(join(data, 'proj-duration-plan-output.txt'))).toBe(false);
-      expect(existsSync(join(data, 'proj-duration-plan-launches.txt'))).toBe(false);
-      expect(existsSync(join(data, 'proj-duration-plan-session.json'))).toBe(false);
-      expect(existsSync(join(data, 'agent-plan-output.txt'))).toBe(false);
-      expect(existsSync(join(data, 'proj-duration-short-plan-output.txt'))).toBe(true);
-      expect(existsSync(join(data, 'proj-duration-short-plan-launches.txt'))).toBe(true);
-      expect(existsSync(join(data, 'proj-duration-short-plan-session.json'))).toBe(true);
+
+      await runs.remove(proj);
+
+      expect(existsSync(join(data, 'runs', 'proj'))).toBe(false);
+      expect(existsSync(join(data, 'runs', 'proj-plan', 'logs', 'a-log.txt'))).toBe(true);
       expect(existsSync(join(data, 'agent-state', 'marker', 'keep.txt'))).toBe(true);
       expect(existsSync(join(data, 'swarmloop-empty-env'))).toBe(true);
-      expect(await runs.findRun('proj-duration-short')).not.toBeNull();
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('keeps each run step file when the other id is that step name', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-step-'));
-    const app = await seededBoot(root);
-    try {
-      const runs = app.get(RunRepository);
-      const ship = await save(runs, 'ship', 'plan', 'waiting');
-      await save(runs, 'ship-plan', 'plan', 'waiting');
-      const plan = await save(runs, 'proj-plan', 'plan', 'waiting');
-      await save(runs, 'proj', 'plan', 'waiting');
-      const data = join(root, 'data');
-      await writeFile(join(data, 'ship-plan-output.txt'), 'out\n');
-      await writeFile(join(data, 'ship-plan-launches.txt'), '1\n');
-      await writeFile(join(data, 'ship-plan-session.json'), '{}\n');
-      await writeFile(join(data, 'ship-plan-improve-output.txt'), 'out\n');
-      await writeFile(join(data, 'ship-plan-plan-output.txt'), 'out\n');
-      await writeFile(join(data, 'ship-plan-plan-launches.txt'), '1\n');
-      await writeFile(join(data, 'ship-plan-plan-session.json'), '{}\n');
-      await writeFile(join(data, 'proj-plan-output.txt'), 'out\n');
-      await writeFile(join(data, 'proj-plan-launches.txt'), '1\n');
-      await writeFile(join(data, 'proj-plan-session.json'), '{}\n');
-      await writeFile(join(data, 'proj-plan-plan-output.txt'), 'out\n');
-      await writeFile(join(data, 'proj-plan-plan-launches.txt'), '1\n');
-      await writeFile(join(data, 'proj-plan-plan-session.json'), '{}\n');
-      await runs.remove(ship);
-      await runs.remove(plan);
-      expect(existsSync(join(data, 'ship-plan-output.txt'))).toBe(false);
-      expect(existsSync(join(data, 'ship-plan-launches.txt'))).toBe(false);
-      expect(existsSync(join(data, 'ship-plan-session.json'))).toBe(false);
-      expect(existsSync(join(data, 'ship-plan-improve-output.txt'))).toBe(false);
-      expect(existsSync(join(data, 'ship-plan-plan-output.txt'))).toBe(true);
-      expect(existsSync(join(data, 'ship-plan-plan-launches.txt'))).toBe(true);
-      expect(existsSync(join(data, 'ship-plan-plan-session.json'))).toBe(true);
-      expect(existsSync(join(data, 'proj-plan-output.txt'))).toBe(true);
-      expect(existsSync(join(data, 'proj-plan-launches.txt'))).toBe(true);
-      expect(existsSync(join(data, 'proj-plan-session.json'))).toBe(true);
-      expect(existsSync(join(data, 'proj-plan-plan-output.txt'))).toBe(false);
-      expect(existsSync(join(data, 'proj-plan-plan-launches.txt'))).toBe(false);
-      expect(existsSync(join(data, 'proj-plan-plan-session.json'))).toBe(false);
-      expect(await runs.findRun('ship')).toBeNull();
-      expect(await runs.findRun('ship-plan')).not.toBeNull();
-      expect(await runs.findRun('proj')).not.toBeNull();
-      expect(await runs.findRun('proj-plan')).toBeNull();
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('keeps a requirements review file when the other id is that code-review prefix', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-remove-review-'));
-    const app = await seededBoot(root);
-    try {
-      const runs = app.get(RunRepository);
-      const proj = await save(runs, 'proj', 'code-review', 'waiting');
-      const review = await save(runs, 'proj-code-review', 'requirements', 'waiting');
-      const data = join(root, 'data');
-      await writeFile(join(data, 'proj-code-review-requirements-output.txt'), 'out\n');
-      await writeFile(join(data, 'proj-code-review-requirements-launches.txt'), '1\n');
-      await writeFile(join(data, 'proj-code-review-requirements-session.json'), '{}\n');
-      await writeFile(join(data, 'proj-code-review-plan-output.txt'), 'out\n');
-      await runs.remove(review);
-      expect(existsSync(join(data, 'proj-code-review-requirements-output.txt'))).toBe(true);
-      expect(existsSync(join(data, 'proj-code-review-requirements-launches.txt'))).toBe(true);
-      expect(existsSync(join(data, 'proj-code-review-requirements-session.json'))).toBe(true);
-      expect(existsSync(join(data, 'proj-code-review-plan-output.txt'))).toBe(false);
-      expect(await runs.findRun('proj')).not.toBeNull();
-      expect(await runs.findRun('proj-code-review')).toBeNull();
-      await runs.remove(proj);
-      expect(existsSync(join(data, 'proj-code-review-requirements-output.txt'))).toBe(false);
-      expect(existsSync(join(data, 'proj-code-review-requirements-launches.txt'))).toBe(false);
-      expect(existsSync(join(data, 'proj-code-review-requirements-session.json'))).toBe(false);
+      expect(await runs.findRun('proj-plan')).not.toBeNull();
     } finally {
       await app.close();
     }
@@ -261,7 +169,8 @@ describe('runs api', () => {
     try {
       const runs = app.get(RunRepository);
       await save(runs, 'proj-70', 'implement', 'running');
-      const file = join(root, 'data', 'proj-70-implement-output.txt');
+      const file = join(root, 'data', 'runs', 'proj-70', 'logs', 'a-log.txt');
+      await mkdir(join(file, '..'), { recursive: true });
       await writeFile(file, 'out\n');
       folders.remove.mockImplementation(async () => {
         events.push('worktrees');
@@ -291,13 +200,17 @@ describe('runs api', () => {
       const leave = async (key: string) => {
         const folders = [
           join(root, 'worktrees', key, 'demo'),
-          join(data, 'agent-state', key, 'implement'),
+          join(data, 'runs', key, 'agent-state', 'implement'),
           join(root, 'worktrees', '.tmp', key, 'implement'),
+          join(data, 'runs', key, 'logs'),
         ];
         for (const folder of folders) {
           await mkdir(folder, { recursive: true });
         }
-        const files = [join(data, `${key}-setup-output.txt`), join(data, `${key}-checks-att-command-0-log.txt`)];
+        const files = [
+          join(data, 'runs', key, 'logs', 'setup-output-log.txt'),
+          join(data, 'runs', key, 'logs', 'checks-att-command-0-log.txt'),
+        ];
         for (const file of files) {
           await writeFile(file, 'x\n');
         }
@@ -311,7 +224,7 @@ describe('runs api', () => {
       expect(own.map((path) => existsSync(path))).toEqual(own.map(() => false));
       expect(other.map((path) => existsSync(path))).toEqual(other.map(() => true));
       expect(existsSync(join(root, 'worktrees', 'PROJ-30'))).toBe(false);
-      expect(existsSync(join(data, 'agent-state', 'PROJ-30'))).toBe(false);
+      expect(existsSync(join(data, 'runs', 'PROJ-30', 'agent-state'))).toBe(false);
       expect(existsSync(join(root, 'worktrees', '.tmp', 'PROJ-30'))).toBe(false);
     } finally {
       await app.close();

@@ -9,7 +9,9 @@ import { CommandEntity, RunEntity } from '../../history/entities';
 import { MergeRequestLookup } from '../../steps/merge-request/lookup';
 import { renderMergeRequest } from '../../steps/merge-request/record';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
+import fsPromises from 'fs/promises';
 import { join } from 'path';
+import { runFolder } from '../../core/files/run-folder';
 import { checkOutputPath } from '../../core/output/check-output';
 import { MergeWatch } from '../merges/merge-watch';
 import { RunRetention } from './run-retention';
@@ -47,22 +49,29 @@ describe('RunRetention', () => {
     await world.app.close();
   });
 
-  it('removes the worktree, agent state and outputs of an old done run, and keeps the rest', async () => {
+  it('removes the worktree, agent state and run folder of an old done run, lists no folder of data/, and records it', async () => {
     world = await makeWorld('PROJ-1');
     const files = leaveFiles(world.swarm, 'PROJ-1');
+    const folder = runFolder(world.swarm, 'PROJ-1');
+    const other = runFolder(world.swarm, 'PROJ-10');
+    mkdirSync(join(other, 'logs'), { recursive: true });
     await age(world, 10);
+    const listing = jest.spyOn(fsPromises, 'readdir');
 
     const cleaned = await world.app.get(RunRetention).apply(3);
 
     expect(cleaned).toEqual(['PROJ-1']);
+    expect(listing.mock.calls.map((call) => String(call[0]))).not.toContain(join(world.swarm, 'data'));
     expect(existsSync(world.worktree)).toBe(false);
     expect(existsSync(join(world.swarm, 'worktrees', 'PROJ-1'))).toBe(false);
     expect(existsSync(files.state)).toBe(false);
-    expect(existsSync(files.output)).toBe(false);
-    expect(existsSync(files.session)).toBe(true);
+    expect(existsSync(folder)).toBe(false);
+    expect(existsSync(other)).toBe(true);
     expect(git(world.clone, ['rev-parse', '--verify', world.branch])).toBe(world.sha);
     expect(git(world.clone, ['worktree', 'list', '--porcelain'])).not.toContain(world.worktree);
-    expect((await freshRun(world)).workspace).toBe('removed');
+    const run = await freshRun(world);
+    expect(run.workspace).toBe('removed');
+    expect(Date.parse(run.filesRemovedAt ?? '')).toBeGreaterThan(Date.now() - 3_600_000);
   });
 
   it('removes the /tmp folders of an old done run with its worktree, and not the folders of another run', async () => {
@@ -108,49 +117,6 @@ describe('RunRetention', () => {
     expect((await freshRun(world)).workspace).not.toBe('removed');
   });
 
-  it('removes the output files of the check commands with the run, and not the files of another run', async () => {
-    world = await makeWorld('PROJ-1');
-    const mine = checkOutputPath(world.swarm, 'PROJ-1', 'checks', 'attempt1', 3);
-    const other = checkOutputPath(world.swarm, 'PROJ-1-sub', 'checks', 'attempt1', 3);
-    mkdirSync(join(world.swarm, 'data'), { recursive: true });
-    writeFileSync(mine, 'out\n');
-    writeFileSync(other, 'out\n');
-    await age(world, 10);
-
-    await world.app.get(RunRetention).apply(3);
-
-    expect(existsSync(mine)).toBe(false);
-    expect(existsSync(other)).toBe(true);
-  });
-
-  it('removes the log folder of a run with it, and not the folder of another run', async () => {
-    world = await makeWorld('PROJ-1');
-    const mine = join(world.swarm, 'data', 'run-logs', 'PROJ-1');
-    const other = join(world.swarm, 'data', 'run-logs', 'PROJ-2');
-    mkdirSync(mine, { recursive: true });
-    mkdirSync(other, { recursive: true });
-    writeFileSync(join(mine, 'x-log.txt'), 'out\n');
-    writeFileSync(join(other, 'x-log.txt'), 'out\n');
-    await age(world, 10);
-
-    expect(await world.app.get(RunRetention).apply(3)).toEqual(['PROJ-1']);
-
-    expect(existsSync(mine)).toBe(false);
-    expect(existsSync(other)).toBe(true);
-  });
-
-  it('removes a flat check output file of a run written before the log folder', async () => {
-    world = await makeWorld('PROJ-1');
-    const flat = join(world.swarm, 'data', 'PROJ-1-checks-attempt1-command-0-log.txt');
-    mkdirSync(join(world.swarm, 'data'), { recursive: true });
-    writeFileSync(flat, 'out\n');
-    await age(world, 10);
-
-    await world.app.get(RunRetention).apply(3);
-
-    expect(existsSync(flat)).toBe(false);
-  });
-
   it('leaves a done run younger than the threshold, and everything when the threshold is 0', async () => {
     world = await makeWorld('PROJ-2');
     await age(world, 1);
@@ -159,7 +125,8 @@ describe('RunRetention', () => {
     expect(await world.app.get(RunRetention).apply(0)).toEqual([]);
 
     expect(existsSync(world.worktree)).toBe(true);
-    expect((await freshRun(world)).workspace).toBeNull();
+    const run = await freshRun(world);
+    expect([run.workspace, run.filesRemovedAt]).toEqual([null, null]);
   });
 
   it.each(['running', 'waiting', 'failed', 'blocked', 'stopped', 'idle'])(
@@ -260,20 +227,25 @@ describe('RunRetention', () => {
     expect(existsSync(files.output)).toBe(true);
   });
 
-  it('removes the output files of a freed merged run only after the threshold, and never when it is 0', async () => {
+  it('removes the run folder of a freed merged run only after the threshold, and never when it is 0', async () => {
     world = await makeWorld('PROJ-14');
     const files = leaveFiles(world.swarm, 'PROJ-14');
+    const folder = runFolder(world.swarm, 'PROJ-14');
+    mkdirSync(join(folder, 'logs'), { recursive: true });
     await age(world, 10);
     const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
     await table.update({ key: 'PROJ-14' }, MERGED);
     const retention = world.app.get(RunRetention);
 
     expect(await retention.apply(0)).toEqual(['PROJ-14']);
-    expect(existsSync(files.output)).toBe(true);
+    expect(existsSync(folder)).toBe(true);
+    expect((await freshRun(world)).filesRemovedAt).toBeNull();
     expect(await retention.apply(0)).toEqual([]);
-    expect(existsSync(files.output)).toBe(true);
+    expect(existsSync(folder)).toBe(true);
     expect(await retention.apply(3)).toEqual(['PROJ-14']);
-    expect(existsSync(files.output)).toBe(false);
+    expect(existsSync(folder)).toBe(false);
+    expect(existsSync(files.state)).toBe(false);
+    expect((await freshRun(world)).filesRemovedAt).not.toBeNull();
     expect(await retention.apply(3)).toEqual([]);
   });
 
@@ -295,17 +267,15 @@ describe('RunRetention', () => {
     expect(await world.app.get(RunRetention).freeSettled()).toEqual([]);
   });
 
-  it('reads no freed run that has no file left, and reads one that still has files, to remove them', async () => {
+  it('reads no run whose files are removed, and reads a freed run whose files are not, to remove them', async () => {
     world = await makeWorld('PROJ-18');
-    const files = leaveFiles(world.swarm, 'PROJ-18');
+    const folder = runFolder(world.swarm, 'PROJ-18');
+    mkdirSync(join(folder, 'logs'), { recursive: true });
     const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
     const freed = { ...MERGED, workspace: 'removed' as const };
     for (let at = 0; at < 8; at++) {
       await seedRun(world.app, `OLD-${at}`, 'done', 10);
-      await table.update({ key: `OLD-${at}` }, freed);
-      // Retention keeps the session and launches files of a run, so a freed run always has some left.
-      writeFileSync(join(world.swarm, 'data', `OLD-${at}-implement-session.json`), '{}\n');
-      writeFileSync(join(world.swarm, 'data', `OLD-${at}-implement-launches.txt`), 'x\n');
+      await table.update({ key: `OLD-${at}` }, { ...freed, filesRemovedAt: new Date().toISOString() });
     }
     await age(world, 10);
     await table.update({ key: 'PROJ-18' }, freed);
@@ -318,14 +288,13 @@ describe('RunRetention', () => {
     expect(await retention.apply(3)).toEqual(['PROJ-18']);
 
     expect(await readKeys()).toEqual(['PROJ-18']);
-    expect(existsSync(files.output)).toBe(false);
+    expect(existsSync(folder)).toBe(false);
 
     jest.restoreAllMocks();
     const later = watchRunReads(runs);
     expect(await retention.apply(3)).toEqual([]);
     expect(await retention.cleanOldest('other')).toBeNull();
     expect(await later()).toEqual([]);
-    expect(existsSync(files.session)).toBe(true);
   });
 
   it('cleanOldest skips a freed merged run that has only files left', async () => {
@@ -355,6 +324,7 @@ describe('RunRetention', () => {
     const retention = world.app.get(RunRetention);
 
     expect(await retention.cleanOldest('PROJ-5')).toBe('PROJ-4');
+    expect((await freshRun(world)).filesRemovedAt).not.toBeNull();
     expect(await retention.cleanOldest('PROJ-5')).toBeNull();
     expect(await retention.cleanOldest('PROJ-4')).toBe('PROJ-5');
   });
@@ -389,31 +359,54 @@ describe('RunRetention', () => {
     expect(existsSync(world.worktree)).toBe(true);
   });
 
-  it('skips a run that was cleaned already', async () => {
+  it('cleans a resumed run again after it ages, because resuming clears the record of removed files', async () => {
+    world = await makeWorld('PROJ-19');
+    await age(world, 10);
+    const retention = world.app.get(RunRetention);
+    expect(await retention.apply(3)).toEqual(['PROJ-19']);
+    expect((await freshRun(world)).filesRemovedAt).not.toBeNull();
+
+    await world.app.get(RunRepository).clearWorkspaceRemoved('PROJ-19');
+    const folder = runFolder(world.swarm, 'PROJ-19');
+    mkdirSync(join(folder, 'logs'), { recursive: true });
+    expect((await freshRun(world)).filesRemovedAt).toBeNull();
+
+    expect(await retention.apply(3)).toEqual(['PROJ-19']);
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  it('with never reads no run whose workspace is freed, so every finished run is not read each pass', async () => {
+    world = await makeWorld('PROJ-20');
+    await age(world, 10);
+    await clean(world);
+    const readKeys = watchRunReads(world.app.get(RunRepository));
+
+    expect(await world.app.get(RunRetention).apply(0)).toEqual([]);
+
+    expect(await readKeys()).toEqual([]);
+  });
+
+  it('skips a run whose workspace and files were cleaned already', async () => {
     world = await makeWorld('PROJ-7');
     await age(world, 10);
     await clean(world);
+    const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
+    await table.update({ key: 'PROJ-7' }, { filesRemovedAt: new Date().toISOString() });
 
     expect(await world.app.get(RunRetention).apply(3)).toEqual([]);
   });
 
-  /** What a run leaves: a worktree folder, agent state, a /tmp folder, an output, a setup output, a log folder and a session. */
-  function leave(key: string): Record<'worktree' | 'state' | 'tmp' | 'output' | 'setup' | 'logs' | 'session', string> {
-    const data = join(world.swarm, 'data');
-    const files = leaveFiles(world.swarm, key);
+  /** What a run leaves: a worktree folder, agent state, a /tmp folder and a log in its run folder. */
+  function leave(key: string): Record<'worktree' | 'state' | 'tmp' | 'logs', string> {
     const paths = {
       worktree: join(world.swarm, 'worktrees', key, 'demo'),
-      state: files.state,
+      state: leaveFiles(world.swarm, key).state,
       tmp: join(world.swarm, 'worktrees', '.tmp', key, 'implement'),
-      output: files.output,
-      setup: join(data, `${key}-setup-output.txt`),
-      logs: join(data, 'run-logs', key),
-      session: files.session,
+      logs: join(runFolder(world.swarm, key), 'logs'),
     };
     for (const folder of [paths.worktree, paths.tmp, paths.logs]) {
       mkdirSync(folder, { recursive: true });
     }
-    writeFileSync(paths.setup, 'setup\n');
     writeFileSync(join(paths.logs, 'checks-a-command-0-log.txt'), 'log\n');
     return paths;
   }
@@ -453,9 +446,9 @@ describe('RunRetention', () => {
     for (const folder of ['worktree', 'state', 'tmp'] as const) {
       rmSync(paths['PROJ-4-b'][folder], { recursive: true, force: true });
     }
-    const everything = { worktree: true, state: true, tmp: true, output: true, setup: true, logs: true, session: true };
+    const everything = { worktree: true, state: true, tmp: true, logs: true };
     const freed = { ...everything, worktree: false, state: false, tmp: false };
-    const cleaned = { ...freed, output: false, setup: false, logs: false };
+    const cleaned = { ...freed, logs: false };
     await ageAll(1);
 
     await world.app.get(RunRetention).apply(3);
@@ -476,59 +469,6 @@ describe('RunRetention', () => {
     }
     expect(left(paths['PROJ-4-b'])).toEqual(cleaned);
     expect(left(paths['PROJ-5'])).toEqual(everything);
-    for (const [key] of rows) {
-      expect(existsSync(paths[key].session)).toBe(true);
-    }
-  });
-
-  it('removes the Git metadata left by a finished run, a failed subtask of a done epic and a missing run, and no other state', async () => {
-    world = await makeWorld('PROJ-1');
-    const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
-    await table.update({ key: 'PROJ-1' }, MERGED);
-    for (const [key, status, fields] of [
-      ['PROJ-1-sub', 'failed', { state: 'failed' as const }],
-      ['PAUSED-1', 'stopped', { state: 'stopped' as const }],
-    ] as const) {
-      await seedRun(world.app, key, status, 1);
-      await table.update({ key }, fields);
-    }
-    await seedRun(world.app, 'WORK-1', 'running', 1);
-    const epic = (await table.findOneBy({ key: 'PROJ-1' }))!;
-    await table.update({ key: 'PROJ-1-sub' }, { parentRunId: epic.id });
-    const state = (key: string) => join(world.swarm, 'data', 'agent-state', key);
-    const keys = ['PROJ-1', 'PROJ-1-sub', 'WORK-1', 'PAUSED-1', 'GONE-1'];
-    for (const key of keys) {
-      mkdirSync(join(state(key), 'git-metadata', 'git-ab12'), { recursive: true });
-      mkdirSync(join(state(key), 'implement'), { recursive: true });
-    }
-
-    await world.app.get(RunRetention).removeLeftGitMetadata();
-
-    const kept = (key: string) => existsSync(join(state(key), 'git-metadata', 'git-ab12'));
-    expect(keys.map((key) => [key, kept(key)])).toEqual([
-      ['PROJ-1', false],
-      ['PROJ-1-sub', false],
-      ['WORK-1', true],
-      ['PAUSED-1', true],
-      ['GONE-1', false],
-    ]);
-    expect(keys.every((key) => existsSync(join(state(key), 'implement')))).toBe(true);
-  });
-
-  it('removes a setup output, also an older one named by repository, with an old done run', async () => {
-    world = await makeWorld('PROJ-1');
-    await seedRun(world.app, 'PROJ-1-sub', 'running', 10);
-    await age(world, 10);
-    const data = join(world.swarm, 'data');
-    for (const name of ['PROJ-1-setup-output.txt', 'PROJ-1-demo-setup-output.txt', 'PROJ-1-sub-setup-output.txt']) {
-      writeFileSync(join(data, name), 'setup\n');
-    }
-
-    await world.app.get(RunRetention).apply(3);
-
-    expect(existsSync(join(data, 'PROJ-1-setup-output.txt'))).toBe(false);
-    expect(existsSync(join(data, 'PROJ-1-demo-setup-output.txt'))).toBe(false);
-    expect(existsSync(join(data, 'PROJ-1-sub-setup-output.txt'))).toBe(true);
   });
 
   it('removes a /tmp folder whose run no longer exists and keeps one whose run does', async () => {

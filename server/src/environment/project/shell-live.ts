@@ -48,7 +48,7 @@ export class ShellLive {
     }
     const text = this.unsent;
     this.live?.log({ key, step, command, at: this.sentTo, text, samples: this.samples });
-    this.sentTo += text.length;
+    this.sentTo += Buffer.byteLength(text);
     this.unsent = '';
     this.samples = [];
   }

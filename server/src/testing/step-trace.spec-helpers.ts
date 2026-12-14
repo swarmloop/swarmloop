@@ -124,9 +124,30 @@ export async function traceRun(dataSource: DataSource, key: string, reads: Recor
       attempt,
       reason,
     })),
-    events: events.map(({ kind, step }) => ({ kind, step })),
+    events: inReviewerOrder(events.map(({ kind, step }) => ({ kind, step }))),
     reads: Object.fromEntries(Object.entries(reads).map(([step, kinds]) => [step, [...new Set(kinds)]])),
   };
+}
+
+/**
+ * The reviewers of a round run at once, so the events of two reviewers interleave in the order the machine gave them.
+ * Each run of reviewer events is grouped by reviewer, name first; the events of one reviewer keep their order.
+ */
+function inReviewerOrder(events: { kind: string; step: string }[]): { kind: string; step: string }[] {
+  const isReviewer = ({ step }: { step: string }): boolean =>
+    step.startsWith('code-review-') && step !== 'code-review-report';
+  const ordered: { kind: string; step: string }[] = [];
+  for (let start = 0; start < events.length;) {
+    let end = start + 1;
+    if (isReviewer(events[start])) {
+      while (end < events.length && isReviewer(events[end])) end += 1;
+      ordered.push(...events.slice(start, end).sort((a, b) => (a.step < b.step ? -1 : a.step > b.step ? 1 : 0)));
+    } else {
+      ordered.push(events[start]);
+    }
+    start = end;
+  }
+  return ordered;
 }
 
 const TIMESTAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/g;

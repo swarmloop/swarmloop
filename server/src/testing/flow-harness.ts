@@ -20,6 +20,7 @@ import { CheckoutRepository } from '../history/accounts/checkout.repository';
 import { Clock } from '../core/clock';
 import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { BacklogStart } from '../api/backlogs/backlog-start';
+import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { BacklogActions } from '../pipeline/backlog/actions/actions';
 import { BacklogScheduler } from '../pipeline/backlog/scheduling/scheduler';
@@ -347,6 +348,7 @@ function wireBacklog(harness: FlowHarness): void {
     app.get(BacklogStartPort),
     app.get(RunCommandsService),
     app.get(RunRepository),
+    app.get(BacklogRepository),
     app.get(CommandService),
     app.get(UserSettingRepository),
     app.get(AttachmentStore),

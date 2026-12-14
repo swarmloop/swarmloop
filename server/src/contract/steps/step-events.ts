@@ -103,6 +103,8 @@ export type StepEventBody =
       resultLine: string;
       /** The first line of a failed shell call's output, redacted. */
       errorLine?: string;
+      /** The call as the raw log view shows it, when it differs from the target field. */
+      detail?: string;
     }
   | {
       kind: 'agent.loop_hint';
@@ -113,6 +115,15 @@ export type StepEventBody =
       ended?: true;
     }
   | { kind: 'agent.message'; text: string; chars: number }
+  /** A block the raw log view shows that is neither a message nor a tool call. A final result is `result`; the process end line is `status`. */
+  | {
+      kind: 'agent.block';
+      block: 'thinking' | 'result' | 'notice' | 'status' | 'other';
+      type: string;
+      text: string;
+    }
+  /** A relaunch in the same chat. */
+  | { kind: 'agent.relaunched'; reason: string; chatId: string }
   // Only rows written before f109 carry this kind; the server no longer writes it.
   | { kind: 'host.suspended'; durationMs: number }
   /** The model supports a lower level than the one wanted, so the agent ran at `level`. */

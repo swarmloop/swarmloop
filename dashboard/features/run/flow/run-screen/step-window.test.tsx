@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRunLog, getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
+import { getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider } from '../../../shell';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { flowView, stepView, visitView } from '../../../../test/fixtures/fixtures';
@@ -12,7 +12,6 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getRunFiles: vi.fn(() => Promise.resolve({ images: [], attachments: [] })),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
-  getRunLog: vi.fn(),
 }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
@@ -45,7 +44,6 @@ function window(step: string, status: string, visitStatus: string, actions = ['r
 
 beforeEach(() => {
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
-  vi.mocked(getRunLog).mockResolvedValue({ text: '', bytes: 0 } as never);
 });
 
 describe('StepWindow', () => {

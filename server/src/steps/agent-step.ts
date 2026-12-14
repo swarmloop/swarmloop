@@ -83,7 +83,7 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
   constructor(
     kernel: StepKernel,
     protected readonly sandbox: SandboxService,
-    private readonly door: AgentDoor,
+    protected readonly door: AgentDoor,
   ) {
     super(kernel);
   }
@@ -287,7 +287,9 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
   ): Promise<Awaited<ReturnType<StarterBriefing['prepare']>>> {
     if (!launch.briefing) return null;
     const chat =
-      launch.resume === false ? null : await resumableChat(root(this.config), run.key, this.name, run.profile.runtime);
+      launch.resume === false
+        ? null
+        : await resumableChat(this.door.agentSteps, root(this.config), run.key, this.name, run.profile.runtime);
     return this.briefing.prepare(run.opened.run, this.name, chat?.chatId ?? null, launch.briefing);
   }
 

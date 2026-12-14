@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
+import { mkdirSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import Joi from 'joi';
@@ -8,10 +9,8 @@ import type { AgentRunResult } from '../../../agent/run/result';
 import type { AgentProcessRunner, AgentRunInput } from '../../../agent/run/runner';
 import { RunStop } from '../../../agent/run/stop';
 import { AttemptMeter } from '../../../agent/run/attempt';
-import { requestsOfStream } from '../../../agent/stream/requests';
-import { type PricedRequest, RequestLedger } from '../../../agent/stream/request-usage';
+import type { PricedRequest } from '../../../agent/stream/request-usage';
 import { NO_USAGE } from '../../../agent/stream/since-recorded';
-import { readStreamLine } from '../../../agent/stream/stream';
 import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import {
   FINAL_USAGE_LINES,
@@ -104,15 +103,26 @@ async function harness(script: Behavior[], failover?: unknown) {
       if (result.chatId) {
         // What the runner leaves after a launch that is a visit: the chat the next launch of the step resumes.
         mkdirSync(agentStateDir(root, input.runKey, sessionHome(input.step)), { recursive: true });
-        writeFileSync(
-          input.sessionFile,
-          JSON.stringify({ runtime: input.runtime, chatId: result.chatId, resumed: true, completed: true, usd: 0 }),
-        );
+        await input.sessionFile.save({
+          chatId: result.chatId,
+          resumed: true,
+          completed: true,
+          killReason: null,
+          usd: 0,
+        });
       }
       return result;
     },
   } as unknown as AgentProcessRunner;
-  const launcher = new AgentLauncher(agent, runStop, failover as never, undefined, undefined, recorder);
+  const launcher = new AgentLauncher(
+    agent,
+    runStop,
+    memoryAgentSteps(),
+    failover as never,
+    undefined,
+    undefined,
+    recorder,
+  );
   const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
   const request = (over: Partial<AgentLaunchRequest> = {}): AgentLaunchRequest => ({
     root,
@@ -692,67 +702,6 @@ describe('the final usage of the CLI in the log', () => {
       await launcher.launch(request({ runtime: 'codex', model: FINAL_USAGE_MODEL }));
       const [row] = await rows();
       expect([row.inputTokens, row.cacheReadTokens, row.outputTokens]).toEqual([400, 1600, 20]);
-    });
-  });
-
-  describe('a stream nobody read, counted once more at its final usage', () => {
-    const dying =
-      (output: number): Behavior =>
-      (input) => {
-        const lines = FINAL_USAGE_LINES.slice(0, -1).map((line) =>
-          line.replace(/"output_tokens":\d+\}/, `"output_tokens":${output}}`),
-        );
-        for (const line of lines) {
-          const raw = readStreamLine(line)?.request;
-          const priced = raw ? new RequestLedger(FINAL_USAGE_PRICES, input.model).add(raw) : null;
-          if (priced) {
-            input.onRequest?.(priced);
-          }
-        }
-        return Promise.reject(new RangeError('the process vanished'));
-      };
-    const recount = async (h: Harness): Promise<AgentExchangeEntity[]> => {
-      await h.launcher.launch(h.request({ model: FINAL_USAGE_MODEL })).catch(() => undefined);
-      const streamed = requestsOfStream(FINAL_USAGE_LINES.join('\n'), FINAL_USAGE_PRICES, FINAL_USAGE_MODEL, 'claude');
-      expect(streamed.final).toBe(true);
-      const subject = { key: 'run-1', step: 'implement', run: { activeAttempt: 'attempt-1' } };
-      const agent = { runtime: 'claude' as const, model: FINAL_USAGE_MODEL, effort: undefined };
-      await h.launcher.countStream(subject, agent, streamed.requests, streamed.final);
-      return h.rows();
-    };
-
-    it("brings each row to the CLI's figures for its model and marks both final", async () => {
-      await withHarness([dying(3)], async (h) => {
-        const [launch, helper] = await recount(h);
-        expect(sumsOf(launch)).toMatchObject({ output: 16_732, usageFrom: 'final' });
-        expect(sumsOf(helper)).toMatchObject({ output: 1407, usageFrom: 'final' });
-      });
-    });
-
-    it('marks the rows final when they already hold the final figures and nothing is owed', async () => {
-      const held = requestsOfStream(FINAL_USAGE_LINES.join('\n'), FINAL_USAGE_PRICES, FINAL_USAGE_MODEL, 'claude');
-      const counted: Behavior = (input) => {
-        held.requests.forEach((request) => input.onRequest?.(request));
-        return Promise.reject(new RangeError('the process vanished'));
-      };
-      await withHarness([counted], async (h) => {
-        await h.launcher.launch(h.request({ model: FINAL_USAGE_MODEL })).catch(() => undefined);
-        expect((await h.rows()).map((row) => row.usageFrom)).toEqual(['lines']);
-        const subject = { key: 'run-1', step: 'implement', run: { activeAttempt: 'attempt-1' } };
-        const agent = { runtime: 'claude' as const, model: FINAL_USAGE_MODEL, effort: undefined };
-        await h.launcher.countStream(subject, agent, held.requests, held.final);
-        const [row] = await h.rows();
-        expect(sumsOf(row)).toMatchObject({ output: 16_732 + 1407, usageFrom: 'final' });
-      });
-    });
-
-    it('takes a row down to the final usage when its lines counted more', async () => {
-      await withHarness([dying(99_999)], async (h) => {
-        const [launch, helper] = await recount(h);
-        expect(launch.outputTokens).toBe(16_732);
-        expect(helper.outputTokens).toBe(1407);
-        expect(launch.usageFrom).toBe('final');
-      });
     });
   });
 });

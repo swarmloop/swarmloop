@@ -41,6 +41,8 @@ export function StepDocuments({
   setCheck,
   visit,
   visits,
+  step,
+  filesRemoved,
   logs,
   document,
   role,
@@ -61,6 +63,10 @@ export function StepDocuments({
   visit: StepView['visits'][number] | undefined;
   /** The visits of the step, for the notes of the attempts that were interrupted. */
   visits?: StepView['visits'];
+  /** The step the visit belongs to, which names its raw log. */
+  step: string;
+  /** The run's old files were removed: the full transcript and the resource samples are gone. */
+  filesRemoved: boolean;
   logs: string;
   document: string;
   /** The role and tier of the step's agent, from its descriptor. */
@@ -84,6 +90,7 @@ export function StepDocuments({
         total={commands !== undefined}
         restarted={restarted}
         feed={events === null || recorded}
+        filesRemoved={filesRemoved}
       />
       {commands ? (
         <CheckCommands runKey={runKey} revision={revision} commands={commands} visit={visit} now={now} />
@@ -93,8 +100,9 @@ export function StepDocuments({
         events={events}
         issues={issues}
         interruptions={interruptions}
+        step={step}
         visit={visit}
-        logs={logs}
+        filesRemoved={filesRemoved}
         role={role}
         commands={commands}
         now={now}

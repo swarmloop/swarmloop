@@ -1,10 +1,13 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
+import { Clock } from '../../core/clock';
+import { runFolder } from '../../core/files/run-folder';
 import { LiveHub } from '../../live/live.hub';
-import { root } from '../files/run-paths';
-import { removeStoredFiles } from '../files/stored-files';
+import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
+import { transaction } from '../database/transaction';
+import { removeTreeAsync, root } from '../files/run-paths';
 import { RunWaitEntity } from '../waits/run-wait.entity';
 import { RunDependencyRepository } from './dependencies/run-dependency.repository';
 import {
@@ -19,6 +22,7 @@ import {
   FlowEntity,
   PasteEntity,
   CommandEntity,
+  StepEventEntity,
 } from '../entities';
 
 /** Drops the rows of a run and the files swarmloop stored for it. */
@@ -26,11 +30,12 @@ import {
 export class RunRemoval {
   constructor(
     private readonly config: AppConfig,
+    private readonly clock: Clock,
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly callTexts: AgentCallTextRepository,
     @InjectRepository(RunEntity) private readonly runs: Repository<RunEntity>,
     @InjectRepository(StepStatEntity) private readonly stepStats: Repository<StepStatEntity>,
-    @InjectRepository(ResourceSampleEntity) private readonly samples: Repository<ResourceSampleEntity>,
     @InjectRepository(AgentExchangeEntity) private readonly exchanges: Repository<AgentExchangeEntity>,
-    @InjectRepository(HttpCallEntity) private readonly httpCalls: Repository<HttpCallEntity>,
     @InjectRepository(DocumentEntity) private readonly documents: Repository<DocumentEntity>,
     @InjectRepository(LoopEventEntity) private readonly loops: Repository<LoopEventEntity>,
     @InjectRepository(FlowEntity) private readonly flows: Repository<FlowEntity>,
@@ -42,16 +47,40 @@ export class RunRemoval {
     @Optional() private readonly live?: LiveHub,
   ) {}
 
-  /** Drop this run's rows and the files swarmloop stored for it, `keys` being the keys of every run. The worktrees, agent state and /tmp folders go through RunFolders. */
-  async remove(run: RunEntity, keys: string[]): Promise<void> {
-    await removeStoredFiles(root(this.config), run.key, keys);
+  /**
+   * Drops the heavy detail rows of a run in one transaction and records `files_removed_at`: its step events with their
+   * tool outputs, the texts of its agent calls, its resource samples and its HTTP calls. The run, its step summaries,
+   * the call rows without texts, its documents and the backlog stay.
+   */
+  async removeDetails(run: RunEntity): Promise<void> {
+    await transaction(this.dataSource, async (manager) => {
+      const statIds = (await manager.find(StepStatEntity, { where: { runId: run.id }, select: { id: true } })).map(
+        (stat) => stat.id,
+      );
+      await manager.query(
+        `DELETE FROM step_event_outputs WHERE event_id IN (SELECT id FROM step_events WHERE run_id = ?)`,
+        [run.id],
+      );
+      await manager.delete(StepEventEntity, { runId: run.id });
+      await this.callTexts.removeOfStats(statIds, manager);
+      if (statIds.length > 0) {
+        await manager.delete(ResourceSampleEntity, { stepStatId: In(statIds) });
+      }
+      await manager.delete(HttpCallEntity, { runId: run.id });
+      await manager.update(RunEntity, { id: run.id }, { filesRemovedAt: new Date(this.clock.now()).toISOString() });
+    });
+  }
+
+  /** Drop this run's rows and its run folder, found by its path. The worktrees, agent state and /tmp folders go through RunFolders. */
+  async remove(run: RunEntity): Promise<void> {
+    await removeTreeAsync(runFolder(root(this.config), run.key));
+    await this.removeDetails(run);
     const stats = await this.stepStats.find({ where: { runId: run.id } });
     const statIds = stats.map((stat) => stat.id);
     if (statIds.length > 0) {
-      await this.samples.delete({ stepStatId: In(statIds) });
       await this.exchanges.delete({ stepStatId: In(statIds) });
     }
-    await this.httpCalls.delete({ runId: run.id });
+    await this.dataSource.query(`DELETE FROM agent_steps WHERE owner_key = ?`, [run.key]);
     await this.stepStats.delete({ runId: run.id });
     await this.documents.delete({ runId: run.id });
     await this.loops.delete({ runId: run.id });

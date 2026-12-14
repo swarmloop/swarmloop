@@ -1,5 +1,7 @@
+import { seedSession } from './memory-agent-steps';
+import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import 'reflect-metadata';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { RunAnswersService } from '../api/run-commands/run-answers.service';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
@@ -131,10 +133,7 @@ describe('a planner escalates in its reply to a message on the plan step path', 
     mkdirSync(join(flow.app.root, 'data'), { recursive: true });
     mkdirSync(agentStateDir(flow.app.root, KEY, 'plan'), { recursive: true });
     const runtime = agentFor(get(AppConfig).env, run, 'plan').runtime;
-    writeFileSync(
-      join(flow.app.root, 'data', `${KEY}-plan-session.json`),
-      JSON.stringify({ chatId: 'chat-1', runtime }),
-    );
+    await seedSession(get(AgentStepRepository), KEY, 'plan', { chatId: 'chat-1', runtime });
     await get(PlanChatStore).appendEntry(KEY, {
       key: 'message-1',
       role: 'person',

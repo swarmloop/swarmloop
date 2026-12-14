@@ -2,11 +2,9 @@ import { Injectable } from '@nestjs/common';
 import type { BacklogEventRecord, BacklogMessageRecord } from '../../../../history/backlog/writers';
 import type { SandboxMount } from '../../../../core/files/sandbox-mount';
 import { AppConfig } from '../../../../config/env/env';
-import { root } from '../../../../history/files/run-paths';
 import type { StoredAgents } from '../../../../contract/api';
 import { plannerAgentsSection } from '../../../../steps/shared/planning/planner-agents';
 import { skillPrompt } from '../../../../steps/shared/prompts/skill-prompt';
-import { writeTurnBriefFiles } from './turn-brief-files';
 import { decodeSeen, diffSeen, encodeSeen, type StateChanges } from './turn-changes';
 import { NONE, backlogText, briefPath, eventText, messageText, milestoneText, tasksText } from './turn-lines';
 import { BacklogTurnState, type TurnState } from './turn-state';
@@ -33,7 +31,7 @@ function sectionsOf(state: TurnState, agents: Section): Section[] {
         ...(state.olderDecisions > 0
           ? [
               '',
-              `${state.olderDecisions} older decisions are left out; all of them, newest first, are in /work/brief/decisions.md.`,
+              `${state.olderDecisions} older decisions are left out; all of them, in the order they were recorded, are in /work/brief/decisions.md.`,
             ]
           : []),
       ].join('\n'),
@@ -101,7 +99,6 @@ export class BacklogTurnPrompt {
     stored: StoredAgents | null,
   ): Promise<{ prompt: string; fresh: string; seen: string }> {
     const state = await this.state.read(backlogName, turnKey);
-    writeTurnBriefFiles(root(this.config), state.backlog.id, state);
     const requirements = `Plan the backlog ${backlogName}: answer the messages and the events of this turn.`;
     const agents = plannerAgentsSection(this.config.env, { agents: stored }, this.config.env.SPLIT === 'auto');
     const fresh = skillPrompt('backlog-plan', requirements, names, sectionsOf(state, agents), mounts);

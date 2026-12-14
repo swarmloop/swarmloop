@@ -61,10 +61,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-/** `tail` is the last lines; `from` is a 1-based first line; both give up to `tail` lines from `from`. */
+/** `size` bytes of a log: the last ones, or the ones that end at the byte offset `before`. */
 export interface LogPaging {
-  tail?: number;
-  from?: number;
+  before?: number;
+  size?: number;
   /** The index of a check command: the log is that command's output, not the step's. */
   command?: number;
 }
@@ -79,11 +79,11 @@ async function logResponse(
   if (attempt) {
     params.set('attempt', attempt);
   }
-  if (paging.tail !== undefined) {
-    params.set('tail', String(paging.tail));
+  if (paging.before !== undefined) {
+    params.set('before', String(paging.before));
   }
-  if (paging.from !== undefined) {
-    params.set('from', String(paging.from));
+  if (paging.size !== undefined) {
+    params.set('size', String(paging.size));
   }
   if (paging.command !== undefined) {
     params.set('command', String(paging.command));
@@ -95,30 +95,32 @@ async function logResponse(
   return response.ok ? response : null;
 }
 
-export async function runLog(
+/** A part of a log: the bytes asked for, where they start in the file (`X-Log-From`) and where the file ends (`X-Log-Length`). */
+export interface LogPage {
+  text: string;
+  from: number;
+  length: number;
+}
+
+/** One part of a log, with where it starts and where the whole log ends; null when the answer is not ok. */
+export async function runLogPage(
   runKey: string,
   name: string,
   attempt?: string,
   paging: LogPaging = {},
-): Promise<string | null> {
+): Promise<LogPage | null> {
   const response = await logResponse(runKey, name, attempt, paging);
-  return response ? response.text() : null;
-}
-
-/** The last `lines` lines of a running log, and where the whole log ends (its `X-Log-Length`); null when the answer is not ok. */
-export async function runLogTail(
-  runKey: string,
-  name: string,
-  command: number | undefined,
-  lines: number,
-): Promise<{ text: string; length: number } | null> {
-  const response = await logResponse(runKey, name, undefined, { tail: lines, command });
   if (!response) {
     return null;
   }
   const text = await response.text();
-  const length = Number(response.headers.get('X-Log-Length'));
-  return { text, length: Number.isFinite(length) ? length : text.length };
+  const length = response.headers.get('X-Log-Length');
+  const from = response.headers.get('X-Log-From');
+  return {
+    text,
+    from: from === null || !Number.isFinite(Number(from)) ? 0 : Number(from),
+    length: length === null || !Number.isFinite(Number(length)) ? text.length : Number(length),
+  };
 }
 
 async function errorBody(response: Response): Promise<{ message: string; code?: string }> {

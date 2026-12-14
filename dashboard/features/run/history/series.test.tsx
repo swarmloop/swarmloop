@@ -3,6 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { SeriesChart } from './series';
 
 describe('SeriesChart', () => {
+  it('says the samples were removed with the run’s old files only for a run whose files were removed and has none', () => {
+    const { rerender } = render(<SeriesChart samples={[]} filesRemoved />);
+    expect(screen.getByText(/CPU and memory samples were removed with the run.s old files/)).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'CPU and memory' })).toBeNull();
+
+    rerender(<SeriesChart samples={[]} />);
+    expect(screen.queryByText(/were removed/)).toBeNull();
+
+    rerender(<SeriesChart samples={[{ cpu: 1, memory: 2 }]} filesRemoved />);
+    expect(screen.queryByText(/were removed/)).toBeNull();
+  });
+
   it('shows the last CPU value in the legend', () => {
     render(
       <SeriesChart

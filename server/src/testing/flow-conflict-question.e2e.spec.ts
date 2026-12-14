@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { seedSession } from './memory-agent-steps';
+import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import { storeRun } from './store-run.spec-helpers';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { isAbsolute, join } from 'path';
@@ -11,7 +13,7 @@ import { storedState } from '../history/run-state';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { RunRebase } from '../steps/run-rebase';
 import { agentStateDir } from '../sandbox/launch/launch';
-import { sessionFileName, sessionHome } from '../history/accounts/session-group';
+import { sessionHome } from '../history/accounts/session-group';
 import { SubtaskPort } from '../pipeline/subtasks/port';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
@@ -91,10 +93,7 @@ describe('a conflict that the agent leaves open is a question up the planners', 
     );
     // The run's planner has a chat to answer in, as a run that planned has.
     mkdirSync(agentStateDir(flow.app.root, KEY, sessionHome('plan')), { recursive: true });
-    writeFileSync(
-      join(flow.app.root, 'data', sessionFileName(KEY, 'plan')),
-      `${JSON.stringify({ runtime: 'claude', chatId: 'plan-chat', resumed: true, completed: true, killReason: null })}\n`,
-    );
+    await seedSession(flow.app.app.get(AgentStepRepository), KEY, 'plan', { runtime: 'claude', chatId: 'plan-chat' });
     commit(flow.tree, 'export const readme = 2;\n');
     tip = git(flow.tree, ['rev-parse', 'HEAD']);
     git(flow.tree, ['push', 'origin', FEATURE]);

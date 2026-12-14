@@ -17,6 +17,7 @@ import type { FirstLaunch, VisitPrompt, VisitStart } from './state/produce-state
 import { answerRenders } from './screen-renders';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { unchangedSinceChecks } from './returns/unchanged-tree';
+import type { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { openWorkplace } from './state/workplace';
 
 /** What the first launch of a visit needs from its step. */
@@ -26,6 +27,7 @@ interface VisitLaunchDeps {
   environments: EnvironmentService;
   documents: DocumentRepository;
   planChat: PlanChatStore | undefined;
+  agentSteps: AgentStepRepository;
   step: StepName;
   /** The contract of the parent run, for a subtask. */
   contract: string | null;
@@ -50,7 +52,12 @@ export async function launchFirst(
   });
   const { executionRules } = workplace;
   const mayQuestion =
-    !answer && (await mayAsk(ctx.opened.run, deps.planChat, { root: root(deps.config), env: deps.config.env }));
+    !answer &&
+    (await mayAsk(ctx.opened.run, deps.planChat, {
+      root: root(deps.config),
+      env: deps.config.env,
+      steps: deps.agentSteps,
+    }));
   const exchange = new StarterExchange(deps.planChat, deps.clock);
   const { contract } = deps;
   // A visit that carries the planner's answer to its own question follows that answer, with or without a file change.
