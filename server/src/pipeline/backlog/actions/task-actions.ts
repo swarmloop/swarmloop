@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import type { BacklogView } from '../../../contract/backlog/backlog';
 import type {
   AddItemBody,
@@ -17,7 +17,6 @@ import {
   type PlannerContext,
 } from './action-support';
 import { BacklogQueries } from '../queries';
-import { checkText } from '../scheduling/rules';
 import { claimOrRefuse } from './task-claim';
 import { TaskAttachments } from './task-attachments';
 import { TaskMoves } from './task-moves';
@@ -56,7 +55,6 @@ export class BacklogTaskActions {
     const who = this.support.person(actor);
     const backlog = await this.support.load(name, context);
     const reads = this.support.reads(context);
-    if (!Array.isArray(body) || body.length === 0) throw new BadRequestException('no task given');
     const existing = await reads.tasks(backlog.id as number);
     const milestones = await reads.milestones(backlog.id as number);
     const slugs = checkNewSlugs(
@@ -106,8 +104,8 @@ export class BacklogTaskActions {
     const milestones = await reads.milestones(backlog.id as number);
     const changed: BacklogTaskRecord = {
       ...task,
-      title: body.title === undefined ? task.title : checkText(body.title, 'the title'),
-      description: body.description === undefined ? task.description : checkText(body.description, 'the description'),
+      title: body.title ?? task.title,
+      description: body.description ?? task.description,
       repositories: body.repositories ?? task.repositories,
       covers: body.covers ?? task.covers,
       depends: body.depends ?? task.depends,
@@ -289,8 +287,8 @@ export class BacklogTaskActions {
       backlogId: backlog.id as number,
       milestoneId: this.moves.milestoneId(milestones, body.milestone),
       slug,
-      title: checkText(body.title, 'the title'),
-      description: checkText(body.description, 'the description'),
+      title: body.title as string,
+      description: body.description as string,
       repositories: body.repositories ?? [],
       covers: body.covers ?? [],
       depends: body.depends ?? [],

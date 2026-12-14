@@ -1,6 +1,5 @@
 import {
   BadGatewayException,
-  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -10,6 +9,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
+import { input } from '../../core/input/pipe';
+import { applicationBody } from '../route-inputs';
 import { personLabel } from '../../contract/people/people';
 import { AppReplacePolicy } from './app-replace-policy';
 import { AuthService, type Credentials } from '../sessions/auth.service';
@@ -38,15 +39,10 @@ export class ApplicationController {
   /** Stores the application once the host has accepted it, and drops the connections the old one issued. */
   @Post(applicationRoutes('application'))
   async storeApplication(
-    @Body() body: { clientId?: unknown; clientSecret?: unknown } | undefined,
+    @Body(input(applicationBody)) { clientId, clientSecret }: { clientId: string; clientSecret: string },
     @Req() request: RoutedRequest,
   ): Promise<{ ok: true }> {
     const provider = this.anyProvider(routeHost(request));
-    const clientId = typeof body?.clientId === 'string' ? body.clientId.trim() : '';
-    const clientSecret = typeof body?.clientSecret === 'string' ? body.clientSecret.trim() : '';
-    if (!clientId || !clientSecret) {
-      throw new BadRequestException('clientId and clientSecret are required');
-    }
     const actor = await this.actorWhoMay(provider, request.headers);
     const accepted = await provider
       .checkApp({ clientId, clientSecret }, callbackUrl(this.config, provider.name))

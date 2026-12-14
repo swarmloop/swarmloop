@@ -1,18 +1,5 @@
 import { PERSON_RESUME } from '../pipeline/commands/resume-sender';
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Header,
-  Headers,
-  Param,
-  ParseIntPipe,
-  Post,
-  Query,
-  Res,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Headers, Param, Post, Query, Res } from '@nestjs/common';
 import {
   AddProjectBody,
   AnswersBody,
@@ -30,7 +17,32 @@ import {
   TicketKeysView,
 } from '../contract/api';
 import { Actor } from '../auth/guard/actor.decorator';
-import { isRunOutcomeFilter, parseEnded, parsePart, type RunsPage, type RunsQuery } from '../contract/views/run-list';
+import { input } from '../core/input/pipe';
+import {
+  addProjectBody,
+  answersBody,
+  commandBody,
+  createRunBody,
+  eventsQuery,
+  idParam,
+  keyParam,
+  logQuery,
+  replayBody,
+  resumeBody,
+  runsQuery,
+  skipTaskBody,
+  stepPageParam,
+  stepParam,
+  ticketKeysBody,
+  transcriptQuery,
+} from './run-inputs';
+import {
+  parseEnded,
+  parsePart,
+  type RunOutcomeFilter,
+  type RunsPage,
+  type RunsQuery,
+} from '../contract/views/run-list';
 import type { CommandInput, CommandReceipt } from '../contract/commands/command';
 import type { AgentCallTextsView } from '../contract/steps/agent-call';
 import type { RawLogPage } from '../contract/readable-log/raw-page';
@@ -58,58 +70,34 @@ export class RunsController {
 
   @Get('runs')
   list(
-    @Query('part') part?: string,
-    @Query('q') q?: string,
-    @Query('cursor') cursor?: string,
-    @Query('backlog') backlog?: string,
-    @Query('outcome') outcome?: string,
-    @Query('ended') ended?: string,
+    @Query(input(runsQuery)) { part, q, cursor, backlog, outcome, ended }: Record<string, string | undefined>,
   ): Promise<RunsPage> {
-    for (const value of [part, q, cursor, backlog, outcome, ended]) {
-      if (value !== undefined && typeof value !== 'string') {
-        throw new BadRequestException('part, q, cursor, backlog, outcome and ended are each given once');
-      }
-    }
     const query: RunsQuery = { part: parsePart(part ?? null), q: q ?? '', cursor };
     if (backlog) query.backlog = backlog;
-    if (outcome) {
-      if (!isRunOutcomeFilter(outcome)) {
-        throw new BadRequestException('outcome is one of merged, closed, skipped or failed');
-      }
-      query.outcome = outcome;
-    }
-    if (ended) {
-      const range = parseEnded(ended);
-      if (!range) throw new BadRequestException('ended is two dates joined by "..", either side may be empty');
-      query.ended = range;
-    }
+    if (outcome) query.outcome = outcome as RunOutcomeFilter;
+    if (ended) query.ended = parseEnded(ended) ?? undefined;
     return this.queries.list(query);
   }
 
   @Get('runs/:key/history')
-  history(@Param('key') key: string): Promise<HistoryView> {
+  history(@Param('key', input(keyParam)) key: string): Promise<HistoryView> {
     return this.queries.readHistory(key);
   }
 
   @Get('runs/:key/events')
   events(
-    @Param('key') key: string,
-    @Query('step') step?: string,
-    @Query('after') after?: string,
-    @Query('limit') limit?: string,
+    @Param('key', input(keyParam)) key: string,
+    @Query(input(eventsQuery)) query: { step?: string; after?: string; limit?: string },
   ): Promise<StepEventPage> {
-    return this.queries.stepEventPage(key, { step, after, limit });
+    return this.queries.stepEventPage(key, query);
   }
 
   @Get('runs/:key/steps/:step/log')
   @Header('Content-Type', 'text/plain; charset=utf-8')
   async stepLog(
-    @Param('key') key: string,
-    @Param('step') step: string,
-    @Query('attempt') attempt?: string,
-    @Query('before') before?: string,
-    @Query('size') size?: string,
-    @Query('command') command?: string,
+    @Param('key', input(keyParam)) key: string,
+    @Param('step', input(stepParam)) step: string,
+    @Query(input(logQuery)) { attempt, before, size, command }: Record<string, string | undefined>,
     @Res({ passthrough: true }) response?: { setHeader(name: string, value: string): void },
   ): Promise<string> {
     const { text, length, from } = await this.queries.stepLog(key, step, attempt || null, { before, size, command });
@@ -120,39 +108,45 @@ export class RunsController {
 
   @Get('runs/:key/steps/:step/transcript')
   transcript(
-    @Param('key') key: string,
-    @Param('step') step: string,
-    @Query('attempt') attempt?: string,
-    @Query('before') before?: string,
-    @Query('after') after?: string,
-    @Query('limit') limit?: string,
+    @Param('key', input(keyParam)) key: string,
+    @Param('step', input(stepParam)) step: string,
+    @Query(input(transcriptQuery)) { attempt, before, after, limit }: Record<string, string | undefined>,
   ): Promise<RawLogPage> {
     return this.queries.rawLog(key, step, attempt || null, { before, after, limit });
   }
 
   @Get('runs/:key/calls/:id/texts')
-  callTexts(@Param('key') key: string, @Param('id', ParseIntPipe) id: number): Promise<AgentCallTextsView> {
+  callTexts(
+    @Param('key', input(keyParam)) key: string,
+    @Param('id', input(idParam)) id: number,
+  ): Promise<AgentCallTextsView> {
     return this.queries.callTexts(key, id);
   }
 
   @Get('runs/:key/steps/:step')
-  step(@Param('key') key: string, @Param('step') step: string): Promise<StepView> {
+  step(
+    @Param('key', input(keyParam)) key: string,
+    @Param('step', input(stepPageParam)) step: string,
+  ): Promise<StepView> {
     return this.queries.step(key, step);
   }
 
   @Get('runs/:key')
-  flow(@Param('key') key: string): Promise<FlowView> {
+  flow(@Param('key', input(keyParam)) key: string): Promise<FlowView> {
     return this.queries.flow(key);
   }
 
   @Post('runs/ticket-keys')
-  ticketKeys(@Body() body: TicketKeysBody, @Actor() actor: string | null): Promise<TicketKeysView> {
+  ticketKeys(
+    @Body(input(ticketKeysBody)) body: TicketKeysBody,
+    @Actor() actor: string | null,
+  ): Promise<TicketKeysView> {
     return this.runs.ticketKeys(body, actor);
   }
 
   @Post('runs')
   async create(
-    @Body() body: CreateRunBody,
+    @Body(input(createRunBody)) body: CreateRunBody,
     @Res({ passthrough: true }) response: { status(code: number): void },
     @Actor() actor: string | null,
   ): Promise<RunRef & CommandReceipt> {
@@ -175,8 +169,8 @@ export class RunsController {
 
   @Post('runs/:key/answers')
   answers(
-    @Param('key') key: string,
-    @Body() body: AnswersBody,
+    @Param('key', input(keyParam)) key: string,
+    @Body(input(answersBody)) body: AnswersBody,
     @Headers('idempotency-key') idempotencyKey?: string,
     @Actor() actor?: string | null,
   ): Promise<FlowView & CommandReceipt> {
@@ -188,9 +182,9 @@ export class RunsController {
 
   @Post('runs/:key/steps/:step/replay')
   async replay(
-    @Param('key') key: string,
-    @Param('step') step: string,
-    @Body() body: ReplayBody,
+    @Param('key', input(keyParam)) key: string,
+    @Param('step', input(stepParam)) step: string,
+    @Body(input(replayBody)) body: ReplayBody,
     @Res({ passthrough: true }) response: { status(code: number): void },
     @Headers('idempotency-key') idempotencyKey?: string,
     @Actor() actor?: string | null,
@@ -211,10 +205,10 @@ export class RunsController {
 
   @Post('runs/:key/stop')
   async stop(
-    @Param('key') key: string,
+    @Param('key', input(keyParam)) key: string,
     @Res({ passthrough: true }) response: { status(code: number): void },
     @Actor() actor: string | null,
-    @Body() body?: CommandInput,
+    @Body(input(commandBody)) body?: CommandInput,
     @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<RunRef & CommandReceipt> {
     const result = await dispatchCommand<RunRef>(this.commands, 'stop', key, {}, idempotencyKey, {
@@ -227,8 +221,8 @@ export class RunsController {
 
   @Post('runs/:key/skip-task')
   skipTask(
-    @Param('key') key: string,
-    @Body() body: SkipTaskBody,
+    @Param('key', input(keyParam)) key: string,
+    @Body(input(skipTaskBody)) body: SkipTaskBody,
     @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<RunRef & CommandReceipt> {
     return dispatchCommand(this.commands, 'skip', key, { taskId: body.taskId }, idempotencyKey, {
@@ -238,8 +232,8 @@ export class RunsController {
 
   @Delete('runs/:key')
   remove(
-    @Param('key') key: string,
-    @Body() body?: CommandInput,
+    @Param('key', input(keyParam)) key: string,
+    @Body(input(commandBody)) body?: CommandInput,
     @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<RemovedRunView & CommandReceipt> {
     return dispatchCommand(this.commands, 'remove', key, {}, idempotencyKey, {
@@ -249,9 +243,9 @@ export class RunsController {
 
   @Post('runs/:key/rebase')
   async rebase(
-    @Param('key') key: string,
+    @Param('key', input(keyParam)) key: string,
     @Res({ passthrough: true }) response: { status(code: number): void },
-    @Body() body?: CommandInput,
+    @Body(input(commandBody)) body?: CommandInput,
     @Headers('idempotency-key') idempotencyKey?: string,
     @Actor() actor?: string | null,
   ): Promise<RunRef & CommandReceipt> {
@@ -265,8 +259,8 @@ export class RunsController {
 
   @Post('runs/:key/projects')
   addProject(
-    @Param('key') key: string,
-    @Body() body: AddProjectBody,
+    @Param('key', input(keyParam)) key: string,
+    @Body(input(addProjectBody)) body: AddProjectBody,
     @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<ProjectsView & CommandReceipt> {
     return dispatchCommand(this.commands, 'projects', key, { name: body.name ?? '' }, idempotencyKey, {
@@ -276,8 +270,8 @@ export class RunsController {
 
   @Post('runs/:key/resume')
   async resume(
-    @Param('key') key: string,
-    @Body() body: ResumeBody,
+    @Param('key', input(keyParam)) key: string,
+    @Body(input(resumeBody)) body: ResumeBody,
     @Res({ passthrough: true }) response: { status(code: number): void },
     @Headers('idempotency-key') idempotencyKey?: string,
     @Actor() actor?: string | null,

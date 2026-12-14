@@ -3,6 +3,7 @@ import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { RunEntity, type DocumentEntity } from '../../history/entities';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { parsePassFailure } from '../../history/waits/pass-failure';
 import { RunRepository } from '../../history/runs/run.repository';
 import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
@@ -163,6 +164,7 @@ export class RunQueriesService {
       ...(await tasksAndEta(this.taskSources(), run, documents, children, state)),
       ...epicTotal(shown, children, (line) => line.spentUsd, this.clock.now()),
       ...state,
+      lastPassFailure: parsePassFailure(run.lastPassFailure),
       conversation: conversationView({
         run,
         split: parseSubtasks(latest(documents, SUBTASKS_KIND)).length > 0,

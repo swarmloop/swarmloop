@@ -35,6 +35,8 @@ import { runBusy } from '../commands/run-busy';
 import { DocumentRepository } from '../documents/document.repository';
 import { BacklogEntity } from '../backlog/backlog.entities';
 import { RunEntity, StepStatEntity } from '../entities';
+import type { LastPassFailure } from '../../contract/views/run-summary';
+import { SET_PASS_FAILURE } from '../waits/pass-failure';
 
 /** SQLite refuses to write on a read that another connection wrote under: the try lost, as a conditional update does. */
 const SNAPSHOT_BUSY = 'database is locked';
@@ -211,6 +213,19 @@ export class RunRepository {
       adoptRow(run, stored);
       return { run, changed: true };
     });
+  }
+
+  /**
+   * Sets or clears the failure of the run's last pass in a single statement, without a state change: no revision, no
+   * update time. A failure already set keeps its since. Clearing an empty column changes nothing and sends no notice.
+   */
+  async recordPassFailure(key: string, failure: LastPassFailure | null): Promise<void> {
+    const update = this.runs.createQueryBuilder().update(RunEntity).where('key = :key', { key });
+    const result =
+      failure === null
+        ? await update.set({ lastPassFailure: null }).andWhere('last_pass_failure IS NOT NULL').execute()
+        : await update.set({ lastPassFailure: () => SET_PASS_FAILURE }).setParameters(failure).execute();
+    if ((result.affected ?? 0) > 0) this.live?.changed(key);
   }
 
   /** Stores the title in a single statement and tells the dashboard. */

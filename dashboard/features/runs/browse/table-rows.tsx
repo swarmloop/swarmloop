@@ -12,7 +12,7 @@ import { isPlanned } from '@contract/states/planned';
 import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { clock, duration, money } from '../../../lib/format/format';
-import { RunStateIcon, runWord } from '../../run';
+import { PassFailureNote, RunStateIcon, runWord } from '../../run';
 import { RowDelete, useRowReveal } from '../rows/row-delete';
 
 const MONO = 'var(--font-mono)';
@@ -86,6 +86,7 @@ function RunTableRow({
         >
           {run.title}
         </Box>
+        <PassFailureNote failure={run.lastPassFailure ?? null} />
         <Box sx={{ fontFamily: MONO, fontSize: 12, color: 'text.secondary', overflowWrap: 'anywhere' }}>{run.key}</Box>
       </Box>
       <Box sx={{ minWidth: 0 }}>{run.backlog ? <BacklogLabel label={run.backlog} /> : null}</Box>

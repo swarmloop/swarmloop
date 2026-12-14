@@ -12,6 +12,7 @@ import { ReadinessModelCredential } from './model-credential';
 import { ReadinessPaths } from './paths';
 import { probePort } from './port-probe';
 import { ReadinessStalls } from './stalls';
+import { ReadinessBacklogPass } from './backlog-pass';
 import { missingModelCredential, ok, worst, type Outcome } from './outcome';
 import { DiskGuard } from '../pipeline/housekeeping/disk-guard';
 import { readDockerEngine } from '../sandbox/containers/docker-machine';
@@ -49,6 +50,7 @@ export class ReadinessService {
     @Optional() private readonly connections?: ConnectionsService,
     @Optional() private readonly person?: ReadinessModelCredential,
     @Optional() private readonly stalls?: ReadinessStalls,
+    @Optional() private readonly backlogPass?: ReadinessBacklogPass,
   ) {}
 
   /** The last full report at once; one that is stale starts a refresh in the background. The first call waits at most 1 s. */
@@ -101,6 +103,7 @@ export class ReadinessService {
       ['ports', () => this.ports()],
       ['model-credential', () => this.modelCredential()],
       ['code-host-token', () => this.codeHostToken()],
+      ['backlog-pass', () => this.backlogPass?.outcome() ?? ok('The backlog pass works', 'works')],
     ];
     const items = await Promise.all(
       checks.map(async ([id, check]): Promise<ReadinessItem> => {

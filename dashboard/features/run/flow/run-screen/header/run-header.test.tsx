@@ -242,6 +242,26 @@ describe('RunHeader', () => {
     expect(screen.getByText('workspace removed')).toBeInTheDocument();
   });
 
+  it('says the last pass failed only for a run that has a failure', () => {
+    const { unmount } = render(
+      <RunHeader
+        {...headerProps()}
+        flow={flowView({
+          status: 'waiting',
+          lastPassFailure: {
+            message: 'implement failed: boom (E-abcd1234)',
+            errorId: 'E-abcd1234',
+            since: '2026-12-14T10:00:00.000Z',
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/Last pass failed since/)).toHaveTextContent('implement failed: boom');
+    unmount();
+    header('waiting');
+    expect(screen.queryByText(/Last pass failed/)).not.toBeInTheDocument();
+  });
+
   it('shows who started the run only when it is known', () => {
     const { unmount } = render(
       <RunHeader {...headerProps()} flow={flowView({ status: 'done', startedBy: 'octocat' })} />,

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { checkInput } from '../../core/input/check-input';
 import { ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { BadRequestException } from '@nestjs/common';
 import { mkdtempSync } from 'fs';
@@ -16,7 +17,7 @@ import type { BacklogMessageRecord, BacklogTurnRecord } from '../../history/back
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogActionSupport } from '../../pipeline/backlog/actions/action-support';
 import { NoFailedTurn, type BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
-import { BacklogChatController } from './backlog-chat.controller';
+import { BacklogChatController, postBody } from './backlog-chat.controller';
 import { BacklogChatService } from './backlog-chat.service';
 import type { Clock } from '../../core/clock';
 import type { LiveBacklog } from '../../contract/backlog/chat';
@@ -209,5 +210,22 @@ describe('BacklogChatController', () => {
     await expect(routes.resume('ada', 'shop')).rejects.toEqual(
       new ConflictException('shop: the planner is working on a turn'),
     );
+  });
+});
+
+describe('the body of a backlog message', () => {
+  it('accepts a text with attachment ids', () => {
+    expect(checkInput(postBody, { text: 'hi', attachments: ['u1'] })).toEqual({ text: 'hi', attachments: ['u1'] });
+  });
+
+  it.each([
+    [{}, '"text" is required'],
+    [{ text: 4 }, '"text" must be a string'],
+    [{ text: 'hi', attachments: 'u1' }, '"attachments" must be an array'],
+    [{ text: 'hi', attachments: [1] }, '"attachments[0]" must be a string'],
+    [{ text: 'hi', note: 'x' }, '"note" is not allowed'],
+    [undefined, 'is required'],
+  ])('refuses %j, naming the field', (body, message) => {
+    expect(() => checkInput(postBody, body)).toThrow(message);
   });
 });

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { StoredModels } from '../../agent/models/stored-models';
 import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.repository';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { mkdtemp, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -124,19 +124,6 @@ describe('settings', () => {
     }
   });
 
-  it('refuses a paysPastLimit that is not true or false and stores nothing', async () => {
-    const { app, repo, controller } = await world();
-    try {
-      await controller.save('alice', MINE);
-      await expect(controller.save('alice', { paysPastLimit: 'yes' })).rejects.toThrow(
-        'paysPastLimit must be true or false',
-      );
-      expect(await repo.read('alice')).toEqual(MINE);
-    } finally {
-      await app.close();
-    }
-  });
-
   it('shows which runtimes can show their paid use', async () => {
     const { app, controller } = await world();
     try {
@@ -195,8 +182,6 @@ describe('settings', () => {
     try {
       const body = { agents: { main: { plan: [{ runtime: 'cursor', model: 'grok', effort: 'xhigh' }] } } };
       await expect(controller.save('alice', body)).rejects.toThrow(/plan.*cursor:grok:xhigh/);
-      const word = { agents: { main: { plan: [{ runtime: 'claude', model: 'opus', effort: 'ultra' }] } } };
-      await expect(controller.save('alice', word)).rejects.toThrow(/claude:opus.*unknown effort/);
       expect(await repo.read('alice')).toBeNull();
     } finally {
       await app.close();
@@ -242,25 +227,6 @@ describe('settings', () => {
       expect(view.runtimes.find((entry) => entry.runtime === 'cursor')?.models).toEqual(['grok']);
       const body = { agents: { main: { plan: [{ runtime: 'cursor', model: 'grok' }] } } };
       expect((await controller.save('alice', body)).settings).toEqual(body);
-    } finally {
-      await app.close();
-    }
-  });
-
-  it.each([
-    ['an empty list', { agents: { main: { plan: [] } } }],
-    ['an unknown role', { agents: { main: { chat: [{ runtime: 'claude', model: 'opus' }] } } }],
-    ['an unknown tier', { agents: { side: {} } }],
-    ['a personal split', { split: true }],
-    ['an unknown key', { theme: 'dark' }],
-  ])('refuses %s', async (_name, body) => {
-    const { app, repo, controller } = await world();
-    try {
-      await expect(controller.save('alice', body)).rejects.toThrow(BadRequestException);
-      if ('split' in body) {
-        await expect(controller.save('alice', body)).rejects.toThrow('"split"');
-      }
-      expect(await repo.read('alice')).toBeNull();
     } finally {
       await app.close();
     }
@@ -381,6 +347,43 @@ describe('settings', () => {
     } finally {
       await second.close();
       await first.close();
+      await app.close();
+    }
+  });
+});
+
+describe('the settings routes', () => {
+  async function serve(saveRetention: jest.Mock) {
+    const module = await Test.createTestingModule({
+      controllers: [SettingsController],
+      providers: [{ provide: SettingsService, useValue: { saveRetention, save: jest.fn() } }],
+    }).compile();
+    const app = module.createNestApplication({ logger: false });
+    await app.listen(0, '127.0.0.1');
+    const { port } = app.getHttpServer().address() as { port: number };
+    const put = (path: string, body: unknown) =>
+      fetch(`http://127.0.0.1:${port}${path}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then(async (response) => ({ status: response.status, body: (await response.json()) as { message: string } }));
+    return { app, put };
+  }
+
+  it('refuses a body of the wrong shape with 400 naming the field and stores nothing', async () => {
+    const saveRetention = jest.fn().mockResolvedValue({});
+    const { app, put } = await serve(saveRetention);
+    try {
+      const flag = await put('/settings', { paysPastLimit: 'yes' });
+      expect(flag.status).toBe(400);
+      expect(flag.body.message).toBe('"paysPastLimit" must be a boolean');
+      const days = await put('/settings/retention', { days: 5 });
+      expect(days.status).toBe(400);
+      expect(days.body.message).toBe('days must be 3, 7, 30 or null for never');
+      expect(saveRetention).not.toHaveBeenCalled();
+      expect((await put('/settings/retention', { days: 7 })).status).toBe(200);
+      expect(saveRetention).toHaveBeenCalledWith(null, { days: 7 });
+    } finally {
       await app.close();
     }
   });

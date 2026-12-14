@@ -1,5 +1,14 @@
 export type ReadinessId =
-  'docker' | 'arch' | 'images' | 'disk' | 'paths' | 'ports' | 'model-credential' | 'code-host-token' | 'stalls';
+  | 'docker'
+  | 'arch'
+  | 'images'
+  | 'disk'
+  | 'paths'
+  | 'ports'
+  | 'model-credential'
+  | 'code-host-token'
+  | 'stalls'
+  | 'backlog-pass';
 
 export interface ReadinessItem {
   id: ReadinessId;

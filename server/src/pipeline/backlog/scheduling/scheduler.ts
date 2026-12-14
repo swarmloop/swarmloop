@@ -13,6 +13,7 @@ import { BacklogMerge } from '../main/merge';
 import { EpicMainMoves } from '../main/epic-main-moves';
 import { EpicFiles } from './epic-files';
 import { OneActiveMilestone } from './one-active-milestone';
+import { BacklogPassHealth } from './pass-health';
 import { MainWaitWake } from '../main/wait-wake';
 import { TaskRunSkip } from '../actions/task-run-skip';
 import { BacklogStartPort } from './start-port';
@@ -70,6 +71,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     private readonly mainWake: MainWaitWake,
     private readonly oneActive: OneActiveMilestone,
     private readonly epicFiles: EpicFiles,
+    private readonly health: BacklogPassHealth,
   ) {}
 
   /** Calls `listener` at the end of each events pass, before tasks are chosen. Returns the way to stop. */
@@ -85,9 +87,8 @@ export class BacklogScheduler implements OnModuleDestroy {
     this.timer = markedInterval(
       'backlog pass',
       () => {
-        this.tick().catch((error: unknown) => {
-          this.logger.warn(`backlog pass failed: ${error instanceof Error ? error.message : String(error)}`);
-        });
+        // tick() recorded and logged the failure.
+        this.tick().catch(() => undefined);
       },
       this.config.env.RECONCILE_MS,
     );
@@ -106,11 +107,22 @@ export class BacklogScheduler implements OnModuleDestroy {
 
   tick(): Promise<void> {
     if (this.pass) return this.pass;
-    const pass: Promise<void> = this.run().finally(() => {
+    const pass: Promise<void> = this.recorded().finally(() => {
       if (this.pass === pass) this.pass = null;
     });
     this.pass = pass;
     return pass;
+  }
+
+  /** A pass that works clears the failure; one that fails records it and throws again. */
+  private async recorded(): Promise<void> {
+    try {
+      await this.run();
+    } catch (error) {
+      this.health.failed(error);
+      throw error;
+    }
+    this.health.succeeded();
   }
 
   private async run(): Promise<void> {

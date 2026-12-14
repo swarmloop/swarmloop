@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import type { BacklogView } from '../../../contract/backlog/backlog';
 import type { MoveMilestoneBody } from '../../../contract/commands/backlog-actions';
 import { BacklogActionSupport, type Milestone } from './action-support';
@@ -67,7 +67,6 @@ export class MilestoneMoves {
   /** The milestone it follows: null for the first place, else one of the same status that is not the milestone itself. */
   private after(milestones: Milestone[], milestone: Milestone, number: number | null): Milestone | null {
     if (number === null) return null;
-    if (!Number.isInteger(number)) throw new BadRequestException('after is the number of a milestone, or null');
     const found = this.support.milestone(milestones, number);
     if (found.id === milestone.id) throw new ConflictException(`M${number} cannot follow itself`);
     if (found.status !== milestone.status) {
