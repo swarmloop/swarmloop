@@ -23,6 +23,8 @@ import { DoneFigures } from '../api/done-lately/done-figures';
 import { DoneLatelyService } from '../api/done-lately/done-lately.service';
 import { LivePush } from '../api/overview/live-push';
 import { AllTimeFactsService } from '../api/overview/all-time-facts';
+import { BacklogsController } from '../api/backlogs/backlogs.controller';
+import { StatsController } from '../api/stats/stats.controller';
 import { OverviewController } from '../api/overview/overview.controller';
 import { KeptOverview } from '../api/overview/figures/kept-overview';
 import { OverviewService } from '../api/overview/overview.service';
@@ -281,6 +283,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       ReadinessController,
       DoneLatelyController,
       OverviewController,
+      BacklogsController,
+      StatsController,
     ],
     providers: [
       RunQueriesService,

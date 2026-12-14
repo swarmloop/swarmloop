@@ -55,6 +55,7 @@
         "eslint.door-rules.mjs",
         "eslint.host-door-rules.mjs",
         "eslint.state-door-rules.mjs",
+        "eslint.input-door-rules.mjs",
         "eslint.door-blocks.mjs",
         "eslint.strict.config.mjs",
         "eslint.complexity-baseline.mjs",
