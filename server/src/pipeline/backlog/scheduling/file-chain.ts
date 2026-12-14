@@ -55,13 +55,18 @@ function remade(record: BacklogTaskRecord, edges: SharedFileEdge[]): BacklogTask
  * A task that may start now (the owner asked to run it, or its milestone is active) ranks first, also when no milestone is
  * active, ahead of every milestone that has not started.
  * So a task never waits for one that cannot start before it, and no edge is added to a started task.
- * Every file counts, docs too, and a folder entry counts for the files under it. The chain edges of every task that has not
+ * A file that the docs list of the backlog's repositories names ties nothing, while every other file counts, and a
+ * folder entry covers the files under it; a task still keeps its doc files in its files. The chain edges of every task that has not
  * started are dropped and made again from this order, so an edge never outlives the order it was made in; what a person
  * or a planner wrote stays. A settled task holds nothing up: it gains no edge and gives none; nor does a started task
  * whose run failed or stopped, which moves onto main as after any merge when it goes on again. Requirement refs among
  * the depends are left out of the chaining, as the dependency check reads them on the chained result.
  */
-export function chainBacklog(records: BacklogTaskRecord[], milestones: MilestoneRecord[]): ChainedBacklog {
+export function chainBacklog(
+  records: BacklogTaskRecord[],
+  milestones: MilestoneRecord[],
+  docs: readonly string[],
+): ChainedBacklog {
   const starts = milestoneStartOrder(milestones.map((milestone) => ({ ...milestone, id: milestone.id as number })));
   const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
   const rank = (record: BacklogTaskRecord) => {
@@ -74,6 +79,7 @@ export function chainBacklog(records: BacklogTaskRecord[], milestones: Milestone
   const slugs = new Set(open.map((record) => record.slug));
   const edges = sharedFileEdges(
     open.map((record) => copyOf(record, slugs)),
+    docs,
     new Set(open.filter(isStarted).map((record) => record.slug)),
   );
   const tasks = records.map((record) => (open.includes(record) && !isStarted(record) ? remade(record, edges) : record));
@@ -85,9 +91,10 @@ export function chainBacklog(records: BacklogTaskRecord[], milestones: Milestone
 }
 
 /**
- * Writes what a chained action added besides its own tasks: each other task that gained an edge is claimed at the
- * revision it was read at and saved as read with the added depends, and each edge is a decision of the actor, so the
- * backlog page shows why a task waits.
+ * Writes what a chained action changed besides its own tasks: every other task whose chain edges changed (`touched`:
+ * it gained or lost a chain edge) is claimed at the revision it was read at and saved with its remade depends (old
+ * chain edges dropped, new ones added). Each new edge is a decision of the actor, so the backlog page shows why a task
+ * waits.
  */
 export async function saveEdges(
   writers: BacklogWriters,

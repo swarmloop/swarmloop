@@ -283,9 +283,13 @@ export function decisionLine(edge: SharedFileEdge): string {
  * Chains tasks whose files overlap (a folder entry covers the files under it, see `filesOverlap`) with no dependency
  * path between them: the later task in a topological order depends on the earlier one, so no cycle can appear. The
  * tasks in `started` go before the others, so a started task counts as earlier than every task that has not started,
- * and no edge is ever added to one. Returns the added edges.
+ * and no edge is ever added to one. A file the `docs` list names ties nothing. Returns the added edges.
  */
-export function sharedFileEdges(tasks: Subtask[], started: ReadonlySet<string> = new Set()): SharedFileEdge[] {
+export function sharedFileEdges(
+  tasks: Subtask[],
+  docs: readonly string[],
+  started: ReadonlySet<string> = new Set(),
+): SharedFileEdge[] {
   const ordered = topologicalOrder([
     ...tasks.filter((task) => started.has(task.id)),
     ...tasks.filter((task) => !started.has(task.id)),
@@ -294,7 +298,7 @@ export function sharedFileEdges(tasks: Subtask[], started: ReadonlySet<string> =
   ordered.forEach((later, position) => {
     if (started.has(later.id)) return;
     for (const earlier of ordered.slice(0, position).reverse()) {
-      const [file] = sharedFiles(later.files, earlier.files);
+      const [file] = sharedFiles(later.files, earlier.files, docs);
       if (file && !reaches(tasks, later.id, earlier.id) && !reaches(tasks, earlier.id, later.id)) {
         later.depends.push(earlier.id);
         edges.push({ later: later.id, earlier: earlier.id, file });
@@ -306,7 +310,7 @@ export function sharedFileEdges(tasks: Subtask[], started: ReadonlySet<string> =
 
 /** The edges of `sharedFileEdges` as one decisions line each. */
 export function chainSharedFiles(tasks: Subtask[], started: ReadonlySet<string> = new Set()): string[] {
-  return sharedFileEdges(tasks, started).map(decisionLine);
+  return sharedFileEdges(tasks, [], started).map(decisionLine);
 }
 
 /** The ids of one cycle in dependency order, or null when the graph is acyclic. */

@@ -23,6 +23,7 @@ import { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { MergeLanding } from '../steps/shared/publishing/merge-landing';
 import { MergedFilesRecord } from '../steps/shared/publishing/merged-files-record';
 import { RepositoryOrigins } from '../steps/shared/git-work/repository-origins';
+import { RepositoryDocs } from '../steps/shared/subtasks/repository-docs';
 import { MergeRequestStep } from '../steps/merge-request/merge-request.step';
 import { MergeRequestTemplate } from '../steps/merge-request/template';
 import { ImplementChat } from '../steps/shared/visits/implement-chat';
@@ -147,6 +148,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     GitRefusal,
     RebasedPublisher,
     RepositoryOrigins,
+    RepositoryDocs,
     RepositoryHost,
     MergeLanding,
     MergedFilesRecord,

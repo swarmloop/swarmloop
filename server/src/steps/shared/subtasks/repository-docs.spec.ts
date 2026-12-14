@@ -1,0 +1,62 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { AppConfig } from '../../../config/env/env';
+import { testEnv } from '../../../config/env/env.spec-helpers';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import { git, repoTemplate } from '../../../testing/git-fixture';
+import { RepositoryDocs } from './repository-docs';
+
+const DOCS: Record<string, string[] | null> = {
+  web: ['docs/', 'README.md'],
+  api: ['architecture/', 'README.md'],
+  bare: null,
+};
+
+const withConfig = repoTemplate(({ clone, name }) => {
+  git(clone, ['config', 'user.email', 'dev@example.com']);
+  git(clone, ['config', 'user.name', 'Dev']);
+  const docs = DOCS[name];
+  writeFileSync(
+    join(clone, '.swarmloop.json'),
+    JSON.stringify({ version: 1, image: 'node:22', ...(docs ? { docs } : {}) }),
+  );
+  git(clone, ['add', '.swarmloop.json']);
+  git(clone, ['commit', '-m', 'init']);
+});
+
+describe('RepositoryDocs', () => {
+  let base: string;
+  let docs: RepositoryDocs;
+  let repos: string | null;
+
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), 'swarmloop-docs-'));
+    repos = null;
+    docs = new RepositoryDocs(
+      new AppConfig(testEnv({ SWARMLOOP_ROOT: base, CHECKOUTS_ROOT: join(base, 'checkouts') })),
+      { latestBody: async () => repos } as unknown as DocumentRepository,
+    );
+    for (const name of Object.keys(DOCS)) withConfig(join(base, 'checkouts'), name);
+  });
+
+  afterEach(() => rmSync(base, { recursive: true, force: true }));
+
+  it('gives the docs list that origin/main commits', async () => {
+    await expect(docs.of(['web'])).resolves.toEqual(['docs/', 'README.md']);
+  });
+
+  it('gives the union of two repositories', async () => {
+    await expect(docs.of(['web', 'api'])).resolves.toEqual(['docs/', 'README.md', 'architecture/']);
+  });
+
+  it('gives nothing for a config without docs and for a missing checkout', async () => {
+    await expect(docs.of(['bare', 'missing'])).resolves.toEqual([]);
+  });
+
+  it('reads the repositories of a run, and gives nothing without a repos document', async () => {
+    await expect(docs.ofRun('run-1')).resolves.toEqual([]);
+    repos = 'web\napi\n';
+    await expect(docs.ofRun('run-1')).resolves.toEqual(['docs/', 'README.md', 'architecture/']);
+  });
+});
