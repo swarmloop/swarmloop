@@ -59,13 +59,39 @@ export interface Phases {
   /** The test's own steps: from its page handed out to the page's teardown. */
   stepsMs?: number;
   teardownMs?: number;
+  /** The last navigation of the test's page's main frame; unset when the page sent no navigation request. */
+  navigation?: Navigation;
 }
 
+/**
+ * One navigation of a page's main frame, in milliseconds from the start of the test's steps: when its request was sent,
+ * and what became of it. It tells a navigation that was never sent from one that was sent and not answered, and from one
+ * that failed.
+ */
+interface Navigation {
+  requestMs: number;
+  responseMs?: number;
+  status?: number;
+  /** The browser's own text of why the request failed. */
+  failure?: string;
+}
+
+function navigationFields(navigation: Navigation): string {
+  const response =
+    navigation.status === undefined ? 'not seen' : `${navigation.status} at ${formatMs(navigation.responseMs)}`;
+  return (
+    `, navigation's request ${formatMs(navigation.requestMs)}, navigation's response ${response}, ` +
+    `navigation's failure ${navigation.failure ?? 'none'}`
+  );
+}
+
+/** The one line of a test. A line without the navigation's fields means the page sent no navigation request. */
 export function phaseLine(title: string, phases: Phases): string {
   return (
     `phases of ${title}: page in its own window ${formatMs(phases.windowMs)}, ` +
     `app's first answer ${formatMs(phases.firstAnswerMs)}, first API answer ${formatMs(phases.firstApiAnswerMs)}, ` +
     `context ${formatMs(phases.contextMs)}, runner's work since the worker's previous step ${formatMs(phases.sincePreviousStepMs)}, ` +
-    `test steps ${formatMs(phases.stepsMs)}, page teardown ${formatMs(phases.teardownMs)}`
+    `test steps ${formatMs(phases.stepsMs)}, page teardown ${formatMs(phases.teardownMs)}` +
+    (phases.navigation ? navigationFields(phases.navigation) : '')
   );
 }
