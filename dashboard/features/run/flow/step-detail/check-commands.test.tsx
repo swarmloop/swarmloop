@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createTheme } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckCommandView } from '@contract/api';
-import { getRunFiles, getRunLog } from '../../../../lib/endpoints/endpoints';
+import { getRunFiles, getRunLogPage } from '../../../../lib/endpoints/endpoints';
 import { receive } from '../../../../test/environment/fake-socket';
 import { runFilesView, visitView } from '../../../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
@@ -13,7 +13,7 @@ import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { statusColor } from '../../../../lib/appearance/theme';
 import { CheckCommands } from './check-commands';
 
-vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLog: vi.fn(), getRunFiles: vi.fn() }));
+vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLogPage: vi.fn(), getRunFiles: vi.fn() }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
 const row = (overrides: Partial<CheckCommandView>): CheckCommandView => ({
@@ -55,7 +55,7 @@ function list(commands: CheckCommandView[]) {
 }
 
 beforeEach(() => {
-  vi.mocked(getRunLog).mockResolvedValue('all green\n');
+  vi.mocked(getRunLogPage).mockResolvedValue({ text: 'all green\n', from: 0, length: 0 });
   vi.mocked(getRunFiles).mockResolvedValue(runFilesView());
 });
 
@@ -90,7 +90,7 @@ describe('CheckCommands', () => {
   });
 
   it('says an interrupted row with no stored output did not run, and does not keep loading', async () => {
-    vi.mocked(getRunLog).mockResolvedValue(null);
+    vi.mocked(getRunLogPage).mockResolvedValue(null);
     list([row({ status: 'interrupted', startedAt: null, endedAt: '2026-01-01T00:01:05.000Z', exitCode: null })]);
 
     await userEvent.click(screen.getByRole('button', { name: /Show unit tests/ }));

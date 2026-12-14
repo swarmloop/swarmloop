@@ -78,8 +78,12 @@ describe('the route table', () => {
     expect(open(ConnectionsController)).toBe(false);
   });
 
-  it('guards GET and PUT /settings', () => {
-    expect(routes(SettingsController).map((route) => route.replace(/\/+$/, ''))).toEqual(['settings', 'settings']);
+  it('guards GET and PUT /settings and PUT /settings/retention', () => {
+    expect(routes(SettingsController).map((route) => route.replace(/\/+$/, ''))).toEqual([
+      'settings',
+      'settings/retention',
+      'settings',
+    ]);
     expect(open(SettingsController)).toBe(false);
     expect(controllers).toContain(SettingsController);
   });

@@ -1,8 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { PricedRequest } from '../../../agent/stream/request-usage';
 import { NO_USAGE } from '../../../agent/stream/since-recorded';
 import { Clock } from '../../../core/clock';
-import type { AgentCallRow, CallStart, ModelUsage, OpenScope, Tie } from '../../../history/agent-calls/agent-call';
+import type { AgentCallRow, CallStart, OpenScope, Tie } from '../../../history/agent-calls/agent-call';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -11,7 +10,6 @@ import { CallContexts } from './call-context';
 import type { CallContext, CallSubject } from './call-context';
 import { OpenCall } from './open-call';
 import type { SpendBefore } from './open-call';
-import { finalCorrections, finalHolders, uncountedUsage } from '../limits/uncounted-usage';
 
 /** What the launcher says of a launch that the request does not carry. */
 export interface CallOpening {
@@ -78,67 +76,6 @@ export class AgentCallRecorder {
   /** Ends the rows a dead process left open in the scope. Their streamed cost stays. */
   closeLeftOpen(scope: OpenScope): Promise<void> {
     return this.calls.closeLeftOpen(scope, this.clock.iso());
-  }
-
-  /**
-   * Counts the requests of an attempt's stream that no server read while they streamed: a container that outlived a
-   * restart kept making them. What the attempt's rows for the step do not count yet goes on the attempt's last row
-   * no visit holds; an attempt with no such row (the old process died before opening one) gets a row of its own. When
-   * the requests hold the CLI's final usage (`final`), each model's difference to what the rows count, which may be
-   * negative, goes to the row that counted the model, and the rows written say their sums are the final ones.
-   */
-  async countStream(
-    subject: CallSubject,
-    agent: Pick<AgentLaunchRequest, 'runtime' | 'model' | 'effort'>,
-    requests: PricedRequest[],
-    final: boolean,
-  ): Promise<void> {
-    const attemptId = subject.run.activeAttempt;
-    if (attemptId === null) return;
-    const rows = await this.calls.rowsOfAttemptStep(attemptId, subject.step);
-    const corrections = final
-      ? finalCorrections(requests, rows)
-      : uncountedUsage(
-          requests,
-          rows.flatMap((row) => (row.usage ? (JSON.parse(row.usage) as ModelUsage[]) : [])),
-        ).map((usage) => ({ id: null, usage }));
-    if (corrections.length === 0) {
-      // Rows that already hold the final figures say so, though nothing is owed.
-      if (final) {
-        await this.calls.markUsageFinal(finalHolders(requests, rows));
-      }
-      return;
-    }
-    const open = [...rows].reverse().find((row) => row.kind === 'call' && row.stepStatId === 0);
-    let fallback = open?.id;
-    const written = new Set<number>();
-    for (const { id, usage } of corrections) {
-      const row = id ?? (fallback ??= await this.openOrphan(subject, agent));
-      await this.calls.addRequest(row, usage, final ? null : undefined);
-      written.add(row);
-    }
-    if (final) {
-      await this.calls.markUsageFinal([...new Set([...written, ...finalHolders(requests, rows)])]);
-    }
-  }
-
-  /** The row of a call whose process died before it wrote its own. It ends as failed, like every row a dead process left. */
-  private async openOrphan(
-    subject: CallSubject,
-    agent: Pick<AgentLaunchRequest, 'runtime' | 'model' | 'effort'>,
-  ): Promise<number> {
-    const draft = this.draft({ ...subject, ...agent, prompt: '' }, await this.contexts.resolve(subject), {
-      resumed: false,
-    });
-    const id = await this.calls.open(draft);
-    await this.calls.finish(id, {
-      endKind: 'failed',
-      errorText: 'process died',
-      finishedAt: draft.startedAt,
-      durationMs: 0,
-      responseText: '',
-    });
-    return id;
   }
 
   /** Sets the ties of the launch's rows from the value its result block held. */

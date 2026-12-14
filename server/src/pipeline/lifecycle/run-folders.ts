@@ -2,11 +2,11 @@ import { access, readdir } from 'fs/promises';
 import { join } from 'path';
 import { Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
+import { runStateFolder } from '../../core/files/run-folder';
 import { resolveCheckoutPath } from '../../config/agents/checkout-path';
 import { removeTreeAsync, root } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
 import { isStateName } from '../../sandbox/launch/launch';
-import { gitMetadataDir } from '../../sandbox/mounts/project-git';
 import { runTmpDir } from '../../sandbox/mounts/run-tmp';
 import { CheckoutService } from '../../steps/shared/git-work/checkout.service';
 
@@ -29,7 +29,7 @@ export class RunFolders {
       await this.removeWorktree(name, join(worktrees, name));
     }
     await removeTreeAsync(worktrees);
-    await removeTreeAsync(join(base, 'data', 'agent-state', key));
+    await removeTreeAsync(runStateFolder(base, key));
     await removeTreeAsync(runTmpDir(base, key));
   }
 
@@ -51,26 +51,6 @@ export class RunFolders {
         this.logger.warn(`removing /tmp of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-  }
-
-  /**
-   * The Git metadata that containers left in the agent state of the runs, as the paths of its entries by run key. The
-   * entries are listed here, so a caller that reads the runs afterwards never takes an entry made meanwhile.
-   */
-  async leftGitMetadata(): Promise<Map<string, string[]>> {
-    const states = join(root(this.config), 'data', 'agent-state');
-    const left = new Map<string, string[]>();
-    for (const key of (await entries(states)).filter(isStateName)) {
-      const folder = gitMetadataDir(join(states, key));
-      const names = await entries(folder);
-      if (names.length > 0) {
-        left.set(
-          key,
-          names.map((name) => join(folder, name)),
-        );
-      }
-    }
-    return left;
   }
 
   /** Without a checkouts root no checkout can list the worktree, so the folder is removed as it is. */

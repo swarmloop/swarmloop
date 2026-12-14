@@ -1,5 +1,5 @@
-import type { AgentRunResult } from '../../../agent/run/runner';
 import { withoutLaunchMarkers } from '../../../agent/stream/launch-marker';
+import type { AgentRunResult } from '../../../agent/run/runner';
 
 export function combineAgentResults(results: AgentRunResult[]): AgentRunResult | null {
   if (results.length === 0) {
@@ -44,6 +44,14 @@ function endOf(last: AgentRunResult | undefined): Pick<AgentRunResult, 'limit' |
   };
 }
 
+function outputCovers(later: string, earlier: string): boolean {
+  if (later.includes(earlier)) {
+    return true;
+  }
+  const plain = withoutLaunchMarkers(earlier);
+  return plain.length > 0 && withoutLaunchMarkers(later).includes(plain);
+}
+
 /** A later output that already contains an earlier launch replaces it. One that does not is appended. */
 function foldedOutput(results: AgentRunResult[]): string | undefined {
   const parts: string[] = [];
@@ -57,14 +65,6 @@ function foldedOutput(results: AgentRunResult[]): string | undefined {
     parts.push(...kept, next);
   }
   return parts.length > 0 ? parts.join('\n') : undefined;
-}
-
-function outputCovers(later: string, earlier: string): boolean {
-  if (later.includes(earlier)) {
-    return true;
-  }
-  const plain = withoutLaunchMarkers(earlier);
-  return plain.length > 0 && withoutLaunchMarkers(later).includes(plain);
 }
 
 /** Plan and ask steps only read, so a refused Write or Edit there says nothing about their answer. */

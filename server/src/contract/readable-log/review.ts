@@ -2,7 +2,7 @@ import { logFinished } from './readable-log';
 import { agentDecision } from './agent';
 
 /** The decision in the result block of a reviewer's log; null while the log holds none. */
-export function reviewLogDecision(raw: string): 'ok' | 'return' | null {
+function reviewLogDecision(raw: string): 'ok' | 'return' | null {
   return agentDecision(raw);
 }
 

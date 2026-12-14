@@ -15,7 +15,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import { AttemptSelector } from './attempt-selector';
 import { SeriesChart } from './series';
-import { getFlow, getHistory, getRunLog } from '../../../lib/endpoints/endpoints';
+import { getFlow, getHistory, getRunLogPage } from '../../../lib/endpoints/endpoints';
 import { useDocumentTitle } from '../../../lib/appearance/document-title';
 import { count, duration, memory, money, when } from '../../../lib/format/format';
 import { documentsByKind, tokensByModel } from './history';
@@ -24,8 +24,10 @@ import { relaunchLine } from '../status/relaunch-words';
 import { useLiveBridge } from '../../shell';
 import { useViewUrl } from '../../../lib/view-url';
 import { historyPath, historyVisitOf } from '../../../lib/view-paths';
-import { LOG_CHUNK } from './use-visit-log';
+import { leftOutLine, LOG_CHUNK } from './paged-log';
 import { LogTranscript } from './log-transcript';
+import { useRawLog } from './use-raw-log';
+import { logMessages } from '@contract/readable-log/readable-log';
 import { CallAccordion } from '../transcript/call-accordion';
 import { DocumentBody } from '../transcript/details/document-detail';
 import type { HistoryView } from '@contract/api';
@@ -129,7 +131,7 @@ export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
                     attempt {document.attempt}
                   </Typography>
                   {kind === 'log' ? (
-                    <LogTranscript raw={document.body} />
+                    <LogTranscript messages={logMessages(document.body)} />
                   ) : (
                     <DocumentBody kind={kind} body={document.body} />
                   )}
@@ -139,9 +141,9 @@ export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
           </Accordion>
         ))}
         {view.stats
-          .filter((stat) => stat.attemptId && stat.logLines > 0)
+          .filter((stat) => stat.attemptId && (stat.logBytes > 0 || stat.model))
           .map((stat) => (
-            <LogAccordion key={stat.attemptId} runKey={runKey} stat={stat} />
+            <LogAccordion key={stat.attemptId} runKey={runKey} stat={stat} filesRemoved={view.filesRemoved} />
           ))}
       </Section>
       <Section title="Files">
@@ -207,7 +209,7 @@ export function HistoryScreen({ runKey }: { runKey: string }): ReactElement {
             }}
           />
         </Box>
-        <SeriesChart samples={samples} />
+        <SeriesChart samples={samples} filesRemoved={view.filesRemoved} />
         {view.loops.map((loop) => (
           <Typography key={`${loop.counter}-${loop.attempt}`} variant="body2">
             {loop.counter} {loop.attempt}: {loop.reason}
@@ -254,13 +256,40 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The log of one visit, read from the server when the person opens it: its last lines. */
-function LogAccordion({ runKey, stat }: { runKey: string; stat: HistoryView['stats'][number] }): ReactElement {
+/** The raw log of an agent visit, read from its stored events when the person opens it: the last page first. */
+function TranscriptBody({
+  runKey,
+  stat,
+  filesRemoved,
+}: {
+  runKey: string;
+  stat: HistoryView['stats'][number];
+  filesRemoved: boolean;
+}): ReactElement {
+  const { messages, hasEarlier, loadEarlier } = useRawLog(runKey, stat.step, stat.attemptId);
+  return messages === null ? (
+    <>Loading log.</>
+  ) : (
+    <LogTranscript messages={messages} hasEarlier={hasEarlier} loadEarlier={loadEarlier} filesRemoved={filesRemoved} />
+  );
+}
+
+/** The log of one visit, read from the server when the person opens it: an agent visit from its stored events, any other from the last bytes of its file. */
+function LogAccordion({
+  runKey,
+  stat,
+  filesRemoved,
+}: {
+  runKey: string;
+  stat: HistoryView['stats'][number];
+  filesRemoved: boolean;
+}): ReactElement {
   const [raw, setRaw] = useState<string | null>(null);
+  const agent = Boolean(stat.model);
   const open = (expanded: boolean): void => {
-    if (expanded && raw === null && stat.attemptId) {
-      getRunLog(runKey, stat.step, stat.attemptId, { tail: LOG_CHUNK })
-        .then((text) => setRaw(text ?? ''))
+    if (expanded && !agent && raw === null && stat.attemptId) {
+      getRunLogPage(runKey, stat.step, stat.attemptId, { size: LOG_CHUNK })
+        .then((page) => setRaw(page ? (page.from > 0 ? leftOutLine(page.from) : '') + page.text : ''))
         .catch(() => setRaw(''));
     }
   };
@@ -275,7 +304,15 @@ function LogAccordion({ runKey, stat }: { runKey: string; stat: HistoryView['sta
       <AccordionSummary expandIcon={<DisclosureIcon />}>
         log · {stat.step} · attempt {stat.attempt}
       </AccordionSummary>
-      <AccordionDetails>{raw === null ? 'Loading log.' : <LogTranscript raw={raw} />}</AccordionDetails>
+      <AccordionDetails>
+        {agent ? (
+          <TranscriptBody runKey={runKey} stat={stat} filesRemoved={filesRemoved} />
+        ) : raw === null ? (
+          'Loading log.'
+        ) : (
+          <LogTranscript messages={logMessages(raw)} />
+        )}
+      </AccordionDetails>
     </Accordion>
   );
 }

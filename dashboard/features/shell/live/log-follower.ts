@@ -1,20 +1,16 @@
+import type { LogPage } from '../../../lib/api';
 import type { LiveLog } from '@contract/views/live';
 import {
   applyLogNote,
   applyLogPart,
   isLogPart,
-  LIVE_CHECK_LINES,
-  LIVE_LOG_LINES,
+  LIVE_CHECK_BYTES,
+  LIVE_LOG_BYTES,
   shownFromTail,
   type ShownLog,
 } from '@contract/views/live-parts';
-/** Reads the last `lines` lines of a log and where the whole log ends; null when the server has none. */
-type ReadTail = (
-  key: string,
-  step: string,
-  command: number | undefined,
-  lines: number,
-) => Promise<{ text: string; length: number } | null>;
+/** Reads the last `size` bytes of a log, where they start and where the whole log ends; null when the server has none. */
+type ReadTail = (key: string, step: string, command: number | undefined, size: number) => Promise<LogPage | null>;
 
 const idOf = (step: string, command: number | undefined): string => `${step}\u0000${command ?? ''}`;
 
@@ -73,8 +69,8 @@ export class LogFollower {
 
   private async read(entry: LiveLog, id: string): Promise<void> {
     const mine = this.generation;
-    const lines = entry.command === undefined ? LIVE_LOG_LINES : LIVE_CHECK_LINES;
-    const tail = await this.readTail(entry.key, entry.step, entry.command, lines).catch(() => null);
+    const size = entry.command === undefined ? LIVE_LOG_BYTES : LIVE_CHECK_BYTES;
+    const tail = await this.readTail(entry.key, entry.step, entry.command, size).catch(() => null);
     if (mine !== this.generation) {
       return;
     }
@@ -84,7 +80,7 @@ export class LogFollower {
     if (!tail) {
       return;
     }
-    let shown: ShownLog = shownFromTail(entry.key, entry.step, entry.command, tail.text, tail.length);
+    let shown: ShownLog = shownFromTail(entry.key, entry.step, entry.command, tail.text, tail.from, tail.length);
     for (const message of pending) {
       const next = this.apply(shown, message);
       if (next === 'gap') {

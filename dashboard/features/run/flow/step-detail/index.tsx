@@ -144,6 +144,8 @@ export function StepDetail({
           }
           visit={visit}
           visits={view.visits}
+          step={step}
+          filesRemoved={view.filesRemoved}
           logs={logs}
           document={document}
           role={view.descriptor.agent}

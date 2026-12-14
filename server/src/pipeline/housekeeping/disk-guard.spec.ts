@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { existsSync } from 'fs';
 import { AppConfig } from '../../config/env/env';
+import { RetentionSetting } from '../../history/accounts/retention-setting';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { dfAvailableBytes } from '../../core/files/free-bytes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -70,9 +71,10 @@ describe('DiskGuard', () => {
 
     expect(error).toBeInstanceOf(SwarmloopError);
     expect((error as SwarmloopError).code).toBe(ERROR_CODES.DISK_LOW);
-    for (const part of ['2.0 GB', 'MIN_FREE_GB=10', 'agent-state', 'worktrees', 'outputs', 'docker', 'implement']) {
+    for (const part of ['2.0 GB', 'MIN_FREE_GB=10', 'runs', 'worktrees', 'docker', 'implement']) {
       expect((error as SwarmloopError).message).toContain(part);
     }
+    expect((error as SwarmloopError).message).not.toContain('outputs');
     expect(existsSync(world.worktree)).toBe(false);
     expect((await freshRun(world)).workspace).toBe('removed');
     expect(docker.mock.calls.map((call) => call[0]).filter((args: string[]) => args[1] === 'prune')).toEqual([
@@ -81,7 +83,7 @@ describe('DiskGuard', () => {
     ]);
   });
 
-  it('never cleans the run that is about to start, and keeps everything when RETAIN_DONE_DAYS is 0', async () => {
+  it('never cleans the run that is about to start, and keeps everything when the retention is never', async () => {
     const guard = await setup('PROJ-7');
     const done = await ageRun(world.app, 'PROJ-7', 'done', 30);
     guard.useFreeBytes(async () => 2 * GB);
@@ -89,7 +91,7 @@ describe('DiskGuard', () => {
     await expect(guard.check(done, 'implement')).rejects.toMatchObject({ code: ERROR_CODES.DISK_LOW });
     expect(existsSync(world.worktree)).toBe(true);
 
-    world.app.get(AppConfig).env.RETAIN_DONE_DAYS = 0;
+    await world.app.get(RetentionSetting).set(null);
     const other = await seedRun(world.app, 'PROJ-8', 'waiting', 0);
     await expect(guard.check(other, 'implement')).rejects.toMatchObject({ code: ERROR_CODES.DISK_LOW });
     expect(existsSync(world.worktree)).toBe(true);

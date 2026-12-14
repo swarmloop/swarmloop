@@ -4,7 +4,7 @@ import { type ReactNode, useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
-import { getRunFiles, getStep, getStepEvents, getRunLog } from '../../../../lib/endpoints/endpoints';
+import { getRunFiles, getStep, getStepEvents, getRunLogPage } from '../../../../lib/endpoints/endpoints';
 import { stepView, visitView } from '../../../../test/fixtures/fixtures';
 import { StepDetail } from './index';
 
@@ -12,7 +12,7 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getRunFiles: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
-  getRunLog: vi.fn(),
+  getRunLogPage: vi.fn(),
 }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
@@ -52,7 +52,7 @@ describe('StepDetail and the run path', () => {
   beforeEach(() => {
     vi.mocked(getRunFiles).mockResolvedValue({ images: [], attachments: [], checkFiles: [] });
     vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
-    vi.mocked(getRunLog).mockResolvedValue(null);
+    vi.mocked(getRunLogPage).mockResolvedValue(null);
     vi.mocked(getStep).mockResolvedValue(
       stepView({
         checks,

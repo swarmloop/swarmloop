@@ -1,25 +1,43 @@
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import type { StepEvent } from '../../../contract/steps/step-events';
 import { liveVisitKey, visitKey } from '../../../contract/steps/visit-key';
 import { liveVisit } from './live';
 
+type Stored = { event: StepEvent; output: string | null };
+
+const message = (seq: number, text: string): Stored => ({
+  event: { kind: 'agent.message', seq, text, chars: text.length } as StepEvent,
+  output: null,
+});
+
+/** The stored events of one attempt, paged newest first like the log gives them. */
+function eventsOf(all: Stored[], pageSize = 2) {
+  return {
+    rawPage: async (_run: number, _step: string, _attempt: string, before?: number) => {
+      const older = all.filter((entry) => before === undefined || entry.event.seq < before);
+      const events = older.slice(-pageSize);
+      const lowest = events[0]?.event.seq ?? null;
+      return { events, before: lowest !== null && older.length > events.length ? lowest : null };
+    },
+  };
+}
+
+const NO_EVENTS = eventsOf([]);
+
 describe('visit keys', () => {
   it('gives a live visit a key of its step and attempt, distinct from stored visit keys', async () => {
-    const root = '/nonexistent-run-root';
     const live = await liveVisit(
-      'run-1',
+      NO_EVENTS,
+      1,
       'implement',
-      root,
       null,
       13,
       '2026-11-07T10:00:00.000Z',
       Date.parse('2026-11-07T10:01:00.000Z'),
     );
     const other = await liveVisit(
-      'run-1',
+      NO_EVENTS,
+      1,
       'commit',
-      root,
       null,
       13,
       '2026-11-07T10:00:00.000Z',
@@ -38,17 +56,15 @@ describe('visit keys', () => {
 });
 
 describe('running visit log', () => {
-  it('shows only the active attempt, not an earlier one whose id sorts later', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'swarmloop-live-visit-'));
-    mkdirSync(join(root, 'data'));
-    const first = join(root, 'data', 'K-1-implement-zzz-output.txt');
-    const second = join(root, 'data', 'K-1-implement-aaa-output.txt');
-    writeFileSync(first, 'attempt one\n');
-    writeFileSync(second, 'attempt two\n');
-    utimesSync(first, new Date(1000), new Date(1000));
-    utimesSync(second, new Date(2000), new Date(2000));
-    const live = await liveVisit('K-1', 'implement', root, 'aaa', 1, '2026-11-07T10:00:00.000Z', Date.now());
-    expect(live.documents[0]?.body).toBe('attempt two\n');
-    expect(live).toMatchObject({ attemptId: 'aaa', logBytes: 12, logLines: 1 });
+  it('holds every stored message of the attempt in order, across pages, and reads no file', async () => {
+    const stored = [message(1, 'first'), message(2, 'second'), message(3, 'third')];
+    const live = await liveVisit(eventsOf(stored), 1, 'implement', 'aaa', 1, '2026-11-07T10:00:00.000Z', Date.now());
+    expect(live.documents[0]?.body).toBe('first\nsecond\nthird');
+    expect(live).toMatchObject({ attemptId: 'aaa', logBytes: 18 });
+  });
+
+  it('shows the placeholder while the attempt has stored nothing', async () => {
+    const live = await liveVisit(NO_EVENTS, 1, 'implement', 'aaa', 0, '2026-11-07T10:00:00.000Z', Date.now());
+    expect(live.documents[0]?.body).toBe('waiting for output\n');
   });
 });

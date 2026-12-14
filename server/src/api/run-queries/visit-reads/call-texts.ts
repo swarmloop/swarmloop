@@ -7,6 +7,9 @@ import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { launchesOf } from '../../run-view/visits/visit-parts';
 import { requireRun } from '../run';
 
+/** What a person reads for a call whose texts the retention pass removed with the run's files. */
+const REMOVED_TEXT = 'The text of this call was removed after the retention days.';
+
 interface CallTextSources {
   runs: RunRepository;
   visits: VisitRepository;
@@ -34,6 +37,9 @@ export async function readCallTexts(sources: CallTextSources, key: string, id: n
     throw new NotFoundException(`Call ${id} is missing`);
   }
   const stored = await texts.textsOf([launch.firstId, launch.lastId]);
+  if (stored.size === 0) {
+    return { request: REMOVED_TEXT, response: REMOVED_TEXT };
+  }
   return {
     request: stored.get(launch.firstId)?.request ?? '',
     response: stored.get(launch.lastId)?.response ?? '',

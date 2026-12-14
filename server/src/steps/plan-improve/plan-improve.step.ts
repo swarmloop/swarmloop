@@ -152,7 +152,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const mounts = mountsForStep(root(this.config), key, names, ctx.opened.run.targetPath);
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
-    const continued = await resumableChat(root(this.config), key, 'plan-improve', runtime);
+    const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'plan-improve', runtime);
     const impact = storedImpact(await ctx.reread(ARTIFACTS.researchResult), await ctx.reread(ARTIFACTS.impact));
     // A plan amended after implement started may not split, as a subtask's plan may not.
     const base = splitLimits(ctx.opened.run, this.config.env);
@@ -258,7 +258,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
   private async takingMessage(route: Route, run: RunEntity): Promise<Route> {
     if (route.to !== 'next' || ((await this.planChat?.pending(run.key))?.length ?? 0) === 0) return route;
     const { runtime } = agentFor(this.config.env, run, 'plan');
-    return (await resumableChat(root(this.config), run.key, 'plan', runtime))?.chatId
+    return (await resumableChat(this.door.agentSteps, root(this.config), run.key, 'plan', runtime))?.chatId
       ? { to: 'jump', step: 'plan' }
       : route;
   }

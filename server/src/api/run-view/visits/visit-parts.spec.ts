@@ -24,6 +24,9 @@ function log(rows: AgentExchangeEntity[], bare: AgentExchangeEntity[] = []): Exc
   return { rows, withText: new Set(rows.filter((item) => !bare.includes(item)).map((item) => item.id)) };
 }
 
+/** The cost row the log migration made for an old visit: no chat, no start reason, no counted request. */
+const BACKFILLED = { chatId: null, startReason: null, usage: null, prices: null };
+
 describe('exchangesOf', () => {
   it('shows one exchange per launch, by its first call: follow-ups join it and add their time', () => {
     const first = row({});
@@ -49,10 +52,16 @@ describe('exchangesOf', () => {
     expect(exchangesOf(log(rows), 1).map((exchange) => exchange.id)).toEqual([call.id]);
   });
 
-  it('leaves out a row with no stored text, the cost row the log migration made for an old visit', () => {
-    const backfilled = row({});
+  it('leaves out the cost row the log migration made for an old visit', () => {
+    const backfilled = row(BACKFILLED);
 
     expect(exchangesOf(log([backfilled], [backfilled]), 1)).toEqual([]);
+  });
+
+  it('still shows a call whose texts were removed, so the visit keeps its launches', () => {
+    const call = row({ chatId: 'c1', startReason: 'first', usage: '[]' });
+
+    expect(exchangesOf(log([call], [call]), 1).map((exchange) => exchange.id)).toEqual([call.id]);
   });
 
   it('shows each launch of a failover on its own, and only the rows of the visit', () => {

@@ -16,8 +16,16 @@ import { readLoopDetail, REBASE_COUNTER } from '../../../history/visits/loop-det
 import type { LoopEventEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { shortLine } from '../../../contract/reasons/short-text';
-import { knownAttempts, OutputFiles } from '../../../core/output/attempt-output';
-import { chipStatus, chipAttempts, reportChip, reviewPreparing, reviewerRound } from './chips';
+import {
+  chipStatus,
+  chipAttempts,
+  reportChip,
+  reviewPreparing,
+  reviewSeen,
+  reviewerRound,
+  type LaunchCounts,
+} from './chips';
+import type { ReviewReads } from './review-launch';
 import type { OpenReviewRound } from '../../../steps/shared/review-rounds/open-review-rounds';
 import { awaitsRelaunch } from './relaunch';
 import { lastOutcome } from './last-outcome';
@@ -83,19 +91,19 @@ export async function phases(
   run: RunEntity,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
-  root: string,
+  reads: ReviewReads,
   loops: LoopEventEntity[] = [],
   open?: OpenReviewRound,
   rows: CheckCommandView[] = [],
   relaunch?: RelaunchView,
   serverSteps: ReadonlySet<string> = new Set(),
+  launches?: LaunchCounts,
 ): Promise<FlowView['phases']> {
   const latestStats = new Map<string, StepStatEntity>();
   for (const stat of stats) {
     latestStats.set(stat.step, stat);
   }
-  const outputs = new OutputFiles(root, { attempts: knownAttempts(run.activeAttempt, stats) });
-  const preparing = await reviewPreparing(outputs, run);
+  const preparing = await reviewPreparing(reads, run);
   const edges = returns(run, loops, rows);
   // How a step that went back is said: its own note, else its return edge in words.
   const sentBack = (name: string) => (): string | undefined =>
@@ -115,17 +123,17 @@ export async function phases(
           const own = isReviewStep(name) ? latestStats.get(name) : undefined;
           const stat = own ?? latestStats.get(parent);
           const round = isReviewStep(name)
-            ? await reviewerRound(name, run, stats, documents, outputs, preparing, open)
+            ? await reviewerRound(name, run, stats, documents, reads, preparing, open)
             : null;
-          const log = isReviewStep(name) && !own && !round ? await outputs.read(run.key, name, run.activeAttempt) : '';
-          const chip = chipStatus(name, run, stat, documents, round, log, relaunch);
+          const seen = isReviewStep(name) && !own && !round ? await reviewSeen(reads, run, name, stats) : undefined;
+          const chip = chipStatus(name, run, stat, documents, round, seen, relaunch);
           const status = isReviewStep(name) ? reviewChip(chip, latestStats.get(parent), relaunch) : chip;
-          const before = status === 'again' ? chipStatus(name, run, stat, documents, round, log) : status;
+          const before = status === 'again' ? chipStatus(name, run, stat, documents, round, seen) : status;
           return {
             name,
             status,
             current: isReviewStep(name) ? status === 'running' || status === 'preparing' : parent === run.currentStep,
-            attempts: await chipAttempts(name, run, stats, documents, outputs, round, serverSteps),
+            attempts: await chipAttempts(name, run, stats, documents, round, serverSteps, launches),
             ...(status === 'skipped' && name === 'implement-improve' ? { note: IMPROVE_SKIPPED_NOTE } : {}),
             ...(status === 'returned' ? returnNote(name, latestStats.get(parent), documents, loops, rows) : {}),
             ...lastOutcome(status, before, sentBack(name)),
@@ -141,7 +149,7 @@ export async function phases(
         steps: [
           ...steps,
           reportOf(
-            await reportChip(run, stats, documents, outputs, preparing, open, working),
+            await reportChip(run, stats, documents, reads, preparing, open, working),
             latestStats,
             relaunch,
             sentBack('code-review'),

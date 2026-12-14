@@ -30,7 +30,7 @@ export class ImplementChat {
     const env = this.config.env;
     const { runtime, model, ...effort } = agentFor(env, run, 'implement');
     const dir = root(this.config);
-    const chat = await resumableChat(dir, run.key, 'implement', runtime);
+    const chat = await resumableChat(this.door.agentSteps, dir, run.key, 'implement', runtime);
     try {
       const step = chat?.chatId ? 'implement' : 'merge-request';
       const result = await this.door.outside(

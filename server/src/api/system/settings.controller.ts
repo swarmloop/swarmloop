@@ -13,6 +13,11 @@ export class SettingsController {
     return this.settings.view(actor);
   }
 
+  @Put('retention')
+  saveRetention(@Actor() actor: string | null, @Body() body: unknown): Promise<SettingsView> {
+    return this.settings.saveRetention(actor, body);
+  }
+
   @Put()
   save(@Actor() actor: string | null, @Body() body: unknown): Promise<SettingsView> {
     return this.settings.save(requirePerson(actor), body);

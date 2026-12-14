@@ -95,7 +95,7 @@ export async function seedRun(app: TestingModule, key: string, status: string, d
 /** Files that a finished run leaves in `data/`: its agent state, one attempt output and its stored chat id. */
 export function leaveFiles(swarm: string, key: string): { state: string; output: string; session: string } {
   const data = join(swarm, 'data');
-  const state = join(data, 'agent-state', key, 'implement');
+  const state = join(data, 'runs', key, 'agent-state', 'implement');
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'chat.db'), 'chat\n');
   const output = join(data, `${key}-implement-attempt1-output.txt`);

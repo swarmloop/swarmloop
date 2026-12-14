@@ -1,3 +1,4 @@
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -52,7 +53,7 @@ function setup(env: Record<string, string>, epic: boolean, step: 'implement' | '
       },
     } as never,
   );
-  const launcher = new AgentLauncher(runner as never, new RunStop(), failover);
+  const launcher = new AgentLauncher(runner as never, new RunStop(), memoryAgentSteps(), failover);
   const request: AgentLaunchRequest = {
     root,
     run,

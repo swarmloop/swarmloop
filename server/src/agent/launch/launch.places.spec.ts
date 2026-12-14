@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -16,7 +16,7 @@ type Child = EventEmitter;
 async function setup(
   children: (() => Promise<Child>)[],
   env: Parameters<typeof config>[1] = {},
-  patch: Partial<Parameters<typeof input>[2]> = {},
+  patch: Partial<Parameters<typeof input>[1]> = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-places-'));
   mkdirSync(join(root, 'data'), { recursive: true });
@@ -25,8 +25,8 @@ async function setup(
   const spawn = jest.fn(heldSpawn(gate, () => (children.shift() as () => Promise<Child>)()));
   const clock = new FakeClock();
   const runner = new AgentProcessRunner(cfg, clock, sandbox(spawn), new RunStop(), pricedStored());
-  const run = (name: string, outputFile = join(root, 'data', `run1-${name}-output.txt`)) =>
-    runner.run(input(root, outputFile, { resumeChatId: null, ...patch }));
+  const run = (more: Partial<Parameters<typeof input>[1]> = {}) =>
+    runner.run(input(root, { resumeChatId: null, ...patch, ...more }));
   return { root, gate, run, clock };
 }
 
@@ -45,7 +45,7 @@ const placeOf = (gate: ContainerGate) => {
 describe('an agent place after a launch ends', () => {
   it('comes back after a normal end', async () => {
     const { gate, run } = await setup([() => Promise.resolve(fakeChild(['x\n'], 0))]);
-    await run('normal');
+    await run();
     expect(placeOf(gate)).toEqual(noPlace);
   });
 
@@ -53,7 +53,7 @@ describe('an agent place after a launch ends', () => {
     const child = fakeChild([], 0);
     child.on = EventEmitter.prototype.on.bind(child);
     const { gate, run } = await setup([() => Promise.resolve(child), () => Promise.resolve(fakeChild(['x\n'], 0))]);
-    const ended = run('died');
+    const ended = run();
     while (child.listenerCount('error') < 3) {
       await settle();
     }
@@ -64,21 +64,21 @@ describe('an agent place after a launch ends', () => {
 
   it('comes back after a throw before the container starts', async () => {
     const { gate, run } = await setup([() => Promise.reject(new Error('docker run failed'))]);
-    await expect(run('throw-before')).rejects.toThrow('docker run failed');
+    await expect(run()).rejects.toThrow('docker run failed');
     expect(placeOf(gate)).toEqual(noPlace);
   });
 
   it('comes back after a usage-limit end', async () => {
     const stream = `${JSON.stringify({ type: 'result', is_error: true, result: "You've hit your usage limit" })}\n`;
     const { gate, run } = await setup([() => Promise.resolve(fakeChild([stream], 1))]);
-    await run('limit');
+    await run();
     expect(placeOf(gate)).toEqual(noPlace);
   });
 
   it('is handed to the next start once a start held by the server pause goes on and ends', async () => {
     const { gate, run } = await setup([() => Promise.resolve(fakeChild(['x\n'], 0))]);
     gate.pause();
-    const held = run('paused');
+    const held = run();
     await settle();
     expect(gate.running()).toBe(0);
     gate.resume();
@@ -90,11 +90,11 @@ describe('an agent place after a launch ends', () => {
     const open = fakeChild([], 0);
     open.on = EventEmitter.prototype.on.bind(open);
     const { gate, run } = await setup([() => Promise.resolve(open)]);
-    const first = run('first');
+    const first = run();
     while (gate.agentWait('run1').running < 1) {
       await settle();
     }
-    const second = run('second');
+    const second = run();
     while (gate.agentWait('run1').steps.length < 1) {
       await settle();
     }
@@ -111,7 +111,7 @@ describe('an agent place after a launch ends', () => {
     try {
       const result = `${JSON.stringify({ type: 'result', result: 'done' })}\n`;
       const { gate, run } = await setup([() => Promise.resolve(stubbornChild([result]))]);
-      const ended = run('result');
+      const ended = run();
       let over = false;
       void ended.then(() => (over = true));
       while (!over) {
@@ -126,9 +126,14 @@ describe('an agent place after a launch ends', () => {
   });
 
   it('comes back after a throw once the container started', async () => {
-    const { root, gate, run } = await setup([() => Promise.resolve(stubbornChild([]))]);
-    writeFileSync(join(root, 'not-a-folder'), 'x');
-    await expect(run('throw-after', join(root, 'not-a-folder', 'run1-implement-output.txt'))).rejects.toThrow();
+    const { gate, run } = await setup([() => Promise.resolve(stubbornChild([]))]);
+    const sessionFile = {
+      read: () => Promise.resolve(null),
+      save: () => Promise.resolve(),
+      drop: () => Promise.resolve(),
+      countLaunch: () => Promise.reject(new Error('count failed')),
+    };
+    await expect(run({ sessionFile })).rejects.toThrow('count failed');
     await settle();
     expect(placeOf(gate)).toEqual(noPlace);
   });
@@ -136,7 +141,7 @@ describe('an agent place after a launch ends', () => {
   it('comes back after a model host outage end', async () => {
     const stream = `${JSON.stringify({ type: 'result', is_error: true, terminal_reason: 'api_error', result: 'API Error: 502 ENOTFOUND api.anthropic.com' })}\n`;
     const { gate, run } = await setup([() => Promise.resolve(fakeChild([stream], 1))], {}, { runtime: 'claude' });
-    const result = await run('outage');
+    const result = await run();
     expect(result.outage).toBeDefined();
     expect(placeOf(gate)).toEqual(noPlace);
   });
@@ -155,7 +160,7 @@ describe('an agent place after a launch ends', () => {
         return ignoring(signal);
       };
       const { gate, run, clock } = await setup([() => Promise.resolve(child)], env, { continuePrompt: null, ...patch });
-      const ended = run(reason);
+      const ended = run();
       let over = false;
       void ended.then(() => (over = true));
       while (!over) {

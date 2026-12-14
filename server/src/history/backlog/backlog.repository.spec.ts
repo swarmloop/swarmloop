@@ -342,6 +342,61 @@ describe('BacklogRepository', () => {
       expect(await backlogs.events(id, 10)).toMatchObject([{ kind: 'main-red', facts: { repository: 'web' } }]);
     }));
 
+  describe('the task write listener', () => {
+    function listening(backlogs: BacklogRepository) {
+      const heard: unknown[] = [];
+      backlogs.registerListener({
+        taskSaved: async (before, after) => void heard.push(['saved', before?.description ?? null, after.description]),
+        taskDeleted: async (gone) => void heard.push(['deleted', gone.slug]),
+        decisionAdded: async (record) => void heard.push(['decided', record.text]),
+      });
+      return heard;
+    }
+
+    it('hears an add, a change, a delete and a decision once each write committed', () =>
+      withBacklogs(async (backlogs) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const heard = listening(backlogs);
+
+        const saved = await backlogs.saveTask(task(id, 'one', { depends: [] }));
+        await backlogs.saveTask({ ...saved, description: 'Changed' });
+        await backlogs.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
+        await backlogs.deleteTask(saved.id as number);
+
+        expect(heard).toEqual([
+          ['saved', null, 'Do the work'],
+          ['saved', 'Do the work', 'Changed'],
+          ['decided', 'Use SQLite'],
+          ['deleted', 'one'],
+        ]);
+      }));
+
+    it('hears nothing of a transaction that rolls back, and waits for the listener before it returns', () =>
+      withBacklogs(async (backlogs) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const heard = listening(backlogs);
+        await expect(
+          backlogs.transaction(async (writers) => {
+            await writers.saveTask(task(id, 'lost', { depends: [] }));
+            throw new Error('stop');
+          }),
+        ).rejects.toThrow('stop');
+        expect(heard).toEqual([]);
+
+        let finished = false;
+        backlogs.registerListener({
+          taskSaved: async () => {
+            await new Promise((resolve) => setImmediate(resolve));
+            finished = true;
+          },
+          taskDeleted: async () => undefined,
+          decisionAdded: async () => undefined,
+        });
+        await backlogs.saveTask(task(id, 'kept', { depends: [] }));
+        expect(finished).toBe(true);
+      }));
+  });
+
   it('writes nothing when a transaction fails', () =>
     withBacklogs(async (backlogs) => {
       const backlog = await seedBacklog(backlogs);

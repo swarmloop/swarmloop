@@ -1,3 +1,5 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { resultAnswer } from '../../testing/result-answer';
 import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
@@ -216,13 +218,14 @@ describe('implement step', () => {
     const root = once.root();
     once.tree('PROJ-69', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-69-implement-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'plan-chat', resumed: true, completed: true, killReason: null, usd: 1.2 })}\n`,
-    );
     const agent = jest.fn().mockResolvedValue(result(reply));
     const app = once.app();
     once.use(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-69', 'implement', {
+      runtime: 'cursor',
+      chatId: 'plan-chat',
+      usd: 1.2,
+    });
     await seed(app, 'PROJ-69', 'approve');
     const done = await app.get(PipelineService).step('implement', 'PROJ-69');
     expect(done.exitCode).toBe(0);
@@ -236,14 +239,15 @@ describe('implement step', () => {
     const root = once.root();
     once.tree('PROJ-691', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-691', 'implement'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-691-implement-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'plan-chat', resumed: true, completed: true, killReason: null, usd: 1.2 })}\n`,
-    );
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-691', 'agent-state', 'implement'), { recursive: true });
     const agent = jest.fn().mockResolvedValue(result(reply));
     const app = once.app();
     once.use(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-691', 'implement', {
+      runtime: 'cursor',
+      chatId: 'plan-chat',
+      usd: 1.2,
+    });
     await seed(app, 'PROJ-691', 'approve');
     const pipeline = app.get(PipelineService);
     const detached = jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ exitCode: 0, message: 'started' });
@@ -269,14 +273,15 @@ describe('implement step', () => {
     const root = once.root();
     once.tree('PROJ-95', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-95', 'implement'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-95-implement-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'plan-chat', resumed: true, completed: true, killReason: null, usd: 1.2 })}\n`,
-    );
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-95', 'agent-state', 'implement'), { recursive: true });
     const agent = jest.fn().mockResolvedValue(result(reply));
     const app = once.app();
     once.use(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-95', 'implement', {
+      runtime: 'cursor',
+      chatId: 'plan-chat',
+      usd: 1.2,
+    });
     await seed(app, 'PROJ-95', 'approve');
     const run = (await app.get(RunRepository).findRun('PROJ-95'))!;
     await app.get(DocumentRepository).putDocument(run, 'return', '## quality\nuse theme.alpha\n');
@@ -290,14 +295,15 @@ describe('implement step', () => {
     const root = once.root();
     once.tree('PROJ-68', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-68', 'plan'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-68-plan-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'plan-chat', resumed: true, completed: true, killReason: null, usd: 1.2 })}\n`,
-    );
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-68', 'agent-state', 'plan'), { recursive: true });
     const agent = jest.fn().mockResolvedValue(result(reply));
     const app = once.app();
     once.use(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-68', 'plan', {
+      runtime: 'cursor',
+      chatId: 'plan-chat',
+      usd: 1.2,
+    });
     await seed(app, 'PROJ-68', 'approve');
     const done = await app.get(PipelineService).step('implement', 'PROJ-68');
     expect(done.exitCode).toBe(0);

@@ -1,8 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { Agent } from '../../../config/agents/agents';
-import { sessionFileName, sessionHome } from '../../../history/accounts/session-group';
+import { sessionSlot } from '../../../agent/run/session';
+import { sessionHome } from '../../../history/accounts/session-group';
+import type { AgentStepRepository } from '../../../history/visits/agent-step.repository';
+import { memoryAgentSteps } from '../../../testing/memory-agent-steps';
 import { agentStateDir } from '../../../sandbox/launch/launch';
 import { plannerChatFor } from './chat';
 import { plannerChatKey } from './chat-key';
@@ -21,25 +24,28 @@ const lastOf = (over: Partial<Last> = {}): Last => ({
 
 describe('plannerChatFor', () => {
   let root: string;
+  let steps: AgentStepRepository;
   beforeEach(() => {
+    steps = memoryAgentSteps();
     root = mkdtempSync(join(tmpdir(), 'planner-chat-'));
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  /** A stored chat of the backlog: its session file and its CLI state folder. */
-  function storeChat(runtime = 'claude'): void {
-    mkdirSync(join(root, 'data'), { recursive: true });
+  /** A stored chat of the backlog: its stored session and its CLI state folder. */
+  async function storeChat(runtime = 'claude'): Promise<void> {
     mkdirSync(agentStateDir(root, KEY, sessionHome('backlog-plan')), { recursive: true });
-    writeFileSync(
-      join(root, 'data', sessionFileName(KEY, 'backlog-plan')),
-      JSON.stringify({ runtime, chatId: 'chat-1', resumed: true, completed: true, killReason: null }),
-    );
+    await sessionSlot(steps, { runKey: KEY, chatKey: KEY, home: sessionHome('backlog-plan'), runtime }).save({
+      chatId: 'chat-1',
+      resumed: true,
+      completed: true,
+      killReason: null,
+    });
   }
   const ask = (last: Last | null, agent: Agent = AGENT, share = 0.5) =>
-    plannerChatFor({ root, share, calls: { lastCallOfChat: async () => last as never } }, 7, agent);
+    plannerChatFor({ root, steps, share, calls: { lastCallOfChat: async () => last as never } }, 7, agent);
 
   it('resumes the stored chat of the backlog that the same agent last used and that is under its share', async () => {
-    storeChat();
+    await storeChat();
     expect(await ask(lastOf({ lastPromptTokens: 499_999 }))).toEqual({ chatKey: KEY, resume: true, reason: null });
   });
 
@@ -48,14 +54,14 @@ describe('plannerChatFor', () => {
   });
 
   it('starts anew when the chat state folder is gone or the call log has no call of the chat', async () => {
-    storeChat();
+    await storeChat();
     expect((await ask(null)).reason).toBe('no stored chat');
     rmSync(agentStateDir(root, KEY, sessionHome('backlog-plan')), { recursive: true });
     expect((await ask(lastOf())).reason).toBe('no stored chat');
   });
 
   it('starts anew on another runtime, model or effort than the chat last ran on', async () => {
-    storeChat();
+    await storeChat();
     expect((await ask(lastOf({ model: 'claude-sonnet-5-5' }))).reason).toBe('agent changed');
     expect((await ask(lastOf({ effort: 'xhigh' }))).reason).toBe('agent changed');
     expect((await ask(lastOf({ runtime: 'codex' }))).reason).toBe('agent changed');
@@ -63,14 +69,14 @@ describe('plannerChatFor', () => {
   });
 
   it('starts anew when the last prompt reached its share of the context', async () => {
-    storeChat();
+    await storeChat();
     const past = await ask(lastOf({ lastPromptTokens: 500_000 }));
     expect(past).toEqual({ chatKey: KEY, resume: false, reason: 'chat past its size limit' });
     expect((await ask(lastOf({ lastPromptTokens: 500_000 }), AGENT, 0.6)).resume).toBe(true);
   });
 
   it('starts anew when the size of the model context is not known', async () => {
-    storeChat('codex');
+    await storeChat('codex');
     const agent: Agent = { runtime: 'codex', model: 'unknown-model' };
     const last = lastOf({ runtime: 'codex', model: 'unknown-model', effort: null });
     expect((await ask(last, agent)).reason).toBe('chat past its size limit');

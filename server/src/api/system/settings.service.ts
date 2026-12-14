@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { StoredModels } from '../../agent/models/stored-models';
 import {
   baseLevelOf,
@@ -12,10 +12,12 @@ import { DefaultsLayout } from '../../config/defaults/layout';
 import { AppConfig, type SwarmloopEnv } from '../../config/env/env';
 import { rawEnv } from '../../config/env/process-env';
 import { SettingSources } from '../../config/defaults/setting-sources';
+import { PeopleService } from '../../auth/people/people.service';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import type { SettingsBody, StoredAgents } from '../../contract/api';
 import type { ServerSetting, SettingsView } from '../../contract/views/settings';
 import { isEffort, type Effort } from '../../contract/steps/effort';
+import { isRetentionDays, RetentionSetting } from '../../history/accounts/retention-setting';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import { codeHostAdapters } from '../../integrations/code-host/adapters';
 import { RUNTIME_NAMES, runtimeFor, type RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
@@ -83,6 +85,8 @@ export class SettingsService {
     private readonly credentials: PersonalCredentials,
     private readonly sources: SettingSources,
     private readonly layout: DefaultsLayout,
+    private readonly retention: RetentionSetting,
+    private readonly people: PeopleService,
   ) {}
 
   async view(actor: string | null): Promise<SettingsView> {
@@ -96,7 +100,21 @@ export class SettingsService {
       paidUse: this.paidUse(),
       modelsLimited: limited,
       server: this.serverSettings(),
+      retention: { days: await this.retention.days(), canChange: login ? await this.people.isAdmin(login) : false },
     };
+  }
+
+  /** Stores the retention days for an admin: 3, 7, 30 or null for never. Anyone else is refused. */
+  async saveRetention(actor: string | null, body: unknown): Promise<SettingsView> {
+    if (!actor || !(await this.people.isAdmin(actor))) {
+      throw new ForbiddenException('only an admin can change the retention');
+    }
+    const days = (body as { days?: unknown } | null)?.days;
+    if (!isRetentionDays(days)) {
+      refuse('days must be 3, 7, 30 or null for never');
+    }
+    await this.retention.set(days);
+    return this.view(actor);
   }
 
   /** Every runtime with a connection, with whether swarmloop can see its paid use past the plan's limit. */

@@ -1,21 +1,19 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { existsSync, mkdirSync } from 'fs';
-import { join } from 'path';
 import { effortFields } from '../../../contract/steps/effort';
 import { helperFor } from '../../../config/agents/agents';
 import { AppConfig } from '../../../config/env/env';
 import { redact } from '../../../config/env/redact';
-import { AGENT_RUNNER, readSession } from '../../../agent/run/runner';
-import { chatStateRemoved } from '../../../agent/run/session';
+import { AGENT_RUNNER } from '../../../agent/run/runner';
+import { chatStateRemoved, sessionSlot } from '../../../agent/run/session';
 import { LoopDetector } from '../../../agent/limits/loop-detector';
 import type { AgentProcessRunner, AgentRunInput as RunnerInput, AgentRunResult } from '../../../agent/run/runner';
 import { RunStop } from '../../../agent/run/stop';
-import { AgentWorkFeed } from '../../../contract/readable-log/readable-log';
-import type { AgentWork } from '../../../contract/readable-log/readable-log';
-import { outputFileFor } from '../../../core/output/attempt-output';
-import { bindToStepScope, recordStepEvent } from '../../../core/output/step-event-scope';
+import { AgentWorkFeed } from '../../../contract/readable-log/work-feed';
+import type { AgentWork } from '../../../contract/readable-log/work-feed';
+import { bindToStepScope, recordStepEvent, withScopeStep } from '../../../core/output/step-event-scope';
 import { AttachmentStore } from '../../../history/files/attachment-store';
-import { sessionFileName } from '../../../history/accounts/session-group';
+import { sessionHome } from '../../../history/accounts/session-group';
+import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import { NO_USAGE } from '../../../agent/stream/since-recorded';
 import type { OpenScope } from '../../../history/agent-calls/agent-call';
 import { AgentCallRecorder } from './agent-call-recorder';
@@ -31,7 +29,7 @@ import { LimitFailover } from '../limits/limit-failover';
 import { ModelHostUnavailable } from '../limits/model-host-unavailable';
 import { AgentStoppedFromOutside } from '../visits/stopped-from-outside';
 import { stoppedFromOutside } from '../../../agent/run/result';
-import type { AgentRunInput } from '../../../agent/run/input';
+import type { AgentRunInput, SessionSlot } from '../../../agent/run/input';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { loopWatch, recordStart, recordWork } from './launch-work';
 import { answerIsReadable, exchangeResult, resultFollowUpRequest, withAnswerErrors } from '../visits/result-exchange';
@@ -60,7 +58,7 @@ function helperInput(request: AgentLaunchRequest): Pick<AgentRunInput, 'helper'>
 
 /** What runOnce has made by the time it builds the runner's input. */
 interface LaunchOwn {
-  sessionFile: string;
+  sessionFile: SessionSlot;
   chatId: string | null;
   call: OpenCall | undefined;
   loop: ReturnType<typeof loopWatch> | undefined;
@@ -69,12 +67,13 @@ interface LaunchOwn {
   work: (item: AgentWork) => void;
 }
 
-/** Starts one agent process for a step: the session file, the prompt prefix, and the run's spend counters. */
+/** Starts one agent process for a step: the session slot, the prompt prefix, and the run's spend counters. */
 @Injectable()
 export class AgentLauncher {
   constructor(
     @Inject(AGENT_RUNNER) private readonly agent: AgentProcessRunner,
     private readonly runStop: RunStop,
+    private readonly agentSteps: AgentStepRepository,
     @Optional() private readonly failover?: LimitFailover,
     @Optional() private readonly config?: AppConfig,
     @Optional() private readonly files?: AttachmentStore,
@@ -87,6 +86,11 @@ export class AgentLauncher {
    * the next agent of its role on a provider limit. The result names the agent when it is not the one asked for.
    */
   async launch(asked: AgentLaunchRequest): Promise<LaunchResult> {
+    // A reviewer's events are stored under its own step, not under the code review's.
+    return withScopeStep(asked.step, () => this.launchWithFailover(asked));
+  }
+
+  private async launchWithFailover(asked: AgentLaunchRequest): Promise<LaunchResult> {
     const request = withAnswerErrors(asked);
     const failover = request.failover ? this.failover : undefined;
     if (!failover) {
@@ -127,11 +131,6 @@ export class AgentLauncher {
   /** Ends the rows a dead process left open in the scope, keeping their streamed cost. The caller settles the dead work; nothing runs on boot. */
   async closeLeftOpen(scope: OpenScope): Promise<void> {
     await this.calls?.closeLeftOpen(scope);
-  }
-
-  /** Counts the requests an attempt's stream holds that no server read while they streamed, on the attempt's rows. */
-  async countStream(...args: Parameters<AgentCallRecorder['countStream']>): Promise<void> {
-    await this.calls?.countStream(...args);
   }
 
   /** A launch on another runtime mounts the CLI of that runtime into the project image. */
@@ -194,12 +193,16 @@ export class AgentLauncher {
     link: CallLink,
   ): Promise<{ result: AgentRunResult; ids: number[] }> {
     assertNotStopped(this.runStop, request.key);
-    const directory = join(request.root, 'data');
-    mkdirSync(directory, { recursive: true });
     const session = sessionStepOf(request);
     const chat = request.chatKey ?? request.key;
-    const sessionFile = join(directory, sessionFileName(chat, session));
-    const stored = await readSession(sessionFile, request.runtime);
+    const home = sessionHome(session);
+    const sessionFile = sessionSlot(this.agentSteps, {
+      runKey: request.key,
+      chatKey: chat,
+      home,
+      runtime: request.runtime,
+    });
+    const stored = await sessionFile.read();
     const removed = chatStateRemoved(request.root, chat, session, stored);
     const chatId = request.resume === false || removed ? null : (stored?.chatId ?? null);
     const launch = {
@@ -209,7 +212,7 @@ export class AgentLauncher {
       chatId,
       resumed: chatId !== null,
     };
-    recordStart(request, launch, existsSync(sessionFile), removed);
+    recordStart(request, launch, (await this.agentSteps.session(chat, home)) !== null, removed);
     const call = await this.calls?.begin(request, { chatId, ...link });
     const feed = new AgentWorkFeed([request.workspace, ...request.mounts.map((mount) => mount.containerPath)], () =>
       performance.now(),
@@ -263,7 +266,6 @@ export class AgentLauncher {
           ? undefined
           : withRules(withLogReads(withAttachments(request.freshPrompt, names))),
       workspace: request.workspace,
-      outputFile: outputFileFor(request.root, request.key, request.step, request.run.activeAttempt),
       sessionFile,
       runtime: request.runtime,
       model: request.model,
@@ -321,7 +323,7 @@ export class AgentLauncher {
   }
 }
 
-/** The step whose session file a launch reads and writes: its own step's, unless a one-off chat names another. */
+/** The step whose session a launch reads and writes: its own step's, unless a one-off chat names another. */
 function sessionStepOf(request: AgentLaunchRequest): string {
   return request.session ?? request.step;
 }

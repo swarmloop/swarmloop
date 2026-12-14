@@ -115,15 +115,16 @@ describe('runShell', () => {
 
     const result = await runShell(w.deps, w.input, w.launch, COMMAND, w.mount, 'setup');
 
-    const names = readdirSync(join(w.root, 'data', 'run-logs', 'r1'));
+    const logs = join(w.root, 'data', 'runs', 'r1', 'logs');
+    const names = readdirSync(logs).filter((name) => name !== 'setup-output-log.txt');
     expect(names).toHaveLength(1);
     expect(names[0]).toMatch(/^implement-attempt-1-setup-repo-[0-9a-f]{8}-log\.txt$/);
-    const all = fileLines(join(w.root, 'data', 'run-logs', 'r1', names[0]));
+    const all = fileLines(join(logs, names[0]));
     expect(all).toHaveLength(500);
     const [mark, ...rest] = result.tail.split('\n');
     expect(mark).toBe(`… 420 earlier lines not shown; the whole output: /work/logs/${names[0]}`);
     expect(rest).toEqual(all.slice(-80));
-    expect(existsSync(join(w.root, 'data', 'r1-setup-output.txt'))).toBe(true);
+    expect(existsSync(join(logs, 'setup-output-log.txt'))).toBe(true);
   });
 
   it('adds no mark to a short output', async () => {

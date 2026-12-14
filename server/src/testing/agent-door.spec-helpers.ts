@@ -1,8 +1,10 @@
 import type { Type } from '@nestjs/common';
+import { memoryAgentSteps } from './memory-agent-steps';
 import { RunStop } from '../agent/run/stop';
 import { AppConfig } from '../config/env/env';
 import { Clock } from '../core/clock';
 import { DocumentRepository } from '../history/documents/document.repository';
+import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { VisitStartRepository } from '../history/visits/visit-start.repository';
@@ -34,13 +36,22 @@ export function doorAround(
     app.get(Clock),
     app.get(TurnInput),
     app.get(AgentCallTextRepository),
+    app.get(AgentStepRepository),
   );
 }
 
-/** A door that launches every outside start through `launch`, hands out start ids, and records the links of visits. */
-export function launchingDoor(launch: (request: never) => Promise<unknown>, links: [string, number][] = []): AgentDoor {
+/**
+ * A door that launches every outside start through `launch`, hands out start ids, and records the links of visits. Its
+ * `agentSteps` hold the sessions of the chats the specs seed.
+ */
+export function launchingDoor(
+  launch: (request: never) => Promise<unknown>,
+  links: [string, number][] = [],
+  agentSteps: AgentStepRepository = memoryAgentSteps(),
+): AgentDoor {
   let started = 0;
   return {
+    agentSteps,
     outside: async (start: { admitted?: (id: string) => void }, request: never) => {
       started += 1;
       start.admitted?.(`start-${started}`);

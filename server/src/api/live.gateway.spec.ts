@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import type { RunQueriesService } from './run-queries/run-queries.service';
-import type { RunListRows } from './run-queries/run-list-rows';
+import type { RunListRows } from './run-queries/run-list/rows';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { enteredBefore } from '../core/output/entered-marks';
 import { allowHandshake, LiveGateway } from './live.gateway';
@@ -74,7 +74,7 @@ describe('LiveGateway', () => {
       gateway.server = serverOf(1, watched, sent);
       gateway.onModuleInit();
       const entry = { key: 'run-1', step: 'plan', line: 'hello' };
-      hub.log(entry as unknown as Parameters<LiveHub['log']>[0]);
+      hub.log(entry);
       gateway.onModuleDestroy();
       return { sent, entry };
     }

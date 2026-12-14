@@ -40,7 +40,7 @@ import { RunAnswersService } from '../api/run-commands/run-answers.service';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { RunSubtaskCommandsService } from '../api/run-commands/run-subtask-commands.service';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
-import { RunListRows } from '../api/run-queries/run-list-rows';
+import { RunListRows } from '../api/run-queries/run-list/rows';
 import { EtaSummary } from '../pipeline/eta-summary';
 import { RunReport } from '../steps/shared/reports/run-report';
 import { RunRebaseService } from '../api/run-commands/run-rebase.service';

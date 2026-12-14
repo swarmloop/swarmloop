@@ -84,7 +84,7 @@ describe('migration guard', () => {
     expect(tables(directory)).not.toContain('release_meta');
   });
 
-  it('backs up an existing database before a pending migration, with the session files', async () => {
+  it('backs up an existing database before a pending migration, and no session folder next to it', async () => {
     seedMigratedDatabase(directory);
     const db = new Database(join(directory, 'data', 'swarmloop.sqlite'));
     db.exec(`INSERT INTO checkouts (name, path) VALUES ('main', '/work/main')`);
@@ -98,9 +98,8 @@ describe('migration guard', () => {
     const backup = openBackup(directory, file);
     expect(backup.prepare('SELECT name FROM checkouts').all()).toEqual([{ name: 'main' }]);
     backup.close();
-    expect(readdirSync(join(directory, 'data', 'backups', file.replace('.sqlite.gz', '.sessions')))).toEqual([
-      'PROJ-1-plan-session.json',
-    ]);
+    // The sessions are rows of the backed-up database; no file of data/ is read or copied.
+    expect(existsSync(join(directory, 'data', 'backups', file.replace('.sqlite.gz', '.sessions')))).toBe(false);
     expect(tables(directory)).toContain('later_1799000000000');
   });
 
