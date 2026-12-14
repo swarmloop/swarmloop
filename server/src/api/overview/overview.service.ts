@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
 import { Clock } from '../../core/clock';
-import { RunRepository } from '../../history/runs/run.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { rangeStart } from '../stats/stats';
 import { AllTimeFactsService } from './all-time-facts';
@@ -16,7 +15,6 @@ export class OverviewService {
     private readonly clock: Clock,
     private readonly stats: StatsRepository,
     private readonly allTime: AllTimeFactsService,
-    private readonly runs: RunRepository,
     private readonly backlogs: BacklogFacts,
   ) {}
 
@@ -28,8 +26,7 @@ export class OverviewService {
       mergedRuns: true,
       milestones: true,
     });
-    const durations = await this.runs.durationByRun(undefined, rows.durationRows);
-    return OverviewFigures.count(rows, durations, { range, tzOffset }, now, floor);
+    return OverviewFigures.count(rows, { range, tzOffset }, now, floor);
   }
 
   /**

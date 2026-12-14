@@ -134,6 +134,10 @@ export class AgentExchangeEntity {
   @Column({ name: 'own_usd', type: 'float', default: 0 })
   ownUsd!: number;
 
+  /** 1 once the row is counted into its run or planner turn. */
+  @Column({ type: 'integer', default: 0 })
+  kept!: number;
+
   @Column({ name: 'end_kind', type: 'text', nullable: true })
   endKind!: string | null;
 

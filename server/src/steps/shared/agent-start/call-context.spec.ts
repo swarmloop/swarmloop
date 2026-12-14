@@ -14,7 +14,7 @@ function contexts({ runs, starts = [], tasks = {} }: Fixture): CallContexts {
     {
       findRun: async (key: string) => runs[key] ?? null,
       findById: async (id: number) => byId.find((run) => run.id === id) ?? null,
-      children: async (run: { children?: string[] }) => run.children ?? [],
+      childLines: async (run: { children?: string[] }) => run.children ?? [],
     } as never,
     {
       findTaskByRunKey: async (key: string) => tasks[key] ?? null,

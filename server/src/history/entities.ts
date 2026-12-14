@@ -116,6 +116,10 @@ export class LoopEventEntity {
 
   @Column({ name: 'created_at' })
   createdAt!: string;
+
+  /** 1 once the row is counted into its run's returns. */
+  @Column({ type: 'integer', default: 0 })
+  kept!: number;
 }
 
 @Entity('checkouts')

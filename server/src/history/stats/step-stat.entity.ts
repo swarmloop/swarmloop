@@ -89,6 +89,14 @@ export class StepStatEntity {
   @Column({ type: 'integer', default: 0 })
   resumed!: number;
 
+  /** The time of the visit's calls other than helpers, kept for the code-review report time. */
+  @Column({ name: 'report_ms', type: 'integer', default: 0 })
+  reportMs!: number;
+
+  /** 1 once the visit's figures are counted into its run. */
+  @Column({ type: 'integer', default: 0 })
+  kept!: number;
+
   /** What the run waited for between the end of the visit before and this visit's first event. Null for the first visit. */
   @Column({ name: 'prepared_ms', type: 'integer', nullable: true })
   preparedMs!: number | null;

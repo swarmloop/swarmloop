@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
@@ -98,12 +99,29 @@ describe('a run with a 10 MB log', () => {
     await withBigRun(async (queries, app) => {
       const run = await save(app.get(RunRepository), 'proj-merged', 'implement', 'done');
       await app.get(DataSource).query(`UPDATE runs SET merge_outcome = ? WHERE id = ?`, ['{"merged":{}}', run.id]);
+      // A visit's money and tokens are the sums of the calls it holds.
+      const calls = app.get(AgentCallRepository);
+      const call = await calls.open({
+        kind: 'call',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        resumed: false,
+        runtime: 'claude',
+        model: 'm',
+        requestText: '',
+      });
+      await calls.addRequest(call, {
+        model: 'm',
+        input: 10,
+        cacheRead: 0,
+        cacheWrite: 0,
+        output: 5,
+        usd: 1.5,
+        price: {},
+      });
       await app.get(VisitRepository).finishVisit(run, {
         ...repositoryVisit(),
         step: 'implement',
-        usd: 1.5,
-        tokensIn: 10,
-        tokensOut: 5,
+        callIds: [call],
         documents: [
           { kind: 'log', fileName: '', body: 'old one\nold two' },
           { kind: 'report', fileName: '', body: 'the report' },

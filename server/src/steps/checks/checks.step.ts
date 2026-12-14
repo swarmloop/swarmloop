@@ -124,7 +124,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
   /** The mockups the plans of the run and of its parts drew: the only writes the mockups folder may have. */
   private async plannedMockups(run: RunEntity): Promise<PlanMockup[]> {
     const { documents, runs } = this.kernel;
-    const runIds = [run.id, ...(await runs.children(run)).map((child) => child.id)];
+    const runIds = [run.id, ...(await runs.childLines(run)).map((child) => child.id)];
     return (await Promise.all(runIds.map((id) => drawnMockups(documents, id)))).flat();
   }
 

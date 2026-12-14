@@ -196,8 +196,8 @@ export class BacklogTurnRunner {
   }
 
   /**
-   * Saves the fields a launch gives the turn over its stored row, which the door and the planner write too, with its cost
-   * and tokens as the log sums them for the turn's key, and when its last launch ended.
+   * Saves the fields a launch gives the turn over its stored row, which the door and the planner write too, and when its
+   * last launch ended. The turn's cost and tokens are kept on its row by the call log, so a save does not write them.
    */
   private async withLogCost(row: BacklogTurnRecord, own: Partial<BacklogTurnRecord>): Promise<BacklogTurnRecord> {
     const stored = (await this.chat.findTurn(row.turnKey)) ?? row;
@@ -205,8 +205,6 @@ export class BacklogTurnRunner {
       ...stored,
       ...own,
       finishedAt: this.clock.iso(),
-      usd: await this.calls.spendOfTurn(row.turnKey),
-      ...(await this.calls.turnTokens(row.turnKey)),
     });
   }
 

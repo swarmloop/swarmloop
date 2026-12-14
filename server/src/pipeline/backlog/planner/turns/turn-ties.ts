@@ -97,7 +97,7 @@ export class TurnTies {
     const run = await this.runs.findRun(key);
     const parentId = run?.parentRunId ?? null;
     const parent = parentId === null ? null : await this.runs.findById(parentId);
-    const epic = parent?.key ?? (run && (await this.runs.children(run)).length > 0 ? run.key : undefined);
+    const epic = parent?.key ?? (run && (await this.runs.childLines(run)).length > 0 ? run.key : undefined);
     const task = tasks.find((row) => row.runKey === key || (epic !== undefined && row.runKey === epic));
     if (!run && !task) return null;
     return { ...(task ? { task: task.slug } : {}), run: key, ...(epic ? { epic } : {}), general: false };

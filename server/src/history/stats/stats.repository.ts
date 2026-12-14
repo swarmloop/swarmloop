@@ -31,7 +31,8 @@ const PROMPT_FOR_TITLE = `CASE WHEN instr(ltrim(substr(run.prompt, 1, ${PROMPT_P
 const RUN_COLUMNS = `run.id AS id, run.key AS key, run.title AS title, run.parent_run_id AS parentRunId,
   run.status AS status, run.runtime AS runtime, run.created_at AS createdAt, run.state AS state,
   ${plannedColumn('run')}, run.merge_outcome AS mergeOutcome, run.done_at AS doneAt, run.started_by AS startedBy,
-  run.milestone_id AS milestoneId`;
+  run.milestone_id AS milestoneId,
+  run.spent_usd AS spentUsd, run.active_ms AS activeMs`;
 
 /** The columns of the runs that hold a task of a milestone, and the milestone and backlog they belong to. */
 const TASK_COLUMNS = `run.backlog_id AS backlogId, run.task_id AS taskId, run.task_note AS taskNote,
@@ -96,7 +97,7 @@ interface CountedReading extends RangeRows {
 }
 
 /** What `families` gives: every row of the runs of some families, with no range. */
-export type FamilyRows = Pick<CountedReading, 'runs' | 'doneRuns' | 'steps' | 'loops' | 'durationRows'>;
+export type FamilyRows = Pick<CountedReading, 'runs' | 'doneRuns' | 'steps' | 'loops'>;
 
 /** What `counted` reads besides the runs created in the range. */
 interface CountedScope {
@@ -175,7 +176,7 @@ export class StatsRepository {
 
   /**
    * Every run of the families (a top-level run and its subtasks) that hold the runs with these keys, with all their step
-   * rows, loop rows and duration rows, in a fixed number of statements, each filtered by those runs' ids or keys. The
+   * rows and loop rows, in a fixed number of statements, each filtered by those runs' ids or keys. The
    * done runs come with no range: the caller applies its own.
    */
   async families(runKeys: string[]): Promise<FamilyRows> {
@@ -184,7 +185,6 @@ export class StatsRepository {
       doneRuns: [],
       steps: [],
       loops: [],
-      durationRows: { stats: [], reportMs: new Map() },
     };
     if (runKeys.length === 0) {
       return empty;
@@ -201,9 +201,9 @@ export class StatsRepository {
       false,
     );
     const scope = { since: null, runIds: runs.map((run) => run.id), onlyRuns: true };
-    const { steps, durationRows } = await stepRows(this.steps.manager, scope);
+    const { steps } = await stepRows(this.steps.manager, scope);
     const loops = await loopRows(this.loops.manager, scope);
-    return { runs, doneRuns, steps, loops, durationRows };
+    return { runs, doneRuns, steps, loops };
   }
 
   /** The tasks of every milestone with their task state, as `counted` gives them for `milestones`. */

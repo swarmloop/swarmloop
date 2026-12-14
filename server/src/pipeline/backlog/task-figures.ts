@@ -6,7 +6,6 @@ import { isEpic } from '../../contract/steps/subtask';
 import type { LiveRun } from '../../eta/eta.types';
 import { runEta } from '../../eta/run-eta';
 import { runKind } from '../../eta/working-time';
-import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { MilestoneRow, SummaryTask } from '../../history/backlog/summary-reads';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { MERGE_REQUEST, mergeRequestUrls } from '../../history/documents/merge-request-blocks';
@@ -14,6 +13,7 @@ import type { RunEntity } from '../../history/entities';
 import type { FinalFigures } from '../../history/figures/final-figures';
 import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { storedState, type TaskStateRow } from '../../history/run-state';
+import type { SubtaskLine } from '../../history/runs/subtasks/line';
 import { RunRepository } from '../../history/runs/run.repository';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { EtaSummary } from '../eta-summary';
@@ -53,7 +53,6 @@ function liveRunOf(
 export class TaskFigures {
   constructor(
     private readonly runs: RunRepository,
-    private readonly calls: AgentCallRepository,
     private readonly waitLog: RunWaitLog,
     private readonly documents: DocumentRepository,
     private readonly etas: EtaSummary,
@@ -66,17 +65,10 @@ export class TaskFigures {
   async of(runs: ReadonlyMap<string, RunEntity>): Promise<BacklogFigures> {
     const started = [...runs.values()];
     // Only a split run has subtasks, so the others cost no read of them.
-    const children = new Map(
-      await Promise.all(
-        started.map(async (run) => [run.key, isEpic(run) ? await this.runs.children(run) : []] as const),
-      ),
-    );
-    const everyRun = [...started, ...[...children.values()].flat()];
-    const open = everyRun.filter((run) => run.status !== 'done');
+    const lines = await this.runs.children(started.filter(isEpic).map((run) => run.id));
     const openStarted = started.filter((run) => run.status !== 'done');
-    const [stored, spend, waits, table, requests] = await Promise.all([
-      this.figures.of(everyRun),
-      this.calls.spendOfRuns(open.map((run) => run.key)),
+    const [stored, waits, table, requests] = await Promise.all([
+      this.figures.of(started),
       this.waitLog.waitsOf(openStarted.map((run) => run.id)),
       this.etas.table(),
       this.documents.latestDocuments(
@@ -87,14 +79,11 @@ export class TaskFigures {
     const urls = new Map(requests.map((document) => [document.runId, mergeRequestUrls(document.body)]));
     const now = this.clock.now();
     const at = new Date(now).toISOString();
-    const usdOf = (run: RunEntity) => stored.get(run.key)?.usd ?? spend.get(run.key) ?? 0;
     const byRun = new Map<string, TaskFigure>();
     const lives = new Map<string, LiveRun>();
     for (const run of started) {
       const kept = stored.get(run.key);
-      const subtasks = (children.get(run.key) ?? []).map((child) =>
-        this.subtaskOf(child, usdOf(child), elapsedOf(child, now, stored.get(child.key))),
-      );
+      const subtasks = (lines.get(run.id) ?? []).map((child) => this.subtaskOf(child, elapsedOfLine(child, now)));
       const live = liveRunOf(
         run,
         kept?.waits ?? (waits.get(run.id) ?? []).map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
@@ -102,7 +91,7 @@ export class TaskFigures {
       lives.set(run.key, live);
       byRun.set(run.key, {
         step: run.currentStep || null,
-        usd: subtasks.reduce((sum, subtask) => sum + subtask.usd, usdOf(run)),
+        usd: subtasks.reduce((sum, subtask) => sum + subtask.usd, run.spentUsd),
         elapsedMs: elapsedOf(run, now, kept),
         etaMs: runEta(live, table, at)?.leftMs ?? null,
         mergeRequests: kept?.mergeRequests ?? urls.get(run.id) ?? [],
@@ -142,13 +131,13 @@ export class TaskFigures {
     );
   }
 
-  private subtaskOf(child: RunEntity, usd: number, elapsedMs: number): BacklogSubtaskView {
+  private subtaskOf(child: SubtaskLine, elapsedMs: number): BacklogSubtaskView {
     return {
       title: child.title ?? child.taskId ?? child.key,
       state: storedState(child).state,
       step: child.currentStep || null,
       runKey: child.key,
-      usd,
+      usd: child.spentUsd,
       elapsedMs,
     };
   }
@@ -157,6 +146,13 @@ export class TaskFigures {
 /** The figures of a task with no run yet. */
 export function noFigures(): TaskFigure {
   return { step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtasks: [] };
+}
+
+/** How long a subtask has been going, or took once it is done: the way a done run's figures count it. */
+function elapsedOfLine(line: SubtaskLine, now: number): number {
+  const created = Date.parse(line.createdAt);
+  if (line.doneAt && storedState(line).state === 'done') return Math.max(0, Date.parse(line.doneAt) - created);
+  return Math.max(0, now - created);
 }
 
 /** How long a run has been going, or took once it is done: the stored figure of a run that ended. */

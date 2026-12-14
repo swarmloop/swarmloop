@@ -3,10 +3,12 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import type { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { summarizeSamples } from './visit';
 import type { VisitDraft } from './visit';
+import { holdAttemptCalls, writeVisitSums } from '../kept-figures/visit-sums';
+import { activeMsOfRuns } from '../runs/run-durations';
 import { StepStatEntity, ResourceSampleEntity, HttpCallEntity, DocumentEntity } from '../entities';
 import type { RunEntity } from '../entities';
 
-export interface VisitTables {
+interface VisitTables {
   stepStats: Repository<StepStatEntity>;
   samples: Repository<ResourceSampleEntity>;
   httpCalls: Repository<HttpCallEntity>;
@@ -33,6 +35,7 @@ export async function nextAttempt(stepStats: Repository<StepStatEntity>, runId: 
   return all - limited + 1;
 }
 
+/** Stores a visit; `stepStats` and the other tables belong to the transaction it runs in. */
 export async function insertVisit(
   { stepStats, samples, httpCalls, documents }: VisitTables,
   calls: AgentCallRepository,
@@ -60,9 +63,6 @@ export async function insertVisit(
       exitCode: visit.exitCode,
       killReason: visit.killReason,
       reasonCode: visit.code ?? null,
-      tokensIn: visit.tokensIn,
-      tokensOut: visit.tokensOut,
-      usd: visit.usd,
       cpuAvg: stats.cpuAvg,
       cpuPeak: stats.cpuPeak,
       memAvg: stats.memAvg,
@@ -72,6 +72,7 @@ export async function insertVisit(
       shellEdits: visit.shellEdits ?? 0,
       checkedCommits: visit.checkedCommits ? JSON.stringify(visit.checkedCommits) : null,
       attemptId,
+      kept: 1,
     }),
   );
   for (const sample of visit.samples) {
@@ -85,7 +86,11 @@ export async function insertVisit(
       }),
     );
   }
-  await calls.linkVisit(visit.callIds ?? [], stat.id);
+  const manager = stepStats.manager;
+  await calls.linkVisit(visit.callIds ?? [], stat.id, manager);
+  await holdAttemptCalls(manager, [stat.id]);
+  await writeVisitSums(manager, [stat.id]);
+  await keepRunFigures(manager, run.id, stats);
   for (const call of visit.httpCalls) {
     await httpCalls.save(
       httpCalls.create({
@@ -120,5 +125,19 @@ export async function insertVisit(
       );
     }
   }
-  return stat;
+  // The row now holds the sums of its calls, which the saved copy does not.
+  return stepStats.findOneByOrFail({ id: stat.id });
+}
+
+/** Sets the run's active time from its step rows and raises its peaks to the visit's, in the visit's transaction. */
+async function keepRunFigures(
+  manager: EntityManager,
+  runId: number,
+  peaks: { cpuPeak: number; memPeak: number },
+): Promise<void> {
+  const activeMs = (await activeMsOfRuns(manager, [runId])).get(runId) ?? 0;
+  await manager.query(
+    `UPDATE runs SET active_ms = ?, cpu_peak = MAX(cpu_peak, ?), mem_peak = MAX(mem_peak, ?) WHERE id = ?`,
+    [activeMs, peaks.cpuPeak, peaks.memPeak, runId],
+  );
 }

@@ -22,7 +22,7 @@ function reportOf(stored: string | null): RunReport {
     none as never,
     none as never,
     none as never,
-    { children: () => Promise.resolve([]) } as never,
+    { childLines: () => Promise.resolve([]) } as never,
     clock,
   );
 }

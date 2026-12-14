@@ -1,5 +1,6 @@
 import type { DataSource } from 'typeorm';
 import type { AgentCallRepository } from './agent-call.repository';
+import { BacklogTurnEntity } from '../backlog/planner.entities';
 import { seedPastPing } from '../past-ping.spec-helpers';
 
 const AT = '2026-11-26T10:00:00.000Z';
@@ -65,11 +66,25 @@ export async function seedCall(log: AgentCallRepository, call: SeededCall): Prom
   return settle(log, id, call);
 }
 
-/** Writes one finished row of a backlog planner turn's launch, which the log keys by the turn, and returns its id. */
+/**
+ * Writes one finished row of a backlog planner turn's launch, which the log keys by the turn, and returns its id.
+ * The turn's own row is stored first when it is not, since the log keeps the turn's usd and tokens on it.
+ */
 export async function seedTurnCall(
   log: AgentCallRepository,
   call: Omit<SeededCall, 'runKey'> & { turnKey: string },
 ): Promise<number> {
+  const { manager } = (log as unknown as { dataSource: DataSource }).dataSource;
+  if (!(await manager.existsBy(BacklogTurnEntity, { turnKey: call.turnKey }))) {
+    await manager.insert(BacklogTurnEntity, {
+      backlogId: 1,
+      turnKey: call.turnKey,
+      status: 'running',
+      reason: '',
+      nextTryAt: null,
+      createdAt: AT,
+    });
+  }
   const id = await log.open({
     ...COMMON,
     kind: 'call',

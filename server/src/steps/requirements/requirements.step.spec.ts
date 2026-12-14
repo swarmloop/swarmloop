@@ -18,6 +18,8 @@ import { DataSource } from 'typeorm';
 
 import { AgentExchangeEntity, DocumentEntity, HttpCallEntity, StepStatEntity } from '../../history/entities';
 
+import { REQUIREMENTS_SOURCE } from '../../integrations/requirements-source/requirements-source.module';
+import type { RequirementsSource } from '../../integrations/requirements-source/requirements-source';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 
@@ -121,6 +123,24 @@ describe('requirements step', () => {
       const result = await app.get(PipelineService).run('PROJ-2', { prompt: 'Do the ticket' });
       expect(result.exitCode).toBe(0);
       expect(fetch).toHaveBeenCalledWith('PROJ-2', expect.any(String), 'ann');
+    } finally {
+      await app.close();
+      await server.close();
+    }
+  });
+
+  it('gives the source the spend kept on the run row, not a sum of the log, and leaves it as it was', async () => {
+    const server = await listen();
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-spend-'));
+    const app = await boot(root, server.base, 'direct', jest.fn().mockResolvedValue('pasted-body'), jest.fn());
+    try {
+      const write = jest.spyOn(app.get<RequirementsSource>(REQUIREMENTS_SOURCE), 'write');
+      await save(app.get(RunRepository), 'PROJ-2', 'requirements', 'waiting');
+      await app.get(DataSource).query(`UPDATE runs SET spent_usd = 0.75 WHERE key = 'PROJ-2'`);
+      const result = await app.get(PipelineService).run('PROJ-2', { prompt: 'Do the ticket' });
+      expect(result.exitCode).toBe(0);
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({ key: 'PROJ-2', spentUsd: 0.75 }));
+      expect((await app.get(RunRepository).findRun('PROJ-2'))?.spentUsd).toBe(0.75);
     } finally {
       await app.close();
       await server.close();

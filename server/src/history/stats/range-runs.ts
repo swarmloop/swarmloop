@@ -2,7 +2,12 @@ import type { RunEntity } from '../entities';
 import type { StatsTaskRow } from './milestone-tasks';
 
 export type StatsRunRow = Pick<RunEntity, 'id' | 'key' | 'prompt' | 'status' | 'runtime' | 'createdAt'> &
-  Partial<Pick<RunEntity, 'title' | 'parentRunId' | 'state' | 'mergeOutcome' | 'doneAt' | 'startedBy'>> & {
+  Partial<
+    Pick<
+      RunEntity,
+      'title' | 'parentRunId' | 'state' | 'mergeOutcome' | 'doneAt' | 'startedBy' | 'spentUsd' | 'activeMs'
+    >
+  > & {
     /** 1 for a planned run: a backlog task that has not started. */
     planned?: number;
     /** The milestone the run holds a task of, or null for a run with none. */

@@ -4,6 +4,8 @@ import { NO_USAGE } from '../../../agent/stream/since-recorded';
 import { Clock } from '../../../core/clock';
 import type { AgentCallRow, CallStart, ModelUsage, OpenScope, Tie } from '../../../history/agent-calls/agent-call';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
+import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { RunRepository } from '../../../history/runs/run.repository';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { CallContexts } from './call-context';
 import type { CallContext, CallSubject } from './call-context';
@@ -33,6 +35,8 @@ export class AgentCallRecorder {
 
   constructor(
     private readonly calls: AgentCallRepository,
+    private readonly runs: RunRepository,
+    private readonly chat: BacklogChatRepository,
     private readonly contexts: CallContexts,
     private readonly clock: Clock,
   ) {}
@@ -50,14 +54,12 @@ export class AgentCallRecorder {
       startReason: opening.followUp ? 'follow-up' : opening.replacesId !== undefined ? 'failover' : context.startReason,
     });
     const before = await this.spendBefore(context, opening.chatId, last);
-    const spent = () =>
-      context.owner === 'turn' ? this.calls.spendOfTurn(context.key) : this.calls.spendOfRun(context.key);
     const id = await this.calls.open(draft);
     // The ties its events name are known before the call runs, so a call that dies keeps them.
     if (request.call?.ties) {
       await this.calls.setTies(id, await request.call.ties(undefined));
     }
-    return new OpenCall(id, before, draft, this.calls, this.clock, this.logger, spent);
+    return new OpenCall(id, before, draft, this.calls, this.clock, this.logger);
   }
 
   /** Writes the row of a start the door refused, with its reason. */
@@ -175,6 +177,14 @@ export class AgentCallRecorder {
     return Math.max(0, (this.clock.now() - since) / MINUTE_MS);
   }
 
+  private async runSpend(key: string): Promise<number> {
+    return (await this.runs.findRun(key))?.spentUsd ?? 0;
+  }
+
+  private async turnSpend(key: string): Promise<number> {
+    return (await this.chat.findTurn(key))?.usd ?? 0;
+  }
+
   private async spendBefore(
     context: CallContext,
     chatId: string | null,
@@ -182,7 +192,7 @@ export class AgentCallRecorder {
   ): Promise<SpendBefore> {
     const turn = context.owner === 'turn';
     const [spentUsd, chatSpentUsd] = await Promise.all([
-      turn ? this.calls.spendOfTurn(context.key) : this.calls.spendOfRun(context.key),
+      turn ? this.turnSpend(context.key) : this.runSpend(context.key),
       chatId === null ? 0 : this.calls.spendOfChat(chatId),
     ]);
     const reported =

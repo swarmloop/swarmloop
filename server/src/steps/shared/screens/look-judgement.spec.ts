@@ -81,9 +81,9 @@ async function setup(key = 'PROJ-1') {
   return { config, mounts, render, redraw, clone };
 }
 
-const noRuns = { findById: async () => null, children: async () => [] } as unknown as Pick<
+const noRuns = { findById: async () => null, childRuns: async () => [] } as unknown as Pick<
   RunRepository,
-  'findById' | 'children'
+  'findById' | 'childRuns'
 >;
 
 describe('judgedLooks', () => {
@@ -118,7 +118,7 @@ describe('judgedLooks', () => {
     redraw();
     const parent = run('PROJ-1', { id: 7, prompt: 'branch: main' });
     const part = run('PROJ-1-a', { id: 8, parentRunId: 7, taskId: 'a' });
-    const runs = { findById: async (id: number) => (id === 7 ? parent : null), children: async () => [] };
+    const runs = { findById: async (id: number) => (id === 7 ? parent : null), childRuns: async () => [] };
     const tasks = JSON.stringify([{ id: 'a', title: 'Page', description: '', files: [MOCKUP], proof: '' }]);
     const documents = documentsOf({ 'PROJ-1': { subtasks: tasks } });
     const looks = await judgedLooks({ config, runs: runs, documents }, part, mounts, ['overview']);

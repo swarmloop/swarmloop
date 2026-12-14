@@ -23,7 +23,7 @@ export class EpicLeftovers {
     for (const epic of await this.runs.listDoneEpicsWithOpenSubtasks()) {
       const { outcome: epicOutcome } = storedState(epic);
       if (epicOutcome !== 'merged' && epicOutcome !== 'closed') continue;
-      const children = await this.runs.children(epic);
+      const children = await this.runs.childRuns(epic);
       if (children.length === 0) continue;
       const tasks = parseSubtasks(await this.documents.latestBody(epic.key, SUBTASKS_KIND));
       for (const child of children) {

@@ -48,7 +48,7 @@ function depsOf(
     visits: { listStats: () => Promise.resolve(input.stats ?? []) },
     flows: { activePhases: () => Promise.resolve(input.phases ?? ['checks', 'code-review', 'ci']) },
     checkCommands: { list: () => Promise.resolve(input.rows ?? []) },
-    runs: { children: () => Promise.resolve(input.children ?? []) },
+    runs: { childLines: () => Promise.resolve(input.children ?? []) },
     clock: { now: () => NOW },
   } as unknown as ReportFactsDeps;
 }
