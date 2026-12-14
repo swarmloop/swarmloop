@@ -1,0 +1,191 @@
+import type { Browser, BrowserContext, Page, Response } from '@playwright/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rendererFixtures } from './renderer-fixtures.spec-helpers';
+
+type Fixture = (args: Record<string, unknown>, use: (value: unknown) => Promise<void>, info?: unknown) => Promise<void>;
+
+function fixtureOf(name: keyof typeof rendererFixtures): { run: Fixture } {
+  const entry: unknown = rendererFixtures[name];
+  if (!Array.isArray(entry)) throw new Error(`fixture ${name} is not a tuple`);
+  return { run: entry[0] as Fixture };
+}
+
+interface Log {
+  events: string[];
+  appFails?: boolean;
+}
+
+function answerOf(): Response {
+  return {
+    url: () => 'http://x/swarmloop-api/overview',
+    request: () => ({ timing: () => ({ responseEnd: 5 }) }),
+    finished: () => Promise.resolve(null),
+  } as unknown as Response;
+}
+
+/** A browser whose contexts open a popup that loads the app at once; every close is written to the log. */
+function fakeBrowser(log: Log): Browser {
+  const page = (name: string): Page =>
+    ({
+      close: () => {
+        log.events.push(`closed page of ${name}`);
+        return Promise.resolve();
+      },
+      goto: () => {
+        if (log.appFails) return Promise.reject(new Error('net::ERR_CONNECTION_REFUSED'));
+        return Promise.resolve({ request: () => ({ timing: () => ({ responseEnd: 3 }) }) });
+      },
+      waitForResponse: () => Promise.resolve(answerOf()),
+      on: () => undefined,
+    }) as unknown as Page;
+  let count = 0;
+  const newContext = (): Promise<BrowserContext> => {
+    const name = `context ${++count}`;
+    return Promise.resolve({
+      newPage: () =>
+        Promise.resolve({
+          waitForEvent: () => Promise.resolve(page(name)),
+          evaluate: () => Promise.resolve(),
+          close: () => Promise.resolve(),
+        }),
+      close: () => {
+        log.events.push(`closed ${name}`);
+        return Promise.resolve();
+      },
+    } as unknown as BrowserContext);
+  };
+  return {
+    newContext,
+    close: () => {
+      log.events.push('closed browser');
+      return Promise.resolve();
+    },
+  } as unknown as Browser;
+}
+
+describe('rendererFixtures', () => {
+  let log: Log;
+  let written: string[];
+
+  beforeEach(() => {
+    log = { events: [] };
+    written = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((text) => {
+      written.push(String(text));
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function startWorker(): Promise<{ finish: () => Promise<void>; worker: unknown; started: string[] }> {
+    const browser = fakeBrowser(log);
+    const playwright = { chromium: { connectOverCDP: () => Promise.resolve(browser) } };
+    const workerInfo = { project: { use: { baseURL: 'http://app' }, timeout: 30_000 } };
+    const started: string[] = [];
+    let release!: () => void;
+    const attachEnd = new Promise<void>((resolve) => (release = resolve));
+    let workerEnd!: () => void;
+    const workerDone = new Promise<void>((resolve) => (workerEnd = resolve));
+    let attached: unknown;
+    const attachTeardown = fixtureOf('attach').run({ playwright }, (value) => {
+      attached = value;
+      workerEnd();
+      return attachEnd;
+    });
+    await workerDone;
+    let worker: unknown;
+    let workerStarted!: () => void;
+    const workerReady = new Promise<void>((resolve) => (workerStarted = resolve));
+    let releaseWorker!: () => void;
+    const workerEnds = new Promise<void>((resolve) => (releaseWorker = resolve));
+    const workerTeardown = fixtureOf('worker').run(
+      { attach: attached },
+      (value) => {
+        worker = value;
+        started.push('worker ready');
+        workerStarted();
+        return workerEnds;
+      },
+      workerInfo,
+    );
+    await workerReady;
+    return {
+      worker,
+      started,
+      finish: async () => {
+        releaseWorker();
+        await workerTeardown;
+        release();
+        await attachTeardown;
+      },
+    };
+  }
+
+  async function runTest(worker: unknown): Promise<{ context: unknown; phases: object }> {
+    const noop = () => Promise.resolve();
+    let phases: object = {};
+    let context: unknown;
+    await fixtureOf('phases').run({ worker }, (value) => {
+      phases = value as object;
+      return noop();
+    });
+    await fixtureOf('context').run({ worker, baseURL: 'http://app', phases }, (value) => {
+      context = value;
+      return noop();
+    });
+    return { context, phases };
+  }
+
+  it("a worker's start is done before its first test goes on", async () => {
+    const run = await startWorker();
+    expect(run.started).toEqual(['worker ready']);
+    expect(log.events).toEqual(['closed page of context 1']);
+    expect(written.join('')).toContain('worker ready: attach through the CDP door and relay');
+    await run.finish();
+  });
+
+  it('a worker closes the contexts it opened only at its end', async () => {
+    const run = await startWorker();
+    await runTest(run.worker);
+    await runTest(run.worker);
+    expect(log.events).toEqual(['closed page of context 1']);
+    await run.finish();
+    expect(log.events.slice(1)).toEqual(['closed context 1', 'closed context 2', 'closed context 3', 'closed browser']);
+  });
+
+  it('a worker whose app does not load closes the contexts it opened and fails with the error', async () => {
+    log.appFails = true;
+    const browser = fakeBrowser(log);
+    const started = fixtureOf('worker').run(
+      { attach: { browser, ms: 1, processToAttachMs: 1 } },
+      () => Promise.resolve(),
+      { project: { use: { baseURL: 'http://app' }, timeout: 30_000 } },
+    );
+    await expect(started).rejects.toThrow('net::ERR_CONNECTION_REFUSED');
+    expect(log.events).toEqual(['closed context 1']);
+  });
+
+  it('a test closes its page at its end and no context', async () => {
+    const run = await startWorker();
+    const { context, phases } = await runTest(run.worker);
+    const testInfo = { title: 'shows tasks', annotations: [] as unknown[] };
+    await fixtureOf('page').run({ context, phases, worker: run.worker }, () => Promise.resolve(), testInfo);
+    expect(log.events).toEqual(['closed page of context 1', 'closed page of context 2']);
+    await run.finish();
+  });
+
+  it("a test's phase line keeps its existing fields and adds its context", async () => {
+    const run = await startWorker();
+    const { context, phases } = await runTest(run.worker);
+    const testInfo = { title: 'shows tasks', annotations: [] as { type: string; description: string }[] };
+    await fixtureOf('page').run({ context, phases, worker: run.worker }, () => Promise.resolve(), testInfo);
+    expect(testInfo.annotations[0]?.description).toMatch(
+      /^phases of shows tasks: page in its own window \d+ ms, app's first answer not seen, first API answer not seen, context \d+ ms, runner's work since the worker's previous step \d+ ms, test steps \d+ ms, page teardown \d+ ms$/,
+    );
+    expect(written.at(-1)).toBe(`${testInfo.annotations[0]?.description}\n`);
+    await run.finish();
+  });
+});
