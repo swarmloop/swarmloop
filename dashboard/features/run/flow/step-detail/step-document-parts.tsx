@@ -6,6 +6,7 @@ import { statusColor } from '../../../../lib/appearance/theme';
 import type { CheckCommandView, StepView } from '@contract/api';
 import type { InterruptionNote } from '@contract/states/interruption';
 import type { StepEvent } from '@contract/steps/step-events';
+import { logMessages } from '@contract/readable-log/readable-log';
 import { LogTranscript } from '../../history/log-transcript';
 import type { AgentRole } from '../../transcript/cards/agent-card';
 import { AgentLogPanel, Exchanges, type AgentLog } from '../../transcript/agent-log';
@@ -76,7 +77,7 @@ export function LegacyLog({ logs }: { logs: string }): ReactElement {
         legacy: details not recorded
       </Typography>
       <Box sx={{ mt: 1, maxHeight: 520, overflow: 'auto' }}>
-        <LogTranscript raw={logs} />
+        <LogTranscript messages={logMessages(logs)} />
       </Box>
     </Box>
   );
@@ -107,14 +108,32 @@ export function LegacyDocuments({
   );
 }
 
+/** Where the raw log of the agent of a visit is stored, and what the window shows beside it. */
+function agentLogOf(
+  runKey: string,
+  step: string,
+  visit: StepView['visits'][number] | undefined,
+  filesRemoved: boolean,
+): AgentLog {
+  return {
+    runKey,
+    step,
+    attemptId: visit?.attemptId ?? null,
+    filesRemoved,
+    running: visit?.status === 'running',
+    exchanges: visit?.exchanges ?? [],
+  };
+}
+
 /** The transcript of the step's events, and the agent log under it when the agent launched without being recorded. */
 export function VisitFeed({
   runKey,
   events,
   issues,
   interruptions,
+  step,
   visit,
-  logs,
+  filesRemoved,
   role,
   commands,
   now,
@@ -124,8 +143,9 @@ export function VisitFeed({
   events: StepEvent[] | null;
   issues: IssueLinks;
   interruptions: ReadonlyMap<string, InterruptionNote>;
+  step: string;
   visit: StepView['visits'][number] | undefined;
-  logs: string;
+  filesRemoved: boolean;
   role?: AgentRole | null;
   commands?: CheckCommandView[];
   now: number;
@@ -134,7 +154,7 @@ export function VisitFeed({
   const recorded = events !== null && events.length > 0;
   const agentStep = Boolean(visit?.model) || (visit?.exchanges.length ?? 0) > 0;
   const launched = events?.some((event) => event.kind === 'agent.launched') ?? false;
-  const agent: AgentLog = { runKey, logs, running: visit?.status === 'running', exchanges: visit?.exchanges ?? [] };
+  const agent = agentLogOf(runKey, step, visit, filesRemoved);
   return (
     <>
       {events === null || recorded ? (

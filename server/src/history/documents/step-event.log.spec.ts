@@ -176,6 +176,23 @@ describe('StepEventLog', () => {
       expect(oldest.before).toBeNull();
     });
 
+    it('gives only the agent events after a seq, oldest first, with their outputs, redacted', async () => {
+      await log.append(
+        [message('m1'), tool(), event(1), tool(), message('other', { attemptId: 'attempt-2' })],
+        [
+          { index: 1, text: 'first output' },
+          { index: 3, text: 'Authorization: Bearer abc.def' },
+        ],
+      );
+      const after = await log.rawAfter(1, 'implement', 'attempt-1', 1);
+      expect(after.map((entry) => [entry.event.seq, entry.output])).toEqual([
+        [2, 'first output'],
+        [4, 'Authorization: ***'],
+      ]);
+      expect(await log.rawAfter(1, 'implement', 'attempt-1', 4)).toEqual([]);
+      expect((await log.rawAfter(1, 'implement', 'attempt-1', 0, 1)).map((entry) => entry.event.seq)).toEqual([1]);
+    });
+
     it('leaves out another attempt, another step and events that are not the agent’s', async () => {
       await log.append([
         message('mine'),

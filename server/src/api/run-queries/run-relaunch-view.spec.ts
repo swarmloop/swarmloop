@@ -9,7 +9,7 @@ import { FlowRepository } from '../../history/documents/flow.repository';
 import { writeRunState } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
 import { mergeHandoff } from '../../steps/shared/visits/handoff';
-import { freshView } from './run-list-rows.spec-helpers';
+import { freshView } from './run-list/rows.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
 import { seededBoot } from '../runs-boot.spec-helpers';
 

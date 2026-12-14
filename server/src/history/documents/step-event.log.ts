@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, FindOptionsWhere, In, LessThan, MoreThan, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
+import type { RawLogEvent, RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEvent, StepEventDraft, StepEventKind, StepEventPage } from '../../contract/steps/step-events';
 import { Clock } from '../../core/clock';
 import { redact } from '../../config/env/redact';
@@ -13,18 +14,6 @@ import { StepEventOutputEntity } from './step-event-output.entity';
 interface StepEventOutput {
   index: number;
   text: string;
-}
-
-/** An agent event of an attempt with the output of its tool call, when it had one. */
-interface RawEvent {
-  event: StepEvent;
-  output: string | null;
-}
-
-/** The newest agent events below a seq, oldest first; `before` is the lowest seq held, or null when no earlier event exists. */
-interface RawPage {
-  events: RawEvent[];
-  before: number | null;
 }
 
 const AGENT_KINDS = ['agent.message', 'agent.tool', 'agent.block', 'agent.relaunched'];
@@ -176,28 +165,49 @@ export class StepEventLog {
     return [...new Set(opened.map((event) => event.issueId))].filter((id) => !resolved.has(id));
   }
 
-  /** The newest `limit` agent events of an attempt below `before`, oldest first, each with its output, redacted. */
-  async rawPage(runId: number, step: string, attemptId: string, before?: number, limit?: number): Promise<RawPage> {
-    const size = Math.min(Math.max(limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
-    const query = this.events
+  /** The agent events of an attempt with their outputs, as a query the caller bounds by `seq` and orders. */
+  private rawQuery(runId: number, step: string, attemptId: string) {
+    return this.events
       .createQueryBuilder('event')
       .leftJoinAndMapOne('event.out', StepEventOutputEntity, 'output', 'output.eventId = event.id')
       .where('event.runId = :runId AND event.step = :step AND event.attemptId = :attemptId', { runId, step, attemptId })
-      .andWhere('event.kind IN (:...kinds)', { kinds: AGENT_KINDS })
-      .orderBy('event.seq', 'DESC')
-      .take(size);
+      .andWhere('event.kind IN (:...kinds)', { kinds: AGENT_KINDS });
+  }
+
+  private rawEvents(rows: Array<StepEventEntity & { out?: StepEventOutputEntity }>): RawLogEvent[] {
+    return rows.map((row) => ({ event: toEvent(row), output: row.out ? redact(row.out.text) : null }));
+  }
+
+  /** The newest `limit` agent events of an attempt below `before`, oldest first, each with its output, redacted. */
+  async rawPage(runId: number, step: string, attemptId: string, before?: number, limit?: number): Promise<RawLogPage> {
+    const size = Math.min(Math.max(limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
+    const query = this.rawQuery(runId, step, attemptId).orderBy('event.seq', 'DESC').take(size);
     if (before !== undefined) {
       query.andWhere('event.seq < :before', { before });
     }
-    const rows = (await query.getMany()) as Array<StepEventEntity & { out?: StepEventOutputEntity }>;
-    const events = rows
-      .reverse()
-      .map((row) => ({ event: toEvent(row), output: row.out ? redact(row.out.text) : null }));
+    const events = this.rawEvents((await query.getMany()).reverse());
     const lowest = events.length > 0 ? events[0].event.seq : null;
     return {
       events,
       before: lowest !== null && (await this.hasAgentEventBelow(runId, step, attemptId, lowest)) ? lowest : null,
     };
+  }
+
+  /** The agent events of an attempt after `after`, oldest first, at most `limit`, each with its output, redacted: what a page that holds up to `after` reads next. */
+  async rawAfter(
+    runId: number,
+    step: string,
+    attemptId: string,
+    after: number,
+    limit?: number,
+  ): Promise<RawLogEvent[]> {
+    const size = Math.min(Math.max(limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
+    const rows = await this.rawQuery(runId, step, attemptId)
+      .andWhere('event.seq > :after', { after })
+      .orderBy('event.seq', 'ASC')
+      .take(size)
+      .getMany();
+    return this.rawEvents(rows);
   }
 
   private async hasAgentEventBelow(runId: number, step: string, attemptId: string, seq: number): Promise<boolean> {

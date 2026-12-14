@@ -166,11 +166,12 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
   if (pathname === `${prefix}/files`) return ok(run.runFiles());
   if (pathname.startsWith(`/files/${key}/`) && pathname.endsWith('.png')) return ok(run.RUN_IMAGE);
   if (pathname === `${prefix}/history`) return ok(run.runHistory());
-  const step = new RegExp(`^/runs/${key}/steps/([^/]+)(/log)?$`).exec(pathname);
+  const step = new RegExp(`^/runs/${key}/steps/([^/]+)(/log|/transcript)?$`).exec(pathname);
   if (step === null) return undefined;
   const name = decodeURIComponent(step[1]);
   const view = run.runStep(name);
   if (view === undefined) return undefined;
+  if (step[2] === '/transcript') return ok({ events: [], before: null });
   return ok(step[2] === undefined ? view : run.runLog(name));
 }
 

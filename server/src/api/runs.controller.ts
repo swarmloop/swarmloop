@@ -33,6 +33,7 @@ import { Actor } from '../auth/guard/actor.decorator';
 import { parsePart, type RunsPage } from '../contract/views/run-list';
 import type { CommandInput, CommandReceipt } from '../contract/commands/command';
 import type { AgentCallTextsView } from '../contract/steps/agent-call';
+import type { RawLogPage } from '../contract/readable-log/raw-page';
 import type { StepEventPage } from '../contract/steps/step-events';
 import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { CommandService } from '../pipeline/commands/command.service';
@@ -95,6 +96,18 @@ export class RunsController {
     response?.setHeader('X-Log-Length', String(length));
     response?.setHeader('X-Log-From', String(from));
     return text;
+  }
+
+  @Get('runs/:key/steps/:step/transcript')
+  transcript(
+    @Param('key') key: string,
+    @Param('step') step: string,
+    @Query('attempt') attempt?: string,
+    @Query('before') before?: string,
+    @Query('after') after?: string,
+    @Query('limit') limit?: string,
+  ): Promise<RawLogPage> {
+    return this.queries.rawLog(key, step, attempt || null, { before, after, limit });
   }
 
   @Get('runs/:key/calls/:id/texts')

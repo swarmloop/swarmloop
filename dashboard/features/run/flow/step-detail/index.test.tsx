@@ -5,9 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { receive } from '../../../../test/environment/fake-socket';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
-import { getRunFiles, getRunLogPage, getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
+import {
+  getRunFiles,
+  getRunLogPage,
+  getRunTranscript,
+  getStep,
+  getStepEvents,
+} from '../../../../lib/endpoints/endpoints';
 import type { CheckCommandView } from '@contract/api';
-import { stepView, visitView } from '../../../../test/fixtures/fixtures';
+import { stepView, transcriptMessage, transcriptPage, visitView } from '../../../../test/fixtures/fixtures';
 import { commandEvents, stepEvent } from '../../../../test/fixtures/step-events';
 import { statusColor } from '../../../../lib/appearance/theme';
 import { localTime } from '../../../../lib/format/format';
@@ -29,6 +35,7 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getStepEvents: vi.fn(),
   getRunLog: vi.fn(),
   getRunLogPage: vi.fn(),
+  getRunTranscript: vi.fn(),
 }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
@@ -432,6 +439,37 @@ describe('StepDetail', () => {
 
     expect(await screen.findByText('legacy: details not recorded')).toBeInTheDocument();
     expect(screen.getByText('old log line')).toBeInTheDocument();
+  });
+
+  describe('the raw log of an agent visit', () => {
+    const agentVisit = visitView({ attemptId: 'att-1', model: 'claude-opus', logBytes: 0 });
+    beforeEach(() => {
+      vi.mocked(getStepEvents).mockResolvedValue({
+        events: [stepEvent(1, { kind: 'agent.message', text: 'Starting on the plan.', chars: 21 })],
+        next: null,
+      });
+      vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'reading the plan')]));
+    });
+
+    it('shows the messages of the transcript read for the visit’s attempt, and reads no file log', async () => {
+      vi.mocked(getStep).mockResolvedValue(stepView({ visits: [agentVisit] }));
+
+      detail();
+
+      expect(await screen.findByText('reading the plan')).toBeInTheDocument();
+      expect(getRunTranscript).toHaveBeenCalledWith('run-1', 'implement', { attempt: 'att-1' });
+      expect(getRunLogPage).not.toHaveBeenCalled();
+      expect(screen.queryByText(/full transcript was removed/)).not.toBeInTheDocument();
+    });
+
+    it('says the full transcript was removed for a run whose files were removed', async () => {
+      vi.mocked(getStep).mockResolvedValue(stepView({ visits: [agentVisit], filesRemoved: true }));
+      vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([]));
+
+      detail();
+
+      expect(await screen.findByText(/full transcript was removed with the run.s old files/)).toBeInTheDocument();
+    });
   });
 
   describe('the log of a stored visit', () => {

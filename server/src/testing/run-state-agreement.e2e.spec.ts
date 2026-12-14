@@ -4,7 +4,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { INestApplicationContext } from '@nestjs/common';
-import { RunListRows } from '../api/run-queries/run-list-rows';
+import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { StatsController } from '../api/stats/stats.controller';
 import { AppConfig } from '../config/env/env';

@@ -1,15 +1,15 @@
-import { storeRun } from '../../testing/store-run.spec-helpers';
+import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { BadRequestException } from '@nestjs/common';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { filterRuns, nested } from '../../contract/views/run-list';
-import { RunRepository } from '../../history/runs/run.repository';
-import { REASON } from '../../contract/reasons/reason-words';
-import { writeRunState } from '../../history/run-state';
-import { pageOf } from './run-list-page';
-import { freshView, seedRuns, SEEDED } from './run-list-rows.spec-helpers';
-import { seededBoot } from '../runs-boot.spec-helpers';
+import { filterRuns, nested } from '../../../contract/views/run-list';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { REASON } from '../../../contract/reasons/reason-words';
+import { writeRunState } from '../../../history/run-state';
+import { pageOf } from './page';
+import { freshView, seedRuns, SEEDED } from './rows.spec-helpers';
+import { seededBoot } from '../../runs-boot.spec-helpers';
 
 async function withApp(body: (app: Awaited<ReturnType<typeof seededBoot>>) => Promise<void>): Promise<void> {
   const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-run-list-page-')));

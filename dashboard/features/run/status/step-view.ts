@@ -13,6 +13,7 @@ export function fileView(step: string, body: string): StepView {
     checks: [],
     descriptor: { name: step, kind: 'agent' },
     eventsCursor: 0,
+    filesRemoved: false,
     visits: [
       {
         id: -1,

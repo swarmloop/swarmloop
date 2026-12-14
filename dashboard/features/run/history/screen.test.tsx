@@ -1,10 +1,10 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getCallTexts, getFlow, getHistory, getRunLogPage } from '../../../lib/endpoints/endpoints';
+import { getCallTexts, getFlow, getHistory, getRunLogPage, getRunTranscript } from '../../../lib/endpoints/endpoints';
 import { when } from '../../../lib/format/format';
 import userEvent from '@testing-library/user-event';
 import { receive } from '../../../test/environment/fake-socket';
-import { flowView, historyView, runSummary } from '../../../test/fixtures/fixtures';
+import { flowView, historyView, runSummary, transcriptMessage, transcriptPage } from '../../../test/fixtures/fixtures';
 import { runsPage } from '../../../test/fixtures/runs-page';
 import { expectNoRawJson } from '../../../test/render/raw-json';
 import { LiveBridgeProvider } from '../../shell';
@@ -16,6 +16,7 @@ vi.mock('../../../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
   getHistory: vi.fn(),
   getRunLogPage: vi.fn(),
+  getRunTranscript: vi.fn(),
 }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
@@ -183,6 +184,20 @@ describe('HistoryScreen', () => {
 
       expect(await screen.findByText(/8000 bytes of earlier output are not shown/)).toBeInTheDocument();
       expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'implement', 'att-1', { size: LOG_CHUNK });
+    });
+
+    it('lists an agent visit with no log bytes and reads its transcript, not a file', async () => {
+      vi.mocked(getHistory).mockResolvedValue(historyView({ stats: [{ ...logged(0), model: 'claude-opus' }] }));
+      vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'reading the plan')]));
+      const user = userEvent.setup({ delay: null });
+
+      render(<HistoryScreen runKey="run-1" />, { wrapper: LiveBridgeProvider });
+      await user.click(await screen.findByRole('button', { name: 'Documents' }));
+      await user.click(await screen.findByRole('button', { name: 'log · implement · attempt 1' }));
+
+      expect(await screen.findByText('reading the plan')).toBeInTheDocument();
+      expect(getRunTranscript).toHaveBeenCalledWith('run-1', 'implement', { attempt: 'att-1' });
+      expect(getRunLogPage).not.toHaveBeenCalled();
     });
 
     it('lists no log for a visit with no log bytes', async () => {

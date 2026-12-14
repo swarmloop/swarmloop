@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { PlanChatService } from '../api/backlogs/plan-chat.service';
-import { RunListRows } from '../api/run-queries/run-list-rows';
+import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { REASON, STOP_NOTE } from '../contract/states/run-state';

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { isEpic } from '../contract/steps/subtask';
-import { mkdirSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import type { AddressInfo } from 'net';
@@ -35,7 +35,7 @@ import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { RunSubtaskCommandsService } from '../api/run-commands/run-subtask-commands.service';
 import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
-import { RunListRows } from '../api/run-queries/run-list-rows';
+import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunUsageReader } from '../api/run-usage';
 import { EtaSummary } from '../pipeline/eta-summary';
 import { RunRebaseService } from '../api/run-commands/run-rebase.service';
@@ -299,6 +299,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     .useValue({
       run: async (input: AgentRunInput) => {
         const answer = await runner.run(input.step, input);
+        // A fake agent that wrote a stream to its output file is read as the real process's stdout is: through the launch's parser.
+        if (input.onOutput && existsSync(input.outputFile)) input.onOutput(readFileSync(input.outputFile, 'utf8'));
         return answer ?? (answersInBlocks(input.step) ? blocks.run(input) : undefined);
       },
     })

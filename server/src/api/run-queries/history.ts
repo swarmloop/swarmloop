@@ -9,7 +9,7 @@ import { documentView, filesOf, withoutServerRecords } from '../run-view/visits/
 import { launchView, loopView } from '../run-view/visits/live';
 import { relaunchViews } from '../run-view/flow/relaunch';
 import { exchangesOf } from '../run-view/visits/visit-parts';
-import { requireRun } from './run';
+import { filesRemoved, requireRun } from './run';
 import { outputsOf, visitLogSize } from './log';
 
 interface HistorySources {
@@ -43,6 +43,7 @@ export async function readHistory(
   const outputs = await outputsOf(config, run, stats, newestReviewerFile);
   const relaunches = relaunchViews(run, launches, stats, stored);
   return {
+    filesRemoved: filesRemoved(run),
     ...(relaunches.length > 0 ? { relaunches } : {}),
     launches: launches.map(launchView),
     documents: documents.filter((document) => document.kind !== 'log').map(documentView),

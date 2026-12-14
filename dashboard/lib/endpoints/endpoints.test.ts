@@ -23,6 +23,7 @@ import {
   getRunFiles,
   getStep,
   getStepEvents,
+  getRunTranscript,
   listProjects,
   listRemote,
   createRepository,
@@ -55,6 +56,20 @@ describe('endpoints', () => {
     expect(vi.mocked(api).mock.calls).toEqual([
       ['/runs/r%201/events?step=plan&after=7&limit=500'],
       ['/runs/r%201/events?after=0&limit=500'],
+    ]);
+  });
+
+  it('asks for the last page of a transcript, the page before a seq, or what came after one', async () => {
+    vi.mocked(api).mockResolvedValue({ events: [], before: null });
+
+    await getRunTranscript('r 1', 'implement');
+    await getRunTranscript('r 1', 'implement', { attempt: 'a-1', before: 9, limit: 50 });
+    await getRunTranscript('r 1', 'implement', { attempt: 'a-1', after: 12 });
+
+    expect(vi.mocked(api).mock.calls).toEqual([
+      ['/runs/r%201/steps/implement/transcript'],
+      ['/runs/r%201/steps/implement/transcript?attempt=a-1&before=9&limit=50'],
+      ['/runs/r%201/steps/implement/transcript?attempt=a-1&after=12'],
     ]);
   });
 

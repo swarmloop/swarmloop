@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { doneLately, seedAcceptedMilestone, seedFinished } from '../api/done-lately/done-lately.spec-helpers';
-import { RunListRows } from '../api/run-queries/run-list-rows';
+import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { Clock } from '../core/clock';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';

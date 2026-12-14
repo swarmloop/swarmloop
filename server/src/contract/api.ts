@@ -361,9 +361,13 @@ export interface StepView {
   descriptor: StepDescriptor;
   /** The last event `seq` of the run: it changes when there are new events to read. 0 means none. */
   eventsCursor: number;
+  /** The run's old files were removed: its full transcripts and its CPU and memory samples are gone. */
+  filesRemoved: boolean;
 }
 
 export interface HistoryView {
+  /** The run's old files were removed: its full transcripts and its CPU and memory samples are gone. */
+  filesRemoved: boolean;
   /** Relaunches after a rebase, oldest first. */
   relaunches?: RelaunchView[];
   launches: LaunchView[];

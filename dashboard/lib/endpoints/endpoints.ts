@@ -32,6 +32,7 @@ import type { ReadinessView } from '@contract/views/readiness';
 import type { Part, RunsPage } from '@contract/views/run-list';
 import type { SettingsView } from '@contract/views/settings';
 import type { AgentCallTextsView } from '@contract/steps/agent-call';
+import type { RawLogPage } from '@contract/readable-log/raw-page';
 import type { StepEventPage } from '@contract/steps/step-events';
 
 const run = (key: string): string => `/runs/${encodeURIComponent(key)}`;
@@ -117,6 +118,21 @@ export const getStepEvents = (key: string, name: string | null, after: number): 
   api<StepEventPage>(
     `${run(key)}/events?${name === null ? '' : `step=${encodeURIComponent(name)}&`}after=${after}&limit=${EVENT_PAGE}`,
   );
+/**
+ * The raw log of an attempt of a step from its stored events: the newest page, the page before `before`, or the events
+ * after `after`. Without an attempt the newest one is read.
+ */
+export const getRunTranscript = (
+  key: string,
+  name: string,
+  paging: { attempt?: string; before?: number; after?: number; limit?: number } = {},
+): Promise<RawLogPage> => {
+  const query = Object.entries(paging)
+    .filter(([, value]) => value !== undefined)
+    .map(([field, value]) => `${field}=${encodeURIComponent(String(value))}`)
+    .join('&');
+  return api<RawLogPage>(`${step(key, name)}/transcript${query ? `?${query}` : ''}`);
+};
 /** Every picture and attachment of a run, each with the route that serves it. */
 export const getRunFiles = (key: string): Promise<RunFilesView> => api<RunFilesView>(`${run(key)}/files`);
 /** The prompt and answer of one launch of a run, read when a person opens it; `id` is the id its step view lists. */
