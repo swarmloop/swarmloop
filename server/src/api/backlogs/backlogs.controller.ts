@@ -1,6 +1,24 @@
-import { Body, Controller, Delete, Get, Logger, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import Joi from 'joi';
+import { Body, Controller, Delete, Get, Logger, Param, Patch, Post } from '@nestjs/common';
 import { Actor } from '../../auth/guard/actor.decorator';
 import { Clock } from '../../core/clock';
+import {
+  addItemBody,
+  addRepositoryBody,
+  addRequirementsBody,
+  addTasksBody,
+  changeTaskBody,
+  closeRequirementBody,
+  createBacklogBody,
+  milestoneNumber,
+  moveItemBody,
+  moveMilestoneBody,
+  proposeMilestoneBody,
+  recordDecisionBody,
+  requirementRef,
+  taskSlug,
+} from '../../core/input/backlog-inputs';
+import { input } from '../../core/input/pipe';
 import { PhaseTimes, SLOW_MS } from '../../core/output/phase-times';
 import type { BacklogSummary, BacklogView } from '../../contract/backlog/backlog';
 import type {
@@ -19,6 +37,8 @@ import type {
 import { BacklogActions } from '../../pipeline/backlog/actions/actions';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 
+const backlogName = Joi.string().min(1);
+
 @Controller('backlogs')
 export class BacklogsController {
   private readonly logger = new Logger(BacklogsController.name);
@@ -30,7 +50,7 @@ export class BacklogsController {
   ) {}
 
   @Post()
-  create(@Actor() actor: string | null, @Body() body: CreateBacklogBody): Promise<BacklogView> {
+  create(@Actor() actor: string | null, @Body(input(createBacklogBody)) body: CreateBacklogBody): Promise<BacklogView> {
     return this.actions.createBacklog(actor, body);
   }
 
@@ -45,7 +65,7 @@ export class BacklogsController {
   }
 
   @Get(':name')
-  async view(@Param('name') name: string): Promise<BacklogView> {
+  async view(@Param('name', input(backlogName)) name: string): Promise<BacklogView> {
     const phases = new PhaseTimes(this.clock);
     const view = await this.queries.view(name, phases);
     if (phases.took() > SLOW_MS) {
@@ -55,25 +75,25 @@ export class BacklogsController {
   }
 
   @Post(':name/run')
-  run(@Actor() actor: string | null, @Param('name') name: string): Promise<BacklogView> {
+  run(@Actor() actor: string | null, @Param('name', input(backlogName)) name: string): Promise<BacklogView> {
     return this.actions.runBacklog(actor, name);
   }
 
   @Post(':name/pause')
-  pause(@Actor() actor: string | null, @Param('name') name: string): Promise<BacklogView> {
+  pause(@Actor() actor: string | null, @Param('name', input(backlogName)) name: string): Promise<BacklogView> {
     return this.actions.pause(actor, name);
   }
 
   @Delete(':name/pause')
-  unpause(@Actor() actor: string | null, @Param('name') name: string): Promise<BacklogView> {
+  unpause(@Actor() actor: string | null, @Param('name', input(backlogName)) name: string): Promise<BacklogView> {
     return this.actions.unpause(actor, name);
   }
 
   @Post(':name/repositories')
   addRepository(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Body() body: AddRepositoryBody,
+    @Param('name', input(backlogName)) name: string,
+    @Body(input(addRepositoryBody)) body: AddRepositoryBody,
   ): Promise<BacklogView> {
     return this.actions.addRepository(actor, name, body);
   }
@@ -81,8 +101,8 @@ export class BacklogsController {
   @Post(':name/decisions')
   recordDecision(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Body() body: RecordDecisionBody,
+    @Param('name', input(backlogName)) name: string,
+    @Body(input(recordDecisionBody)) body: RecordDecisionBody,
   ): Promise<BacklogView> {
     return this.actions.recordDecision(actor, name, body);
   }
@@ -90,8 +110,8 @@ export class BacklogsController {
   @Post(':name/milestones')
   proposeMilestone(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Body() body: ProposeMilestoneBody,
+    @Param('name', input(backlogName)) name: string,
+    @Body(input(proposeMilestoneBody)) body: ProposeMilestoneBody,
   ): Promise<BacklogView> {
     return this.actions.proposeMilestone(actor, name, body);
   }
@@ -99,9 +119,9 @@ export class BacklogsController {
   @Patch(':name/milestones/:number')
   moveMilestone(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('number', ParseIntPipe) number: number,
-    @Body() body: MoveMilestoneBody,
+    @Param('name', input(backlogName)) name: string,
+    @Param('number', input(milestoneNumber)) number: number,
+    @Body(input(moveMilestoneBody)) body: MoveMilestoneBody,
   ): Promise<BacklogView> {
     return this.actions.moveMilestone(actor, name, number, body);
   }
@@ -109,8 +129,8 @@ export class BacklogsController {
   @Post(':name/milestones/:number/run')
   runMilestone(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('number', ParseIntPipe) number: number,
+    @Param('name', input(backlogName)) name: string,
+    @Param('number', input(milestoneNumber)) number: number,
   ): Promise<BacklogView> {
     return this.actions.runMilestone(actor, name, number);
   }
@@ -118,8 +138,8 @@ export class BacklogsController {
   @Post(':name/milestones/:number/accept')
   acceptMilestone(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('number', ParseIntPipe) number: number,
+    @Param('name', input(backlogName)) name: string,
+    @Param('number', input(milestoneNumber)) number: number,
   ): Promise<BacklogView> {
     return this.actions.acceptMilestone(actor, name, number);
   }
@@ -127,9 +147,9 @@ export class BacklogsController {
   @Post(':name/milestones/:number/requirements')
   addRequirements(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('number', ParseIntPipe) number: number,
-    @Body() body: AddRequirementsBody,
+    @Param('name', input(backlogName)) name: string,
+    @Param('number', input(milestoneNumber)) number: number,
+    @Body(input(addRequirementsBody)) body: AddRequirementsBody,
   ): Promise<BacklogView> {
     return this.actions.addRequirements(actor, name, number, body);
   }
@@ -137,9 +157,9 @@ export class BacklogsController {
   @Post(':name/requirements/:ref/close')
   closeRequirement(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('ref') ref: string,
-    @Body() body: CloseRequirementBody,
+    @Param('name', input(backlogName)) name: string,
+    @Param('ref', input(requirementRef)) ref: string,
+    @Body(input(closeRequirementBody)) body: CloseRequirementBody,
   ): Promise<BacklogView> {
     return this.actions.closeRequirement(actor, name, ref, body);
   }
@@ -147,8 +167,8 @@ export class BacklogsController {
   @Post(':name/tasks')
   addTasks(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Body() body: AddTaskBody[],
+    @Param('name', input(backlogName)) name: string,
+    @Body(input(addTasksBody)) body: AddTaskBody[],
   ): Promise<BacklogView> {
     return this.actions.addTasks(actor, name, body);
   }
@@ -156,9 +176,9 @@ export class BacklogsController {
   @Patch(':name/tasks/:slug')
   changeTask(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('slug') slug: string,
-    @Body() body: ChangeTaskBody,
+    @Param('name', input(backlogName)) name: string,
+    @Param('slug', input(taskSlug)) slug: string,
+    @Body(input(changeTaskBody)) body: ChangeTaskBody,
   ): Promise<BacklogView> {
     return this.actions.changeTask(actor, name, slug, body);
   }
@@ -166,8 +186,8 @@ export class BacklogsController {
   @Delete(':name/tasks/:slug')
   deleteTask(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('slug') slug: string,
+    @Param('name', input(backlogName)) name: string,
+    @Param('slug', input(taskSlug)) slug: string,
   ): Promise<BacklogView> {
     return this.actions.deleteTask(actor, name, slug);
   }
@@ -175,8 +195,8 @@ export class BacklogsController {
   @Post(':name/tasks/:slug/skip')
   skipTask(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('slug') slug: string,
+    @Param('name', input(backlogName)) name: string,
+    @Param('slug', input(taskSlug)) slug: string,
   ): Promise<BacklogView> {
     return this.actions.skipTask(actor, name, slug);
   }
@@ -184,8 +204,8 @@ export class BacklogsController {
   @Post(':name/tasks/:slug/merge')
   mergeTask(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('slug') slug: string,
+    @Param('name', input(backlogName)) name: string,
+    @Param('slug', input(taskSlug)) slug: string,
   ): Promise<BacklogView> {
     return this.actions.mergeTask(actor, name, slug);
   }
@@ -193,23 +213,27 @@ export class BacklogsController {
   @Post(':name/tasks/:slug/run')
   runTaskNow(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('slug') slug: string,
+    @Param('name', input(backlogName)) name: string,
+    @Param('slug', input(taskSlug)) slug: string,
   ): Promise<BacklogView> {
     return this.actions.runTaskNow(actor, name, slug);
   }
 
   @Post(':name/items')
-  addItem(@Actor() actor: string | null, @Param('name') name: string, @Body() body: AddItemBody): Promise<BacklogView> {
+  addItem(
+    @Actor() actor: string | null,
+    @Param('name', input(backlogName)) name: string,
+    @Body(input(addItemBody)) body: AddItemBody,
+  ): Promise<BacklogView> {
     return this.actions.addItem(actor, name, body);
   }
 
   @Patch(':name/items/:slug')
   moveItem(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('slug') slug: string,
-    @Body() body: MoveItemBody,
+    @Param('name', input(backlogName)) name: string,
+    @Param('slug', input(taskSlug)) slug: string,
+    @Body(input(moveItemBody)) body: MoveItemBody,
   ): Promise<BacklogView> {
     return this.actions.moveItem(actor, name, slug, body);
   }
@@ -217,8 +241,8 @@ export class BacklogsController {
   @Delete(':name/items/:slug')
   dropItem(
     @Actor() actor: string | null,
-    @Param('name') name: string,
-    @Param('slug') slug: string,
+    @Param('name', input(backlogName)) name: string,
+    @Param('slug', input(taskSlug)) slug: string,
   ): Promise<BacklogView> {
     return this.actions.dropItem(actor, name, slug);
   }

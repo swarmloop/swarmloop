@@ -1,8 +1,8 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { AddRequirementsBody, CloseRequirementBody } from '../../../contract/commands/backlog-actions';
 import { BacklogActionSupport, outcome, type Outcome, type PlannerContext } from './action-support';
 import { BacklogQueries } from '../queries';
-import { checkText, nextRequirementRefs } from '../scheduling/rules';
+import { nextRequirementRefs } from '../scheduling/rules';
 
 /** The requirement writes of a backlog, through the same writer rules as every other backlog write. */
 @Injectable()
@@ -23,8 +23,7 @@ export class BacklogRequirementActions {
     const backlog = await this.support.load(name, context);
     const reads = this.support.reads(context);
     const milestone = this.support.milestone(await reads.milestones(backlog.id as number), number);
-    if (!Array.isArray(body.texts) || body.texts.length === 0) throw new BadRequestException('no requirement given');
-    const texts = body.texts.map((text) => checkText(text, 'a requirement'));
+    const { texts } = body;
     const taken = (await reads.requirements(backlog.id as number)).map((requirement) => requirement.ref);
     const refs = nextRequirementRefs(number, taken, texts.length);
     await this.support.write(context, async (writers) => {
@@ -52,7 +51,7 @@ export class BacklogRequirementActions {
     context?: Context,
   ): Promise<Outcome<Context>> {
     const { who, backlog } = await this.support.owned(actor, name, context);
-    const evidence = checkText(body.evidence, 'the evidence');
+    const { evidence } = body;
     const requirement = (await this.support.reads(context).requirements(backlog.id as number)).find(
       (other) => other.ref === ref,
     );

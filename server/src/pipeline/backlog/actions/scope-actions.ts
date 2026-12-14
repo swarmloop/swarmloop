@@ -11,7 +11,7 @@ import { RemoteRepositories } from '../../../steps/prepare/remote-repositories.s
 import { BacklogActionSupport } from './action-support';
 import { clonePicked } from '../clones';
 import { BacklogQueries } from '../queries';
-import { checkBacklogName, checkMergeMode, checkRepositories } from '../scheduling/rules';
+import { checkRepositories } from '../scheduling/rules';
 
 /** The writes that set what a backlog covers: making it, and adding a repository to its scope. */
 @Injectable()
@@ -31,8 +31,7 @@ export class BacklogScopeActions {
    */
   async createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogView> {
     const who = this.support.person(actor);
-    const name = checkBacklogName(body.name);
-    const mergeMode = checkMergeMode(body.mergeMode);
+    const { name, mergeMode } = body;
     if ((await this.backlogs.findBacklog(name)) !== null) throw new ConflictException(`backlog ${name} exists`);
     const repositories = checkRepositories(await clonePicked(this.remote, actor, body.repositories), this.checkouts());
     await this.backlogs.transaction(async (writers) => {
