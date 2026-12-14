@@ -143,7 +143,6 @@ const REQUIRED = fieldsOf((presence) => presence === 'required');
 const TAKES = fieldsOf((presence) => presence !== 'required');
 
 const text = (description: string): Joi.StringSchema => Joi.string().description(description);
-const list = (description: string): Joi.ArraySchema => Joi.array().items(Joi.string()).description(description);
 
 const taskField = (key: string, description: string): Joi.Schema => addTaskBody.extract(key).description(description);
 
@@ -175,16 +174,16 @@ const action = requiredBy(
     ),
     title: changeTaskFields.title.description('The title'),
     description: changeTaskFields.description.description('The brief of the task'),
-    repositories: list(DESCRIPTIONS.repositories),
-    covers: list(DESCRIPTIONS.covers),
-    depends: list(DESCRIPTIONS.depends),
-    files: list(DESCRIPTIONS.files),
-    proof: list(DESCRIPTIONS.proof),
-    attachments: list(DESCRIPTIONS.attachments),
+    repositories: optionalOf(addTaskBody, 'repositories', DESCRIPTIONS.repositories),
+    covers: optionalOf(addTaskBody, 'covers', DESCRIPTIONS.covers),
+    depends: optionalOf(addTaskBody, 'depends', DESCRIPTIONS.depends),
+    files: optionalOf(addTaskBody, 'files', DESCRIPTIONS.files),
+    proof: optionalOf(addTaskBody, 'proof', DESCRIPTIONS.proof),
+    attachments: optionalOf(addTaskBody, 'attachments', DESCRIPTIONS.attachments),
     milestone: milestoneNumber.description(
       'The number of the milestone. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
     ),
-    goal: text('proposeMilestone: the goal of the milestone'),
+    goal: optionalOf(proposeMilestoneBody, 'goal', 'proposeMilestone: the goal of the milestone'),
     texts: optionalOf(addRequirementsBody, 'texts', 'addRequirements: one requirement per entry'),
     tasks: Joi.array()
       .items(
@@ -195,12 +194,12 @@ const action = requiredBy(
           manual: taskField('manual', 'The task merges only on the owner OK'),
           title: taskField('title', 'The title; the server refuses a new task without it'),
           description: taskField('description', 'The brief of the task; the server refuses a new task without it'),
-          repositories: list(DESCRIPTIONS.repositories),
-          covers: list(DESCRIPTIONS.covers),
-          depends: list(DESCRIPTIONS.depends),
-          files: list(DESCRIPTIONS.files),
-          proof: list(DESCRIPTIONS.proof),
-          attachments: list(DESCRIPTIONS.attachments),
+          repositories: optionalOf(addTaskBody, 'repositories', DESCRIPTIONS.repositories),
+          covers: optionalOf(addTaskBody, 'covers', DESCRIPTIONS.covers),
+          depends: optionalOf(addTaskBody, 'depends', DESCRIPTIONS.depends),
+          files: optionalOf(addTaskBody, 'files', DESCRIPTIONS.files),
+          proof: optionalOf(addTaskBody, 'proof', DESCRIPTIONS.proof),
+          attachments: optionalOf(addTaskBody, 'attachments', DESCRIPTIONS.attachments),
           milestone: taskField('milestone', 'The number of the milestone'),
         }).unknown(false),
       )

@@ -1,3 +1,5 @@
+import Joi from 'joi';
+import type { ResultDefinition } from './result-definition';
 import { backlogTurn } from './definitions/backlog-turn';
 import { readResult } from './read-result';
 import { refusedResultFollowUp, resultFollowUp } from './result-follow-up';
@@ -12,6 +14,20 @@ describe('resultPrompt', () => {
     expect(text).toContain('- decision (one of "ok", "return", required): The verdict');
     expect(text).toContain('- note (string, optional): Anything else');
     expect(text).toContain('- tasks[].id (string, required): The task id');
+  });
+
+  it('prints the base type of a string that only permits a value, and a choice only for valid()', () => {
+    const text = resultPrompt({
+      name: 'allowing',
+      schema: Joi.object({
+        goal: Joi.string().allow('').description('G'),
+        files: Joi.array().items(Joi.string().allow('')).description('F'),
+        kind: Joi.string().valid('a', 'b').description('K'),
+      }),
+    } as unknown as ResultDefinition);
+    expect(text).toContain('- goal (string, optional): G');
+    expect(text).toContain('- files (array of string, optional): F');
+    expect(text).toContain('- kind (one of "a", "b", optional): K');
   });
 });
 
