@@ -98,6 +98,35 @@ describe('backlog turn result', () => {
     }
   });
 
+  it('reads an empty goal and an empty list entry as the shared schemas do, and prints their types as before', () => {
+    expect(
+      errorsOf({
+        say: '',
+        actions: [
+          { action: 'proposeMilestone', title: 'T', goal: '' },
+          { action: 'changeTask', task: 'a', revision: 0, files: [''] },
+        ],
+      }),
+    ).toEqual([]);
+    expect(errorsOf({ say: '', actions: [{ action: 'changeTask', task: 'a', revision: 0, proof: '' }] })).toEqual([
+      expect.stringContaining('actions.0.proof'),
+    ]);
+    const text = resultPrompt(backlogTurn);
+    expect(text).toContain('- actions[].goal (string, optional): proposeMilestone: the goal of the milestone');
+    const lists: Record<string, string> = {
+      repositories: 'The repositories of the backlog the task changes',
+      covers: 'The requirements the task covers, like M1.R2',
+      depends: 'The tasks or requirements it waits for;',
+      files: 'The files it changes',
+      proof: "The tests or checks that prove it, each one something the task's own run can check",
+      attachments: 'The ids of the files that go on the task,',
+    };
+    for (const [key, words] of Object.entries(lists)) {
+      expect(text).toContain(`- actions[].${key} (array of string, optional): ${words}`);
+      expect(text).toContain(`- actions[].tasks[].${key} (array of string, optional): ${words}`);
+    }
+  });
+
   it('refuses an addTasks with no task, as its schema does', () => {
     expect(errorsOf({ say: '', actions: [{ action: 'addTasks', tasks: [] }] })).toEqual([
       expect.stringContaining('actions.0.tasks'),
