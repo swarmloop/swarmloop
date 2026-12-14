@@ -2,18 +2,40 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
 import { pieces } from './log-pieces';
 import type { LogMessage } from '@contract/readable-log/readable-log';
-import { logMessages } from '@contract/readable-log/readable-log';
 
-export function LogTranscript({ raw }: { raw: string }): ReactNode {
-  const messages = logMessages(raw);
-  if (messages.length === 0) {
+/** The messages of a log, with a way to read earlier ones when the log was read in parts, and a note when its files were removed. */
+export function LogTranscript({
+  messages,
+  hasEarlier = false,
+  loadEarlier,
+  filesRemoved = false,
+}: {
+  messages: LogMessage[];
+  hasEarlier?: boolean;
+  loadEarlier?: () => void;
+  /** The run's old files were removed, and the full transcript with them. */
+  filesRemoved?: boolean;
+}): ReactNode {
+  if (messages.length === 0 && !filesRemoved) {
     return null;
   }
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>
+      {filesRemoved ? (
+        <Typography variant="body2" color="text.secondary">
+          The full transcript was removed with the run&apos;s old files.
+        </Typography>
+      ) : null}
+      {hasEarlier && loadEarlier ? (
+        <Button size="small" onClick={loadEarlier}>
+          Show earlier output
+        </Button>
+      ) : null}
       {messages.map((message, index) => (
         <Message key={`${message.type}-${index}`} message={message} />
       ))}

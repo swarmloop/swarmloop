@@ -277,9 +277,9 @@ describe('sandbox launch', () => {
   });
 
   it('gives each step its own home and keeps the shell on the run directory', () => {
-    expect(agentStateDir('/app', 'PROJ-12--3')).toBe('/app/data/agent-state/PROJ-12--3');
+    expect(agentStateDir('/app', 'PROJ-12--3')).toBe('/app/data/runs/PROJ-12--3/agent-state');
     expect(agentStateDir('/app', 'PROJ-12--3', 'code-review-security')).toBe(
-      '/app/data/agent-state/PROJ-12--3/code-review-security',
+      '/app/data/runs/PROJ-12--3/agent-state/code-review-security',
     );
     expect(() => agentStateDir('/app', 'PROJ-12--3', '../security')).toThrow(SwarmloopError);
   });

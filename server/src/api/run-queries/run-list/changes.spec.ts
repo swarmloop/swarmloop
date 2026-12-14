@@ -1,6 +1,6 @@
-import type { RunSummary } from '../../contract/api';
-import { filterRuns } from '../../contract/views/run-list';
-import { RunListChanges } from './run-list-changes';
+import type { RunSummary } from '../../../contract/api';
+import { filterRuns } from '../../../contract/views/run-list';
+import { RunListChanges } from './changes';
 
 function row(key: string, extra: Partial<RunSummary> = {}): RunSummary {
   return { title: '', name: '', state: 'working', createdAt: '2026-01-01T00:00:00Z', key, ...extra } as RunSummary;

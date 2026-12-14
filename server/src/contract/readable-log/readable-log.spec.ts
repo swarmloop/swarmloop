@@ -1,4 +1,5 @@
-import { AgentWorkFeed, logFinished, usageFromLog } from './readable-log';
+import { logFinished, usageFromLog } from './readable-log';
+import { AgentWorkFeed } from './work-feed';
 import { reviewChipStatus } from './review';
 
 describe('readableLog', () => {

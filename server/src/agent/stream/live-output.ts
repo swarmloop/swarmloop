@@ -37,7 +37,7 @@ export class AttemptLog {
   async begin(): Promise<void> {
     await mkdir(dirname(this.file), { recursive: true });
     await writeFile(this.file, this.baseline);
-    this.sentTo = this.baseline.length;
+    this.sentTo = Buffer.byteLength(this.baseline);
     this.live?.changed(this.key);
     this.live?.log({
       key: this.key,
@@ -86,7 +86,7 @@ export class AttemptLog {
       })),
       usage: this.usage(),
     });
-    this.sentTo += text.length;
+    this.sentTo += Buffer.byteLength(text);
     this.unsent = '';
     this.sentSamples = this.samples.length;
   }

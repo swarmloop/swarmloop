@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { RunEntity, type DocumentEntity } from '../../history/entities';
@@ -8,6 +8,7 @@ import { RunDependencyRepository } from '../../history/runs/dependencies/run-dep
 import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { AgentCallTextRepository } from '../../history/agent-calls/agent-call-text.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { CommandRepository } from '../../history/commands/command.repository';
@@ -17,48 +18,47 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { root } from '../../history/files/run-paths';
-import { reviewRunning, runningVisit, stepVisits, type StepVisitDeps } from './visit-reads/step-visits';
+import { reviewRunning, runningVisit, type StepVisitDeps } from './visit-reads/step-visits';
+import { readStepDetail } from './step-detail';
 import { LiveHub } from '../../live/live.hub';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { parkedConflictIn } from '../../pipeline/commands/parked-conflict';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { StepRegistry } from '../../steps/step.registry';
-import { isStep } from '../../core/errors/pipeline-result';
-import { isReviewStep } from '../../contract/steps/steps';
 import { parsePaths } from '../../git/commit-paths';
 import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
 import type { AgentCallTextsView } from '../../contract/steps/agent-call';
+import type { RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEventPage } from '../../contract/steps/step-events';
 import { FlowView, HistoryView, StepView } from '../../contract/api';
 import { withPlaceChips } from '../run-view/visits/agent-place';
 import { withRestartWait } from '../run-view/flow/restart-wait';
 import { parentOf } from '../run-view/flow/merge-wait';
 import { epicTotal } from '../../steps/shared/epics/epic-total';
-import { STEP_KINDS } from '../run-view/run-view.types';
 import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow';
 import { openRelaunch, relaunchViews } from '../run-view/flow/relaunch';
 import { briefOf } from '../run-view/flow/brief';
 import { dependencyChips } from '../run-view/flow/dependencies';
 import { isPlanned } from '../../contract/states/planned';
 import { reason, sentence, withSkip } from '../run-view/flow/waiting';
-import { withReturnNotes } from '../run-view/visits/documents';
 import { deliveryEntriesOf, deliveryViews } from '../run-view/delivery';
 import { mergeRequestViews } from '../run-view/merge-requests';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { shownRun } from '../run-view/own-state';
 import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { launchView } from '../run-view/visits/live';
-import { commandViewsOf, latestCommandViews, reviewChecks } from '../run-view/visits/visit-parts';
+import { latestCommandViews } from '../run-view/visits/visit-parts';
 import { eventPaging, requireRun, runState, stepMeta } from './run';
-import { type LogRead, outputsOf, readCheckLog, readStepLog } from './log';
+import { type LogRead, readCheckLog, readStepLog } from './log';
+import { readRawLog } from './raw-log';
 import { openItems } from '../../steps/shared/questions/open-items';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { viewTitle } from '../run-view/run-title';
 import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
-import { RunListRows } from './run-list-rows';
+import { RunListRows } from './run-list/rows';
 import { EtaSummary } from '../../pipeline/eta-summary';
 import { tasksAndEta, type TaskSection, type TaskSources } from './tasks';
-import { pageOf } from './run-list-page';
+import { pageOf } from './run-list/page';
 import { readHistory } from './visit-reads/history';
 import { readCallTexts } from './visit-reads/call-texts';
 import { loggedUsage } from './spend';
@@ -96,6 +96,7 @@ export class RunQueriesService {
     private readonly calls: AgentCallRepository,
     private readonly dependencies: RunDependencyRepository,
     private readonly callTextRows: AgentCallTextRepository,
+    private readonly agentSteps: AgentStepRepository,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly gate: ContainerGate = new ContainerGate(),
     @Optional() private readonly turns?: PlannerTurns,
@@ -200,6 +201,7 @@ export class RunQueriesService {
             checkCommands,
             openRelaunch(relaunches),
             this.serverSteps(),
+            (key, step) => this.agentSteps.launches(key, step),
           ),
           this.gate.agentWait(run.key),
         ),
@@ -284,7 +286,7 @@ export class RunQueriesService {
     key: string,
     step: string,
     attempt: string | null,
-    query: { tail?: string; from?: string; command?: string } = {},
+    query: { before?: string; size?: string; command?: string } = {},
   ): Promise<LogRead> {
     const at = attempt || null;
     return query.command === undefined
@@ -292,40 +294,33 @@ export class RunQueriesService {
       : readCheckLog(this.runs, this.checkCommands, this.config, key, at, query.command, query);
   }
 
+  /** One page of an attempt's raw log from its stored events, read when a person opens the log. */
+  rawLog(
+    key: string,
+    step: string,
+    attempt: string | null,
+    query: { before?: string; after?: string; limit?: string } = {},
+  ): Promise<RawLogPage> {
+    return readRawLog({ runs: this.runs, visits: this.visits, events: this.stepEventLog }, key, step, attempt, query);
+  }
+
   async step(key: string, name: string): Promise<StepView> {
-    if (isReviewStep(name)) {
-      return this.reviewers.step(key, name);
-    }
-    if (!isStep(name)) {
-      throw new BadRequestException(`${name} is unknown`);
-    }
-    const run = await requireRun(this.runs, key);
-    const documents = await this.documents.listDocuments(run.id);
-    const runStats = await this.visits.listStats(run.id);
-    const stats = runStats.filter((stat) => stat.step === name);
-    const exchanges = await this.visits.exchangeLog(stats.map((stat) => stat.id));
-    const samples = await this.visits.listSamples(stats.map((stat) => stat.id));
-    const kinds = [...(STEP_KINDS[name] ?? []), 'error'];
-    const outputs = await outputsOf(this.config, run, runStats, false);
-    const visits = await stepVisits(this.visitDeps(), {
-      run,
+    return readStepDetail(
+      {
+        runs: this.runs,
+        documents: this.documents,
+        visits: this.visits,
+        checkCommands: this.checkCommands,
+        runReport: this.runReport,
+        reviewers: this.reviewers,
+        visitDeps: this.visitDeps(),
+        config: this.config,
+        clock: this.clock,
+        meta: (run, step) => this.meta(run, step),
+      },
+      key,
       name,
-      stats,
-      documents,
-      exchanges,
-      samples,
-      outputs,
-      kinds,
-    });
-    const report = name === 'code-review' ? await this.runReport.renderForPage(run) : null;
-    return {
-      step: name,
-      ...(await this.meta(run, name)),
-      visits: withReturnNotes(name, visits, documents, this.clock.now()),
-      ...(name === 'checks' ? { commands: commandViewsOf(await this.checkCommands.list(run.id)) } : {}),
-      checks: name === 'code-review' ? reviewChecks(documents) : [],
-      ...(report ? { report } : {}),
-    };
+    );
   }
 
   async readHistory(key: string): Promise<HistoryView> {

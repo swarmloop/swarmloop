@@ -9,8 +9,8 @@ describe('run logs', () => {
   it('names a file inside the run folder and creates the folder', () => {
     const base = root();
     const file = runLogPath(base, 'PROJ-1', 'checks-a-command-0');
-    expect(file).toBe(join(base, 'data', 'run-logs', 'PROJ-1', 'checks-a-command-0-log.txt'));
-    expect(existsSync(join(base, 'data', 'run-logs', 'PROJ-1'))).toBe(true);
+    expect(file).toBe(join(base, 'data', 'runs', 'PROJ-1', 'logs', 'checks-a-command-0-log.txt'));
+    expect(existsSync(join(base, 'data', 'runs', 'PROJ-1', 'logs'))).toBe(true);
   });
 
   it('refuses a key or name that could leave the folder', () => {
@@ -31,11 +31,11 @@ describe('run logs', () => {
   it('mounts the run folder read-only', () => {
     const base = root();
     expect(runLogMount(base, 'PROJ-1')).toEqual({
-      hostPath: join(base, 'data', 'run-logs', 'PROJ-1'),
+      hostPath: join(base, 'data', 'runs', 'PROJ-1', 'logs'),
       containerPath: '/work/logs',
       readonly: true,
     });
-    expect(existsSync(join(base, 'data', 'run-logs', 'PROJ-1'))).toBe(true);
+    expect(existsSync(join(base, 'data', 'runs', 'PROJ-1', 'logs'))).toBe(true);
   });
 
   describe('markedTail', () => {

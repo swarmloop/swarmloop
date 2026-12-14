@@ -1,4 +1,5 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { memorySlot } from '../../testing/memory-agent-steps';
 import { EventEmitter } from 'events';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -51,7 +52,7 @@ function launchInput(root: string, runKey: string): AgentRunInput {
     prompt: 'go',
     workspace: root,
     outputFile: join(root, 'data', `${runKey}-implement-output.txt`),
-    sessionFile: join(root, 'data', `${runKey}-implement-session.json`),
+    sessionFile: memorySlot(),
     runtime: 'claude',
     model: 'm',
     agentCalls: 0,

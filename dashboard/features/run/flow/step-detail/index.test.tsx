@@ -5,13 +5,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { receive } from '../../../../test/environment/fake-socket';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
-import { getRunFiles, getRunLog, getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
+import {
+  getRunFiles,
+  getRunLogPage,
+  getRunTranscript,
+  getStep,
+  getStepEvents,
+} from '../../../../lib/endpoints/endpoints';
 import type { CheckCommandView } from '@contract/api';
-import { stepView, visitView } from '../../../../test/fixtures/fixtures';
+import { stepView, transcriptMessage, transcriptPage, visitView } from '../../../../test/fixtures/fixtures';
 import { commandEvents, stepEvent } from '../../../../test/fixtures/step-events';
 import { statusColor } from '../../../../lib/appearance/theme';
 import { localTime } from '../../../../lib/format/format';
 import { restartWaitSentence, NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
+import { LOG_CHUNK } from '../../history/paged-log';
 import { StepDetail } from './index';
 
 const input = stepEvent(1, {
@@ -27,6 +34,8 @@ vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   getRunLog: vi.fn(),
+  getRunLogPage: vi.fn(),
+  getRunTranscript: vi.fn(),
 }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
@@ -423,10 +432,8 @@ describe('StepDetail', () => {
   });
 
   it('keeps the log of a step with no events, marked legacy', async () => {
-    vi.mocked(getStep).mockResolvedValue(
-      stepView({ visits: [visitView({ attemptId: 'att-1', logBytes: 12, logLines: 1 })] }),
-    );
-    vi.mocked(getRunLog).mockResolvedValue('old log line\n');
+    vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ attemptId: 'att-1', logBytes: 12 })] }));
+    vi.mocked(getRunLogPage).mockResolvedValue({ text: 'old log line\n', from: 0, length: 12 });
 
     detail();
 
@@ -434,45 +441,81 @@ describe('StepDetail', () => {
     expect(screen.getByText('old log line')).toBeInTheDocument();
   });
 
+  describe('the raw log of an agent visit', () => {
+    const agentVisit = visitView({ attemptId: 'att-1', model: 'claude-opus', logBytes: 0 });
+    beforeEach(() => {
+      vi.mocked(getStepEvents).mockResolvedValue({
+        events: [stepEvent(1, { kind: 'agent.message', text: 'Starting on the plan.', chars: 21 })],
+        next: null,
+      });
+      vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'reading the plan')]));
+    });
+
+    it('shows the messages of the transcript read for the visit’s attempt, and reads no file log', async () => {
+      vi.mocked(getStep).mockResolvedValue(stepView({ visits: [agentVisit] }));
+
+      detail();
+
+      expect(await screen.findByText('reading the plan')).toBeInTheDocument();
+      expect(getRunTranscript).toHaveBeenCalledWith('run-1', 'implement', { attempt: 'att-1' });
+      expect(getRunLogPage).not.toHaveBeenCalled();
+      expect(screen.queryByText(/full transcript was removed/)).not.toBeInTheDocument();
+    });
+
+    it('says the full transcript was removed for a run whose files were removed', async () => {
+      vi.mocked(getStep).mockResolvedValue(stepView({ visits: [agentVisit], filesRemoved: true }));
+      vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([]));
+
+      detail();
+
+      expect(await screen.findByText(/full transcript was removed with the run.s old files/)).toBeInTheDocument();
+    });
+  });
+
   describe('the log of a stored visit', () => {
     beforeEach(() => {
       vi.mocked(getStep).mockResolvedValue(
         stepView({
           visits: [
-            visitView({ id: 1, attempt: 1, attemptId: 'att-1', logBytes: 30, logLines: 3 }),
-            visitView({ id: 2, attempt: 2, attemptId: 'att-2', logBytes: 90_000, logLines: 5000 }),
+            visitView({ id: 1, attempt: 1, attemptId: 'att-1', logBytes: 30 }),
+            visitView({ id: 2, attempt: 2, attemptId: 'att-2', logBytes: 90_000 }),
           ],
         }),
       );
-      vi.mocked(getRunLog).mockImplementation(async (_key, _step, attemptId, paging) =>
-        attemptId === 'att-1' ? 'first visit line\n' : paging?.from ? 'earlier line\n' : 'latest visit line\n',
-      );
+      vi.mocked(getRunLogPage).mockImplementation(async (_key, _step, attemptId, paging) => ({
+        text: attemptId === 'att-1' ? 'first visit line\n' : paging?.before ? 'earlier line\n' : 'latest visit line\n',
+        from: paging?.before ? 0 : 60_000,
+        length: 90_000,
+      }));
     });
 
-    it('fetches the last 2000 lines of the latest visit, and no other visit', async () => {
+    it('fetches the last bytes of the latest visit, and no other visit', async () => {
       detail();
 
       expect(await screen.findByText('latest visit line')).toBeInTheDocument();
-      expect(getRunLog).toHaveBeenCalledWith('run-1', 'implement', 'att-2', { tail: 2000 });
+      expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'implement', 'att-2', { size: LOG_CHUNK });
     });
 
-    it('loads the 2000 lines before the first loaded one when the log is scrolled to the top', async () => {
+    it('loads the bytes before the first loaded ones when the log is scrolled to the top', async () => {
       detail();
       fireEvent.scroll(await screen.findByText('latest visit line'));
 
       expect(await screen.findByText('earlier line')).toBeInTheDocument();
-      expect(getRunLog).toHaveBeenLastCalledWith('run-1', 'implement', 'att-2', { from: 1001, tail: 2000 });
+      expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-2', {
+        before: 60_000,
+        size: LOG_CHUNK,
+      });
     });
 
     it('fetches the log of another visit only when that visit is opened', async () => {
       detail();
       await screen.findByText('latest visit line');
-      expect(getRunLog).not.toHaveBeenCalledWith('run-1', 'implement', 'att-1', expect.anything());
+      expect(getRunLogPage).not.toHaveBeenCalledWith('run-1', 'implement', 'att-1', expect.anything());
 
       await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: '1' }));
 
       expect(await screen.findByText('first visit line')).toBeInTheDocument();
-      expect(getRunLog).toHaveBeenLastCalledWith('run-1', 'implement', 'att-1', { tail: 2000 });
+      expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-1', { size: LOG_CHUNK });
     });
   });
 
@@ -579,7 +622,7 @@ describe('StepDetail', () => {
     ] as const;
 
     beforeEach(() => {
-      vi.mocked(getRunLog).mockResolvedValue('');
+      vi.mocked(getRunLogPage).mockResolvedValue({ text: '', from: 0, length: 0 });
       vi.mocked(getStep).mockResolvedValue(
         stepView({
           step: 'checks',
@@ -635,12 +678,16 @@ describe('StepDetail', () => {
     });
 
     it('opens the full output of a finished command from its stored file', async () => {
-      vi.mocked(getRunLog).mockResolvedValue('$ npm run lint\nerror: no-unused-vars\nexit 2\n');
+      vi.mocked(getRunLogPage).mockResolvedValue({
+        text: '$ npm run lint\nerror: no-unused-vars\nexit 2\n',
+        from: 0,
+        length: 40,
+      });
       detail({ step: 'checks' });
 
       const output = await screen.findByLabelText('Output of npm run lint');
       await waitFor(() => expect(output).toHaveTextContent('error: no-unused-vars'));
-      expect(getRunLog).toHaveBeenCalledWith('run-1', 'checks', 'att-1', { command: 1 });
+      expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'checks', 'att-1', { size: LOG_CHUNK, command: 1 });
     });
 
     it('streams the output of a running command as it arrives', async () => {
@@ -660,7 +707,12 @@ describe('StepDetail', () => {
       );
 
       expect(await screen.findByLabelText('Output of npm run build')).toHaveTextContent('compiling 12 files');
-      expect(getRunLog).not.toHaveBeenCalledWith('run-1', 'checks', 'att-1', { command: 2 });
+      expect(getRunLogPage).not.toHaveBeenCalledWith(
+        'run-1',
+        'checks',
+        'att-1',
+        expect.objectContaining({ command: 2 }),
+      );
     });
 
     it('shows the rows of a second visit as the live flow delivers them, never "no check commands" while it runs', async () => {

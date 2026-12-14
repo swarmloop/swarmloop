@@ -1,6 +1,6 @@
-import type { RunsView, RunSummary } from '../../contract/api';
-import { isListedDone, type RunChange } from '../../contract/views/run-list';
-import { RunListCounts } from './run-list-counts';
+import type { RunsView, RunSummary } from '../../../contract/api';
+import { isListedDone, type RunChange } from '../../../contract/views/run-list';
+import { RunListCounts } from './counts';
 
 /** Newest first, then by key. */
 function newestFirst(a: RunSummary, b: RunSummary): number {

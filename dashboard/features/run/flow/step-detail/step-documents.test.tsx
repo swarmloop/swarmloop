@@ -1,13 +1,26 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import type { ComponentProps, ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LiveBridgeProvider } from '../../../shell';
+import { getRunTranscript } from '../../../../lib/endpoints/endpoints';
 import { duration } from '../../../../lib/format/format';
-import { visitView } from '../../../../test/fixtures/fixtures';
+import { transcriptMessage, transcriptPage, visitView } from '../../../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { expectNoRawJson } from '../../../../test/render/raw-json';
 import { stepEvent } from '../../../../test/fixtures/step-events';
 import { StepDocuments } from './step-documents';
+
+vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunTranscript: vi.fn() }));
+vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
+
+function Wrapper({ children }: { children: ReactNode }) {
+  return (
+    <QueryWrapper>
+      <LiveBridgeProvider>{children}</LiveBridgeProvider>
+    </QueryWrapper>
+  );
+}
 
 const checks = [
   { name: 'requirements', decision: 'decision: ok', body: 'all met' },
@@ -20,6 +33,8 @@ function documents(overrides: Partial<ComponentProps<typeof StepDocuments>> = {}
     check: null,
     setCheck: vi.fn(),
     visit: visitView(),
+    step: 'implement',
+    filesRemoved: false,
     logs: '',
     document: '',
     runKey: 'run-1',
@@ -28,11 +43,16 @@ function documents(overrides: Partial<ComponentProps<typeof StepDocuments>> = {}
     issues: new Map(),
     ...overrides,
   };
-  render(<StepDocuments {...props} />, { wrapper: QueryWrapper });
+  render(<StepDocuments {...props} />, { wrapper: Wrapper });
   return props;
 }
 
 describe('StepDocuments', () => {
+  beforeEach(() => {
+    vi.mocked(getRunTranscript).mockReset();
+    vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([]));
+  });
+
   it('selects a check by its name when its button is clicked', async () => {
     const user = userEvent.setup({ delay: null });
     const props = documents();
@@ -68,18 +88,20 @@ describe('StepDocuments', () => {
     expect(screen.getByText('starting the agent')).toBeInTheDocument();
   });
 
-  it('shows the transcript, the live log and the exchanges of an agent step when events were recorded', () => {
+  it('shows the transcript, the raw log from the stored events and the exchanges of an agent step when events were recorded', async () => {
+    vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'starting the agent')]));
     documents({
-      logs: 'starting the agent',
       events: [stepEvent(1, { kind: 'artifact.produced', artifactKind: 'diff', documentId: 4, summary: 'a diff' })],
       visit: visitView({
+        status: 'running',
+        attemptId: 'att-1',
         exchanges: [{ id: 4, model: 'claude-opus', durationMs: 2500 }],
       }),
     });
 
     expect(screen.getByText('a diff')).toBeInTheDocument();
     expect(screen.queryByText('legacy: details not recorded')).not.toBeInTheDocument();
-    expect(screen.getByText('starting the agent')).toBeInTheDocument();
+    expect(await screen.findByText('starting the agent')).toBeInTheDocument();
     expect(screen.getByText(`claude-opus · ${duration(2500)}`)).toBeInTheDocument();
   });
 

@@ -1,6 +1,8 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { join } from 'path';
 import type { AgentRunInput } from '../../agent/run/runner';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -38,15 +40,19 @@ async function improveWith(key: string, answers: string[], chat = false) {
   once.tree(key, 'billing-api');
   const root = once.root();
   if (chat) {
-    mkdirSync(join(root, 'data', 'agent-state', key, 'implement'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', `${key}-implement-session.json`),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'implement-chat', resumed: true, completed: true, killReason: null, usd: 1, resultName: 'implementation_improve' })}\n`,
-    );
+    mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'implement'), { recursive: true });
   }
   const agent = once.agent.mockReset();
   for (const answer of answers) agent.mockResolvedValueOnce(result(answer));
   const app = once.app();
+  if (chat) {
+    await seedSession(app.get(AgentStepRepository), key, 'implement', {
+      runtime: 'cursor',
+      chatId: 'implement-chat',
+      usd: 1,
+      resultName: 'implementation_improve',
+    });
+  }
   const documents = app.get(DocumentRepository);
   const run = await seedFirstPass(app, key);
   if (chat) {

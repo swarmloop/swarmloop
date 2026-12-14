@@ -1,8 +1,8 @@
-import type { RunSummary } from '../../contract/api';
-import { REASON } from '../../contract/reasons/reason-words';
-import type { StateReason } from '../../contract/states/run-state';
-import { filterRuns } from '../../contract/views/run-list';
-import { RunListCounts } from './run-list-counts';
+import type { RunSummary } from '../../../contract/api';
+import { REASON } from '../../../contract/reasons/reason-words';
+import type { StateReason } from '../../../contract/states/run-state';
+import { filterRuns } from '../../../contract/views/run-list';
+import { RunListCounts } from './counts';
 
 function row(key: string, extra: Partial<RunSummary> = {}): RunSummary {
   return { title: '', name: '', state: 'working', key, ...extra } as RunSummary;

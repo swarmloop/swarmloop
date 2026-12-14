@@ -1,10 +1,13 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
+import type { Repository } from 'typeorm';
+import type { StepName } from '../../contract/steps/steps';
 import { LiveHub } from '../../live/live.hub';
 import type { StepEvent } from '../../contract/steps/step-events';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity, StepEventEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
 import { StepEventLog } from './step-event.log';
+import { StepEventOutputEntity } from './step-event-output.entity';
 
 function event(seq: number, overrides: Partial<StepEvent> = {}): StepEvent {
   return {
@@ -105,6 +108,117 @@ describe('StepEventLog', () => {
       [1, 'attempt-1'],
       [2, 'attempt-2'],
     ]);
+  });
+
+  describe('tool outputs and agent reads', () => {
+    type Where = { attemptId?: string; step?: StepName };
+    const agent = (fields: object) => event(1, { step: 'implement', ...fields });
+    const outputs = () =>
+      database.app.get<Repository<StepEventOutputEntity>>(getRepositoryToken(StepEventOutputEntity));
+    const tool = (overrides: Where = {}) =>
+      agent({
+        step: 'implement',
+        kind: 'agent.tool',
+        tool: 'Bash',
+        target: 'ls',
+        status: 'ok',
+        durationMs: 1,
+        resultLine: 'a',
+        ...overrides,
+      });
+    const message = (text: string, overrides: Where = {}) =>
+      agent({ kind: 'agent.message', text, chars: text.length, ...overrides });
+    const block = (text: string, name: 'thinking' | 'result', overrides: Where = {}) =>
+      agent({ kind: 'agent.block', block: name, type: 'x', text, ...overrides });
+
+    it('stores an output apart from its event, so a page reads none of it', async () => {
+      await log.append([message('hi'), tool()], [{ index: 1, text: 'full output' }]);
+      const stored = await outputs().find();
+      expect(stored.map((row) => row.text)).toEqual(['full output']);
+      const { events } = await log.page(1, {});
+      expect(JSON.stringify(events)).not.toContain('full output');
+      const raw = await log.rawPage(1, 'implement', 'attempt-1');
+      expect(raw.events.map((entry) => entry.output)).toEqual([null, 'full output']);
+    });
+
+    it('masks a secret in an output', async () => {
+      await log.append([tool()], [{ index: 0, text: 'Authorization: Bearer abc.def' }]);
+      const raw = await log.rawPage(1, 'implement', 'attempt-1');
+      expect(raw.events[0].output).toBe('Authorization: ***');
+      const [row] = await outputs().find();
+      expect(row.text).toBe('Authorization: ***');
+    });
+
+    it('stores an append with outputs and a plain save that run at the same time', async () => {
+      const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+      const runs = database.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
+      const drafts = Array.from({ length: 5 }, () => tool({ step: 'implement' }));
+      const outputsOf = drafts.map((_, index) => ({ index, text: `out ${index}` }));
+      await Promise.all([
+        log.append(drafts, outputsOf),
+        ...Array.from({ length: 5 }, (_, index) => runs.save({ ...run, id: run.id, key: `run-${index}` })),
+      ]);
+      expect((await outputs().find()).map((row) => row.text).sort()).toEqual(outputsOf.map((out) => out.text));
+      expect(await log.lastSeq(1)).toBe(5);
+      expect(await runs.findOneByOrFail({ id: run.id })).toBeDefined();
+    });
+
+    it('gives the newest page first and the earlier events below it, with no overlap', async () => {
+      const drafts = Array.from({ length: 5 }, (_, index) => message(`m${index}`));
+      await log.append([event(1, { step: 'plan' }), ...drafts]);
+      const newest = await log.rawPage(1, 'implement', 'attempt-1', undefined, 2);
+      expect(newest.events.map((entry) => entry.event.seq)).toEqual([5, 6]);
+      expect(newest.before).toBe(5);
+      const middle = await log.rawPage(1, 'implement', 'attempt-1', newest.before ?? 0, 2);
+      expect(middle.events.map((entry) => entry.event.seq)).toEqual([3, 4]);
+      const oldest = await log.rawPage(1, 'implement', 'attempt-1', middle.before ?? 0, 2);
+      expect(oldest.events.map((entry) => entry.event.seq)).toEqual([2]);
+      expect(oldest.before).toBeNull();
+    });
+
+    it('gives only the agent events after a seq, oldest first, with their outputs, redacted', async () => {
+      await log.append(
+        [message('m1'), tool(), event(1), tool(), message('other', { attemptId: 'attempt-2' })],
+        [
+          { index: 1, text: 'first output' },
+          { index: 3, text: 'Authorization: Bearer abc.def' },
+        ],
+      );
+      const after = await log.rawAfter(1, 'implement', 'attempt-1', 1);
+      expect(after.map((entry) => [entry.event.seq, entry.output])).toEqual([
+        [2, 'first output'],
+        [4, 'Authorization: ***'],
+      ]);
+      expect(await log.rawAfter(1, 'implement', 'attempt-1', 4)).toEqual([]);
+      expect((await log.rawAfter(1, 'implement', 'attempt-1', 0, 1)).map((entry) => entry.event.seq)).toEqual([1]);
+    });
+
+    it('leaves out another attempt, another step and events that are not the agent’s', async () => {
+      await log.append([
+        message('mine'),
+        message('other attempt', { attemptId: 'attempt-2' }),
+        message('other step', { step: 'plan' }),
+        event(1, { step: 'implement' }),
+      ]);
+      const raw = await log.rawPage(1, 'implement', 'attempt-1');
+      expect(raw.events.map((entry) => entry.event.seq)).toEqual([1]);
+      expect(raw.before).toBeNull();
+    });
+
+    it('gives the messages of an attempt in order, and a result block only when that attempt has one', async () => {
+      await log.append([
+        message('first'),
+        block('', 'thinking'),
+        message('second'),
+        block('', 'result', { attemptId: 'attempt-2' }),
+      ]);
+      expect(await log.agentText(1, 'implement', 'attempt-1')).toEqual(['first', 'second']);
+      expect(await log.hasResult(1, 'implement', 'attempt-1')).toBe(false);
+      expect(await log.hasResult(1, 'implement', 'attempt-2')).toBe(true);
+      expect(await log.hasResult(1, 'plan', 'attempt-2')).toBe(false);
+      await log.append([block('done', 'result')]);
+      expect(await log.hasResult(1, 'implement', 'attempt-1')).toBe(true);
+    });
   });
 
   describe('live notification', () => {

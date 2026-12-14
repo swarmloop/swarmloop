@@ -1,9 +1,11 @@
 import type { FlowView } from '../api';
 import type { LiveFlow, LiveLog, LiveLogNote, LiveLogPart, LiveSample, LiveUsage } from './live';
 
-/** The lines of an agent log a client keeps and shows. */
-export const LIVE_LOG_LINES = 2000;
-/** The lines of a check command's log a client keeps and shows. */
+/** The bytes of an agent log a client keeps and shows. */
+export const LIVE_LOG_BYTES = 128 * 1024;
+/** The bytes of a check command's log a client keeps and shows. */
+export const LIVE_CHECK_BYTES = 16 * 1024;
+/** The lines of a check command's log that a server cuts for an agent or a push. */
 export const LIVE_CHECK_LINES = 200;
 
 type FlowFields = Record<string, unknown>;
@@ -61,7 +63,7 @@ export interface ShownLog {
   key: string;
   step: string;
   command?: number;
-  /** Where `text` starts in the log file, in characters. */
+  /** Where `text` starts in the log file, in bytes. */
   start: number;
   /** Where the log file ends as far as this client knows; the next part must start at or before it. */
   end: number;
@@ -76,7 +78,7 @@ export interface ShownLog {
 
 /** The first line of a shown log that starts after the file's start. */
 function leftOut(start: number): string {
-  return `… ${Math.max(1, Math.round(start / 1024))} KB of earlier output is not shown; History has the whole log`;
+  return `… ${start} bytes of earlier output are not shown; History has the whole log`;
 }
 
 function bodyOf(text: string, start: number): string {
@@ -84,17 +86,35 @@ function bodyOf(text: string, start: number): string {
   return start > 0 ? `${leftOut(start)}\n${shown}` : shown;
 }
 
-/** Where the last `lines` lines of the text begin. */
-function windowStart(text: string, lines: number): number {
-  let from = text.endsWith('\n') ? text.length - 1 : text.length;
-  for (let counted = 0; counted < lines; counted++) {
-    const found = from > 0 ? text.lastIndexOf('\n', from - 1) : -1;
-    if (found < 0) {
-      return 0;
-    }
-    from = found;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** The size of a text in bytes, the unit of every offset in a log: the file, the parts and the window. */
+function byteSize(text: string): number {
+  return encoder.encode(text).length;
+}
+
+/** The text from a byte offset on; empty when the offset is past its end. */
+function fromByte(text: string, offset: number): string {
+  return offset <= 0 ? text : decoder.decode(encoder.encode(text).subarray(offset));
+}
+
+/**
+ * Where the last `bytes` bytes of the text begin, moved forward to a line start (or to a character start when the
+ * window holds no newline): in bytes, and as the count of characters before it. Both 0 when the text fits.
+ */
+function windowStart(text: string, bytes: number): { bytes: number; chars: number } {
+  const held = encoder.encode(text);
+  if (held.length <= bytes) {
+    return { bytes: 0, chars: 0 };
   }
-  return from + 1;
+  const from = held.length - bytes;
+  const newline = held.indexOf(10, from - 1);
+  let cut = newline < 0 ? from : newline + 1;
+  while (newline < 0 && cut < held.length && (held[cut] & 0xc0) === 0x80) {
+    cut++;
+  }
+  return { bytes: cut, chars: decoder.decode(held.subarray(0, cut)).length };
 }
 
 function windowed(
@@ -103,38 +123,39 @@ function windowed(
   end: number,
   text: string,
 ): ShownLog {
-  const cut = windowStart(text, base.command === undefined ? LIVE_LOG_LINES : LIVE_CHECK_LINES);
-  const kept = text.slice(cut);
-  return { ...base, start: start + cut, end, text: kept, body: bodyOf(kept, start + cut) };
+  const cut = windowStart(text, base.command === undefined ? LIVE_LOG_BYTES : LIVE_CHECK_BYTES);
+  const kept = text.slice(cut.chars);
+  return { ...base, start: start + cut.bytes, end, text: kept, body: bodyOf(kept, start + cut.bytes) };
 }
 
-/** The log a client builds from a read of the log's tail: `length` is where the whole file ends. */
+/** The log a client builds from a read of the log's tail: `from` is where the read starts and `length` where the whole file ends. */
 export function shownFromTail(
   key: string,
   step: string,
   command: number | undefined,
   tail: string,
+  from: number,
   length: number,
 ): ShownLog {
   const base = { key, step, ...(command === undefined ? {} : { command }), samples: [] };
-  return windowed(base, Math.max(0, length - tail.length), Math.max(length, tail.length), tail);
+  return windowed(base, from, Math.max(length, from + byteSize(tail)), tail);
 }
 
 /**
- * The shown log after a part. A part at 0 starts the log over; a later part adds only the characters past the end it
+ * The shown log after a part. A part at 0 starts the log over; a later part adds only the bytes past the end it
  * already has. 'gap' when there is no log yet or the part starts past its end: the client reads the tail first.
  */
 export function applyLogPart(shown: ShownLog | undefined, part: LiveLogPart): ShownLog | 'gap' {
   const own = { key: part.key, step: part.step, ...(part.command === undefined ? {} : { command: part.command }) };
   if (part.at === 0) {
-    return windowed({ ...own, samples: part.samples ?? [], usage: part.usage }, 0, part.text.length, part.text);
+    return windowed({ ...own, samples: part.samples ?? [], usage: part.usage }, 0, byteSize(part.text), part.text);
   }
   if (!shown || part.at > shown.end) {
     return 'gap';
   }
-  const added = part.text.slice(shown.end - part.at);
+  const added = fromByte(part.text, shown.end - part.at);
   const base = { ...own, samples: mergeSamples(shown.samples, part.samples ?? []), usage: part.usage ?? shown.usage };
-  return windowed(base, shown.start, shown.end + added.length, shown.text + added);
+  return windowed(base, shown.start, shown.end + byteSize(added), shown.text + added);
 }
 
 /** The shown log with a note in place of its text until the next part. */

@@ -4,7 +4,7 @@ import type { AppConfig } from '../../config/env/env';
 import { pipelineStepOf } from '../../contract/steps/steps';
 import { knownAttempts, listOutputNames, OutputFiles } from '../../core/output/attempt-output';
 import { OUTPUT_STEPS } from '../../core/files/run-files';
-import { readCheckOutput } from '../../core/output/check-output';
+import { checkOutputPath } from '../../core/output/check-output';
 import type { RunEntity, StepStatEntity } from '../../history/entities';
 import { redact } from '../../config/env/redact';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
@@ -46,75 +46,29 @@ async function knownAttempt(
   );
 }
 
-/** The lines of a log, without the empty piece after the last newline. */
-function linesOf(text: string): string[] {
-  const lines = text.split('\n');
-  if (lines.at(-1) === '') {
-    lines.pop();
-  }
-  return lines;
-}
-
-interface FileLog {
-  mtimeMs: number;
-  logBytes: number;
-  logLines: number;
-}
-
-/** The size of a log file by its modified time, so a run page counts the lines of a 10 MB file once. */
-const counted = new Map<string, FileLog>();
-
-/** The lines of a file, counted in chunks so a 10 MB log is never decoded or held whole. Same rule as `linesOf`. */
-async function countLines(path: string, size: number): Promise<number> {
-  const chunk = Buffer.alloc(64 * 1024);
-  const handle = await open(path, 'r');
-  try {
-    let newlines = 0;
-    let last = 0;
-    for (
-      let { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
-      bytesRead > 0;
-      { bytesRead } = await handle.read(chunk, 0, chunk.length, null)
-    ) {
-      newlines += chunk.subarray(0, bytesRead).filter((byte) => byte === 10).length;
-      last = chunk[bytesRead - 1];
-    }
-    return size === 0 || last === 10 ? newlines : newlines + 1;
-  } finally {
-    await handle.close();
-  }
-}
-
 /** The size of a text held in memory. */
-export function textSize(text: string): { logBytes: number; logLines: number } {
-  return { logBytes: Buffer.byteLength(text), logLines: linesOf(text).length };
+export function textSize(text: string): { logBytes: number } {
+  return { logBytes: Buffer.byteLength(text) };
 }
 
-async function fileLog(path: string): Promise<FileLog | null> {
+/** The size of a file log from its stat, never from its content. */
+async function fileSize(path: string): Promise<number> {
   try {
-    const { mtimeMs, size } = await stat(path);
-    const known = counted.get(path);
-    if (known && known.mtimeMs === mtimeMs && known.logBytes === size) {
-      return known;
-    }
-    const entry = { mtimeMs, logBytes: size, logLines: await countLines(path, size) };
-    counted.set(path, entry);
-    return entry;
+    return (await stat(path)).size;
   } catch {
-    return null;
+    return 0;
   }
 }
 
-/** The size of a visit's log: its attempt file, or 0 bytes and 0 lines when there is none. */
+/** The size of a visit's log: its attempt file, or 0 bytes when there is none. */
 export async function logSize(
   outputs: OutputFiles,
   key: string,
   step: string,
   attemptId: string | null,
-): Promise<{ attemptId: string | null; logBytes: number; logLines: number }> {
+): Promise<{ attemptId: string | null; logBytes: number }> {
   const path = attemptId ? await outputs.path(key, step, attemptId) : null;
-  const file = path ? await fileLog(path) : null;
-  return { attemptId, logBytes: file?.logBytes ?? 0, logLines: file?.logLines ?? 0 };
+  return { attemptId, logBytes: path ? await fileSize(path) : 0 };
 }
 
 /**
@@ -145,21 +99,53 @@ export async function visitLogSize(
   return logSize(outputs, run.key, step, await visitAttempt(outputs, run, stat, latest, reviewRunning));
 }
 
-/** A log text read for a client: the part asked for, and where the whole log ends (in characters of the unredacted text), so a client can line up the parts it receives live. */
+/** A log text read for a client: the part asked for, where it starts and where the whole file ends, both in bytes. */
 export interface LogRead {
   text: string;
   length: number;
+  from: number;
 }
 
-/** `from` is the first line (1-based). `tail` is how many lines: the last ones, or the ones from `from`. */
-function sliceLog(text: string, { tail, from }: { tail?: number; from?: number }): string {
-  if (tail === undefined && from === undefined) {
-    return text;
+/** How many bytes a log read serves when the client names no size. */
+const DEFAULT_LOG_BYTES = 1024 * 1024;
+
+/**
+ * One positioned read of a file log: `size` bytes ending at `before` (the end of the file when absent). The slice starts at
+ * a line start, so the first partial line is left to the earlier part. Null when the file is gone.
+ */
+async function readSlice(
+  path: string,
+  { before, size = DEFAULT_LOG_BYTES }: { before?: number; size?: number },
+): Promise<LogRead | null> {
+  try {
+    const length = (await stat(path)).size;
+    const end = Math.min(before ?? length, length);
+    const start = Math.max(0, end - size);
+    const wanted = end - start + (start > 0 ? 1 : 0);
+    const buffer = Buffer.alloc(wanted);
+    const handle = await open(path, 'r');
+    let read: number;
+    try {
+      ({ bytesRead: read } = await handle.read(buffer, 0, wanted, start > 0 ? start - 1 : 0));
+    } finally {
+      await handle.close();
+    }
+    const bytes = buffer.subarray(0, read);
+    if (start === 0) {
+      return { text: redact(bytes.toString('utf8')), length, from: 0 };
+    }
+    // bytes[0] is the byte before the slice: a newline there, or the first one after it, ends the partial line. A slice
+    // that would be left empty is one long line, so it is served whole from its start and the earlier part still moves.
+    const skip = bytes.indexOf(10) + 1 || 1;
+    const whole = skip >= bytes.length;
+    return {
+      text: redact(bytes.subarray(whole ? 1 : skip).toString('utf8')),
+      length,
+      from: start - 1 + (whole ? 1 : skip),
+    };
+  } catch {
+    return null;
   }
-  const lines = linesOf(text);
-  const start = from === undefined ? Math.max(0, lines.length - (tail ?? 0)) : Math.max(0, from - 1);
-  const picked = lines.slice(start, tail === undefined || from === undefined ? undefined : start + tail);
-  return picked.map((line) => `${line}\n`).join('');
 }
 
 /**
@@ -173,7 +159,7 @@ export async function readStepLog(
   key: string,
   step: string,
   attempt: string | null,
-  query: { tail?: string; from?: string } = {},
+  query: { before?: string; size?: string } = {},
 ): Promise<LogRead> {
   const run = await requireRun(runs, key);
   if (!OUTPUT_STEPS.includes(step)) {
@@ -184,11 +170,12 @@ export async function readStepLog(
   if (attempt && !(await knownAttempt(outputs, run, stats, step, attempt))) {
     throw new NotFoundException(`${attempt} is not an attempt of ${step}`);
   }
-  const text = (await outputs.path(run.key, step, attempt)) ? await outputs.read(run.key, step, attempt) : null;
-  if (text === null) {
+  const path = await outputs.path(run.key, step, attempt);
+  const slice = path ? await readSlice(path, logPaging(query)) : null;
+  if (slice === null) {
     throw new NotFoundException(`${step} has no log`);
   }
-  return { text: sliceLog(redact(text), logPaging(query)), length: text.length };
+  return slice;
 }
 
 /**
@@ -202,7 +189,7 @@ export async function readCheckLog(
   key: string,
   attempt: string | null,
   command: string,
-  query: { tail?: string; from?: string } = {},
+  query: { before?: string; size?: string } = {},
 ): Promise<LogRead> {
   const run = await requireRun(runs, key);
   const index = /^\d+$/.test(command) ? Number(command) : -1;
@@ -212,9 +199,10 @@ export async function readCheckLog(
   if (!stored) {
     throw new NotFoundException(`${command} is not a check command of ${attemptId || 'this run'}`);
   }
-  const text = await readCheckOutput(root(config), run.key, 'checks', stored.attemptId, stored.commandIndex);
-  if (text === null) {
+  const path = checkOutputPath(root(config), run.key, 'checks', stored.attemptId, stored.commandIndex);
+  const slice = await readSlice(path, logPaging(query));
+  if (slice === null) {
     throw new NotFoundException(`check command ${command} has no log yet`);
   }
-  return { text: sliceLog(redact(text), logPaging(query)), length: text.length };
+  return slice;
 }

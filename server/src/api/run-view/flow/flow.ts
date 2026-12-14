@@ -17,7 +17,7 @@ import type { LoopEventEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { shortLine } from '../../../contract/reasons/short-text';
 import { knownAttempts, OutputFiles } from '../../../core/output/attempt-output';
-import { chipStatus, chipAttempts, reportChip, reviewPreparing, reviewerRound } from './chips';
+import { chipStatus, chipAttempts, reportChip, reviewPreparing, reviewerRound, type LaunchCounts } from './chips';
 import type { OpenReviewRound } from '../../../steps/shared/review-rounds/open-review-rounds';
 import { awaitsRelaunch } from './relaunch';
 import { lastOutcome } from './last-outcome';
@@ -103,6 +103,7 @@ export async function phases(
   rows: CheckCommandView[] = [],
   relaunch?: RelaunchView,
   serverSteps: ReadonlySet<string> = new Set(),
+  launches?: LaunchCounts,
 ): Promise<FlowView['phases']> {
   const latestStats = new Map<string, StepStatEntity>();
   for (const stat of stats) {
@@ -139,7 +140,7 @@ export async function phases(
             name,
             status,
             current: isReviewStep(name) ? status === 'running' || status === 'preparing' : parent === run.currentStep,
-            attempts: await chipAttempts(name, run, stats, documents, outputs, round, serverSteps),
+            attempts: await chipAttempts(name, run, stats, documents, outputs, round, serverSteps, launches),
             ...(status === 'skipped' && name === 'implement-improve' ? { note: IMPROVE_SKIPPED_NOTE } : {}),
             ...(status === 'returned' ? returnNote(name, latestStats.get(parent), documents, loops, rows) : {}),
             ...lastOutcome(status, before, sentBack(name)),

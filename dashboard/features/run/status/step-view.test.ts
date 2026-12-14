@@ -42,7 +42,6 @@ function visit(partial: Partial<StepView['visits'][number]> = {}): StepView['vis
     decision: null,
     attemptId: null,
     logBytes: 0,
-    logLines: 0,
     documents: [],
     exchanges: [],
     samples: [],
@@ -56,7 +55,7 @@ function assertNow(iso: string, before: number, after: number): void {
   assert.equal(time >= before && time <= after, true);
 }
 
-const recorded = { descriptor: { name: 'implement', kind: 'agent' as const }, eventsCursor: 0 };
+const recorded = { descriptor: { name: 'implement', kind: 'agent' as const }, eventsCursor: 0, filesRemoved: false };
 
 describe('decisionLine', () => {
   it('keeps the last decision line', () => {

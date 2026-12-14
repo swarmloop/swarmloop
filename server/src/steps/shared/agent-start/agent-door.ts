@@ -15,6 +15,7 @@ import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { root } from '../../../history/files/run-paths';
 import { storedState } from '../../../history/run-state';
+import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { VisitStartRepository } from '../../../history/visits/visit-start.repository';
 import type { OpenedStep } from '../../step-run';
@@ -97,6 +98,7 @@ export class AgentDoor {
     private readonly clock: Clock,
     private readonly turns: TurnInput,
     private readonly callTexts: AgentCallTextRepository,
+    readonly agentSteps: AgentStepRepository,
   ) {}
 
   /**

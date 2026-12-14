@@ -1,3 +1,5 @@
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
@@ -250,13 +252,14 @@ describe('implement-improve step', () => {
     const root = once.root();
     once.tree('PROJ-731', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-731-implement-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'implement-chat', resumed: true, completed: true, killReason: null, usd: 1 })}\n`,
-    );
     const agent = jest.fn().mockResolvedValue(result(reply));
     const app = once.app();
     once.use(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-731', 'implement', {
+      runtime: 'cursor',
+      chatId: 'implement-chat',
+      usd: 1,
+    });
     await seed(app, 'PROJ-731');
     const done = await app.get(PipelineService).step('implement-improve', 'PROJ-731');
     expect(done.exitCode).toBe(0);
@@ -270,14 +273,15 @@ describe('implement-improve step', () => {
     const root = once.root();
     once.tree('PROJ-732', 'billing-api');
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-732', 'implement'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-732-implement-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'implement-chat', resumed: true, completed: true, killReason: null, usd: 1 })}\n`,
-    );
+    mkdirSync(join(root, 'data', 'runs', 'PROJ-732', 'agent-state', 'implement'), { recursive: true });
     const agent = jest.fn().mockResolvedValue(result(reply));
     const app = once.app();
     once.use(agent);
+    await seedSession(app.get(AgentStepRepository), 'PROJ-732', 'implement', {
+      runtime: 'cursor',
+      chatId: 'implement-chat',
+      usd: 1,
+    });
     await seed(app, 'PROJ-732');
     const done = await app.get(PipelineService).step('implement-improve', 'PROJ-732');
     expect(done.exitCode).toBe(0);
@@ -295,13 +299,14 @@ describe('implement-improve step', () => {
     const FIX_LINE = 'The server check below failed on your files. Run it, fix the cause, run it again.';
     const checksBody = 'billing-api: required check failed (exit 1):\n$ npm run lint\nerror: no-unused-vars';
 
-    async function chat(root: string, key: string): Promise<void> {
+    async function chat(app: Awaited<ReturnType<typeof boot>>, root: string, key: string): Promise<void> {
       mkdirSync(join(root, 'data'), { recursive: true });
-      mkdirSync(join(root, 'data', 'agent-state', key, 'implement'), { recursive: true });
-      writeFileSync(
-        join(root, 'data', `${key}-implement-session.json`),
-        `${JSON.stringify({ runtime: 'cursor', chatId: 'implement-chat', resumed: true, completed: true, killReason: null, usd: 1 })}\n`,
-      );
+      mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'implement'), { recursive: true });
+      await seedSession(app.get(AgentStepRepository), key, 'implement', {
+        runtime: 'cursor',
+        chatId: 'implement-chat',
+        usd: 1,
+      });
     }
 
     async function returnedByChecks(app: Awaited<ReturnType<typeof boot>>, key: string): Promise<void> {
@@ -312,10 +317,10 @@ describe('implement-improve step', () => {
     it('reaches the relaunched pass, also when the chat is continued', async () => {
       const root = once.root();
       once.tree('PROJ-90', 'billing-api');
-      await chat(root, 'PROJ-90');
       const agent = jest.fn().mockResolvedValue(result(reply));
       const app = once.app();
       once.use(agent);
+      await chat(app, root, 'PROJ-90');
       await seed(app, 'PROJ-90');
       await returnedByChecks(app, 'PROJ-90');
       const done = await app.get(PipelineService).step('implement-improve', 'PROJ-90');
@@ -330,10 +335,10 @@ describe('implement-improve step', () => {
     it("sends today's follow-up text byte for byte when nothing failed", async () => {
       const root = once.root();
       once.tree('PROJ-91', 'billing-api');
-      await chat(root, 'PROJ-91');
       const agent = jest.fn().mockResolvedValue(result(reply));
       const app = once.app();
       once.use(agent);
+      await chat(app, root, 'PROJ-91');
       await seed(app, 'PROJ-91');
       await app.get(PipelineService).step('implement-improve', 'PROJ-91');
       expect((agent.mock.calls[0]?.[0] as AgentRunInput).prompt).toContain(implementImproveFollowUp(null, null));

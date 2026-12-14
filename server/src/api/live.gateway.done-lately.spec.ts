@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { RunListRows } from './run-queries/run-list-rows';
+import type { RunListRows } from './run-queries/run-list/rows';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { LiveGateway } from './live.gateway';
 import type { AuthService } from '../auth/sessions/auth.service';

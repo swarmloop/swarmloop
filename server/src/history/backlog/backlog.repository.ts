@@ -43,6 +43,7 @@ import {
   type RequirementRecord,
 } from './writers';
 import { transaction } from '../database/transaction';
+import { TaskWriteLog, touching, type TaskWriteListener } from './task-writes';
 
 export type { BacklogTaskRecord };
 
@@ -70,27 +71,11 @@ export interface LastMerge {
   doneAt: string;
 }
 
-/** `touched` hears the key of each run whose label a task write may change. */
-function touching(base: BacklogWriters, manager: EntityManager, touched: (runKey: string) => void): BacklogWriters {
-  return {
-    ...base,
-    async saveTask(record) {
-      const saved = await base.saveTask(record);
-      touched(saved.key);
-      return saved;
-    },
-    async deleteTask(id) {
-      const before = await manager.findOne(RunEntity, { where: { id } });
-      await base.deleteTask(id);
-      if (before) touched(before.key);
-    },
-  };
-}
-
 /** Backlogs and what hangs on them. JSON columns are arrays and maps here and nowhere else. */
 @Injectable()
 export class BacklogRepository implements BacklogWriters {
   private readonly writers: BacklogWriters;
+  private listener: TaskWriteListener | null = null;
 
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
@@ -98,7 +83,12 @@ export class BacklogRepository implements BacklogWriters {
     private readonly config: AppConfig,
     @Optional() private readonly live?: LiveHub,
   ) {
-    this.writers = touching(this.writersOn(dataSource.manager), dataSource.manager, (key) => this.live?.changed(key));
+    this.writers = this.writersOn(dataSource.manager);
+  }
+
+  /** The one listener that hears each task and decision write after it commits; a second call replaces the first. */
+  registerListener(listener: TaskWriteListener): void {
+    this.listener = listener;
   }
 
   /** The writers over a manager: a new task is inserted as the planned run that `waitingRow` makes. */
@@ -357,7 +347,7 @@ export class BacklogRepository implements BacklogWriters {
   }
 
   addDecision(record: DecisionRecord): Promise<DecisionRecord> {
-    return this.writers.addDecision(record);
+    return this.transaction((writers) => writers.addDecision(record));
   }
 
   deleteTask(id: number): Promise<void> {
@@ -380,13 +370,17 @@ export class BacklogRepository implements BacklogWriters {
     return this.writers.saveTurn(record);
   }
 
-  /** Runs the work in one transaction; when it throws, nothing it wrote stays. */
+  /**
+   * Runs the work in one transaction; when it throws, nothing it wrote stays and no one is told. After the commit the
+   * touched runs are announced and the listener hears each task and decision write, one after another.
+   */
   async transaction<T>(work: (writers: BacklogWriters) => Promise<T>): Promise<T> {
-    const touched = new Set<string>();
+    const log = new TaskWriteLog();
     const result = await transaction(this.dataSource, (manager) =>
-      work(touching(this.writersOn(manager), manager, (key) => touched.add(key))),
+      work(touching(this.writersOn(manager), manager, log)),
     );
-    for (const key of touched) this.live?.changed(key);
+    for (const key of log.touchedKeys) this.live?.changed(key);
+    if (this.listener) await log.deliverTo(this.listener);
     return result;
   }
 }

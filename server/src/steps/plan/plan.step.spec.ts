@@ -183,14 +183,10 @@ describe('plan step', () => {
     await writeEnv(root);
     mkdirSync(join(root, 'worktrees', 'PROJ-45', 'billing-api'), { recursive: true });
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-45', 'plan'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-45-plan-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'chat-1', resumed: true, completed: true, killReason: null, usd: 2 })}\n`,
-    );
     const agent = jest.fn().mockResolvedValue(result(planBlock(['add the field'])));
     const app = await boot(root, agent);
     try {
+      await writeChat(app, root, 'PROJ-45');
       await seed(app, 'PROJ-45', '');
       await storePlanVisit(app, 'PROJ-45');
       const done = await app.get(PipelineService).step('plan', 'PROJ-45');
@@ -259,13 +255,13 @@ describe('plan step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-answers-'));
     await writeEnv(root);
     mkdirSync(join(root, 'worktrees', 'PROJ-63', 'billing-api'), { recursive: true });
-    writeChat(root, 'PROJ-63');
     const agent = jest
       .fn()
       .mockResolvedValueOnce(result(questionsBlock(['which column type?'])))
       .mockResolvedValue(result(planBlock(['add the field'])));
     const app = await boot(root, agent);
     try {
+      await writeChat(app, root, 'PROJ-63');
       await seed(app, 'PROJ-63', '');
       await app.get(PipelineService).step('plan', 'PROJ-63');
       const run = await app.get(RunRepository).findRun('PROJ-63');
@@ -285,10 +281,10 @@ describe('plan step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-replay-'));
     await writeEnv(root);
     mkdirSync(join(root, 'worktrees', 'PROJ-64', 'billing-api'), { recursive: true });
-    writeChat(root, 'PROJ-64');
     const agent = jest.fn().mockResolvedValue(result(planBlock(['add the field'])));
     const app = await boot(root, agent);
     try {
+      await writeChat(app, root, 'PROJ-64');
       await seed(app, 'PROJ-64', '');
       await storePlanVisit(app, 'PROJ-64');
       await app.get(PipelineService).step('plan', 'PROJ-64');
@@ -375,15 +371,11 @@ describe('plan step', () => {
     mkdirSync(join(root, 'worktrees', 'PROJ-46', 'billing-api'), { recursive: true });
     mkdirSync(join(root, 'worktrees', 'PROJ-47', 'billing-api'), { recursive: true });
     mkdirSync(join(root, 'data'), { recursive: true });
-    mkdirSync(join(root, 'data', 'agent-state', 'PROJ-47', 'plan'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', 'PROJ-47-plan-session.json'),
-      `${JSON.stringify({ runtime: 'cursor', chatId: 'chat-1', resumed: true, completed: true, killReason: null, usd: 0 })}\n`,
-    );
     const agent = jest.fn().mockResolvedValue(result(planBlock(['add the field'])));
     const app = await boot(root, agent);
     try {
       await seed(app, 'PROJ-46', '');
+      await writeChat(app, root, 'PROJ-47');
       await seed(app, 'PROJ-47', '');
       await storePlanVisit(app, 'PROJ-47');
       await putImpact(app, 'PROJ-47', '- live agent log | step-documents.tsx | kept\n');

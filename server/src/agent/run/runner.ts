@@ -6,6 +6,7 @@ import { UserSettingRepository } from '../../history/accounts/user-setting.repos
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { Clock } from '../../core/clock';
+import { recordStepEvent } from '../../core/output/step-event-scope';
 import type { AgentTools } from '../../integrations/agent-runtime/agent-runtime';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { SandboxService } from '../../sandbox/sandbox.service';
@@ -29,7 +30,7 @@ import {
 } from './session';
 
 export { buildAgentArgs, reviewBriefMount, spillPrompt } from '../launch/args';
-export { AGENT_CONTINUE, readSession } from './session';
+export { AGENT_CONTINUE } from './session';
 
 export const AGENT_RUNNER = Symbol('AGENT_RUNNER');
 
@@ -50,6 +51,24 @@ function chatSpendOf(input: AgentRunInput): ChatSpend {
 /** A launch that reported no session totals leaves the chat with none: the next session total counts whole. */
 function chatSpendAfter(chat: ChatSpend, attempt: AgentRunResult): ChatSpend {
   return { prior: attempt.reported ?? NO_USAGE, usd: chat.usd + attempt.usd };
+}
+
+/** Why the loop launches again in the same chat, in plain words. */
+function relaunchReason(attempt: AgentRunResult, prompt: string | null, ending: string | undefined): string {
+  if (attempt.killReason === 'loop') {
+    return 'loop hint';
+  }
+  if (prompt === null) {
+    return 'retry after a crash';
+  }
+  return prompt === backgroundKilledContinue(ending) ? 'orphaned background work' : 'continued';
+}
+
+/** A launch in the same chat is marked in the step's events; a launch with no chat starts a new one and is not. */
+function recordRelaunch(reason: string, chatId: string | null): void {
+  if (typeof chatId === 'string') {
+    recordStepEvent({ kind: 'agent.relaunched', reason, chatId });
+  }
 }
 
 @Injectable()
@@ -141,6 +160,7 @@ export class AgentProcessRunner {
         if (resendAfterOrphans({ attempt, resumed, resent, budget })) {
           resent = true;
           chatId = attempt.chatId ?? chatId;
+          recordRelaunch('orphaned background work', chatId);
           prompt = backgroundKilledContinue(input.answerEnding);
           continue;
         }
@@ -172,6 +192,7 @@ export class AgentProcessRunner {
           return merged;
         }
         endedEarlyUsed ||= relaunch.prompt === backgroundKilledContinue(input.answerEnding);
+        recordRelaunch(relaunchReason(attempt, relaunch.prompt, input.answerEnding), relaunch.chatId);
         chatId = relaunch.chatId;
         resumed = relaunch.resumed;
         chat = resumed ? chat : NO_CHAT_SPEND;

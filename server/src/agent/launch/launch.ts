@@ -165,7 +165,7 @@ export class AgentLaunch {
       input.onFinal,
     );
     const log = new AttemptLog(input.outputFile, input.runKey, step, baseline, () => meter.billed(), live);
-    const sessionWrites = new SessionWrites(scope.sessionFile, runtime.name);
+    const sessionWrites = new SessionWrites(scope.sessionFile);
     try {
       await scope.countLaunch(step);
       await log.begin();
@@ -185,6 +185,7 @@ export class AgentLaunch {
           completed: false,
           killReason,
           usd: sessionUsd(),
+          model: input.model,
           resultName: input.resultName,
         });
         process.kill();
@@ -232,6 +233,7 @@ export class AgentLaunch {
               completed: false,
               killReason: null,
               usd: sessionUsd(),
+              model: input.model,
               resultName: input.resultName,
             });
           }
@@ -285,12 +287,15 @@ export class AgentLaunch {
         completed: finishedByResult || (killReason === null && exitCode === 0),
         killReason: finalKillReason,
         usd: sessionUsd(),
+        model: input.model,
         resultName: input.resultName,
       });
       meter.flush(buffer);
       const end = tail.ending(runtime, buffer, this.clock.now(), paidUse.endedOn(finalKillReason));
       const exit = exitOutcome(finishedByResult, killReason, exitCode);
       const output = log.finish(exit.ending);
+      // The end line goes through the parser too, so it is stored as a status block. A newline first closes a line the stream left open.
+      input.onOutput?.(`\n${exit.ending}\n`);
       await log.close();
       return {
         responseText: meter.answer(),

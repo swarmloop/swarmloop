@@ -4,7 +4,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { INestApplicationContext } from '@nestjs/common';
-import { RunListRows } from '../api/run-queries/run-list-rows';
+import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { StatsController } from '../api/stats/stats.controller';
 import { AppConfig } from '../config/env/env';
@@ -23,6 +23,7 @@ import { StatsRepository } from '../history/stats/stats.repository';
 import { recoveringSince, storedState, writeRunState, type RunStateChange } from '../history/run-state';
 import { backlogHarness } from '../pipeline/backlog/main/backlog.spec-helpers';
 import { MergeWatch } from '../pipeline/merges/merge-watch';
+import { RunRemoval } from '../history/runs/run-removal';
 import { RunRetention } from '../pipeline/housekeeping/run-retention';
 import { EventRepository } from '../history/documents/event.repository';
 import { renderMergeRequest } from '../steps/merge-request/record';
@@ -88,6 +89,7 @@ async function readings(setup: Setup): Promise<Readings> {
     app.get(AppConfig),
     app.get(Clock),
     app.get(CommandRepository),
+    app.get(RunRemoval),
   );
   return {
     column: { state: column.state, code: column.reason?.code },

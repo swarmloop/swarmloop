@@ -1,4 +1,6 @@
 import { handoffText } from '../shared/visits/handoff';
+import { seedSession } from '../../testing/memory-agent-steps';
+import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
@@ -35,7 +37,7 @@ import { memoryJournal } from '../../git/rebase/journal.spec-helpers';
 
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
-import { sessionFileName, sessionHome } from '../../history/accounts/session-group';
+import { sessionHome } from '../../history/accounts/session-group';
 import { storedState } from '../../history/run-state';
 import { agentStateDir } from '../../sandbox/launch/launch';
 
@@ -566,18 +568,6 @@ describe('implement step', () => {
     const tree = featureTree(root, 'PROJ-150-t1', 'billing-api');
     // The plan step of the subtask left its chat, which is where its planner is asked.
     mkdirSync(agentStateDir(root, 'PROJ-150-t1', sessionHome('plan')), { recursive: true });
-    mkdirSync(join(root, 'data'), { recursive: true });
-    writeFileSync(
-      join(root, 'data', sessionFileName('PROJ-150-t1', 'plan')),
-      JSON.stringify({
-        runtime: 'claude',
-        chatId: 'chat-plan',
-        resumed: true,
-        completed: true,
-        killReason: null,
-        usd: 0,
-      }),
-    );
     const agent = jest
       .fn()
       .mockResolvedValueOnce(result(implAnswer([], [], { question: 'Cursor or page number?' })))
@@ -588,6 +578,10 @@ describe('implement step', () => {
       .mockResolvedValue(result(reply));
     const app = await boot(root, agent);
     try {
+      await seedSession(app.get(AgentStepRepository), 'PROJ-150-t1', 'plan', {
+        runtime: 'claude',
+        chatId: 'chat-plan',
+      });
       const runs = app.get(RunRepository);
       const parent = await runs.openWaiting('PROJ-150', '/target');
       await seed(app, 'PROJ-150-t1', 'approve');

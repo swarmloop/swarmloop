@@ -26,6 +26,9 @@ import { RuntimeModelsRepository } from './catalogs/runtime-models.repository';
 import { CheckoutRepository } from './accounts/checkout.repository';
 import { StatsRepository } from './stats/stats.repository';
 import { FactsRepository } from './stats/facts.repository';
+import { AgentStepRepository } from './visits/agent-step.repository';
+import { ServerSettingRepository } from './accounts/server-setting.repository';
+import { RetentionSetting } from './accounts/retention-setting';
 import { StepEventLog } from './documents/step-event.log';
 import { FlakyTestRepository } from './stats/flaky-test.repository';
 import { RuntimeCooldownRepository } from './waits/runtime-cooldown.repository';
@@ -114,6 +117,9 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
+    ServerSettingRepository,
+    RetentionSetting,
+    AgentStepRepository,
     IntegrationSecretRepository,
     BacklogRepository,
     BacklogChatRepository,
@@ -135,6 +141,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
   ],
   exports: [
     RunRepository,
+    RunRemoval,
     RunDependencyRepository,
     DocumentRepository,
     VisitRepository,
@@ -151,6 +158,9 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
+    ServerSettingRepository,
+    RetentionSetting,
+    AgentStepRepository,
     IntegrationSecretRepository,
     BacklogRepository,
     BacklogChatRepository,

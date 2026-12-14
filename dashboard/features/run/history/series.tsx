@@ -1,5 +1,6 @@
 'use client';
 
+import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { cores, memory } from '../../../lib/format/format';
 
@@ -13,6 +14,18 @@ interface Point {
 export interface SeriesLine {
   label: string;
   samples: Point[];
+}
+
+/** What a chart with no samples says about a run whose old files were removed. */
+const SAMPLES_REMOVED = "The CPU and memory samples were removed with the run's old files.";
+
+/** The sentence that stands where the chart of a run with removed files would be. */
+export function SamplesRemoved(): React.ReactElement {
+  return (
+    <Typography color="text.secondary" sx={{ mt: 2, fontSize: 13 }}>
+      {SAMPLES_REMOVED}
+    </Typography>
+  );
 }
 
 /** The legend value of a line's last sample: CPU in cores, then memory. */
@@ -65,7 +78,21 @@ function GridRows({
 const COLORS = ['#2f5d73', '#8a5a2a', '#5a7a3a', '#6a6a3a', '#3a6a7a', '#7a5a3a'];
 
 /** CPU and memory over time: CPU in cores on the left axis, scaled to the peak, memory on the right (dashed). With `lines` each line has its own colour and the x axis is time; else one line by sample. */
-export function SeriesChart({ samples, lines }: { samples: Point[]; lines?: SeriesLine[] }): React.ReactElement {
+export function SeriesChart({
+  samples,
+  lines,
+  filesRemoved = false,
+}: {
+  samples: Point[];
+  lines?: SeriesLine[];
+  /** The run's old files were removed: a chart with no samples says so. */
+  filesRemoved?: boolean;
+}): React.ReactElement {
+  const none = (lines ?? [{ samples }]).every((line) => line.samples.length === 0);
+  return filesRemoved && none ? <SamplesRemoved /> : <Chart samples={samples} lines={lines} />;
+}
+
+function Chart({ samples, lines }: { samples: Point[]; lines?: SeriesLine[] }): React.ReactElement {
   const theme = useTheme();
   const width = 640;
   const height = 160;

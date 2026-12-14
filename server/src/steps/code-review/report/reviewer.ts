@@ -141,7 +141,7 @@ export async function runJob(
   retry: boolean,
 ): Promise<Finished> {
   const step = `code-review-${job.reviewer.name}`;
-  const session = await resumableChat(deps.root, key, step, job.runtime);
+  const session = await resumableChat(deps.door.agentSteps, deps.root, key, step, job.runtime);
   const full = fresh || !session?.chatId;
   const received = session?.resultName ?? null;
   const briefed = await deps.briefing?.prepare(opened.run, step, session?.chatId ?? null, { continued: !full });
