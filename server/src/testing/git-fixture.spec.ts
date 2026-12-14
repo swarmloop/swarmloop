@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { copyMainWithOrigin, git, RepoTemplates, repoTemplate } from './git-fixture';
+import { copyMainWithOrigin, git, RepoTemplates, removeCopyRoot, repoTemplate } from './git-fixture';
 
 const roots: string[] = [];
 const owners: RepoTemplates[] = [];
@@ -178,5 +178,34 @@ describe('git fixture', () => {
     const { clone } = owner().copier(initial)(root, 'demo');
 
     expect(git(clone, ['log', '-1', '--format=%s'])).toBe('file');
+  });
+
+  it('a template removal during a copy waits for the copy to end', () => {
+    const parent = newRoot();
+    const made = owner(parent);
+    const copier = made.copier((repo) => {
+      initial(repo);
+      made.close();
+    });
+    const root = newRoot();
+
+    const { clone, remote } = copier(root, 'demo');
+
+    expect(git(clone, ['log', '-1', '--format=%s'])).toBe('file');
+    expect(git(clone, ['remote', 'get-url', 'origin'])).toBe(remote);
+    expect(readdirSync(parent)).toEqual([]);
+    expect(() => copier(newRoot(), 'demo')).toThrow('after the last test of its spec file ended');
+  });
+
+  it('a copy does not start in a folder whose removal began', async () => {
+    const copier = owner().copier(initial);
+    const root = newRoot();
+
+    const removal = removeCopyRoot(root);
+
+    expect(() => copier(root, 'demo')).toThrow('is being removed');
+    expect(() => copier(join(root, 'nested'), 'demo')).toThrow('is being removed');
+    await removal;
+    expect(existsSync(root)).toBe(false);
   });
 });
