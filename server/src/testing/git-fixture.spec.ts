@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { copyMainWithOrigin, git, RepoTemplates, removeCopyRoot, repoTemplate } from './git-fixture';
@@ -65,6 +65,36 @@ describe('git fixture', () => {
     const { clone } = copy();
     expect(git(clone, ['config', '--get', 'maintenance.auto'])).toBe('false');
     expect(git(clone, ['config', '--get', 'gc.auto'])).toBe('0');
+  });
+
+  it("a template's clone and bare origin are made without git's upkeep", () => {
+    const { clone, remote } = owner().copier(initial)(newRoot(), 'demo');
+    for (const repo of [clone, remote]) {
+      expect(git(repo, ['config', '--local', '--get', 'gc.auto'])).toBe('0');
+      expect(git(repo, ['config', '--local', '--get', 'maintenance.auto'])).toBe('false');
+      expect(git(repo, ['config', '--local', '--get', 'receive.autogc'])).toBe('false');
+    }
+  });
+
+  it('no upkeep child runs once a template is built', () => {
+    const trace = join(newRoot(), 'trace.json');
+    const before = process.env.GIT_TRACE2_EVENT;
+    process.env.GIT_TRACE2_EVENT = trace;
+    try {
+      owner().copier(initial)(newRoot(), 'demo');
+    } finally {
+      if (before === undefined) delete process.env.GIT_TRACE2_EVENT;
+      else process.env.GIT_TRACE2_EVENT = before;
+    }
+    const events = readFileSync(trace, 'utf8')
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => JSON.parse(line) as { event: string; argv?: string[] });
+    const upkeep = events.filter(
+      (event) =>
+        event.event === 'child_start' && (event.argv ?? []).some((arg) => arg === 'maintenance' || arg === 'gc'),
+    );
+    expect(upkeep).toEqual([]);
   });
 
   it('a push reaches the copied origin only', () => {
