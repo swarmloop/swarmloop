@@ -1,8 +1,25 @@
 import Joi from 'joi';
 import type { AddTaskBody, ChangeTaskBody } from '../../contract/commands/backlog-actions';
 import type { AnswerSource } from '../../contract/api';
+import {
+  addItemBody,
+  addRequirementsBody,
+  addTaskBody,
+  addTasksBody,
+  changeTaskFields,
+  closeRequirementBody,
+  milestoneNumber,
+  moveItemBody,
+  position,
+  proposeMilestoneBody,
+  recordDecisionBody,
+  requirementRef,
+  revision,
+  taskSlug,
+} from '../../core/input/backlog-inputs';
 import { requiredBy } from '../required-by';
 import { defineResult } from '../result-definition';
+import type { Described } from '../result-prompt';
 
 /** One answer to an open question of a run. */
 export interface TurnAnswer {
@@ -60,151 +77,165 @@ export interface BacklogTurnResult {
   actions: BacklogTurnAction[];
 }
 
-/** The fields each action needs, besides `action` itself. */
-const REQUIRED: Record<BacklogTurnAction['action'], string[]> = {
-  proposeMilestone: ['title', 'goal'],
-  acceptMilestone: ['milestone'],
-  addRequirements: ['milestone', 'texts'],
-  recordDecision: ['text'],
-  addTasks: ['tasks'],
-  changeTask: ['task', 'revision'],
-  deleteTask: ['task', 'revision'],
-  skipBacklogTask: ['task'],
-  addItem: ['id', 'title', 'description'],
-  moveItem: ['task', 'milestone'],
-  dropItem: ['task'],
-  pause: [],
-  unpause: [],
-  closeRequirement: ['id', 'evidence'],
-  answerRun: ['run', 'answers', 'source'],
-  passQuestion: ['run', 'reason'],
-  planChat: ['run', 'message'],
-  resume: ['run'],
-  replay: ['run', 'step', 'instruction'],
-  rebase: ['run'],
-  skipTask: ['run', 'task'],
-  stop: ['run'],
-  offerRun: [],
+const reason = Joi.string();
+
+/** An action on a backlog target: the target fields, then the body of the action from the shared input schemas. */
+const onBacklog = (targets: Joi.PartialSchemaMap, body?: Joi.ObjectSchema): Joi.ObjectSchema =>
+  (body ? Joi.object(targets).concat(body) : Joi.object(targets)).keys({ reason });
+
+/** An action that sends a command to a run or offers one; its own schema is its only rule. */
+const onRun = (fields: Joi.PartialSchemaMap): Joi.ObjectSchema => Joi.object({ ...fields, reason });
+
+const runKey = Joi.string();
+const answers = Joi.array().items(Joi.object({ kind: Joi.string(), id: Joi.string(), body: Joi.string().required() }));
+const answerSource = Joi.string().valid('planner', 'person');
+const personMessage = Joi.number().integer();
+const runTask = Joi.string();
+const question = Joi.string();
+const message = Joi.string();
+const step = Joi.string();
+const instruction = Joi.string();
+
+/** The fields of each action, in the order the prompt lists them: what it needs has presence required. */
+const ACTIONS: Record<BacklogTurnAction['action'], Joi.ObjectSchema> = {
+  proposeMilestone: onBacklog({}, proposeMilestoneBody),
+  acceptMilestone: onBacklog({ milestone: milestoneNumber.required() }),
+  addRequirements: onBacklog({ milestone: milestoneNumber.required() }, addRequirementsBody),
+  recordDecision: onBacklog({}, recordDecisionBody),
+  addTasks: onBacklog({ tasks: addTasksBody.required() }),
+  changeTask: onBacklog({ task: taskSlug.required(), revision: revision.required(), ...changeTaskFields }),
+  deleteTask: onBacklog({ task: taskSlug.required(), revision: revision.required() }),
+  skipBacklogTask: onBacklog({ task: taskSlug.required() }),
+  addItem: onBacklog({}, addItemBody),
+  moveItem: onBacklog({ task: taskSlug.required() }, moveItemBody),
+  dropItem: onBacklog({ task: taskSlug.required() }),
+  pause: onBacklog({}),
+  unpause: onBacklog({}),
+  closeRequirement: onBacklog({ id: requirementRef.required() }, closeRequirementBody),
+  answerRun: onRun({
+    run: runKey.required(),
+    answers: answers.required(),
+    source: answerSource.required(),
+    personMessage,
+  }),
+  passQuestion: Joi.object({ run: runKey.required(), reason: reason.required(), question }),
+  planChat: onRun({ run: runKey.required(), message: message.required() }),
+  resume: onRun({ run: runKey.required() }),
+  replay: onRun({ run: runKey.required(), step: step.required(), instruction: instruction.required() }),
+  rebase: onRun({ run: runKey.required() }),
+  skipTask: onRun({ run: runKey.required(), task: runTask.required() }),
+  stop: onRun({ run: runKey.required() }),
+  offerRun: onRun({ milestone: milestoneNumber, task: runTask }),
 };
 
-/** The fields an action may give of its own, besides `reason`, which every action takes. */
-const OPTIONAL: Partial<Record<BacklogTurnAction['action'], string[]>> = {
-  changeTask: [
-    'title',
-    'description',
-    'repositories',
-    'covers',
-    'depends',
-    'files',
-    'proof',
-    'attachments',
-    'milestone',
-    'position',
-  ],
-  answerRun: ['personMessage'],
-  passQuestion: ['question'],
-  offerRun: ['milestone', 'task'],
-};
-
-/** The fields each action may also give: its own optional ones, and `reason` where the action does not need it. */
-const TAKES = Object.fromEntries(
-  Object.entries(REQUIRED).map(([name, needs]) => [
-    name,
-    [...(OPTIONAL[name as BacklogTurnAction['action']] ?? []), ...(needs.includes('reason') ? [] : ['reason'])],
-  ]),
-) as Record<BacklogTurnAction['action'], string[]>;
+/** What each action needs, and what it may also give (`reason` too, where it is not needed), read from its schema. */
+function fieldsOf(wanted: (presence: string | undefined) => boolean): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(ACTIONS).map(([name, schema]) => [
+      name,
+      Object.entries((schema.describe() as Described).keys ?? {})
+        .filter(([, field]) => wanted(field.flags?.presence))
+        .map(([key]) => key),
+    ]),
+  );
+}
+const REQUIRED = fieldsOf((presence) => presence === 'required');
+const TAKES = fieldsOf((presence) => presence !== 'required');
 
 const text = (description: string): Joi.StringSchema => Joi.string().description(description);
 const list = (description: string): Joi.ArraySchema => Joi.array().items(Joi.string()).description(description);
 
-const taskFields = {
-  title: text('The title'),
-  description: text('The brief of the task'),
-  repositories: list('The repositories of the backlog the task changes'),
-  covers: list('The requirements the task covers, like M1.R2'),
-  depends: list(
+const taskField = (key: string, description: string): Joi.Schema => addTaskBody.extract(key).description(description);
+
+/** The field of a body schema as the flat action object takes it: optional, with its description. */
+const optionalOf = (body: Joi.ObjectSchema, key: string, description: string): Joi.Schema =>
+  body.extract(key).optional().description(description);
+
+const DESCRIPTIONS = {
+  repositories: 'The repositories of the backlog the task changes',
+  covers: 'The requirements the task covers, like M1.R2',
+  depends:
     'The tasks or requirements it waits for; a task that has started takes a changeTask that gives depends alone, with all its current depends and the new one, and its run waits for that task',
-  ),
-  files: list('The files it changes'),
-  proof: list(
+  files: 'The files it changes',
+  proof:
     "The tests or checks that prove it, each one something the task's own run can check (a test, a check command or a CI job of its repository); never git, which a planner turn does not have",
-  ),
-  attachments: list(
+  attachments:
     'The ids of the files that go on the task, as the chat message or the task shows them; a change gives the whole list the task keeps',
-  ),
-  milestone: Joi.number().integer().description('The number of the milestone'),
 };
 
+/** The flat object of every field an action may carry: the field schemas of the actions, with the prompt's words. */
 const action = requiredBy(
   Joi.object({
     action: Joi.string()
-      .valid(...Object.keys(REQUIRED))
+      .valid(...Object.keys(ACTIONS))
       .required()
       .description('The action to take; the fields it needs are listed under it'),
     reason: text(
       'One line that says why. For answerRun, passQuestion and recordDecision it is shown to the person as an info line; for answerRun it is also kept as a decision. passQuestion needs it',
     ),
-    ...taskFields,
-    milestone: taskFields.milestone.description(
+    title: changeTaskFields.title.description('The title'),
+    description: changeTaskFields.description.description('The brief of the task'),
+    repositories: list(DESCRIPTIONS.repositories),
+    covers: list(DESCRIPTIONS.covers),
+    depends: list(DESCRIPTIONS.depends),
+    files: list(DESCRIPTIONS.files),
+    proof: list(DESCRIPTIONS.proof),
+    attachments: list(DESCRIPTIONS.attachments),
+    milestone: milestoneNumber.description(
       'The number of the milestone. offerRun: the proposed milestone, or the task, whose start button the owner gets on your message; one of the two',
     ),
     goal: text('proposeMilestone: the goal of the milestone'),
-    texts: list('addRequirements: one requirement per entry'),
+    texts: optionalOf(addRequirementsBody, 'texts', 'addRequirements: one requirement per entry'),
     tasks: Joi.array()
       .items(
         Joi.object({
-          id: Joi.string().required().description("The task's slug: lowercase letters, digits and dashes"),
-          fixesMain: text('The repository whose red main the task fixes'),
-          fixesFlaky: text('The flaky check the task fixes, as its flaky-check event gives it'),
-          manual: Joi.boolean().description('The task merges only on the owner OK'),
-          ...taskFields,
-          title: text('The title; the server refuses a new task without it'),
-          description: text('The brief of the task; the server refuses a new task without it'),
+          id: taskField('id', "The task's slug: lowercase letters, digits and dashes"),
+          fixesMain: taskField('fixesMain', 'The repository whose red main the task fixes'),
+          fixesFlaky: taskField('fixesFlaky', 'The flaky check the task fixes, as its flaky-check event gives it'),
+          manual: taskField('manual', 'The task merges only on the owner OK'),
+          title: taskField('title', 'The title; the server refuses a new task without it'),
+          description: taskField('description', 'The brief of the task; the server refuses a new task without it'),
+          repositories: list(DESCRIPTIONS.repositories),
+          covers: list(DESCRIPTIONS.covers),
+          depends: list(DESCRIPTIONS.depends),
+          files: list(DESCRIPTIONS.files),
+          proof: list(DESCRIPTIONS.proof),
+          attachments: list(DESCRIPTIONS.attachments),
+          milestone: taskField('milestone', 'The number of the milestone'),
         }).unknown(false),
       )
+      .min(1)
       .description('addTasks: the tasks to add'),
-    task: text(
+    task: taskSlug.description(
       'changeTask, deleteTask, skipBacklogTask, moveItem, dropItem: the task id; skipTask: the id of the run task; offerRun: the task, or the proposed milestone, whose start button the owner gets on your message; one of the two',
     ),
-    revision: Joi.number()
-      .integer()
-      .min(0)
-      .description(
-        'changeTask, deleteTask: the revision of the task as your brief shows it; a task that changed since is refused with the task as it is now. A task added earlier in the same answer is at revision 0',
-      ),
-    position: Joi.number()
-      .integer()
-      .min(0)
-      .description(
-        'changeTask: the 0-based place the task takes among the tasks of its group (its milestone, or the items with none) as your brief lists them; a task never goes above a task it depends on, nor below one that depends on it',
-      ),
-    id: text('addItem: the item id; closeRequirement: the requirement, like M1.R2'),
-    text: text('recordDecision: the decision'),
-    evidence: text('closeRequirement: what shows the requirement is met'),
-    run: text(
+    revision: revision.description(
+      'changeTask, deleteTask: the revision of the task as your brief shows it; a task that changed since is refused with the task as it is now. A task added earlier in the same answer is at revision 0',
+    ),
+    position: position.description(
+      'changeTask: the 0-based place the task takes among the tasks of its group (its milestone, or the items with none) as your brief lists them; a task never goes above a task it depends on, nor below one that depends on it',
+    ),
+    id: requirementRef.description('addItem: the item id; closeRequirement: the requirement, like M1.R2'),
+    text: optionalOf(recordDecisionBody, 'text', 'recordDecision: the decision'),
+    evidence: optionalOf(closeRequirementBody, 'evidence', 'closeRequirement: what shows the requirement is met'),
+    run: runKey.description(
       "answerRun, passQuestion, planChat, resume, replay, rebase, skipTask, stop: the run by its key; a task's run or any run below it, such as a part of an epic",
     ),
-    question: text(
+    question: question.description(
       "passQuestion: pass a run's question to the person; the id of the question, or leave it out to pass every question of the run you hold",
     ),
-    answers: Joi.array()
-      .items(Joi.object({ kind: Joi.string(), id: Joi.string(), body: Joi.string().required() }))
-      .description(
-        'answerRun: one answer per open question with its kind and id, or one answer with only a body, which answers every open question of the run',
-      ),
-    source: Joi.string()
-      .valid('planner', 'person')
-      .description(
-        "answerRun: who decided the answer: 'planner' for your own decision, 'person' for the person's words relayed as they wrote them",
-      ),
-    personMessage: Joi.number()
-      .integer()
-      .description(
-        "answerRun, a relay: the id (#n) of the person's message of this turn that holds the words; the server refuses a relay that names none",
-      ),
-    message: text('planChat: the message for the planner of the run'),
-    step: text('replay: replay a run from a step with an instruction; the step to start from'),
-    instruction: text('replay: what the step starts with, as a person writes it in Replay'),
+    answers: answers.description(
+      'answerRun: one answer per open question with its kind and id, or one answer with only a body, which answers every open question of the run',
+    ),
+    source: answerSource.description(
+      "answerRun: who decided the answer: 'planner' for your own decision, 'person' for the person's words relayed as they wrote them",
+    ),
+    personMessage: personMessage.description(
+      "answerRun, a relay: the id (#n) of the person's message of this turn that holds the words; the server refuses a relay that names none",
+    ),
+    message: message.description('planChat: the message for the planner of the run'),
+    step: step.description('replay: replay a run from a step with an instruction; the step to start from'),
+    instruction: instruction.description('replay: what the step starts with, as a person writes it in Replay'),
   }).unknown(false),
   'action',
   REQUIRED,
