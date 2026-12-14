@@ -10,7 +10,8 @@ import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput } from '.
 import { CheckSlots, LineTurn } from './check-slots';
 import { CheckCapacity } from './check-capacity';
 import type { CpuSlice } from '../../sandbox/launch/types';
-import { checkRun } from '../project/config';
+import { checkCores, checkRun } from '../project/config';
+import type { CheckEntry } from '../image/manifest-types';
 import { runShell, type ShellDeps } from '../project/run-shell';
 import type { ShellInput } from '../project/shell-launch';
 import type { BrowserEntry, BrowserRunner } from './browser/check-run';
@@ -21,8 +22,10 @@ const GB = 1024 ** 3;
 
 interface CheckPoolDeps {
   checksParallel: () => number;
-  /** Reads the cores Docker has, so the places that fit are known before a command takes one. */
+  /** Reads the cores Docker has, so the cores a command takes are known before it takes a place. */
   readCores?: () => Promise<{ cpus: number } | undefined>;
+  /** Keeps cores from the agents and setup that start while a browser check's browser uses them. Gives them back once. */
+  holdCores?: (cores: number[]) => () => void;
   clock: Clock;
   documents: Pick<DocumentRepository, 'putDocument'>;
   commands: Pick<CheckCommandRepository, 'save'>;
@@ -33,9 +36,14 @@ interface CheckPoolDeps {
   browser?: BrowserRunner;
 }
 
+/** The entry of the project's config that a row runs. */
+function entryOf(repo: CheckedRepo, row: CheckCommandEntity): CheckEntry | undefined {
+  return repo.prepared.record.config.checks.find((item) => checkRun(item) === row.command);
+}
+
 /** The browser entry of a row, or undefined for a check without `browser`. */
 function browserEntryOf(repo: CheckedRepo, row: CheckCommandEntity): BrowserEntry | undefined {
-  const entry = repo.prepared.record.config.checks.find((item) => checkRun(item) === row.command);
+  const entry = entryOf(repo, row);
   return typeof entry === 'object' && entry.browser === true ? { row, artifacts: entry.artifacts } : undefined;
 }
 
@@ -92,8 +100,8 @@ export class CheckPool {
   private readonly turns = new ArtifactTurns();
 
   constructor(private readonly deps: CheckPoolDeps) {
-    this.capacity = new CheckCapacity(deps.checksParallel, deps.readCores);
-    this.slots = new CheckSlots(() => this.capacity.places(), deps.halted);
+    this.capacity = new CheckCapacity(deps.readCores);
+    this.slots = new CheckSlots(deps.checksParallel, () => this.capacity.cpus(), deps.halted);
   }
 
   /** Takes the waiting commands of a run out of the line, so they never start. */
@@ -101,20 +109,28 @@ export class CheckPool {
     this.slots.drop(key);
   }
 
-  /** Runs `fn` in a place of the line. Null when a Stop took the command out of the line. */
+  /**
+   * Runs `fn` in a place of the line, with the cores its command takes as its own. A browser check's place also holds the
+   * cores of its browser until `fn` ends, so no check takes them and no agent or setup that starts meanwhile gets them.
+   * Null when a Stop took the command out of the line.
+   */
   async withPlace<T>(
     input: EnvironmentInput,
+    need: { command: number; browser: number },
     onAhead: (ahead: number) => void,
     fn: (place: number, cpuSlice?: CpuSlice | null) => Promise<T>,
     turn?: LineTurn,
   ): Promise<T | null> {
     try {
       if (this.deps.readCores) await this.capacity.enter();
-      const taken = await this.slots.take(input.key, onAhead, turn);
+      const taken = await this.slots.take(input.key, need.command + need.browser, onAhead, turn);
       if (!taken) return null;
+      const own = taken.cores?.slice(0, need.command);
+      const releaseBrowser = this.holdBrowser(taken.cores?.slice(need.command) ?? []);
       try {
-        return await fn(taken.place, this.capacity.slice(taken.place));
+        return await fn(taken.place, own ? { cores: own } : null);
       } finally {
+        releaseBrowser();
         taken.release();
       }
     } finally {
@@ -122,8 +138,12 @@ export class CheckPool {
     }
   }
 
+  private holdBrowser(cores: number[]): () => void {
+    return cores.length > 0 && this.deps.holdCores ? this.deps.holdCores(cores) : () => undefined;
+  }
+
   /**
-   * Runs the commands of every repository in the one line of places of the whole server: the checks that fit on the cores, at most CHECKS_PARALLEL. A
+   * Runs the commands of every repository in the one line of places of the whole server: each check on the cores it names, at most CHECKS_PARALLEL. A
    * repository's browser checks start once its other checks have ended, because their serve command builds in the worktree those checks use. Waits for all
    * of them, then throws the first error, or ChecksStopped when a Stop took a command out of the line. The commands of one call share one turn in the
    * line: they keep the place their step took with its first command, so its browser checks never queue behind runs that reached checks after it. A new
@@ -176,6 +196,7 @@ export class CheckPool {
     const inPlace = () =>
       this.withPlace(
         input,
+        checkCores(entryOf(repo, row)),
         (ahead) => this.waiting(input, row, ahead),
         (place, cpuSlice) => this.runInPlace(input, attemptId, repo, row, place, cpuSlice),
         turn,

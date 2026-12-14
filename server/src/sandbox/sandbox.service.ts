@@ -95,6 +95,11 @@ export class SandboxService implements OnModuleDestroy {
     return this.limits.knownMachine();
   }
 
+  /** Keeps cores from the agent and setup containers that start after this call, until the returned function gives them back. */
+  holdCores(cores: number[]): () => void {
+    return this.limits.holdCores(cores);
+  }
+
   /** The egress proxy all sandboxes go out through. SANDBOX_EGRESS=open turns it off. */
   egress(): Egress | null {
     if (egressMode(rawEnv().SANDBOX_EGRESS) === 'open') {

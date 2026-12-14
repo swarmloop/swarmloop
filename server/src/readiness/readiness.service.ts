@@ -15,7 +15,6 @@ import { ReadinessStalls } from './stalls';
 import { missingModelCredential, ok, worst, type Outcome } from './outcome';
 import { DiskGuard } from '../pipeline/housekeeping/disk-guard';
 import { readDockerEngine } from '../sandbox/containers/docker-machine';
-import { CHECK_CORES, checksAtOnce, sliceSize } from '../sandbox/limits/core-slices';
 import { imageName } from '../sandbox/images/image-resolver';
 import { agentImage } from '../sandbox/launch/launch';
 import { SandboxService } from '../sandbox/sandbox.service';
@@ -165,14 +164,8 @@ export class ReadinessService {
     }
     const gb = Number((machine.memoryBytes / GB).toFixed(1));
     const short = `${machine.cpus} CPUs · ${Math.round(machine.memoryBytes / GB)} GB`;
-    const asked = this.config.env.CHECKS_PARALLEL;
-    const fit = checksAtOnce(machine.cpus, asked);
-    const size = sliceSize(machine.cpus, fit);
-    const note =
-      asked > fit
-        ? ` (CHECKS_PARALLEL ${asked}; ${fit} ${fit === 1 ? 'fits' : 'fit'} with ${CHECK_CORES} cores each)`
-        : '';
-    const line = `${machine.cpus} CPUs · ${gb} GB · ${fit} ${fit === 1 ? 'check' : 'checks'} × ${size} ${size === 1 ? 'core' : 'cores'}${note}`;
+    const parallel = this.config.env.CHECKS_PARALLEL;
+    const line = `${machine.cpus} CPUs · ${gb} GB · up to ${parallel} ${parallel === 1 ? 'check' : 'checks'} at once (CHECKS_PARALLEL)`;
     return ok(line, short);
   }
 

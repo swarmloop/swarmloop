@@ -135,6 +135,7 @@ describe('SandboxService memory cap', () => {
       const start = (index: number) =>
         pool.withPlace(
           input,
+          { command: 4, browser: 0 },
           () => undefined,
           async (place, cpuSlice) => {
             recovered = true;
@@ -156,6 +157,7 @@ describe('SandboxService memory cap', () => {
         [3, 4].map((index) =>
           pool.withPlace(
             input,
+            { command: 4, browser: 0 },
             () => undefined,
             async (place, cpuSlice) => {
               const child = await sandbox.spawn(
@@ -177,10 +179,26 @@ describe('SandboxService memory cap', () => {
       expect(recoveredSlices.sort()).toEqual(['0-3', '4-7']);
     });
 
-    it('gives a check in a project image the cores of its place', async () => {
+    it('gives a check in a project image exactly the cores of its slice', async () => {
       const sandbox = service(eight);
-      await sandbox.spawn(launch('checks-0', { command: [], project: projectLaunch, checkPlace: 1 }));
-      expect(cores(runs[0] ?? [])).toBe('4-7');
+      await sandbox.spawn(
+        launch('checks-0', { command: [], project: projectLaunch, checkPlace: 1, cpuSlice: { cores: [1, 2, 6] } }),
+      );
+      expect(cores(runs[0] ?? [])).toBe('1-2,6');
+    });
+
+    it('keeps the held cores from the agents that start meanwhile, and gives them again after the release', async () => {
+      const sandbox = service(eight);
+      await sandbox.machine();
+      const agent = () => sandbox.spawn(launch('implement', { project: { ...projectLaunch, shell: undefined } }));
+      const release = sandbox.holdCores([4, 5]);
+      await agent();
+      await agent();
+      release();
+      release();
+      await agent();
+      await agent();
+      expect(runs.map(cores)).toEqual(['0-3', '0-1,6-7', '0-3', '4-7']);
     });
 
     it('gives agents in a project image a slice each, in turns over all the cores', async () => {

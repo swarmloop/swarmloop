@@ -1,50 +1,61 @@
 import type { CpuSlice, SandboxLaunch } from '../launch/types';
 
-/** The cores a check needs at least: test runners start half or all but one of the cores they see as workers. */
+/** The cores a check takes when it names none: test runners start half or all but one of the cores they see as workers. */
 export const CHECK_CORES = 4;
 
-/** How many checks run at once: at most `checksParallel`, as many as fit with `CHECK_CORES` each, never below one. Unknown cores allow `checksParallel`. */
-export function checksAtOnce(cores: number | undefined, checksParallel: number): number {
-  if (cores === undefined) {
-    return checksParallel;
-  }
-  return Math.max(1, Math.min(checksParallel, Math.floor(cores / CHECK_CORES)));
+/** The cores a browser check holds for its browser on the renderer when it names none. */
+export const BROWSER_CORES = 2;
+
+/** The lowest `count` free cores of `cpus` (all of them when `count` is more), or undefined when fewer are free. */
+export function takeCores(cpus: number, taken: ReadonlySet<number>, count: number): number[] | undefined {
+  const free = Array.from({ length: cpus }, (_, core) => core).filter((core) => !taken.has(core));
+  const wanted = Math.min(count, cpus);
+  return free.length >= wanted ? free.slice(0, wanted) : undefined;
 }
 
-/** The cores one container gets: an equal share for each of the places, and at least one. */
-export function sliceSize(cores: number, places: number): number {
-  return Math.max(1, Math.floor(cores / places));
+/** The cores each agent and setup container gets: an equal share for each of the checks that fit at once, and at least one. */
+export function agentSliceSize(cpus: number, checksParallel: number): number {
+  const places = Math.max(1, Math.min(checksParallel, Math.floor(cpus / CHECK_CORES)));
+  return Math.max(1, Math.floor(cpus / places));
 }
 
-/** The cores of a slice as a list: `a`, a range `a-b`, or a comma list in order when the slice wraps round the last core. */
+/** The cores of a slice as a list: a single core `a`, a run `a-b`, and the rest joined with commas. */
 export function coreListText(slice: CpuSlice): string {
-  const size = sliceSize(slice.cores, slice.places);
-  const cores = Array.from({ length: size }, (_, offset) => (slice.index * size + offset) % slice.cores);
-  const first = cores[0] ?? 0;
-  const last = cores[cores.length - 1] ?? first;
-  if (cores.length === 1) {
-    return String(first);
+  const runs: string[] = [];
+  const sorted = [...slice.cores].sort((a, b) => a - b);
+  for (let start = 0; start < sorted.length;) {
+    let end = start;
+    while (sorted[end + 1] === (sorted[end] ?? 0) + 1) {
+      end += 1;
+    }
+    runs.push(end === start ? String(sorted[start]) : `${sorted[start]}-${sorted[end]}`);
+    start = end + 1;
   }
-  return last === first + cores.length - 1 ? `${first}-${last}` : cores.join(',');
+  return runs.join(',');
 }
 
-/** Chooses the slice of each project container: a check by its place (the places are the checks at once), any other by turns over all the cores. */
+/** Chooses the slice of each agent and setup container: `size` cores in turns over the cores no browser check holds. A check's cores come only from the check line. */
 export class CoreTurns {
   private turn = 0;
 
   sliceFor(
     machine: { cpus: number } | undefined,
-    places: number,
+    size: number,
+    held: ReadonlySet<number>,
     launch: Pick<SandboxLaunch, 'project' | 'checkPlace'>,
   ): CpuSlice | undefined {
-    if (!launch.project || !machine) {
+    if (!launch.project || !machine || launch.checkPlace !== undefined) {
       return undefined;
     }
-    if (launch.checkPlace !== undefined) {
-      return { cores: machine.cpus, places, index: launch.checkPlace };
-    }
-    const index = this.turn;
+    const all = Array.from({ length: machine.cpus }, (_, core) => core);
+    const open = all.filter((core) => !held.has(core));
+    const pool = open.length > 0 ? open : all;
+    const start = this.turn * size;
     this.turn += 1;
-    return { cores: machine.cpus, places, index };
+    const cores = Array.from(
+      { length: Math.min(size, pool.length) },
+      (_, offset) => pool[(start + offset) % pool.length],
+    );
+    return { cores: cores.filter((core): core is number => core !== undefined) };
   }
 }

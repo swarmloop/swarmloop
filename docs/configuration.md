@@ -39,7 +39,7 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `MAX_RETURNS` | `10` | How many times the checks, the reviewers and the commit step may send a run back to implement before the run stops and asks its planner. |
 | `MAX_PIPELINE_RETURNS` | `6` | How many times a red CI pipeline may send a run back to implement. It has its own count. |
 | `MAX_LAUNCHES` | `3` | How many times one agent visit is launched before it fails. |
-| `CHECKS_PARALLEL` | `3` | How many check commands run at once on the whole server, across all runs. The rest wait in line. |
+| `CHECKS_PARALLEL` | `3` | The most check commands at once on the whole server, across all runs, each on the cores it names (four when it names none). The rest wait in line. |
 | `AGENTS_PARALLEL` | `4` | How many agent containers run at once on the whole server. |
 | `RESERVE_MEMORY_GB` | `2` | Memory in GB of the Docker host kept free for the server and the dashboard. A sandbox container may take at most the memory Docker has minus this reserve. |
 | `LIMIT_COOLDOWN_MIN` | `60` | Minutes a runtime stays out of use after its provider reports a usage limit with no reset time. |
