@@ -82,6 +82,18 @@ describe('personal tokens', () => {
     }
   });
 
+  it.each([
+    ['a name of the wrong type', { name: 5, expiresInDays: null }, '"name" must be a string'],
+    ['an unknown field', { name: 'a', expiresInDays: null, extra: 1 }, '"extra" is not allowed'],
+    ['a lifetime of 7 days', { name: 'a', expiresInDays: 7 }, '"expiresInDays" must be one of [30, 90, null]'],
+  ])('refuses a token with %s and creates none', async (_label, body, message) => {
+    const session = await app.sessionCookie('ann');
+    const response = await send('/tokens', session, 'POST', body);
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { message: string }).message).toBe(message);
+    expect(((await send('/tokens', session).then((r) => r.json())) as TokensView).tokens).toEqual([]);
+  });
+
   it('stores a pasted token value under the session person', async () => {
     const session = await app.sessionCookie('ann');
     const value = 'p'.repeat(40);

@@ -11,6 +11,8 @@ import {
   Res,
 } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
+import { input } from '../../core/input/pipe';
+import { nameParam, orgQuery } from '../route-inputs';
 import type { ConnectionView, ConnectionsView } from '../../contract/api';
 import { personLabel } from '../../contract/people/people';
 import { Actor } from '../guard/actor.decorator';
@@ -52,13 +54,16 @@ export class ConnectionsController {
 
   /** Reconnecting is signing in again: the login of the host also keeps the tokens. */
   @Post(':host/reconnect')
-  reconnect(@Param('host') host: string): { url: string } {
+  reconnect(@Param('host', input(nameParam)) host: string): { url: string } {
     return { url: `/auth/${this.host(host)}/login` };
   }
 
   /** The host page where the person adds repositories to the installation. */
   @Post(':host/install')
-  install(@Param('host') host: string, @Res({ passthrough: true }) response: CookieResponse): { url: string } {
+  install(
+    @Param('host', input(nameParam)) host: string,
+    @Res({ passthrough: true }) response: CookieResponse,
+  ): { url: string } {
     const provider = this.auth.all().find((candidate) => candidate.name === this.host(host));
     const flow = provider?.appFlow;
     const app = provider && flow ? this.apps.find(provider.name) : null;
@@ -73,7 +78,7 @@ export class ConnectionsController {
   /** Starts the manifest flow for a new app of the host. The old app and its connections stay until the host returns the new one. Only its maker, or an admin. */
   @Post(appFlowRoutes('app'))
   async replaceApp(
-    @Query('org') org: string | undefined,
+    @Query(input(orgQuery)) { org }: { org?: string },
     @Actor() actor: string | null,
     @Req() request: { route?: { path?: string } },
     @Res({ passthrough: true }) response: CookieResponse,
@@ -95,7 +100,10 @@ export class ConnectionsController {
   }
 
   @Delete(':host')
-  async disconnect(@Param('host') host: string, @Actor() actor: string | null): Promise<{ ok: true }> {
+  async disconnect(
+    @Param('host', input(nameParam)) host: string,
+    @Actor() actor: string | null,
+  ): Promise<{ ok: true }> {
     if (actor) {
       await this.connections.disconnect(this.host(host), actor);
     }
