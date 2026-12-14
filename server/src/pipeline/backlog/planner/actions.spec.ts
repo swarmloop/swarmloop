@@ -189,6 +189,21 @@ describe('PlannerTurnActions', () => {
       expect(await harness.turns.check('alpha', 'turn-1', turnResult('Fine.'))).toEqual([]);
     }));
 
+  it('drops an action with a wrong field with the schema reason that names the field, the other actions going on', () =>
+    withPlanner(async (harness) => {
+      const { backlogId } = await harness.seed(['web']);
+      const result = turnResult(
+        'Planned.',
+        { action: 'addTasks', tasks: [{ id: 'bad', title: 'B', description: 'D', proof: '' as never }] },
+        { action: 'recordDecision', text: 'kept' },
+      );
+      const [named] = await harness.turns.check('alpha', 'turn-1', result);
+      expect(named).toContain('"[0].proof" must be an array');
+      await harness.turns.apply('alpha', 'turn-1', result);
+      expect(await harness.tasks(backlogId)).toEqual([]);
+      expect((await harness.backlogs.decisions(backlogId)).map((decision) => decision.text)).toEqual(['kept']);
+    }));
+
   it('turns a refusal of b01 into a plain reason and a command that a run refuses into a chat line', () =>
     withPlanner(async (harness) => {
       const { backlogId } = await harness.seed();

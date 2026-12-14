@@ -45,6 +45,28 @@ describe('task actions', () => {
       expect(await harness.actionEvents('shop')).toEqual(before);
     }));
 
+  it('refuses a field of the wrong type, a missing title and an unknown field with the field named, and stores nothing', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('base')]);
+      const before = await harness.actionEvents('shop');
+      const wrong = { proof: '' as unknown as string[] };
+      const refused: [Promise<unknown>, string][] = [
+        [harness.actions.addTasks('ada', 'shop', [task('one', wrong)]), 'proof'],
+        [harness.actions.addTasks('ada', 'shop', [{ ...task('one'), title: undefined } as never]), 'title'],
+        [harness.actions.addTasks('ada', 'shop', [{ ...task('one'), colour: 'red' } as never]), 'colour'],
+        [harness.actions.changeTask('ada', 'shop', 'base', wrong), 'proof'],
+        [harness.actions.changeTask('ada', 'shop', 'base', { colour: 'red' } as never), 'colour'],
+      ];
+      for (const [call, field] of refused) {
+        await expect(call).rejects.toThrow(BadRequestException);
+        await expect(call).rejects.toThrow(field);
+      }
+      expect((await tasksOf(harness)).map((record) => ({ slug: record.slug, proof: record.proof }))).toEqual([
+        { slug: 'base', proof: [] },
+      ]);
+      expect(await harness.actionEvents('shop')).toEqual(before);
+    }));
+
   it('refuses invalid scope, ids and statuses and writes nothing', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('base')]);
