@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { meterSql } from '../../testing/sql-meter.spec-helpers';
+import { meterDatabase, type SqliteMeter } from '../../api/sqlite-meter.spec-helpers';
 import { writeRunState, type RunStateChange } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { CallStart } from '../../history/agent-calls/agent-call';
@@ -23,7 +23,7 @@ async function withFigures(
     spend: (runKey: string | undefined, usd: number, turnKey?: string) => Promise<void>;
     advance: (ms: number) => void;
     put: (key: string, kind: string, body: string) => Promise<void>;
-    meter: () => ReturnType<typeof meterSql>;
+    meter: SqliteMeter;
   }) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase();
@@ -37,7 +37,7 @@ async function withFigures(
       figures,
       runs,
       advance: (ms) => db.clock.advance(ms),
-      meter: () => meterSql(db.app.get(DataSource)),
+      meter: meterDatabase(db.app.get(DataSource)),
       spend: async (runKey, usd, turnKey) => {
         const start: CallStart = {
           kind: 'call',
@@ -122,10 +122,9 @@ describe('TaskFigures', () => {
         ['epic-1', (await runs.findRun('epic-1'))!],
         ['epic-2', (await runs.findRun('epic-2'))!],
       ]);
-      const stop = await meter();
 
-      const found = (await figures.of(started)).byRun;
-      const sent = stop();
+      const { result, sources: sent } = await meter.measure(() => figures.of(started));
+      const found = result.byRun;
 
       expect(found.get('epic-1')).toMatchObject({ usd: 2, subtasks: [{ runKey: 'sub-a', usd: 2 }] });
       expect(found.get('epic-2')).toMatchObject({ usd: 1.5, subtasks: [{ runKey: 'sub-b', usd: 0.5 }] });

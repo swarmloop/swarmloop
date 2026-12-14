@@ -26,18 +26,18 @@ export async function holdAttemptCalls(manager: EntityManager, scope: VisitScope
   );
 }
 
-/** Writes each visit's money, tokens and report time from the call rows it holds; helpers do not count. */
+/** Writes each visit's money and tokens from every call row it holds, and its report time from those but the helpers. */
 export async function writeVisitSums(manager: EntityManager, scope: VisitScope): Promise<void> {
   if (scope !== 'all' && scope.length === 0) return;
   const { where, params } = inScope(scope, 'id');
-  const sum = (expression: string) =>
-    `COALESCE((SELECT SUM(${expression}) FROM agent_exchanges e WHERE e.step_stat_id = step_stats.id AND e.kind <> 'helper'), 0)`;
+  const sum = (expression: string, rows = '1 = 1') =>
+    `COALESCE((SELECT SUM(${expression}) FROM agent_exchanges e WHERE e.step_stat_id = step_stats.id AND ${rows}), 0)`;
   await manager.query(
     `UPDATE step_stats SET
        usd = ${sum('e.own_usd')},
        tokens_in = ${sum('e.input_tokens + e.cache_read_tokens + e.cache_write_tokens')},
        tokens_out = ${sum('e.output_tokens')},
-       report_ms = ${sum('e.duration_ms')}
+       report_ms = ${sum('e.duration_ms', "e.kind <> 'helper'")}
      WHERE ${where}`,
     params,
   );

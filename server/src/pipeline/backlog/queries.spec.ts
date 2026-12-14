@@ -4,7 +4,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { milestoneWork } from '../../contract/steps/milestone-work';
 import { PhaseTimes } from '../../core/output/phase-times';
-import { meterSql } from '../../testing/sql-meter.spec-helpers';
+import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { backlogHarness } from './main/backlog.spec-helpers';
 import { backlogQueriesOn } from './queries.spec-helpers';
 
@@ -165,10 +165,10 @@ describe('BacklogQueries list', () => {
       await seedShop(h);
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
       const phases = new PhaseTimes(h.db.clock);
-      const stop = await meterSql(h.db.app.get(DataSource));
+      const meter = meterDatabase(h.db.app.get(DataSource));
 
-      const [shop] = await queries.list(phases);
-      const sent = stop();
+      const { result, sources: sent } = await meter.measure(() => queries.list(phases));
+      const [shop] = result;
 
       expect(shop.active?.usd).toBe(4.75);
       expect(sent.filter((sql) => /SUM\(.*FROM runs/s.test(sql))).toEqual([expect.stringContaining('spent_usd')]);
