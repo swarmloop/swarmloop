@@ -58,10 +58,11 @@ Each image keeps its whole CLI under `/opt/swarmloop`, so swarmloop can mount th
 
 ### Update
 
-From a release folder:
+From a release folder, one command downloads the latest `compose.yml` and pulls the images.
+While the folder still holds an old `data/` folder, it also fetches `move-to-volumes.sh` and runs the move, see [Move an existing install into the volumes](#move-an-existing-install-into-the-volumes), before it starts the services:
 
 ```sh
-docker compose pull && docker compose up -d --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
+curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/compose.yml && docker compose pull && { [ ! -d data ] || { curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/move-to-volumes.sh && docker compose down && bash move-to-volumes.sh; }; } && docker compose up -d --wait && echo "swarmloop is ready: $(docker compose exec -T dashboard node -p process.env.SWARMLOOP_PUBLIC_URL)"
 ```
 
 From a clone:
