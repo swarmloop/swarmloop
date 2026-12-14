@@ -4,6 +4,8 @@ import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue } from '../contract/step-contract';
 import type { ContractItem, SplitFields, SplitTask } from '../../agent-result/definitions/plan/split-fields';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { PlanResult } from '../../agent-result/definitions/plan/plan';
 import { isPartId, PART_ID_MAX_LENGTH } from '../../core/errors/pipeline-result';
 import type { SwarmloopEnv } from '../../config/env/env';
 import { keepAfter, keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
@@ -66,7 +68,7 @@ export function taskErrors(value: SplitFields, limits: TaskLimits): string[] {
 }
 
 /** The task graph of a checked split answer, with the dependencies the server adds for shared files. */
-export function buildGraph(value: SplitFields): TaskGraph {
+export function buildGraph(value: SplitFields, docs: readonly string[]): TaskGraph {
   const tasks: Subtask[] = value.tasks.map((task) => ({
     id: task.id,
     title: task.title,
@@ -77,7 +79,12 @@ export function buildGraph(value: SplitFields): TaskGraph {
     covers: [...(task.covers ?? [])],
     status: 'pending',
   }));
-  return { contract: renderContract(value.contract), tasks, decisions: chainSharedFiles(tasks), keep: value.keep };
+  return {
+    contract: renderContract(value.contract),
+    tasks,
+    decisions: chainSharedFiles(tasks, docs),
+    keep: value.keep,
+  };
 }
 
 /** The graph a run stores: its tasks, the contract text and the kept capabilities. */
@@ -100,6 +107,7 @@ export function withAddedTasks(
   stored: StoredGraph,
   added: SplitFields,
   limits: TaskLimits,
+  docs: readonly string[],
 ): { graph: TaskGraph | null; errors: string[]; gone: KeepLine[] } {
   const errors = taskErrors(
     {
@@ -112,15 +120,31 @@ export function withAddedTasks(
   if (errors.length > 0) {
     return { graph: null, errors, gone: [] };
   }
-  const built = buildGraph(added);
+  const built = buildGraph(added, docs);
   // The stored tasks are chained as copies: only the added tasks gain dependencies.
   const copies = stored.tasks.map((task) => ({ ...task, depends: [...task.depends] }));
-  const decisions = [...built.decisions, ...chainSharedFiles([...copies, ...built.tasks])];
+  const decisions = [...built.decisions, ...chainSharedFiles([...copies, ...built.tasks], docs)];
   const contract = [stored.contract, built.contract].filter((part) => part.trim()).join('\n\n');
   const tasks = [...stored.tasks, ...built.tasks];
   const followed = keepAfter(stored.keep, stored.tasks, tasks);
   const graph = { contract, tasks, decisions, keep: [...followed.keep, ...added.keep] };
   return { graph, errors, gone: followed.gone };
+}
+
+/** The stored graph with the tasks of a checked reply appended, and the kept capabilities that no task carries any more. */
+export function mergedGraph(
+  stored: StoredGraph,
+  reply: PlanResult,
+  docs: readonly string[],
+): { graph: TaskGraph; gone: KeepLine[] } {
+  const { graph, errors, gone } = withAddedTasks(
+    stored,
+    reply,
+    { maySplit: true, maxTasks: Number.POSITIVE_INFINITY },
+    docs,
+  );
+  if (!graph) throw new SwarmloopError(`added tasks are not valid: ${errors.join('; ')}`);
+  return { graph, gone };
 }
 
 /** The plan result with the whole task list of a merged graph, as the planner writes tasks. */
@@ -140,11 +164,15 @@ export function withTasksOf<T extends { tasks: SplitTask[] }>(result: T, tasks: 
 }
 
 /** The check of a reply that adds tasks to a stored graph: no error means the merged graph is valid. */
-export function addTasksCheck(stored: StoredGraph, limits: TaskLimits): (value: unknown) => string[] {
+export function addTasksCheck(
+  stored: StoredGraph,
+  limits: TaskLimits,
+  docs: readonly string[],
+): (value: unknown) => string[] {
   return (value) => {
     const given = value as Partial<SplitFields> & { plan?: string[] };
     const refused = given.plan?.length ? ['plan is not allowed: give only the tasks to add in `tasks`'] : [];
-    return [...refused, ...withAddedTasks(stored, completeSplit(given), unbounded(limits)).errors];
+    return [...refused, ...withAddedTasks(stored, completeSplit(given), unbounded(limits), docs).errors];
   };
 }
 
@@ -309,8 +337,12 @@ export function sharedFileEdges(
 }
 
 /** The edges of `sharedFileEdges` as one decisions line each. */
-export function chainSharedFiles(tasks: Subtask[], started: ReadonlySet<string> = new Set()): string[] {
-  return sharedFileEdges(tasks, [], started).map(decisionLine);
+export function chainSharedFiles(
+  tasks: Subtask[],
+  docs: readonly string[],
+  started: ReadonlySet<string> = new Set(),
+): string[] {
+  return sharedFileEdges(tasks, docs, started).map(decisionLine);
 }
 
 /** The ids of one cycle in dependency order, or null when the graph is acyclic. */

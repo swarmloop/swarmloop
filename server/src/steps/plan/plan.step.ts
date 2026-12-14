@@ -27,6 +27,7 @@ import { correctCoverage, gapLines } from '../shared/planning/coverage-correctio
 import { coverageOf } from '../shared/requirement-reads/requirement-coverage';
 import { coverageUnits } from './coverage';
 import { StarterExchange } from '../shared/starters/starter-exchange';
+import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { PlanConversation } from '../shared/planning/plan-conversation';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { splitFacts } from './task-depth';
@@ -76,6 +77,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     sandbox: SandboxService,
     door: AgentDoor,
     @Inject(SCREEN_CAPTURE) private readonly capture: ScreenCapture,
+    private readonly repositoryDocs: RepositoryDocs,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() private readonly conversation?: PlanConversation,
     @Optional() private readonly subtasks?: SubtaskOps,
@@ -270,7 +272,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const { limits } = visit;
     const result = coverage?.value ?? first;
     const gaps = gapLines(coverage?.problems ?? []);
-    const graph = isSplit(result) ? buildGraph(result) : null;
+    const graph = isSplit(result) ? buildGraph(result, await this.repositoryDocs.of(visit.names)) : null;
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks))
       : planFields(result.plan, result.name, result.overview);

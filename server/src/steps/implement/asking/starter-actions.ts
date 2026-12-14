@@ -13,6 +13,8 @@ export interface StarterState {
   tasks: Subtask[];
   requirements: Requirement[];
   asker: string;
+  /** The docs list of the parent's repositories: a file under it orders no tasks. */
+  docs: readonly string[];
 }
 
 /** The part of the state that the task list and the requirements give. */
@@ -105,7 +107,7 @@ export function applyStarterAnswer(
   const limits = { maySplit: true, maxTasks: Number.POSITIVE_INFINITY };
   const stored = { contract: state.contract, tasks: changed.tasks, keep: [] };
   const added = answer.addTask ?? [];
-  const { graph, errors } = withAddedTasks(stored, { contract: [], tasks: added, keep: [] }, limits);
+  const { graph, errors } = withAddedTasks(stored, { contract: [], tasks: added, keep: [] }, limits, state.docs);
   if (!graph) return refused(errors);
   const touched = added.length + changed.changes.length > 0;
   const units = graph.tasks.map((task) => ({ item: lineOf(task), covers: task.covers ?? [] }));
