@@ -16,6 +16,7 @@ import {
   requirementRef,
   revision,
   taskSlug,
+  tasksOf,
 } from '../../core/input/backlog-inputs';
 import { requiredBy } from '../required-by';
 import { defineResult } from '../result-definition';
@@ -185,26 +186,23 @@ const action = requiredBy(
     ),
     goal: optionalOf(proposeMilestoneBody, 'goal', 'proposeMilestone: the goal of the milestone'),
     texts: optionalOf(addRequirementsBody, 'texts', 'addRequirements: one requirement per entry'),
-    tasks: Joi.array()
-      .items(
-        Joi.object({
-          id: taskField('id', "The task's slug: lowercase letters, digits and dashes"),
-          fixesMain: taskField('fixesMain', 'The repository whose red main the task fixes'),
-          fixesFlaky: taskField('fixesFlaky', 'The flaky check the task fixes, as its flaky-check event gives it'),
-          manual: taskField('manual', 'The task merges only on the owner OK'),
-          title: taskField('title', 'The title; the server refuses a new task without it'),
-          description: taskField('description', 'The brief of the task; the server refuses a new task without it'),
-          repositories: optionalOf(addTaskBody, 'repositories', DESCRIPTIONS.repositories),
-          covers: optionalOf(addTaskBody, 'covers', DESCRIPTIONS.covers),
-          depends: optionalOf(addTaskBody, 'depends', DESCRIPTIONS.depends),
-          files: optionalOf(addTaskBody, 'files', DESCRIPTIONS.files),
-          proof: optionalOf(addTaskBody, 'proof', DESCRIPTIONS.proof),
-          attachments: optionalOf(addTaskBody, 'attachments', DESCRIPTIONS.attachments),
-          milestone: taskField('milestone', 'The number of the milestone'),
-        }).unknown(false),
-      )
-      .min(1)
-      .description('addTasks: the tasks to add'),
+    tasks: tasksOf(
+      Joi.object({
+        id: taskField('id', "The task's slug: lowercase letters, digits and dashes"),
+        fixesMain: taskField('fixesMain', 'The repository whose red main the task fixes'),
+        fixesFlaky: taskField('fixesFlaky', 'The flaky check the task fixes, as its flaky-check event gives it'),
+        manual: taskField('manual', 'The task merges only on the owner OK'),
+        title: taskField('title', 'The title; the server refuses a new task without it'),
+        description: taskField('description', 'The brief of the task; the server refuses a new task without it'),
+        repositories: optionalOf(addTaskBody, 'repositories', DESCRIPTIONS.repositories),
+        covers: optionalOf(addTaskBody, 'covers', DESCRIPTIONS.covers),
+        depends: optionalOf(addTaskBody, 'depends', DESCRIPTIONS.depends),
+        files: optionalOf(addTaskBody, 'files', DESCRIPTIONS.files),
+        proof: optionalOf(addTaskBody, 'proof', DESCRIPTIONS.proof),
+        attachments: optionalOf(addTaskBody, 'attachments', DESCRIPTIONS.attachments),
+        milestone: taskField('milestone', 'The number of the milestone'),
+      }).unknown(false),
+    ).description('addTasks: the tasks to add'),
     task: taskSlug.description(
       'changeTask, deleteTask, skipBacklogTask, moveItem, dropItem: the task id; skipTask: the id of the run task; offerRun: the task, or the proposed milestone, whose start button the owner gets on your message; one of the two',
     ),

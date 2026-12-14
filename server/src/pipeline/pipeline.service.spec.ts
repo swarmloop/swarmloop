@@ -278,6 +278,28 @@ describe('pipeline service', () => {
     }
   });
 
+  it('logs a failed write of the failed pass, keeps the wait and settles the drive', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-pass-write-'));
+    const app = await boot(root);
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const runs = app.get(RunRepository);
+      const waiting = await runs.begin('PROJ-68', 'code-review');
+      writeRunState(waiting, { status: 'waiting', currentStep: 'code-review' });
+      await storeRun(runs, waiting);
+      jest.spyOn(app.get(CodeReviewStep), 'execute').mockRejectedValue(new Error('boom'));
+      jest.spyOn(runs, 'recordPassFailure').mockRejectedValue(new Error('database is locked'));
+      const pipeline = app.get(PipelineService);
+      await pipeline.startDetached('PROJ-68', { path: root }, 'code-review');
+      await settle(pipeline, 'PROJ-68');
+      expect((await runs.findRun('PROJ-68'))?.status).toBe('waiting');
+      expect(error).toHaveBeenCalledWith('PROJ-68 could not record its failed pass: database is locked');
+    } finally {
+      error.mockRestore();
+      await app.close();
+    }
+  });
+
   it('stores a redacted crash with its error id and logs the same id', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-crash-'));
     const app = await boot(root);

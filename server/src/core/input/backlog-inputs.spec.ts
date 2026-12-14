@@ -89,6 +89,8 @@ interface Case {
   full: object;
   required?: string;
   array?: string;
+  /** A task is an item of a list, not a body: an absent one is the list's to refuse. */
+  item?: true;
 }
 
 const cases: Case[] = [
@@ -99,13 +101,13 @@ const cases: Case[] = [
   { name: 'addRepositoryBody', schema: addRepositoryBody, full: repository, required: 'repository' },
   { name: 'recordDecisionBody', schema: recordDecisionBody, full: decision, required: 'text' },
   { name: 'closeRequirementBody', schema: closeRequirementBody, full: close, required: 'evidence' },
-  { name: 'addTaskBody', schema: addTaskBody, full: task, required: 'title', array: 'proof' },
+  { name: 'addTaskBody', schema: addTaskBody, full: task, required: 'title', array: 'proof', item: true },
   { name: 'changeTaskBody', schema: changeTaskBody, full: change, array: 'proof' },
   { name: 'addItemBody', schema: addItemBody, full: item, required: 'id' },
   { name: 'moveItemBody', schema: moveItemBody, full: moveItem, required: 'milestone' },
 ];
 
-describe.each(cases)('$name', ({ schema, full, required, array }) => {
+describe.each(cases)('$name', ({ schema, full, required, array, item }) => {
   it('accepts a full value of its contract type', () => {
     expect(checkInput(schema, full)).toEqual(full);
   });
@@ -113,6 +115,12 @@ describe.each(cases)('$name', ({ schema, full, required, array }) => {
   it('refuses an unknown field and names it', () => {
     expect(refusal(schema, { ...full, extra: 1 })).toBe('"extra" is not allowed');
   });
+
+  if (!item) {
+    it('refuses an absent body and names it', () => {
+      expect(refusal(schema, undefined)).toBe('"value" is required');
+    });
+  }
 
   if (required) {
     it('refuses a missing required field and names it', () => {
@@ -153,6 +161,10 @@ describe('backlog input rules', () => {
 
   it('refuses a blank text', () => {
     expect(refusal(recordDecisionBody, { text: '  ' })).toBe('"text" is not allowed to be empty');
+  });
+
+  it('refuses an absent list of tasks', () => {
+    expect(refusal(addTasksBody, undefined)).toBe('"value" is required');
   });
 
   it('refuses an empty list of tasks and names the field of a bad second task', () => {

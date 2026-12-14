@@ -83,6 +83,17 @@ describe('run route inputs', () => {
     expect(() => checkInput(ticketKeysBody, {})).toThrow('"prompt" is required');
   });
 
+  it.each([
+    ['ticketKeysBody', ticketKeysBody],
+    ['createRunBody', createRunBody],
+    ['replayBody', replayBody],
+    ['answersBody', answersBody],
+    ['addProjectBody', addProjectBody],
+    ['skipTaskBody', skipTaskBody],
+  ])('refuses an absent %s, naming it', (_name, schema) => {
+    expect(() => checkInput(schema, undefined)).toThrow('"value" is required');
+  });
+
   it('lets stop, remove, rebase and resume come without a body', () => {
     expect(checkInput(commandBody, undefined)).toBeUndefined();
     expect(checkInput(resumeBody, undefined)).toBeUndefined();

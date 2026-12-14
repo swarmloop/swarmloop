@@ -5,6 +5,7 @@ import type { AppConfig } from '../../config/env/env';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
+import type { LastPassFailure } from '../../contract/views/run-summary';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { Clock } from '../../core/clock';
@@ -62,7 +63,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
       void this.driver
         .drive(step, key, options)
         .then(
-          () => this.clearPassFailure(key),
+          () => this.writePassFailure(key, null),
           async (error: unknown) => {
             // A failed lookup must not hide the crash: it is reported below with the key as the step.
             const run = await this.runs.findRun(key).catch(() => null);
@@ -90,7 +91,7 @@ export class RunLifecycle implements OnApplicationBootstrap {
                 resumed: false,
               });
             } else if (run && run.status !== 'running') {
-              await this.runs.recordPassFailure(key, {
+              await this.writePassFailure(key, {
                 message: failure.message,
                 errorId: failure.errorId,
                 since: this.clock.iso(),
@@ -105,11 +106,11 @@ export class RunLifecycle implements OnApplicationBootstrap {
     }
   }
 
-  /** A drive that ended without throwing ends the failure of the last pass; a failed clear is logged, never a drive failure. */
-  private async clearPassFailure(key: string): Promise<void> {
-    await this.runs.recordPassFailure(key, null).catch((error: unknown) => {
+  /** Records the failure of the last pass, or clears it with null; a failed write is logged, never a drive failure. */
+  private async writePassFailure(key: string, failure: LastPassFailure | null): Promise<void> {
+    await this.runs.recordPassFailure(key, failure).catch((error: unknown) => {
       this.logger.error(
-        `${key} could not clear its failed pass: ${error instanceof Error ? error.message : String(error)}`,
+        `${key} could not ${failure ? 'record' : 'clear'} its failed pass: ${error instanceof Error ? error.message : String(error)}`,
       );
     });
   }
