@@ -1,17 +1,26 @@
-import { BadRequestException, Controller, Get, Logger, Query } from '@nestjs/common';
+import { Controller, Get, Logger, Query } from '@nestjs/common';
+import Joi from 'joi';
 import type { StatsView } from '../../contract/api';
 import { reviewKinds } from '../../agent-result/stored-review';
 import { Clock } from '../../core/clock';
+import { input } from '../../core/input/pipe';
 import { PhaseTimes, SLOW_MS } from '../../core/output/phase-times';
 import { RunRepository } from '../../history/runs/run.repository';
 import { documentsFor, type WantedDocuments } from '../../history/stats/documents';
 import { StatsRepository, type StatsRunRow } from '../../history/stats/stats.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { untitledRunIds } from '../run-view/run-title';
-import { buildStats, MAX_TZ_OFFSET, rangeStart, type StatsRange } from './stats';
+import { tzOffset } from '../overview/range-query';
+import { buildStats, rangeStart, type StatsRange } from './stats';
 import { countedRunsOf, endedBy } from './units';
 
 const MAX_DAYS = 3650;
+
+/** `days`: the last N local days, 0 for every run (default 30). `tz`: the viewer's `getTimezoneOffset()`. */
+export const statsQuery = Joi.object({
+  days: Joi.number().integer().min(0).max(MAX_DAYS).default(30),
+  tz: tzOffset,
+});
 
 /** The documents the report counts besides the plan chats: the requirements of untitled runs and what the merged runs' requirements need. */
 function wantedDocuments(runs: StatsRunRow[]): { titles: WantedDocuments; merged: WantedDocuments } {
@@ -25,17 +34,6 @@ function wantedDocuments(runs: StatsRunRow[]): { titles: WantedDocuments; merged
   };
 }
 
-export function integer(value: string | undefined, fallback: number, min: number, max: number, name: string): number {
-  if (value === undefined || value === '') {
-    return fallback;
-  }
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-    throw new BadRequestException(`${name} must be a whole number from ${min} to ${max}`);
-  }
-  return parsed;
-}
-
 @Controller('stats')
 export class StatsController {
   private readonly logger = new Logger(StatsController.name);
@@ -46,13 +44,9 @@ export class StatsController {
     private readonly clock: Clock,
   ) {}
 
-  /** `days`: the last N local days, 0 for every run (default 30). `tz`: the viewer's `getTimezoneOffset()`. */
   @Get()
-  async report(@Query('days') days?: string, @Query('tz') tz?: string): Promise<StatsView> {
-    const range: StatsRange = {
-      days: integer(days, 30, 0, MAX_DAYS, 'days'),
-      tzOffset: integer(tz, 0, -MAX_TZ_OFFSET, MAX_TZ_OFFSET, 'tz'),
-    };
+  async report(@Query(input(statsQuery)) { days, tz }: { days: number; tz: number }): Promise<StatsView> {
+    const range: StatsRange = { days, tzOffset: tz };
     const phases = new PhaseTimes(this.clock);
     const now = this.clock.now();
     let wantedMs = 0;

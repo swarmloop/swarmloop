@@ -1,12 +1,15 @@
-import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Logger, OnModuleDestroy, OnModuleInit, UseFilters } from '@nestjs/common';
 import {
   OnGatewayConnection,
   OnGatewayDisconnect,
   OnGatewayInit,
+  ConnectedSocket,
+  MessageBody,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
+import Joi from 'joi';
 import { Server, Socket } from 'socket.io';
 import { ClientToServerEvents, LiveEvents, ServerToClientEvents } from '../contract/views/live';
 import { RunQueriesService } from './run-queries/run-queries.service';
@@ -14,10 +17,12 @@ import { LiveFlowRooms, room } from './live-flow-rooms';
 import { DoneLatelyService } from './done-lately/done-lately.service';
 import { LivePublisher } from './live-publisher';
 import { LivePush } from './overview/live-push';
-import { isOverviewQuery } from './overview/range-query';
+import { input } from '../core/input/pipe';
+import { overviewMessage } from './overview/range-query';
+import { InputRefusal } from './request/input-refusal';
 import { pageOf } from './run-queries/run-list/page';
 import { RunListRows } from './run-queries/run-list/rows';
-import type { RunsView } from '../contract/api';
+import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
 import { markEntered } from '../core/output/entered-marks';
 import { LiveHub } from '../live/live.hub';
@@ -43,6 +48,7 @@ export function allowHandshake(
   done(null, isAllowedHost(host, PUBLIC_URL()) && (origin === undefined || originAllowed(origin, PUBLIC_URL())));
 }
 
+@UseFilters(InputRefusal)
 @WebSocketGateway({
   cors: { origin: allowedOrigins(PUBLIC_URL()), credentials: true },
   transports: ['websocket'],
@@ -152,10 +158,10 @@ export class LiveGateway
   }
 
   @SubscribeMessage('watch')
-  async watch(client: Socket<ClientToServerEvents, ServerToClientEvents>, key: unknown): Promise<void> {
-    if (typeof key !== 'string' || key === '') {
-      return;
-    }
+  async watch(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(Joi.string().min(1).required())) key: string,
+  ): Promise<void> {
     for (const name of client.rooms) {
       if (name.startsWith('run:')) {
         await client.leave(name);
@@ -167,15 +173,15 @@ export class LiveGateway
 
   /**
    * A socket's Overview query: it is answered at once, and again whenever its answer changes. A null query says the
-   * socket shows no Overview any more: it is no longer answered. Any other bad query is ignored.
+   * socket shows no Overview any more: it is no longer answered. Any other bad query is refused by the door.
    */
   @SubscribeMessage('overview')
-  async overview(client: Socket<ClientToServerEvents, ServerToClientEvents>, query: unknown): Promise<void> {
+  async overview(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(overviewMessage)) query: { range: OverviewRange; tz: number } | null,
+  ): Promise<void> {
     if (query === null) {
       this.overviewPush.forget(client.id);
-      return;
-    }
-    if (!isOverviewQuery(query)) {
       return;
     }
     try {

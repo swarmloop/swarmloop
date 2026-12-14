@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { StoredModels } from '../../agent/models/stored-models';
 import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.repository';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -142,18 +142,6 @@ describe('the backlog tier of the settings', () => {
       await app.close();
     }
   });
-
-  it('refuses the implement and review roles of the backlog tier', async () => {
-    const { app, service } = await world();
-    try {
-      for (const role of ['implement', 'review']) {
-        const body = { agents: { backlog: { [role]: [{ runtime: 'claude', model: 'opus' }] } } };
-        await expect(service.save('alice', body)).rejects.toThrow(BadRequestException);
-      }
-    } finally {
-      await app.close();
-    }
-  });
 });
 
 describe('the retention of the settings', () => {
@@ -189,17 +177,6 @@ describe('the retention of the settings', () => {
     try {
       await expect(service.saveRetention('alice', { days: 3 })).rejects.toBeInstanceOf(ForbiddenException);
       await expect(service.saveRetention(null, { days: 3 })).rejects.toBeInstanceOf(ForbiddenException);
-      expect((await service.view('ada')).retention.days).toBe(7);
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('refuses a number of days that is not offered', async () => {
-    const { app, service } = await world();
-    try {
-      await expect(service.saveRetention('ada', { days: 5 })).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.saveRetention('ada', {})).rejects.toBeInstanceOf(BadRequestException);
       expect((await service.view('ada')).retention.days).toBe(7);
     } finally {
       await app.close();

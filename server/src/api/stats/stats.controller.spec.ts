@@ -8,7 +8,8 @@ import { CommandEntity, DocumentEntity, RunEntity } from '../../history/entities
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
-import { StatsController } from './stats.controller';
+import { checkInput } from '../../core/input/check-input';
+import { StatsController, statsQuery } from './stats.controller';
 import { meterDatabase } from '../sqlite-meter.spec-helpers';
 import { rangeStart } from './stats';
 import { seedStatsFixture } from './stats-fixture.spec-helpers';
@@ -46,8 +47,8 @@ async function runsInRange({ data, db }: Metered, days: number): Promise<number>
 }
 
 async function reports({ meter, controller }: Metered) {
-  const all = await meter.measure(() => controller.report('0', '0'));
-  const last30 = await meter.measure(() => controller.report(undefined, '0'));
+  const all = await meter.measure(() => controller.report({ days: 0, tz: 0 }));
+  const last30 = await meter.measure(() => controller.report({ days: 30, tz: 0 }));
   return { all, last30 };
 }
 
@@ -99,8 +100,8 @@ describe('StatsController', () => {
     const small = await metered(50);
     try {
       for (const days of [30, 0]) {
-        const big = await full.meter.measure(() => full.controller.report(String(days), '0'));
-        const few = await small.meter.measure(() => small.controller.report(String(days), '0'));
+        const big = await full.meter.measure(() => full.controller.report({ days, tz: 0 }));
+        const few = await small.meter.measure(() => small.controller.report({ days, tz: 0 }));
         const [bigRuns, fewRuns] = [await runsInRange(full, days), await runsInRange(small, days)];
 
         for (const measure of [big, few]) {
@@ -117,7 +118,7 @@ describe('StatsController', () => {
         'SELECT body FROM documents WHERE run_id IN (SELECT id FROM runs WHERE created_at < ? AND updated_at < ?)',
         [before, before],
       );
-      const read = await full.meter.measure(() => full.controller.report('30', '0'));
+      const read = await full.meter.measure(() => full.controller.report({ days: 30, tz: 0 }));
 
       expect(outside.length).toBeGreaterThan(0);
       expect(read.strings.filter((value) => outside.some(({ body }) => body === value))).toEqual([]);
@@ -140,7 +141,10 @@ describe('StatsController', () => {
     }
 
     const reportWith = (clock: FakeClock) =>
-      new StatsController(full.db.app.get(StatsRepository), full.db.app.get(RunRepository), clock).report('0', '0');
+      new StatsController(full.db.app.get(StatsRepository), full.db.app.get(RunRepository), clock).report({
+        days: 0,
+        tz: 0,
+      });
 
     it('writes one warn line with the time of each phase when the report takes over the slow limit', async () => {
       const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -205,9 +209,28 @@ describe('StatsController', () => {
       });
       const controller = new StatsController(db.app.get(StatsRepository), db.app.get(RunRepository), db.clock);
 
-      expect((await controller.report(undefined, '0')).totals.personMessages).toBe(2);
+      expect((await controller.report({ days: 30, tz: 0 })).totals.personMessages).toBe(2);
     } finally {
       await db.close();
     }
+  });
+});
+
+describe('statsQuery', () => {
+  it('reads 30 days and no offset by default and converts the strings of a query', () => {
+    expect(checkInput(statsQuery, {})).toEqual({ days: 30, tz: 0 });
+    expect(checkInput(statsQuery, { days: '7', tz: '-60' })).toEqual({ days: 7, tz: -60 });
+  });
+
+  it.each([
+    [{ days: '7.5' }, '"days" must be an integer'],
+    [{ days: '-1' }, '"days" must be greater than or equal to 0'],
+    [{ days: '3651' }, '"days" must be less than or equal to 3650'],
+    [{ days: ['1', '2'] }, '"days" must be a number'],
+    [{ tz: '9999' }, '"tz" must be less than or equal to 840'],
+    [{ tz: 'abc' }, '"tz" must be a number'],
+    [{ range: 'day' }, '"range" is not allowed'],
+  ])('refuses %j naming the field', (query, message) => {
+    expect(() => checkInput(statsQuery, query)).toThrow(message);
   });
 });
