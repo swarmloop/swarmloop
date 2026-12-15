@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { RunsView } from '../../contract/api';
-import type { DoneLatelyItem } from '../../contract/views/overview/done';
+import type { AcceptedMilestone, DoneLatelyItem } from '../../contract/views/overview/done';
 import { type PhaseTimes, timed } from '../../core/output/phase-times';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import { doneItems } from './done-items';
-import { DoneFigures, type RunFigures } from './done-figures';
+import { DoneFigures } from './done-figures';
 import { RunListRows } from '../run-queries/run-list/rows';
 
 /**
@@ -26,11 +26,25 @@ export class DoneLatelyService {
   }
 
   /** The items worked out from a view the caller already read. */
-  fromView(view: RunsView, phases?: PhaseTimes): Promise<DoneLatelyItem[]> {
-    return this.itemsOf(view, phases);
+  async fromView(view: RunsView, phases?: PhaseTimes): Promise<DoneLatelyItem[]> {
+    return (await this.read(view, phases)).items;
   }
 
-  private async itemsOf(view: RunsView, phases: PhaseTimes | undefined): Promise<DoneLatelyItem[]> {
+  /** The items and the keys (`${backlog}/${number}`) of the accepted milestones they were worked out from. */
+  async baseline(view: RunsView): Promise<{ items: DoneLatelyItem[]; accepted: string[] }> {
+    const { items, milestones } = await this.read(view, undefined);
+    return { items, accepted: milestones.map(({ backlog, number }) => `${backlog}/${number}`) };
+  }
+
+  /** Which of the given milestones of a backlog are accepted now. */
+  acceptedAmong(backlog: string, numbers: number[]): Promise<number[]> {
+    return this.backlogs.acceptedAmong(backlog, numbers);
+  }
+
+  private async read(
+    view: RunsView,
+    phases: PhaseTimes | undefined,
+  ): Promise<{ items: DoneLatelyItem[]; milestones: AcceptedMilestone[] }> {
     const milestones = await timed(phases, 'done lately milestones', () => this.backlogs.acceptedMilestones());
     const picked = doneItems(view.runs, milestones);
     const keysOf = (item: DoneLatelyItem): string[] => {
@@ -39,8 +53,14 @@ export class DoneLatelyService {
       return [...own, ...subtasks];
     };
     const figures = await this.figures.of([...new Set(picked.flatMap(keysOf))], phases);
-    const sum = (item: DoneLatelyItem, figure: keyof RunFigures) =>
+    const sum = (item: DoneLatelyItem, figure: 'usd' | 'returns') =>
       keysOf(item).reduce((total, key) => total + (figures.get(key)?.[figure] ?? 0), 0);
-    return picked.map((item) => ({ ...item, usd: sum(item, 'usd'), fixes: sum(item, 'returns') }));
+    const items = picked.map((item) => ({
+      ...item,
+      usd: sum(item, 'usd'),
+      fixes: sum(item, 'returns'),
+      mergeRequest: item.milestone ? null : (figures.get(item.key)?.mergeRequest ?? null),
+    }));
+    return { items, milestones };
   }
 }

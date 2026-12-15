@@ -8,7 +8,7 @@ import type { DoneLatelyService } from './done-lately/done-lately.service';
 import type { LiveGateway } from './live.gateway';
 import type { OverviewQuery } from './overview/figures/kept-overview';
 import type { LivePush } from './overview/live-push';
-import type { StatsController } from './stats/stats.controller';
+import type { StatsPush, StatsQuery } from './stats/push';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunUsageReader } from './run-usage';
 
@@ -48,11 +48,19 @@ export function noDone(): DoneLatelyService {
   return doneOf([]).service;
 }
 
-/** A Done lately service whose items are set by the spec; `fromView` and `latest` answer the current ones. */
+/**
+ * A Done lately service whose items and accepted milestones (by number, for every backlog) are set by the spec;
+ * `fromView`, `baseline` and `latest` answer the current items, and `acceptedAmong` the accepted numbers asked for.
+ */
 export function doneOf(first: DoneLatelyItem[]) {
-  const held = { items: first };
+  const held = { items: first, accepted: new Set<number>() };
   const service = {
     fromView: jest.fn(async () => held.items),
+    baseline: jest.fn(async () => ({
+      items: held.items,
+      accepted: [...held.accepted].map((number) => `main/${number}`),
+    })),
+    acceptedAmong: jest.fn(async (_backlog: string, numbers: number[]) => numbers.filter((n) => held.accepted.has(n))),
     latest: jest.fn(async () => held.items),
   } as unknown as DoneLatelyService;
   return { service, held };
@@ -87,9 +95,23 @@ export function noBacklogLive(): BacklogLive {
   return { parts: async () => [] } as unknown as BacklogLive;
 }
 
-/** A Stats report for specs that are not about Stats: it answers an empty view. */
-export function noStats(): StatsController {
-  return { report: async () => ({}) } as unknown as StatsController;
+/** A Stats push that records the queries watched, the sockets forgotten and the changes it was asked to answer again. */
+export function statsPushOf() {
+  const watched: Array<{ socket: string; query: StatsQuery }> = [];
+  const forgotten: string[] = [];
+  const refreshed: Array<{ changes: LiveChange[]; backlogChanges: BacklogChange[] }> = [];
+  const push = {
+    watch: async (socket: { id: string }, query: StatsQuery) => void watched.push({ socket: socket.id, query }),
+    forget: (id: string) => void forgotten.push(id),
+    refresh: async (changes: LiveChange[], backlogChanges: BacklogChange[]) =>
+      void refreshed.push({ changes, backlogChanges }),
+  } as unknown as StatsPush;
+  return { push, watched, forgotten, refreshed };
+}
+
+/** A Stats push for specs that are not about Stats. */
+export function noStats(): StatsPush {
+  return statsPushOf().push;
 }
 
 /**

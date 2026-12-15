@@ -6,7 +6,7 @@ import { join } from 'path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
-import { StatsController } from '../api/stats/stats.controller';
+import { StatsReport } from '../api/stats/report';
 import { AppConfig } from '../config/env/env';
 import { Clock } from '../core/clock';
 import { etaPhase } from '../contract/views/eta';
@@ -82,7 +82,7 @@ async function readings(setup: Setup): Promise<Readings> {
   const { view } = await app.get(RunListRows).read();
   const row = view.runs.find((item) => item.key === key)!;
   const column = storedState(stored);
-  const stats = await new StatsController(app.get(StatsRepository), runs, app.get(Clock)).report({ days: 0, tz: 0 });
+  const stats = await new StatsReport(app.get(StatsRepository), runs, app.get(Clock)).report({ days: 0, tz: 0 });
   const retention = new RunRetention(
     runs,
     { remove: async () => undefined, removeLeftTmp: async () => undefined } as never,

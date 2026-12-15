@@ -1,0 +1,207 @@
+import type { StatsView } from '../../contract/api';
+import type { ViewPart } from '../../contract/views/live';
+import { applyViewPart } from '../../contract/views/live-parts';
+import { emptyChange, type BacklogChange, type LiveChange } from '../../live/change';
+import { LiveHub } from '../../live/live.hub';
+import { StatsPush, type StatsQuery } from './push';
+import type { StatsReport } from './report';
+
+type Sent = { socket: string; days: number; part: ViewPart<StatsView> };
+
+const view = (runs: number, people = 0) => ({ totals: { runs }, people }) as unknown as StatsView;
+const visit: LiveChange = { kind: 'visit', key: 'run-1', step: 'implement' };
+const finished: LiveChange = { kind: 'run', key: 'run-1', columns: ['status', 'spentUsd'] };
+const planned: BacklogChange = { ...emptyChange('web'), milestones: [2] };
+
+/** A report that answers the views the spec sets and records the queries it was asked. */
+function setup() {
+  const sent: Sent[] = [];
+  const asked: StatsQuery[] = [];
+  const state = { next: view(1), failing: false };
+  const report = {
+    report: async (query: StatsQuery) => {
+      asked.push(query);
+      if (state.failing) throw new Error('the database is busy');
+      return state.next;
+    },
+  } as unknown as StatsReport;
+  const hub = new LiveHub();
+  const push = new StatsPush(report, hub);
+  const socket = (id: string) => ({
+    id,
+    emit: (_event: 'stats', entry: { days: number; part: ViewPart<StatsView> }) =>
+      void sent.push({ socket: id, ...entry }),
+  });
+  return { push, hub, socket, sent, asked, state };
+}
+
+describe('StatsPush', () => {
+  it('sends the whole view first, then only the parts that changed for a stored visit', async () => {
+    const { push, socket, sent, state } = setup();
+    await push.watch(socket('a'), { days: 7, tz: 0 });
+    state.next = view(2, 0);
+
+    await push.refresh([visit], []);
+
+    expect(sent).toEqual([
+      { socket: 'a', days: 7, part: { view: view(1) } },
+      { socket: 'a', days: 7, part: { changed: { totals: { runs: 2 } }, removed: [] } },
+    ]);
+    await push.onModuleDestroy();
+  });
+
+  it.each<[string, LiveChange[], BacklogChange[]]>([
+    ['a stored visit', [visit], []],
+    ['a run whose status and figure columns changed', [finished], []],
+    ['a loop row', [{ kind: 'loop', key: 'run-1' }], []],
+    ['a planner turn cost, a backlog change with milestones', [], [planned]],
+  ])('works the view out again for %s', async (_name, changes, backlogChanges) => {
+    const { push, socket, asked } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 60 });
+
+    await push.refresh(changes, backlogChanges);
+
+    expect(asked).toHaveLength(2);
+  });
+
+  it.each<[string, LiveChange[], BacklogChange[]]>([
+    ['a document', [{ kind: 'document', key: 'run-1', document: 'plan' }], []],
+    ['a label', [{ kind: 'label', key: 'run-1' }], []],
+    ['a run column Stats does not show', [{ kind: 'run', key: 'run-1', columns: ['updatedAt'] }], []],
+    ['a backlog change without milestones', [], [{ ...emptyChange('web'), tasks: ['task'] }]],
+  ])('reads nothing for %s', async (_name, changes, backlogChanges) => {
+    const { push, socket, asked, sent, state } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+    state.next = view(9);
+
+    await push.refresh(changes, backlogChanges);
+
+    expect(asked).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('sends nothing when the answer is the one the socket has', async () => {
+    const { push, socket, sent } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+
+    await push.refresh([visit], []);
+
+    expect(sent).toHaveLength(1);
+  });
+
+  it('sends the whole view again to a socket that asks again, and the new query replaces the old one', async () => {
+    const { push, socket, sent, asked, state } = setup();
+    await push.watch(socket('a'), { days: 7, tz: 0 });
+    await push.watch(socket('a'), { days: 30, tz: 0 });
+    state.next = view(3);
+
+    await push.refresh([visit], []);
+
+    expect(sent.map(({ days, part }) => [days, 'view' in part])).toEqual([
+      [7, true],
+      [30, true],
+      [30, false],
+    ]);
+    expect(asked.slice(-1)).toEqual([{ days: 30, tz: 0 }]);
+  });
+
+  it('answers a socket that was forgotten no more', async () => {
+    const { push, socket, sent, asked, state } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+    push.forget('a');
+    state.next = view(4);
+
+    await push.refresh([visit], []);
+
+    expect(sent).toHaveLength(1);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('works one report out for two sockets on one query, and one for each other query', async () => {
+    const { push, socket, sent, asked, state } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+    await push.watch(socket('b'), { days: 0, tz: 0 });
+    await push.watch(socket('c'), { days: 0, tz: 60 });
+    asked.length = 0;
+    state.next = view(5);
+
+    await push.refresh([visit], []);
+
+    expect(asked).toEqual([
+      { days: 0, tz: 0 },
+      { days: 0, tz: 60 },
+    ]);
+    expect(sent.slice(-3).map(({ socket: id, part }) => [id, applyViewPart(view(1), part)?.totals])).toEqual([
+      ['a', { runs: 5 }],
+      ['b', { runs: 5 }],
+      ['c', { runs: 5 }],
+    ]);
+  });
+
+  it('sends nothing to a socket that left while its report was read', async () => {
+    const { push, socket, sent } = setup();
+    const asking = push.watch(socket('a'), { days: 0, tz: 0 });
+    push.forget('a');
+
+    await asking;
+
+    expect(sent).toEqual([]);
+  });
+
+  it('logs a report that fails and answers again at the next change', async () => {
+    const { push, socket, sent, state } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+    state.failing = true;
+    await push.refresh([visit], []);
+    state.failing = false;
+    state.next = view(6);
+
+    await push.refresh([visit], []);
+
+    expect(sent.map(({ part }) => ('view' in part ? 'whole' : 'changed'))).toEqual(['whole', 'changed']);
+  });
+
+  it('works the view out again for a message a person wrote to the planner', async () => {
+    const { push, hub, socket, sent, state } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+    state.next = view(7);
+
+    hub.backlog({ backlog: 'web', message: { author: 'person' } as never });
+    await push.onModuleDestroy();
+
+    expect(sent.map(({ part }) => ('view' in part ? 'whole' : 'changed'))).toEqual(['whole', 'changed']);
+  });
+
+  it('reads nothing for a message of the planner or for backlog items', async () => {
+    const { push, hub, socket, asked } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+
+    hub.backlog({ backlog: 'web', message: { author: 'planner' } as never });
+    hub.backlog({ backlog: 'web', items: {} as never });
+    await push.onModuleDestroy();
+
+    expect(asked).toHaveLength(1);
+  });
+
+  it('stops listening to the hub when it is destroyed', async () => {
+    const { push, hub, socket, asked } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+    await push.onModuleDestroy();
+
+    hub.backlog({ backlog: 'web', message: { author: 'person' } as never });
+    await push.refresh([], []);
+
+    expect(asked).toHaveLength(1);
+  });
+
+  it('shares one pass between the changes that come while a pass waits for the one before it', async () => {
+    const { push, socket, asked, state } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+    asked.length = 0;
+    state.next = view(8);
+
+    await Promise.all([push.refresh([visit], []), push.refresh([visit], []), push.refresh([visit], [])]);
+
+    expect(asked).toHaveLength(1);
+  });
+});

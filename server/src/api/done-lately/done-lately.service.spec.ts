@@ -14,6 +14,7 @@ import { Clock } from '../../core/clock';
 import { PhaseTimes } from '../../core/output/phase-times';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { DoneFigures } from './done-figures';
+import { RunListRows } from '../run-queries/run-list/rows';
 import { DoneLatelyController } from './done-lately.controller';
 import { doneLately, seedAcceptedMilestone, seedFinished, seedFinishedList } from './done-lately.spec-helpers';
 import { meterDatabase } from '../sqlite-meter.spec-helpers';
@@ -271,7 +272,46 @@ describe('DoneLatelyService', () => {
 
       const answer = await figures.of(['open-1', 'unknown']);
 
-      expect(answer.get('open-1')).toEqual({ usd: 7.25, returns: 4 });
-      expect(answer.get('unknown')).toEqual({ usd: 0, returns: 0 });
+      expect(answer.get('open-1')).toEqual({ usd: 7.25, returns: 4, mergeRequest: null });
+      expect(answer.get('unknown')).toEqual({ usd: 0, returns: 0, mergeRequest: null });
+    }));
+
+  it('carries the first merge request link of each run item, and none for a milestone line or a run without one', () =>
+    withApp(async (app) => {
+      const link = 'https://host/web/-/merge_requests/4';
+      await seedFinished(app, 'with-link', { at: '2026-03-04T10:00:00.000Z', mergeRequest: link });
+      await seedFinished(app, 'epic', { at: '2026-03-03T10:00:00.000Z', mergeRequest: link });
+      await seedFinished(app, 'epic-a', { at: '2026-03-03T09:00:00.000Z', parent: 'epic' });
+      await seedFinished(app, 'no-link', { at: '2026-03-02T10:00:00.000Z' });
+      await seedFinished(app, 'milestone-task', { at: '2026-03-01T10:00:00.000Z', mergeRequest: link });
+      await seedAcceptedMilestone(app, 'shop', 3, ['milestone-task']);
+
+      const items = await itemsOf(app);
+
+      expect(items.map((item) => [item.key, item.kind, item.mergeRequest])).toEqual([
+        ['with-link', 'task', link],
+        ['epic', 'epic', link],
+        ['no-link', 'task', null],
+        ['shop/3', 'milestone', null],
+      ]);
+    }));
+
+  it('gives the accepted milestones with the items as the baseline, and answers which of some milestones are accepted', () =>
+    withApp(async (app) => {
+      await seedFinished(app, 'task-a', { at: '2026-03-01T10:00:00.000Z' });
+      await seedAcceptedMilestone(app, 'shop', 3, ['task-a']);
+      const { service, close } = doneLately(app);
+      try {
+        const { view } = await app.get(RunListRows).read();
+
+        const { items, accepted } = await service.baseline(view);
+
+        expect(items.map((item) => item.key)).toEqual(['shop/3']);
+        expect(accepted).toEqual(['shop/3']);
+        expect(await service.acceptedAmong('shop', [2, 3, 4])).toEqual([3]);
+        expect(await service.acceptedAmong('other', [3])).toEqual([]);
+      } finally {
+        close();
+      }
     }));
 });

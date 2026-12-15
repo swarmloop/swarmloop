@@ -167,6 +167,11 @@ export class BacklogQueries {
     return this.backlogs.acceptedMilestoneRuns();
   }
 
+  /** Which of the given milestones of a backlog are accepted now: a narrow read of their status, no runs. */
+  acceptedAmong(backlog: string, numbers: number[]): Promise<number[]> {
+    return this.backlogs.acceptedAmong(backlog, numbers);
+  }
+
   private async taskOf(name: string, slug: string) {
     const backlog = await this.backlogs.findBacklog(name);
     if (backlog === null) throw new NotFoundException(`no backlog ${name}`);

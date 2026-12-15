@@ -5,6 +5,7 @@ import { backlogLine } from '../../contract/backlog/backlog';
 import type { BacklogTaskRecord } from './backlog.repository';
 import { BacklogRepository } from './backlog.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
 import { writeRunState, type RunStateChange } from '../run-state';
@@ -744,6 +745,27 @@ describe('BacklogRepository', () => {
           status: 'active',
         },
       ]);
+    }));
+
+  it('says which of the asked milestones of a backlog are accepted, reading only their status', () =>
+    withBacklogs(async (backlogs, db) => {
+      const shop = (await seedBacklog(backlogs, 'shop')).id as number;
+      const blog = (await seedBacklog(backlogs, 'blog')).id as number;
+      const milestone = (backlogId: number, number: number, status: 'active' | 'queued' | 'accepted') =>
+        backlogs.saveMilestone({ backlogId, number, title: `T${number}`, goal: 'Goal', status, createdAt: NOW });
+      await milestone(shop, 1, 'accepted');
+      await milestone(shop, 2, 'queued');
+      await milestone(shop, 3, 'accepted');
+      await milestone(blog, 1, 'accepted');
+      const meter = meterDatabase(db.app.get(DataSource));
+
+      const asked = await meter.measure(() => backlogs.acceptedAmong('shop', [1, 2, 4]));
+
+      expect(asked.result).toEqual([1]);
+      expect(asked.statements).toBe(2);
+      expect(asked.sources.join(' ')).not.toMatch(/FROM "?(run|backlog_task)/i);
+      expect(await backlogs.acceptedAmong('shop', [])).toEqual([]);
+      expect(await backlogs.acceptedAmong('missing', [1])).toEqual([]);
     }));
 
   it('does not let a wildcard character in a repository name match another repository', () =>

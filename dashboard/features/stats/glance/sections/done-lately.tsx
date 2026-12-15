@@ -4,8 +4,6 @@ import type { ReactElement } from 'react';
 import Link from 'next/link';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { useQuery } from '@tanstack/react-query';
-import { getFlow } from '../../../../lib/endpoints/endpoints';
 import { money } from '../../../../lib/format/format';
 import type { Route } from 'next';
 import { DONE_SHOWN, type DoneLatelyItem } from '@contract/views/overview/done';
@@ -32,12 +30,6 @@ function fixesWords(fixes: number): string {
 }
 
 function DoneLine({ item }: { item: DoneLatelyItem }): ReactElement {
-  const flow = useQuery({
-    queryKey: ['overview-flow', item.key],
-    queryFn: () => getFlow(item.key),
-    enabled: !item.milestone,
-  });
-  const request = flow.data?.mergeRequests[0];
   const view = runWord(item.run);
   return (
     <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5 }}>
@@ -71,8 +63,8 @@ function DoneLine({ item }: { item: DoneLatelyItem }): ReactElement {
           {fixesWords(item.fixes)}
         </Typography>
       </Box>
-      {request ? (
-        <a href={request.url} target="_blank" rel="noreferrer">
+      {item.mergeRequest ? (
+        <a href={item.mergeRequest} target="_blank" rel="noreferrer">
           Merge request
         </a>
       ) : null}

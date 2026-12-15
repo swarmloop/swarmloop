@@ -18,7 +18,6 @@ import {
   logout,
   getRunLogPage,
   getOverview,
-  getStats,
   getRunFiles,
   getStep,
   getStepEvents,
@@ -154,7 +153,6 @@ describe('endpoints', () => {
     await getHistory('run-1');
     await getCallTexts('run 1', 7);
     await listProjects();
-    await getStats(7, -60);
     await getOverview('week', -60);
 
     expect(vi.mocked(api).mock.calls).toEqual([
@@ -165,7 +163,6 @@ describe('endpoints', () => {
       ['/runs/run-1/history'],
       ['/runs/run%201/calls/7/texts'],
       ['/checkouts/projects'],
-      ['/stats?days=7&tz=-60'],
       ['/overview?range=week&tz=-60'],
     ]);
   });

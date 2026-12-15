@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDoneLately, getFlow, listRuns } from '../../../../lib/endpoints/endpoints';
 import { fakeSocket, receive, resetFakeSocket } from '../../../../test/environment/fake-socket';
-import { doneItem, mergedRun, returnsFlow } from '../../../../test/fixtures/overview-fixtures';
+import { doneItem, mergedRun } from '../../../../test/fixtures/overview-fixtures';
 import { DoneLately } from './done-lately';
 import { PartsWrapper } from '../test-wrapper.spec-helpers';
 
@@ -12,14 +12,20 @@ vi.mock('../../../../lib/live', async () => (await import('../../../../test/envi
 beforeEach(() => {
   vi.resetAllMocks();
   resetFakeSocket();
-  vi.mocked(getFlow).mockImplementation((key) => Promise.resolve(returnsFlow(key, [])));
 });
 
 describe('DoneLately', () => {
-  it('shows five lines of seven done runs, each opening its run with the merge request as one more link', async () => {
+  it('shows five lines of seven done runs, each opening its run, the merge request as one more link from the item', async () => {
     vi.mocked(getDoneLately).mockResolvedValue(
       Array.from({ length: 5 }, (_, index) =>
-        doneItem(mergedRun(`run-${index + 1}`), index === 0 ? { fixes: 2 } : index === 1 ? { fixes: 1 } : {}),
+        doneItem(
+          mergedRun(`run-${index + 1}`),
+          index === 0
+            ? { fixes: 2, mergeRequest: 'https://example.test/run-1/pull/1' }
+            : index === 1
+              ? { fixes: 1 }
+              : {},
+        ),
       ),
     );
     render(<DoneLately />, { wrapper: PartsWrapper });
@@ -33,10 +39,12 @@ describe('DoneLately', () => {
     expect(within(first).getByText('Title of run-1').closest('a')).toHaveAttribute('href', '/runs/run-1');
     expect(within(first).getByText('12h 04m')).toBeInTheDocument();
     expect(within(first).getByText('$1.50')).toBeInTheDocument();
-    expect(await within(first).findByRole('link', { name: 'Merge request' })).toHaveAttribute(
+    expect(within(first).getByRole('link', { name: 'Merge request' })).toHaveAttribute(
       'href',
       'https://example.test/run-1/pull/1',
     );
+    expect(within(lines[1]).queryByRole('link', { name: 'Merge request' })).not.toBeInTheDocument();
+    expect(getFlow).not.toHaveBeenCalled();
   });
 
   it('says an epic of its tasks, and scrolls its table inside its card', async () => {
@@ -105,6 +113,7 @@ describe('DoneLately', () => {
     await screen.findByText('Title of run-1');
     expect(getDoneLately).toHaveBeenCalledTimes(1);
     expect(listRuns).not.toHaveBeenCalled();
+    expect(getFlow).not.toHaveBeenCalled();
   });
 
   it('shows the lines of a done event with no read', async () => {
