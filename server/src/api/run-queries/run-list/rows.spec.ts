@@ -108,7 +108,7 @@ describe('RunListRows', () => {
       await rows.read();
       const child = await runOf(app, SEEDED.open);
       await storeRun(app.get(RunRepository), child);
-      app.get(RunRepository).notify(child.key);
+      app.get(LiveHub).changed(runChanged(child.key));
       return meter.measure(() => rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock))));
     }
 
@@ -199,6 +199,81 @@ describe('RunListRows', () => {
         expect(update.rows.map((row) => row.key).sort()).toEqual([SEEDED.open, SEEDED.parent].sort());
         const fresh = (await freshView(app)).runs;
         for (const row of update.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
+      }));
+
+    /** A done run that already holds a plan document, or none, then gains its first subtask. */
+    async function firstSubtask(app: Awaited<ReturnType<typeof seededBoot>>, plan: boolean) {
+      await seedRuns(app, 10);
+      const epic = await runOf(app, SEEDED.plain);
+      epic.status = 'done';
+      await storeRun(app.get(RunRepository), epic);
+      if (plan) {
+        const stored = [{ id: 'a', title: 'A', description: '', depends: [], files: [], proof: [] }];
+        await app.get(DocumentRepository).putDocument(epic, 'subtasks', JSON.stringify(stored));
+      }
+      const rows = app.get(RunListRows);
+      await rows.read();
+      const child = await app.get(RunRepository).openSubtask('first-child', epic.id, 'a');
+      const change: LiveChange = { kind: 'run', key: child.key, columns: ['key', 'status', 'parentRunId'] };
+      app.get(LiveHub).changed(change);
+      const meter = meterDatabase(app.get(DataSource));
+      const update = await meter.measure(() => rows.update([change], new PhaseTimes(app.get(Clock))));
+      return { update, epic };
+    }
+
+    it.each([false, true])(
+      'gives a done epic that gains its first subtask the row of a fresh build (stored plan: %s)',
+      (plan) =>
+        withApp(async (app) => {
+          const { update, epic } = await firstSubtask(app, plan);
+          expect(update.result.read).toContain(epic.key);
+          const fresh = (await freshView(app)).runs;
+          expect(update.result.rows.map((row) => row.key)).toContain(epic.key);
+          for (const row of update.result.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
+          expect(
+            update.sources.some((source) => source.includes('"documents"') && source.includes('requirements')),
+          ).toBe(false);
+          expect(update.sources.filter((source) => source.includes('"documents"'))).toHaveLength(plan ? 1 : 0);
+        }),
+    );
+
+    it('keeps the parent plan mark of a child when the re-read fails, for the next update', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const epic = await runOf(app, SEEDED.plain);
+        epic.status = 'done';
+        await storeRun(app.get(RunRepository), epic);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await app.get(RunRepository).openSubtask('first-child', epic.id, 'a');
+        const change: LiveChange = { kind: 'run', key: child.key, columns: ['key', 'status', 'parentRunId'] };
+        app.get(LiveHub).changed(change);
+        jest.spyOn(app.get(RunRepository), 'listedRuns').mockRejectedValueOnce(new Error('boom'));
+        await expect(rows.update([change], new PhaseTimes(app.get(Clock)))).rejects.toThrow('boom');
+        const update = await rows.update([change], new PhaseTimes(app.get(Clock)));
+        expect(update.read).toContain(epic.key);
+        const fresh = (await freshView(app)).runs;
+        for (const row of update.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
+      }));
+
+    it('gives a run whose claim changes the state and waits of a fresh build, reading no plan', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        const commands = app.get(CommandService);
+        commands.register('answer', () => held.then(() => null));
+        await commands.accept('answer', SEEDED.plain, {});
+        const meter = meterDatabase(app.get(DataSource));
+        const update = await meter.measure(() => rows.update([], new PhaseTimes(app.get(Clock))));
+        const fresh = (await freshView(app)).runs;
+        for (const row of update.result.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
+        expect(update.result.read).toContain(SEEDED.plain);
+        expect(readsDocuments(update.sources)).toBe(false);
+        release();
+        await commands.idle();
       }));
 
     it('runs the same statements when the kept runs double', async () => {

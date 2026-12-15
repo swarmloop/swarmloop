@@ -19,7 +19,7 @@ import { LiveHub } from '../../../live/live.hub';
 import type { LiveChange } from '../../../live/change';
 import { PipelineService } from '../../../pipeline/pipeline.service';
 import { EtaSummary } from '../../../pipeline/eta-summary';
-import { ALL_PARTS, partsOf, touchesParent, type RowPart } from './change-parts';
+import { ALL_PARTS, CLAIM_PARTS, parentPartsOf, partsOf, touchesParent, type RowPart } from './change-parts';
 import { RowAssembly } from './row-assembly';
 import type { KeptRun } from './row-parts';
 
@@ -36,6 +36,8 @@ export class RunListRows implements OnModuleDestroy {
   private readonly dirty = new Map<string, Set<RowPart>>();
   /** The runs whose change touches their parent's row. */
   private readonly touching = new Set<string>();
+  /** The runs whose change feeds their parent's row parts, with those parts. */
+  private readonly feeding = new Map<string, Set<RowPart>>();
   /** The parents a re-read found touched; only `update` reports and drains them. */
   private readonly touched = new Set<string>();
   /** Runs any re-read read again, a page read's included; only `update` reports and drains them. */
@@ -134,6 +136,7 @@ export class RunListRows implements OnModuleDestroy {
       this.stop ??= this.live?.onChanged((change) => this.mark(change));
       this.dirty.clear();
       this.touching.clear();
+      this.feeding.clear();
       const everyone = await phases.time('re-read', () => this.runs.listedRuns());
       this.assembly.clear();
       await this.assembly.load(everyone, phases);
@@ -143,14 +146,17 @@ export class RunListRows implements OnModuleDestroy {
     this.markMoved();
     const taken = new Map(this.dirty);
     const touching = new Set(this.touching);
+    const feeding = new Map(this.feeding);
     this.dirty.clear();
     this.touching.clear();
+    this.feeding.clear();
     if (taken.size === 0) return;
     try {
-      await this.reread(taken, touching, phases);
+      await this.reread(taken, touching, feeding, phases);
     } catch (error) {
       for (const [key, parts] of taken) this.add(key, parts);
       for (const key of touching) this.touching.add(key);
+      for (const [key, parts] of feeding) this.feeding.set(key, parts);
       throw error;
     }
   }
@@ -169,6 +175,8 @@ export class RunListRows implements OnModuleDestroy {
     const parts = partsOf(change);
     if (parts.length > 0) this.add(change.key, parts);
     if (touchesParent(change)) this.touching.add(change.key);
+    const parentParts = parentPartsOf(change);
+    if (parentParts.length > 0) this.feeding.set(change.key, new Set(parentParts));
   }
 
   private add(key: string, parts: Iterable<RowPart>): void {
@@ -181,12 +189,17 @@ export class RunListRows implements OnModuleDestroy {
   private markMoved(): void {
     for (const [key, entry] of this.assembly.kept) {
       if (entry.claimed === this.pipeline.claimed(key)) continue;
-      this.add(key, ['state']);
+      this.add(key, CLAIM_PARTS);
       this.touching.add(key);
     }
   }
 
-  private async reread(taken: Map<string, Set<RowPart>>, touching: Set<string>, phases: PhaseTimes): Promise<void> {
+  private async reread(
+    taken: Map<string, Set<RowPart>>,
+    touching: Set<string>,
+    feeding: Map<string, Set<RowPart>>,
+    phases: PhaseTimes,
+  ): Promise<void> {
     const keys = [...taken.keys()];
     const found = await phases.time('re-read', () => this.runs.listedRuns({ key: In(keys) }));
     const foundKeys = new Set(found.map((run) => run.key));
@@ -206,6 +219,22 @@ export class RunListRows implements OnModuleDestroy {
         this.moved.add(run.key);
         this.gone.delete(run.key);
       }
+      await this.refreshParents(runs, feeding, phases);
+    }
+  }
+
+  /** The new parent of a run whose change feeds its parent's row reads those parts again, once the run is kept and indexed. */
+  private async refreshParents(
+    runs: ListedRun[],
+    feeding: Map<string, Set<RowPart>>,
+    phases: PhaseTimes,
+  ): Promise<void> {
+    for (const run of runs) {
+      const parts = feeding.get(run.key);
+      const parent = parts ? this.assembly.parentOf(run) : undefined;
+      if (!parts || !parent) continue;
+      await this.assembly.refresh([parent.run], parts, phases);
+      this.moved.add(parent.run.key);
     }
   }
 

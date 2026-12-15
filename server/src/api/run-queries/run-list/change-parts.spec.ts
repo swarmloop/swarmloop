@@ -1,5 +1,5 @@
 import type { LiveChange } from '../../../live/change';
-import { partsOf, touchesParent } from './change-parts';
+import { CLAIM_PARTS, parentPartsOf, partsOf, touchesParent } from './change-parts';
 
 const run = (...columns: string[]): LiveChange => ({ kind: 'run', key: 'run-1', columns });
 
@@ -44,5 +44,25 @@ describe('touchesParent', () => {
     expect(touchesParent(run('title'))).toBe(false);
     expect(touchesParent({ kind: 'visit', key: 'run-1', step: 'implement' })).toBe(false);
     expect(touchesParent({ kind: 'document', key: 'run-1', document: 'subtasks' })).toBe(false);
+  });
+});
+
+describe('CLAIM_PARTS', () => {
+  it('feeds the state and the waits', () => {
+    expect(CLAIM_PARTS).toEqual(['state', 'waits']);
+  });
+});
+
+describe('parentPartsOf', () => {
+  it('feeds the plan of the parent for a run change that carries parentRunId, a creation included', () => {
+    expect(parentPartsOf(run('parentRunId'))).toEqual(['plan']);
+    expect(parentPartsOf(run('key', 'status', 'parentRunId'))).toEqual(['plan']);
+  });
+
+  it('feeds nothing for a column change without it, and for any other change', () => {
+    expect(parentPartsOf(run('status', 'state'))).toEqual([]);
+    expect(parentPartsOf({ kind: 'visit', key: 'run-1', step: 'implement' })).toEqual([]);
+    expect(parentPartsOf({ kind: 'agent', key: 'run-1', step: 'implement' })).toEqual([]);
+    expect(parentPartsOf({ kind: 'document', key: 'run-1', document: 'subtasks' })).toEqual([]);
   });
 });
