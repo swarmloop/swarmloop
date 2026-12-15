@@ -85,8 +85,8 @@ export function noStats(): StatsController {
 }
 
 /**
- * A runs service whose `flow` gives the page of the key and whose `tasks` gives its task section, each recording
- * the keys it was asked for.
+ * A runs service whose `flow` gives the page of the key, whose `flowParts` gives no part to lay over a page, and whose
+ * `tasks` gives its task section, each recording the keys it was asked for.
  */
 export function runsOf(pages: Record<string, object> = {}, sections: Record<string, object> = {}) {
   const built: string[] = [];
@@ -95,6 +95,10 @@ export function runsOf(pages: Record<string, object> = {}, sections: Record<stri
     flow: async (key: string) => {
       built.push(key);
       return pages[key] ?? { key };
+    },
+    flowParts: async (key: string) => {
+      built.push(key);
+      return { keys: [], values: {} };
     },
     tasks: async (key: string) => {
       tasked.push(key);

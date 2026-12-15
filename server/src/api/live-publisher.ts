@@ -148,7 +148,7 @@ export class LivePublisher {
     return this.server().sockets.adapter.rooms.has(room(key));
   }
 
-  /** The watched parents of the changed keys that did not change themselves, each once, with the changes of its subtasks. */
+  /** The watched parents of the changed keys, each once, with the changes of its subtasks; a parent that changed itself too has its own changes published before. */
   private parentsToRefresh(
     keys: string[],
     changes: LiveChange[],
@@ -157,7 +157,7 @@ export class LivePublisher {
     const parents = new Map<string, LiveChange[]>();
     for (const key of keys) {
       const parentKey = runs.find((row) => row.key === key)?.parentKey;
-      if (parentKey && !keys.includes(parentKey) && this.watched(parentKey)) {
+      if (parentKey && this.watched(parentKey)) {
         parents.set(parentKey, [...(parents.get(parentKey) ?? []), ...ofKey(changes, key)]);
       }
     }

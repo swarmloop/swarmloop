@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, LessThan, Repository } from 'typeorm';
+import { DataSource, In, LessThan, Like, Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, DocumentEntity } from '../entities';
@@ -176,6 +176,15 @@ export class DocumentRepository {
       order: { id: 'ASC' },
     });
     return found.map(({ body, createdAt }) => ({ body, createdAt }));
+  }
+
+  /** Every document of the run whose kind is one of `kinds` or starts with one of `prefixes`, oldest first. */
+  async documentsOfKinds(runId: number, kinds: string[], prefixes: string[] = []): Promise<DocumentEntity[]> {
+    const where = [
+      ...(kinds.length > 0 ? [{ runId, kind: In(kinds) }] : []),
+      ...prefixes.map((prefix) => ({ runId, kind: Like(`${prefix}%`) })),
+    ];
+    return where.length === 0 ? [] : this.documents.find({ where, order: { id: 'ASC' } });
   }
 
   async listDocuments(runId: number): Promise<DocumentEntity[]> {
