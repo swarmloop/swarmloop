@@ -161,8 +161,9 @@ abstract class OpenPage {
     }
   }
 
+  /** What a page that only shows the planner button reads of the backlog: its page and its chat, nothing that opens. */
   protected async readBacklogPage(): Promise<void> {
-    await shownBacklog(this.reads, BACKLOG);
+    await Promise.all([this.reads.json(`/backlogs/${BACKLOG}`), this.reads.json(`/backlogs/${BACKLOG}/messages`)]);
   }
 
   protected async readBacklogList(): Promise<void> {
