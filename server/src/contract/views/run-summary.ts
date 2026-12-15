@@ -4,7 +4,7 @@ import type { MergeOutcome, RunOutcome, RunState, StateReason } from '../states/
 import type { SubtaskStatus } from '../steps/subtask';
 import type { RunBacklog } from '../backlog/backlog';
 
-/** A pass that failed on a run that waits: `message` is the `step failed: <first line> (<id>)` text, `since` an ISO time. */
+/** A pass that failed: `message` is the text it ends with (a run's step failure reads `step failed: <first line> (<id>)`), `errorId` its id in the server log, `since` an ISO time. */
 export interface LastPassFailure {
   message: string;
   errorId: string;
