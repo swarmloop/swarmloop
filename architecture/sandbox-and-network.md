@@ -6,6 +6,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **What a container sees.**
   It holds only its run's worktrees; reviewers get them read-only.
   An agent of a run also sees its brief at `/work/brief`, and under it only the read-only folders of the run's files that one list names (`server/src/core/files/brief-folders.ts`: today `attachments` and `images`).
+  For a part of an epic the same list also names the same folders of each epic above it, at `/work/brief/epics/<epic key>/`.
   The launch builds those mounts from that list and the mount guard lets through exactly those, read-only only; a writable one, or any other path under the brief, is refused.
   A project container also gets Git metadata of its own: its HEAD, refs, index and config, written for it in its run's agent state, over its checkout's object store mounted read-only, with no host config, remote, credential or hook; nothing that grows with the repository's history is written per container, and the metadata goes when the container ends.
   A worktree holds only what is in git and what the run wrote; secrets never enter it, they live in Connections and reach an agent as its environment.

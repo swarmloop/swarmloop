@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { briefMounts, imagesMount, readOnlyTree } from './args';
+import { briefMounts, epicBriefMounts, imagesMount, readOnlyTree } from './args';
 import { buildAgentArgs, reviewBriefMount, spillPrompt } from '../run/runner';
 
 describe('buildAgentArgs', () => {
@@ -172,5 +172,49 @@ describe('images mount', () => {
     const state = mkdtempSync(join(tmpdir(), 'swarmloop-brief-'));
     spillPrompt('x'.repeat(100_001), state, 'implement');
     expect(existsSync(join(state, 'briefs', 'images'))).toBe(true);
+  });
+});
+
+describe('epic brief mounts', () => {
+  function folders(key: string, files: { attachments?: boolean; images?: boolean }) {
+    const base = mkdtempSync(join(tmpdir(), `swarmloop-epic-${key}-`));
+    const attachments = join(base, 'attachments');
+    const images = join(base, 'images');
+    mkdirSync(attachments);
+    mkdirSync(images);
+    if (files.attachments) writeFileSync(join(attachments, 'spec.md'), 'x');
+    if (files.images) {
+      mkdirSync(join(images, 'plan'));
+      writeFileSync(join(images, 'plan', 'a.png'), 'x');
+    }
+    return { key, attachments, images };
+  }
+
+  it('mounts the folders with files read only under the epic key, the nearest epic first', () => {
+    const state = mkdtempSync(join(tmpdir(), 'swarmloop-brief-'));
+    const near = folders('EPIC-2', { attachments: true, images: true });
+    const far = folders('EPIC-1', { attachments: true, images: true });
+    expect(epicBriefMounts(state, [near, far])).toEqual([
+      { hostPath: near.attachments, containerPath: '/work/brief/epics/EPIC-2/attachments', readonly: true },
+      { hostPath: near.images, containerPath: '/work/brief/epics/EPIC-2/images', readonly: true },
+      { hostPath: far.attachments, containerPath: '/work/brief/epics/EPIC-1/attachments', readonly: true },
+      { hostPath: far.images, containerPath: '/work/brief/epics/EPIC-1/images', readonly: true },
+    ]);
+  });
+
+  it('mounts nothing for empty or missing folders, or for no epic', () => {
+    const state = mkdtempSync(join(tmpdir(), 'swarmloop-brief-'));
+    const empty = folders('EPIC-1', {});
+    const missing = { key: 'EPIC-3', attachments: join(state, 'none'), images: join(state, 'none-either') };
+    expect(epicBriefMounts(state, [empty, missing])).toEqual([]);
+    expect(epicBriefMounts(state, [])).toEqual([]);
+    expect(existsSync(join(state, 'briefs', 'epics'))).toBe(false);
+  });
+
+  it('makes a mount point in the brief for each mounted folder only', () => {
+    const state = mkdtempSync(join(tmpdir(), 'swarmloop-brief-'));
+    epicBriefMounts(state, [folders('EPIC-1', { images: true })]);
+    expect(existsSync(join(state, 'briefs', 'epics', 'EPIC-1', 'images'))).toBe(true);
+    expect(existsSync(join(state, 'briefs', 'epics', 'EPIC-1', 'attachments'))).toBe(false);
   });
 });

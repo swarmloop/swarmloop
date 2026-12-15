@@ -166,7 +166,7 @@ export const ARTIFACTS = {
   }),
   // The names of the pages of screens.pages that the brief explicitly asks to check; [] when it asks for none.
   checkPages: artifact('check_pages', {
-    writers: ['research'],
+    writers: ['research', 'plan'],
     readers: ['plan', 'plan-improve', 'implement', 'implement-improve', 'checks', 'code-review'],
     codec: jsonArrayCodec<string>(),
     summarize: (names) => (names.length === 0 ? 'no page to check' : `pages to check: ${names.join(', ')}`),

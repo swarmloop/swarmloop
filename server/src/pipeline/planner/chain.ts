@@ -7,6 +7,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { RunEntity } from '../../history/entities';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
+import { epicsAbove } from '../../history/runs/subtasks/epics-above';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
@@ -105,7 +106,7 @@ export class PlannerChain {
 
   async askUp(run: RunEntity, question: ChainQuestion, startLevel: number): Promise<ChainAsked> {
     const key = askKey(question);
-    const above = await this.epicsAbove(run);
+    const above = await epicsAbove(this.runs, run);
     const starter = above.length + 1;
     const levels = await this.levels(run);
     const done = levels[key] ?? [];
@@ -167,18 +168,6 @@ export class PlannerChain {
   async openQuestion(run: RunEntity): Promise<PlanChatEntry | null> {
     const open = await this.chat.pendingQuestions(run.key);
     return open.find((entry) => entry.key.startsWith(ENTRY_PREFIX)) ?? null;
-  }
-
-  /** The epics above the run, the nearest first. */
-  private async epicsAbove(run: RunEntity): Promise<RunEntity[]> {
-    const found: RunEntity[] = [];
-    for (let at = run; typeof at.parentRunId === 'number';) {
-      const parent = await this.runs.findById(at.parentRunId);
-      if (!parent) break;
-      found.push(parent);
-      at = parent;
-    }
-    return found;
   }
 
   private async own(run: RunEntity, question: ChainQuestion): Promise<Reply> {

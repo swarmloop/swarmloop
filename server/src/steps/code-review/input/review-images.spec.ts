@@ -89,6 +89,54 @@ describe('reviewImages', () => {
     expect(section?.body).toContain('region by region, or that nothing does');
   });
 
+  it('pairs the screenshot of a page with an approved picture at its first size, and judges it strictly by its place in the epic', async () => {
+    touch(imagesDir(config, 'R-6'), 'checks/1/overview-1440x900.png');
+    const picture = '/work/brief/epics/EPIC-1/attachments/overview.png';
+    const looks = [{ page: 'overview', pictures: [picture], renders: [{ width: 1440, height: 900, path: picture }] }];
+
+    const part = await reviewImages(config, 'R-6', mountWith('picture-part', {}), looks, true);
+    const top = await reviewImages(config, 'R-6', mountWith('picture-top', {}), looks, false);
+
+    for (const section of [part, top]) {
+      expect(section?.body).toContain(
+        `- overview, 1440x900: /work/brief/images/checks/1/overview-1440x900.png against the approved picture ${picture}`,
+      );
+      expect(section?.body).toContain('A page with approved pictures is judged strictly by each of them');
+      expect(section?.body).toContain('listed region by region');
+    }
+    expect(part?.body).toContain('judge only the piece of the page your task builds, as your task names it');
+    expect(part?.body).not.toContain('judge the whole page');
+    expect(top?.body).toContain('judge the whole page');
+    expect(top?.body).not.toContain('only the piece');
+  });
+
+  it('pairs the screenshot of a page with each of its approved pictures, the whole page and a piece, on its own line', async () => {
+    touch(imagesDir(config, 'R-7'), 'checks/1/overview-1440x900.png');
+    const whole = '/work/brief/attachments/backlog-approved.png';
+    const panel = '/work/brief/attachments/backlogs-panel-approved.png';
+    const looks = [
+      {
+        page: 'overview',
+        pictures: [whole, panel],
+        renders: [
+          { width: 1440, height: 900, path: whole },
+          { width: 1440, height: 900, path: panel },
+        ],
+      },
+    ];
+
+    const section = await reviewImages(config, 'R-7', mountWith('two-pictures', {}), looks, true);
+
+    const screenshot = '/work/brief/images/checks/1/overview-1440x900.png';
+    expect(section?.body.split('\n')).toEqual(
+      expect.arrayContaining([
+        `- overview, 1440x900: ${screenshot} against the approved picture ${whole}`,
+        `- overview, 1440x900: ${screenshot} against the approved picture ${panel}`,
+      ]),
+    );
+    expect(section?.body).toContain('judged strictly by each of them, the whole page and its pieces');
+  });
+
   it('adds no look lines without a judged page, so the section is today’s', async () => {
     touch(imagesDir(config, 'R-5'), 'checks/1/overview-20x10.png');
     const section = await reviewImages(config, 'R-5', mountWith('plain', {}), []);

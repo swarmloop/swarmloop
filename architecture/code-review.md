@@ -18,6 +18,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 7. The requirements reviewer compares the screenshots of the checks with the reference images and the design rules, by layout and order, cut or overlapping text, what the reference shows and the screen lacks, and a broken design rule.
 8. A page the run builds from a mockup its own work drew (see [checks and the project environment](checks-and-the-project-environment.md)) is also judged by look against the render of that mockup at the same size: the size and weight of each text, which controls are large and which small, what sits in a card or panel, spacing and alignment, colours and the room each block takes.
    The data is the same and one renderer draws both, so every visible difference is a return, and the review lists for each page and size what differs, region by region, or that nothing does.
+   A page with approved pictures is judged against each of them the same way, the whole page and its pieces, though the picture is not drawn by the renderer: every visible difference is a return listed region by region, a part judging the piece its task builds and the epic the whole page.
 9. An approved mockup is final: the reviewer never returns its look.
    A design rule the mockup itself breaks is a line that begins `Note for the planner:` in the review, and it does not make the decision a return.
    Only a plan writes the mockups folder, which the checks step enforces before review.

@@ -6,9 +6,10 @@ import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
-import { imagesDir } from '../../../history/files/run-paths';
+import { attachmentsDir, imagesDir } from '../../../history/files/run-paths';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import { git, repoTemplate } from '../../../testing/git-fixture';
+import { ARTIFACTS } from '../../contract/artifacts';
 import { planFields, withPlan } from '../../plan/record';
 import { judgedLooks } from './look-judgement';
 
@@ -157,5 +158,86 @@ describe('judgedLooks', () => {
       ['overview'],
     );
     expect(looks).toEqual([]);
+  });
+});
+
+describe('judgedLooks of a page with an approved picture', () => {
+  const EPIC_ID = 7;
+  const PICTURE = '/work/brief/attachments/overview.png';
+
+  /** An epic run `PROJ-1` whose plan names the picture as the look of `overview`, with the picture in its attachments. */
+  async function epicWithLook() {
+    const made = await setup('PROJ-1-a');
+    mkdirSync(attachmentsDir(made.config, 'PROJ-1'), { recursive: true });
+    writeFileSync(join(attachmentsDir(made.config, 'PROJ-1'), 'overview.png'), 'png');
+    const planResult = ARTIFACTS.planResult.format({
+      summary: [],
+      plan: ['Build it - files: design/mockups/run.html - proof: a.spec.ts'],
+      questions: [],
+      approvedLooks: [{ page: 'overview', picture: PICTURE }],
+    } as never);
+    const documents = documentsOf({ 'PROJ-1': { plan_result: planResult } });
+    const epic = run('PROJ-1', { id: EPIC_ID, prompt: 'branch: main' });
+    const runs = { findById: async (id: number) => (id === EPIC_ID ? epic : null), childRuns: async () => [] };
+    return { ...made, documents, runs, epic };
+  }
+
+  it("pairs a part's checked page with its epic's picture at the epic's path and the page's first size", async () => {
+    const { config, mounts, documents, runs } = await epicWithLook();
+    const part = run('PROJ-1-a', { id: 8, parentRunId: EPIC_ID, taskId: 'a' });
+    const path = '/work/brief/epics/PROJ-1/attachments/overview.png';
+    expect(await judgedLooks({ config, runs, documents }, part, mounts, ['overview'])).toEqual([
+      { page: 'overview', pictures: [path], renders: [{ width: 1440, height: 900, path }] },
+    ]);
+  });
+
+  it('pairs a page with every approved picture given for it, the whole page and its pieces, each at the first size', async () => {
+    const { config, mounts, runs, epic } = await epicWithLook();
+    writeFileSync(join(attachmentsDir(config, 'PROJ-1'), 'overview-panel.png'), 'png');
+    const panel = '/work/brief/attachments/overview-panel.png';
+    const planResult = ARTIFACTS.planResult.format({
+      summary: [],
+      plan: ['Build it'],
+      questions: [],
+      approvedLooks: [
+        { page: 'overview', picture: PICTURE },
+        { page: 'overview', picture: panel },
+      ],
+    } as never);
+    const documents = documentsOf({ 'PROJ-1': { plan_result: planResult } });
+    expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['overview'])).toEqual([
+      {
+        page: 'overview',
+        pictures: [PICTURE, panel],
+        renders: [
+          { width: 1440, height: 900, path: PICTURE },
+          { width: 1440, height: 900, path: panel },
+        ],
+      },
+    ]);
+  });
+
+  it('pairs the epic with its own picture, whoever drew what', async () => {
+    const { config, mounts, documents, runs, epic } = await epicWithLook();
+    expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['overview'])).toEqual([
+      { page: 'overview', pictures: [PICTURE], renders: [{ width: 1440, height: 900, path: PICTURE }] },
+    ]);
+  });
+
+  it('judges a run outside the epic against nothing new, and a page the brief did not ask to check not at all', async () => {
+    const { config, mounts, documents, runs, epic } = await epicWithLook();
+    const outside = run('PROJ-2', { id: 9 });
+    expect(await judgedLooks({ config, runs, documents }, outside, mounts, ['overview'])).toEqual([]);
+    expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['run'])).toEqual([]);
+  });
+
+  it('keeps the mockup rule for a checked page that has no picture', async () => {
+    const { config, mounts, documents, runs, epic, clone } = await epicWithLook();
+    writeFileSync(join(clone, 'design', 'mockups', 'run.html'), '<h1>Run, wider</h1>');
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview', 'run']);
+    expect(looks.map((look) => [look.page, look.pictures ?? null])).toEqual([
+      ['overview', [PICTURE]],
+      ['run', null],
+    ]);
   });
 });

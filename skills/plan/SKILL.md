@@ -42,7 +42,15 @@ The checklist goes in the result block, and only there. A later pass replaces th
 
 When the task creates or reworks a screen and no mockup of it exists in the repository, draw one: a single HTML file that follows the project's design rules and uses the project's fonts, sent as an entry of `mockups` with the screen's name and its `html`. Set `change` honestly: `new` for a screen that does not exist yet, `redesign` for a screen whose look changes, `small` for a small change to a screen that already has a mockup or reference. List the mockup file in the `files` of the plan items that build the screen, and list the page's fixture files there too, so the run that builds the page gives the fixture exactly the mockup's data. A task that does not touch a screen sends no `mockups`.
 
-When the brief brings a picture as the approved look of a page, draw that page's mockup from the picture: `new` when the page has no committed mockup, `redesign` when the committed mockup differs from the picture. A reference image does not keep you from drawing such a page; it is approved as any drawn mockup is. There is one approved mockup per page, and only a plan writes the mockups folder: a later step never edits it, and the checks step returns such a change to implement.
+When the brief brings a picture as the approved look of a page and it is not attached to the task or its epic, draw that page's mockup from the picture: `new` when the page has no committed mockup, `redesign` when the committed mockup differs from the picture.
+A reference image does not keep you from drawing such a page.
+A picture the person attached to the task or its epic as a page's approved look is that page's mockup.
+Name it with its page in `approvedLooks`, by its path in the Attachments section.
+A page with several approved pictures, the whole page and its pieces, gets one entry for each.
+Draw no mockup for that page and ask no one to approve it.
+The core checks that page in this task and its parts, and the reviewer judges it against the picture.
+A page with no such picture is drawn and asked as `design.approval` says.
+There is one approved mockup per page, and only a plan writes the mockups folder: a later step never edits it, and the checks step returns such a change to implement.
 
 A `new` or `redesign` mockup shows the page with its data at real size: the most entries each list on it shows and the longest texts, as the brief names them. When a brief that asks for a new or redesigned screen does not name them, ask your planner through `questions` (a part: `question`) before you draw. The mockups you draw in one plan show the same thing with the same data.
 

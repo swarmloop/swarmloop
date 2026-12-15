@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -18,6 +18,10 @@ describe('ownWrites', () => {
 
   it('puts it in the mockups folder the project names', () => {
     expect([...ownWrites(environment('docs/ui/'), [home])]).toEqual([['docs/ui/home.html', '<h1>Home</h1>']]);
+  });
+
+  it('puts the removal of the committed HTML of a page with an approved picture among the writes, as no content', () => {
+    expect([...ownWrites(environment(), [], ['settings'])]).toEqual([['design/mockups/settings.html', null]]);
   });
 
   it('has no writes without an environment', () => {
@@ -54,6 +58,19 @@ describe('foreignPaths', () => {
     expect(await foreignPaths(await tree(), path, redrawn)).toEqual([]);
     const outdated = ownWrites(environment(), [home, { ...home, html: '<h1>Wider</h1>' }]);
     expect(await foreignPaths(await tree(), path, outdated)).toEqual(path);
+  });
+
+  it('counts the deletion of a pictured page as own, and an edited HTML of it or the deletion of another page as foreign', async () => {
+    const own = ownWrites(environment(), [], ['home']);
+    const path = 'design/mockups/home.html';
+    expect(await foreignPaths(await tree(), ['design/mockups/gone.html'], own)).toEqual(['design/mockups/gone.html']);
+    const removed = await tree();
+    rmSync(join(removed, path));
+    expect(await foreignPaths(removed, [path], own)).toEqual([]);
+    expect(await foreignPaths(await tree(), [path], own)).toEqual([path]);
+    const other = await tree();
+    rmSync(join(other, path));
+    expect(await foreignPaths(other, [path], ownWrites(environment(), [], ['about']))).toEqual([path]);
   });
 
   it('counts a path the plan did not write', async () => {
