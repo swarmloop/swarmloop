@@ -49,7 +49,8 @@ One approved mockup per page, and a page built from it is judged against it:
   It reads the writes through the one `ownWrites` and `foreignPaths` that the branch step's switch uses, and runs before the other checks;
 - the look is judged, besides a page with an approved picture, only in the run that builds a page from a mockup its work drew: the run whose plan items or whose own task list the page's mockup file, while that file differs from the base of the run's root.
   Implement and the requirements reviewer compare each screenshot of such a page with the render of its mockup at the same size, by the one rule in `judgedLooks`, and every other run, the other parts of an epic included, is judged as before.
-  Both images come from the one renderer.
+  For such a page both images come from the one renderer.
+  An approved picture is the person's own image, which the renderer does not draw.
 
 Screens are served steady, for a capture and a browser check alike: the app gets a fixed clock and seed (`SWARMLOOP_NOW`, `SWARMLOOP_SEED`) and UTC, and every browser context of the renderer has the same clock, the same seeded `Math.random`, UTC and reduced motion, so the same app is seen on every run.
 
