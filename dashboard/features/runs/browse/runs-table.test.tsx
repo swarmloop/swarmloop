@@ -5,6 +5,7 @@ import type { RunSummary } from '@contract/api';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
 import { REASON } from '@contract/reasons/reason-words';
 import { mediaWidth } from '../../../test/environment/viewport';
+import { passFailure } from '../../../test/fixtures/pass-failure';
 import { LiveBridgeProvider } from '../../shell';
 import { listRun } from '../run-list.spec-helpers';
 import { RunsTable } from './runs-table';
@@ -93,11 +94,7 @@ describe('RunsTable', () => {
     const failing = listRun({
       key: 'r-pass',
       title: 'Passing run',
-      lastPassFailure: {
-        message: 'implement failed: boom (E-abcd1234)',
-        errorId: 'E-abcd1234',
-        since: '2026-12-14T10:00:00.000Z',
-      },
+      lastPassFailure: passFailure(),
     });
     table([failing, merged]);
 

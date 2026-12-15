@@ -1,12 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { passFailure } from '../../../test/fixtures/pass-failure';
 import { PassFailureNote } from './pass-failure-note';
 
-const failure = {
-  message: 'implement failed: record.proof.join is not a function (E-abcd1234)',
-  errorId: 'E-abcd1234',
-  since: '2026-12-14T10:00:00.000Z',
-};
+const failure = passFailure({ message: 'implement failed: record.proof.join is not a function (E-abcd1234)' });
 
 describe('PassFailureNote', () => {
   it('says since when the last pass failed, with the first line and the id in mono', () => {

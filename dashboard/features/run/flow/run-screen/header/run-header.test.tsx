@@ -6,6 +6,7 @@ import { RUN_STATES } from '@contract/states/run-state';
 import type { StateReason } from '@contract/states/run-state';
 import { flowView, READY_TO_MERGE, runSummary } from '../../../../../test/fixtures/fixtures';
 import { mediaWidth } from '../../../../../test/environment/viewport';
+import { passFailure } from '../../../../../test/fixtures/pass-failure';
 import { SidePanelProvider, useSidePanel } from '../../../../shell';
 import { runWord } from '../../../status/word';
 import { RunHeader } from './run-header';
@@ -248,11 +249,7 @@ describe('RunHeader', () => {
         {...headerProps()}
         flow={flowView({
           status: 'waiting',
-          lastPassFailure: {
-            message: 'implement failed: boom (E-abcd1234)',
-            errorId: 'E-abcd1234',
-            since: '2026-12-14T10:00:00.000Z',
-          },
+          lastPassFailure: passFailure(),
         })}
       />,
     );
