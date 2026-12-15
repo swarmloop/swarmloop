@@ -11,6 +11,7 @@ import { DoneLatelyChanges } from './done-lately/changes';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import { type LiveFlowRooms, room } from './live-flow-rooms';
 import type { LivePush } from './overview/live-push';
+import type { StatsPush } from './stats/push';
 import { RunListChanges } from './run-queries/run-list/changes';
 import type { RunListRows } from './run-queries/run-list/rows';
 import type { RunUsageReader } from './run-usage';
@@ -33,6 +34,7 @@ export class LivePublisher {
     private readonly usage: RunUsageReader,
     private readonly doneLately: DoneLatelyService,
     private readonly overviewPush: LivePush,
+    private readonly statsPush: StatsPush,
     private readonly flows: LiveFlowRooms,
     private readonly backlogLive: BacklogLive,
     private readonly server: () => Server<ClientToServerEvents, ServerToClientEvents>,
@@ -45,10 +47,10 @@ export class LivePublisher {
     }
   }
 
-  /** The first connect sets what later Done lately changes are compared with. */
-  setDoneBaseline(items: DoneLatelyItem[]): void {
+  /** The first connect sets what later Done lately changes are compared with: the items and the accepted milestones. */
+  setDoneBaseline(items: DoneLatelyItem[], accepted: string[]): void {
     if (!this.doneChanges.hasBaseline()) {
-      this.doneChanges.reset(items);
+      this.doneChanges.reset(items, accepted);
     }
   }
 
@@ -56,10 +58,10 @@ export class LivePublisher {
    * Sends the changed rows to every socket and the flow of each run, and of its parent, to the room that watches it,
    * then one `usage` event per spent key. Each consumer gets its share of the batch. A spent key builds no flow and
    * moves no finished item, so a batch of spent keys alone reads no rows. Once a connect set the Done lately baseline, a batch that touches a run listed done
-   * before or after it, or a backlog change, works the items out once from the rows read and sends them when they
-   * changed; a batch of working runs' changes reads nothing for Done lately. Nothing without a socket.
+   * before or after it, or a milestone that became or stopped being accepted, works the items out once from the rows
+   * read and sends the parts that changed; other changes read nothing for Done lately. Nothing without a socket.
    */
-  async publish(batch: LiveBatch, spent: string[], doneDue: boolean): Promise<void> {
+  async publish(batch: LiveBatch, spent: string[]): Promise<void> {
     const { changes, backlogChanges } = batch;
     const keys = [...new Set(changes.map((change) => change.key))];
     if (this.server().sockets.sockets.size === 0) {
@@ -78,11 +80,17 @@ export class LivePublisher {
         await phases.time('backlogs', () => this.publishBacklogs(batch));
       }
       await phases.time('send', () => this.sendUsage(spent));
+      if (changes.length > 0 || backlogChanges.length > 0) {
+        void this.statsPush.refresh(changes, backlogChanges);
+      }
       if (this.doneChanges.hasBaseline() && this.changes.hasBaseline()) {
-        if (doneTouched || doneDue) {
+        const accepted = await this.doneChanges.acceptanceMoved(backlogChanges, (backlog, numbers) =>
+          this.doneLately.acceptedAmong(backlog, numbers),
+        );
+        if (doneTouched || accepted) {
           await phases.time('done lately', () => this.publishDone(this.changes.view(), phases));
         }
-        if (keys.length > 0 || doneDue) {
+        if (keys.length > 0 || backlogChanges.length > 0) {
           await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), changes, backlogChanges));
         }
       }
@@ -148,11 +156,11 @@ export class LivePublisher {
     return touchesDone;
   }
 
-  /** The `done` event to every socket, only when the items differ from the ones last sent. */
+  /** The `done` event to every socket: the parts that differ from the items last sent, and nothing when none does. */
   private async publishDone(view: RunsView, phases: PhaseTimes): Promise<void> {
-    const items = this.doneChanges.since(await this.doneLately.fromView(view, phases));
-    if (items) {
-      this.server().emit('done', { items });
+    const part = this.doneChanges.since(await this.doneLately.fromView(view, phases));
+    if (part) {
+      this.server().emit('done', part);
     }
   }
 

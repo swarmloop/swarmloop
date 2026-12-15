@@ -1,6 +1,6 @@
 import type { StatsRows, StatsStepRow } from '../../history/stats/stats.repository';
 import { buildStats, localDay, outcomeOf, rangeStart } from './stats';
-import { StatsController } from './stats.controller';
+import { StatsReport } from './report';
 
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const WARSAW = -60;
@@ -384,7 +384,7 @@ describe('stats range', () => {
   });
 
   it('reads the report for a time-zone offset west of UTC', async () => {
-    const controller = new StatsController(
+    const controller = new StatsReport(
       {
         read: async () => ({
           firstRunAt: null,

@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
-import type { StatsController } from './stats/stats.controller';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunListRows } from './run-queries/run-list/rows';
 import type { BacklogLive } from './backlogs/backlog-live';
@@ -17,6 +16,7 @@ import {
   noPush,
   noBacklogLive,
   noStats,
+  statsPushOf,
   pushOf,
   noUsage,
   backlogWritten,
@@ -28,6 +28,7 @@ import {
   usageOf,
 } from './live.gateway.spec-helpers';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
+import type { StatsPush } from './stats/push';
 
 const auth = {} as AuthService;
 
@@ -694,7 +695,7 @@ describe('LiveGateway', () => {
   });
 
   describe('overview', () => {
-    function setup(done: DoneLatelyItem[] = [], stats: StatsController = noStats()) {
+    function setup(done: DoneLatelyItem[] = [], stats: StatsPush = noStats()) {
       const hub = new LiveHub();
       const rows = rowsOf([{ key: 'run-1' }]);
       const { push, watched, refreshed, refreshedChanges, refreshedBacklog, forgotten } = pushOf();
@@ -776,42 +777,70 @@ describe('LiveGateway', () => {
       }
     });
 
+    it('asks the Overview to answer again for a backlog change alone', async () => {
+      jest.useFakeTimers();
+      try {
+        const { hub, gateway, refreshed, refreshedChanges, refreshedBacklog } = setup();
+        await gateway.handleConnection({ emit: jest.fn() } as never);
+
+        hub.backlogChanged(backlogWritten());
+        await jest.advanceTimersByTimeAsync(100);
+        gateway.onModuleDestroy();
+
+        expect(refreshed).toHaveLength(1);
+        expect(refreshedChanges).toEqual([[]]);
+        expect(refreshedBacklog).toEqual([[backlogWritten()]]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     describe('stats', () => {
-      const report = { totals: { runs: 3 } };
-      const report$ = jest.fn(async () => report);
-      const statsOf = () => ({ report: report$ }) as unknown as StatsController;
+      function statsSetup() {
+        const stats = statsPushOf();
+        return { ...setup([], stats.push), ...stats };
+      }
 
-      it('answers a query once with the whole report as a part', async () => {
-        const stats = statsOf();
-        const { gateway } = setup([], stats);
-        const emit = jest.fn();
+      it('hands a query to the Stats push, and a new one in place of the one before', async () => {
+        const { gateway, watched } = statsSetup();
+        const client = { id: 'a' } as never;
 
-        await gateway.statsOf({ emit } as never, { days: 7, tz: -60 });
+        await gateway.statsOf(client, { days: 7, tz: -60 });
+        await gateway.statsOf(client, { days: 30, tz: -60 });
 
-        expect(emit).toHaveBeenCalledWith('stats', { days: 7, part: { view: report } });
-        expect(report$).toHaveBeenCalledWith({ days: 7, tz: -60 });
+        expect(watched).toEqual([
+          { socket: 'a', query: { days: 7, tz: -60 } },
+          { socket: 'a', query: { days: 30, tz: -60 } },
+        ]);
         gateway.onModuleDestroy();
       });
 
-      it('answers nothing to a socket that says it shows no Stats any more', async () => {
-        const { gateway } = setup([], statsOf());
-        const emit = jest.fn();
+      it('forgets a socket that says it shows no Stats any more, and one that leaves', async () => {
+        const { gateway, watched, forgotten } = statsSetup();
 
-        await gateway.statsOf({ emit } as never, null);
+        await gateway.statsOf({ id: 'a' } as never, null);
+        gateway.handleDisconnect({ id: 'b' } as never);
 
-        expect(emit).not.toHaveBeenCalled();
+        expect(watched).toEqual([]);
+        expect(forgotten).toEqual(['a', 'b']);
         gateway.onModuleDestroy();
       });
 
-      it('logs a report that fails and sends nothing', async () => {
-        const failing = { report: jest.fn().mockRejectedValue(new Error('the database is busy')) };
-        const { gateway } = setup([], failing as unknown as StatsController);
-        const emit = jest.fn();
+      it('hands the changes of a window to the Stats push in one refresh', async () => {
+        jest.useFakeTimers();
+        try {
+          const { hub, gateway, refreshed } = statsSetup();
+          await gateway.handleConnection({ emit: jest.fn() } as never);
 
-        await gateway.statsOf({ emit } as never, { days: 30, tz: 0 });
+          hub.changed(runChanged('run-1'));
+          hub.backlogChanged(backlogWritten());
+          await jest.advanceTimersByTimeAsync(100);
+          gateway.onModuleDestroy();
 
-        expect(emit).not.toHaveBeenCalled();
-        gateway.onModuleDestroy();
+          expect(refreshed).toEqual([{ changes: [runChanged('run-1')], backlogChanges: [backlogWritten()] }]);
+        } finally {
+          jest.useRealTimers();
+        }
       });
     });
   });

@@ -26,6 +26,8 @@ import { AllTimeFactsService } from '../api/overview/all-time-facts';
 import { BacklogChatController } from '../api/backlogs/backlog-chat.controller';
 import { BacklogsController } from '../api/backlogs/backlogs.controller';
 import { StatsController } from '../api/stats/stats.controller';
+import { StatsPush } from '../api/stats/push';
+import { StatsReport } from '../api/stats/report';
 import { OverviewController } from '../api/overview/overview.controller';
 import { KeptOverview } from '../api/overview/figures/kept-overview';
 import { OverviewService } from '../api/overview/overview.service';
@@ -312,7 +314,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       BacklogFacts,
       KeptOverview,
       LivePush,
-      StatsController,
+      StatsReport,
+      StatsPush,
       BacklogBriefs,
       BacklogLive,
       LiveGateway,

@@ -180,6 +180,17 @@ export async function acceptedMilestoneRuns(manager: EntityManager): Promise<Acc
   });
 }
 
+/** Which of the given milestones of a backlog (by name and numbers) are accepted: their status columns only, no run or task. */
+export async function acceptedAmong(manager: EntityManager, backlog: string, numbers: number[]): Promise<number[]> {
+  const found = await manager.findOne(BacklogEntity, { select: { id: true }, where: { name: backlog } });
+  if (found === null || numbers.length === 0) return [];
+  const milestones = await manager.find(MilestoneEntity, {
+    select: { number: true },
+    where: { backlogId: found.id, number: In(numbers), status: 'accepted' },
+  });
+  return milestones.map((milestone) => milestone.number);
+}
+
 export async function decisions(manager: EntityManager, backlogId: number): Promise<DecisionRecord[]> {
   return manager.find(DecisionEntity, { where: { backlogId }, order: { id: 'ASC' } });
 }

@@ -17,7 +17,6 @@ import type {
   SettingsBody,
   OverviewRange,
   OverviewView,
-  StatsView,
   StepView,
   TicketKeysBody,
   TicketKeysView,
@@ -113,9 +112,6 @@ export const listRuns = (query: RunsQuery): Promise<RunsPage> => {
   }
   return api<RunsPage>(`/runs?${params}`);
 };
-/** The statistics of the runs started in the last `days` local days (0: all of them). `tz` is `getTimezoneOffset()`. */
-export const getStats = (days: number, tz: number): Promise<StatsView> =>
-  api<StatsView>(`/stats?days=${days}&tz=${tz}`);
 /** The Overview of a range. `tz` is `getTimezoneOffset()`. */
 export const getOverview = (range: OverviewRange, tz: number): Promise<OverviewView> =>
   api<OverviewView>(`/overview?range=${range}&tz=${tz}`);

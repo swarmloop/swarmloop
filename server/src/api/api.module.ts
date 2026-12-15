@@ -31,6 +31,8 @@ import { ServerController } from './system/server.controller';
 import { SettingsController } from './system/settings.controller';
 import { SettingsService } from './system/settings.service';
 import { StatsController } from './stats/stats.controller';
+import { StatsPush } from './stats/push';
+import { StatsReport } from './stats/report';
 import { AgentCallsController } from './agent-calls.controller';
 import { DoneLatelyController } from './done-lately/done-lately.controller';
 import { DoneFigures } from './done-lately/done-figures';
@@ -115,7 +117,8 @@ import { RequestTiming } from './request/timing';
     SettingsService,
     CommandHandlers,
     RunUsageReader,
-    StatsController,
+    StatsReport,
+    StatsPush,
     LiveGateway,
     RemoteListService,
     RequestTiming,

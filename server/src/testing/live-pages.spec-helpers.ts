@@ -2,16 +2,17 @@ import type { Socket } from 'socket.io-client';
 import { applyChat, applyItems, applySummaries } from '../contract/backlog/apply-part';
 import type { BacklogSubtaskView, BacklogView } from '../contract/backlog/backlog';
 import type { BacklogChatView, LiveBacklog } from '../contract/backlog/chat';
-import type { MergeRequestView } from '../contract/api';
 import type { ViewPart } from '../contract/views/live';
 import { applyViewPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
+import type { StatsView } from '../contract/views/stats';
 import type { OverviewView } from '../contract/views/overview/period';
-import type { PartCounts, RunChange, RunsPage } from '../contract/views/run-list';
+import type { RunChange, RunsPage } from '../contract/views/run-list';
 import type { LiveRunUsage } from '../contract/views/live';
 import { BACKLOG, EPIC } from './live-pages-scenario.spec-helpers';
 import {
   askOverview,
+  askStats,
   connect,
   HeldList,
   HeldRunPage,
@@ -23,37 +24,10 @@ import {
 import { RouteReads } from './route-reads.spec-helpers';
 import { opened, shownBacklog, shownBacklogs, type ShownBacklog } from './shown-backlog.spec-helpers';
 import { shownRunPage, shownRuns } from './shown-runs.spec-helpers';
-import {
-  firstMergeRequest,
-  shownDone,
-  shownOverview,
-  shownStats,
-  TZ,
-  type ShownDone,
-  type ShownStats,
-} from './shown-views.spec-helpers';
+import { shownDone, shownOverview, shownStats, TZ, type ShownDone, type ShownStats } from './shown-views.spec-helpers';
 import type { TestApp } from './test-app';
 
 export type PageName = 'backlog' | 'backlogs' | 'overview' | 'stats' | 'done' | 'active' | 'all' | 'epic';
-
-/** What the dashboard keeps to know that a run's status moved: a number that moves when a run's status changes or a run goes. */
-class Stamps {
-  status = 0;
-  private readonly statuses = new Map<string, string>();
-
-  private change(change: RunChange): void {
-    const moved =
-      change.removed.some((key) => this.statuses.delete(key)) ||
-      change.rows.some((run) => this.statuses.get(run.key) !== run.status);
-    this.status += moved ? 1 : 0;
-    for (const run of change.rows) this.statuses.set(run.key, run.status);
-  }
-
-  attach(socket: Socket): void {
-    socket.on('runs', (page: RunsPage) => page.runs.forEach((run) => this.statuses.set(run.key, run.status)));
-    socket.on('run', (change: RunChange) => this.change(change));
-  }
-}
 
 /**
  * One page a person has open, with its own socket. Like every page of the dashboard it carries the header's planner
@@ -63,7 +37,6 @@ abstract class OpenPage {
   readonly reads: RouteReads;
   /** The characters of the socket messages this page received. */
   socketBytes = 0;
-  protected readonly stamps = new Stamps();
   protected socket!: Socket;
   private effects: Promise<void> = Promise.resolve();
   private connects = 0;
@@ -108,14 +81,13 @@ abstract class OpenPage {
     this.effects = this.effects.then(work);
   }
 
-  /** Follows the socket: counts its messages, feeds the stamps, hands the `backlog` events on and reads again on a reconnect. */
+  /** Follows the socket: counts its messages, hands the `backlog` events on and reads again on a reconnect. */
   protected follow(socket: Socket, connected = false): void {
     this.socket = socket;
     this.connects = connected ? 1 : 0;
     socket.onAny((_event: string, ...args: unknown[]) => {
       this.socketBytes += JSON.stringify(args).length;
     });
-    this.stamps.attach(socket);
     socket.on('backlog', (entry: LiveBacklog) => this.onBacklog(entry));
     socket.on('connect', () => {
       this.connects += 1;
@@ -305,10 +277,9 @@ class ListPage extends OpenPage {
   }
 }
 
-/** Done lately: the items of the `done` events, and the first merge request of each item, read once from its run page. */
+/** Done lately: the items of the `done` events, each with the merge request link it carries. */
 class DonePage extends OpenPage {
   private readonly list: HeldList;
-  private readonly requests = new Map<string, MergeRequestView | null>();
 
   constructor(app: TestApp, sockets: Socket[]) {
     super(app, sockets);
@@ -317,23 +288,13 @@ class DonePage extends OpenPage {
 
   async open(): Promise<void> {
     this.follow(await open(this.app, this.sockets, this.list), true);
-    this.socket.on('done', () => this.later(() => this.readRequests()));
     this.list.onDone({ items: await this.reads.json<DoneLatelyItem[]>('/overview/done') });
-    await this.readRequests();
-  }
-
-  private async readRequests(): Promise<void> {
-    for (const item of this.list.done) {
-      if (!this.requests.has(item.key)) this.requests.set(item.key, await firstMergeRequest(this.reads, item));
-    }
   }
 
   held(): ShownDone {
     return {
       items: this.list.done,
-      firstMergeRequests: Object.fromEntries(
-        this.list.done.map((item) => [item.key, this.requests.get(item.key) ?? null]),
-      ),
+      firstMergeRequests: Object.fromEntries(this.list.done.map((item) => [item.key, item.mergeRequest])),
     };
   }
 
@@ -348,65 +309,45 @@ class DonePage extends OpenPage {
 }
 
 /**
- * The Stats page with its glance: the figures and the active runs, read again whenever the version of the live rows
- * moves (a run appears, goes or changes status, or the counts move), with the live rows laid over the active runs by key.
+ * The Stats page with its glance: the figures from the `stats` messages, applied as parts, and the active runs from the
+ * live list. Nothing is read again on a change; a reconnect watches again and gets the whole view.
  */
 class StatsPage extends OpenPage {
   private readonly rows: HeldList;
-  private counts: PartCounts | null = null;
-  private seenVersion = '';
-  private stats: ShownStats | null = null;
+  private stats: StatsView | null = null;
 
   constructor(app: TestApp, sockets: Socket[]) {
     super(app, sockets);
     this.rows = new HeldList(app, 'active', '');
   }
 
-  private version(): string {
-    const { active, done, all } = this.counts ?? { active: 0, done: 0, all: 0 };
-    const keys = this.rows.runs.map((run) => `${run.key}:${run.status}`).join(',');
-    return `${keys}|${active}/${done}/${all}|${this.stamps.status}`;
-  }
-
   async open(): Promise<void> {
     const socket = await newSocket(this.app, this.sockets);
-    socket.on('runs', (page: RunsPage) => {
-      this.rows.onRuns(page);
-      this.counts = page.counts;
-      this.versionMoved();
-    });
-    socket.on('run', (change: RunChange) => {
-      this.rows.onRun(change);
-      this.counts = change.counts;
-      this.versionMoved();
-    });
+    socket.on('runs', (page: RunsPage) => this.rows.onRuns(page));
+    socket.on('run', (change: RunChange) => this.rows.onRun(change));
     socket.on('usage', (entry: LiveRunUsage) => this.rows.onUsage(entry));
+    socket.on('stats', (entry: { part: ViewPart<StatsView> }) => {
+      this.stats = applyViewPart(this.stats, entry.part) ?? this.stats;
+    });
     this.follow(socket);
     await connect(socket);
-    await this.readStats();
-  }
-
-  private versionMoved(): void {
-    if (this.version() !== this.seenVersion) this.later(() => this.readStats());
-  }
-
-  private async readStats(): Promise<void> {
-    this.seenVersion = this.version();
-    this.stats = await shownStats(this.reads);
+    await askStats(socket, { days: 0, tz: TZ });
   }
 
   held(): ShownStats | null {
-    if (!this.stats) return null;
-    const live = new Map(this.rows.runs.map((run) => [run.key, run]));
-    return { ...this.stats, activeRuns: this.stats.activeRuns.map((run) => live.get(run.key) ?? run) };
+    return this.stats ? { stats: this.stats, activeRuns: this.rows.runs } : null;
   }
 
   shown(): Promise<ShownStats> {
     return shownStats(new RouteReads(this.app));
   }
 
-  protected override async remount(): Promise<void> {
-    await Promise.all([super.remount(), this.readStats()]);
+  override async reopen(): Promise<void> {
+    const answered = new Promise<void>((resolve) => this.socket.once('stats', () => resolve()));
+    this.socket.once('connect', () => this.socket.emit('stats', { days: 0, tz: TZ }));
+    await connect(this.socket);
+    await pass();
+    await answered;
   }
 }
 
@@ -457,12 +398,9 @@ export type ChangeName =
 
 /**
  * What the current code leaves different from a reload after a change, as `page` or `page.field`, until the page reads
- * again: a message changes the person messages of Stats,
- * which reads again only when a run's status changes. A task that makes these pages follow the change removes its entry.
+ * again. A task that makes these pages follow the change removes its entry; none is left.
  */
-export const STALE_ON_CURRENT_CODE: Partial<Record<ChangeName, string[]>> = {
-  'chat message': ['stats.stats'],
-};
+export const STALE_ON_CURRENT_CODE: Partial<Record<ChangeName, string[]>> = {};
 
 /** The state of every page without the parts listed, which a page is known to hold stale. */
 function without(state: PagesState, gaps: string[]): PagesState {

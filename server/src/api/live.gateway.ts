@@ -20,7 +20,8 @@ import { LivePublisher } from './live-publisher';
 import { LivePush } from './overview/live-push';
 import { input } from '../core/input/pipe';
 import { overviewMessage } from './overview/range-query';
-import { StatsController, statsQuery } from './stats/stats.controller';
+import { StatsPush } from './stats/push';
+import { statsQuery } from './stats/stats.controller';
 import { InputRefusal } from './request/input-refusal';
 import { pageOf } from './run-queries/run-list/page';
 import { RunListRows } from './run-queries/run-list/rows';
@@ -74,8 +75,6 @@ export class LiveGateway
   private backlogBatch: BacklogChange[] = [];
   /** Keys whose spend, tokens or peaks moved in this batch; they send a `usage` event, not a page. */
   private readonly spent = new Set<string>();
-  /** A backlog change since the last batch: it can accept a milestone, so Done lately is worked out again. */
-  private doneDue = false;
   private batchTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly eventWindows = new Map<string, { timer: ReturnType<typeof setTimeout>; latest: LiveEvents }>();
 
@@ -89,7 +88,7 @@ export class LiveGateway
     usage: RunUsageReader,
     private readonly doneLately: DoneLatelyService,
     private readonly overviewPush: LivePush,
-    private readonly stats: StatsController,
+    private readonly stats: StatsPush,
     backlogLive: BacklogLive,
   ) {
     this.flows = new LiveFlowRooms(runs, () => this.server);
@@ -99,6 +98,7 @@ export class LiveGateway
       usage,
       doneLately,
       overviewPush,
+      stats,
       this.flows,
       backlogLive,
       () => this.server,
@@ -137,17 +137,12 @@ export class LiveGateway
       }),
     );
     this.stop.push(this.hub.onEvents((entry) => this.throttle(entry)));
-    this.stop.push(
-      this.hub.onBacklog((entry) => {
-        this.server.emit('backlog', entry);
-        this.markDoneDue();
-      }),
-    );
+    this.stop.push(this.hub.onBacklog((entry) => this.server.emit('backlog', entry)));
     this.stop.push(this.hub.onCommandEnded((entry) => this.server.emit('command', entry)));
     this.stop.push(
       this.hub.onBacklogChanged((change) => {
         this.backlogBatch.push(change);
-        this.markDoneDue();
+        this.startBatch();
       }),
     );
     this.stop.push(this.gate.onChange((paused) => this.server.emit('server', { paused })));
@@ -161,7 +156,6 @@ export class LiveGateway
     this.batch = [];
     this.backlogBatch = [];
     this.spent.clear();
-    this.doneDue = false;
     this.flows.clear();
     for (const { timer } of this.eventWindows.values()) {
       clearTimeout(timer);
@@ -178,13 +172,14 @@ export class LiveGateway
 
   handleDisconnect(client: Socket<ClientToServerEvents, ServerToClientEvents>): void {
     this.overviewPush.forget(client.id);
+    this.stats.forget(client.id);
   }
 
   /** The Done lately items to a new socket; the first connect sets what later changes are compared with. */
   private async sendDone(client: Socket<ClientToServerEvents, ServerToClientEvents>, view: RunsView): Promise<void> {
     try {
-      const items = await this.doneLately.fromView(view);
-      this.publisher.setDoneBaseline(items);
+      const { items, accepted } = await this.doneLately.baseline(view);
+      this.publisher.setDoneBaseline(items, accepted);
       client.emit('done', { items });
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : 'done lately failed');
@@ -226,20 +221,20 @@ export class LiveGateway
     }
   }
 
-  /** A socket's Stats query: it is answered once with the whole report. A null query says the socket shows no Stats any more. */
+  /**
+   * A socket's Stats query: it is answered at once with the whole report, and again with the parts that change. A null
+   * query says the socket shows no Stats any more: it is no longer answered.
+   */
   @SubscribeMessage('stats')
   async statsOf(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
     @MessageBody(input(statsMessage)) query: { days: number; tz: number } | null,
   ): Promise<void> {
     if (query === null) {
+      this.stats.forget(client.id);
       return;
     }
-    try {
-      client.emit('stats', { days: query.days, part: { view: await this.stats.report(query) } });
-    } catch (error) {
-      this.logger.error(error instanceof Error ? error.message : 'stats failed');
-    }
+    await this.stats.watch(client, query);
   }
 
   /** At most one `events` message per run in a 500 ms window; the window ends with the latest entry. */
@@ -259,25 +254,18 @@ export class LiveGateway
     this.eventWindows.set(entry.key, opened);
   }
 
-  private markDoneDue(): void {
-    this.doneDue = true;
-    this.startBatch();
-  }
-
   /** The one batch timer; a backlog change starts it too, since it can accept a milestone and move Done lately. */
   private startBatch(): void {
     this.batchTimer ??= setTimeout(() => {
       const changes = this.batch;
       const backlogChanges = this.backlogBatch;
       const spent = [...this.spent];
-      const doneDue = this.doneDue;
       this.batch = [];
       this.backlogBatch = [];
       this.spent.clear();
-      this.doneDue = false;
       this.batchTimer = undefined;
       markEntered(`live update ${[...new Set([...changes.map((change) => change.key), ...spent])].join(', ')}`);
-      void this.publisher.publish({ changes, backlogChanges }, spent, doneDue);
+      void this.publisher.publish({ changes, backlogChanges }, spent);
     }, BATCH_MS);
   }
 }

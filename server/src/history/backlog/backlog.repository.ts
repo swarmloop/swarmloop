@@ -161,6 +161,11 @@ export class BacklogRepository implements BacklogWriters {
     return reads.acceptedMilestoneRuns(this.dataSource.manager);
   }
 
+  /** Which of the given milestones of the named backlog are accepted; one narrow read of their status. */
+  acceptedAmong(backlog: string, numbers: number[]): Promise<number[]> {
+    return reads.acceptedAmong(this.dataSource.manager, backlog, numbers);
+  }
+
   decisions(backlogId: number): Promise<DecisionRecord[]> {
     return reads.decisions(this.dataSource.manager, backlogId);
   }
