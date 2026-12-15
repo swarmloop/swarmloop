@@ -12,12 +12,8 @@ import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { pauseBacklog, runBacklog, unpauseBacklog } from '../../lib/endpoints/backlog-endpoints';
 import { AddRepositoryDialog } from './add-repository-dialog';
-import { RepositoryChip } from './repository-chip';
-
-const MERGE_MODE_WORDS: Record<BacklogView['mergeMode'], string> = {
-  green: 'Merges on green',
-  ok: 'Waits for your OK',
-};
+import { MERGE_MODE_WORDS } from './head/merge-mode-words';
+import { RepositoryChip } from './head/repository-chip';
 
 interface BacklogHeaderProps {
   view: BacklogView;

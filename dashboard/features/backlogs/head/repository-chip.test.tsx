@@ -7,7 +7,7 @@ const reading = vi.hoisted(() => ({
   read: null as null | (() => Promise<unknown>),
 }));
 
-vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
+vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   getRepositoryMain: () => reading.read?.() ?? Promise.resolve({ state: reading.state, url: null }),
 }));
 
@@ -43,6 +43,19 @@ describe('RepositoryChip', () => {
 
     await screen.findByLabelText('api: no CI');
     expect(screen.getByText('api · no CI')).toBeTruthy();
+    reading.state = 'pending';
+  });
+
+  it.each([
+    ['green', 'main is green'],
+    ['red', 'main is red'],
+    ['none', 'no CI'],
+  ])('draws a dot for a %s main with its words', async (state, said) => {
+    reading.state = state;
+    const { container } = render(<RepositoryChip repository="api" />);
+
+    await screen.findByLabelText(`api: ${said}`);
+    expect(container.querySelector('[data-testid="main-dot"]')).not.toBeNull();
     reading.state = 'pending';
   });
 
