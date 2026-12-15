@@ -161,13 +161,13 @@ describe('DocumentRepository', () => {
     try {
       const documents = db.app.get(DocumentRepository);
       const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
-      await documents.putDocument(run, 'subtasks', 'plan');
+      await documents.putDocument(run, 'handoff', 'plan');
       const { result: found, sources: sent } = await meterDatabase(db.app.get(DataSource)).measure(async () => [
-        await documents.latestBody('run-1', 'subtasks'),
-        await documents.hasDocument('run-1', 'subtasks'),
-        await documents.bodyBefore('run-1', 'subtasks', 1e9),
-        (await documents.latestStamp('run-1', 'subtasks')) === null,
-        (await documents.latestCreatedAt('run-1', 'subtasks')) !== null,
+        await documents.latestBody('run-1', 'handoff'),
+        await documents.hasDocument('run-1', 'handoff'),
+        await documents.bodyBefore('run-1', 'handoff', 1e9),
+        (await documents.latestStamp('run-1', 'handoff')) === null,
+        (await documents.latestCreatedAt('run-1', 'handoff')) !== null,
       ]);
       expect(found).toEqual(['plan', true, 'plan', true, true]);
       const runReads = sent.filter((sql) => /FROM "?runs"?/i.test(sql));

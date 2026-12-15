@@ -11,14 +11,17 @@ import { LiveHub } from '../../live/live.hub';
 import type { CallStart } from '../agent-calls/agent-call';
 
 describe('VisitRepository', () => {
-  it('tells the live hub the step of the visit it stored', async () => {
+  it('tells the live hub each kind of document and the step of the visit it stored', async () => {
     const db = await repositoryDatabase();
     try {
       const run = await db.app.get(RunRepository).begin('run-visit', 'code-review');
       const heard: LiveChange[] = [];
       db.app.get(LiveHub).onChanged((change) => heard.push(change));
       await db.app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'code-review' });
-      expect(heard).toEqual([{ kind: 'visit', key: 'run-visit', step: 'code-review' }]);
+      expect(heard).toEqual([
+        { kind: 'document', key: 'run-visit', document: 'review_report' },
+        { kind: 'visit', key: 'run-visit', step: 'code-review' },
+      ]);
     } finally {
       await db.close();
     }

@@ -20,6 +20,7 @@ import { pidAlive } from '../database/pid-alive';
 import { childLines, children } from './subtasks/children';
 import type { SubtaskLine } from './subtasks/line';
 import { subtaskFingerprint } from './subtasks/fingerprint';
+import { SubtaskOrders } from './subtasks/subtask-orders';
 import { listDoneEpicsWithOpenSubtasks } from './subtasks/open-epics';
 import { listedRuns, type ListedRun } from './reads/listed-runs';
 import { listByKeys, listRuns } from './reads/run-lists';
@@ -28,7 +29,6 @@ import type { RunStateChange } from '../run-state';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { runBusy } from '../commands/run-busy';
-import { DocumentRepository } from '../documents/document.repository';
 import { BacklogEntity } from '../backlog/backlog.entities';
 import { RunEntity, StepStatEntity } from '../entities';
 import type { LastPassFailure } from '../../contract/views/run-summary';
@@ -58,7 +58,7 @@ export class RunRepository {
     @InjectRepository(StepStatEntity) private readonly stepStats: Repository<StepStatEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly openItems: RunOpenItems,
-    private readonly documentRepository: DocumentRepository,
+    private readonly subtaskOrders: SubtaskOrders,
     private readonly removal: RunRemoval,
     @Optional() private readonly live?: LiveHub,
   ) {
@@ -76,12 +76,12 @@ export class RunRepository {
 
   /** The subtask lines of each of the epics, read in one statement, in the task order of each epic's `subtasks` document. */
   async children(epicIds: readonly number[]): Promise<Map<number, SubtaskLine[]>> {
-    return children(this.runs, this.documentRepository, epicIds);
+    return children(this.runs, this.subtaskOrders, epicIds);
   }
 
   /** The subtask lines of one epic, in the task order of its `subtasks` document. */
   async childLines(epic: Pick<RunEntity, 'id'>): Promise<SubtaskLine[]> {
-    return childLines(this.runs, this.documentRepository, epic);
+    return childLines(this.runs, this.subtaskOrders, epic);
   }
 
   /** The whole rows of one epic's subtasks, in the order of `childLines`: the lines first, then each row by its key. */
@@ -93,7 +93,7 @@ export class RunRepository {
 
   /** The key, revision and state of every subtask of a run: what a pass of the parent sees. */
   async subtaskFingerprint(parent: RunEntity): Promise<string> {
-    return subtaskFingerprint(this.runs, this.documentRepository, parent);
+    return subtaskFingerprint(this.runs, this.subtaskOrders, parent);
   }
 
   /** Stores the fingerprint without a run change: no revision, no update time, no notice. */
