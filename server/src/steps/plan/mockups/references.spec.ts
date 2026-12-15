@@ -41,6 +41,13 @@ describe('rendering the references of a plan', () => {
     expect(made.capture.mockupCalls).toEqual([]);
   });
 
+  it('renders nothing for a page with an approved picture, which is its one reference, and renders the others as before', async () => {
+    await renderReferences(made.render, ['overview'], [], ['overview']);
+    expect(made.capture.mockupCalls).toEqual([]);
+    await renderReferences(made.render, ['overview'], [], ['settings']);
+    expect(made.capture.mockupCalls.map((call) => call.screen)).toEqual(['overview']);
+  });
+
   it('renders nothing for a page the brief did not name, although its mockup is committed', async () => {
     await renderReferences(made.render, ['settings'], []);
     expect(made.capture.mockupCalls).toEqual([]);

@@ -32,7 +32,7 @@ export interface RenderOffer {
   pages: string[];
   /** The reference images of the run, as paths in the agent's sandbox. */
   references: string[];
-  /** The pages whose look is judged against the render of their own mockup, in this run. */
+  /** The pages whose look is judged in this run: against the render of their own mockup, or against the approved picture. */
   looks: LookPage[];
 }
 
@@ -70,10 +70,13 @@ function sandboxPath(key: string, image: RunImageView): string {
 
 /** The line of a rendered image: its page and size, and for a judged page the mockup render of that size to compare it with. */
 function imageLine(key: string, offer: RenderOffer, image: RunImageView): string {
-  const mockup = offer.looks
-    .find((look) => look.page === image.screen)
-    ?.renders.find((render) => render.width === image.width && render.height === image.height);
-  const against = mockup ? `; compare with the mockup render ${mockup.path}` : '';
+  const look = offer.looks.find((item) => item.page === image.screen);
+  const matching =
+    look?.renders.filter((render) => render.width === image.width && render.height === image.height) ?? [];
+  const against =
+    matching.length > 0
+      ? `; compare with the ${look?.pictures ? 'approved picture' : 'mockup render'} ${matching.map((render) => render.path).join(', ')}`
+      : '';
   return `- ${sandboxPath(key, image)} (${image.screen}, ${image.width}x${image.height}${against})`;
 }
 

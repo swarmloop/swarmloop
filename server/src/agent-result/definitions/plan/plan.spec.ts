@@ -65,6 +65,15 @@ describe('plan result', () => {
     ]);
   });
 
+  it('reads the approved looks, each with its page and picture, and offers them only to a project with screens', () => {
+    const looks = [{ page: 'backlogs', picture: '/work/brief/attachments/backlogs.png' }];
+    const read = readResult(plan, block({ ...PLAN, approvedLooks: looks }));
+    expect(read.ok && (read.value as PlanResult).approvedLooks).toEqual(looks);
+    expect(readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs' }] })).ok).toBe(false);
+    expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain('- approvedLooks[].page');
+    expect(resultPrompt(planFor({ split: false, subtask: false }))).not.toContain('approvedLooks');
+  });
+
   it('lets a subtask send needs in place of all three', () => {
     expect(readResult(plan, block({ summary: [], needs: [{ id: 't0', what: 'the policy' }] })).ok).toBe(true);
   });

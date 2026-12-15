@@ -268,6 +268,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
           mounts,
           pages,
         ),
+        typeof opened.run.parentRunId === 'number',
       ),
       plan,
       coveredPlan,

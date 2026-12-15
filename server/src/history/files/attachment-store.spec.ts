@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { BadRequestException } from '@nestjs/common';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
@@ -8,7 +8,7 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { cleanFileName } from '../../core/files/clean-file-name';
 import { AttachmentStore } from './attachment-store';
-import { attachmentsDir, uploadsDir } from './run-paths';
+import { attachmentsDir, imagesDir, uploadsDir } from './run-paths';
 
 const DAY = 86_400_000;
 
@@ -33,6 +33,16 @@ describe('AttachmentStore', () => {
     await store.copy('messages', 'turn-1', ['a.txt']);
     expect(store.names('turn-1')).toEqual(['a.txt']);
     expect(store.names('messages')).toEqual(['a.txt']);
+  });
+
+  it('tells whether a run has pictures: not for a missing or an empty folder', () => {
+    const { store, config } = setup();
+    expect(store.hasImages('run-1')).toBe(false);
+    mkdirSync(imagesDir(config, 'run-1'), { recursive: true });
+    expect(store.hasImages('run-1')).toBe(false);
+    mkdirSync(join(imagesDir(config, 'run-1'), 'plan', '1'), { recursive: true });
+    writeFileSync(join(imagesDir(config, 'run-1'), 'plan', '1', 'a.png'), 'x');
+    expect(store.hasImages('run-1')).toBe(true);
   });
 
   it('moves named files into another key and removes them from the source; a replayed move changes nothing', async () => {

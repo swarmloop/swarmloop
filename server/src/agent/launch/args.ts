@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs
 import { join } from 'path';
 import { runtimeForCommand } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { cleanFileName } from '../../core/files/clean-file-name';
-import { BRIEF_FOLDERS, BRIEF_MOUNT, briefFolderPath, type BriefFolder } from '../../core/files/brief-folders';
+import { BRIEF_FOLDERS, BRIEF_MOUNT, briefFolderPath, epicFolderPath } from '../../core/files/brief-folders';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { AgentTools } from '../../integrations/agent-runtime/agent-runtime';
 import { sessionGroup } from '../../history/accounts/session-group';
@@ -36,19 +36,44 @@ export function briefMounts(statePath: string, step: string, spilled: SandboxMou
   return [...spilled, review];
 }
 
-function briefFolderMount(folder: BriefFolder, hostPath: string): SandboxMount | null {
+function briefFolderMount(containerPath: string, hostPath: string): SandboxMount | null {
   const files = existsSync(hostPath) ? readdirSync(hostPath) : [];
-  return files.length > 0 ? { hostPath, containerPath: briefFolderPath(folder), readonly: true } : null;
+  return files.length > 0 ? { hostPath, containerPath, readonly: true } : null;
 }
 
 /** The run's files, read only, nested in `/work/brief`. A run without files has no such mount. */
 export function attachmentsMount(hostPath: string): SandboxMount | null {
-  return briefFolderMount('attachments', hostPath);
+  return briefFolderMount(briefFolderPath('attachments'), hostPath);
 }
 
 /** The run's pictures, read only, nested in `/work/brief`. A run without pictures has no such mount. */
 export function imagesMount(hostPath: string): SandboxMount | null {
-  return briefFolderMount('images', hostPath);
+  return briefFolderMount(briefFolderPath('images'), hostPath);
+}
+
+/** The host folders of the files of an epic above a run. */
+interface EpicFolders {
+  key: string;
+  attachments: string;
+  images: string;
+}
+
+/**
+ * The files of the epics above a run, nearest first, read only, nested in `/work/brief/epics/<key>`. An epic folder
+ * without files has no mount. Each mount gets an empty mount point in the brief folder, as the run's own files do.
+ */
+export function epicBriefMounts(statePath: string, epics: readonly EpicFolders[]): SandboxMount[] {
+  const mounts: SandboxMount[] = [];
+  for (const epic of epics) {
+    for (const folder of BRIEF_FOLDERS) {
+      const mount = briefFolderMount(epicFolderPath(epic.key, folder), epic[folder]);
+      if (mount) {
+        mkdirSync(join(statePath, 'briefs', 'epics', epic.key, folder), { recursive: true });
+        mounts.push(mount);
+      }
+    }
+  }
+  return mounts;
 }
 
 /** Linux rejects one argv string longer than MAX_ARG_STRLEN (128KiB). */

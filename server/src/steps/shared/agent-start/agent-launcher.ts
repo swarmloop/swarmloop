@@ -12,6 +12,8 @@ import { AgentWorkFeed } from '../../../contract/readable-log/work-feed';
 import type { AgentWork } from '../../../contract/readable-log/work-feed';
 import { bindToStepScope, recordStepEvent, withScopeStep } from '../../../core/output/step-event-scope';
 import { AttachmentStore } from '../../../history/files/attachment-store';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { sessionHome } from '../../../history/accounts/session-group';
 import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import { NO_USAGE } from '../../../agent/stream/since-recorded';
@@ -22,7 +24,7 @@ import type { OpenCall } from './open-call';
 import { ResultInvalid } from '../questions/answer-errors';
 import { assertNotStopped } from '../../../agent/run/step-stopped';
 import { AGENT_FOREGROUND_RULE, AGENT_LANGUAGE_RULE, readerPrompt } from '../prompts/skill-prompt';
-import { withAttachments } from '../prompts/attachments-section';
+import { withAttachments, type EpicFiles } from '../prompts/attachments-section';
 import { withLogReads } from '../requirement-reads/outside-reads';
 import { StartWaits } from './start-waits';
 import { LimitFailover } from '../limits/limit-failover';
@@ -65,6 +67,8 @@ interface LaunchOwn {
   ending: string | undefined;
   feed: AgentWorkFeed;
   work: (item: AgentWork) => void;
+  /** The files of the epics above the run, the nearest first. */
+  epics: EpicFiles[];
 }
 
 /** Starts one agent process for a step: the session slot, the prompt prefix, and the run's spend counters. */
@@ -79,6 +83,7 @@ export class AgentLauncher {
     @Optional() private readonly files?: AttachmentStore,
     @Optional() private readonly calls?: AgentCallRecorder,
     @Optional() private readonly startWaits?: StartWaits,
+    @Optional() private readonly runs?: RunRepository,
   ) {}
 
   /**
@@ -226,7 +231,8 @@ export class AgentLauncher {
     };
     let result: AgentRunResult;
     try {
-      const input = this.agentInput(request, { sessionFile, chatId, call, loop, ending, feed, work });
+      const epics = await this.epicFiles(request);
+      const input = this.agentInput(request, { sessionFile, chatId, call, loop, ending, feed, work, epics });
       result = await this.ran(request, input, call);
     } catch (error) {
       // A launch that ends before its spawn (an error or a stop) ends its start wait here, through the writer the spawn tells.
@@ -248,9 +254,22 @@ export class AgentLauncher {
     return { result, ids: call?.ids ?? [] };
   }
 
+  /** The files of the epics above the run's owner, the nearest first. An owner with no parent (a run that is not a part) has none. */
+  private async epicFiles(request: AgentLaunchRequest): Promise<EpicFiles[]> {
+    if (!this.runs || typeof request.run.parentRunId !== 'number') {
+      return [];
+    }
+    const epics = await epicsAbove(this.runs, request.run);
+    return epics.map((epic) => ({
+      key: epic.key,
+      names: this.files?.names(epic.key) ?? [],
+      images: this.files?.hasImages(epic.key) ?? false,
+    }));
+  }
+
   /** What the runner is given for one launch of the request: its prompt, its chat, and the spend counters of its owner. */
   private agentInput(request: AgentLaunchRequest, own: LaunchOwn): RunnerInput {
-    const { sessionFile, chatId, call, loop, ending, feed, work } = own;
+    const { sessionFile, chatId, call, loop, ending, feed, work, epics } = own;
     const names = this.files?.names(request.key) ?? [];
     const startWaits = this.startWaits;
     startWaits?.register(request.key, request.run.recordStartWait);
@@ -260,11 +279,11 @@ export class AgentLauncher {
       // A launch killed mid-tool leaves a block open that would hold back every later launch's events.
       onLaunchEnd: bindToStepScope(() => feed.finish().forEach(work)),
       onStartWait: startWaits ? () => startWaits.changed(request.key) : undefined,
-      prompt: withRules(withLogReads(withAttachments(request.prompt, names))),
+      prompt: withRules(withLogReads(withAttachments(request.prompt, names, epics))),
       freshPrompt:
         request.freshPrompt === undefined
           ? undefined
-          : withRules(withLogReads(withAttachments(request.freshPrompt, names))),
+          : withRules(withLogReads(withAttachments(request.freshPrompt, names, epics))),
       workspace: request.workspace,
       sessionFile,
       runtime: request.runtime,
@@ -280,6 +299,7 @@ export class AgentLauncher {
       onFinal: call?.onFinal,
       runKey: request.key,
       chatKey: request.chatKey,
+      epicKeys: epics.map((epic) => epic.key),
       login: request.login,
       step: request.step,
       attemptId: request.run.activeAttempt ?? '',
