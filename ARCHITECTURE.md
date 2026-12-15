@@ -156,6 +156,7 @@ The tables of allowed returns and jumps are the only place a route is decided.
     A figure summed from many rows is kept on its owner's row by the one writer of those rows, in the same write: a run's and a planner turn's money and tokens by the call log's writer, a visit's money, tokens and report time and a run's active time and peaks by the visit writer, its returns by the loop writer.
     No reader sums those rows for a figure it shows or a limit it checks; an epic's, a milestone's and a backlog's figures are one statement over their runs' rows.
     A read takes the columns it shows, and a part a page shows folded is read by its own request when it opens.
+    A change says what changed; it redoes only what that touches and reaches an open page as its changed parts.
 21. **One door for every input.**
     Every body, query, route parameter and socket message from outside is checked against its route's Joi schema by `input()` in `core/input` before its handler runs.
     A wrong, missing or unknown field is refused with 400 naming it, and nothing is written.

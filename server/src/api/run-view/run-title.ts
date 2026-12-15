@@ -22,9 +22,9 @@ export async function requirementBodies(
   return new Map(found.map((document) => [document.runId, document.body]));
 }
 
-/** The title a person sees: the one research stored, else the title of the requirements, else the prompt, else the key. */
+/** The title a person sees: the one research stored, else the title of the requirements, else the head of the prompt, else the key. */
 export function viewTitle(
-  run: Pick<RunEntity, 'key' | 'prompt'> & Partial<Pick<RunEntity, 'title'>>,
+  run: Pick<RunEntity, 'key'> & Partial<Pick<RunEntity, 'title'>> & { briefHead: string | null },
   requirements: string | null,
 ): string {
   const stored = run.title?.trim();
@@ -32,5 +32,5 @@ export function viewTitle(
     return stored;
   }
   const fromRequirements = runTitle(requirements === null ? '' : (requirementsView(requirements)?.title ?? ''));
-  return fromRequirements || runTitle(run.prompt ?? '') || run.key;
+  return fromRequirements || runTitle(run.briefHead ?? '') || run.key;
 }

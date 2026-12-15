@@ -19,7 +19,7 @@ async function setup() {
     const reason = code ? { code, message: code, ...extra } : undefined;
     const { state, stateReason } = stateColumns(run, { status, reason });
     await dataSource.getRepository(RunEntity).update({ key: run.key }, { status, state, stateReason });
-    hub.changed(run.key);
+    hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
     await log.settled();
   };
   const stretches = async () => (await log.waitsOf([run.id])).get(run.id) ?? [];
@@ -107,7 +107,7 @@ describe('RunWaitLog', () => {
         expect(((await stretches())[0] ?? { endedAt: null }).endedAt).not.toBeNull();
 
         await seedCall(calls, { runKey: run.key, usd: 5 });
-        hub.changed(run.key);
+        hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
         await log.settled();
 
         expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 2 });
@@ -133,7 +133,7 @@ describe('RunWaitLog', () => {
         expect(early?.waits.map((wait) => wait.to)).toEqual([null]);
         expect(await storedOf(dataSource, run.key)).toBeNull();
 
-        hub.changed(run.key);
+        hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
         await log.settled();
 
         const stored = await dataSource.getRepository(RunEntity).findOneByOrFail({ key: run.key });
@@ -161,7 +161,7 @@ describe('RunWaitLog', () => {
 
         await seedCall(db.app.get(AgentCallRepository), { runKey: run.key, usd: 5 });
         await runs.change(run.key, (row) => writeRunState(row, { status: 'done' }));
-        hub.changed(run.key);
+        hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
         await log.settled();
 
         expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 7 });
@@ -178,8 +178,8 @@ describe('RunWaitLog', () => {
       const notices: string[] = [];
       await move('waiting', 'NEEDS_ANSWERS');
       const before = await dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id });
-      hub.onChanged((key) => notices.push(key));
-      hub.changed(run.key);
+      hub.onChanged((change) => notices.push(change.key));
+      hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
       await log.settled();
       expect(notices).toEqual([run.key]);
       expect(await dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id })).toEqual(before);
@@ -195,7 +195,7 @@ describe('RunWaitLog', () => {
       await dataSource
         .getRepository(RunEntity)
         .update({ key: run.key }, { status: 'waiting', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
-      hub.changed(run.key);
+      hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
       expect(await stretches()).toEqual([]);
       await log.settled();
       expect(await stretches()).toHaveLength(1);

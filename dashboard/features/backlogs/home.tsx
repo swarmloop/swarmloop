@@ -7,7 +7,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { backlogPath } from '../../lib/endpoints/backlog-path';
 import { NewBacklogDialog } from './new-backlog-dialog';
-import { useBacklogs } from './use-backlogs';
+import { useBacklogs } from './data/use-backlogs';
 
 /** Opens the first backlog, or offers to make one when there is none. */
 export function BacklogsHome(): ReactElement | null {

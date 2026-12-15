@@ -1,10 +1,10 @@
-import { waitsOnMerge } from '../../contract/states/waits';
-import { isEpic } from '../../contract/steps/subtask';
-import type { RunEntity } from '../entities';
-import { storedState } from '../run-state';
+import { waitsOnMerge } from '../../../contract/states/waits';
+import { isEpic } from '../../../contract/steps/subtask';
+import type { RunRow } from './listed-runs';
+import { storedState } from '../../run-state';
 
 /** True when a run is over and gains no more rows; a run that is not over can still run or be resumed. */
-export function runOver(run: RunEntity): boolean {
+export function runOver(run: RunRow): boolean {
   const { state, reason } = storedState(run);
   if (state === 'stopped') return true;
   const epic = isEpic(run);

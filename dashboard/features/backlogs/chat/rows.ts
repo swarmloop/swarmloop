@@ -65,7 +65,7 @@ function olderSentence(older: number): string {
   return `${older} older ${older === 1 ? 'message is' : 'messages are'} left out.`;
 }
 
-type Turn = BacklogChatView['turns'][number];
+type Turn = NonNullable<BacklogChatView['lastTurn']>;
 
 /** What a turn that waits says: why, and when the planner tries again. */
 function waitingSentence(turn: Turn): string {
@@ -77,7 +77,7 @@ function workingRow(turn: Turn): ChatRow {
 }
 
 function turnRow(chat: BacklogChatView, owner: boolean): ChatRow | null {
-  const turn = chat.turns.at(-1);
+  const turn = chat.lastTurn ?? undefined;
   if (turn?.status === 'applied' && turn.nextTryAt)
     return { type: 'info', key: 'turn', sentence: waitingSentence(turn) };
   switch (turn?.status) {

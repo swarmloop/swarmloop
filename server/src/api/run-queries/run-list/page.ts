@@ -57,21 +57,28 @@ function pageRange(tops: RunSummary[], cursor: string | undefined): [number, num
   return [from, from + PAGE_SIZE];
 }
 
-/** One page of the run list: `active` and `needs-you` whole, `done`, `planned` and `all` 20 top-level runs from the cursor, each with its subtasks. */
+/**
+ * One page of the run list: the top-level runs only. `active` and `needs-you` hold them whole, `done`, `planned` and
+ * `all` 20 from the cursor. Search and the counts still match a run's subtask rows. With `parent`, the answer is that
+ * epic's subtask rows, with no filter and no cursor.
+ */
 export function pageOf(rows: RunSummary[], query: RunsQuery): RunsPage {
   const { backlog, outcome, ended } = query;
-  const { visible, otherMatches } = filterRuns(rows, query.q, query.part, { backlog, outcome, ended });
   const { counts } = filterRuns(rows, '', 'all', { backlog, outcome, ended });
-  const { tops, children } = nested(visible);
-  const groupOf = (top: RunSummary): RunSummary[] => [top, ...(children.get(top.key) ?? [])];
+  if (query.parent !== undefined) {
+    const subtasks = rows.filter((row) => row.parentKey === query.parent);
+    return { runs: subtasks, counts, otherMatches: 0, next: null, previous: null };
+  }
+  const { visible, otherMatches } = filterRuns(rows, query.q, query.part, { backlog, outcome, ended });
+  const { tops } = nested(visible);
   if (query.part === 'active' || query.part === 'needs-you') {
-    return { runs: visible, counts, otherMatches, next: null, previous: null };
+    return { runs: tops, counts, otherMatches, next: null, previous: null };
   }
   const [from, to] = pageRange(tops, query.cursor);
   const page = tops.slice(from, to);
   const more = from + page.length < tops.length;
   return {
-    runs: page.flatMap(groupOf),
+    runs: page,
     counts,
     otherMatches,
     next: more && page.length > 0 ? encode(page[page.length - 1], 'older') : null,

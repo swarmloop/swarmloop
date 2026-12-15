@@ -1,8 +1,11 @@
 import { DataSource } from 'typeorm';
+import type { BacklogChange } from '../../live/change';
+import { LiveHub } from '../../live/live.hub';
 import { backlogLine } from '../../contract/backlog/backlog';
 import type { BacklogTaskRecord } from './backlog.repository';
 import { BacklogRepository } from './backlog.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
 import { writeRunState, type RunStateChange } from '../run-state';
@@ -397,6 +400,142 @@ describe('BacklogRepository', () => {
       }));
   });
 
+  describe('the change a transaction reports to the live hub', () => {
+    function heardBy(db: Awaited<ReturnType<typeof repositoryDatabase>>) {
+      const hub = db.app.get(LiveHub);
+      const backlogChanges: BacklogChange[] = [];
+      const labels: string[] = [];
+      hub.onBacklogChanged((change) => backlogChanges.push(change));
+      hub.onChanged((change) => {
+        if (change.kind === 'label') labels.push(change.key);
+      });
+      return { backlogChanges, labels };
+    }
+
+    it("reports one change with the task a person's write saved, and the task it deleted", () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const { backlogChanges, labels } = heardBy(db);
+
+        const saved = await backlogs.saveTask(task(id, 'one', { depends: [] }));
+        await backlogs.deleteTask(saved.id as number);
+
+        const empty = {
+          backlog: 'swarmloop',
+          own: false,
+          mergeMode: false,
+          milestones: [],
+          decisions: 0,
+          requirements: false,
+          events: 0,
+          descriptions: [],
+        };
+        expect(backlogChanges).toEqual([
+          { ...empty, tasks: ['one'], descriptions: ['one'], removedTasks: [] },
+          { ...empty, tasks: [], removedTasks: ['one'] },
+        ]);
+        expect(labels).toEqual(['one-1', 'one-1']);
+      }));
+
+    it("reports one change with everything a planner turn's transaction wrote", () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const { backlogChanges } = heardBy(db);
+
+        await backlogs.transaction(async (writers) => {
+          const milestone = await writers.saveMilestone({
+            backlogId: id,
+            number: 2,
+            title: 'Second',
+            goal: 'Goal',
+            status: 'proposed',
+            createdAt: NOW,
+          });
+          await writers.saveRequirement({
+            milestoneId: milestone.id as number,
+            ref: 'M2.R1',
+            text: 'It works',
+            status: 'open',
+          });
+          await writers.saveTask(task(id, 'first', { milestoneId: milestone.id as number, depends: [] }));
+          await writers.saveTask(task(id, 'second', { milestoneId: milestone.id as number, depends: [] }));
+          await writers.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
+          await writers.recordEvent(id, 'turn-1', 'action', { action: 'add tasks' });
+          await writers.recordEvent(id, 'turn-1', 'action', { action: 'add tasks' });
+          await writers.saveBacklog({ ...(await writers.findBacklog('swarmloop'))!, paused: false });
+        });
+
+        expect(backlogChanges).toEqual([
+          {
+            backlog: 'swarmloop',
+            own: true,
+            mergeMode: false,
+            tasks: ['first', 'second'],
+            descriptions: ['first', 'second'],
+            removedTasks: [],
+            milestones: [2],
+            decisions: 1,
+            requirements: true,
+            events: 1,
+          },
+        ]);
+      }));
+
+    it('reports a merge mode change, and not a pause, with the milestone a task moved from', () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const first = await backlogs.saveMilestone({
+          backlogId: id,
+          number: 1,
+          title: 'A',
+          goal: '',
+          status: 'active',
+          createdAt: NOW,
+        });
+        const second = await backlogs.saveMilestone({
+          backlogId: id,
+          number: 2,
+          title: 'B',
+          goal: '',
+          status: 'proposed',
+          createdAt: NOW,
+        });
+        const saved = await backlogs.saveTask(task(id, 'one', { milestoneId: first.id as number, depends: [] }));
+        const { backlogChanges } = heardBy(db);
+        const backlog = (await backlogs.findBacklog('swarmloop'))!;
+
+        await backlogs.transaction(async (writers) => {
+          await writers.saveBacklog({ ...backlog, paused: true });
+          await writers.saveTask({ ...saved, milestoneId: second.id as number });
+        });
+        await backlogs.transaction((writers) =>
+          writers.saveBacklog({ ...backlog, mergeMode: 'green' }).then(() => undefined),
+        );
+
+        expect(backlogChanges.map((change) => [change.mergeMode, change.milestones.sort()])).toEqual([
+          [false, [1, 2]],
+          [true, []],
+        ]);
+      }));
+
+    it('reports nothing for a transaction that wrote nothing or threw', () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const { backlogChanges, labels } = heardBy(db);
+
+        await backlogs.transaction(async (writers) => void (await writers.milestones(id)));
+        await expect(
+          backlogs.transaction(async (writers) => {
+            await writers.saveTask(task(id, 'lost', { depends: [] }));
+            throw new Error('stop');
+          }),
+        ).rejects.toThrow('stop');
+
+        expect(backlogChanges).toEqual([]);
+        expect(labels).toEqual([]);
+      }));
+  });
+
   it('writes nothing when a transaction fails', () =>
     withBacklogs(async (backlogs) => {
       const backlog = await seedBacklog(backlogs);
@@ -606,6 +745,27 @@ describe('BacklogRepository', () => {
           status: 'active',
         },
       ]);
+    }));
+
+  it('says which of the asked milestones of a backlog are accepted, reading only their status', () =>
+    withBacklogs(async (backlogs, db) => {
+      const shop = (await seedBacklog(backlogs, 'shop')).id as number;
+      const blog = (await seedBacklog(backlogs, 'blog')).id as number;
+      const milestone = (backlogId: number, number: number, status: 'active' | 'queued' | 'accepted') =>
+        backlogs.saveMilestone({ backlogId, number, title: `T${number}`, goal: 'Goal', status, createdAt: NOW });
+      await milestone(shop, 1, 'accepted');
+      await milestone(shop, 2, 'queued');
+      await milestone(shop, 3, 'accepted');
+      await milestone(blog, 1, 'accepted');
+      const meter = meterDatabase(db.app.get(DataSource));
+
+      const asked = await meter.measure(() => backlogs.acceptedAmong('shop', [1, 2, 4]));
+
+      expect(asked.result).toEqual([1]);
+      expect(asked.statements).toBe(2);
+      expect(asked.sources.join(' ')).not.toMatch(/FROM "?(run|backlog_task)/i);
+      expect(await backlogs.acceptedAmong('shop', [])).toEqual([]);
+      expect(await backlogs.acceptedAmong('missing', [1])).toEqual([]);
     }));
 
   it('does not let a wildcard character in a repository name match another repository', () =>

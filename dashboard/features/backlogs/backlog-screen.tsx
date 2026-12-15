@@ -7,7 +7,7 @@ import { BacklogHeader } from './backlog-header';
 import { BoardPlaceholder } from './board/first-paint';
 import { BoardTable } from './board/table';
 import { BacklogSections } from './panel/backlog-sections';
-import { useBacklog } from './use-backlog';
+import { useBacklog } from './data/use-backlog';
 import { usePanelPage, useSidePanel } from '../shell';
 
 export function BacklogScreen({ name }: { name: string }): ReactElement {

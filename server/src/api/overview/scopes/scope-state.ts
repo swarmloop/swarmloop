@@ -1,7 +1,7 @@
 import type { OverviewMain, OverviewState, RunSummary } from '../../../contract/api';
 import { needsPerson } from '../../../contract/states/state-words';
 import type { ReadinessItem } from '../../../contract/views/readiness';
-import type { LatestMainEvent } from '../../../history/backlog/backlog.repository';
+import type { LatestMainEvent } from '../../../history/backlog/record-reads';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import { statusOf } from '../../../history/backlog/task-rows';
 

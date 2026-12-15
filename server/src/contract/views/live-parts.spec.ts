@@ -2,13 +2,17 @@ import type { FlowView } from '../api';
 import type { LiveLogPart, LiveSample } from './live';
 import {
   applyFlowPart,
+  applyListPart,
+  applyViewPart,
   applyLogNote,
   applyLogPart,
   flowPartOf,
+  listPartOf,
   LIVE_CHECK_BYTES,
   LIVE_LOG_BYTES,
   mergeSamples,
   shownFromTail,
+  viewPartOf,
   type ShownLog,
 } from './live-parts';
 
@@ -35,6 +39,68 @@ function applied(parts: LiveLogPart[]): ShownLog {
   }
   return shown as ShownLog;
 }
+
+describe('viewPartOf and applyViewPart', () => {
+  type Figures = { total: number; names: string[]; note?: string };
+
+  it('gives the whole view when none was sent', () => {
+    const next: Figures = { total: 1, names: [] };
+    expect(viewPartOf<Figures>(null, next)).toEqual({ view: next });
+  });
+
+  it('gives only the changed and the removed keys, and applying it gives the next view', () => {
+    const last: Figures = { total: 1, names: ['a'], note: 'x' };
+    const next: Figures = { total: 2, names: ['a'] };
+    const part = viewPartOf(last, next);
+    expect(part).toEqual({ changed: { total: 2 }, removed: ['note'] });
+    expect(applyViewPart(last, part!)).toEqual(next);
+  });
+
+  it('gives null when nothing differs', () => {
+    expect(viewPartOf<Figures>({ total: 1, names: ['a'] }, { total: 1, names: ['a'] })).toBeNull();
+  });
+
+  it('gives nothing held for a part of changes when nothing is held', () => {
+    expect(applyViewPart<Figures>(null, { changed: { total: 2 }, removed: [] })).toBeNull();
+    expect(applyViewPart<Figures>(null, { view: { total: 2, names: [] } })).toEqual({ total: 2, names: [] });
+  });
+});
+
+describe('listPartOf and applyListPart', () => {
+  type Line = { key: string; title: string };
+  const keyOf = (line: Line): string => line.key;
+  const lines = (...entries: Array<[string, string]>): Line[] => entries.map(([key, title]) => ({ key, title }));
+
+  it('gives the whole list when none was sent', () => {
+    const next = lines(['a', 'A']);
+    expect(listPartOf(null, next, keyOf)).toEqual({ items: next });
+  });
+
+  it('gives only the new or different items, the gone keys and the order, and applying it gives the next list', () => {
+    const last = lines(['a', 'A'], ['b', 'B'], ['c', 'C']);
+    const next = lines(['d', 'D'], ['a', 'A'], ['c', 'C2']);
+    const part = listPartOf(last, next, keyOf);
+    expect(part).toEqual({ changed: lines(['d', 'D'], ['c', 'C2']), removed: ['b'], order: ['d', 'a', 'c'] });
+    expect(applyListPart(last, part!, keyOf)).toEqual(next);
+  });
+
+  it('gives a part with no items for an order change alone', () => {
+    const last = lines(['a', 'A'], ['b', 'B']);
+    const next = lines(['b', 'B'], ['a', 'A']);
+    const part = listPartOf(last, next, keyOf);
+    expect(part).toEqual({ changed: [], removed: [], order: ['b', 'a'] });
+    expect(applyListPart(last, part!, keyOf)).toEqual(next);
+  });
+
+  it('gives null when the list is the same', () => {
+    expect(listPartOf(lines(['a', 'A']), lines(['a', 'A']), keyOf)).toBeNull();
+  });
+
+  it('gives nothing held for a part of changes when nothing is held', () => {
+    expect(applyListPart(null, { changed: [], removed: [], order: [] }, keyOf)).toBeNull();
+    expect(applyListPart(null, { items: lines(['a', 'A']) }, keyOf)).toEqual(lines(['a', 'A']));
+  });
+});
 
 describe('flowPartOf and applyFlowPart', () => {
   it('sends the whole view when the room has none', () => {

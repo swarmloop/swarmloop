@@ -26,7 +26,7 @@ export class AttemptLog {
 
   /** Tells the live view that the attempt has started: its samples start over, and it has no usage yet. */
   begin(): void {
-    this.live?.changed(this.key);
+    this.live?.changed({ kind: 'agent', key: this.key, step: this.step });
     this.live?.log({ key: this.key, step: this.step, restart: true, usage: { tokensIn: 0, tokensOut: 0, usd: 0 } });
   }
 

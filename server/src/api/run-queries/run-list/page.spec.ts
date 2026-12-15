@@ -43,16 +43,47 @@ async function planPlain(app: Awaited<ReturnType<typeof seededBoot>>, total: num
 }
 
 describe('pageOf', () => {
-  it('answers every active top-level run with its subtasks', () =>
+  it('answers every active top-level run without its subtask rows', () =>
     withApp(async (app) => {
       await seedRuns(app, 50);
       const { runs } = await freshView(app);
       const page = pageOf(runs, { part: 'active', q: '' });
       expect(page.next).toBeNull();
-      expect(page.runs.map((run) => run.key)).toEqual(filterRuns(runs, '', 'active').visible.map((run) => run.key));
       expect(page.runs.map((run) => run.key)).toEqual(
-        expect.arrayContaining([SEEDED.parent, SEEDED.done, SEEDED.open]),
+        nested(filterRuns(runs, '', 'active').visible).tops.map((run) => run.key),
       );
+      expect(page.runs.map((run) => run.key)).toEqual(
+        expect.arrayContaining([SEEDED.parent, SEEDED.untitled, SEEDED.plain]),
+      );
+      expect(page.runs.some((run) => run.parentKey)).toBe(false);
+    }));
+
+  it('answers the subtask rows of one epic with the parent query, whatever the part, text or cursor', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 30);
+      const { runs } = await freshView(app);
+      const page = pageOf(runs, { part: 'done', q: 'nothing matches', cursor: 'unused', parent: SEEDED.parent });
+      expect(page.runs.map((run) => run.key).sort()).toEqual([SEEDED.done, SEEDED.open]);
+      expect(page.next).toBeNull();
+      expect(pageOf(runs, { part: 'all', q: '', parent: SEEDED.untitled }).runs).toEqual([]);
+    }));
+
+  it('still matches the text of a subtask row, and answers its epic', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 30);
+      const { runs } = await freshView(app);
+      const page = pageOf(runs, { part: 'all', q: SEEDED.open });
+      expect(page.runs.map((run) => run.key)).toEqual([SEEDED.parent]);
+      expect(page.counts).toEqual(filterRuns(runs, '', 'all').counts);
+    }));
+
+  it('gives an epic row its task counts and whether a subtask needs a look', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 30);
+      const { runs } = await freshView(app);
+      const epic = pageOf(runs, { part: 'active', q: '' }).runs.find((run) => run.key === SEEDED.parent)!;
+      expect(epic.taskCounts).toBeDefined();
+      expect(epic.tasksNeedLook).toBe(false);
     }));
 
   it('pages done runs 20 at a time, newest first, with none twice or missing', () =>

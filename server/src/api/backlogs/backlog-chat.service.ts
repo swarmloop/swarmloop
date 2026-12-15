@@ -63,11 +63,11 @@ export class BacklogChatService {
     const backlog = await this.support.load(name);
     const id = backlog.id as number;
     const recent = await this.chats.lastMessages(id, SHOWN_MESSAGES);
-    const turns = await this.chats.turnsOf(id);
+    const last = await this.chats.lastTurnOf(id);
     return {
-      messages: recent.messages.map((message) => shownMessage(id, message, turns)),
+      messages: recent.messages.map((message) => shownMessage(id, message, last ? [last] : [])),
       older: recent.older,
-      turns: turns.map(turnView),
+      lastTurn: last ? turnView(last) : null,
     };
   }
 

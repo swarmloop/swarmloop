@@ -112,12 +112,12 @@ export class AgentLaunch {
     const step = input.liveStep ?? input.step;
     const onPaused = (): void => {
       hold.waits();
-      live?.changed(input.runKey);
+      live?.changed({ kind: 'agent', key: input.runKey, step });
       live?.log({ key: input.runKey, step, body: `${SERVER_PAUSE_NOTE}\n` });
     };
     const onWait = (text: string): void => {
       hold.waits();
-      live?.changed(input.runKey);
+      live?.changed({ kind: 'agent', key: input.runKey, step });
       live?.log({ key: input.runKey, step, body: `${text}\n` });
     };
     const process = await AgentProcess.spawn(
@@ -144,7 +144,7 @@ export class AgentLaunch {
       // The wait for the pause to end or for an agent place is neither the visit's time nor a host suspension.
       started = this.clock.now();
       awake = new AwakeTime(this.clock, SAMPLE_MS);
-      live?.changed(input.runKey);
+      live?.changed({ kind: 'agent', key: input.runKey, step });
     }
     const meter = new AttemptMeter(
       {

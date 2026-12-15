@@ -14,6 +14,7 @@ import { CheckCommandRepository } from './commands/check-command.repository';
 import { entities } from './entities';
 import { migrations } from './migrations';
 import { RunRepository } from './runs/run.repository';
+import { SubtaskOrders } from './runs/subtasks/subtask-orders';
 import { RunRemoval } from './runs/run-removal';
 import { RunDependencyRepository } from './runs/dependencies/run-dependency.repository';
 import { RunReadSubscriber } from './runs/run-read';
@@ -105,6 +106,7 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
   ],
   providers: [
     RunRepository,
+    SubtaskOrders,
     RunRemoval,
     RunDependencyRepository,
     DocumentRepository,

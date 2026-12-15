@@ -15,10 +15,13 @@ import { ClientToServerEvents, LiveEvents, ServerToClientEvents } from '../contr
 import { RunQueriesService } from './run-queries/run-queries.service';
 import { LiveFlowRooms, room } from './live-flow-rooms';
 import { DoneLatelyService } from './done-lately/done-lately.service';
+import { BacklogLive } from './backlogs/backlog-live';
 import { LivePublisher } from './live-publisher';
 import { LivePush } from './overview/live-push';
 import { input } from '../core/input/pipe';
 import { overviewMessage } from './overview/range-query';
+import { StatsPush } from './stats/push';
+import { statsQuery } from './stats/stats.controller';
 import { InputRefusal } from './request/input-refusal';
 import { pageOf } from './run-queries/run-list/page';
 import { RunListRows } from './run-queries/run-list/rows';
@@ -26,6 +29,7 @@ import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
 import { markEntered } from '../core/output/entered-marks';
 import { LiveHub } from '../live/live.hub';
+import type { BacklogChange, LiveChange } from '../live/change';
 import { readDefaultSettings } from '../config/env/load-env';
 import { rawEnv } from '../config/env/process-env';
 import { allowedOrigins, originAllowed } from '../live/origins';
@@ -33,6 +37,9 @@ import { AuthService } from '../auth/sessions/auth.service';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import { isAllowedHost } from './request/allowed-hosts';
 import { RunUsageReader } from './run-usage';
+
+/** The message form of the Stats query: null says the socket shows no Stats any more. */
+const statsMessage = statsQuery.allow(null).required();
 
 /** Changes within this window go out as one `run` event. */
 const BATCH_MS = 100;
@@ -64,11 +71,10 @@ export class LiveGateway
   private readonly stop: Array<() => void> = [];
   private readonly flows: LiveFlowRooms;
   private readonly publisher: LivePublisher;
-  private readonly batch = new Set<string>();
+  private batch: LiveChange[] = [];
+  private backlogBatch: BacklogChange[] = [];
   /** Keys whose spend, tokens or peaks moved in this batch; they send a `usage` event, not a page. */
   private readonly spent = new Set<string>();
-  /** A backlog change since the last batch: it can accept a milestone, so Done lately is worked out again. */
-  private doneDue = false;
   private batchTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly eventWindows = new Map<string, { timer: ReturnType<typeof setTimeout>; latest: LiveEvents }>();
 
@@ -82,9 +88,21 @@ export class LiveGateway
     usage: RunUsageReader,
     private readonly doneLately: DoneLatelyService,
     private readonly overviewPush: LivePush,
+    private readonly stats: StatsPush,
+    backlogLive: BacklogLive,
   ) {
     this.flows = new LiveFlowRooms(runs, () => this.server);
-    this.publisher = new LivePublisher(rows, clock, usage, doneLately, overviewPush, this.flows, () => this.server);
+    this.publisher = new LivePublisher(
+      rows,
+      clock,
+      usage,
+      doneLately,
+      overviewPush,
+      stats,
+      this.flows,
+      backlogLive,
+      () => this.server,
+    );
   }
 
   /** A socket needs the session cookie or a personal token, like a request. */
@@ -99,8 +117,18 @@ export class LiveGateway
   }
 
   onModuleInit(): void {
-    this.stop.push(this.hub.onChanged((key) => this.queue(key, this.batch)));
-    this.stop.push(this.hub.onSpend((key) => this.queue(key, this.spent)));
+    this.stop.push(
+      this.hub.onChanged((change) => {
+        this.batch.push(change);
+        this.startBatch();
+      }),
+    );
+    this.stop.push(
+      this.hub.onSpend((key) => {
+        this.spent.add(key);
+        this.startBatch();
+      }),
+    );
     this.stop.push(
       this.hub.onLog((entry) => {
         if (this.server.sockets.adapter.rooms.has(room(entry.key))) {
@@ -109,14 +137,14 @@ export class LiveGateway
       }),
     );
     this.stop.push(this.hub.onEvents((entry) => this.throttle(entry)));
+    this.stop.push(this.hub.onBacklog((entry) => this.server.emit('backlog', entry)));
+    this.stop.push(this.hub.onCommandEnded((entry) => this.server.emit('command', entry)));
     this.stop.push(
-      this.hub.onBacklog((entry) => {
-        this.server.emit('backlog', entry);
-        this.markDoneDue();
+      this.hub.onBacklogChanged((change) => {
+        this.backlogBatch.push(change);
+        this.startBatch();
       }),
     );
-    this.stop.push(this.hub.onCommandEnded((entry) => this.server.emit('command', entry)));
-    this.stop.push(this.hub.onBacklogWritten(() => this.markDoneDue()));
     this.stop.push(this.gate.onChange((paused) => this.server.emit('server', { paused })));
   }
 
@@ -125,9 +153,9 @@ export class LiveGateway
       stop();
     }
     clearTimeout(this.batchTimer);
-    this.batch.clear();
+    this.batch = [];
+    this.backlogBatch = [];
     this.spent.clear();
-    this.doneDue = false;
     this.flows.clear();
     for (const { timer } of this.eventWindows.values()) {
       clearTimeout(timer);
@@ -144,14 +172,15 @@ export class LiveGateway
 
   handleDisconnect(client: Socket<ClientToServerEvents, ServerToClientEvents>): void {
     this.overviewPush.forget(client.id);
+    this.stats.forget(client.id);
   }
 
   /** The Done lately items to a new socket; the first connect sets what later changes are compared with. */
   private async sendDone(client: Socket<ClientToServerEvents, ServerToClientEvents>, view: RunsView): Promise<void> {
     try {
-      const items = await this.doneLately.fromView(view);
-      this.publisher.setDoneBaseline(items);
-      client.emit('done', items);
+      const { items, accepted } = await this.doneLately.baseline(view);
+      this.publisher.setDoneBaseline(items, accepted);
+      client.emit('done', { items });
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : 'done lately failed');
     }
@@ -192,6 +221,22 @@ export class LiveGateway
     }
   }
 
+  /**
+   * A socket's Stats query: it is answered at once with the whole report, and again with the parts that change. A null
+   * query says the socket shows no Stats any more: it is no longer answered.
+   */
+  @SubscribeMessage('stats')
+  async statsOf(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(statsMessage)) query: { days: number; tz: number } | null,
+  ): Promise<void> {
+    if (query === null) {
+      this.stats.forget(client.id);
+      return;
+    }
+    await this.stats.watch(client, query);
+  }
+
   /** At most one `events` message per run in a 500 ms window; the window ends with the latest entry. */
   private throttle(entry: LiveEvents): void {
     const window = this.eventWindows.get(entry.key);
@@ -209,28 +254,18 @@ export class LiveGateway
     this.eventWindows.set(entry.key, opened);
   }
 
-  private queue(key: string, into: Set<string>): void {
-    into.add(key);
-    this.startBatch();
-  }
-
-  private markDoneDue(): void {
-    this.doneDue = true;
-    this.startBatch();
-  }
-
   /** The one batch timer; a backlog change starts it too, since it can accept a milestone and move Done lately. */
   private startBatch(): void {
     this.batchTimer ??= setTimeout(() => {
-      const keys = [...this.batch];
+      const changes = this.batch;
+      const backlogChanges = this.backlogBatch;
       const spent = [...this.spent];
-      const doneDue = this.doneDue;
-      this.batch.clear();
+      this.batch = [];
+      this.backlogBatch = [];
       this.spent.clear();
-      this.doneDue = false;
       this.batchTimer = undefined;
-      markEntered(`live update ${[...new Set([...keys, ...spent])].join(', ')}`);
-      void this.publisher.publish(keys, spent, doneDue);
+      markEntered(`live update ${[...new Set([...changes.map((change) => change.key), ...spent])].join(', ')}`);
+      void this.publisher.publish({ changes, backlogChanges }, spent);
     }, BATCH_MS);
   }
 }

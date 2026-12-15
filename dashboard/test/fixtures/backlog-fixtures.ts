@@ -1,6 +1,13 @@
-import type { BacklogSummary, BacklogView } from '@contract/backlog/backlog';
+import type {
+  BacklogDecisionView,
+  BacklogSubtaskView,
+  BacklogSummary,
+  BacklogTaskDetail,
+  BacklogView,
+} from '@contract/backlog/backlog';
 import { milestoneWork } from '@contract/steps/milestone-work';
-import type { BacklogChatView, BacklogMessageView } from '@contract/backlog/chat';
+import type { BacklogChatView, BacklogItemsPart, BacklogMessageView } from '@contract/backlog/chat';
+import type { ListChanges } from '@contract/views/list-changes';
 
 type Milestone = BacklogView['milestones'][number];
 type Requirement = BacklogView['requirements'][number];
@@ -28,7 +35,6 @@ export function task(overrides: Partial<Task> = {}): Task {
     key: 'pay-by-card-mx1',
     slug: 'pay-by-card',
     title: 'Pay by card',
-    description: 'Add the card form.',
     covers: ['M3.R1'],
     depends: [],
     files: ['checkout/card-form.tsx'],
@@ -48,7 +54,7 @@ export function task(overrides: Partial<Task> = {}): Task {
     elapsedMs: 0,
     etaMs: null,
     mergeRequests: [],
-    subtasks: [],
+    subtaskCounts: {},
     ...overrides,
   };
 }
@@ -72,7 +78,7 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
     milestones: [milestone()],
     requirements,
     tasks: [task()],
-    decisions: [],
+    decisionCount: 0,
     events: [],
     ...overrides,
   };
@@ -116,12 +122,17 @@ export function chatMessage(overrides: Partial<BacklogMessageView> = {}): Backlo
 }
 
 export function backlogChatView(overrides: Partial<BacklogChatView> = {}): BacklogChatView {
-  return { messages: [chatMessage()], older: 0, turns: [], ...overrides };
+  return { messages: [chatMessage()], older: 0, lastTurn: null, ...overrides };
 }
 
 /** A backlog whose milestone M3 asks to run: it waits for a person to open it. */
 export function proposedMilestoneBacklog(name = 'shop'): BacklogView {
   return backlogView({ name, milestones: [milestone({ status: 'proposed' })], tasks: [] });
+}
+
+/** What an opened task reads: its description and revision. A task of the board gives its own description. */
+export function taskDetail(overrides: Partial<BacklogTaskDetail> = {}): BacklogTaskDetail {
+  return { slug: 'pay-by-card', revision: 0, description: 'Add the card form.', ...overrides };
 }
 
 /** A backlog whose active milestone M3 has 6 tasks, 4 of them merged. */
@@ -169,15 +180,8 @@ export function boardBacklog(): BacklogView {
       closedBy: index < 7 ? ['f95'] : [],
     }),
   );
-  const subtask = (title: string, runKey: string): Task['subtasks'][number] => ({
-    title,
-    state: 'working',
-    step: 'implement',
-    runKey,
-    usd: 1.5,
-    elapsedMs: 120_000,
-  });
   return backlogView({
+    decisionCount: boardDecisions().length,
     milestones: [
       milestone({
         number: 1,
@@ -210,16 +214,41 @@ export function boardBacklog(): BacklogView {
         step: 'implement',
         usd: 3,
         elapsedMs: 240_000,
-        subtasks: [subtask('Write the header', 'run-f122-a'), subtask('Write the rows', 'run-f122-b')],
+        subtaskCounts: { running: 2 },
       }),
       boardTask('f123', 3, { status: 'running', runKey: 'run-f123', run: ASKING }),
-      boardTask('f124', 4, { description: Array.from({ length: 14 }, (_, index) => `- Line ${index + 1}`).join('\n') }),
+      boardTask('f124', 4),
       boardTask('f130', 0, { milestone: 2 }),
       boardTask('f131', 0, { milestone: 3 }),
       boardTask('f132', 0, { milestone: 4, status: 'merged', runKey: 'run-f132' }),
       boardTask('f133', 0, { milestone: null }),
     ],
   });
+}
+
+/** The two subtask lines of the board's task f122, as its row reads them when it opens. */
+export function boardSubtaskLines(): BacklogSubtaskView[] {
+  const line = (title: string, runKey: string): BacklogSubtaskView => ({
+    title,
+    state: 'working',
+    step: 'implement',
+    runKey,
+    usd: 1.5,
+    elapsedMs: 120_000,
+  });
+  return [line('Write the header', 'run-f122-a'), line('Write the rows', 'run-f122-b')];
+}
+
+/** The description of a task of the board as it reads when the task opens: f124's is long enough to fold. */
+export function boardTaskDetail(slug: string): BacklogTaskDetail {
+  const description =
+    slug === 'f124' ? Array.from({ length: 14 }, (_, index) => `- Line ${index + 1}`).join('\n') : 'Add the card form.';
+  return taskDetail({ slug, description });
+}
+
+/** The decisions of the board's backlog, as its folded section reads them when it opens. */
+export function boardDecisions(): BacklogDecisionView[] {
+  return [{ text: 'Keep the field optional.', who: 'ada', at: '2026-01-01T10:00:00.000Z' }];
 }
 
 /** The names of the backlogs the list shows besides the board's: enough items for the list to scroll. */
@@ -239,5 +268,29 @@ export function listedBacklog(name: string): BacklogView {
     name,
     owner: 'fixture',
     milestones: board.milestones.map((item) => (item.status === 'proposed' ? { ...item, status: 'accepted' } : item)),
+  };
+}
+
+/** The changes of a keyed list whose items are these rows: they changed, and the list holds them in this order. */
+export function rowChanges<T>(
+  changed: T[],
+  keyOf: (row: NoInfer<T>) => string,
+  options: { removed?: string[]; order?: string[] } = {},
+): ListChanges<T> {
+  return { changed, removed: options.removed ?? [], order: options.order ?? changed.map(keyOf) };
+}
+
+/** The items part of a `backlog` event: nothing changed until a test names what did. */
+export function itemsPart(overrides: Partial<BacklogItemsPart> = {}): BacklogItemsPart {
+  return {
+    tasks: { changed: [], removed: [], order: [] },
+    milestones: { changed: [], removed: [], order: [] },
+    subtasks: {},
+    decisions: [],
+    decisionCount: 0,
+    events: [],
+    descriptions: [],
+    briefs: {},
+    ...overrides,
   };
 }

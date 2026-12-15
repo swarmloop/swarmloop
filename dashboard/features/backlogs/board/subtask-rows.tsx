@@ -3,14 +3,14 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import Box from '@mui/material/Box';
 import { taskStateWord } from '@contract/states/state-words';
+import type { BacklogSubtaskView } from '@contract/backlog/backlog';
 import { localTime } from '../../../lib/format/format';
+import { useSubtaskLines } from '../data/use-subtask-lines';
 import { useCompactBoard } from './compact-layout';
 import type { Task } from './milestone-groups';
 import { CostCell, ROW_COLUMNS, ROW_GAP, ROW_PADDING, StateCell, TimeCell } from './task-cells';
 
-type Subtask = Task['subtasks'][number];
-
-function SubtaskRow({ subtask }: { subtask: Subtask }): ReactElement {
+function SubtaskRow({ subtask }: { subtask: BacklogSubtaskView }): ReactElement {
   const compact = useCompactBoard();
   const working = subtask.state === 'working';
   const word = taskStateWord({ status: 'running', run: { state: subtask.state } }, localTime);
@@ -66,10 +66,12 @@ function SubtaskRow({ subtask }: { subtask: Subtask }): ReactElement {
 }
 
 /** The subtasks of a split task, indented, with the columns of a task row and no drag handle. */
-export function SubtaskRows({ task }: { task: Task }): ReactElement {
+export function SubtaskRows({ name, task }: { name: string; task: Task }): ReactElement {
+  const subtasks = useSubtaskLines(name, task.slug);
+  if (subtasks === null) return <Box aria-busy="true" />;
   return (
     <Box component="ul" aria-label={`Subtasks of ${task.title}`} sx={{ m: 0, p: 0 }}>
-      {task.subtasks.map((subtask) => (
+      {subtasks.map((subtask) => (
         <SubtaskRow key={subtask.runKey} subtask={subtask} />
       ))}
     </Box>

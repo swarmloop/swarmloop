@@ -35,6 +35,8 @@ export interface FinishedRun {
   parent?: string;
   /** How many returns of a step the run records before it is done. */
   returns?: number;
+  /** The link of the merge request the run opened. */
+  mergeRequest?: string;
 }
 
 /** Stores a merged run, as the pipeline leaves it, and the rows of the logs that hold its cost and its returns: they come before the run is done, as in a real flow. */
@@ -44,6 +46,10 @@ export async function seedFinished(app: TestingModule, key: string, finished: Fi
   const run = parent ? await runs.openSubtask(key, parent.id, key) : await runs.openWaiting(key, '/target');
   if (finished.usd) await seedCall(app.get(AgentCallRepository), { runKey: key, usd: finished.usd });
   if (finished.returns !== undefined) await recordReturns(app, run, finished.returns);
+  if (finished.mergeRequest) {
+    const body = `project: web\niid: 4\nurl: ${finished.mergeRequest}\ndraft: false\n`;
+    await app.get(DocumentRepository).putDocument(run, 'merge_request', body);
+  }
   writeRunState(run, {
     status: 'done',
     currentStep: 'commit',

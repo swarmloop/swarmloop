@@ -680,7 +680,11 @@ describe('runs api', () => {
 
         const queries = app.get(RunQueriesService);
         const listed = (await queries.list()).runs;
-        expect(listed.find((run) => run.key === 'PROJ-300-t1')).toMatchObject({ parentKey: 'PROJ-300', taskId: 't1' });
+        const subtasks = (await queries.list({ part: 'all', q: '', parent: 'PROJ-300' })).runs;
+        expect(subtasks.find((run) => run.key === 'PROJ-300-t1')).toMatchObject({
+          parentKey: 'PROJ-300',
+          taskId: 't1',
+        });
         expect(listed.find((run) => run.key === 'PROJ-300')).not.toHaveProperty('parentKey');
         expect((await queries.flow('PROJ-300-t1')).parentKey).toBe('PROJ-300');
       } finally {

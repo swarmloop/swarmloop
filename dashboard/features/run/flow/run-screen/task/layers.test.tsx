@@ -6,8 +6,17 @@ import type { RunState } from '@contract/states/run-state';
 import type { SubtaskStatus } from '@contract/steps/subtask';
 import { localTime, when } from '../../../../../lib/format/format';
 import { RunList } from '../../../../runs';
+import { LiveBridgeProvider } from '../../../../shell';
 import { runSummary } from '../../../../../test/fixtures/fixtures';
 import { TaskLayers } from './layers';
+
+vi.mock('../../../../../lib/live', async () =>
+  (await import('../../../../../test/environment/fake-socket')).fakeLive(),
+);
+vi.mock('../../../../../lib/endpoints/endpoints', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  listRuns: vi.fn(),
+}));
 
 const manyFiles = Array.from({ length: 16 }, (_, index) => `server/src/file-${index}.ts`);
 const task = (id: string, extra: Partial<TaskEntry> = {}): TaskEntry => ({
@@ -51,6 +60,7 @@ function renderRunList(runs: RunSummary[]): void {
       onOpen={vi.fn()}
       onRemove={vi.fn()}
     />,
+    { wrapper: LiveBridgeProvider },
   );
 }
 
@@ -414,6 +424,7 @@ describe('TaskLayers', () => {
       name: 'Epic parent',
       title: 'Epic parent',
       taskCounts: { running: 3 },
+      tasksNeedLook: true,
     };
     const subtask = (id: string, index: number, state: RunState, stateReason: RunSummary['stateReason'] = null) => ({
       ...runSummary(),

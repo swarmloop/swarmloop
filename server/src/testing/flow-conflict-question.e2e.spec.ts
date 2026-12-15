@@ -207,7 +207,7 @@ describe('a conflict that the agent leaves open is a question up the planners', 
     expect(own?.prompt).toContain('demo still conflicts in src/readme.ts');
     expect(turn?.prompt).toContain(`runKey: ${KEY}`);
     expect(turn?.prompt).toContain(ESCALATION);
-    expect((await get(BacklogChatService).chat('shop')).turns.length).toBeGreaterThan(0);
+    expect((await get(BacklogChatService).chat('shop')).lastTurn).not.toBeNull();
     expect(['blocked', 'failed']).not.toContain((await stored()).state);
     await assertInvariants(flow.app);
   });

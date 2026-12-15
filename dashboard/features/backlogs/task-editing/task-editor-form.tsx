@@ -8,7 +8,7 @@ import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogTaskDetail, BacklogView } from '@contract/backlog/backlog';
 import type { ChangeTaskBody } from '@contract/commands/backlog-actions';
 import { addBacklogTasks, changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
@@ -34,11 +34,12 @@ function filesOf(text: string): string[] {
 /** The changed fields of an edit, only. */
 function changes(
   task: Task,
+  detail: BacklogTaskDetail,
   next: Required<Pick<ChangeTaskBody, 'title' | 'description' | 'repositories' | 'depends' | 'files' | 'milestone'>>,
 ): ChangeTaskBody {
   const body: ChangeTaskBody = {};
   if (next.title !== task.title) body.title = next.title;
-  if (next.description !== task.description) body.description = next.description;
+  if (next.description !== detail.description) body.description = next.description;
   if (next.repositories.join('\n') !== task.repositories.join('\n')) body.repositories = next.repositories;
   if (next.depends.join('\n') !== task.depends.join('\n')) body.depends = next.depends;
   if (next.files.join('\n') !== task.files.join('\n')) body.files = next.files;
@@ -50,20 +51,24 @@ function changes(
 export function TaskEditorForm({
   view,
   task,
+  detail,
   milestone,
   onView,
   onDone,
 }: {
   view: BacklogView;
   task?: Task;
+  /** The description and revision of `task`, read when it opened; given with `task`. */
+  detail?: BacklogTaskDetail;
   milestone: number | null;
   onView: (view: BacklogView) => void;
   onDone: () => void;
 }): ReactElement {
   // The task as the dialog opened with: the form, the diff and the revision all stay on it while the view reloads.
   const [opened] = useState(task);
+  const [openedDetail] = useState(detail);
   const [title, setTitle] = useState(task?.title ?? '');
-  const [description, setDescription] = useState(task?.description ?? '');
+  const [description, setDescription] = useState(detail?.description ?? '');
   const [preview, setPreview] = useState(false);
   const [repositories, setRepositories] = useState<string[]>(task?.repositories ?? view.repositories);
   const [depends, setDepends] = useState<string[]>(task?.depends ?? []);
@@ -85,10 +90,10 @@ export function TaskEditorForm({
         milestone: target,
       };
       onView(
-        opened
+        opened && openedDetail
           ? await changeBacklogTask(view.name, opened.slug, {
-              ...changes(opened, next),
-              expectedRevision: opened.revision,
+              ...changes(opened, openedDetail, next),
+              expectedRevision: openedDetail.revision,
             })
           : await addBacklogTasks(view.name, [
               {

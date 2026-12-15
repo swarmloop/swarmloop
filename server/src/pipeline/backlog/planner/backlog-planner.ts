@@ -7,6 +7,7 @@ import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import type { BacklogRecord, BacklogTurnRecord } from '../../../history/backlog/writers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { emptyChange } from '../../../live/change';
 import { LiveHub } from '../../../live/live.hub';
 import { BacklogScheduler } from '../scheduling/scheduler';
 import { PlannerTurnActions } from './actions';
@@ -305,7 +306,18 @@ export class BacklogPlanner implements OnModuleDestroy {
   /** Sends the turn's status to the dashboard. */
   private async publishTurn(backlog: BacklogRecord, turnKey: string): Promise<void> {
     const turn = await this.chat.findTurn(turnKey);
-    if (turn) this.live?.backlog({ backlog: backlog.name, turn: turnView(turn) });
+    if (!turn) return;
+    this.live?.backlog({ backlog: backlog.name, turn: turnView(turn) });
+    await this.publishCost(backlog, turn);
+  }
+
+  /** A turn's cost is part of its milestone's cost and of the backlog's summary: the milestone goes out as changed. */
+  private async publishCost(backlog: BacklogRecord, turn: BacklogTurnRecord): Promise<void> {
+    if (!this.live || !turn.usd || turn.milestoneId === null || turn.milestoneId === undefined) return;
+    const milestone = (await this.backlogs.milestones(backlog.id as number)).find(
+      (item) => item.id === turn.milestoneId,
+    );
+    if (milestone) this.live.backlogChanged({ ...emptyChange(backlog.name), milestones: [milestone.number] });
   }
 
   private async find(name: string): Promise<BacklogRecord> {

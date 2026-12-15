@@ -1,5 +1,6 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { DataSource } from 'typeorm';
+import { meterDatabase } from '../../../api/sqlite-meter.spec-helpers';
 import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -115,8 +116,8 @@ function actionParts(
 ) {
   const backlogs = db.app.get(BacklogRepository);
   const queries = backlogQueriesOn(db.app, db.clock);
-  const hub = new LiveHub();
-  const support = new BacklogActionSupport(backlogs, db.clock, hub);
+  const hub = db.app.get(LiveHub);
+  const support = new BacklogActionSupport(backlogs, db.clock);
   const stops: string[] = [];
   const commands = {
     submit: async (type: string, key: string) => {
@@ -499,7 +500,8 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
   );
   return {
     backlogs,
-    /** The live hub the actions tell after a person's write. */
+    chat: db.app.get(BacklogChatRepository),
+    /** The live hub the backlog repository tells once a transaction has committed. */
     hub,
     queries,
     actions,
@@ -513,6 +515,8 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
     documents: db.app.get(DocumentRepository),
     /** A read of the history database, for what a spec checks in its tables. */
     query: (sql: string): Promise<Record<string, unknown>[]> => db.app.get(DataSource).query(sql),
+    /** Counts the statements the history database runs while a spec's callback does. */
+    meter: meterDatabase(db.app.get(DataSource)),
     /** The recorded actions of a backlog, oldest first. */
     async actionEvents(name: string): Promise<{ facts: Record<string, string>; createdAt: string }[]> {
       const backlog = (await backlogs.findBacklog(name)) as NonNullable<

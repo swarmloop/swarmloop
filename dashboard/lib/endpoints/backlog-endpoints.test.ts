@@ -10,6 +10,9 @@ import {
   deleteBacklogTask,
   getBacklog,
   getBacklogChat,
+  getBacklogDecisions,
+  getBacklogSubtasks,
+  getBacklogTask,
   getRepositoryMain,
   listBacklogs,
   mergeBacklogTask,
@@ -37,11 +40,17 @@ describe('backlog endpoints', () => {
     await listBacklogs();
     await getBacklog('a b/c');
     await getBacklogChat('a b/c');
+    await getBacklogTask('a b', 'x/y');
+    await getBacklogDecisions('a b');
+    await getBacklogSubtasks('a b', 'x/y');
     await getRepositoryMain('own/repo');
     expect(calls()).toEqual([
       ['/backlogs'],
       ['/backlogs/a%20b%2Fc'],
       ['/backlogs/a%20b%2Fc/messages'],
+      ['/backlogs/a%20b/tasks/x%2Fy'],
+      ['/backlogs/a%20b/decisions'],
+      ['/backlogs/a%20b/tasks/x%2Fy/subtasks'],
       ['/repositories/own%2Frepo/main'],
     ]);
   });

@@ -4,8 +4,21 @@ import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { LiveGateway } from './live.gateway';
 import type { AuthService } from '../auth/sessions/auth.service';
 import { LiveHub } from '../live/live.hub';
+import { emptyChange } from '../live/change';
 import { ContainerGate } from '../sandbox/containers/container-gate';
-import { clientOf, doneOf, noPush, noUsage, rowsOf, runsOf, serverOf } from './live.gateway.spec-helpers';
+import {
+  backlogWritten,
+  clientOf,
+  doneOf,
+  noPush,
+  noBacklogLive,
+  noStats,
+  noUsage,
+  rowsOf,
+  runChanged,
+  runsOf,
+  serverOf,
+} from './live.gateway.spec-helpers';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 
 const auth = {} as AuthService;
@@ -33,6 +46,8 @@ describe('LiveGateway Done lately', () => {
       noUsage(),
       done.service,
       noPush(),
+      noStats(),
+      noBacklogLive(),
     );
     const server = serverOf(1, []);
     gateway.server = server;
@@ -54,7 +69,18 @@ describe('LiveGateway Done lately', () => {
     const { connect, gateway } = gatewayOf([item('run-1')]);
     const told = await connect();
     expect(told.map(([name]) => name)).toEqual(['server', 'runs', 'done']);
-    expect(told[2][1]).toEqual([item('run-1')]);
+    expect(told[2][1]).toEqual({ items: [item('run-1')] });
+    gateway.onModuleDestroy();
+  });
+
+  it('gives a socket that connects later the whole list, whatever an earlier socket was sent', async () => {
+    const { connect, hub, done, gateway } = gatewayOf([item('run-1')], [{ key: 'run-1', state: 'done' }]);
+    await connect();
+    done.held.items = [item('run-2'), item('run-1')];
+    hub.changed(runChanged('run-1'));
+    await jest.advanceTimersByTimeAsync(100);
+    const told = await connect();
+    expect(told.find(([name]) => name === 'done')?.[1]).toEqual({ items: [item('run-2'), item('run-1')] });
     gateway.onModuleDestroy();
   });
 
@@ -63,7 +89,7 @@ describe('LiveGateway Done lately', () => {
     await connect();
     (done.service.fromView as jest.Mock).mockClear();
     done.held.items = [item('run-2')];
-    hub.changed('run-1');
+    hub.changed(runChanged('run-1'));
     await jest.advanceTimersByTimeAsync(100);
     expect(sent()).toEqual([]);
     expect((done.service.fromView as jest.Mock).mock.calls).toEqual([]);
@@ -77,11 +103,11 @@ describe('LiveGateway Done lately', () => {
     (done.service.fromView as jest.Mock).mockClear();
     runs[1].state = 'done';
     done.held.items = [item('run-2'), item('run-1')];
-    hub.changed('run-2');
-    hub.changed('run-1');
+    hub.changed(runChanged('run-2'));
+    hub.changed(runChanged('run-1'));
     await jest.advanceTimersByTimeAsync(100);
     expect((done.service.fromView as jest.Mock).mock.calls).toHaveLength(1);
-    expect(sent()).toEqual([[item('run-2'), item('run-1')]]);
+    expect(sent()).toEqual([{ changed: [item('run-2')], removed: [], order: ['run-2', 'run-1'] }]);
     gateway.onModuleDestroy();
   });
 
@@ -89,30 +115,63 @@ describe('LiveGateway Done lately', () => {
     const { connect, hub, done, gateway, sent } = gatewayOf([item('run-1')], [{ key: 'run-1', state: 'done' }]);
     await connect();
     (done.service.fromView as jest.Mock).mockClear();
-    hub.changed('run-1');
+    hub.changed(runChanged('run-1'));
     await jest.advanceTimersByTimeAsync(100);
     expect((done.service.fromView as jest.Mock).mock.calls).toHaveLength(1);
     expect(sent()).toEqual([]);
     gateway.onModuleDestroy();
   });
 
-  it('sends one done event with the milestone when a backlog write accepts it', async () => {
+  const milestoneChange = (backlog = 'main', ...numbers: number[]) => ({
+    ...emptyChange(backlog),
+    milestones: numbers,
+  });
+
+  it('sends one done part with the milestone when a backlog write accepts it', async () => {
     const { connect, hub, done, gateway, sent } = gatewayOf([item('run-1')]);
     await connect();
-    done.held.items = [item('web/1', true), item('run-1')];
-    hub.backlogWritten();
+    done.held.items = [item('main/1', true), item('run-1')];
+    done.held.accepted.add(1);
+    hub.backlogChanged(milestoneChange('main', 1));
     await jest.advanceTimersByTimeAsync(100);
-    expect(sent()).toEqual([[item('web/1', true), item('run-1')]]);
+    expect(sent()).toEqual([{ changed: [item('main/1', true)], removed: [], order: ['main/1', 'run-1'] }]);
     gateway.onModuleDestroy();
   });
 
-  it('sends a done event after a backlog event that changes the items', async () => {
+  it('sends the milestone out again when a write stops it being accepted', async () => {
+    const { connect, hub, done, gateway, sent } = gatewayOf([item('main/1', true)]);
+    done.held.accepted.add(1);
+    await connect();
+    done.held.items = [];
+    done.held.accepted.delete(1);
+    hub.backlogChanged(milestoneChange('main', 1));
+    await jest.advanceTimersByTimeAsync(100);
+    expect(sent()).toEqual([{ changed: [], removed: ['main/1'], order: [] }]);
+    gateway.onModuleDestroy();
+  });
+
+  it("works nothing out for a milestone's cost or a task move, which leave its acceptance as it was", async () => {
+    const { connect, hub, done, gateway, sent } = gatewayOf([item('run-1')]);
+    await connect();
+    (done.service.fromView as jest.Mock).mockClear();
+    done.held.items = [item('run-2')];
+    hub.backlogChanged(milestoneChange('main', 1));
+    hub.backlogChanged({ ...emptyChange('main'), tasks: ['task'] });
+    await jest.advanceTimersByTimeAsync(100);
+    expect(sent()).toEqual([]);
+    expect((done.service.fromView as jest.Mock).mock.calls).toEqual([]);
+    expect((done.service.acceptedAmong as jest.Mock).mock.calls).toEqual([['main', [1]]]);
+    gateway.onModuleDestroy();
+  });
+
+  it('works nothing out for a backlog event', async () => {
     const { connect, hub, done, gateway, sent } = gatewayOf([]);
     await connect();
     done.held.items = [item('web/1', true)];
     hub.backlog({} as never);
     await jest.advanceTimersByTimeAsync(100);
-    expect(sent()).toEqual([[item('web/1', true)]]);
+    expect(sent()).toEqual([]);
+    expect((done.service.fromView as jest.Mock).mock.calls).toEqual([]);
     gateway.onModuleDestroy();
   });
 
@@ -130,8 +189,8 @@ describe('LiveGateway Done lately', () => {
 
   it('works nothing out before a first connect', async () => {
     const { hub, done, gateway, sent } = gatewayOf([item('run-1')]);
-    hub.changed('run-1');
-    hub.backlogWritten();
+    hub.changed(runChanged('run-1'));
+    hub.backlogChanged(backlogWritten());
     await jest.advanceTimersByTimeAsync(100);
     expect(sent()).toEqual([]);
     expect((done.service.fromView as jest.Mock).mock.calls).toEqual([]);

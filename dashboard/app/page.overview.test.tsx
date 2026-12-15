@@ -78,7 +78,7 @@ describe('Overview page', () => {
     const next = answer();
     const pick = next.scopes[1].milestones[0];
     pick.block.tasks = { ...pick.block.tasks, merged: 19, running: 0, waiting: 1, percent: 95 };
-    act(() => receive('overview', next));
+    act(() => receive('overview', { range: 'week', part: { view: next } }));
     expect(await screen.findByText('19 of 20 merged')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /^Tasks: merged 19/ })).toBeInTheDocument();
   });

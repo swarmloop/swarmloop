@@ -31,7 +31,7 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly figures: FinalFiguresStore,
     @Optional() private readonly live?: LiveHub,
   ) {
-    this.stop = this.live?.onChanged((key) => this.enqueue(() => this.observe(key))) ?? null;
+    this.stop = this.live?.onChanged(({ key }) => this.enqueue(() => this.observe(key))) ?? null;
   }
 
   /** Resolves when every change seen so far is written. */

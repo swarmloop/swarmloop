@@ -4,6 +4,7 @@ import Dialog from '@mui/material/Dialog';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import type { BacklogView } from '@contract/backlog/backlog';
+import { useTaskDescription } from '../data/use-task-description';
 import { TaskEditorForm } from './task-editor-form';
 
 type Task = BacklogView['tasks'][number];
@@ -22,11 +23,21 @@ export function TaskEditorDialog({
   onView: (view: BacklogView) => void;
   onClose: () => void;
 }): ReactElement {
+  const detail = useTaskDescription(view.name, task);
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="task-editor-title">
       <DialogTitle id="task-editor-title">{task ? 'Edit task' : 'New task'}</DialogTitle>
       <DialogContent sx={{ pt: 1 }}>
-        <TaskEditorForm view={view} task={task} milestone={milestone} onView={onView} onDone={onClose} />
+        {task && detail === null ? null : (
+          <TaskEditorForm
+            view={view}
+            task={task}
+            detail={detail ?? undefined}
+            milestone={milestone}
+            onView={onView}
+            onDone={onClose}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -35,7 +35,7 @@ export class EventRepository {
         await manager.query(`UPDATE runs SET returns = returns + 1 WHERE id = ?`, [run.id]);
       }
     });
-    this.live?.changed(run.key);
+    this.live?.changed({ kind: 'loop', key: run.key });
   }
 
   async listLoops(runId: number): Promise<LoopEventEntity[]> {

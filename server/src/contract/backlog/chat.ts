@@ -1,4 +1,15 @@
 import type { AttachmentRef } from '../documents/attachments';
+import type { ListChanges } from '../views/list-changes';
+import type { RunBrief } from '../views/run-brief';
+import type {
+  BacklogDecisionView,
+  BacklogMilestoneView,
+  BacklogSubtaskView,
+  BacklogSummary,
+  BacklogTaskDetail,
+  BacklogTaskView,
+  BacklogView,
+} from './backlog';
 
 export type MessageAuthor = 'person' | 'planner';
 
@@ -54,7 +65,8 @@ export interface BacklogTurnView {
 export interface BacklogChatView {
   messages: BacklogMessageView[];
   older: number;
-  turns: BacklogTurnView[];
+  /** The planner's newest turn; null before it has had one. */
+  lastTurn: BacklogTurnView | null;
 }
 
 /** The body of `POST /backlogs/:name/messages`. @public */
@@ -64,9 +76,37 @@ export interface PostBacklogMessageBody {
   attachments?: string[];
 }
 
-/** What the live socket sends when a backlog's conversation changes. */
+/** What a write or a batch of run changes changed of one backlog's page: only the items it touched. */
+export interface BacklogItemsPart {
+  /** The backlog's repositories, merge mode and paused flag, when one of them changed. */
+  own?: Pick<BacklogView, 'repositories' | 'mergeMode' | 'paused'>;
+  /** The task rows that changed (by slug), the slugs that are gone and the slugs in the backlog's task order. */
+  tasks: ListChanges<BacklogTaskView>;
+  /** The milestones that changed (by number), with their money and time left, and the numbers in order. */
+  milestones: ListChanges<BacklogMilestoneView>;
+  /** The subtask lines that changed (by run key) of each epic task (by slug) whose subtask a change touched, and the run keys in the lines' order. */
+  subtasks: Record<string, ListChanges<BacklogSubtaskView>>;
+  /** The whole requirements list, when a requirement changed. */
+  requirements?: BacklogView['requirements'];
+  /** The decisions added, oldest first. */
+  decisions: BacklogDecisionView[];
+  /** How many decisions the backlog has now. */
+  decisionCount: number;
+  /** The events added, newest first. */
+  events: BacklogView['events'];
+  /** The descriptions of the tasks whose description a write changed. */
+  descriptions: BacklogTaskDetail[];
+  /** The brief of each of the backlog's runs whose brief sources changed, by run key. */
+  briefs: Record<string, RunBrief>;
+}
+
+/** What the live socket sends when a backlog's conversation or page changes. */
 export interface LiveBacklog {
   backlog: string;
   message?: BacklogMessageView;
   turn?: BacklogTurnView;
+  /** The items of the backlog's page that changed. */
+  items?: BacklogItemsPart;
+  /** The backlog's entry of the list (by name), sent with its items, and the names in the list's order. */
+  summaries?: ListChanges<BacklogSummary>;
 }

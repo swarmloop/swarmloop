@@ -226,6 +226,9 @@ export function keepsWrittenState(run: Pick<RunEntity, 'status' | 'state' | 'sta
   return code !== undefined && !FACT_REASONS.includes(code);
 }
 
+/** The columns `writeOpenItemState` writes. */
+export const OPEN_ITEM_COLUMNS: readonly (keyof RunEntity)[] = ['state', 'stateReason'];
+
 /**
  * Sets the state of a run from the facts of its open items, in memory. A row that `keepsWrittenState` stays as its
  * writer stored it. Persist it with `RunOpenItems.hold`.

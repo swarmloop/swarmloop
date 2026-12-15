@@ -1,4 +1,4 @@
-import type { RunEntity } from '../entities';
+import type { RunEntity } from '../../entities';
 import { runOver } from './run-over';
 
 type Shape = 'plain' | 'epic' | 'part';

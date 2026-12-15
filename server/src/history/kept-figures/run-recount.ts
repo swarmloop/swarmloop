@@ -1,5 +1,5 @@
 import type { EntityManager } from 'typeorm';
-import { activeMsOfRuns } from '../runs/run-durations';
+import { activeMsOfRuns } from '../runs/reads/run-durations';
 import { NON_RETURN_COUNTERS } from '../visits/loop-detail';
 
 /** Sets each run's kept figures to the sums of its call, step and loop rows, and marks those rows kept. */
