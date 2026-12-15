@@ -237,6 +237,15 @@ describe('the plan skill, Screens', () => {
       expect(screens).not.toContain("among the run's reference images");
     });
 
+    it('takes an attached picture as the mockup of its page, named in approvedLooks, with nothing drawn or asked', () => {
+      expect(screens).toContain(
+        "A picture the person attached to the task or its epic as a page's approved look is that page's mockup.",
+      );
+      expect(screens).toContain('Name it with its page in `approvedLooks`, by its path in the Attachments section.');
+      expect(screens).toContain('Draw no mockup for that page and ask no one to approve it.');
+      expect(screens).not.toContain('it is approved as any drawn mockup is');
+    });
+
     it('draws a mockup with its data at real size, and asks the planner when the brief names none', () => {
       expect(screens).toContain('the most entries each list on it shows and the longest texts');
       expect(screens).toContain('ask your planner through `questions` (a part: `question`) before you draw');

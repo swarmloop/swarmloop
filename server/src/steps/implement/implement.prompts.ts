@@ -122,19 +122,27 @@ function renderLines(offer: Pick<RenderOffer, 'pages' | 'references' | 'looks'>)
   ];
 }
 
-/** What a pass is told of a page it builds from a mockup its own plan drew: that page's look is judged against it. */
+/** What a pass is told of a page it builds from a mockup its own plan drew or from an approved picture: that page's look is judged against it. */
 function lookLines(looks: RenderOffer['looks']): string[] {
   if (looks.length === 0) {
     return [];
   }
+  const pictured = looks.some((look) => look.pictures);
   return [
-    'This change builds these pages from a mockup its plan drew, so their look is judged against it:',
-    ...looks.flatMap(({ page, renders }) =>
+    pictured
+      ? 'This change builds these pages from a mockup its plan drew or from a picture the person approved, so their look is judged against it:'
+      : 'This change builds these pages from a mockup its plan drew, so their look is judged against it:',
+    ...looks.flatMap(({ page, renders, pictures }) =>
       renders.length > 0
-        ? renders.map((render) => `- ${page}, ${render.width}x${render.height}: mockup render ${render.path}`)
+        ? renders.map(
+            (render) =>
+              `- ${page}, ${render.width}x${render.height}: ${pictures ? 'approved picture' : 'mockup render'} ${render.path}`,
+          )
         : [`- ${page}: the mockup has no render yet`],
     ),
-    'Compare each render with the mockup render of the same size by look, as the Screens section of your skill says; the data is the same and one renderer draws both, so correct every visible difference.',
+    pictured
+      ? 'Compare each render with the mockup render or the approved picture of the same size by look, as the Screens section of your skill says; correct every visible difference.'
+      : 'Compare each render with the mockup render of the same size by look, as the Screens section of your skill says; the data is the same and one renderer draws both, so correct every visible difference.',
   ];
 }
 

@@ -1,15 +1,18 @@
 import 'reflect-metadata';
 import { memorySlot } from './memory-agent-steps';
-import { readFileSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { AgentLaunchPrep } from '../agent/launch/prep';
 import { PlanChatService } from '../api/backlogs/plan-chat.service';
 import { RunsController } from '../api/runs.controller';
+import type { RunEntity } from '../history/entities';
 import { AppConfig } from '../config/env/env';
+import { resolveRepoRoot } from '../config/env/repo-root';
 import { testEnv } from '../config/env/env.spec-helpers';
-import { attachmentsDir } from '../history/files/run-paths';
+import { attachmentsDir, imagesDir } from '../history/files/run-paths';
 import { AttachmentStore } from '../history/files/attachment-store';
 import { DocumentRepository } from '../history/documents/document.repository';
+import { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { RunRepository } from '../history/runs/run.repository';
 import { ClaudeRuntime } from '../integrations/agent-runtime/claude/claude.runtime';
 import { createFlowHarness } from './flow-harness';
@@ -40,7 +43,7 @@ describe('files with a message or a new run', () => {
   const stage = (name: string, text: string) => flow.app.app.get(AttachmentStore).stage(name, Buffer.from(text));
 
   /** The mounts the real launch prep gives a visit of this run. */
-  function mountsOf(step: string): string[] {
+  function mountsOf(step: string, own: { runKey?: string; epicKeys?: string[] } = {}): string[] {
     const config = flow.app.app.get(AppConfig);
     const prep = new AgentLaunchPrep(new AppConfig(testEnv({ SWARMLOOP_ROOT: config.env.SWARMLOOP_ROOT })));
     const launch = prep.prepare(
@@ -53,7 +56,8 @@ describe('files with a message or a new run', () => {
         agentCalls: 0,
         spentUsd: 0,
         resumeChatId: null,
-        runKey: KEY,
+        runKey: own.runKey ?? KEY,
+        epicKeys: own.epicKeys,
         step,
         attemptId: 'attempt-1',
         mounts: [{ hostPath: flow.tree, containerPath: '/work/demo' }],
@@ -113,5 +117,62 @@ describe('files with a message or a new run', () => {
       expect(freshPrompt ?? '').not.toContain('Attachments');
     }
     expect(mountsOf('implement').filter((mount) => mount.startsWith(LIST))).toEqual([]);
+  });
+
+  /** One visit of `part` through the app's real launcher, as the implement step makes it. */
+  async function visitOf(part: RunEntity): Promise<(typeof blocks.prompts)[number]> {
+    await flow.app.app.get(AgentLauncher).launch({
+      root: resolveRepoRoot(flow.app.app.get(AppConfig).env.SWARMLOOP_ROOT, __dirname),
+      run: part,
+      key: part.key,
+      step: 'implement',
+      mode: 'agent',
+      tools: 'write',
+      runtime: 'claude',
+      model: 'claude-sonnet-5-5',
+      timeLimitMs: 20_000,
+      prompt: 'build the screen',
+      workspace: flow.tree,
+      mounts: [{ hostPath: flow.tree, containerPath: '/work/demo' }],
+    });
+    return blocks.prompts[blocks.prompts.length - 1];
+  }
+
+  async function epicWithFiles(): Promise<RunEntity> {
+    const runs = flow.app.app.get(RunRepository);
+    const epic = await remember(runs, flow.app.app.get(DocumentRepository), KEY, 'implement', 'running');
+    const file = await stage('brief.md', 'the brief');
+    await flow.app.app.get(AttachmentStore).claim(KEY, [file.id]);
+    const pictures = join(imagesDir(flow.app.app.get(AppConfig), KEY), 'plan', '1');
+    mkdirSync(pictures, { recursive: true });
+    writeFileSync(join(pictures, 'backlog.png'), 'png');
+    return epic;
+  }
+
+  it("a part of an epic sees its epic's attachments and approved mockup, read only, and its prompt says where", async () => {
+    const epic = await epicWithFiles();
+    const part = await flow.app.app.get(RunRepository).openSubtask(`${KEY}-a`, epic.id, 'a');
+
+    const sent = await visitOf(part);
+
+    expect(sent.epicKeys).toEqual([KEY]);
+    expect(sent.prompt).toContain(`- /work/brief/epics/${KEY}/attachments/brief.md`);
+    expect(sent.prompt).toContain(`- /work/brief/epics/${KEY}/images/`);
+    const mounts = mountsOf('implement', { runKey: part.key, epicKeys: sent.epicKeys });
+    expect(mounts).toContain(`/work/brief/epics/${KEY}/attachments (read only)`);
+    expect(mounts).toContain(`/work/brief/epics/${KEY}/images (read only)`);
+    expect(mounts.filter((mount) => mount.startsWith(`${LIST}`) || mount.startsWith('/work/brief/images'))).toEqual([]);
+  });
+
+  it('a run that is not a part mounts nothing of another run', async () => {
+    const epic = await epicWithFiles();
+
+    const sent = await visitOf(epic);
+
+    expect(sent.epicKeys).toEqual([]);
+    expect(sent.prompt).not.toContain('/work/brief/epics');
+    expect(mountsOf('implement', { runKey: epic.key, epicKeys: sent.epicKeys })).not.toContainEqual(
+      expect.stringContaining('/work/brief/epics'),
+    );
   });
 });

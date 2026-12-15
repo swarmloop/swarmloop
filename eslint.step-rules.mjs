@@ -50,6 +50,7 @@ export const stepRuleBlocks = [
       'server/src/steps/step.ts', // checks the stored plan and the required kind before a step starts
       'server/src/steps/run-rebase.ts', // a rebase of a stopped run has no visit to write through
       'server/src/steps/shared/planning/current-plan.ts', // reads the newest plan result of the run
+      'server/src/steps/shared/screens/approved-looks.ts', // reads the stored plan result of the run and of each run above it, for the pages whose look the person approved: implement, checks and code review judge them outside the plan's own visit
       'server/src/steps/shared/planning/amendment.ts', // reads the plan chat revisions written after the latest implement visit
       'server/src/steps/shared/questions/stored-answer-errors.ts', // reads the validation errors attached to the agent's latest failed visit
       'server/src/steps/shared/visits/handoff.ts', // reads and merges the handoff document

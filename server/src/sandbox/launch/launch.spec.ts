@@ -486,6 +486,35 @@ describe('sandbox launch', () => {
       expect(() => sandboxArgs(under('/work/brief/attachments/sub'), home)).toThrow('sandbox mount is not allowed');
     });
 
+    it('lets the read-only attachments and images folders of an epic through and refuses them writable', () => {
+      const epic = (folder: string, readonly: boolean) =>
+        launch({
+          mounts: [
+            { hostPath: `/data/runs/EPIC-1/${folder}`, containerPath: `/work/brief/epics/EPIC-1/${folder}`, readonly },
+          ],
+        });
+      for (const folder of ['attachments', 'images']) {
+        expect(sandboxArgs(epic(folder, true), home).join(' ')).toContain(
+          `dst=/work/brief/epics/EPIC-1/${folder},readonly=true`,
+        );
+        expect(() => sandboxArgs(epic(folder, false), home)).toThrow('sandbox mount is not allowed');
+      }
+    });
+
+    it("refuses any other path under an epic's brief folder", () => {
+      const under = (containerPath: string) =>
+        launch({ mounts: [{ hostPath: '/data/runs/EPIC-1/other', containerPath, readonly: true }] });
+      for (const path of [
+        '/work/brief/epics/EPIC-1',
+        '/work/brief/epics/EPIC-1/other',
+        '/work/brief/epics/EPIC-1/images/sub',
+        '/work/brief/epics/../images',
+        '/work/brief/epics/bad key/images',
+      ]) {
+        expect(() => sandboxArgs(under(path), home)).toThrow('sandbox mount is not allowed');
+      }
+    });
+
     it('refuses a symlink that leaves the allowed roots', () => {
       const base = realpathSync(mkdtempSync(join(tmpdir(), 'swarmloop-link-')));
       mkdirSync(join(base, 'repo'));

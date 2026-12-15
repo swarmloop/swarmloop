@@ -1,7 +1,7 @@
 import { isAbsolute, resolve, sep } from 'path';
 import { RUN_LOGS_PATH } from '../../core/output/run-logs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { BRIEF_FOLDERS, BRIEF_MOUNT, briefFolderPath } from '../../core/files/brief-folders';
+import { BRIEF_MOUNT, isBriefFolderPath } from '../../core/files/brief-folders';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { assertInsideWork } from '../mounts/allowed-path';
 import type { ProjectLaunch } from './types';
@@ -61,8 +61,7 @@ function mustBeInsideWork(mount: SandboxMount, emptyWork: string): boolean {
 }
 
 export function assertMount(mount: SandboxMount, home: string, workRoots: string[], emptyWork: string): void {
-  const files =
-    BRIEF_FOLDERS.some((folder) => briefFolderPath(folder) === mount.containerPath) && mount.readonly === true;
+  const files = isBriefFolderPath(mount.containerPath) && mount.readonly === true;
   if (!files && !WORKTREE.test(mount.containerPath) && !isGitMetadata(mount.containerPath)) {
     throw new SwarmloopError('sandbox mount is not allowed');
   }

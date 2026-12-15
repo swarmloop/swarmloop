@@ -148,7 +148,7 @@ function textOf(answer: ScriptedAnswer, script: string): string {
  */
 export class BlockAgentRunner {
   readonly steps: string[] = [];
-  readonly prompts: { step: string; prompt: string; freshPrompt?: string }[] = [];
+  readonly prompts: { step: string; prompt: string; freshPrompt?: string; epicKeys?: string[] }[] = [];
   private readonly scripts: Map<string, ScriptedAnswer[]>;
   private readonly defaults: Record<string, unknown>;
 
@@ -166,10 +166,16 @@ export class BlockAgentRunner {
     resultName?: string;
     runKey?: string;
     chatKey?: string;
+    epicKeys?: string[];
   }): Promise<AgentRunResult> {
     const script = scriptOf(input);
     if (script !== 'plan-turn') this.steps.push(script);
-    this.prompts.push({ step: script, prompt: input.prompt ?? '', freshPrompt: input.freshPrompt });
+    this.prompts.push({
+      step: script,
+      prompt: input.prompt ?? '',
+      freshPrompt: input.freshPrompt,
+      epicKeys: input.epicKeys,
+    });
     const next = this.scripts.get(script)?.shift();
     const asked =
       script === 'plan' && input.prompt?.includes(PERSON_WORDS) ? DEFAULT_PLAN_REPLY : this.defaults[script];
