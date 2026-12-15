@@ -127,13 +127,43 @@ function fileRow(
   return { name, path, body: encoding === 'base64' ? null : (body ?? null) };
 }
 
+/** The plan's note of each task, by task id: what a task's note is when no live wait of its run replaces it. */
+export type TaskNotes = ReadonlyMap<string, string>;
+
+export function sourceNotes(documents: DocumentEntity[]): TaskNotes {
+  const notes = parseSubtasks(latest(documents, 'subtasks')).flatMap((task): [string, string][] =>
+    task.note ? [[task.id, task.note]] : [],
+  );
+  return new Map(notes);
+}
+
 /** Live waits replace stored waits; ordinary pass notes remain after a child resumes. */
-function taskNote(task: Subtask, children: TaskRuns): string | undefined {
-  const run = children.get(task.id);
-  if (!run) return task.note;
-  const live = runWaitNote(task, run);
-  const storedWait = task.note?.startsWith(`${task.id} waits for `) || task.note?.startsWith(`${task.id} asks `);
-  return live ?? (storedWait ? undefined : task.note);
+export function shownNote(
+  id: string,
+  source: string | undefined,
+  run: Parameters<typeof runWaitNote>[1] | undefined,
+): string | undefined {
+  if (!run) return source;
+  const live = runWaitNote({ id }, run);
+  const storedWait = source?.startsWith(`${id} waits for `) || source?.startsWith(`${id} asks `);
+  return live ?? (storedWait ? undefined : source);
+}
+
+type WaitingLine = Pick<TaskEntry, 'id' | 'title' | 'depends' | 'status' | 'waitsFor'>;
+
+/** What a waiting or pending task still waits for, by the titles of the tasks it depends on, from the statuses the lines show. */
+export function withWaits<T extends WaitingLine>(lines: T[]): T[] {
+  const titles = new Map(lines.map((line) => [line.id, line.title]));
+  return lines.map(({ waitsFor: _, ...line }) =>
+    line.status === 'waiting' || line.status === 'pending'
+      ? ({ ...line, waitsFor: unmetDepends(line, lines).map((id) => titles.get(id) ?? id) } as T)
+      : (line as unknown as T),
+  );
+}
+
+/** The merge queue: the lines that are green, in line order. */
+export function mergeQueueOf(lines: Pick<TaskEntry, 'id' | 'title' | 'status'>[]): { id: string; title: string }[] {
+  return lines.filter((line) => line.status === 'green').map(({ id, title }) => ({ id, title }));
 }
 
 /** The tasks plan-improve approved, in plan order. Empty for a run that does not split. */
@@ -146,25 +176,23 @@ export function taskEntries(
     return [];
   }
   const tasks = parseSubtasks(latest(documents, 'subtasks'));
-  const titles = new Map(tasks.map((task) => [task.id, task.title]));
-  return tasks.map((task, index) => {
-    const status = shownTaskState(task, children.get(task.id));
-    return {
-      id: task.id,
-      index,
-      title: task.title,
-      files: task.files,
-      proof: task.proof,
-      depends: task.depends,
-      status,
-      ...(etas.has(task.id) ? { eta: etas.get(task.id) } : {}),
-      note: taskNote(task, children),
-      ...(status === 'waiting' || status === 'pending'
-        ? { waitsFor: unmetDepends(task, tasks).map((id) => titles.get(id) ?? id) }
-        : {}),
-      ...(children.has(task.id) ? { run: children.get(task.id) } : {}),
-    };
-  });
+  return withWaits(
+    tasks.map((task, index) => {
+      const run = children.get(task.id);
+      return {
+        id: task.id,
+        index,
+        title: task.title,
+        files: task.files,
+        proof: task.proof,
+        depends: task.depends,
+        status: shownTaskState(task, run),
+        ...(etas.has(task.id) ? { eta: etas.get(task.id) } : {}),
+        note: shownNote(task.id, task.note, run),
+        ...(run ? { run } : {}),
+      };
+    }),
+  );
 }
 
 /** The one-line status of a split run's tasks, once the run is at implement or past it. */
@@ -203,10 +231,8 @@ export function taskView(
 ): Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'decisions'> {
   const tasks = taskEntries(documents, children, etas);
   const line = taskLine(documents, currentStep);
-  const shown = new Map(tasks.map((task) => [task.id, task.status]));
-  const subtasks = parseSubtasks(latest(documents, 'subtasks'));
-  const queue = subtasks.filter((task) => shown.get(task.id) === 'green').map(({ id, title }) => ({ id, title }));
-  const decisions = decisionsOf(latest(documents, 'contract'), subtasks);
+  const queue = mergeQueueOf(tasks);
+  const decisions = decisionsOf(latest(documents, 'contract'), parseSubtasks(latest(documents, 'subtasks')));
   return {
     ...(tasks.length > 0 ? { tasks } : {}),
     ...(line ? { taskLine: line } : {}),

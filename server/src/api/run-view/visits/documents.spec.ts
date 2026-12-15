@@ -1,8 +1,13 @@
 import type { DocumentEntity } from '../../../history/entities';
+import type { TaskEntry } from '../../../contract/api';
 import {
   belongsToVisit,
   decisionsOf,
   interruptionOf,
+  mergeQueueOf,
+  shownNote,
+  sourceNotes,
+  withWaits,
   taskEntries,
   taskLine,
   taskView,
@@ -99,6 +104,23 @@ describe('taskEntries', () => {
     const run = { key: 'p-1-c', state: 'working' as const, currentStep: 'implement', usd: 0, durationMs: 0 };
     const entries = taskEntries([approved, tasks], new Map([['c', run]]));
     expect(entries.map((entry) => entry.waitsFor)).toEqual([undefined, [], undefined]);
+  });
+
+  it('computes waitsFor from the shown statuses, not the plan statuses', () => {
+    const tasks = doc('subtasks', JSON.stringify([task('a', []), task('b', ['a'])]));
+    const merged = {
+      key: 'p-1-a',
+      state: 'done' as const,
+      outcome: 'merged' as const,
+      currentStep: 'merge',
+      usd: 0,
+      durationMs: 0,
+    };
+    const entries = taskEntries([approved, tasks], new Map([['a', merged]]));
+    expect(entries.map((entry) => [entry.status, entry.waitsFor])).toEqual([
+      ['merged', undefined],
+      ['waiting', []],
+    ]);
   });
 
   it('shows nothing before plan-improve approved the plan, or without tasks', () => {
@@ -297,5 +319,49 @@ describe('documentView', () => {
   it('shows a Markdown handoff as stored and leaves other kinds untouched', () => {
     expect(documentView(doc('handoff', '## plan\n- a\n')).body).toBe('## plan\n- a\n');
     expect(documentView(doc('plan', '[{"step":"x","body":"y"}]')).body).toBe('[{"step":"x","body":"y"}]');
+  });
+});
+
+describe('the one rule of the task section', () => {
+  const line = (id: string, status: 'green' | 'waiting' | 'merged', depends: string[] = []): TaskEntry => ({
+    id,
+    index: 0,
+    files: [],
+    proof: '',
+    title: `Task ${id}`,
+    depends,
+    status,
+  });
+
+  it('gives waitsFor to waiting lines by the titles of their unmet dependencies, and drops a stale one', () => {
+    const lines = [line('a', 'green'), line('b', 'waiting', ['a']), { ...line('c', 'merged'), waitsFor: ['x'] }];
+    expect(withWaits(lines).map((item) => item.waitsFor)).toEqual([undefined, ['Task a'], undefined]);
+  });
+
+  it('queues the green lines in line order', () => {
+    expect(mergeQueueOf([line('a', 'green'), line('b', 'waiting'), line('c', 'green')])).toEqual([
+      { id: 'a', title: 'Task a' },
+      { id: 'c', title: 'Task c' },
+    ]);
+  });
+
+  it('shows the live wait, else the plan note unless it is a stored wait', () => {
+    const waiting = {
+      state: 'waiting' as const,
+      stateReason: { code: 'RUNTIME_LIMIT', message: 'limit' },
+    };
+    expect(shownNote('b', 'passed once', waiting)).toBe('b waits for the agent limit');
+    expect(shownNote('b', 'passed once', { state: 'working' })).toBe('passed once');
+    expect(shownNote('b', 'b waits for a: x', { state: 'working' })).toBeUndefined();
+    expect(shownNote('b', 'b waits for a: x', undefined)).toBe('b waits for a: x');
+  });
+
+  it('keeps the notes the plan gives its tasks', () => {
+    const plan = [
+      { id: 'a', title: 'A', description: '', depends: [], files: [], proof: '', status: 'pending', note: 'one' },
+      { id: 'b', title: 'B', description: '', depends: [], files: [], proof: '', status: 'pending' },
+    ];
+    const tasks = { kind: 'subtasks', body: JSON.stringify(plan) } as DocumentEntity;
+    expect([...sourceNotes([tasks])]).toEqual([['a', 'one']]);
   });
 });

@@ -20,7 +20,13 @@ import {
 } from '../../core/input/backlog-inputs';
 import { input } from '../../core/input/pipe';
 import { PhaseTimes, SLOW_MS } from '../../core/output/phase-times';
-import type { BacklogSummary, BacklogView } from '../../contract/backlog/backlog';
+import type {
+  BacklogDecisionView,
+  BacklogSubtaskView,
+  BacklogSummary,
+  BacklogTaskDetail,
+  BacklogView,
+} from '../../contract/backlog/backlog';
 import type {
   AddItemBody,
   AddRepositoryBody,
@@ -72,6 +78,27 @@ export class BacklogsController {
       this.logger.warn(`GET /backlogs/${name} took ${phases.took()} ms: ${phases.line()}`);
     }
     return view;
+  }
+
+  @Get(':name/tasks/:slug')
+  taskDetail(
+    @Param('name', input(backlogName)) name: string,
+    @Param('slug', input(taskSlug)) slug: string,
+  ): Promise<BacklogTaskDetail> {
+    return this.queries.taskDetail(name, slug);
+  }
+
+  @Get(':name/decisions')
+  decisions(@Param('name', input(backlogName)) name: string): Promise<BacklogDecisionView[]> {
+    return this.queries.decisions(name);
+  }
+
+  @Get(':name/tasks/:slug/subtasks')
+  subtaskLines(
+    @Param('name', input(backlogName)) name: string,
+    @Param('slug', input(taskSlug)) slug: string,
+  ): Promise<BacklogSubtaskView[]> {
+    return this.queries.subtaskLines(name, slug);
   }
 
   @Post(':name/run')

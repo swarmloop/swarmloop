@@ -1,11 +1,13 @@
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { milestoneWork } from '../../contract/steps/milestone-work';
 import { PhaseTimes } from '../../core/output/phase-times';
 import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { backlogHarness } from './main/backlog.spec-helpers';
+import type { BacklogChange } from '../../live/change';
 import { backlogQueriesOn } from './queries.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
@@ -73,7 +75,11 @@ describe('BacklogQueries view', () => {
 
       const view = await backlogQueriesOn(h.db.app, h.db.clock).view('shop');
 
-      expect(view.tasks[0]).toMatchObject({ usd: 3, subtasks: [{ runKey: 'pay-1-a', usd: 2 }] });
+      expect(view.tasks[0]).toMatchObject({ usd: 3, subtaskCounts: { running: 1 } });
+      expect((await backlogQueriesOn(h.db.app, h.db.clock).subtaskLines('shop', 'pay'))[0]).toMatchObject({
+        runKey: 'pay-1-a',
+        usd: 2,
+      });
       expect(view.milestones[0].cost).toEqual({ usd: 3.5, tasksUsd: 3, plannerUsd: 0.5 });
       expect(view.milestones[0].etaMs).toBeGreaterThan(0);
     }));
@@ -183,5 +189,124 @@ describe('BacklogQueries list', () => {
       await backlogQueriesOn(h.db.app, h.db.clock).list(phases);
 
       expect(phases.line()).toMatch(/^backlogs \d+ ms, active tasks \d+ ms, money \d+ ms, time left \d+ ms$/);
+    }));
+});
+
+function changeOf(overrides: Partial<BacklogChange>): BacklogChange {
+  return {
+    backlog: 'shop',
+    own: false,
+    mergeMode: false,
+    tasks: [],
+    descriptions: [],
+    removedTasks: [],
+    milestones: [],
+    decisions: 0,
+    requirements: false,
+    events: 0,
+    ...overrides,
+  };
+}
+
+describe('BacklogQueries itemsPart', () => {
+  it('reads only the task rows and the milestones the change names, as the whole view shows them', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const view = await queries.view('shop');
+
+      const part = await queries.itemsPart(changeOf({ tasks: ['run', 'split'], descriptions: ['run'] }));
+
+      expect(part.tasks).toEqual(view.tasks.filter((task) => ['run', 'split'].includes(task.slug)));
+      expect(part.milestones).toEqual([view.milestones[0]]);
+      expect(part.descriptions).toEqual([
+        { slug: 'run', revision: expect.any(Number), description: expect.any(String) },
+      ]);
+      expect(part).toMatchObject({ removedTasks: [], decisions: [], events: [], decisionCount: 0, briefs: {} });
+      expect(part).not.toHaveProperty('own');
+      expect(part).not.toHaveProperty('requirements');
+    }));
+
+  it('reads the backlog fields, every task row and the requirements when they changed', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const view = await queries.view('shop');
+
+      const part = await queries.itemsPart(changeOf({ own: true, mergeMode: true, requirements: true }));
+
+      expect(part.own).toEqual({ repositories: view.repositories, mergeMode: view.mergeMode, paused: view.paused });
+      expect(part.tasks).toEqual(view.tasks);
+      expect(part.requirements).toEqual(view.requirements);
+    }));
+
+  it('takes the milestones the change names with those of the rows, and no task row for a pause', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const view = await queries.view('shop');
+
+      const moved = await queries.itemsPart(changeOf({ tasks: ['other'], milestones: [1] }));
+      const paused = await queries.itemsPart(changeOf({ own: true }));
+
+      expect(moved.milestones).toEqual(view.milestones);
+      expect(paused.own).toBeDefined();
+      expect(paused.tasks).toEqual([]);
+      expect(paused.milestones).toEqual([]);
+    }));
+
+  it('takes the merge requests of a task from the memory unless the task is to be read again, or every task is', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const stored = 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n';
+      await h.db.app.get(DocumentRepository).putDocument((await h.runs.findRun('run-1'))!, 'merge_request', stored);
+      const view = await queries.view('shop');
+      const change = changeOf({ tasks: ['run'] });
+      const held = () => new Map([['run-1', ['https://held.example/1']]]);
+      const mergeRequestsOf = (part: Awaited<ReturnType<typeof queries.itemsPart>>) => part.tasks[0].mergeRequests;
+
+      const memory = { known: held(), reread: new Set<string>() };
+      const kept = await queries.itemsPart(change, memory);
+      const again = await queries.itemsPart(change, { known: held(), reread: new Set(['run']) });
+      const everything = await queries.itemsPart(change, { known: held(), reread: 'all' });
+      const none = await queries.itemsPart(change);
+
+      expect(mergeRequestsOf(kept)).toEqual(['https://held.example/1']);
+      expect(mergeRequestsOf(again)).toEqual(['https://host.example/web/1']);
+      expect(mergeRequestsOf(everything)).toEqual(['https://host.example/web/1']);
+      expect(none.tasks).toEqual(view.tasks.filter((task) => task.slug === 'run'));
+      expect(memory.known.get('run-1')).toEqual(['https://held.example/1']);
+    }));
+
+  it('reads the decisions and events added, and the count of all decisions', () =>
+    withHarness(async (h) => {
+      const shop = await h.seedBacklog('shop');
+      const backlogs = h.db.app.get(BacklogRepository);
+      for (const text of ['one', 'two', 'three']) {
+        await backlogs.addDecision({ backlogId: shop.id as number, text, who: 'owner', createdAt: h.db.clock.iso() });
+      }
+      await backlogs.recordEvent(shop.id as number, 'a', 'action', { action: 'x' });
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const view = await queries.view('shop');
+
+      const part = await queries.itemsPart(changeOf({ decisions: 2, events: 1 }));
+
+      expect(part.decisions.map((decision) => decision.text)).toEqual(['two', 'three']);
+      expect(part.decisionCount).toBe(view.decisionCount);
+      expect(part.events).toEqual(view.events.slice(0, 1));
+    }));
+});
+
+describe('BacklogQueries summary', () => {
+  it('is the entry of the list for that backlog', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const listed = await queries.list();
+
+      expect(await queries.summary('shop')).toEqual(listed[0]);
+      expect(await queries.summary('lab')).toEqual(listed[1]);
+      expect(await queries.summary('none')).toBeNull();
     }));
 });

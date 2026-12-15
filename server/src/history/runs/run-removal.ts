@@ -92,6 +92,6 @@ export class RunRemoval {
     await this.dependencies.removeRun(run.id);
     await this.runs.delete({ id: run.id });
     this.live?.clearSpend(run.key);
-    this.live?.changed(run.key);
+    this.live?.changed({ kind: 'removed', key: run.key });
   }
 }

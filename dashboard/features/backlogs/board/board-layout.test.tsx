@@ -2,15 +2,24 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BacklogView } from '@contract/backlog/backlog';
-import { changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogView, boardBacklog, task } from '../../../test/fixtures/backlog-fixtures';
+import { changeBacklogTask, getBacklogSubtasks, getBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
+import {
+  backlogView,
+  boardBacklog,
+  boardSubtaskLines,
+  boardTaskDetail,
+  task,
+} from '../../../test/fixtures/backlog-fixtures';
 import { mediaWidth, overflowing } from '../../../test/environment/viewport';
 import { BoardPlaceholder } from './first-paint';
 import { ROW_WIDTH } from './task-cells';
+import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { BoardTable } from './table';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   changeBacklogTask: vi.fn(),
+  getBacklogTask: vi.fn(),
+  getBacklogSubtasks: vi.fn(),
   addBacklogTasks: vi.fn(),
   deleteBacklogTask: vi.fn(),
   mergeBacklogTask: vi.fn(),
@@ -20,6 +29,11 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   runMilestone: vi.fn(),
   acceptMilestone: vi.fn(),
 }));
+
+beforeEach(() => {
+  vi.mocked(getBacklogTask).mockImplementation((_name, slug) => Promise.resolve(boardTaskDetail(slug)));
+  vi.mocked(getBacklogSubtasks).mockResolvedValue(boardSubtaskLines());
+});
 
 const LONG = 'Averyveryveryverylongwordthatwouldpushthepagesidewaysifnothingwrappedit-0123456789';
 
@@ -46,7 +60,7 @@ function crowdedBacklog(): BacklogView {
 }
 
 function crowded(): HTMLElement {
-  return render(<BoardTable view={crowdedBacklog()} owner onView={vi.fn()} />).container;
+  return render(<BoardTable view={crowdedBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper }).container;
 }
 
 beforeEach(() => {
@@ -57,7 +71,7 @@ describe('the board at 375 px', () => {
   mediaWidth(375);
 
   it('shows each task as a two-line card without the column names', () => {
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
 
     const card = screen.getByText('Task f121').closest('li') as HTMLElement;
     expect(getComputedStyle(card.firstElementChild as HTMLElement).display).toBe('flex');
@@ -67,7 +81,7 @@ describe('the board at 375 px', () => {
   });
 
   it('folds a group on a click on its header', async () => {
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
 
     await userEvent.click(screen.getByRole('button', { name: 'M1 · Board' }));
 
@@ -75,7 +89,7 @@ describe('the board at 375 px', () => {
   });
 
   it('moves a task by a touch drag on its handle and sends the PATCH', () => {
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
     document.elementFromPoint = vi.fn(() => screen.getByText('Task f130').closest('li') as HTMLElement);
     const handle = screen.getByRole('button', { name: 'Move Task f124' });
 
@@ -90,16 +104,16 @@ describe('the board at 375 px', () => {
   });
 
   it('gives a handle a touch target of 40 px', () => {
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
 
     expect(getComputedStyle(screen.getByRole('button', { name: 'Move Task f124' })).height).toBe('40px');
   });
 
   it('opens the card of the task the path names and closes it with its chevron', async () => {
     window.history.pushState(null, '', '/backlogs/swarmloop/tasks/f122');
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
 
-    expect(screen.getByRole('link', { name: 'Write the header' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Write the header' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Hide details of Task f122' }));
 
     expect(window.location.pathname).toBe('/backlogs/swarmloop');
@@ -111,11 +125,11 @@ describe('the board at 375 px', () => {
   });
 
   it('shows a split task’s subtasks as cards too', async () => {
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
 
     await userEvent.click(screen.getByRole('button', { name: 'Show details of Task f122' }));
 
-    expect(screen.getByRole('link', { name: 'Write the header' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Write the header' })).toBeInTheDocument();
   });
 });
 
@@ -123,7 +137,7 @@ describe('the board at 1280 px', () => {
   mediaWidth(1280);
 
   it('renders rows with the column names, as on the desktop', () => {
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
 
     const row = screen.getByText('Task f121').closest('li') as HTMLElement;
     expect(getComputedStyle(row.firstElementChild as HTMLElement).display).toBe('grid');
@@ -155,7 +169,7 @@ describe('the board beside an open panel on a wide screen', () => {
 
   it('shows cards when its own column is narrower than a row, so the page does not scroll sideways', () => {
     measuring(536);
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
 
     const card = screen.getByText('Task f121').closest('li') as HTMLElement;
     expect(getComputedStyle(card.firstElementChild as HTMLElement).display).toBe('flex');
@@ -164,17 +178,17 @@ describe('the board beside an open panel on a wide screen', () => {
 
   it('shows the subtasks of a split task as cards too', async () => {
     measuring(536);
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
 
     await userEvent.click(screen.getByRole('button', { name: 'Show details of Task f122' }));
 
-    const subtask = screen.getByRole('link', { name: 'Write the header' }).closest('li') as HTMLElement;
+    const subtask = (await screen.findByRole('link', { name: 'Write the header' })).closest('li') as HTMLElement;
     expect(getComputedStyle(subtask).gridTemplateColumns).toBe('minmax(0, 1fr) auto');
   });
 
   it('keeps the rows when its column is as wide as a row', () => {
     measuring(1000);
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
 
     expect(screen.getByText('Covers')).toBeInTheDocument();
   });
@@ -183,12 +197,12 @@ describe('the board beside an open panel on a wide screen', () => {
     expect(ROW_WIDTH).toBe(860);
 
     measuring(ROW_WIDTH);
-    const wide = render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    const wide = render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
     expect(screen.getByText('Covers')).toBeInTheDocument();
     wide.unmount();
 
     measuring(ROW_WIDTH - 1);
-    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />);
+    render(<BoardTable view={boardBacklog()} owner onView={vi.fn()} />, { wrapper: QueryWrapper });
     expect(screen.queryByText('Covers')).not.toBeInTheDocument();
   });
 });

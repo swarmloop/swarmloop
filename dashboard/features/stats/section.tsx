@@ -1,16 +1,13 @@
 'use client';
 
-import type { ReactElement } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import Alert from '@mui/material/Alert';
+import { useEffect, type ReactElement } from 'react';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
-import { getStats } from '../../lib/endpoints/endpoints';
 import { useViewUrl } from '../../lib/view-url';
+import { useLiveActions, useLiveBridge } from '../shell';
 import { MergeShare, TimeToMerge } from './charts/merge-charts';
 import { MoneyBreakdown, Returns } from './tiles/money-and-returns';
 import { UnitsPerDay } from './charts/runs-per-day';
@@ -30,10 +27,12 @@ const RANGES = [
 const DEFAULT_RANGE = RANGES[1];
 
 /**
- * Statistics of the runs started in the chosen range. `version` changes when a run starts, ends or changes status,
- * so the numbers follow the live list without polling.
+ * Statistics of the runs started in the chosen range. The section asks the live socket for the range and shows what it
+ * answers: the whole report first, then the parts that change, so nothing is read again on a change.
  */
-export function StatsSection({ version }: { version: string }): ReactElement {
+export function StatsSection(): ReactElement {
+  const { watchStats, unwatchStats } = useLiveActions();
+  const stats = useLiveBridge((snapshot) => snapshot.stats);
   const { words, go } = useViewUrl();
   const range = RANGES.find((entry) => entry.word === words.get('range')) ?? DEFAULT_RANGE;
   const days = range.days;
@@ -45,12 +44,12 @@ export function StatsSection({ version }: { version: string }): ReactElement {
   const pickOn = (on: 'epics' | 'tasks') => (next: string | null) =>
     go({ words: next === null ? { day: null, unit: null } : { day: next, unit: on } });
   const clearPick = (): void => go({ words: { day: null, unit: null } });
-  const query = useQuery({
-    queryKey: ['stats', days, version],
-    queryFn: () => getStats(days, localOffset()),
-    placeholderData: keepPreviousData,
-  });
-  const stats = query.data;
+
+  // The watch ends with the section: the server answers no Stats to a client that shows none.
+  useEffect(() => {
+    watchStats(days, localOffset());
+    return unwatchStats;
+  }, [watchStats, unwatchStats, days]);
 
   return (
     <Box
@@ -83,29 +82,9 @@ export function StatsSection({ version }: { version: string }): ReactElement {
           </Typography>
         ) : null}
       </Box>
-      {query.error ? (
-        <Alert
-          severity="warning"
-          action={
-            <Button color="inherit" size="small" onClick={() => void query.refetch()}>
-              Retry
-            </Button>
-          }
-        >
-          Statistics are not available: {query.error instanceof Error ? query.error.message : 'api is not reachable'}
-        </Alert>
-      ) : null}
-      {!stats && !query.error ? <Loading /> : null}
+      {stats ? null : <Loading />}
       {stats ? (
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-            opacity: query.isPlaceholderData ? 0.6 : 1,
-            transition: 'opacity 200ms',
-          }}
-        >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <UnitFigures epics={stats.epics} tasks={stats.tasks} />
           <StatTiles totals={stats.totals} tasks={stats.tasks} days={stats.days.length} />
           <UnitsPerDay

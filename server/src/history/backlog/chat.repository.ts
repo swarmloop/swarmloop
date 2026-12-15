@@ -146,6 +146,15 @@ export class BacklogChatRepository {
     return rows.map(toTurn);
   }
 
+  /** The newest turn of one backlog by id; null when it has had none. */
+  async lastTurnOf(backlogId: number): Promise<BacklogTurnRecord | null> {
+    const row = await this.dataSource.manager.findOne(BacklogTurnEntity, {
+      where: { backlogId },
+      order: { id: 'DESC' },
+    });
+    return row ? toTurn(row) : null;
+  }
+
   /** The planner spend stored with each milestone of the backlog, by milestone id; a turn with no milestone is in none. */
   async usdByMilestone(backlogId: number): Promise<Map<number, number>> {
     const rows: { milestoneId: number; usd: number | null }[] = await this.dataSource.query(

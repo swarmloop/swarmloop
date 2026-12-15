@@ -13,6 +13,8 @@ import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { clock, duration, money } from '../../../lib/format/format';
 import { PassFailureNote, RunStateIcon, runWord } from '../../run';
+import { isEpicRow } from '../epics/epic-tasks';
+import { useEpicTasks } from '../epics/use-epic-tasks';
 import { RowDelete, useRowReveal } from '../rows/row-delete';
 
 const MONO = 'var(--font-mono)';
@@ -112,21 +114,21 @@ export function RunTableGroup({
   onRemove: (run: RunSummary) => void;
 }): ReactElement {
   const [open, setOpen] = useState(false);
-  const toggle =
-    tasks.length === 0 ? undefined : (
-      <IconButton
-        size="small"
-        aria-label={`${open ? 'Collapse' : 'Expand'} subtasks of ${run.title}`}
-        aria-expanded={open}
-        sx={{ p: 0, width: 22, height: 22 }}
-        onClick={(event) => {
-          event.stopPropagation();
-          setOpen(!open);
-        }}
-      >
-        <DisclosureIcon open={open} />
-      </IconButton>
-    );
+  useEpicTasks(run, open, tasks.length > 0);
+  const toggle = !isEpicRow(run, tasks) ? undefined : (
+    <IconButton
+      size="small"
+      aria-label={`${open ? 'Collapse' : 'Expand'} subtasks of ${run.title}`}
+      aria-expanded={open}
+      sx={{ p: 0, width: 22, height: 22 }}
+      onClick={(event) => {
+        event.stopPropagation();
+        setOpen(!open);
+      }}
+    >
+      <DisclosureIcon open={open} />
+    </IconButton>
+  );
   return (
     <>
       <RunTableRow run={run} toggle={toggle} onOpen={onOpen} onRemove={onRemove} />

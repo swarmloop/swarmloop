@@ -2,46 +2,39 @@ import { agentFor } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, changedColumns, readValue } from './run-read';
-import {
-  claimedColumns,
-  stampEndedAt,
-  stampWaitSince,
-  stateColumns,
-  titleColumns,
-  unseenStartWait,
-} from '../run-state';
+import { claimedColumns, OPEN_ITEM_COLUMNS, stampEndedAt, stampWaitSince, stateColumns } from '../run-state';
 import { claimedRow, waitingRow } from './run-new-rows';
 import { conditionalUpdate } from './conditional-write';
 import { RunOpenItems } from './run-open-items';
+import { RunRecords } from './run-records';
 import { RunRemoval } from './run-removal';
 import { transaction } from '../database/transaction';
 import { pidAlive } from '../database/pid-alive';
 import { childLines, children } from './subtasks/children';
 import type { SubtaskLine } from './subtasks/line';
 import { subtaskFingerprint } from './subtasks/fingerprint';
+import { SubtaskOrders } from './subtasks/subtask-orders';
 import { listDoneEpicsWithOpenSubtasks } from './subtasks/open-epics';
-import { durationByRun, type DurationRows } from './run-durations';
-import type { RunStateChange, StartWaitColumns } from '../run-state';
+import { listedRuns, type ListedRun } from './reads/listed-runs';
+import { listByKeys, listRuns } from './reads/run-lists';
+import { durationByRun, type DurationRows } from './reads/run-durations';
+import type { RunStateChange } from '../run-state';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { runBusy } from '../commands/run-busy';
-import { DocumentRepository } from '../documents/document.repository';
 import { BacklogEntity } from '../backlog/backlog.entities';
 import { RunEntity, StepStatEntity } from '../entities';
 import type { LastPassFailure } from '../../contract/views/run-summary';
-import { SET_PASS_FAILURE } from '../waits/pass-failure';
 
 /** SQLite refuses to write on a read that another connection wrote under: the try lost, as a conditional update does. */
 const SNAPSHOT_BUSY = 'database is locked';
-/** The most keys one read names: SQLite binds a limited number of variables in a statement. */
-const KEY_CHUNK = 500;
 const LOST = Symbol('lost');
 /** The try found the run's backlog paused: it wrote nothing. */
 const REFUSED = Symbol('refused');
@@ -56,6 +49,7 @@ async function backlogOpen(manager: EntityManager, run: RunEntity): Promise<bool
 @Injectable()
 export class RunRepository {
   private readonly changes = new KeyedQueue();
+  private readonly records: RunRecords;
 
   constructor(
     private readonly config: AppConfig,
@@ -64,10 +58,13 @@ export class RunRepository {
     @InjectRepository(StepStatEntity) private readonly stepStats: Repository<StepStatEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly openItems: RunOpenItems,
-    private readonly documentRepository: DocumentRepository,
+    private readonly subtaskOrders: SubtaskOrders,
     private readonly removal: RunRemoval,
     @Optional() private readonly live?: LiveHub,
-  ) {}
+  ) {
+    this.records = new RunRecords(runs, (key, apply) => this.changes.run(key, () => this.write(key, apply, true)), live);
+    this.recordStartWait = this.records.recordStartWait.bind(this.records);
+  }
 
   async findRun(key: string): Promise<RunEntity | null> {
     return this.runs.findOne({ where: { key } });
@@ -79,12 +76,12 @@ export class RunRepository {
 
   /** The subtask lines of each of the epics, read in one statement, in the task order of each epic's `subtasks` document. */
   async children(epicIds: readonly number[]): Promise<Map<number, SubtaskLine[]>> {
-    return children(this.runs, this.documentRepository, epicIds);
+    return children(this.runs, this.subtaskOrders, epicIds);
   }
 
   /** The subtask lines of one epic, in the task order of its `subtasks` document. */
   async childLines(epic: Pick<RunEntity, 'id'>): Promise<SubtaskLine[]> {
-    return childLines(this.runs, this.documentRepository, epic);
+    return childLines(this.runs, this.subtaskOrders, epic);
   }
 
   /** The whole rows of one epic's subtasks, in the order of `childLines`: the lines first, then each row by its key. */
@@ -96,37 +93,22 @@ export class RunRepository {
 
   /** The key, revision and state of every subtask of a run: what a pass of the parent sees. */
   async subtaskFingerprint(parent: RunEntity): Promise<string> {
-    return subtaskFingerprint(this.runs, this.documentRepository, parent);
+    return subtaskFingerprint(this.runs, this.subtaskOrders, parent);
   }
 
   /** Stores the fingerprint without a run change: no revision, no update time, no notice. */
-  async recordSubtaskFingerprint(parent: RunEntity, subtaskFingerprint: string): Promise<void> {
-    await this.runs.update({ id: parent.id }, { subtaskFingerprint });
+  recordSubtaskFingerprint(parent: RunEntity, subtaskFingerprint: string): Promise<void> {
+    return this.records.recordSubtaskFingerprint(parent, subtaskFingerprint);
   }
 
-  /**
-   * Stores the final figures of a done run that has none and whose done time is still `doneAt`, without a run change:
-   * no revision, no update time, no notice. False when the run is not in that state any more.
-   */
-  async storeFinalFigures(id: number, doneAt: string | null, finalFigures: string): Promise<boolean> {
-    const result = await this.runs.update(
-      { id, status: 'done', doneAt: doneAt ?? IsNull(), finalFigures: IsNull() },
-      { finalFigures },
-    );
-    return (result.affected ?? 0) > 0;
+  /** Stores the final figures of a done run that has none and whose done time is still `doneAt`; false when the run is not in that state any more. */
+  storeFinalFigures(id: number, doneAt: string | null, finalFigures: string): Promise<boolean> {
+    return this.records.storeFinalFigures(id, doneAt, finalFigures);
   }
 
   /** Merges the base tips of some repositories into the run's own, without a run change. A key with no run changes nothing. */
-  async recordBaseTips(key: string, tips: Record<string, string>): Promise<void> {
-    await this.changes.run(key, () =>
-      this.write(
-        key,
-        (run) => {
-          run.baseTips = { ...run.baseTips, ...tips };
-        },
-        true,
-      ),
-    );
+  recordBaseTips(key: string, tips: Record<string, string>): Promise<void> {
+    return this.records.recordBaseTips(key, tips);
   }
 
   /**
@@ -168,7 +150,7 @@ export class RunRepository {
       });
       if (done === LOST) continue;
       if (done === REFUSED) return null;
-      if (done?.changed && !quiet) this.live?.changed(key);
+      if (done?.changed && !quiet) this.live?.changed({ kind: 'run', key, columns: seen.columns });
       return done?.run ?? null;
     }
     throw new SwarmloopError(
@@ -205,6 +187,8 @@ export class RunRepository {
         return LOST;
       const held = await this.openItems.hold(manager, { id: run.id });
       if (seen.columns.length === 0 && !held) return { run, changed: false };
+      // The state the open items give is written in the same transaction: it is part of what changed.
+      if (held) seen.columns = [...new Set([...seen.columns, ...OPEN_ITEM_COLUMNS])];
       const stored = await runs.findOneBy({ id: run.id });
       if (!stored) {
         if (quiet) return null;
@@ -215,23 +199,14 @@ export class RunRepository {
     });
   }
 
-  /**
-   * Sets or clears the failure of the run's last pass in a single statement, without a state change: no revision, no
-   * update time. A failure already set keeps its since. Clearing an empty column changes nothing and sends no notice.
-   */
-  async recordPassFailure(key: string, failure: LastPassFailure | null): Promise<void> {
-    const update = this.runs.createQueryBuilder().update(RunEntity).where('key = :key', { key });
-    const result =
-      failure === null
-        ? await update.set({ lastPassFailure: null }).andWhere('last_pass_failure IS NOT NULL').execute()
-        : await update.set({ lastPassFailure: () => SET_PASS_FAILURE }).setParameters(failure).execute();
-    if ((result.affected ?? 0) > 0) this.live?.changed(key);
+  /** Sets or clears the failure of the run's last pass in a single statement, without a state change. */
+  recordPassFailure(key: string, failure: LastPassFailure | null): Promise<void> {
+    return this.records.recordPassFailure(key, failure);
   }
 
   /** Stores the title in a single statement and tells the dashboard. */
-  async recordTitle(run: RunEntity, title: string): Promise<void> {
-    await this.runs.update({ id: run.id }, titleColumns(title));
-    this.live?.changed(run.key);
+  recordTitle(run: RunEntity, title: string): Promise<void> {
+    return this.records.recordTitle(run, title);
   }
 
   async findSubtask(parent: RunEntity, taskId: string): Promise<RunEntity | null> {
@@ -288,23 +263,24 @@ export class RunRepository {
       }
       const runtime = agentFor(this.config.env, existing, 'implement').runtime;
       const now = this.clock.iso();
+      const columns = {
+        ...claimedColumns(step, randomUUID()),
+        runtime,
+        stepStartedAt: now,
+        updatedAt: now,
+        revision: () => 'revision + 1',
+      };
       const claimed = await this.runs
         .createQueryBuilder()
         .update(RunEntity)
-        .set({
-          ...claimedColumns(step, randomUUID()),
-          runtime,
-          stepStartedAt: now,
-          updatedAt: now,
-          revision: () => 'revision + 1',
-        })
+        .set(columns)
         .where('key = :key AND revision = :revision', { key, revision: existing.revision })
         .execute();
       if (claimed.affected) {
         // Only the winner touches the live spend; a loser must not disturb the run it lost to.
         this.live?.clearSpend(key);
         const claimedRun = await this.runs.findOneByOrFail({ key });
-        this.notify(key);
+        this.notify(key, Object.keys(columns));
         return claimedRun;
       }
     }
@@ -323,18 +299,19 @@ export class RunRepository {
       stateColumns(run, { ...state, activeAttempt: null, at: this.clock.iso() }),
       stepStartedAt === undefined ? {} : { stepStartedAt },
     );
+    const columns = { ...changedColumns(run), updatedAt: this.clock.iso(), revision: () => 'revision + 1' };
     await transaction(this.dataSource, async (manager) => {
       await manager
         .getRepository(RunEntity)
         .createQueryBuilder()
         .update()
-        .set({ ...changedColumns(run), updatedAt: this.clock.iso(), revision: () => 'revision + 1' })
+        .set(columns)
         .where('id = :id AND active_attempt IS :attempt', { id: run.id, attempt })
         .execute();
       await this.openItems.hold(manager, { id: run.id });
     });
     adoptRow(run, await this.runs.findOneByOrFail({ id: run.id }));
-    this.notify(run.key);
+    this.notify(run.key, Object.keys(columns));
     return run;
   }
 
@@ -354,61 +331,50 @@ export class RunRepository {
   async insertRun(run: RunEntity): Promise<RunEntity> {
     await this.runs.save(run);
     adoptRow(run, await this.runs.findOneByOrFail({ id: run.id }));
-    this.live?.changed(run.key);
+    this.live?.changed({ kind: 'run', key: run.key, columns: Object.keys(run) });
     return run;
   }
 
-  /** Tells the dashboard about a write that bypassed `change`. */
-  notify(key: string): void {
-    this.live?.changed(key);
+  /** Tells the dashboard about a write that bypassed `change`; unless the writer names its columns, any column may have changed. */
+  notify(key: string, columns: readonly string[] = this.allColumns()): void {
+    this.live?.changed({ kind: 'run', key, columns });
   }
 
-  /**
-   * Stores what an agent start of a running run waits for. It writes only while the row still reads `running` and
-   * only when the columns differ, and leaves the revision: the wait is no change of the run. Tells the dashboard when written.
-   */
-  async recordStartWait(
-    seen: Pick<RunEntity, 'id' | 'key'> & StartWaitColumns,
-    columns: StartWaitColumns,
-  ): Promise<boolean> {
-    const unseen = unseenStartWait(seen, columns);
-    if (Object.keys(unseen).length === 0) return false;
-    const written = await this.runs.update({ id: seen.id, status: 'running' }, unseen);
-    if (!written.affected) return false;
-    this.live?.changed(seen.key);
-    return true;
+  private allColumns(): string[] {
+    return this.dataSource.getMetadata(RunEntity).columns.map((column) => column.propertyName);
   }
+
+  /** Stores what an agent start of a running run waits for, without a revision. Tells the dashboard when written. */
+  readonly recordStartWait: RunRecords['recordStartWait'];
 
   /** Raises the generation by one in a single statement, so a restart cannot count the same command twice. */
-  async bumpGeneration(key: string): Promise<void> {
-    await this.runs.increment({ key }, 'generation', 1);
-    this.live?.changed(key);
+  bumpGeneration(key: string): Promise<void> {
+    return this.records.bumpGeneration(key);
   }
 
   /** Marks the worktrees of a run as removed by retention, in a single statement. */
-  async markWorkspaceRemoved(key: string): Promise<void> {
-    await this.runs.update({ key }, { workspace: 'removed' });
-    this.live?.changed(key);
+  markWorkspaceRemoved(key: string): Promise<void> {
+    return this.records.markWorkspaceRemoved(key);
   }
 
-  /** A run that comes back to work has files again, so its next retention clean is due: `files_removed_at` is cleared with the workspace flag. */
-  async clearWorkspaceRemoved(key: string): Promise<void> {
-    await this.runs.update({ key }, { workspace: null, filesRemovedAt: null });
-    this.live?.changed(key);
+  /** A run that comes back to work has files again, so its next retention clean is due. */
+  clearWorkspaceRemoved(key: string): Promise<void> {
+    return this.records.clearWorkspaceRemoved(key);
   }
 
   /** The runs that match `where`, newest first; an array of filters matches a run that fits any of them. */
   async listRuns(where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[]): Promise<RunEntity[]> {
-    return this.runs.find({ where, order: { createdAt: 'DESC', id: 'DESC' } });
+    return listRuns(this.runs, where);
   }
 
-  /** The runs with these keys, newest first within each chunk of keys. Reads in chunks, so a long list stays under the bound-variable limit. */
+  /** The runs that match `where`, newest first, with the head of the prompt and not the prompt: what a list shows. */
+  async listedRuns(where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[]): Promise<ListedRun[]> {
+    return listedRuns(this.runs, where);
+  }
+
+  /** The runs with these keys, newest first within each chunk of keys. */
   async listByKeys(keys: readonly string[]): Promise<RunEntity[]> {
-    const found: RunEntity[] = [];
-    for (let at = 0; at < keys.length; at += KEY_CHUNK) {
-      found.push(...(await this.listRuns({ key: In(keys.slice(at, at + KEY_CHUNK)) })));
-    }
-    return found;
+    return listByKeys(this.runs, keys);
   }
 
   /** The merged or closed epics that still have a subtask to close: one not done, or one done whose workspace is not freed. Newest first. */

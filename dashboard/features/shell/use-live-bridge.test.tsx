@@ -5,13 +5,15 @@ import { emitted, fakeSocket, receive } from '../../test/environment/fake-socket
 import { flowView, runSummary } from '../../test/fixtures/fixtures';
 import { doneItem, overviewView } from '../../test/fixtures/overview-fixtures';
 import { runsPage } from '../../test/fixtures/runs-page';
+import { statsView } from '../../test/fixtures/stats-fixtures';
 import {
   LiveBridgeProvider,
+  useBacklogEvents,
   useBacklogLastMessage,
-  useBacklogStamp,
   useLiveActions,
   useLiveBridge,
 } from './use-live-bridge';
+import { useActiveRuns } from './index';
 import type { RunSummary } from '@contract/api';
 
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
@@ -20,10 +22,7 @@ let watch: (key: string | null) => void = () => undefined;
 let setList: (runs: RunSummary[]) => void = () => undefined;
 
 function Probe() {
-  const { runs, loaded, flow, logs, events, connected, paused, statusStamp, backlogStamps } = useLiveBridge(
-    (snapshot) => snapshot,
-  );
-  const shopStamp = useBacklogStamp('shop');
+  const { runs, loaded, flow, logs, events, connected, paused, statusStamp } = useLiveBridge((snapshot) => snapshot);
   const shopLast = useBacklogLastMessage('shop');
   const { watchRun, setRuns } = useLiveActions();
   useEffect(() => {
@@ -35,8 +34,6 @@ function Probe() {
       <p>{connected ? 'live' : 'offline'}</p>
       <p>{paused ? 'paused' : 'running'}</p>
       <p>stamp {statusStamp}</p>
-      <p>backlogs {JSON.stringify(backlogStamps)}</p>
-      <p>shop stamp {shopStamp}</p>
       <p>shop last {shopLast ?? 'none'}</p>
       <p>{loaded ? 'loaded' : 'not loaded'}</p>
       {runs.map((run) => (
@@ -289,28 +286,46 @@ describe('useLiveBridge', () => {
     expect(screen.getByText('shop last 2026-11-30T10:00:00Z')).toBeInTheDocument();
   });
 
-  it('moves the stamp of one backlog on a backlog event and on a run row with its label', () => {
+  it('hands each backlog event to a subscriber in the order it arrived, even when several come in one render', () => {
+    const heard: string[] = [];
+    function Subscriber() {
+      useBacklogEvents((entry) => heard.push(`${entry.backlog}:${entry.items?.decisionCount ?? 'none'}`));
+      return null;
+    }
+    render(<Subscriber />, { wrapper: LiveBridgeProvider });
+
+    act(() => {
+      receive('backlog', { backlog: 'shop', items: { decisionCount: 1 } });
+      receive('backlog', { backlog: 'api' });
+      receive('backlog', { backlog: 'shop', items: { decisionCount: 2 } });
+    });
+
+    expect(heard).toEqual(['shop:1', 'api:none', 'shop:2']);
+  });
+
+  it('stops handing events to a subscriber that unmounted, and moves nothing for a run change of a labelled run', () => {
+    const heard: string[] = [];
+    function Subscriber() {
+      useBacklogEvents((entry) => heard.push(entry.backlog));
+      return null;
+    }
     const counts = { active: 1, 'needs-you': 0, working: 1, done: 0, planned: 0, all: 1 };
-    const labelled = (name: string) => ({ ...runSummary(), backlog: { name, milestone: 3 } });
-    render(<Probe />, { wrapper: LiveBridgeProvider });
-    expect(screen.getByText('backlogs {}')).toBeInTheDocument();
+    const { unmount } = render(
+      <>
+        <Probe />
+        <Subscriber />
+      </>,
+      { wrapper: LiveBridgeProvider },
+    );
 
+    act(() =>
+      receive('run', { rows: [{ ...runSummary(), backlog: { name: 'shop', milestone: 3 } }], removed: [], counts }),
+    );
+    expect(heard).toEqual([]);
+
+    unmount();
     act(() => receive('backlog', { backlog: 'shop' }));
-    expect(screen.getByText('backlogs {"shop":1}')).toBeInTheDocument();
-    expect(screen.getByText('shop stamp 1')).toBeInTheDocument();
-
-    act(() => receive('run', { rows: [labelled('api')], removed: [], counts }));
-    expect(screen.getByText('backlogs {"shop":1,"api":1}')).toBeInTheDocument();
-
-    // The same row sent again, as a cost tick does, moves nothing.
-    act(() => receive('run', { rows: [labelled('api')], removed: [], counts }));
-    expect(screen.getByText('backlogs {"shop":1,"api":1}')).toBeInTheDocument();
-
-    act(() => receive('run', { rows: [{ ...labelled('api'), status: 'done' }], removed: [], counts }));
-    expect(screen.getByText('backlogs {"shop":1,"api":2}')).toBeInTheDocument();
-
-    act(() => receive('run', { rows: [runSummary()], removed: [], counts }));
-    expect(screen.getByText('backlogs {"shop":1,"api":2}')).toBeInTheDocument();
+    expect(heard).toEqual([]);
   });
 
   it('applies a usage event to the held row and keeps the latest entry per run', () => {
@@ -346,7 +361,7 @@ describe('useLiveBridge', () => {
     render(<Done />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('no event')).toBeInTheDocument();
 
-    act(() => receive('done', [doneItem(runSummary()), doneItem({ ...runSummary(), key: 'run-2' })]));
+    act(() => receive('done', { items: [doneItem(runSummary()), doneItem({ ...runSummary(), key: 'run-2' })] }));
 
     expect(screen.getByText('run-1,run-2')).toBeInTheDocument();
   });
@@ -401,9 +416,117 @@ describe('useLiveBridge', () => {
     render(<Overview />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('no event')).toBeInTheDocument();
 
-    act(() => receive('overview', { ...overviewView(), range: 'day' }));
+    act(() => receive('overview', { range: 'day', part: { view: { ...overviewView(), range: 'day' } } }));
 
     expect(screen.getByText('range day')).toBeInTheDocument();
+  });
+});
+
+describe('useLiveBridge parts', () => {
+  it('applies a done part to the held items: the whole list first, then only the changed items, the gone keys and the order', () => {
+    function Done() {
+      const done = useLiveBridge((snapshot) => snapshot.done);
+      return <p>{done === null ? 'no event' : done.map((item) => `${item.key}:${item.title}`).join(',')}</p>;
+    }
+    render(<Done />, { wrapper: LiveBridgeProvider });
+    const first = doneItem(runSummary());
+    const second = { ...doneItem({ ...runSummary(), key: 'run-2' }), title: 'Two' };
+    act(() => receive('done', { changed: [second], removed: [], order: ['run-2'] }));
+    expect(screen.getByText('no event')).toBeInTheDocument();
+
+    act(() => receive('done', { items: [{ ...first, title: 'One' }, second] }));
+    expect(screen.getByText('run-1:One,run-2:Two')).toBeInTheDocument();
+
+    act(() =>
+      receive('done', {
+        changed: [{ ...second, title: 'Two again' }],
+        removed: ['run-1'],
+        order: ['run-2'],
+      }),
+    );
+    expect(screen.getByText('run-2:Two again')).toBeInTheDocument();
+  });
+
+  it('applies an overview part to the held view: the whole view first, then only the changed keys', () => {
+    function Overview() {
+      const view = useLiveBridge((snapshot) => snapshot.overview);
+      return <p>{view === null ? 'no event' : `${view.range} ${view.milestones.length}`}</p>;
+    }
+    render(<Overview />, { wrapper: LiveBridgeProvider });
+    act(() => receive('overview', { range: 'week', part: { changed: { range: 'day' }, removed: [] } }));
+    expect(screen.getByText('no event')).toBeInTheDocument();
+
+    const whole = overviewView();
+    act(() => receive('overview', { range: 'week', part: { view: { ...whole, range: 'week' } } }));
+    expect(screen.getByText(`week ${whole.milestones.length}`)).toBeInTheDocument();
+
+    act(() => receive('overview', { range: 'day', part: { changed: { range: 'day', milestones: [] }, removed: [] } }));
+    expect(screen.getByText('day 0')).toBeInTheDocument();
+  });
+
+  it('applies a stats part to the held report: the whole view first, then only the changed keys', () => {
+    function Stats() {
+      const stats = useLiveBridge((snapshot) => snapshot.stats);
+      return <p>{stats === null ? 'no event' : `to ${stats.to}`}</p>;
+    }
+    render(<Stats />, { wrapper: LiveBridgeProvider });
+    expect(screen.getByText('no event')).toBeInTheDocument();
+
+    act(() => receive('stats', { days: 7, part: { view: statsView({ to: '2026-11-10' }) } }));
+    expect(screen.getByText('to 2026-11-10')).toBeInTheDocument();
+
+    act(() => receive('stats', { days: 30, part: { changed: { to: '2026-11-11' }, removed: [] } }));
+    expect(screen.getByText('to 2026-11-11')).toBeInTheDocument();
+  });
+
+  it('sends stats with the days and time zone at once and on every connect, and asks for none after unwatchStats', () => {
+    let actions: ReturnType<typeof useLiveActions> | undefined;
+    function Watcher() {
+      actions = useLiveActions();
+      return null;
+    }
+    render(<Watcher />, { wrapper: LiveBridgeProvider });
+    act(() => receive('connect'));
+    expect(emitted).not.toHaveBeenCalledWith('stats', expect.anything());
+
+    act(() => actions?.watchStats(7, -60));
+    expect(emitted).toHaveBeenLastCalledWith('stats', { days: 7, tz: -60 });
+
+    emitted.mockClear();
+    act(() => receive('connect'));
+    expect(emitted).toHaveBeenCalledWith('stats', { days: 7, tz: -60 });
+
+    act(() => actions?.unwatchStats());
+    expect(emitted).toHaveBeenLastCalledWith('stats', null);
+    emitted.mockClear();
+    act(() => receive('connect'));
+    expect(emitted).not.toHaveBeenCalledWith('stats', expect.anything());
+  });
+
+  it('keeps the active rows from the runs page and the run events while the list shows another view', () => {
+    function Active() {
+      const keys = useActiveRuns().map((run) => run.key);
+      return <p>active {keys.join(',') || 'none'}</p>;
+    }
+    function Shown() {
+      const { showList } = useLiveActions();
+      useEffect(() => showList('done', ''), [showList]);
+      return null;
+    }
+    render(
+      <>
+        <Shown />
+        <Active />
+      </>,
+      { wrapper: LiveBridgeProvider },
+    );
+
+    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
+    expect(screen.getByText('active run-1')).toBeInTheDocument();
+
+    const second = { ...runSummary(), key: 'run-2' };
+    act(() => receive('run', { rows: [second], removed: ['run-1'], counts: runsPage([], { part: 'active' }).counts }));
+    expect(screen.getByText('active run-2')).toBeInTheDocument();
   });
 });
 

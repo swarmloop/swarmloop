@@ -8,6 +8,7 @@ import type { PartCounts } from '@contract/views/run-list';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
 import type { SubtaskStatus } from '@contract/steps/subtask';
 import { READY_TO_MERGE, runSummary } from '../../test/fixtures/fixtures';
+import { LiveBridgeProvider } from '../shell';
 import { RunList } from './run-list';
 
 /** Local noon on 12 Nov 2026, so the day headers do not depend on the time zone. */
@@ -140,6 +141,7 @@ export function epicOfThree(): { parent: RunSummary; merged: RunSummary; running
       usd: 1,
       epic: { usd: 14.88, durationMs: 126 * 60_000 },
       taskCounts: { merged: 1, running: 1, blocked: 1 },
+      tasksNeedLook: true,
     }),
     merged: task('A', 0, 'merged', {
       status: 'done',
@@ -190,6 +192,6 @@ function listProps(runs: RunSummary[], overrides: Partial<ComponentProps<typeof 
 
 export function renderList(runs: RunSummary[], overrides: Partial<ComponentProps<typeof RunList>> = {}) {
   const props = listProps(runs, overrides);
-  render(createElement(RunList, props));
+  render(createElement(RunList, props), { wrapper: LiveBridgeProvider });
   return props;
 }

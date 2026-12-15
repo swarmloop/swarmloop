@@ -90,14 +90,11 @@ describe('chatRows', () => {
   it('shows the last turn: failed with Resume for the owner only, running as the working row', () => {
     const failed = backlogChatView({
       messages: [],
-      turns: [{ status: 'failed', reason: 'It broke', nextTryAt: null }],
+      lastTurn: { status: 'failed', reason: 'It broke', nextTryAt: null },
     });
     const running = backlogChatView({
       messages: [],
-      turns: [
-        { status: 'failed', reason: 'x', nextTryAt: null },
-        { status: 'running', reason: '', nextTryAt: null },
-      ],
+      lastTurn: { status: 'running', reason: '', nextTryAt: null },
     });
 
     expect(chatRows(failed, backlogView(), 'ada')).toMatchObject([
@@ -109,10 +106,10 @@ describe('chatRows', () => {
 
   it('shows what the start of a running turn waits for, and the working row once it does not', () => {
     const place = 'Waiting for a free agent place (4 of 4 busy)';
-    const waiting = backlogChatView({ messages: [], turns: [{ status: 'running', reason: place, nextTryAt: null }] });
+    const waiting = backlogChatView({ messages: [], lastTurn: { status: 'running', reason: place, nextTryAt: null } });
     expect(chatRows(waiting, backlogView(), 'ada')).toEqual([{ type: 'info', key: 'turn', sentence: place }]);
     expect(chatRows(waiting, backlogView(), 'ada').some((row) => row.type === 'working')).toBe(false);
-    const started = backlogChatView({ messages: [], turns: [{ status: 'running', reason: '', nextTryAt: null }] });
+    const started = backlogChatView({ messages: [], lastTurn: { status: 'running', reason: '', nextTryAt: null } });
     expect(chatRows(started, backlogView(), 'ada')).toEqual([{ type: 'working', key: 'turn', startedAt: null }]);
   });
 
@@ -121,10 +118,10 @@ describe('chatRows', () => {
     const reason = 'github.com did not answer';
     const info = [{ type: 'info', key: 'turn', sentence: expect.stringContaining('The planner tries again at') }];
     for (const status of ['waiting', 'applied'] as const) {
-      const view = backlogChatView({ messages: [], turns: [{ status, reason, nextTryAt: next }] });
+      const view = backlogChatView({ messages: [], lastTurn: { status, reason, nextTryAt: next } });
       expect(chatRows(view, backlogView(), 'ada')).toEqual(info);
     }
-    const applied = backlogChatView({ messages: [], turns: [{ status: 'applied', reason: '', nextTryAt: null }] });
+    const applied = backlogChatView({ messages: [], lastTurn: { status: 'applied', reason: '', nextTryAt: null } });
     expect(chatRows(applied, backlogView(), 'ada')).toEqual([{ type: 'working', key: 'turn', startedAt: null }]);
   });
 
@@ -132,7 +129,7 @@ describe('chatRows', () => {
     const startedAt = '2026-01-01T10:00:00.000Z';
     const chat = backlogChatView({
       messages: [chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T09:00:00.000Z' })],
-      turns: [{ status: 'running', reason: '', nextTryAt: null, startedAt }],
+      lastTurn: { status: 'running', reason: '', nextTryAt: null, startedAt },
     });
 
     expect(chatRows(chat, backlogView(), 'ada').map((row) => row.type)).toEqual(['message', 'working']);

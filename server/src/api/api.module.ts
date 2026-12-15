@@ -31,6 +31,8 @@ import { ServerController } from './system/server.controller';
 import { SettingsController } from './system/settings.controller';
 import { SettingsService } from './system/settings.service';
 import { StatsController } from './stats/stats.controller';
+import { StatsPush } from './stats/push';
+import { StatsReport } from './stats/report';
 import { AgentCallsController } from './agent-calls.controller';
 import { DoneLatelyController } from './done-lately/done-lately.controller';
 import { DoneFigures } from './done-lately/done-figures';
@@ -43,6 +45,8 @@ import { OverviewService } from './overview/overview.service';
 import { BacklogFacts } from './overview/scopes/backlog-facts';
 import { AgentCallQueries } from '../history/agent-calls/agent-call-queries';
 import { SubtaskClose } from './run-commands/subtask-close';
+import { BacklogBriefs } from './backlogs/backlog-briefs';
+import { BacklogLive } from './backlogs/backlog-live';
 import { BacklogStart } from './backlogs/backlog-start';
 import { PlannerRunCommands } from './run-commands/planner-run-commands';
 import { RunAnswersService } from './run-commands/run-answers.service';
@@ -101,6 +105,8 @@ import { RequestTiming } from './request/timing';
     RunCommandsService,
     RunAnswersService,
     BacklogStart,
+    BacklogBriefs,
+    BacklogLive,
     PlannerRunCommands,
     BacklogChatService,
     RunSubtaskCommandsService,
@@ -111,6 +117,8 @@ import { RequestTiming } from './request/timing';
     SettingsService,
     CommandHandlers,
     RunUsageReader,
+    StatsReport,
+    StatsPush,
     LiveGateway,
     RemoteListService,
     RequestTiming,

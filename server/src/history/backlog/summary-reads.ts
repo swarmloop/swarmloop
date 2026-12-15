@@ -39,10 +39,11 @@ type ByIdRows = { id: number; usd: number | null }[];
 export class BacklogSummaryReads {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
-  /** The milestones of every backlog, in backlog and number order. */
-  async milestones(): Promise<MilestoneRow[]> {
+  /** The milestones of every backlog, or of the one with this id, in backlog and number order. */
+  async milestones(backlogId?: number): Promise<MilestoneRow[]> {
     const rows = await this.dataSource.manager.find(MilestoneEntity, {
       select: { id: true, backlogId: true, number: true, title: true, status: true },
+      ...(backlogId === undefined ? {} : { where: { backlogId } }),
       order: { backlogId: 'ASC', number: 'ASC' },
     });
     return rows.map((row) => ({ ...row, status: row.status as MilestoneStatus }));
@@ -103,23 +104,27 @@ export class BacklogSummaryReads {
     return new Map(rows.map((row) => [row.id, Number(row.usd) || 0]));
   }
 
-  /** When each backlog last changed: the newest of its tasks' runs, its milestones and the backlog itself, by backlog id. */
-  async changedAt(): Promise<Map<number, string>> {
+  /** When each backlog, or the one with this id, last changed: the newest of its tasks' runs, its milestones and the backlog itself, by backlog id. */
+  async changedAt(backlogId?: number): Promise<Map<number, string>> {
     const rows: { id: number; at: string }[] = await this.dataSource.query(
       `SELECT backlog.id AS id, MAX(
          backlog.created_at,
          IFNULL((SELECT MAX(run.updated_at) FROM runs run WHERE run.backlog_id = backlog.id), ''),
          IFNULL((SELECT MAX(milestone.created_at) FROM backlog_milestones milestone
                  WHERE milestone.backlog_id = backlog.id), '')
-       ) AS at FROM backlogs backlog`,
+       ) AS at FROM backlogs backlog${backlogId === undefined ? '' : ' WHERE backlog.id = ?'}`,
+      backlogId === undefined ? [] : [backlogId],
     );
     return new Map(rows.map((row) => [row.id, row.at]));
   }
 
-  /** When the newest message of each backlog's planner chat was written, every kind and author, by backlog id. */
-  async lastMessageAt(): Promise<Map<number, string>> {
+  /** When the newest message of each backlog's planner chat, or of the one with this id, was written, every kind and author, by backlog id. */
+  async lastMessageAt(backlogId?: number): Promise<Map<number, string>> {
     const rows: { id: number; at: string }[] = await this.dataSource.query(
-      'SELECT backlog_id AS id, MAX(created_at) AS at FROM backlog_messages GROUP BY backlog_id',
+      `SELECT backlog_id AS id, MAX(created_at) AS at FROM backlog_messages${
+        backlogId === undefined ? '' : ' WHERE backlog_id = ?'
+      } GROUP BY backlog_id`,
+      backlogId === undefined ? [] : [backlogId],
     );
     return new Map(rows.map((row) => [row.id, row.at]));
   }

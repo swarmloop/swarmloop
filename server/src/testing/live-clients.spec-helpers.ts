@@ -1,5 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import type { FlowView, OverviewRange, RunSummary } from '../contract/api';
+import type { ListPart } from '../contract/views/live';
+import { applyListPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { LiveEvents, LiveFlow, LiveLog, LiveRunUsage } from '../contract/views/live';
 import {
@@ -14,13 +16,19 @@ import {
 } from '../contract/views/live-parts';
 import { filterRuns, type Part, type RunChange, type RunsPage } from '../contract/views/run-list';
 import { LiveFlowRooms } from '../api/live-flow-rooms';
+import { LiveGateway } from '../api/live.gateway';
 import { LivePublisher } from '../api/live-publisher';
 import { LivePush } from '../api/overview/live-push';
 import type { TestApp } from './test-app';
 
 /** The background work of the gateway: the batches it publishes, the pages it sends to a watcher and the Overview it counts for one. */
 let background: jest.SpyInstance<Promise<void>>[] = [];
-let waitedFor = 0;
+/** The app the sockets of the spec connect to, and the sockets it opened: the ones a pass waits for. */
+let served: TestApp | undefined;
+const clients = new Set<Socket>();
+/** What the open pages still read on what they received: a pass waits for it too. */
+const clientWork = new Set<Promise<unknown>>();
+let reading: () => Promise<unknown> = () => Promise.resolve();
 /** The gateway's own way of forgetting a socket's Overview watch, kept before any spy wraps it. */
 const forgetOverview: (this: LivePush, socketId: string) => void = Reflect.get(LivePush.prototype, 'forget');
 /** The waiters of the sockets that asked to stop their Overview, by socket id. */
@@ -32,6 +40,8 @@ export const BATCH_MS = 100;
 /** The list a dashboard holds for one part and filter: a page from the API or the socket, then `run` events applied to it. */
 export class HeldList {
   runs: RunSummary[] = [];
+  /** The epics whose subtask rows the list holds. */
+  private readonly opened = new Set<string>();
   /** The Done lately items: what GET /overview/done answered, then the `done` events. */
   done: DoneLatelyItem[] = [];
 
@@ -53,6 +63,18 @@ export class HeldList {
     const query = new URLSearchParams({ part: this.part, q: this.q });
     const response = await fetch(`${this.app.url}/runs?${query.toString()}`, { headers: this.app.auth });
     this.runs = ((await response.json()) as RunsPage).runs;
+    await this.readSubtasks(this.runs.filter(isEpic));
+  }
+
+  /** An opened epic reads its subtask rows with GET /runs?parent=<key>, as use-epic-tasks does. */
+  private async readSubtasks(epics: RunSummary[]): Promise<void> {
+    for (const epic of epics) {
+      const query = new URLSearchParams({ part: 'all', q: '', parent: epic.key });
+      const response = await fetch(`${this.app.url}/runs?${query.toString()}`, { headers: this.app.auth });
+      this.opened.add(epic.key);
+      this.runs = [...this.runs, ...((await response.json()) as RunsPage).runs];
+    }
+    this.runs = grouped(this.runs);
   }
 
   /** What the dashboard reads for Done lately: GET /overview/done. */
@@ -61,14 +83,18 @@ export class HeldList {
     return (await response.json()) as DoneLatelyItem[];
   }
 
-  /** The `done` event: the items replace the held ones. */
-  onDone(items: DoneLatelyItem[]): void {
-    this.done = items;
+  /** The `done` event: a whole list replaces the held items; a part changes them. */
+  onDone(part: ListPart<DoneLatelyItem>): void {
+    this.done = applyListPart(this.done, part, (item) => item.key) ?? this.done;
   }
 
   /** The `runs` event: a page of the Active part with no filter, ignored by any other view. */
   onRuns(page: RunsPage): void {
-    if (this.part === 'active' && this.q === '') this.runs = page.runs;
+    if (this.part !== 'active' || this.q !== '') return;
+    const kept = this.runs.filter(
+      (run) => run.parentKey !== undefined && page.runs.some((top) => top.key === run.parentKey),
+    );
+    this.runs = grouped([...page.runs, ...kept]);
   }
 
   /** The `usage` event, by the rule of the dashboard's apply-usage: the row of the run takes the cost, and the epic total when the entry has one. */
@@ -84,8 +110,13 @@ export class HeldList {
     const changed = new Map(change.rows.map((row) => [row.key, row]));
     const held = this.runs.filter((run) => !removed.has(run.key)).map((run) => changed.get(run.key) ?? run);
     const heldKeys = new Set(held.map((run) => run.key));
-    const joined = change.rows.filter((row) => !heldKeys.has(row.key) && !removed.has(row.key));
-    this.runs = filterRuns([...held, ...joined], this.q, this.part).visible;
+    const joined = change.rows.filter(
+      (row) =>
+        !heldKeys.has(row.key) &&
+        !removed.has(row.key) &&
+        (row.parentKey === undefined || this.opened.has(row.parentKey)),
+    );
+    this.runs = grouped(filterRuns([...held, ...joined], this.q, this.part).visible);
   }
 }
 
@@ -192,7 +223,7 @@ export class HeldRunPage {
       if (part.key === this.key) this.flow = applyFlowPart(this.flow, part);
     });
     socket.on('log', (entry: LiveLog) => {
-      if (entry.key === this.key) this.logging = this.logging.then(() => this.takeLog(entry));
+      if (entry.key === this.key) this.logging = track(this.logging.then(() => this.takeLog(entry)));
     });
     socket.on('usage', (entry: LiveRunUsage) => this.onUsage(entry));
     socket.on('events', (entry: LiveEvents) => {
@@ -205,13 +236,25 @@ export class HeldRunPage {
   }
 }
 
+/** Longer than any fake hour: the server's ping timers are moved by fake time, so a spec that moves it far would drop every socket. */
+const QUIET_MS = 24 * 3_600_000;
+
 export async function newSocket(app: TestApp, sockets: Socket[]): Promise<Socket> {
+  // The handshake tells the client these values too, so neither side pings or times out while the spec moves the clock.
+  const engine = app.app.get(LiveGateway).server.engine as unknown as {
+    opts: { pingInterval: number; pingTimeout: number };
+  };
+  engine.opts.pingInterval = QUIET_MS;
+  engine.opts.pingTimeout = QUIET_MS;
   const socket = io(app.url, {
     transports: ['websocket'],
     extraHeaders: await app.sessionCookie('person'),
     autoConnect: false,
   });
   sockets.push(socket);
+  clients.add(socket);
+  socket.on('delivered', (acknowledge: () => void) => acknowledge());
+  served = app;
   return socket;
 }
 
@@ -221,11 +264,11 @@ export async function open(app: TestApp, sockets: Socket[], held: HeldList): Pro
   socket.on('runs', (page: RunsPage) => held.onRuns(page));
   socket.on('run', (change: RunChange) => held.onRun(change));
   socket.on('usage', (entry: LiveRunUsage) => held.onUsage(entry));
-  socket.on('done', (items: DoneLatelyItem[]) => held.onDone(items));
+  socket.on('done', (part: ListPart<DoneLatelyItem>) => held.onDone(part));
   let connects = 0;
   socket.on('connect', () => {
     connects += 1;
-    if (connects > 1) void held.reload();
+    if (connects > 1) void track(held.reload());
   });
   await connect(socket);
   await held.reload();
@@ -240,15 +283,63 @@ export async function connect(socket: Socket): Promise<void> {
   });
 }
 
-/** Fake time moves the gateway's batch; then real turns of the event loop carry the answer to the clients. */
-export async function pass(): Promise<void> {
+/**
+ * Fake time moves the gateway's batch, and the server has sent every publish that batch started: each client has
+ * received what it sent (a marker sent after the publishes arrives after every message before it).
+ */
+export async function published(): Promise<void> {
   await jest.advanceTimersByTimeAsync(BATCH_MS);
-  // A batch is published in the background; its reads of the disk take more than the turns below, so wait for it.
-  for (let started = backgroundWork(); started.length > waitedFor; started = backgroundWork()) {
-    waitedFor = started.length;
-    await Promise.all(started);
+  // What a client sent before its acknowledgement has reached the server, so work the server started on it is counted.
+  for (let started = -1; started !== backgroundWork().length;) {
+    started = backgroundWork().length;
+    await delivered();
+    await Promise.all(backgroundWork());
   }
-  for (let turn = 0; turn < 300; turn++) await new Promise<void>((next) => setImmediate(next));
+  await delivered();
+}
+
+/** The batch is published, and the open pages have made the reads they make on what they received. */
+export async function pass(): Promise<void> {
+  await published();
+  while (clientWork.size > 0) await Promise.all([...clientWork]);
+  await reading();
+}
+
+/** What a client does on a message, such as a read on a reconnect: a pass waits for it. */
+function track<T>(work: Promise<T>): Promise<T> {
+  clientWork.add(work);
+  const done = () => void clientWork.delete(work);
+  work.then(done, done);
+  return work;
+}
+
+/** The pages a spec has open tell the pass how to wait for the reads they make on what they receive. */
+export function readingOf(settle: () => Promise<unknown>): void {
+  reading = settle;
+}
+
+/**
+ * Every connected client has received what the server sent it so far, and the server has heard what each client sent
+ * back: the server sends each a marker the client acknowledges. Messages of one socket keep their order, so the
+ * marker comes after every message before it and the acknowledgement after every answer to them, a pong included.
+ */
+export async function delivered(): Promise<void> {
+  const server = served?.app.get(LiveGateway).server.sockets.sockets;
+  const markers = [...clients]
+    .filter((client) => client.connected && server?.has(client.id as string))
+    .map(
+      (client) =>
+        new Promise<void>((resolve) => {
+          const settle = () => {
+            client.off('disconnect', settle);
+            resolve();
+          };
+          // A client that leaves before it acknowledges has nothing more to receive.
+          client.once('disconnect', settle);
+          (server?.get(client.id as string) as unknown as Socket).emit('delivered', settle);
+        }),
+    );
+  await Promise.all(markers);
 }
 
 function backgroundWork(): Promise<void>[] {
@@ -259,6 +350,13 @@ function backgroundWork(): Promise<void>[] {
 export async function askOverview(socket: Socket, query: { range: OverviewRange; tz: number }): Promise<void> {
   const answered = new Promise<void>((resolve) => socket.once('overview', () => resolve()));
   socket.emit('overview', query);
+  await answered;
+}
+
+/** A socket asks for the Stats of some days; it returns when the server's answer has come. */
+export async function askStats(socket: Socket, query: { days: number; tz: number }): Promise<void> {
+  const answered = new Promise<void>((resolve) => socket.once('stats', () => resolve()));
+  socket.emit('stats', query);
   await answered;
 }
 
@@ -275,8 +373,12 @@ export function fakeBatchTimer(): void {
     jest.spyOn(LivePublisher.prototype, 'publish'),
     jest.spyOn(LiveFlowRooms.prototype, 'watch'),
     jest.spyOn(LivePush.prototype, 'watch'),
+    // The Overview's answer every minute and after a count ends: the one background pass the gateway starts on its own.
+    jest.spyOn(LivePush.prototype as unknown as { answerAll(): Promise<void> }, 'answerAll'),
   ];
-  waitedFor = 0;
+  clients.clear();
+  served = undefined;
+  reading = () => Promise.resolve();
   jest.spyOn(LivePush.prototype, 'forget').mockImplementation(function (this: LivePush, socketId: string) {
     forgetOverview.call(this, socketId);
     forgetting.get(socketId)?.();
@@ -295,4 +397,14 @@ export function fakeBatchTimer(): void {
       'clearInterval',
     ],
   });
+}
+
+function isEpic(run: RunSummary): boolean {
+  return run.parentKey === undefined && Object.values(run.taskCounts ?? {}).some((count) => count > 0);
+}
+
+/** The rows with each epic's subtask rows right after it, as the list shows them. */
+function grouped(rows: RunSummary[]): RunSummary[] {
+  const tops = rows.filter((run) => run.parentKey === undefined);
+  return tops.flatMap((top) => [top, ...rows.filter((run) => run.parentKey === top.key)]);
 }

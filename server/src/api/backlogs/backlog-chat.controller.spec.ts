@@ -52,7 +52,7 @@ function setup(resumeError?: Error) {
       return messages[messages.length - 1];
     },
     lastMessages: async () => ({ messages, older: 3 }),
-    turnsOf: async (backlogId: number) => turns.filter((turn) => turn.backlogId === backlogId),
+    lastTurnOf: async (backlogId: number) => turns.filter((turn) => turn.backlogId === backlogId).at(-1) ?? null,
   };
   const planner = {
     wake: (id: number) => woken.push(id),
@@ -137,7 +137,7 @@ describe('BacklogChatController', () => {
     await expect(routes.messages('nope')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('shows the messages with what they propose, how many are older, and the turns with their use', async () => {
+  it('shows the messages with what they propose, how many are older, and the last turn with its use', async () => {
     const { routes, messages, turns } = setup();
     messages.push({
       id: 1,
@@ -153,6 +153,7 @@ describe('BacklogChatController', () => {
       createdAt: 'now',
     });
     turns.push(
+      { backlogId: 7, turnKey: 't0', status: 'failed', reason: 'older', nextTryAt: null, createdAt: 'earlier' },
       {
         backlogId: 7,
         turnKey: 't1',
@@ -175,21 +176,19 @@ describe('BacklogChatController', () => {
     expect(chat.messages).toEqual([
       { id: 1, author: 'planner', kind: 'message', text: 'Run it?', proposes: 2, offers: [], createdAt: 'now' },
     ]);
-    expect(chat.turns).toEqual([
-      {
-        status: 'done',
-        reason: '',
-        nextTryAt: null,
-        runtime: 'claude',
-        model: 'opus',
-        effort: 'high',
-        tokensIn: 10,
-        tokensOut: 20,
-        usd: 0.5,
-        durationMs: 1500,
-        startedAt: 'then',
-      },
-    ]);
+    expect(chat.lastTurn).toEqual({
+      status: 'done',
+      reason: '',
+      nextTryAt: null,
+      runtime: 'claude',
+      model: 'opus',
+      effort: 'high',
+      tokensIn: 10,
+      tokensOut: 20,
+      usd: 0.5,
+      durationMs: 1500,
+      startedAt: 'then',
+    });
   });
 
   it('asks the planner to rerun the failed turn and answers the chat', async () => {

@@ -1,17 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
-import { getBacklog, getBacklogChat } from '../../lib/endpoints/backlog-endpoints';
-import { getSession } from '../../lib/endpoints/endpoints';
-import { useBacklogStamp, useOnReconnect } from '../shell';
-
-interface Loaded {
-  view: BacklogView;
-  chat: BacklogChatView;
-}
+import { getBacklog, getBacklogChat } from '../../../lib/endpoints/backlog-endpoints';
+import { getSession } from '../../../lib/endpoints/endpoints';
+import { applyToPage, type BacklogPage } from './apply-backlog-part';
+import { useAppliedQuery } from '../use-applied-query';
 
 interface BacklogState {
   view: BacklogView | null;
@@ -24,35 +19,23 @@ interface BacklogState {
   onChat: (chat: BacklogChatView) => void;
 }
 
-/** One backlog with its chat and the signed-in login; the view and chat load again when its stamp moves and after a reconnect. */
+/** One backlog with its chat and the signed-in login; the view and chat load once, take each event of the backlog, and load again after a reconnect. */
 export function useBacklog(name: string): BacklogState {
-  const stamp = useBacklogStamp(name);
   const client = useQueryClient();
   const key = ['backlog', name];
-  const query = useQuery({
-    queryKey: key,
-    queryFn: async (): Promise<Loaded> => {
+  const query = useAppliedQuery<BacklogPage>({
+    key,
+    load: async () => {
       const [view, chat] = await Promise.all([getBacklog(name), getBacklogChat(name)]);
       return { view, chat };
     },
+    apply: applyToPage,
+    heeds: (entry) => entry.backlog === name,
   });
   // The signed-in person does not change with the backlog, so it is read once.
   const session = useQuery({ queryKey: ['session'], queryFn: getSession, staleTime: Infinity });
-  // A stamp that moves loads the same query again, so requests that are still running merge into one.
-  const seen = useRef(stamp);
-  useEffect(() => {
-    if (seen.current !== stamp) {
-      seen.current = stamp;
-      void client.invalidateQueries({ queryKey: ['backlog', name] });
-    }
-  }, [client, name, stamp]);
-  useOnReconnect(
-    useCallback(() => {
-      void client.invalidateQueries({ queryKey: ['backlog', name] });
-    }, [client, name]),
-  );
-  const keep = (change: Partial<Loaded>): void => {
-    client.setQueryData<Loaded>(key, (current) => (current ? { ...current, ...change } : current));
+  const keep = (change: Partial<BacklogPage>): void => {
+    client.setQueryData<BacklogPage>(key, (current) => (current ? { ...current, ...change } : current));
   };
   return {
     view: query.data?.view ?? null,

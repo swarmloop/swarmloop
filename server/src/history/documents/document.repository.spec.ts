@@ -1,3 +1,5 @@
+import type { LiveChange } from '../../live/change';
+import { LiveHub } from '../../live/live.hub';
 import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
 import { DataSource } from 'typeorm';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
@@ -31,6 +33,25 @@ describe('DocumentRepository', () => {
       await documents.putDocument(run, 'git_refusal', 'b\n2');
       expect(await documents.bodiesOfKind(run.id, 'git_refusal')).toEqual(['a\n1', 'b\n2']);
       expect(await documents.bodyBefore('missing', 'requirements', rows[1].id)).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('tells the live hub the kind of the document it stored, and nothing for a body it already holds', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
+      await documents.putDocument(run, 'requirements', 'first');
+      await documents.putDocument(run, 'requirements', 'first');
+      await documents.putDocument(run, 'instructions:plan', 'use tabs', 'person');
+      expect(heard).toEqual([
+        { kind: 'document', key: 'run-1', document: 'requirements' },
+        { kind: 'document', key: 'run-1', document: 'instructions:plan' },
+      ]);
     } finally {
       await db.close();
     }
@@ -140,13 +161,13 @@ describe('DocumentRepository', () => {
     try {
       const documents = db.app.get(DocumentRepository);
       const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
-      await documents.putDocument(run, 'subtasks', 'plan');
+      await documents.putDocument(run, 'handoff', 'plan');
       const { result: found, sources: sent } = await meterDatabase(db.app.get(DataSource)).measure(async () => [
-        await documents.latestBody('run-1', 'subtasks'),
-        await documents.hasDocument('run-1', 'subtasks'),
-        await documents.bodyBefore('run-1', 'subtasks', 1e9),
-        (await documents.latestStamp('run-1', 'subtasks')) === null,
-        (await documents.latestCreatedAt('run-1', 'subtasks')) !== null,
+        await documents.latestBody('run-1', 'handoff'),
+        await documents.hasDocument('run-1', 'handoff'),
+        await documents.bodyBefore('run-1', 'handoff', 1e9),
+        (await documents.latestStamp('run-1', 'handoff')) === null,
+        (await documents.latestCreatedAt('run-1', 'handoff')) !== null,
       ]);
       expect(found).toEqual(['plan', true, 'plan', true, true]);
       const runReads = sent.filter((sql) => /FROM "?runs"?/i.test(sql));

@@ -6,7 +6,7 @@ import { isPlanned } from '../../../contract/states/planned';
 import { storedState } from '../../../history/run-state';
 
 /** The document kind a later instruction is stored under, with its step after the colon. */
-const INSTRUCTIONS_PREFIX = 'instructions:';
+export const INSTRUCTIONS_PREFIX = 'instructions:';
 
 interface BriefSources {
   run: RunEntity;

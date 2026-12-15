@@ -70,10 +70,11 @@ export class RunsController {
 
   @Get('runs')
   list(
-    @Query(input(runsQuery)) { part, q, cursor, backlog, outcome, ended }: Record<string, string | undefined>,
+    @Query(input(runsQuery)) { part, q, cursor, backlog, outcome, ended, parent }: Record<string, string | undefined>,
   ): Promise<RunsPage> {
     const query: RunsQuery = { part: parsePart(part ?? null), q: q ?? '', cursor };
     if (backlog) query.backlog = backlog;
+    if (parent) query.parent = parent;
     if (outcome) query.outcome = outcome as RunOutcomeFilter;
     if (ended) query.ended = parseEnded(ended) ?? undefined;
     return this.queries.list(query);

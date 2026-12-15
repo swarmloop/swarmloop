@@ -17,7 +17,8 @@ import { ProgressBar } from '../../../components/ui/progress-bar';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { duration, money } from '../../../lib/format/format';
 import { runWord, toneColor } from '../../run';
-import { needsLook, orderedTasks, statusOf, taskCountsOf } from './epic-tasks';
+import { orderedTasks, statusOf, taskCountsOf } from './epic-tasks';
+import { useEpicTasks } from './use-epic-tasks';
 import { RunRow } from '../rows/run-row';
 import { TaskLine } from './task-line';
 
@@ -49,7 +50,8 @@ export function EpicGroup({
 }): ReactElement {
   const [override, setOverride] = useState<boolean | undefined>(undefined);
   const [settledOpen, setSettledOpen] = useState(false);
-  const open = override ?? tasks.some(needsLook);
+  const open = override ?? run.tasksNeedLook === true;
+  useEpicTasks(run, open, tasks.length > 0);
   const counts = taskCountsOf(run, tasks);
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
   const figures = run.epic

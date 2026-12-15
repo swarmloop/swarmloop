@@ -1,11 +1,11 @@
-import type { RunEntity } from '../../../history/entities';
+import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import type { RunSummary } from '../../../contract/api';
 
 /** The epic totals of a run with subtask runs: all their cost, and the wall clock from its start to its end. Empty without subtasks. */
-export function epicTotal<Child extends Pick<RunEntity, 'status' | 'updatedAt'>>(
-  run: RunEntity,
+export function epicTotal<Child extends Pick<RunRow, 'status' | 'updatedAt'>>(
+  run: RunRow,
   children: Child[],
-  usdOf: (run: RunEntity | Child) => number,
+  usdOf: (run: RunRow | Child) => number,
   now: number,
 ): Pick<RunSummary, 'epic'> {
   if (children.length === 0) {

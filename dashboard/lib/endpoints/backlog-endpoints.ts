@@ -6,7 +6,13 @@ import type {
   CreateBacklogBody,
   MoveMilestoneBody,
 } from '@contract/commands/backlog-actions';
-import type { BacklogSummary, BacklogView } from '@contract/backlog/backlog';
+import type {
+  BacklogDecisionView,
+  BacklogSubtaskView,
+  BacklogSummary,
+  BacklogTaskDetail,
+  BacklogView,
+} from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
 import type { RepositoryMainView } from '@contract/views/repository-main';
 
@@ -20,6 +26,12 @@ const post = (body?: unknown, headers?: Record<string, string>): RequestInit => 
 
 export const listBacklogs = (): Promise<BacklogSummary[]> => api<BacklogSummary[]>('/backlogs');
 export const getBacklog = (name: string): Promise<BacklogView> => api<BacklogView>(backlog(name));
+export const getBacklogTask = (name: string, slug: string): Promise<BacklogTaskDetail> =>
+  api<BacklogTaskDetail>(task(name, slug));
+export const getBacklogDecisions = (name: string): Promise<BacklogDecisionView[]> =>
+  api<BacklogDecisionView[]>(`${backlog(name)}/decisions`);
+export const getBacklogSubtasks = (name: string, slug: string): Promise<BacklogSubtaskView[]> =>
+  api<BacklogSubtaskView[]>(`${task(name, slug)}/subtasks`);
 export const createBacklog = (body: CreateBacklogBody): Promise<BacklogView> =>
   api<BacklogView>('/backlogs', post(body));
 export const getBacklogChat = (name: string): Promise<BacklogChatView> =>
