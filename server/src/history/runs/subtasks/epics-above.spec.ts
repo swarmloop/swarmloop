@@ -31,4 +31,16 @@ describe('epicsAbove', () => {
     const found = await epicsAbove(runsOf(rows.slice(1)), { parentRunId: 3 });
     expect(found.map((run) => run.id)).toEqual([3, 2]);
   });
+
+  it('ends when a run is its own parent, or the chain loops back', async () => {
+    const own = [{ id: 1, parentRunId: 1 }];
+    expect(await epicsAbove(runsOf(own), { id: 1, parentRunId: 1 })).toEqual([]);
+    const loop = [
+      { id: 1, parentRunId: 2 },
+      { id: 2, parentRunId: 1 },
+    ];
+    const found = await epicsAbove(runsOf(loop), { id: 1, parentRunId: 2 });
+    expect(found.map((run) => run.id)).toEqual([2]);
+    expect((await epicsAbove(runsOf(loop), { parentRunId: 2 })).map((run) => run.id)).toEqual([2, 1]);
+  });
 });
