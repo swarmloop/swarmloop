@@ -18,7 +18,15 @@ import {
 import { firstLoadsHold } from './first-loads-hold.spec-helpers';
 import { EventLog, repeatedItems, repeatedParts, serverStatements } from './live-pages-events.spec-helpers';
 import { LivePages } from './live-pages.spec-helpers';
-import { fakeHour, meterOf } from './page-load.spec-helpers';
+import {
+  firstLoads,
+  fakeHour,
+  grownHourBytes,
+  hourOfChanges,
+  meterOf,
+  printNumbers,
+  UpdateTimes,
+} from './page-load.spec-helpers';
 import type { ShownDone, ShownStats } from './shown-views.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
@@ -205,5 +213,16 @@ describe('every page open at once follows what is written', () => {
     await written(() => stepSubtask(app, 'code-review'));
 
     expect(socket.listeners('disconnect')).toHaveLength(before);
+  });
+
+  it("holds each page's bytes per fake hour no larger than before and prints the first loads", async () => {
+    const meter = meterOf(app);
+    const loads = await firstLoads(app, meter, pages.sockets);
+    await pages.open();
+
+    const hour = await hourOfChanges(app, scenario, pages, new UpdateTimes(meter));
+
+    printNumbers(loads, hour);
+    expect(grownHourBytes(hour)).toEqual([]);
   });
 });

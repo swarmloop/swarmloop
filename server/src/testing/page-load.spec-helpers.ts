@@ -4,6 +4,7 @@ import { PhaseTimes } from '../core/output/phase-times';
 import type { ViewPart } from '../contract/views/live';
 import type { OverviewRange, OverviewView } from '../contract/views/overview/period';
 import { meterDatabase, type SqliteMeter } from '../api/sqlite-meter.spec-helpers';
+import { BEFORE_FIGURES } from './page-load-before.spec-helpers';
 import { connect, newSocket, pass, stopOverview } from './live-clients.spec-helpers';
 import {
   BACKLOG,
@@ -211,27 +212,65 @@ export async function hourOfChanges(
   return { bytes: pages.bytes(), updates };
 }
 
+const BEFORE_LOADS: Record<LoadName, { bytes: number; ms: number }> = BEFORE_FIGURES.loads;
+const BEFORE_HOUR: Record<PageName, number> = BEFORE_FIGURES.hourBytes;
+
 function row(cells: (string | number)[]): string {
-  return cells.map((cell, index) => (index === 0 ? String(cell).padEnd(18) : String(cell).padStart(12))).join('');
+  return cells.map((cell, index) => (index === 0 ? String(cell).padEnd(34) : String(cell).padStart(20))).join('');
 }
 
-/** Writes the figures as one readable table to stdout. */
+/** The absolute difference and the percentage of one figure; 'n/a' when there was nothing before. */
+function change(before: number, after: number, digits: number): string {
+  if (before === 0) return 'n/a';
+  const sign = after >= before ? '+' : '';
+  return `${sign}${(after - before).toFixed(digits)} (${sign}${(((after - before) / before) * 100).toFixed(1)}%)`;
+}
+
+function figureRow(name: string, before: number, after: number, digits: number): string {
+  return row([name, before.toFixed(digits), after.toFixed(digits), change(before, after, digits)]);
+}
+
+/** The ms of each live update by change name; a change that ran several times under one name counts as their sum. */
+function updateMs(updates: UpdateFigures[]): Map<string, number> {
+  const total = new Map<string, number>();
+  for (const update of updates) total.set(update.name, (total.get(update.name) ?? 0) + update.ms);
+  return total;
+}
+
+/** The pages whose bytes over the fake hour are larger than before. */
+export function grownHourBytes(hour: { bytes: Record<PageName, number> }): string[] {
+  return Object.entries(hour.bytes)
+    .filter(([name, bytes]) => bytes > BEFORE_HOUR[name as PageName])
+    .map(([name]) => name);
+}
+
+/** Writes before, after and the change of every figure as one readable table to stdout. */
 export function printNumbers(
   loads: Record<LoadName, FirstLoad>,
   hour: { bytes: Record<PageName, number>; updates: UpdateFigures[] },
 ): void {
-  const lines = ['', 'First load', row(['page', 'bytes', 'ms', 'statements', 'db chars'])];
+  const lines = ['', 'Before and after', row(['figure', 'before', 'after', 'change'])];
   for (const [name, figure] of Object.entries(loads)) {
-    lines.push(row([name, figure.bytes, figure.ms.toFixed(1), figure.statements, figure.characters]));
+    const before = BEFORE_LOADS[name as LoadName];
+    lines.push(figureRow(`first load bytes: ${name}`, before.bytes, figure.bytes, 0));
+    lines.push(figureRow(`first load ms: ${name}`, before.ms, figure.ms, 1));
   }
-  lines.push('', 'Bytes received in one fake hour (socket messages plus the reads they cause)', row(['page', 'bytes']));
-  for (const [name, bytes] of Object.entries(hour.bytes)) lines.push(row([name, bytes]));
-  lines.push('', 'Publisher time per live update', row(['change', 'ms', 'statements', 'db chars', 'phases']));
-  for (const update of hour.updates) {
-    const phases = Object.entries(update.phases)
-      .map(([name, ms]) => `${name} ${ms.toFixed(1)}`)
-      .join(', ');
-    lines.push(row([update.name, update.ms.toFixed(1), update.statements, update.characters, phases]));
+  for (const [name, bytes] of Object.entries(hour.bytes)) {
+    lines.push(figureRow(`fake hour bytes: ${name}`, BEFORE_HOUR[name as PageName], bytes, 0));
   }
+  for (const [name, ms] of updateMs(hour.updates)) {
+    const before = BEFORE_FIGURES.updateMs[name as keyof typeof BEFORE_FIGURES.updateMs];
+    lines.push(
+      before === undefined
+        ? row([`live update ms: ${name}`, 'n/a', ms.toFixed(1), 'n/a'])
+        : figureRow(`live update ms: ${name}`, before, ms, 1),
+    );
+  }
+  lines.push(
+    '',
+    'Not measured here',
+    'Runs page as its own route: not measured; the figure above for "run list all" is the run list read that the Runs page makes.',
+    "Server time per live update from its log line: not measured; the log line is written by the running server, so it can be read only after deploy. The publisher's own phase time per update above is the figure measured here.",
+  );
   process.stdout.write(`${lines.join('\n')}\n`);
 }
