@@ -25,6 +25,7 @@ vi.mock('../shell', async () => {
   return {
     LiveBridgeProvider: bridge.LiveBridgeProvider,
     useLiveBridge: bridge.useLiveBridge,
+    useBacklogEvents: bridge.useBacklogEvents,
     useCommandEnds: bridge.useCommandEnds,
     useOnReconnect,
     useCommandOutcome,
@@ -81,5 +82,23 @@ describe('BacklogList', () => {
 
     expect(await screen.findByRole('link', { name: 'blog' })).toBeInTheDocument();
     expect(listBacklogs).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the summary an event carries and reads no list again', async () => {
+    render(<BacklogList selected="swarmloop" />, { wrapper: Wrapper });
+    await screen.findByRole('link', { name: /swarmloop/ });
+    const summary = summaryOf(backlogView());
+
+    const changed = { ...summary, active: { ...summary.active!, settled: 1 } };
+
+    act(() =>
+      receive('backlog', {
+        backlog: 'swarmloop',
+        summaries: { changed: [changed], removed: [], order: ['swarmloop', 'shop'] },
+      }),
+    );
+
+    expect(await screen.findByRole('link', { name: /swarmloop/ })).toHaveTextContent('M3 · 1/1');
+    expect(listBacklogs).toHaveBeenCalledTimes(1);
   });
 });

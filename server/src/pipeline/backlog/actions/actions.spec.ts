@@ -70,22 +70,22 @@ describe('BacklogActions', () => {
       expect(await harness.backlogs.findBacklog('shop')).toBeNull();
     }));
 
-  it('tells the live hub after a person accepts a milestone, once its write is done', () =>
+  it('tells the live hub what a person wrote when they accept a milestone, once its write is done', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 1);
       await harness.actions.runBacklog('ada', 'shop');
       await finishWork(harness, 1);
       const seen: Array<Promise<string[]>> = [];
-      harness.hub.onBacklogWritten(() => seen.push(statuses(harness)));
+      harness.hub.onBacklogChanged(() => seen.push(statuses(harness)));
       await harness.actions.acceptMilestone('ada', 'shop', 1);
       expect(await Promise.all(seen)).toEqual([['accepted']]);
     }));
 
-  it('tells the live hub nothing after a planner-context write, whose turn ends with its own backlog event', () =>
+  it('tells the live hub nothing for a planner-context write until its turn commits', () =>
     withActions(async (harness) => {
       await harness.actions.createBacklog('ada', NEW);
       let heard = 0;
-      harness.hub.onBacklogWritten(() => (heard += 1));
+      harness.hub.onBacklogChanged(() => (heard += 1));
       await harness.actions.proposeMilestone(
         'ada',
         'shop',
@@ -300,7 +300,8 @@ describe('BacklogActions', () => {
       expect((await harness.actions.pause('bob', 'shop')).paused).toBe(true);
       expect((await harness.actions.unpause('bob', 'shop')).paused).toBe(false);
       const view = await harness.actions.recordDecision('bob', 'shop', { text: ' Use SQLite ' });
-      expect(view.decisions).toEqual([{ text: 'Use SQLite', who: 'bob', at: expect.any(String) }]);
+      expect(view.decisionCount).toBe(1);
+      expect(await harness.backlogs.decisions(1)).toMatchObject([{ text: 'Use SQLite', who: 'bob' }]);
     }));
 
   it('records every action with who did it and when', () =>

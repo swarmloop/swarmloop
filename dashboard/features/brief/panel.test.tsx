@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlowView } from '@contract/api';
-import { changeBacklogTask, getBacklog, getBacklogChat } from '../../lib/endpoints/backlog-endpoints';
+import { changeBacklogTask, getBacklog, getBacklogChat, getBacklogTask } from '../../lib/endpoints/backlog-endpoints';
 import { getFlow, getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, task } from '../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, itemsPart, task, taskDetail } from '../../test/fixtures/backlog-fixtures';
 import { flowView } from '../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
+import { receive } from '../../test/environment/fake-socket';
 import { mediaWidth } from '../../test/environment/viewport';
 import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel } from '../shell';
 import { BriefPanel } from './panel';
@@ -15,6 +16,7 @@ import { BriefPanel } from './panel';
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
+  getBacklogTask: vi.fn(),
   changeBacklogTask: vi.fn(),
   addBacklogTasks: vi.fn(),
 }));
@@ -79,7 +81,7 @@ async function open(): Promise<ReturnType<typeof userEvent.setup>> {
 
 const shop = backlogView({
   name: 'shop',
-  tasks: [task({ slug: 'b04', title: 'Pay by card', description: 'Add the card form.', revision: 3 })],
+  tasks: [task({ slug: 'b04', title: 'Pay by card', revision: 3 })],
 });
 
 beforeEach(() => {
@@ -88,6 +90,9 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(getBacklog).mockResolvedValue(shop);
   vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
+  vi.mocked(getBacklogTask).mockResolvedValue(
+    taskDetail({ slug: 'b04', revision: 3, description: 'Add the card form.' }),
+  );
 });
 
 describe('BriefPanel', () => {
@@ -147,6 +152,8 @@ describe('BriefPanel', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
 
     const description = await screen.findByLabelText('Description');
+    expect(getBacklogTask).toHaveBeenCalledWith('shop', 'b04');
+    expect(description).toHaveValue('Add the card form.');
     await user.clear(description);
     await user.type(description, 'Add the wallet form.');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -302,5 +309,22 @@ describe('BriefPanel at 375 px', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Brief' })).not.toBeInTheDocument());
     expect(screen.getByTestId('panel')).toHaveTextContent('none');
+  });
+
+  it('shows the brief an event carries for its run and reads no page again', async () => {
+    vi.mocked(getFlow).mockResolvedValue(plannedFlow());
+    show();
+    await open();
+    await screen.findByText('card');
+
+    act(() =>
+      receive('backlog', {
+        backlog: 'shop',
+        items: itemsPart({ briefs: { 'run-1': { ...plannedFlow().brief, text: 'Add the **cash** form.' } } }),
+      }),
+    );
+
+    expect(await screen.findByText('cash')).toBeInTheDocument();
+    expect(getFlow).toHaveBeenCalledTimes(1);
   });
 });

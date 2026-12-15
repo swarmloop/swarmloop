@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ReadinessItem } from '../../../contract/views/readiness';
-import {
-  BacklogRepository,
-  type LastMerge,
-  type LatestMainEvent,
-  type MilestoneOfBacklog,
-} from '../../../history/backlog/backlog.repository';
+import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from '../../../history/backlog/record-reads';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
 import type { BacklogRecord } from '../../../history/backlog/writers';
 import { TaskFigures } from '../../../pipeline/backlog/task-figures';
@@ -23,7 +19,10 @@ export interface BacklogFactsRead {
   leftMs: ReadonlyMap<number, number | null>;
 }
 
-/** Reads the backlogs, their milestones, the latest main events, the latest merges and the readiness report: each one statement, never a backlog's view. */
+/**
+ * Reads the backlogs, their milestones, the latest main events, the latest merges and the readiness report: each one
+ * statement, never a backlog's view. The last read is kept: `current` gives it, `reread` reads again.
+ */
 @Injectable()
 export class BacklogFacts {
   constructor(
@@ -33,7 +32,20 @@ export class BacklogFacts {
     private readonly readiness: ReadinessService,
   ) {}
 
-  async read(): Promise<BacklogFactsRead> {
+  private kept: BacklogFactsRead | undefined;
+
+  /** The kept read; a read when none is kept. */
+  async current(): Promise<BacklogFactsRead> {
+    return this.kept ?? this.reread();
+  }
+
+  /** Reads again, keeps that read and gives it. A read that fails keeps the earlier one, if any, and throws. */
+  async reread(): Promise<BacklogFactsRead> {
+    this.kept = await this.readAll();
+    return this.kept;
+  }
+
+  private async readAll(): Promise<BacklogFactsRead> {
     const [backlogs, milestones, mainEvents, lastMerges, report] = await Promise.all([
       this.backlogs.listBacklogs(),
       this.backlogs.allMilestones(),

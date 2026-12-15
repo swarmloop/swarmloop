@@ -1,6 +1,6 @@
 import type { EntityManager, Repository } from 'typeorm';
 import { activeDurationMs, toDurationParts } from './active-duration';
-import type { StepStatEntity } from '../entities';
+import type { StepStatEntity } from '../../entities';
 
 /** The step rows the durations are summed from, in id order, and the code-review report time of each visit. */
 export interface DurationRows {

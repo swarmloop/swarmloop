@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import type { RunChange } from '@contract/views/run-list';
 import { runSummary } from '../../../test/fixtures/fixtures';
-import { applyRunChange } from './apply-run-change';
+import { applyRunChange, keepSubtaskRows } from './apply-run-change';
 
 const COUNTS = { active: 0, 'needs-you': 0, working: 0, done: 0, planned: 0, all: 0 };
 const run = (key: string, day: number, overrides: Partial<RunSummary> = {}): RunSummary => ({
@@ -66,6 +66,18 @@ describe('applyRunChange', () => {
     expect(result.map((item) => item.title)).toEqual(['epic', 'p-1']);
   });
 
+  it('keeps a changed subtask row of an epic whose subtask rows are held, and drops one of an epic that has none held', () => {
+    const held = [run('p', 3), run('p-1', 3, { parentKey: 'p' }), run('q', 2)];
+    const sub = (key: string, parentKey: string) => run(key, 3, { parentKey });
+
+    const result = applyRunChange(
+      { runs: held, ...active },
+      change([sub('p-1', 'p'), sub('p-2', 'p'), sub('q-1', 'q')]),
+    );
+
+    expect(keys(result)).toEqual(['p', 'p-1', 'p-2', 'q']);
+  });
+
   it('drops removed keys', () => {
     const result = applyRunChange({ runs: [run('a', 3), run('b', 2)], ...active }, change([], ['a']));
 
@@ -101,5 +113,16 @@ describe('applyRunChange', () => {
     const result = applyRunChange({ runs: [merged], ...done, outcome: 'merged' }, change([closed]));
 
     expect(keys(result)).toEqual(['a']);
+  });
+
+  it('keeps the held subtask rows of the epics a new page still holds', () => {
+    const held = [
+      run('p', 3),
+      run('p-1', 3, { parentKey: 'p' }),
+      run('gone', 2),
+      run('gone-1', 2, { parentKey: 'gone' }),
+    ];
+
+    expect(keys(keepSubtaskRows(held, [run('p', 3), run('n', 1)]))).toEqual(['p', 'n', 'p-1']);
   });
 });

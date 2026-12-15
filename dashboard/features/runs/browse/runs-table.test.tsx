@@ -5,8 +5,15 @@ import type { RunSummary } from '@contract/api';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
 import { REASON } from '@contract/reasons/reason-words';
 import { mediaWidth } from '../../../test/environment/viewport';
+import { LiveBridgeProvider } from '../../shell';
 import { listRun } from '../run-list.spec-helpers';
 import { RunsTable } from './runs-table';
+
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
+vi.mock('../../../lib/endpoints/endpoints', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  listRuns: vi.fn(),
+}));
 
 /** Local noon on 12 Nov 2026, as the list spec helpers use. */
 const NOW = new Date(2026, 10, 12, 12).getTime();
@@ -50,7 +57,9 @@ const epic = listRun({
 const task = (key: string, title: string): RunSummary => listRun({ key, title, parentKey: 'e-1' });
 
 function table(runs: RunSummary[], onOpen = vi.fn(), onRemove = vi.fn()) {
-  const { container } = render(<RunsTable runs={runs} now={NOW} onOpen={onOpen} onRemove={onRemove} />);
+  const { container } = render(<RunsTable runs={runs} now={NOW} onOpen={onOpen} onRemove={onRemove} />, {
+    wrapper: LiveBridgeProvider,
+  });
   return { onOpen, onRemove, container };
 }
 
@@ -84,7 +93,11 @@ describe('RunsTable', () => {
     const failing = listRun({
       key: 'r-pass',
       title: 'Passing run',
-      lastPassFailure: { message: 'implement failed: boom (E-abcd1234)', errorId: 'E-abcd1234', since: '2026-12-14T10:00:00.000Z' },
+      lastPassFailure: {
+        message: 'implement failed: boom (E-abcd1234)',
+        errorId: 'E-abcd1234',
+        since: '2026-12-14T10:00:00.000Z',
+      },
     });
     table([failing, merged]);
 

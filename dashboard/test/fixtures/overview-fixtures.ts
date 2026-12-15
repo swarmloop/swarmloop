@@ -81,6 +81,7 @@ export function doneItem(run: RunSummary, overrides: Partial<DoneLatelyItem> = {
     finishedAt: 0,
     durationMs: run.durationMs,
     usd: run.usd,
+    mergeRequest: null,
     tasks: 1,
     fixes: 0,
     kind: 'task',

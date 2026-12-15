@@ -25,6 +25,7 @@ import { StepEventLog } from '../../../history/documents/step-event.log';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call-text.repository';
 import type { Clock } from '../../../core/clock';
+import type { BacklogChange } from '../../../live/change';
 import { LiveHub } from '../../../live/live.hub';
 import { AgentCallRecorder } from '../../../steps/shared/agent-start/agent-call-recorder';
 import { AgentDoor } from '../../../steps/shared/agent-start/agent-door';
@@ -303,6 +304,8 @@ export async function plannerTurnsHarness(
   );
   const shown: LiveBacklog[] = [];
   live.onBacklog((entry) => shown.push(entry));
+  const changed: BacklogChange[] = [];
+  live.onBacklogChanged((change) => changed.push(change));
   const planner = () => new BacklogPlanner(h.backlogs, chat, runner, turns, h.scheduler(), db.clock, takes, live);
   const started = planner();
   await started.start();
@@ -322,6 +325,8 @@ export async function plannerTurnsHarness(
     workspace,
     sent,
     shown,
+    /** The backlog changes the planner told the hub of. */
+    changed,
     /** A person's message and the wake the chat route gives it. */
     async say(backlogId: number, text: string): Promise<void> {
       await chat.addPersonMessage(backlogId, text, `message:${text}`, []);

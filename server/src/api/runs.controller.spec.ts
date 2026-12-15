@@ -56,8 +56,10 @@ describe('RunsController', () => {
       outcome: 'failed',
       ended: { from: '2026-12-01T00:00:00.000Z', to: null },
     });
-    await controller.list({ part: 'all', backlog: '', outcome: '', ended: '' });
+    await controller.list({ part: 'all', backlog: '', outcome: '', ended: '', parent: '' });
     expect(list).toHaveBeenLastCalledWith({ part: 'all', q: '', cursor: undefined });
+    await controller.list({ part: 'all', parent: 'PROJ-9' });
+    expect(list).toHaveBeenLastCalledWith({ part: 'all', q: '', cursor: undefined, parent: 'PROJ-9' });
   });
 
   it('passes the paging of the events to the queries', async () => {

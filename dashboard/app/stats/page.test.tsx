@@ -1,40 +1,33 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Shell } from '../../features/shell';
 import { listBacklogs } from '../../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getOverview, getReadiness, getStats, listRuns } from '../../lib/endpoints/endpoints';
-import { receive } from '../../test/environment/fake-socket';
-import { runSummary, statsView } from '../../test/fixtures/fixtures';
+import { getDoneLately, getOverview, getReadiness } from '../../lib/endpoints/endpoints';
+import { emitted, receive } from '../../test/environment/fake-socket';
+import { statsView } from '../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
-import { listRunsFrom, runsPage } from '../../test/fixtures/runs-page';
 import { overviewView } from '../../test/fixtures/overview-fixtures';
 import StatsPage from './page';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
-  getStats: vi.fn(),
   getOverview: vi.fn(),
   getDoneLately: vi.fn(),
-  getFlow: vi.fn(),
-  listRuns: vi.fn(),
 }));
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 beforeEach(() => {
-  vi.mocked(getStats).mockReset();
-  vi.mocked(getStats).mockResolvedValue(statsView());
   vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
   vi.mocked(getOverview).mockImplementation((range) => Promise.resolve({ ...overviewView(), range }));
   vi.mocked(getDoneLately).mockResolvedValue([]);
-  vi.mocked(getFlow).mockReset();
-  vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
   vi.mocked(listBacklogs).mockResolvedValue([]);
   window.localStorage.clear();
   window.history.pushState(null, '', '/stats');
 });
 
+/** The page, and the whole report the server answers its watch with. */
 function renderPage(): void {
   render(
     <Shell onNewRun={vi.fn()}>
@@ -42,6 +35,7 @@ function renderPage(): void {
     </Shell>,
     { wrapper: QueryWrapper },
   );
+  act(() => receive('stats', { days: 30, part: { view: statsView() } }));
 }
 
 describe('StatsPage', () => {
@@ -80,12 +74,17 @@ describe('StatsPage', () => {
     expect(within(anchor as HTMLElement).queryByText('Server stalls per day')).not.toBeInTheDocument();
   });
 
-  it('reloads the statistics when the live runs change', async () => {
+  it('asks the server for the statistics once and applies a part of changes with no read', async () => {
     renderPage();
     await screen.findByLabelText('Runs: 4');
-    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
-    await waitFor(() => expect(vi.mocked(getStats)).toHaveBeenCalledTimes(2));
-    act(() => receive('runs', runsPage([{ ...runSummary(), status: 'done' }], { part: 'done' })));
-    await waitFor(() => expect(vi.mocked(getStats)).toHaveBeenCalledTimes(3));
+
+    act(() =>
+      receive('stats', { days: 30, part: { changed: { totals: { ...statsView().totals, runs: 7 } }, removed: [] } }),
+    );
+
+    expect(screen.getByLabelText('Runs: 7')).toBeInTheDocument();
+    expect(emitted.mock.calls.filter(([event]) => event === 'stats')).toEqual([
+      ['stats', { days: 30, tz: expect.any(Number) }],
+    ]);
   });
 });

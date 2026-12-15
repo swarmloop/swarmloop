@@ -70,8 +70,17 @@ export class VisitRepository {
     const stat = await transaction(this.dataSource, (manager) =>
       insertVisit(tablesOf(manager), this.calls, run, visit, null),
     );
-    this.live?.changed(run.key);
+    this.announce(run, visit);
     return stat;
+  }
+
+  /** Tells the live side of the visit and of each kind of document it stored. */
+  private announce(run: RunEntity, visit: VisitDraft): void {
+    const drafts = visit.documents ?? (visit.document ? [visit.document] : []);
+    for (const kind of new Set(drafts.map((draft) => draft.kind))) {
+      this.live?.changed({ kind: 'document', key: run.key, document: kind });
+    }
+    this.live?.changed({ kind: 'visit', key: run.key, step: visit.step });
   }
 
   /**
@@ -128,7 +137,7 @@ export class VisitRepository {
       this.logger.warn(`stale attempt ${attemptId} of ${run.key}`);
     }
     adoptRow(run, await this.dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id }));
-    this.live?.changed(run.key);
+    this.announce(run, visit);
     return stat;
   }
 

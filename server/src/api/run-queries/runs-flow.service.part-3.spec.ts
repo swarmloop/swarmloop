@@ -231,7 +231,7 @@ describe('runs api', () => {
 
       expect((await queries.flow('proj-queue-a')).mergeWait).toBe('waiting for b, which is blocked');
       expect((await queries.flow('proj-queue-b')).mergeWait).toBeUndefined();
-      const listed = (await queries.list()).runs;
+      const listed = (await queries.list({ part: 'all', q: '', parent: 'proj-queue' })).runs;
       expect(listed.find((run) => run.key === 'proj-queue-a')?.mergeWait).toBe('waiting for b, which is blocked');
       expect(listed.find((run) => run.key === 'proj-queue-b')).not.toHaveProperty('mergeWait');
     } finally {
@@ -340,7 +340,7 @@ describe('runs api', () => {
 
       const queries = app.get(RunQueriesService);
       const shown = (await queries.flow('proj-ask')).tasks ?? [];
-      const listed = (await queries.list()).runs;
+      const listed = (await queries.list({ part: 'all', q: '', parent: 'proj-ask' })).runs;
 
       const reading = (state: string | undefined, code: string | undefined) => [state, code];
       expect(shown.map((item) => reading(item.run?.state, item.run?.stateReason?.code))).toEqual([

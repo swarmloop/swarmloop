@@ -17,7 +17,7 @@ import { REBASE_COUNTER } from '../../history/visits/loop-detail';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { meterDatabase, type SqliteMeter } from '../sqlite-meter.spec-helpers';
-import { StatsController } from '../stats/stats.controller';
+import { StatsReport } from '../stats/report';
 import { AllTimeFactsService } from './all-time-facts';
 import { OverviewController } from './overview.controller';
 import {
@@ -293,7 +293,7 @@ describe('OverviewService scopes', () => {
         const service = overviewOn(app);
         const figures = await service.figuresOf('all', WARSAW);
         const allTime = await new AllTimeFactsService(app.get(FactsRepository)).of(view);
-        const answer = figures.answer(view, allTime, await backlogFactsOn(app, new FakeClock(NOW)).read(), NOW);
+        const answer = figures.answer(view, allTime, await backlogFactsOn(app, new FakeClock(NOW)).reread(), NOW);
         expect(answer.scopes).toHaveLength(3);
         expect(answer).toEqual(await service.answer(view, 'all', WARSAW));
       } finally {
@@ -308,7 +308,7 @@ describe('OverviewService', () => {
       await seedFixture(app);
 
       const { period, money } = await overviewOf(app, 'day');
-      const stats = await new StatsController(app.get(StatsRepository), app.get(RunRepository), {
+      const stats = await new StatsReport(app.get(StatsRepository), app.get(RunRepository), {
         now: () => NOW,
       } as Clock).report({ days: 7, tz: WARSAW });
 
@@ -397,7 +397,7 @@ describe('OverviewService', () => {
       const open = await seedRun(app.get(DataSource), { key: 'open', createdAt: '2026-11-09T09:00:00.000Z' });
       await sendBack(app, open, 'checks', '2026-11-10T07:00:00.000Z');
       const stats = (days: number) =>
-        new StatsController(app.get(StatsRepository), app.get(RunRepository), { now: () => NOW } as Clock).report({
+        new StatsReport(app.get(StatsRepository), app.get(RunRepository), { now: () => NOW } as Clock).report({
           days,
           tz: WARSAW,
         });
@@ -526,7 +526,7 @@ describe('OverviewService', () => {
         const answer = figures.answer(
           view,
           await new AllTimeFactsService(app.get(FactsRepository)).of(view),
-          await backlogFactsOn(app, new FakeClock(NOW)).read(),
+          await backlogFactsOn(app, new FakeClock(NOW)).reread(),
           NOW,
         );
         expect(figures.day).toBe('2026-11-10');

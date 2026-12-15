@@ -9,9 +9,11 @@ import type { PartCounts, RunsQuery } from '@contract/views/run-list';
 const WORKING_TICK_MS = 1000;
 const IDLE_TICK_MS = 30_000;
 
-/** True when the held query has a filter or a cursor: its rows and counts are the server's, not the live list's. */
+/** True when the held query has a text, a filter or a cursor: its rows and counts are the server's, not the live list's. */
 function isServerPage(view: RunsQuery): boolean {
-  return [view.cursor, view.backlog, view.outcome, view.ended].some((word) => word !== undefined);
+  return (
+    view.q.trim() !== '' || [view.cursor, view.backlog, view.outcome, view.ended].some((word) => word !== undefined)
+  );
 }
 
 export function useRuns(): {
@@ -82,7 +84,7 @@ export function useRuns(): {
     seenConnects.current = connects;
   }, [connects, reload]);
 
-  // A live change of a held view with a filter or a cursor reads its page again from the server, one request at a
+  // A live change of a held view with a text, a filter or a cursor reads its page again from the server, one request at a
   // time: a change that comes while one is in flight makes one more request after it.
   const latestView = useRef(view);
   latestView.current = view;

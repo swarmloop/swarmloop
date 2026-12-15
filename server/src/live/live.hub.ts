@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import type { LiveBacklog } from '../contract/backlog/chat';
 import { LiveCommand, LiveEvents, LiveLog, LiveSample, LiveUsage } from '../contract/views/live';
 import { isLogPart, mergeSamples } from '../contract/views/live-parts';
+import type { BacklogChange, LiveChange } from './change';
 
 interface LivePeaks {
   cpuPeak: number;
@@ -20,8 +21,9 @@ export class LiveHub {
     this.events.setMaxListeners(20);
   }
 
-  changed(key: string): void {
-    this.events.emit('changed', key);
+  /** A run changed; the change says what. */
+  changed(change: LiveChange): void {
+    this.events.emit('changed', change);
   }
 
   log(entry: LiveLog): void {
@@ -80,9 +82,9 @@ export class LiveHub {
     this.events.emit('command', entry);
   }
 
-  /** A person's backlog write is done; only the gateway listens, to work out Done lately again. */
-  backlogWritten(): void {
-    this.events.emit('backlog-written');
+  /** A backlog transaction has committed; the change says what it wrote. */
+  backlogChanged(change: BacklogChange): void {
+    this.events.emit('backlog-changed', change);
   }
 
   spendOf(key: string): LiveUsage | undefined {
@@ -123,7 +125,7 @@ export class LiveHub {
     }
   }
 
-  onChanged(listener: (key: string) => void): () => void {
+  onChanged(listener: (change: LiveChange) => void): () => void {
     this.events.on('changed', listener);
     return () => this.events.off('changed', listener);
   }
@@ -148,9 +150,9 @@ export class LiveHub {
     return () => this.events.off('command', listener);
   }
 
-  onBacklogWritten(listener: () => void): () => void {
-    this.events.on('backlog-written', listener);
-    return () => this.events.off('backlog-written', listener);
+  onBacklogChanged(listener: (change: BacklogChange) => void): () => void {
+    this.events.on('backlog-changed', listener);
+    return () => this.events.off('backlog-changed', listener);
   }
 
   onSpend(listener: (key: string) => void): () => void {

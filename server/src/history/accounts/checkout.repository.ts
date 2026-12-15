@@ -53,6 +53,6 @@ export class CheckoutRepository {
       }
       await this.openItems.hold(manager, { key: runKey });
     });
-    this.live?.changed(runKey);
+    this.live?.changed({ kind: 'document', key: runKey, document: 'paste' });
   }
 }

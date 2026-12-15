@@ -1,21 +1,22 @@
+import type { BacklogChange, LiveChange } from './change';
 import { LiveHub } from './live.hub';
 
 describe('LiveHub', () => {
   it('tells listeners when a run changes and when its log grows', () => {
     const hub = new LiveHub();
-    const keys: string[] = [];
+    const heard: LiveChange[] = [];
     const logs: string[] = [];
-    const stopChanged = hub.onChanged((key) => keys.push(key));
+    const stopChanged = hub.onChanged((change) => heard.push(change));
     const stopLog = hub.onLog((entry) => logs.push('at' in entry ? entry.text : (entry.body ?? '')));
 
-    hub.changed('run-1');
+    hub.changed({ kind: 'run', key: 'run-1', columns: ['title'] });
     hub.log({ key: 'run-1', step: 'research', body: 'hello\n' });
     stopChanged();
     stopLog();
-    hub.changed('run-2');
+    hub.changed({ kind: 'run', key: 'run-2', columns: ['title'] });
     hub.log({ key: 'run-1', step: 'research', body: 'again\n' });
 
-    expect(keys).toEqual(['run-1']);
+    expect(heard).toEqual([{ kind: 'run', key: 'run-1', columns: ['title'] }]);
     expect(logs).toEqual(['hello\n']);
   });
 
@@ -161,13 +162,44 @@ describe('LiveHub', () => {
     expect(seen).toEqual([4]);
   });
 
-  it("tells listeners when a person's backlog write is done, until they unsubscribe", () => {
+  it('hands each kind of change to the listeners of changes, with what it says', () => {
     const hub = new LiveHub();
-    let heard = 0;
-    const stop = hub.onBacklogWritten(() => (heard += 1));
-    hub.backlogWritten();
+    const heard: LiveChange[] = [];
+    hub.onChanged((change) => heard.push(change));
+    const changes: LiveChange[] = [
+      { kind: 'run', key: 'run-1', columns: ['state', 'stateReason'] },
+      { kind: 'document', key: 'run-1', document: 'plan' },
+      { kind: 'visit', key: 'run-1', step: 'implement' },
+      { kind: 'loop', key: 'run-1' },
+      { kind: 'review-round', key: 'run-1', step: 'code-review' },
+      { kind: 'check', key: 'run-1', step: 'checks' },
+      { kind: 'agent', key: 'run-1', step: 'implement' },
+      { kind: 'removed', key: 'run-1' },
+      { kind: 'label', key: 'run-1' },
+    ];
+    for (const change of changes) hub.changed(change);
+    expect(heard).toEqual(changes);
+  });
+
+  it('tells listeners what a backlog transaction wrote, until they unsubscribe', () => {
+    const hub = new LiveHub();
+    const heard: BacklogChange[] = [];
+    const stop = hub.onBacklogChanged((change) => heard.push(change));
+    const change: BacklogChange = {
+      backlog: 'main',
+      own: false,
+      mergeMode: false,
+      tasks: ['first'],
+      descriptions: [],
+      removedTasks: [],
+      milestones: [1],
+      decisions: 1,
+      requirements: false,
+      events: 2,
+    };
+    hub.backlogChanged(change);
     stop();
-    hub.backlogWritten();
-    expect(heard).toBe(1);
+    hub.backlogChanged({ ...change, backlog: 'other' });
+    expect(heard).toEqual([change]);
   });
 });

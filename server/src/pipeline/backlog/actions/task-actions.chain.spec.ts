@@ -49,17 +49,19 @@ describe('task actions chain', () => {
       const view = await harness.actions.addTasks('ada', 'shop', [task('next', { files: ['live.ts', 'other.ts'] })]);
       expect((await tasksOf(harness)).map((record) => record.depends)).toEqual([[], ['live']]);
       expect(view.tasks[1].files).toEqual(['live.ts', 'other.ts']);
-      expect(view.decisions).toMatchObject([{ text: 'next depends on live: both change live.ts', who: 'ada' }]);
+      expect(await harness.backlogs.decisions(1)).toMatchObject([
+        { text: 'next depends on live: both change live.ts', who: 'ada' },
+      ]);
     }));
 
   it('chains a changed task that now shares a file, and the later task that shares its new file', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
-      const view = await harness.actions.changeTask('ada', 'shop', 'b', { files: ['a.ts', 'c.ts'] });
+      await harness.actions.changeTask('ada', 'shop', 'b', { files: ['a.ts', 'c.ts'] });
       const tasks = await tasksOf(harness);
       expect(tasks.map((record) => record.depends)).toEqual([[], ['a'], ['b']]);
       expect(tasks.map((record) => record.revision)).toEqual([0, 1, 1]);
-      expect(view.decisions.map(({ text }) => text)).toEqual([
+      expect((await harness.backlogs.decisions(1)).map(({ text }) => text)).toEqual([
         'b depends on a: both change a.ts',
         'c depends on b: both change c.ts',
       ]);
@@ -71,9 +73,11 @@ describe('task actions chain', () => {
       await harness.actions.addTasks('ada', 'shop', [task('a'), task('b')]);
       const stored = (await tasksOf(harness))[1];
       await harness.backlogs.saveTask({ ...stored, files: ['a.ts'] });
-      const view = await harness.actions.moveItem('ada', 'shop', 'b', { milestone: 1 });
+      await harness.actions.moveItem('ada', 'shop', 'b', { milestone: 1 });
       expect((await tasksOf(harness)).map((record) => record.depends)).toEqual([['b'], []]);
-      expect(view.decisions.map(({ text }) => text)).toEqual(['a depends on b: both change a.ts']);
+      expect((await harness.backlogs.decisions(1)).map(({ text }) => text)).toEqual([
+        'a depends on b: both change a.ts',
+      ]);
     }));
 
   it('gives the depend to the task moved into a later milestone, never to the task of the active one', () =>

@@ -5,7 +5,7 @@ import { type PhaseTimes, timed } from '../../core/output/phase-times';
 import { PLAN_CHAT_KIND } from '../../contract/backlog/plan-chat';
 import { BacklogMessageEntity, BacklogTurnEntity } from '../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
-import type { DurationRows } from '../runs/run-durations';
+import type { DurationRows } from '../runs/reads/run-durations';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { plannedColumn, taskStateColumn } from '../run-state';
 import { placeholders } from '../database/sql-placeholders';

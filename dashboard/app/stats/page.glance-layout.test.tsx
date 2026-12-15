@@ -1,37 +1,19 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../../features/readiness';
 import { Shell } from '../../features/shell';
 import { listBacklogs } from '../../lib/endpoints/backlog-endpoints';
-import {
-  getDoneLately,
-  getFlow,
-  getReadiness,
-  getSession,
-  getStats,
-  getOverview,
-  listProjects,
-  listRuns,
-} from '../../lib/endpoints/endpoints';
+import { getDoneLately, getReadiness, getSession, getOverview, listProjects } from '../../lib/endpoints/endpoints';
 import { activeMilestoneBacklog, proposedMilestoneBacklog, summaryOf } from '../../test/fixtures/backlog-fixtures';
-import {
-  doneItemsOf,
-  mergedRun,
-  overviewView,
-  questionRun,
-  returnsFlow,
-  workingRun,
-} from '../../test/fixtures/overview-fixtures';
+import { doneItemsOf, mergedRun, overviewView, questionRun, workingRun } from '../../test/fixtures/overview-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth, overflowing } from '../../test/environment/viewport';
-import { listRunsFrom } from '../../test/fixtures/runs-page';
+import { receive } from '../../test/environment/fake-socket';
+import { runsPage } from '../../test/fixtures/runs-page';
 import StatsPage from './page';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({
   getReadiness: vi.fn(),
-  getStats: vi.fn(),
-  listRuns: vi.fn(),
-  getFlow: vi.fn(),
   getDoneLately: vi.fn(),
   getOverview: vi.fn(),
   getSession: vi.fn(),
@@ -52,6 +34,9 @@ const item = (status: 'ok' | 'warn' | 'fail') => ({
   action: 'start Docker',
 });
 
+/** The runs the live list holds once the page is open. */
+let listed: Parameters<typeof runsPage>[0] = [];
+
 /** The fullest Overview: three needs, six working items, five finished lines. */
 function fullest(): void {
   const runs = [
@@ -59,7 +44,7 @@ function fullest(): void {
     ...Array.from({ length: 6 }, (_, index) => workingRun(`work-${index}`)),
     ...Array.from({ length: 5 }, (_, index) => mergedRun(`done-${index}`)),
   ];
-  vi.mocked(listRuns).mockImplementation(listRunsFrom(runs));
+  listed = runs;
   vi.mocked(getDoneLately).mockResolvedValue(doneItemsOf(runs));
   vi.mocked(listBacklogs).mockResolvedValue(
     [activeMilestoneBacklog('shop'), proposedMilestoneBacklog('lab')].map(summaryOf),
@@ -73,8 +58,6 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: null });
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
   vi.mocked(getOverview).mockResolvedValue(overviewView());
-  vi.mocked(getStats).mockReturnValue(new Promise(() => undefined));
-  vi.mocked(getFlow).mockImplementation((key) => Promise.resolve(returnsFlow(key, [])));
   fullest();
 });
 
@@ -127,6 +110,7 @@ function renderInShell(): void {
     </ReadinessProvider>,
     { wrapper: QueryWrapper },
   );
+  act(() => receive('runs', runsPage(listed, { part: 'active' })));
 }
 
 describe('At a glance layout at 1440x900', () => {

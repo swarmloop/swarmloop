@@ -5,9 +5,11 @@ import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { RunRepository } from '../../history/runs/run.repository';
 
 /** What one run spent and how many times a step of it was returned. */
-export interface RunFigures {
+interface RunFigures {
   usd: number;
   returns: number;
+  /** The first merge request link stored with the final figures; null for a run that is not done or has none. */
+  mergeRequest: string | null;
 }
 
 /**
@@ -26,11 +28,17 @@ export class DoneFigures {
     const answer = new Map<string, RunFigures>();
     const rows = await timed(phases, 'done lately runs', () => this.runs.listRuns({ key: In(keys) }));
     const stored = await timed(phases, 'done lately figures', () => this.figures.of(rows));
-    for (const [key, { usd, returns }] of stored) answer.set(key, { usd, returns });
+    for (const [key, { usd, returns, mergeRequests }] of stored) {
+      answer.set(key, { usd, returns, mergeRequest: mergeRequests[0] ?? null });
+    }
     const open = keys.filter((key) => !stored.has(key));
     const byKey = new Map(rows.map((row) => [row.key, row]));
     for (const key of open)
-      answer.set(key, { usd: byKey.get(key)?.spentUsd ?? 0, returns: byKey.get(key)?.returns ?? 0 });
+      answer.set(key, {
+        usd: byKey.get(key)?.spentUsd ?? 0,
+        returns: byKey.get(key)?.returns ?? 0,
+        mergeRequest: null,
+      });
     return answer;
   }
 }

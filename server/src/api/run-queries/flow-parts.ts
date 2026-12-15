@@ -1,0 +1,240 @@
+import type { FlowView } from '../../contract/api';
+import { STORED_REVIEWERS } from '../../contract/steps/steps';
+import { SUBTASKS_KIND } from '../../contract/steps/subtask';
+import { reviewKinds } from '../../agent-result/stored-review';
+import type { LiveChange } from '../../live/change';
+import { PARKED_CONFLICT_KINDS } from '../../pipeline/commands/parked-conflict';
+import { ARTIFACTS } from '../../steps/contract/artifacts';
+import { OPEN_ITEM_KINDS } from '../../steps/shared/questions/open-items';
+import { INSTRUCTIONS_PREFIX } from '../run-view/flow/brief';
+
+/** The top-level parts of the run page, each rebuilt from its own sources. */
+export const FLOW_PARTS = [
+  'identity',
+  'delivery',
+  'brief',
+  'tasks',
+  'conversation',
+  'state',
+  'metrics',
+  'phases',
+  'launches',
+] as const;
+
+export type FlowPartName = (typeof FLOW_PARTS)[number];
+
+/** What a part of the run page is built from. A change that touches none of it leaves the part as it is. */
+interface PartSources {
+  /** The keys of the page the part builds. A key the part leaves out is absent from the page. */
+  keys: ReadonlyArray<keyof FlowView>;
+  /** The run columns whose write moves the part; `any` for every column. */
+  columns: readonly string[] | 'any';
+  /** The kinds of which the part reads the latest document. */
+  latest: readonly string[];
+  /** The kinds of which the part reads every document: a visit's own documents, later instructions. */
+  every: readonly string[];
+  /** The prefix of kinds of which the part reads every document. */
+  prefixes: readonly string[];
+  /** The part shows the open items and the state of the run, which read the kinds of `STATE_KINDS`. */
+  state: boolean;
+  visits: boolean;
+  loops: boolean;
+  reviewRounds: boolean;
+  checks: boolean;
+  agents: boolean;
+  label: boolean;
+}
+
+/** The kinds the open items, the held questions and the parked conflict of a run are read from. */
+const STATE_KINDS: readonly string[] = [...OPEN_ITEM_KINDS, ...PARKED_CONFLICT_KINDS];
+
+/** The documents of a visit that a phase chip, a return note and the reason of a stopped step read, whichever visit owns them. */
+const VISIT_KINDS: readonly string[] = [
+  ARTIFACTS.issues.kind,
+  ARTIFACTS.handoff.kind,
+  'review_report',
+  'review_residual',
+  'pipeline_log',
+  'error',
+  ...STORED_REVIEWERS.flatMap(reviewKinds),
+];
+
+/** The kinds that tell when a question was asked. */
+const ASKING_KINDS = ['questions', 'subtask_questions', 'review_questions', 'pending'];
+
+const NONE: PartSources = {
+  keys: [],
+  columns: [],
+  latest: [],
+  every: [],
+  prefixes: [],
+  state: false,
+  visits: false,
+  loops: false,
+  reviewRounds: false,
+  checks: false,
+  agents: false,
+  label: false,
+};
+
+export const PART_SOURCES: Record<FlowPartName, PartSources> = {
+  identity: {
+    ...NONE,
+    keys: [
+      'key',
+      'name',
+      'title',
+      'status',
+      'currentStep',
+      'updatedAt',
+      'stepStartedAt',
+      'parentKey',
+      'mergeWait',
+      'backlog',
+      'dependsOn',
+      'neededBy',
+      'startedBy',
+      'mainAtStart',
+      'ownerSince',
+      'lastPassFailure',
+      'workspace',
+    ],
+    columns: 'any',
+    latest: ['requirements'],
+    label: true,
+  },
+  delivery: {
+    ...NONE,
+    keys: ['mergeRequests', 'delivery'],
+    columns: ['mergeOutcome'],
+    latest: [ARTIFACTS.mergeRequest.kind, ARTIFACTS.delivery.kind, ARTIFACTS.repos.kind],
+  },
+  brief: {
+    ...NONE,
+    keys: ['brief'],
+    columns: [
+      'prompt',
+      'state',
+      'stateReason',
+      'status',
+      'currentStep',
+      'mergeOutcome',
+      'taskId',
+      'taskRevision',
+      'backlogId',
+    ],
+    prefixes: [INSTRUCTIONS_PREFIX],
+    state: true,
+    label: true,
+  },
+  tasks: {
+    ...NONE,
+    keys: ['tasks', 'taskLine', 'mergeQueue', 'decisions', 'eta', 'epic'],
+    columns: 'any',
+    latest: ['requirements', SUBTASKS_KIND, 'contract'],
+    state: true,
+    visits: true,
+    agents: true,
+  },
+  conversation: {
+    ...NONE,
+    keys: ['conversation'],
+    columns: ['status', 'currentStep', 'state', 'stateReason', 'mergeOutcome', 'workspace', 'parentRunId'],
+    latest: [SUBTASKS_KIND, ARTIFACTS.planChat.kind],
+    every: ASKING_KINDS,
+    state: true,
+  },
+  state: {
+    ...NONE,
+    keys: ['resume', 'state', 'stateReason', 'outcome', 'merge', 'actions', 'revision', 'items', 'sentence', 'reason'],
+    columns: 'any',
+    latest: ['loop_mark', 'spend', SUBTASKS_KIND, 'ci_skip'],
+    every: ['error', 'review_residual', 'pipeline_log'],
+    state: true,
+    visits: true,
+  },
+  metrics: { ...NONE, keys: ['metrics'], columns: 'any', visits: true, agents: true },
+  phases: {
+    ...NONE,
+    keys: ['phases', 'returns', 'relaunches', 'checkCommands'],
+    columns: 'any',
+    every: VISIT_KINDS,
+    visits: true,
+    loops: true,
+    reviewRounds: true,
+    checks: true,
+    agents: true,
+  },
+  launches: {
+    ...NONE,
+    keys: ['launches', 'projects', 'paths'],
+    columns: ['projects', 'currentStep', 'workspace'],
+    latest: [ARTIFACTS.commit.kind, ARTIFACTS.pendingRepos.kind],
+    visits: true,
+    agents: true,
+  },
+};
+
+function kindsOf(part: PartSources): { latest: string[]; every: string[] } {
+  return {
+    latest: [...part.latest, ...(part.state ? STATE_KINDS : [])],
+    every: [...part.every],
+  };
+}
+
+/** True when a change of the run moves what the part is built from. */
+function touches(part: PartSources, change: LiveChange): boolean {
+  switch (change.kind) {
+    case 'run':
+      return part.columns === 'any' || change.columns.some((column) => part.columns.includes(column));
+    case 'document': {
+      const { latest, every } = kindsOf(part);
+      return (
+        latest.includes(change.document) ||
+        every.includes(change.document) ||
+        part.prefixes.some((prefix) => change.document.startsWith(prefix))
+      );
+    }
+    case 'visit':
+      return part.visits;
+    case 'loop':
+      return part.loops;
+    case 'review-round':
+      return part.reviewRounds;
+    case 'check':
+      return part.checks;
+    case 'agent':
+      return part.agents;
+    case 'label':
+      return part.label;
+    case 'removed':
+      return true;
+  }
+}
+
+/** The parts of the page that a batch of changes of one run moves. */
+export function partsTouched(changes: readonly LiveChange[]): Set<FlowPartName> {
+  const touched = new Set<FlowPartName>();
+  for (const name of FLOW_PARTS) {
+    if (changes.some((change) => touches(PART_SOURCES[name], change))) {
+      touched.add(name);
+    }
+  }
+  return touched;
+}
+
+/** The kinds of document to read for a set of parts, and the prefixes of the kinds of which to read every document. */
+export function documentKinds(parts: ReadonlySet<FlowPartName>): {
+  latest: string[];
+  every: string[];
+  prefixes: string[];
+} {
+  const chosen = [...parts].map((name) => PART_SOURCES[name]);
+  const every = new Set(chosen.flatMap((part) => kindsOf(part).every));
+  const latest = new Set(chosen.flatMap((part) => kindsOf(part).latest));
+  return {
+    latest: [...latest].filter((kind) => !every.has(kind)),
+    every: [...every],
+    prefixes: [...new Set(chosen.flatMap((part) => part.prefixes))],
+  };
+}

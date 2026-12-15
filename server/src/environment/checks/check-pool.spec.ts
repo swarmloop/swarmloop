@@ -394,9 +394,11 @@ describe('CheckPool', () => {
     const { pool, input, repoOf } = setup({ exits: () => 0, live });
     const repo = repoOf(['a']);
     const seen: string[] = [];
-    live.onChanged((key) => seen.push(`${key}:${repo.rows[0].status}`));
+    live.onChanged((change) =>
+      seen.push(`${change.kind}:${change.key}:${change.kind === 'check' ? change.step : ''}:${repo.rows[0].status}`),
+    );
     await pool.runAll(input, 'a1', [repo]);
-    expect(seen).toEqual(['r1:undefined', 'r1:running', 'r1:passed']);
+    expect(seen).toEqual(['check:r1:checks:undefined', 'check:r1:checks:running', 'check:r1:checks:passed']);
   });
 
   describe('the cores of a check', () => {

@@ -1,5 +1,6 @@
-import type { FlowView } from '../api';
+import type { FlowView, StatsView } from '../api';
 import type { LiveBacklog } from '../backlog/chat';
+import type { ListChanges } from './list-changes';
 import type { DoneLatelyItem } from './overview/done';
 import type { OverviewRange, OverviewView } from './overview/period';
 import type { RunChange, RunsPage } from './run-list';
@@ -50,9 +51,17 @@ export interface LiveLogNote {
 
 export type LiveLog = LiveLogPart | LiveLogNote;
 
+/** A view as a whole, or only the top-level keys whose value changed and the keys that are gone. */
+export type ViewPart<T> = { view: T } | { changed: Partial<T>; removed: (keyof T)[] };
+
+/** A list as a whole, or only its changes. */
+export type ListPart<T> = { items: T[] } | ListChanges<T>;
+
 /** The whole page of a run, or only the top-level parts of it that changed since the last one sent to the room. */
-export type LiveFlow =
-  { key: string; view: FlowView } | { key: string; changed: Partial<FlowView>; removed: (keyof FlowView)[] };
+export type LiveFlow = { key: string } & ViewPart<FlowView>;
+
+/** What a Stats watcher is sent: a part of the report for its days, or why the report could not be worked out. */
+export type LiveStats = { days: number; part: ViewPart<StatsView> } | { days: number; failed: string };
 
 /** The last event a step appended; the client reads what is new with `after`. */
 export interface LiveEvents {
@@ -88,9 +97,12 @@ export type ServerToClientEvents = {
   server: (state: ServerState) => void;
   backlog: (entry: LiveBacklog) => void;
   usage: (entry: LiveRunUsage) => void;
-  done: (items: DoneLatelyItem[]) => void;
+  /** Done lately: the whole list on connect, then only the items that changed. */
+  done: (part: ListPart<DoneLatelyItem>) => void;
   /** The Overview for the range the socket asked for; sent when it differs from the last one sent. */
-  overview: (view: OverviewView) => void;
+  overview: (entry: { range: OverviewRange; part: ViewPart<OverviewView> }) => void;
+  /** The Stats report for the days the socket asked for: the whole report first, then its changed parts; or why it could not be worked out. */
+  stats: (entry: LiveStats) => void;
   command: (entry: LiveCommand) => void;
   /** A message the input door refused, answered to its sender only. */
   exception: (refusal: { status: 400; message: string }) => void;
@@ -100,4 +112,6 @@ export type ClientToServerEvents = {
   watch: (key: string) => void;
   /** The range and time zone offset (`getTimezoneOffset()`) of the Overview the client shows; null when it shows none any more. */
   overview: (query: { range: OverviewRange; tz: number } | null) => void;
+  /** The days and time zone offset of the Stats the client shows; null when it shows none any more. */
+  stats: (query: { days: number; tz: number } | null) => void;
 };

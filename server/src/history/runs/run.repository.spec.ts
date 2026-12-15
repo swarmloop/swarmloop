@@ -9,6 +9,7 @@ import { refusedAsBusy } from '../commands/run-busy';
 import { RunRepository } from './run.repository';
 import { parsePassFailure } from '../waits/pass-failure';
 import { LiveHub } from '../../live/live.hub';
+import type { LiveChange } from '../../live/change';
 import { RunEntity } from './run.entity';
 import { DataSource } from 'typeorm';
 import { REASON } from '../../contract/states/run-state';
@@ -537,6 +538,32 @@ describe('RunRepository', () => {
     }
   });
 
+  it('tells the live hub the columns each single-column record wrote', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const run = await runs.openWaiting('run-1', '/target');
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
+      await runs.recordTitle(run, 'A title');
+      await runs.bumpGeneration(run.key);
+      await runs.markWorkspaceRemoved(run.key);
+      await runs.clearWorkspaceRemoved(run.key);
+      await runs.change(run.key, (row) => {
+        row.taskNote = 'changed';
+      });
+      expect(heard).toEqual([
+        { kind: 'run', key: 'run-1', columns: ['title'] },
+        { kind: 'run', key: 'run-1', columns: ['generation'] },
+        { kind: 'run', key: 'run-1', columns: ['workspace'] },
+        { kind: 'run', key: 'run-1', columns: ['workspace', 'filesRemovedAt'] },
+        { kind: 'run', key: 'run-1', columns: ['taskNote'] },
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
   describe('recordStartWait', () => {
     const wait = startWaitColumns({ code: 'AGENT_PLACE', message: 'Waiting for a free agent place (4 of 4 busy)' });
 
@@ -544,8 +571,8 @@ describe('RunRepository', () => {
       const db = await repositoryDatabase();
       const dataSource = db.app.get(DataSource);
       const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
-      const noticed: string[] = [];
-      db.app.get(LiveHub).onChanged((key) => noticed.push(key));
+      const noticed: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => noticed.push(change));
       const row = () => dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id });
       return { db, dataSource, runs: db.app.get(RunRepository), run, noticed, row };
     }
@@ -557,9 +584,9 @@ describe('RunRepository', () => {
         const seen = await row();
         expect(await runs.recordStartWait(seen, wait)).toBe(true);
         expect(await row()).toMatchObject({ ...wait, revision: seen.revision });
-        expect(noticed).toEqual([run.key]);
+        expect(noticed).toEqual([{ kind: 'run', key: run.key, columns: ['stateReason'] }]);
         expect(await runs.recordStartWait(await row(), wait)).toBe(false);
-        expect(noticed).toEqual([run.key]);
+        expect(noticed).toHaveLength(1);
       } finally {
         await db.close();
       }
@@ -583,8 +610,8 @@ describe('RunRepository', () => {
     async function opened() {
       const db = await repositoryDatabase();
       const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
-      const noticed: string[] = [];
-      db.app.get(LiveHub).onChanged((key) => noticed.push(key));
+      const noticed: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => noticed.push(change));
       const row = () => db.app.get(DataSource).getRepository(RunEntity).findOneByOrFail({ id: run.id });
       return { db, runs: db.app.get(RunRepository), run, noticed, row };
     }
@@ -601,7 +628,7 @@ describe('RunRepository', () => {
         expect(parsePassFailure((await row()).lastPassFailure)).toEqual({ ...later, since: first.since });
         await runs.recordPassFailure(run.key, null);
         expect((await row()).lastPassFailure).toBeNull();
-        expect(noticed).toEqual([run.key, run.key, run.key]);
+        expect(noticed).toEqual(Array(3).fill({ kind: 'run', key: run.key, columns: ['lastPassFailure'] }));
       } finally {
         await db.close();
       }
