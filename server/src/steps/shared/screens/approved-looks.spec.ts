@@ -1,0 +1,105 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { AppConfig } from '../../../config/env/env';
+import { testEnv } from '../../../config/env/env.spec-helpers';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { RunEntity } from '../../../history/entities';
+import { attachmentsDir } from '../../../history/files/run-paths';
+import { ARTIFACTS } from '../../contract/artifacts';
+import { approvedLooks, lookPicturePath, resolvePicture } from './approved-looks';
+
+const EPIC = { id: 1, key: 'EPIC-1', parentRunId: null } as RunEntity;
+const PART = { id: 2, key: 'EPIC-1-a', parentRunId: 1 } as RunEntity;
+
+function setup(held: Record<string, string[]>, plans: Record<string, { page: string; picture: string }[]>) {
+  const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: mkdtempSync(join(tmpdir(), 'swarmloop-looks-')) }));
+  for (const [owner, names] of Object.entries(held)) {
+    mkdirSync(attachmentsDir(config, owner), { recursive: true });
+    for (const name of names) writeFileSync(join(attachmentsDir(config, owner), name), 'png');
+  }
+  const documents = {
+    latestBody: async (key: string, kind: string) =>
+      kind === ARTIFACTS.planResult.kind && plans[key]
+        ? ARTIFACTS.planResult.format({
+            summary: [],
+            plan: ['Do it'],
+            questions: [],
+            contract: [],
+            tasks: [],
+            keep: [],
+            approvedLooks: plans[key],
+          })
+        : null,
+  } as unknown as DocumentRepository;
+  const runs = { findById: async (id: number) => [EPIC, PART].find((run) => run.id === id) ?? null };
+  return { config, documents, runs };
+}
+
+describe('approvedLooks', () => {
+  it("gives a run's own look, seen at its own attachments path", async () => {
+    const deps = setup(
+      { 'EPIC-1': ['look.png'] },
+      { 'EPIC-1': [{ page: 'backlogs', picture: '/work/brief/attachments/look.png' }] },
+    );
+    const looks = await approvedLooks(EPIC, deps);
+    expect(looks).toEqual([{ page: 'backlogs', owner: 'EPIC-1', name: 'look.png' }]);
+    expect(lookPicturePath(EPIC, looks[0])).toBe('/work/brief/attachments/look.png');
+  });
+
+  it("gives a part its epic's look, seen at the epic's path", async () => {
+    const deps = setup(
+      { 'EPIC-1': ['look.png'] },
+      { 'EPIC-1': [{ page: 'backlogs', picture: '/work/brief/attachments/look.png' }] },
+    );
+    const looks = await approvedLooks(PART, deps);
+    expect(looks).toEqual([{ page: 'backlogs', owner: 'EPIC-1', name: 'look.png' }]);
+    expect(lookPicturePath(PART, looks[0])).toBe('/work/brief/epics/EPIC-1/attachments/look.png');
+  });
+
+  it("keeps every picture of a page, the nearest run's first, each file once, and the result being checked in place of the stored one", async () => {
+    const deps = setup(
+      { 'EPIC-1': ['far.png', 'panel.png'], 'EPIC-1-a': ['near.png'] },
+      {
+        'EPIC-1': [
+          { page: 'backlogs', picture: '/work/brief/attachments/far.png' },
+          { page: 'backlogs', picture: '/work/brief/attachments/panel.png' },
+          { page: 'backlogs', picture: '/work/brief/attachments/panel.png' },
+        ],
+        'EPIC-1-a': [{ page: 'backlogs', picture: '/work/brief/attachments/stale.png' }],
+      },
+    );
+    const own = [{ page: 'backlogs', picture: '/work/brief/attachments/near.png' }];
+    expect(await approvedLooks(PART, deps, own)).toEqual([
+      { page: 'backlogs', owner: 'EPIC-1-a', name: 'near.png' },
+      { page: 'backlogs', owner: 'EPIC-1', name: 'far.png' },
+      { page: 'backlogs', owner: 'EPIC-1', name: 'panel.png' },
+    ]);
+    expect((await approvedLooks(PART, deps, [])).map((look) => look.name)).toEqual(['far.png', 'panel.png']);
+  });
+
+  it('drops a picture that is no file, and gives nothing for a run with no looks', async () => {
+    const deps = setup(
+      { 'EPIC-1': ['look.png'] },
+      { 'EPIC-1': [{ page: 'backlogs', picture: '/work/brief/attachments/missing.png' }] },
+    );
+    expect(await approvedLooks(EPIC, deps)).toEqual([]);
+    expect(await approvedLooks(PART, setup({}, {}))).toEqual([]);
+  });
+});
+
+describe('resolvePicture', () => {
+  it.each([
+    ['/work/brief/attachments/own.png', { owner: 'EPIC-1-a', name: 'own.png' }],
+    ['/work/brief/epics/EPIC-1/attachments/look.png', { owner: 'EPIC-1', name: 'look.png' }],
+    ['/work/brief/images/plan/1/own.png', null],
+    ['/work/brief/attachments/missing.png', null],
+    ['/work/brief/epics/EPIC-2/attachments/look.png', null],
+    ['/work/brief/attachments/sub/own.png', null],
+    ['/work/brief/attachments/../own.png', null],
+    ['', null],
+  ])('resolves %j for a part', async (path, expected) => {
+    const deps = setup({ 'EPIC-1-a': ['own.png'], 'EPIC-1': ['look.png'], 'EPIC-2': ['look.png'] }, {});
+    expect(await resolvePicture(deps, PART, path)).toEqual(expected);
+  });
+});

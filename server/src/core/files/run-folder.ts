@@ -2,7 +2,7 @@ import { join } from 'path';
 import { SwarmloopError } from '../errors/swarmloop-error';
 
 /** A run key or a planner chat key that is safe to use as one folder name. */
-const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+export const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** Every file a run writes lives in this folder, and nothing else does. */
 export function runFolder(root: string, key: string): string {

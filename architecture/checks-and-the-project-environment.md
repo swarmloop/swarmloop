@@ -36,12 +36,18 @@ A capture of the pages in `screens`:
 - keeps the log of every call, with the renderer's request lines, as a file of the run beside its images, also when the capture went through.
 
 One approved mockup per page, and a page built from it is judged against it:
-- the plan draws a page's mockup from the picture a brief brings as the approved look of the page (`new` when the page has no committed mockup, `redesign` when the committed one differs), and it is approved as any drawn mockup is; a reference image does not keep the plan from drawing it.
+- the plan draws a page's mockup from the picture a brief brings as the approved look of the page when that picture is not attached to the task or its epic (`new` when the page has no committed mockup, `redesign` when the committed one differs).
+  A reference image does not keep the plan from drawing it.
+  A picture attached to a task or its epic as a page's approved look is that page's mockup: the plan names it in `approvedLooks`, the server refuses a name that is not such an attachment, and nobody redraws or approves it.
+  The plan adds that page to the checked pages of the task and of each of its parts, whatever research names.
+  Its committed HTML is not rendered as a reference, and its removal is the run's own write in the mockups check.
+  `judgedLooks` judges every checked page with approved pictures against each of them, the whole page and its pieces, in the task and in its parts.
+  A page with no such picture is drawn and asked as `design.approval` says.
   A new or redesign mockup shows the page with its data at real size, and the run that builds the page gives the page's fixture exactly the mockup's data;
 - only a plan writes the mockups folder (`design.mockups`).
   The checks step compares the run's branch with where it meets its base (the merge base with the base ref the run's prompt names, as the code review's diff reads it) and returns to implement, as a failed check named `mockups` that names each file, every change in that folder that neither the run's plan nor the plans of its parts wrote with the HTML they stored, a deleted mockup included.
   It reads the writes through the one `ownWrites` and `foreignPaths` that the branch step's switch uses, and runs before the other checks;
-- the look is judged only in the run that builds a page from a mockup its work drew: the run whose plan items or whose own task list the page's mockup file, while that file differs from the base of the run's root.
+- the look is judged, besides a page with an approved picture, only in the run that builds a page from a mockup its work drew: the run whose plan items or whose own task list the page's mockup file, while that file differs from the base of the run's root.
   Implement and the requirements reviewer compare each screenshot of such a page with the render of its mockup at the same size, by the one rule in `judgedLooks`, and every other run, the other parts of an epic included, is judged as before.
   Both images come from the one renderer.
 

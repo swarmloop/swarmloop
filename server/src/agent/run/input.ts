@@ -34,6 +34,11 @@ export interface AgentRunInput {
   runKey: string;
   /** The key of the chat this launch continues when it is not its own key. Only the chat's files use it. */
   chatKey?: string;
+  /**
+   * The keys of the epics above the run, the nearest first; their attachments and images are mounted read-only beside
+   * the run's own. Empty or unset for a run that is not a part.
+   */
+  epicKeys?: string[];
   /** The login whose credential the launch uses. Without it the run's starter is looked up. */
   login?: string | null;
   step: string;

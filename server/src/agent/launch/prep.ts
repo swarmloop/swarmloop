@@ -11,7 +11,7 @@ import { syncChatMode } from './chat-mode';
 import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { sessionHome } from '../../history/accounts/session-group';
 import { RUN_LOGS_PATH, runLogMount } from '../../core/output/run-logs';
-import { attachmentsMount, briefMounts, imagesMount, spillPrompt } from './args';
+import { attachmentsMount, briefMounts, epicBriefMounts, imagesMount, spillPrompt } from './args';
 import { copySkillBriefs, SKILLS_DIR } from './skill-briefs';
 
 /** What one launch needs before it is spawned. */
@@ -83,7 +83,21 @@ export class AgentLaunchPrep {
     }
     const files = attachmentsMount(attachmentsDir(this.config, input.runKey));
     const images = imagesMount(imagesDir(this.config, input.runKey));
-    const mounts = [...briefs, ...(files ? [files] : []), ...(images ? [images] : []), runLogMount(root, input.runKey)];
+    const epics = epicBriefMounts(
+      statePath,
+      (input.epicKeys ?? []).map((key) => ({
+        key,
+        attachments: attachmentsDir(this.config, key),
+        images: imagesDir(this.config, key),
+      })),
+    );
+    const mounts = [
+      ...briefs,
+      ...(files ? [files] : []),
+      ...(images ? [images] : []),
+      ...epics,
+      runLogMount(root, input.runKey),
+    ];
     return { userId, statePath, args, unsetEnv, mounts };
   }
 }

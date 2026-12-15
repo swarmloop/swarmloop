@@ -111,6 +111,38 @@ describe('answerRenders', () => {
     );
   });
 
+  it('names the approved picture beside the image of a page that has one', async () => {
+    const picture = '/work/brief/epics/EPIC-1/attachments/overview.png';
+    const judged = {
+      ...offer,
+      looks: [{ page: 'overview', pictures: [picture], renders: [{ width: 20, height: 10, path: picture }] }],
+    };
+    const { launches } = await run([{}], { render: ['overview'] }, judged);
+    expect(launches[0]?.prompt).toContain(
+      `/work/brief/images/implement/1/overview-20x10.png (overview, 20x10; compare with the approved picture ${picture})`,
+    );
+  });
+
+  it('names every approved picture of a page beside its image, the whole page and its pieces', async () => {
+    const whole = '/work/brief/attachments/backlog-approved.png';
+    const panel = '/work/brief/attachments/backlogs-panel-approved.png';
+    const judged = {
+      ...offer,
+      looks: [
+        {
+          page: 'overview',
+          pictures: [whole, panel],
+          renders: [
+            { width: 20, height: 10, path: whole },
+            { width: 20, height: 10, path: panel },
+          ],
+        },
+      ],
+    };
+    const { launches } = await run([{}], { render: ['overview'] }, judged);
+    expect(launches[0]?.prompt).toContain(`compare with the approved picture ${whole}, ${panel})`);
+  });
+
   it('keeps the corrected checklist of an earlier result that a later result leaves out', async () => {
     const { value } = await run([{ summary: ['done'] }], { render: ['overview'], plan: ['- new item'] });
     expect(value.plan).toEqual(['- new item']);

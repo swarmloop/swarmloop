@@ -16,6 +16,7 @@ import { resultPromptFor } from '../../agent-result/result-prompt';
 import { planErrors } from '../shared/planning/plan-errors';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
+import { looksErrors, type LooksDeps } from './mockups/approved-image';
 import { drawMockups, mockupRender } from './mockups/draw';
 import { checkedPageLines, mockupPromptLines } from './mockups/prompt-lines';
 import { planContinue, planFollowUp } from './plan.prompts';
@@ -30,6 +31,7 @@ export interface PlanLaunchDeps {
   capture: ScreenCapture;
   parentDocument: (run: RunEntity, kind: string) => Promise<string | null>;
   answeredQuestions: (run: RunEntity, answers: string) => Promise<AnsweredQuestion[]>;
+  looks: LooksDeps;
 }
 
 /** The first prompt of the visit and the full prompt for another runtime, both ending with the added repos. */
@@ -102,6 +104,7 @@ export async function launchPlan(
       ...planErrors(read, limits, subtask),
       ...exchange.check(ctx.opened.run, read, contract),
       ...(subtask ? [] : askedAgain(read.questions, record, deps.step)),
+      ...(await looksErrors(read, ctx.opened.run, deps.looks, visit.environment?.screens)),
     ];
     // A page that fails to render goes back to the agent, so it redraws in the same launch.
     if (errors.length > 0) return errors;

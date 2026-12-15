@@ -28,6 +28,8 @@ export interface PlanResult extends SplitFields {
   decisions?: StarterDecision[];
   outOfScope?: OutOfScope[];
   mockups?: PlanMockup[];
+  /** The pictures the person gave as the approved look of a page, each with the page it shows. */
+  approvedLooks?: { page: string; picture: string }[];
 }
 
 const filled = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
@@ -74,6 +76,16 @@ const keys = {
       }),
     )
     .description('Mockups of the screens the task creates or reworks; leave out when none'),
+  approvedLooks: Joi.array()
+    .items(
+      Joi.object({
+        page: Joi.string().required().description('The name of the page the picture shows'),
+        picture: Joi.string().required().description('The picture path as the Attachments section lists it'),
+      }),
+    )
+    .description(
+      'The pictures the person gave as the approved look of a page (a file attached to the task or to its epic), by their path in the Attachments section, each with the page it shows; such a page gets no mockup: the picture is its mockup.',
+    ),
   covers: coversKey(),
   change: CHANGE_KEY,
   ...starterKeys(),
@@ -107,7 +119,7 @@ export const STARTER_FIELDS = Object.keys(starterKeys());
 
 /**
  * The plan result a run is asked for: a run that may not split is not told about tasks, a project without screens is
- * not told about `mockups`, a run that is not a subtask is not told about `needs`, `question`, `decisions` and
+ * not told about `mockups` and `approvedLooks`, a run that is not a subtask is not told about `needs`, `question`, `decisions` and
  * `outOfScope`, a subtask asks `question` in place of `questions`, and none is told about the name and overview the
  * stored result may hold. The kind is the same.
  */
@@ -115,7 +127,7 @@ export function planFor(shape: { split: boolean; subtask: boolean; screens?: boo
   const hidden = [
     'name',
     'overview',
-    ...(shape.screens ? [] : ['mockups']),
+    ...(shape.screens ? [] : ['mockups', 'approvedLooks']),
     ...(shape.split ? [] : SPLIT_KEYS),
     ...(shape.subtask ? ['questions'] : ['needs', ...STARTER_FIELDS]),
   ];

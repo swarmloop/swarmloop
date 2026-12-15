@@ -1,4 +1,4 @@
-import { briefFolderPath } from '../../../core/files/brief-folders';
+import { briefFolderPath, epicFolderPath } from '../../../core/files/brief-folders';
 import { withOutsideReads } from '../requirement-reads/outside-reads';
 import type { OutsideRead } from '../requirement-reads/outside-reads';
 
@@ -7,12 +7,52 @@ const ATTACHMENTS_PATH = briefFolderPath('attachments');
 
 const ATTACHMENTS_READ: OutsideRead = { path: `${ATTACHMENTS_PATH}/`, what: 'the files attached to the task' };
 
-/** The prompt with an `Attachments` section that lists each file. A run without files gets its prompt as it is. */
-export function withAttachments(prompt: string, names: readonly string[]): string {
+/** What an epic above the run holds that its launch mounts: the names of its attachments, and whether it has pictures. */
+export interface EpicFiles {
+  key: string;
+  names: readonly string[];
+  images: boolean;
+}
+
+function runLines(names: readonly string[]): string[] {
   if (names.length === 0) {
+    return [];
+  }
+  return ['Files sent with this run. They are read only.', ...names.map((name) => `- ${ATTACHMENTS_PATH}/${name}`)];
+}
+
+function epicLines(epic: EpicFiles): string[] {
+  const attachments = epicFolderPath(epic.key, 'attachments');
+  const files = epic.names.length > 0 ? [`Files of the epic ${epic.key}, read only:`] : [];
+  const pictures = epic.images
+    ? [
+        `- ${epicFolderPath(epic.key, 'images')}/ (the epic's pictures: its approved mockups, references and screenshots)`,
+      ]
+    : [];
+  return [...files, ...epic.names.map((name) => `- ${attachments}/${name}`), ...pictures];
+}
+
+function epicReads(epic: EpicFiles): OutsideRead[] {
+  return [
+    ...(epic.names.length > 0
+      ? [{ path: `${epicFolderPath(epic.key, 'attachments')}/`, what: `the files attached to the epic ${epic.key}` }]
+      : []),
+    ...(epic.images
+      ? [{ path: `${epicFolderPath(epic.key, 'images')}/`, what: `the pictures of the epic ${epic.key}` }]
+      : []),
+  ];
+}
+
+/**
+ * The prompt with an `Attachments` section that lists each file of the run and each file and picture folder of the
+ * epics above it. A run with none of them gets its prompt as it is.
+ */
+export function withAttachments(prompt: string, names: readonly string[], epics: readonly EpicFiles[] = []): string {
+  const lines = [...runLines(names), ...epics.flatMap(epicLines)];
+  if (lines.length === 0) {
     return prompt;
   }
-  const list = names.map((name) => `- ${ATTACHMENTS_PATH}/${name}`);
-  const section = [prompt.trimEnd(), '', 'Attachments:', 'Files sent with this run. They are read only.', ...list, ''];
-  return withOutsideReads(section.join('\n'), [ATTACHMENTS_READ]);
+  const section = [prompt.trimEnd(), '', 'Attachments:', ...lines, ''];
+  const reads = [...(names.length > 0 ? [ATTACHMENTS_READ] : []), ...epics.flatMap(epicReads)];
+  return withOutsideReads(section.join('\n'), reads);
 }

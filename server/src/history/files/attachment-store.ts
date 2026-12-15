@@ -131,6 +131,15 @@ export class AttachmentStore {
     }
   }
 
+  /** Whether a run has pictures: the same rule as the launch, which mounts the images folder only when it has entries. It reads without waiting, as `names` does. */
+  hasImages(key: string): boolean {
+    try {
+      return readdirSync(imagesDir(this.config, key)).length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   /** Removes the staged uploads that are more than a day old. */
   async sweepStale(): Promise<void> {
     let ids: string[];

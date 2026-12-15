@@ -14,9 +14,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    - the `AGENTS.md` of each mounted repository;
    - the requirements brief and the step's declared documents;
    - the run's attachments;
+   - for a part of an epic, where the attachments and images of each epic above it are;
    - for a child run, its parent's tasks, results and contract, but only what changed since its last prompt.
 
    It mounts the run's worktrees (read-only for reviewers) and the run's log folder, and starts the container behind the egress proxy.
+   A part of an epic also mounts, read-only, the attachments and images folders of each epic above it, the nearest first, under `/work/brief/epics/<epic key>/`.
    The chat of the step's session group resumes.
    A launch may give its agent read-only helpers on another model of its own runtime, inside its container and on the same mounts; their cost is the visit's.
    A launch that gives its agent helpers gives the helper its own skill (`skills/reader/SKILL.md`) and leaves the agent every read tool of its own: its skill says when it reads itself.
