@@ -8,8 +8,8 @@ import { FoldedSection } from './folded-section';
 import { RequirementList } from './requirement-list';
 
 /** The decisions, read when their section opens: the folded section mounts this only then. */
-function DecisionList({ name, count }: { name: string; count: number }): ReactElement {
-  const decisions = useDecisions(name, count);
+function DecisionList({ name }: { name: string }): ReactElement {
+  const decisions = useDecisions(name);
   return (
     <Box component="ul" sx={{ m: 0, p: 0 }}>
       {(decisions ?? []).map((decision, index) => (
@@ -40,7 +40,7 @@ export function BacklogSections({ view }: { view: BacklogView }): ReactElement {
         })}
       </FoldedSection>
       <FoldedSection title="Decisions" count={view.decisionCount}>
-        <DecisionList name={view.name} count={view.decisionCount} />
+        <DecisionList name={view.name} />
       </FoldedSection>
     </Box>
   );

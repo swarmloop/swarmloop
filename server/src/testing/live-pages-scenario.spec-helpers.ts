@@ -272,7 +272,8 @@ export async function plannerTurn(app: TestApp, scenario: Scenario): Promise<voi
   });
   const [message] = (await chats.lastMessages(id, 1)).messages;
   hub.backlog({ backlog: BACKLOG, message: messageView(message) });
-  hub.backlog({ backlog: BACKLOG, turn: turnView(turn) });
+  // The planner publishes the turn as stored, with the defaults the row has once it is read, as `publishTurn` does.
+  hub.backlog({ backlog: BACKLOG, turn: turnView((await chats.findTurn(turn.turnKey)) ?? turn) });
 }
 
 /** The subtask's run moves to another step; the epic's own record stays as it is. */

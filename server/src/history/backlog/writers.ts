@@ -1,4 +1,4 @@
-import type { EntityManager } from 'typeorm';
+import type { EntityManager, FindOptionsWhere } from 'typeorm';
 import { In } from 'typeorm';
 import type { Clock } from '../../core/clock';
 import type { BacklogEventKind, MergeMode, MilestoneStatus, RequirementStatus } from '../../contract/backlog/backlog';
@@ -169,14 +169,18 @@ export async function toTasks(manager: EntityManager, rows: RunEntity[]): Promis
   return rows.map((row) => toTask(row, slugs.get(row.id) ?? [], chained.get(row.id) ?? []));
 }
 
-/** The tasks of a backlog in plan order, and the run row of each started task by its run key: its runs with a backlog. */
+/**
+ * The tasks of a backlog in plan order, and the run row of each started task by its run key: its runs with a backlog.
+ * `only` narrows them to some slugs or some milestones.
+ */
 export async function taskRunsOn(
   manager: EntityManager,
   backlogId: number,
+  only: Pick<FindOptionsWhere<RunEntity>, 'taskId' | 'milestoneId'> = {},
 ): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
   const rows = await manager.find(RunEntity, {
     select: TASK_RUN_COLUMNS,
-    where: { backlogId },
+    where: { backlogId, ...only },
     order: { position: 'ASC', id: 'ASC' },
   });
   const tasks = await toTasks(manager, rows);

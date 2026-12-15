@@ -31,6 +31,8 @@ import { KeptOverview } from '../api/overview/figures/kept-overview';
 import { OverviewService } from '../api/overview/overview.service';
 import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
 import { HealthController } from '../api/system/health.controller';
+import { BacklogBriefs } from '../api/backlogs/backlog-briefs';
+import { BacklogLive } from '../api/backlogs/backlog-live';
 import { LiveGateway } from '../api/live.gateway';
 import { SubtaskClose } from '../api/run-commands/subtask-close';
 import { RunAnswersService } from '../api/run-commands/run-answers.service';
@@ -311,6 +313,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       KeptOverview,
       LivePush,
       StatsController,
+      BacklogBriefs,
+      BacklogLive,
       LiveGateway,
     ],
   })

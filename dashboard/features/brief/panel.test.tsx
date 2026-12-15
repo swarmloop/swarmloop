@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlowView } from '@contract/api';
 import { changeBacklogTask, getBacklog, getBacklogChat, getBacklogTask } from '../../lib/endpoints/backlog-endpoints';
 import { getFlow, getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, task, taskDetail } from '../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, itemsPart, task, taskDetail } from '../../test/fixtures/backlog-fixtures';
 import { flowView } from '../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
+import { receive } from '../../test/environment/fake-socket';
 import { mediaWidth } from '../../test/environment/viewport';
 import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel } from '../shell';
 import { BriefPanel } from './panel';
@@ -308,5 +309,22 @@ describe('BriefPanel at 375 px', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Brief' })).not.toBeInTheDocument());
     expect(screen.getByTestId('panel')).toHaveTextContent('none');
+  });
+
+  it('shows the brief an event carries for its run and reads no page again', async () => {
+    vi.mocked(getFlow).mockResolvedValue(plannedFlow());
+    show();
+    await open();
+    await screen.findByText('card');
+
+    act(() =>
+      receive('backlog', {
+        backlog: 'shop',
+        items: itemsPart({ briefs: { 'run-1': { ...plannedFlow().brief, text: 'Add the **cash** form.' } } }),
+      }),
+    );
+
+    expect(await screen.findByText('cash')).toBeInTheDocument();
+    expect(getFlow).toHaveBeenCalledTimes(1);
   });
 });

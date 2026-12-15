@@ -6,7 +6,7 @@ import type {
   BacklogView,
 } from '@contract/backlog/backlog';
 import { milestoneWork } from '@contract/steps/milestone-work';
-import type { BacklogChatView, BacklogMessageView } from '@contract/backlog/chat';
+import type { BacklogChatView, BacklogItemsPart, BacklogMessageView } from '@contract/backlog/chat';
 
 type Milestone = BacklogView['milestones'][number];
 type Requirement = BacklogView['requirements'][number];
@@ -267,5 +267,20 @@ export function listedBacklog(name: string): BacklogView {
     name,
     owner: 'fixture',
     milestones: board.milestones.map((item) => (item.status === 'proposed' ? { ...item, status: 'accepted' } : item)),
+  };
+}
+
+/** The items part of a `backlog` event: nothing changed until a test names what did. */
+export function itemsPart(overrides: Partial<BacklogItemsPart> = {}): BacklogItemsPart {
+  return {
+    tasks: [],
+    removedTasks: [],
+    milestones: [],
+    decisions: [],
+    decisionCount: 0,
+    events: [],
+    descriptions: [],
+    briefs: {},
+    ...overrides,
   };
 }

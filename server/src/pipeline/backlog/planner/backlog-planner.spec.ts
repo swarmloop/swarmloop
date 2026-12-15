@@ -81,6 +81,19 @@ describe('BacklogPlanner', () => {
       expect((await h.turnsOf(id)).map((turn) => turn.milestoneId)).toEqual([null, active.id]);
     }));
 
+  it("tells the hub the milestone of a turn that cost money, so the page and the list show the turn's cost", () =>
+    withTurns(async (h) => {
+      const id = await backlogOf(h);
+      h.agent.script = [turnResult('Done.')];
+      const active = await h.seedMilestone(id, 2);
+      await h.say(id, 'plan it');
+      await h.planner.whenIdle();
+
+      const [turn] = await h.turnsOf(id);
+      expect(turn.usd).toBeGreaterThan(0);
+      expect(h.changed).toContainEqual(expect.objectContaining({ backlog: 'one', milestones: [active.number] }));
+    }));
+
   it('launches nothing and reads no host for a backlog with no message and no event', () =>
     withTurns(async (h) => {
       await h.seedBacklog('one');

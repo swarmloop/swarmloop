@@ -1,0 +1,111 @@
+import { Injectable } from '@nestjs/common';
+import type { LiveBacklog } from '../../contract/backlog/chat';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { MERGE_REQUEST } from '../../history/documents/merge-request-blocks';
+import { emptyChange } from '../../live/change';
+import type { BacklogChange, LiveChange } from '../../live/change';
+import { BacklogQueries } from '../../pipeline/backlog/queries';
+import { INSTRUCTIONS_PREFIX } from '../run-view/flow/brief';
+import { BacklogBriefs } from './backlog-briefs';
+
+/** What one batch window heard: the run changes and the backlog changes. */
+interface Batch {
+  changes: LiveChange[];
+  backlogChanges: BacklogChange[];
+}
+
+/** What the run changes of one backlog touched: the tasks whose row they redo and the runs whose brief they redo. */
+interface Touched {
+  slugs: Set<string>;
+  briefKeys: Set<string>;
+}
+
+/** The writes of one backlog in a batch as one change. */
+function joined(changes: BacklogChange[]): BacklogChange {
+  const all = emptyChange(changes[0].backlog);
+  for (const change of changes) {
+    all.own ||= change.own;
+    all.mergeMode ||= change.mergeMode;
+    all.requirements ||= change.requirements;
+    all.decisions += change.decisions;
+    all.events += change.events;
+    all.tasks.push(...change.tasks);
+    all.descriptions.push(...change.descriptions);
+    all.removedTasks.push(...change.removedTasks);
+    all.milestones.push(...change.milestones);
+  }
+  return all;
+}
+
+const BRIEF_COLUMNS = ['prompt', 'title', 'status', 'state', 'stateReason'];
+
+/** Whether a run change can move what a task row shows of its run: its state, step, cost, time, merge requests or subtasks. */
+function touchesRow(change: LiveChange): boolean {
+  if (change.kind === 'removed') return false;
+  return change.kind !== 'document' || change.document === MERGE_REQUEST;
+}
+
+/** Whether a run change can move the brief of its run: its title, prompt or state columns (a planned run's brief differs from a started one's), or an instruction document. */
+function touchesBrief(change: LiveChange): boolean {
+  if (change.kind === 'run') return BRIEF_COLUMNS.some((column) => change.columns.includes(column));
+  return change.kind === 'document' && change.document.startsWith(INSTRUCTIONS_PREFIX);
+}
+
+/** Works out the one `backlog` event of each backlog a batch of changes touched: its changed items and its summary. */
+@Injectable()
+export class BacklogLive {
+  constructor(
+    private readonly queries: BacklogQueries,
+    private readonly backlogs: BacklogRepository,
+    private readonly briefs: BacklogBriefs,
+  ) {}
+
+  /** One event per backlog the batch wrote to or whose task runs it changed; none for a batch that touched no backlog. */
+  async parts(batch: Batch): Promise<LiveBacklog[]> {
+    const written = new Map<string, BacklogChange[]>();
+    for (const change of batch.backlogChanges)
+      written.set(change.backlog, [...(written.get(change.backlog) ?? []), change]);
+    const touched = await this.touchedTasks(batch.changes);
+    const events: LiveBacklog[] = [];
+    for (const name of new Set([...written.keys(), ...touched.keys()])) {
+      const event = await this.eventOf(name, written.get(name), touched.get(name));
+      if (event !== null) events.push(event);
+    }
+    return events;
+  }
+
+  private async eventOf(name: string, writes?: BacklogChange[], runs?: Touched): Promise<LiveBacklog | null> {
+    const change = writes ? joined(writes) : emptyChange(name);
+    const slugs = new Set([...change.tasks, ...(runs?.slugs ?? [])]);
+    change.tasks = [...slugs];
+    const [items, summary] = await Promise.all([this.queries.itemsPart(change), this.queries.summary(name)]);
+    if (summary === null) return null;
+    const briefKeys = new Set(runs?.briefKeys);
+    for (const task of items.tasks) if (change.descriptions.includes(task.slug)) briefKeys.add(task.key);
+    for (const key of briefKeys) {
+      const brief = await this.briefs.of(key, name);
+      if (brief !== null) items.briefs[key] = brief;
+    }
+    return { backlog: name, items, summary };
+  }
+
+  /** The tasks, by backlog name, whose run (or whose epic's subtask run) a change of the batch touched. */
+  private async touchedTasks(changes: LiveChange[]): Promise<Map<string, Touched>> {
+    const owners = await this.backlogs.taskKeysOf([...new Set(changes.map((change) => change.key))]);
+    const labels = await this.backlogs.labelsFor([...new Set(owners.values())]);
+    const touched = new Map<string, Touched>();
+    for (const change of changes) {
+      const key = owners.get(change.key);
+      const label = key === undefined ? undefined : labels.get(key);
+      if (key === undefined || label?.task === undefined) continue;
+      const row = touchesRow(change);
+      const brief = touchesBrief(change) && key === change.key;
+      if (!row && !brief) continue;
+      const entry = touched.get(label.name) ?? { slugs: new Set<string>(), briefKeys: new Set<string>() };
+      touched.set(label.name, entry);
+      if (row) entry.slugs.add(label.task);
+      if (brief) entry.briefKeys.add(key);
+    }
+    return touched;
+  }
+}

@@ -1,5 +1,6 @@
 import type { Socket } from 'socket.io-client';
-import type { BacklogView } from '../contract/backlog/backlog';
+import { applyChat, applyItems, applySummaries } from '../contract/backlog/apply-part';
+import type { BacklogSubtaskView, BacklogView } from '../contract/backlog/backlog';
 import type { BacklogChatView, LiveBacklog } from '../contract/backlog/chat';
 import type { MergeRequestView } from '../contract/api';
 import type { ViewPart } from '../contract/views/live';
@@ -35,28 +36,10 @@ import type { TestApp } from './test-app';
 
 export type PageName = 'backlog' | 'backlogs' | 'overview' | 'stats' | 'done' | 'active' | 'all' | 'epic';
 
-/**
- * What the dashboard keeps to know that a backlog moved, as the live bridge does today: a number for each backlog that
- * moves on every backlog event and on every run change that moves a labelled run's status, state, step or backlog, and
- * one that moves when a run's status changes or a run goes.
- */
+/** What the dashboard keeps to know that a run's status moved: a number that moves when a run's status changes or a run goes. */
 class Stamps {
   status = 0;
-  private readonly backlogs = new Map<string, number>();
   private readonly statuses = new Map<string, string>();
-  private readonly labelled = new Map<string, { shown: string; backlog: string }>();
-
-  get total(): number {
-    return [...this.backlogs.values()].reduce((sum, value) => sum + value, 0);
-  }
-
-  of(name: string): number {
-    return this.backlogs.get(name) ?? 0;
-  }
-
-  private bump(name: string): void {
-    this.backlogs.set(name, this.of(name) + 1);
-  }
 
   private change(change: RunChange): void {
     const moved =
@@ -64,35 +47,17 @@ class Stamps {
       change.rows.some((run) => this.statuses.get(run.key) !== run.status);
     this.status += moved ? 1 : 0;
     for (const run of change.rows) this.statuses.set(run.key, run.status);
-    for (const key of change.removed) {
-      const gone = this.labelled.get(key);
-      if (gone) this.bump(gone.backlog);
-      this.labelled.delete(key);
-    }
-    for (const run of change.rows) {
-      if (!run.backlog) continue;
-      const shown = JSON.stringify([run.status, run.state, run.currentStep, run.backlog]);
-      if (this.labelled.get(run.key)?.shown !== shown) this.bump(run.backlog.name);
-      this.labelled.set(run.key, { shown, backlog: run.backlog.name });
-    }
   }
 
-  attach(socket: Socket, moved: () => void): void {
+  attach(socket: Socket): void {
     socket.on('runs', (page: RunsPage) => page.runs.forEach((run) => this.statuses.set(run.key, run.status)));
-    socket.on('run', (change: RunChange) => {
-      this.change(change);
-      moved();
-    });
-    socket.on('backlog', (entry: LiveBacklog) => {
-      this.bump(entry.backlog);
-      moved();
-    });
+    socket.on('run', (change: RunChange) => this.change(change));
   }
 }
 
 /**
  * One page a person has open, with its own socket. Like every page of the dashboard it carries the header's planner
- * button, which reads the backlog page with its chat when the backlog's stamp moves and the backlogs list when any stamp moves.
+ * button, which reads the backlogs list when the socket connects again and never the backlog page or its chat.
  */
 abstract class OpenPage {
   readonly reads: RouteReads;
@@ -101,8 +66,6 @@ abstract class OpenPage {
   protected readonly stamps = new Stamps();
   protected socket!: Socket;
   private effects: Promise<void> = Promise.resolve();
-  private seenBacklog = 0;
-  private seenTotal = 0;
   private connects = 0;
 
   constructor(
@@ -145,47 +108,38 @@ abstract class OpenPage {
     this.effects = this.effects.then(work);
   }
 
-  /** Follows the socket: counts its messages, feeds the stamps and reads again on a reconnect. */
+  /** Follows the socket: counts its messages, feeds the stamps, hands the `backlog` events on and reads again on a reconnect. */
   protected follow(socket: Socket, connected = false): void {
     this.socket = socket;
     this.connects = connected ? 1 : 0;
     socket.onAny((_event: string, ...args: unknown[]) => {
       this.socketBytes += JSON.stringify(args).length;
     });
-    this.stamps.attach(socket, () => this.moved());
+    this.stamps.attach(socket);
+    socket.on('backlog', (entry: LiveBacklog) => this.onBacklog(entry));
     socket.on('connect', () => {
       this.connects += 1;
       if (this.connects > 1) this.later(() => this.remount());
     });
   }
 
-  protected moved(): void {
-    if (this.stamps.of(BACKLOG) !== this.seenBacklog) {
-      this.seenBacklog = this.stamps.of(BACKLOG);
-      this.later(() => this.readBacklogPage());
-    }
-    if (this.stamps.total !== this.seenTotal) {
-      this.seenTotal = this.stamps.total;
-      this.later(() => this.readBacklogList());
-    }
-  }
-
-  /** What a page that only shows the planner button reads of the backlog: its page and its chat, nothing that opens. */
-  protected async readBacklogPage(): Promise<void> {
-    await Promise.all([this.reads.json(`/backlogs/${BACKLOG}`), this.reads.json(`/backlogs/${BACKLOG}/messages`)]);
-  }
+  /** What a page does with a `backlog` event; the planner button's list is not modelled beside the pages that show it. */
+  protected onBacklog(_entry: LiveBacklog): void {}
 
   protected async readBacklogList(): Promise<void> {
     await shownBacklogs(this.reads);
   }
 
-  /** What a reconnect reads: the backlog page and the list, as the planner button does. */
+  /** What a reconnect reads: the backlogs list, as the planner button does. */
   protected async remount(): Promise<void> {
-    await Promise.all([this.readBacklogPage(), this.readBacklogList()]);
+    await this.readBacklogList();
   }
 }
 
-/** The backlog page with its chat: read again when the backlog's stamp moves; an action's answer replaces what it answered. */
+/**
+ * The backlog page with its chat: read once and again after a reconnect; a `backlog` event is applied to what the page
+ * holds, and an action's answer replaces what it answered.
+ */
 class BacklogPage extends OpenPage {
   private page: ShownBacklog | null = null;
 
@@ -203,8 +157,47 @@ class BacklogPage extends OpenPage {
     return shownBacklog(new RouteReads(this.app), BACKLOG);
   }
 
-  protected override async readBacklogPage(): Promise<void> {
+  protected async readBacklogPage(): Promise<void> {
     this.page = await shownBacklog(this.reads, BACKLOG, this.page);
+  }
+
+  protected override async remount(): Promise<void> {
+    await Promise.all([super.remount(), this.readBacklogPage()]);
+  }
+
+  /**
+   * What an event of this backlog changes: the chat, the items of the page, the descriptions it carries, the decisions
+   * it adds, and the subtask lines of an epic whose row it carries, which are read again.
+   */
+  protected override onBacklog(entry: LiveBacklog): void {
+    if (entry.backlog !== BACKLOG) return;
+    this.later(async () => {
+      const held = this.page;
+      if (!held) return;
+      const chat = applyChat(held.chat, entry);
+      const { items } = entry;
+      if (!items) {
+        this.page = { ...held, chat };
+        return;
+      }
+      const gone = new Set(items.removedTasks);
+      const descriptions = Object.fromEntries([
+        ...Object.entries(held.descriptions).filter(([slug]) => !gone.has(slug)),
+        ...items.descriptions.map((detail) => [detail.slug, detail.description] as const),
+      ]);
+      const decisions =
+        held.decisions.length < items.decisionCount ? [...held.decisions, ...items.decisions] : held.decisions;
+      const view = applyItems(held.view, items);
+      const epics = items.tasks.filter((task) => Object.keys(task.subtaskCounts).length > 0);
+      const lines = await Promise.all(
+        epics.map((task) => this.reads.json<BacklogSubtaskView[]>(`/backlogs/${BACKLOG}/tasks/${task.slug}/subtasks`)),
+      );
+      const subtaskLines = Object.fromEntries([
+        ...Object.entries(held.subtaskLines).filter(([slug]) => !gone.has(slug)),
+        ...epics.map((task, index) => [task.slug, lines[index]] as const).filter(([, found]) => found.length > 0),
+      ]);
+      this.page = { view, chat, descriptions, decisions, subtaskLines };
+    });
   }
 
   /** The backlog view an action answered with, kept until the next read; what opens is read through its routes. */
@@ -221,7 +214,7 @@ class BacklogPage extends OpenPage {
   }
 }
 
-/** The backlogs list: read again when any backlog's stamp moves. */
+/** The backlogs list: read once and again after a reconnect; a `backlog` event's summary and message time are applied to it. */
 class BacklogsPage extends OpenPage {
   private list: Awaited<ReturnType<typeof shownBacklogs>> = [];
 
@@ -241,6 +234,12 @@ class BacklogsPage extends OpenPage {
 
   protected override async readBacklogList(): Promise<void> {
     this.list = await shownBacklogs(this.reads);
+  }
+
+  protected override onBacklog(entry: LiveBacklog): void {
+    this.later(async () => {
+      this.list = applySummaries(this.list, entry);
+    });
   }
 }
 
@@ -458,11 +457,10 @@ export type ChangeName =
 
 /**
  * What the current code leaves different from a reload after a change, as `page` or `page.field`, until the page reads
- * again: a pause moves no stamp, so the backlogs list keeps the old pause; a message changes the person messages of Stats,
+ * again: a message changes the person messages of Stats,
  * which reads again only when a run's status changes; once the Overview has been answered again after a minute, a subtask's step change leaves it holding the old running lines, and every change after that leaves its counts old. A task that makes these pages follow the change removes its entry.
  */
 export const STALE_ON_CURRENT_CODE: Partial<Record<ChangeName, string[]>> = {
-  pause: ['backlogs'],
   'chat message': ['stats.stats'],
   'after a minute': ['overview'],
 };

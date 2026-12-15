@@ -24,15 +24,35 @@ export interface BacklogChange {
   backlog: string;
   /** The backlog's paused flag, repositories or merge mode changed. */
   own: boolean;
+  /** The backlog's merge mode changed: it decides which green tasks wait for an OK. */
+  mergeMode: boolean;
   /** The slugs of the tasks saved. */
   tasks: string[];
+  /** The slugs of the tasks whose description a write changed, new tasks included. */
+  descriptions: string[];
   /** The slugs of the tasks deleted. */
   removedTasks: string[];
-  /** The numbers of the milestones changed. */
+  /** The numbers of the milestones changed, and of the milestones a saved or deleted task was in or moved from. */
   milestones: number[];
   /** How many decisions were added. */
   decisions: number;
   requirements: boolean;
   /** How many events were added. */
   events: number;
+}
+
+/** A change that wrote nothing to the backlog yet. */
+export function emptyChange(backlog: string): BacklogChange {
+  return {
+    backlog,
+    own: false,
+    mergeMode: false,
+    tasks: [],
+    descriptions: [],
+    removedTasks: [],
+    milestones: [],
+    decisions: 0,
+    requirements: false,
+    events: 0,
+  };
 }

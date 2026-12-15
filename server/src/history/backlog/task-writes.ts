@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { emptyChange } from '../../live/change';
 import type { BacklogChange } from '../../live/change';
 import { RunEntity } from '../entities';
 import { BacklogEntity, MilestoneEntity } from './backlog.entities';
@@ -13,20 +14,6 @@ export interface TaskWriteListener {
 }
 
 type Delivery = (listener: TaskWriteListener) => Promise<void>;
-
-/** What a transaction wrote to one backlog, as the change it reports. */
-function emptyChange(backlog: string): BacklogChange {
-  return {
-    backlog,
-    own: false,
-    tasks: [],
-    removedTasks: [],
-    milestones: [],
-    decisions: 0,
-    requirements: false,
-    events: 0,
-  };
-}
 
 /** What the writes of one transaction did, kept in order until the transaction commits. */
 export class TaskWriteLog {
@@ -96,6 +83,19 @@ async function changeOf(manager: EntityManager, log: TaskWriteLog, backlogId: nu
   return log.existing(backlogId) ?? log.of(backlogId, await nameOf(manager, backlogId));
 }
 
+/** Notes the numbers of the milestones with these ids in the change, once each. */
+async function noteMilestones(
+  manager: EntityManager,
+  change: BacklogChange,
+  ids: Array<number | null | undefined>,
+): Promise<void> {
+  for (const id of new Set(ids)) {
+    if (id === null || id === undefined) continue;
+    const milestone = await manager.findOne(MilestoneEntity, { where: { id } });
+    if (milestone && !change.milestones.includes(milestone.number)) change.milestones.push(milestone.number);
+  }
+}
+
 /**
  * The writes of `base`, each also noted in `log`: the one funnel every task, decision, milestone, requirement,
  * event and backlog write passes, and the one place the BacklogChange of a transaction is recorded.
@@ -104,8 +104,12 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
   return {
     ...base,
     async saveBacklog(record) {
+      const before =
+        record.id === undefined ? null : await manager.findOne(BacklogEntity, { where: { id: record.id } });
       const saved = await base.saveBacklog(record);
-      log.of(saved.id as number, saved.name).own = true;
+      const change = log.of(saved.id as number, saved.name);
+      change.own = true;
+      change.mergeMode ||= before === null || before.mergeMode !== saved.mergeMode;
       return saved;
     },
     async saveMilestone(record) {
@@ -123,7 +127,10 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
       const before = await storedTask(manager, record.id);
       const saved = await base.saveTask(record);
       log.saved(before, saved);
-      (await changeOf(manager, log, saved.backlogId)).tasks.push(saved.slug);
+      const change = await changeOf(manager, log, saved.backlogId);
+      change.tasks.push(saved.slug);
+      await noteMilestones(manager, change, [before?.milestoneId, saved.milestoneId]);
+      if (before?.description !== saved.description) change.descriptions.push(saved.slug);
       return saved;
     },
     async deleteTask(id) {
@@ -131,7 +138,9 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
       await base.deleteTask(id);
       if (!before) return;
       log.deleted(before);
-      (await changeOf(manager, log, before.backlogId)).removedTasks.push(before.slug);
+      const change = await changeOf(manager, log, before.backlogId);
+      change.removedTasks.push(before.slug);
+      await noteMilestones(manager, change, [before.milestoneId]);
     },
     async addDecision(record) {
       const saved = await base.addDecision(record);

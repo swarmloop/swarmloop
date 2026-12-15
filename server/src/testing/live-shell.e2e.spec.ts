@@ -37,13 +37,14 @@ const NOW = '2026-11-21T10:00:00Z';
 
 /**
  * What the dashboard's live bridge keeps besides the lists, by the rules of use-live-bridge: the counts, the stamp that moves
- * when a run's status changes or a run goes (Overview and Stats reload on it), a stamp per backlog that moves when its
- * conversation or a labelled run's shown state changes, and the pause flag.
+ * when a run's status changes or a run goes (Overview and Stats reload on it), the `backlog` events it hands to its
+ * subscribers in order, and the pause flag.
  */
 class HeldShell {
   counts: PartCounts = { active: 0, 'needs-you': 0, working: 0, done: 0, planned: 0, all: 0 };
   statusStamp = 0;
-  backlogStamps: Record<string, number> = {};
+  /** The `backlog` events the store hands to a subscriber, in the order they arrived. */
+  backlogEvents: LiveBacklog[] = [];
   /** Per backlog, the time of the newest message a `backlog` event carried: what the Planner dot compares with the last open. */
   lastMessageAt: Record<string, string> = {};
   paused = false;
@@ -51,7 +52,6 @@ class HeldShell {
   /** The title the history page shows, from the held rows. */
   titles = new Map<string, string>();
   private readonly statuses = new Map<string, string>();
-  private readonly labelled = new Map<string, string>();
 
   constructor(private readonly app: TestApp) {}
 
@@ -65,7 +65,7 @@ class HeldShell {
     });
     socket.on('run', (change) => this.onRun(change));
     socket.on('backlog', (entry: LiveBacklog) => {
-      this.bump([entry.backlog]);
+      this.backlogEvents.push(entry);
       if (entry.message) this.lastMessageAt[entry.backlog] = entry.message.createdAt;
     });
     socket.on('server', (state: ServerState) => (this.paused = state.paused));
@@ -81,17 +81,7 @@ class HeldShell {
     change.rows.forEach((run) => this.statuses.set(run.key, run.status));
     change.rows.forEach((run) => this.titles.set(run.key, run.title));
     if (moved) this.statusStamp += 1;
-    for (const run of change.rows) {
-      if (!run.backlog) continue;
-      const shown = JSON.stringify([run.status, run.state, run.currentStep, run.backlog]);
-      if (this.labelled.get(run.key) !== shown) this.bump([run.backlog.name]);
-      this.labelled.set(run.key, shown);
-    }
     this.counts = change.counts;
-  }
-
-  private bump(names: string[]): void {
-    for (const name of names) this.backlogStamps[name] = (this.backlogStamps[name] ?? 0) + 1;
   }
 }
 
@@ -284,14 +274,14 @@ describe('the shell follows the server', () => {
       await backlogs.saveTask(task(backlog.id as number, KEY));
     }
 
-    it('moves its stamp after hub.backlog, and after a reconnect a fresh read shows the run labelled', async () => {
+    it('hands the subscriber the event of hub.backlog, and after a reconnect a fresh read shows the run labelled', async () => {
       await start();
       const shell = new HeldShell(app);
       const socket = await shell.open(sockets);
 
       app.app.get(LiveHub).backlog({ backlog: 'swarmloop' });
       await pass();
-      expect(shell.backlogStamps).toEqual({ swarmloop: 1 });
+      expect(shell.backlogEvents).toEqual([{ backlog: 'swarmloop' }]);
 
       await awayDuring(socket, async () => labelRun());
       expect((await read('all')).runs.find((row) => row.key === KEY)?.backlog).toEqual({
@@ -435,21 +425,22 @@ describe('the shell follows the server', () => {
       expect(elsewhere.lastMessageAt).toEqual({ swarmloop: NOW });
     });
 
-    it("moves its stamp when a labelled run's shown state changes, and not when a resent row is equal", async () => {
+    it("hands the page a labelled run's change as an event with that task's row, and nothing for a write that changed nothing", async () => {
       await start();
       const shell = new HeldShell(app);
       await shell.open(sockets);
       await labelRun();
       await pass();
-      expect(shell.backlogStamps).toEqual({ swarmloop: 1 });
+      const shown = () => shell.backlogEvents.map((entry) => entry.items?.tasks.map((row) => [row.slug, row.step]));
+      expect(shown()).toEqual([[['ship', 'implement']]]);
 
       const run = (await runs().findRun(KEY))!;
       await storeRun(runs(), run);
       await pass();
-      expect(shell.backlogStamps).toEqual({ swarmloop: 1 });
+      expect(shown()).toEqual([[['ship', 'implement']]]);
 
       await moveTo('running', 'checks');
-      expect(shell.backlogStamps).toEqual({ swarmloop: 2 });
+      expect(shown()).toEqual([[['ship', 'implement']], [['ship', 'checks']]]);
     });
   });
 

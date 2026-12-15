@@ -1,4 +1,13 @@
 import type { AttachmentRef } from '../documents/attachments';
+import type { RunBrief } from '../views/run-brief';
+import type {
+  BacklogDecisionView,
+  BacklogMilestoneView,
+  BacklogSummary,
+  BacklogTaskDetail,
+  BacklogTaskView,
+  BacklogView,
+} from './backlog';
 
 export type MessageAuthor = 'person' | 'planner';
 
@@ -65,9 +74,37 @@ export interface PostBacklogMessageBody {
   attachments?: string[];
 }
 
-/** What the live socket sends when a backlog's conversation changes. */
+/** What a write or a batch of run changes changed of one backlog's page: only the items it touched. */
+export interface BacklogItemsPart {
+  /** The backlog's repositories, merge mode and paused flag, when one of them changed. */
+  own?: Pick<BacklogView, 'repositories' | 'mergeMode' | 'paused'>;
+  /** The task rows that changed, in the backlog's task order. */
+  tasks: BacklogTaskView[];
+  /** The slugs of the tasks that are gone. */
+  removedTasks: string[];
+  /** The milestones that changed, with their money and time left. */
+  milestones: BacklogMilestoneView[];
+  /** The whole requirements list, when a requirement changed. */
+  requirements?: BacklogView['requirements'];
+  /** The decisions added, oldest first. */
+  decisions: BacklogDecisionView[];
+  /** How many decisions the backlog has now. */
+  decisionCount: number;
+  /** The events added, newest first. */
+  events: BacklogView['events'];
+  /** The descriptions of the tasks whose description a write changed. */
+  descriptions: BacklogTaskDetail[];
+  /** The brief of each of the backlog's runs whose brief sources changed, by run key. */
+  briefs: Record<string, RunBrief>;
+}
+
+/** What the live socket sends when a backlog's conversation or page changes. */
 export interface LiveBacklog {
   backlog: string;
   message?: BacklogMessageView;
   turn?: BacklogTurnView;
+  /** The items of the backlog's page that changed. */
+  items?: BacklogItemsPart;
+  /** The backlog's entry of the list, sent with its items. */
+  summary?: BacklogSummary;
 }

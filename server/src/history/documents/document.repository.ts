@@ -187,6 +187,11 @@ export class DocumentRepository {
     return where.length === 0 ? [] : this.documents.find({ where, order: { id: 'ASC' } });
   }
 
+  /** The documents of the run whose kind starts with `prefix`, a fixed text with no wildcard, oldest first. */
+  async ofKindPrefix(runId: number, prefix: string): Promise<DocumentEntity[]> {
+    return this.documents.find({ where: { runId, kind: Like(`${prefix}%`) }, order: { id: 'ASC' } });
+  }
+
   async listDocuments(runId: number): Promise<DocumentEntity[]> {
     return this.documents.find({ where: { runId }, order: { id: 'ASC' } });
   }

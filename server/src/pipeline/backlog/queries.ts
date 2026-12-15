@@ -1,25 +1,23 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type {
-  BacklogDecisionView,
-  BacklogSubtaskView,
-  BacklogSummary,
-  BacklogTaskDetail,
-  BacklogTaskView,
-  BacklogView,
+import { In } from 'typeorm';
+import {
+  BACKLOG_EVENTS_SHOWN,
+  type BacklogDecisionView,
+  type BacklogSubtaskView,
+  type BacklogSummary,
+  type BacklogTaskDetail,
+  type BacklogView,
 } from '../../contract/backlog/backlog';
+import type { BacklogItemsPart } from '../../contract/backlog/chat';
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
-import { fileRoute } from '../../contract/documents/run-files';
 import { timed, type PhaseTimes } from '../../core/output/phase-times';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../history/entities';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
-import { storedState } from '../../history/run-state';
-import { milestoneCost } from './milestone-cost';
-import { noFigures, TaskFigures } from './task-figures';
+import type { BacklogChange } from '../../live/change';
+import { TaskFigures } from './task-figures';
 import { BacklogSummaries } from './summaries';
-import { shownFacts } from './planner/facts/record-facts';
-
-const EVENT_LIMIT = 50;
+import { eventViewsOf, milestoneViewOf, requirementViewsOf, rowSources, taskViewOf } from './view-rows';
 
 type StoredBacklog = NonNullable<Awaited<ReturnType<BacklogRepository['findBacklog']>>>;
 
@@ -54,6 +52,91 @@ export class BacklogQueries {
     const backlog = await this.backlogs.findBacklog(name);
     if (backlog === null) throw new NotFoundException(`no backlog ${name}`);
     return this.build(backlog, phases);
+  }
+
+  /** The summary of one backlog, as its entry of `list` has it; null when there is none of this name. */
+  summary(name: string): Promise<BacklogSummary | null> {
+    return this.summaries.of(name);
+  }
+
+  /**
+   * The items of a backlog's page that a change touched, and nothing else: each read names the items it takes, the
+   * task rows by slug and the milestones by number, with the figures of only the runs they need. The milestones are the
+   * ones the change names, which include those a task was moved from, and the ones of the task rows. A change of the
+   * merge mode rebuilds every task row, since it decides which tasks wait for an OK.
+   */
+  async itemsPart(change: BacklogChange): Promise<BacklogItemsPart> {
+    const backlog = await this.backlogs.findBacklog(change.backlog);
+    if (backlog === null) throw new NotFoundException(`no backlog ${change.backlog}`);
+    const id = backlog.id as number;
+    const milestones = await this.backlogs.milestones(id);
+    const { read, kept, wanted } = await this.scopeOf(id, milestones, change);
+    const rows = read?.tasks ?? [];
+    const runs = new Map([...(read?.runs ?? []), ...(kept?.runs ?? [])]);
+    const figures = await this.figures.of(runs);
+    const sources = rowSources(backlog, milestones, runs, figures);
+    const turnUsd = wanted.length > 0 ? await this.chat.usdByMilestone(id) : new Map<number, number>();
+    return {
+      ...(change.own
+        ? { own: { repositories: backlog.repositories, mergeMode: backlog.mergeMode, paused: backlog.paused } }
+        : {}),
+      tasks: rows.map((task) => taskViewOf(task, sources)),
+      removedTasks: change.removedTasks,
+      milestones: wanted.map((item) => milestoneViewOf(item, sources, { tasks: kept?.tasks ?? [], figures, turnUsd })),
+      ...(await this.addedOf(id, change, sources.numberOf)),
+      descriptions: rows
+        .filter((task) => change.descriptions.includes(task.slug))
+        .map((task) => ({ slug: task.slug, revision: task.revision ?? 0, description: task.description })),
+      briefs: {},
+    };
+  }
+
+  /** The decisions and events a change added, how many decisions there are, and the requirements when they changed. */
+  private async addedOf(id: number, change: BacklogChange, numberOf: ReturnType<typeof rowSources>['numberOf']) {
+    const [decided, events, requirements] = await Promise.all([
+      this.backlogs.decisionTail(id, change.decisions),
+      change.events > 0 ? this.backlogs.events(id, Math.min(change.events, BACKLOG_EVENTS_SHOWN)) : [],
+      change.requirements ? this.requirementsOf(id, numberOf) : undefined,
+    ]);
+    return {
+      ...(requirements ? { requirements } : {}),
+      decisions: decided.added.map(({ text, who, createdAt }) => ({ text, who, at: createdAt })),
+      decisionCount: decided.total,
+      events: eventViewsOf(events),
+    };
+  }
+
+  /** The task rows the change names and the tasks of the milestones whose figures it moves, each with its runs. */
+  private async scopeOf(
+    id: number,
+    milestones: Awaited<ReturnType<BacklogRepository['milestones']>>,
+    change: BacklogChange,
+  ) {
+    const numberOfId = new Map(milestones.map((item) => [item.id as number, item.number]));
+    const slugs = [...new Set([...change.tasks, ...change.descriptions])];
+    const read =
+      slugs.length > 0 || change.mergeMode ? await this.taskReads(id, change.mergeMode ? undefined : slugs) : null;
+    const numbers = new Set(change.milestones);
+    for (const task of read?.tasks ?? []) numbers.add(numberOfId.get(task.milestoneId as number) as number);
+    const wanted = milestones.filter((item) => numbers.has(item.number));
+    const ids = wanted.map((item) => item.id as number);
+    return { read, wanted, kept: wanted.length > 0 ? await this.taskReads(id, undefined, ids) : null };
+  }
+
+  /** The tasks of some slugs or milestones, or all of the backlog's, with their runs. */
+  private taskReads(backlogId: number, slugs?: string[], milestoneIds?: number[]) {
+    return this.backlogs.taskRuns(backlogId, {
+      ...(slugs ? { taskId: In(slugs) } : {}),
+      ...(milestoneIds ? { milestoneId: In(milestoneIds) } : {}),
+    });
+  }
+
+  private async requirementsOf(backlogId: number, numberOf: ReturnType<typeof rowSources>['numberOf']) {
+    const [requirements, tasks] = await Promise.all([
+      this.backlogs.requirements(backlogId),
+      this.backlogs.tasks(backlogId),
+    ]);
+    return requirementViewsOf(requirements, tasks, numberOf);
   }
 
   /** What an opened task adds to its row: its description and the revision it was read at. */
@@ -100,7 +183,7 @@ export class BacklogQueries {
         this.backlogs.requirements(id),
         this.backlogs.taskRuns(id),
         this.backlogs.decisions(id),
-        this.backlogs.events(id, EVENT_LIMIT),
+        this.backlogs.events(id, BACKLOG_EVENTS_SHOWN),
         this.chat.usdByMilestone(id),
       ]),
     );
@@ -110,81 +193,18 @@ export class BacklogQueries {
 
   private assemble(backlog: StoredBacklog, reads: BacklogReads): BacklogView {
     const { milestones, requirements, tasks, decisions, events, turnUsd, runs, figures } = reads;
-    const figureOf = (runKey: string | null) =>
-      (runKey === null ? undefined : figures.byRun.get(runKey)) ?? noFigures();
-    const costed = tasks.map((task) => ({ milestoneId: task.milestoneId, usd: figureOf(task.runKey).usd }));
-    const numbers = new Map(milestones.map((milestone) => [milestone.id as number, milestone.number]));
-    const numberOf = (milestoneId: number | null) => (milestoneId === null ? null : (numbers.get(milestoneId) ?? null));
+    const sources = rowSources(backlog, milestones, runs, figures);
     return {
       name: backlog.name,
       owner: backlog.owner,
       repositories: backlog.repositories,
       mergeMode: backlog.mergeMode,
       paused: backlog.paused,
-      milestones: milestones.map(({ id: milestoneId, number, title, goal, status, queuedAfterId }) => ({
-        number,
-        title,
-        goal,
-        status,
-        queuedAfter: numberOf(queuedAfterId ?? null),
-        etaMs: figures.milestoneEta(tasks.filter((task) => task.milestoneId === milestoneId)),
-        cost: milestoneCost(milestoneId as number, costed, turnUsd),
-      })),
-      requirements: requirements.map((requirement) => ({
-        ref: requirement.ref,
-        milestone: numberOf(requirement.milestoneId) as number,
-        text: requirement.text,
-        status: requirement.status,
-        closedBy: this.closedBy(requirement, tasks),
-      })),
-      tasks: tasks.map((task) => ({
-        key: task.key,
-        slug: task.slug,
-        title: task.title,
-        covers: task.covers,
-        depends: task.depends,
-        files: task.files,
-        milestone: numberOf(task.milestoneId),
-        status: task.status,
-        note: task.note,
-        runKey: task.runKey,
-        run: this.runStateOf(task.runKey, runs),
-        waitsForOk:
-          task.runKey !== null &&
-          task.status === 'green' &&
-          !task.mergeOk &&
-          (backlog.mergeMode === 'ok' || task.manual),
-        repositories: task.repositories,
-        merged: task.merged,
-        revision: task.revision ?? 0,
-        attachments: task.attachments.map((ref) => ({
-          ...ref,
-          path: fileRoute(task.runKey ?? task.attachmentsOwner ?? task.key, 'attachments', ref.name),
-        })),
-        position: task.position,
-        ...figureOf(task.runKey),
-      })),
+      milestones: milestones.map((milestone) => milestoneViewOf(milestone, sources, { tasks, figures, turnUsd })),
+      requirements: requirementViewsOf(requirements, tasks, sources.numberOf),
+      tasks: tasks.map((task) => taskViewOf(task, sources)),
       decisionCount: decisions.length,
-      events: events.map(({ kind, facts, createdAt }) => ({ kind, facts: shownFacts(facts), at: createdAt })),
+      events: eventViewsOf(events),
     };
-  }
-
-  /** The state of a task's run from the run's row; null when the task has no run or the server does not know its key. */
-  private runStateOf(runKey: string | null, runs: ReadonlyMap<string, RunEntity>): BacklogTaskView['run'] {
-    const row = runKey === null ? undefined : runs.get(runKey);
-    if (row === undefined) return null;
-    const { state, reason, outcome } = storedState(row);
-    return { state, stateReason: reason, outcome };
-  }
-
-  /** The merged tasks that cover a closed requirement, in task order; a hand close has none. */
-  private closedBy(
-    requirement: { ref: string; status: string },
-    tasks: { slug: string; status: string; covers: string[] }[],
-  ): string[] {
-    if (requirement.status !== 'closed') return [];
-    return tasks
-      .filter((task) => task.status === 'merged' && task.covers.includes(requirement.ref))
-      .map((task) => task.slug);
   }
 }
