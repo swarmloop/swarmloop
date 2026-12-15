@@ -8,6 +8,7 @@ import type { RunSummary } from '@contract/api';
 import { nested } from '@contract/views/run-list';
 import { usePhone } from '../../../lib/appearance/use-phone';
 import { EpicGroup } from '../epics/epic-group';
+import { isEpicRow } from '../epics/epic-tasks';
 import { RunRow } from '../rows/run-row';
 import { byDay } from '../run-days';
 import { ROW_COLUMNS, RunTableGroup } from './table-rows';
@@ -62,7 +63,7 @@ export function RunsTable({
               if (!phone) {
                 return <RunTableGroup key={run.key} run={run} tasks={tasks} onOpen={onOpen} onRemove={onRemove} />;
               }
-              return tasks.length > 0 ? (
+              return isEpicRow(run, tasks) ? (
                 <EpicGroup
                   key={run.key}
                   run={run}

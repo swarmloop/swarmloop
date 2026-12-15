@@ -81,6 +81,22 @@ const taskIn = (backlogId: number, milestoneId: number | null, runKey: string | 
 });
 
 describe('RunListRows', () => {
+  it('reads no prompt column on the first read, and names and titles a run from its brief head', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 10);
+      const plain = await runOf(app, SEEDED.plain);
+      plain.prompt = `Ship the long brief\n${'x'.repeat(5000)}`;
+      await storeRun(app.get(RunRepository), plain);
+      const rows = app.get(RunListRows);
+      const meter = meterDatabase(app.get(DataSource));
+      const read = await meter.measure(() => rows.read());
+      expect(read.sources.some((source) => source.includes('AS "run_prompt"'))).toBe(false);
+      expect(read.strings.every((text) => text.length <= 1000)).toBe(true);
+      const row = read.result.view.runs.find((entry) => entry.key === SEEDED.plain);
+      expect(row?.name).toBe('Ship the long brief');
+      expect(row?.title).toBe('Ship the long brief');
+    }));
+
   describe('update', () => {
     /** One changed subtask of a list of `total` runs: what its update reads and returns, and the statements it runs. */
     async function changedSubtask(app: Awaited<ReturnType<typeof seededBoot>>, total: number) {

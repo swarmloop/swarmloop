@@ -453,7 +453,7 @@ describe('LiveGateway', () => {
       const runs = told.filter(([name]) => name === 'runs');
       expect(runs).toHaveLength(1);
       expect(runs[0][1]).toEqual({
-        runs: [summaryOf({ key: 'run-1' }), summaryOf({ key: 'run-3', parentKey: 'run-1' })],
+        runs: [summaryOf({ key: 'run-1' })],
         counts: { active: 1, 'needs-you': 0, working: 1, done: 1, planned: 0, all: 2 },
         otherMatches: 1,
         next: null,

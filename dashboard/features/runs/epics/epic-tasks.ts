@@ -3,7 +3,6 @@ import { needsPerson } from '@contract/states/state-words';
 import { orderTasks, taskGroup } from '@contract/steps/task-order';
 import { runTaskStatus } from '@contract/steps/subtask';
 import type { SubtaskStatus } from '@contract/steps/subtask';
-import { runWord } from '../../run';
 
 /** The plan status of a task run: the server's when the task is in the plan, else the one its own run's state gives it. */
 export function statusOf(run: RunSummary): SubtaskStatus {
@@ -32,8 +31,7 @@ export function taskCountsOf(parent: RunSummary, tasks: RunSummary[]): Partial<R
   return counts;
 }
 
-/** Whether a listed task needs a person or has failed: the group then opens by itself. */
-export function needsLook(run: RunSummary): boolean {
-  const tone = runWord(run).tone;
-  return tone === 'person' || tone === 'error';
+/** Whether a listed run is an epic: it has subtask runs, whether or not their rows are held. */
+export function isEpicRow(run: RunSummary, tasks: RunSummary[]): boolean {
+  return run.epic !== undefined || tasks.length > 0;
 }

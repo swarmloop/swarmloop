@@ -1,16 +1,16 @@
-import type { RunEntity } from '../../../history/entities';
+import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { storedState } from '../../../history/run-state';
 import { parseSubtasks, SUBTASKS_KIND, type Subtask } from '../../../contract/steps/subtask';
 
 /** Whether a run is a done subtask that its parent has not merged yet, the only run with something to wait for. */
-function awaitsMerge(run: RunEntity): boolean {
+function awaitsMerge(run: RunRow): boolean {
   return run.status === 'done' && !run.mergeOutcome && Boolean(run.taskId) && storedState(run).outcome !== 'skipped';
 }
 
 /** What the run's task in the parent's plan says its merge waits for. Empty when the note is empty. */
-function noteOf(run: RunEntity, plan: Subtask[]): { mergeWait?: string } {
+function noteOf(run: RunRow, plan: Subtask[]): { mergeWait?: string } {
   const note = plan.find((task) => task.id === run.taskId)?.note;
   return note ? { mergeWait: note } : {};
 }
@@ -18,7 +18,7 @@ function noteOf(run: RunEntity, plan: Subtask[]): { mergeWait?: string } {
 /** What a done subtask waits for before its parent merges it: the note of its task in the parent's task list. Empty once it is merged. */
 async function mergeWait(
   documents: DocumentRepository,
-  run: RunEntity,
+  run: RunRow,
   parentKey: string,
 ): Promise<{ mergeWait?: string }> {
   if (!awaitsMerge(run)) {
@@ -30,7 +30,7 @@ async function mergeWait(
 /** The wait of every done subtask in `runs`, by run key. `keys` names each run by id, `plans` holds each parent's tasks by its key. */
 export function mergeWaits(
   plans: Map<string, Subtask[]>,
-  runs: RunEntity[],
+  runs: RunRow[],
   keys: Map<number, string>,
 ): Map<string, { mergeWait: string }> {
   const waits = new Map<string, { mergeWait: string }>();
@@ -47,7 +47,7 @@ export function mergeWaits(
 export async function parentOf(
   runs: RunRepository,
   documents: DocumentRepository,
-  run: RunEntity,
+  run: RunRow,
 ): Promise<{ parentKey?: string; mergeWait?: string }> {
   const parent = typeof run.parentRunId === 'number' ? await runs.findById(run.parentRunId) : null;
   return parent ? { parentKey: parent.key, ...(await mergeWait(documents, run, parent.key)) } : {};

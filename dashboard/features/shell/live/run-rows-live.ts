@@ -1,6 +1,6 @@
 import type { RunSummary } from '@contract/api';
 import type { PartCounts, RunChange, RunsPage, RunsQuery } from '@contract/views/run-list';
-import { applyRunChange } from './apply-run-change';
+import { applyRunChange, keepSubtaskRows } from './apply-run-change';
 
 /** True for a query with the same part, text, cursor and filters. */
 export function sameQuery(a: RunsQuery, b: RunsQuery): boolean {
@@ -42,13 +42,14 @@ export class RunRowsLive {
     rows.forEach((run) => this.statuses.set(run.key, run.status));
   }
 
-  /** The patch for the `runs` page: the active page is always the active rows; the list takes it only in the plain active view. */
+  /** The patch for the `runs` page: the active page is always the active rows, with the subtask rows already held of its epics; the list takes it only in the plain active view. */
   onRuns(state: RunRowsState, page: RunsPage): Partial<RunRowsState> {
     this.remember(page.runs);
+    const activeRuns = keepSubtaskRows(state.activeRuns, page.runs);
     if (isPlainActive(state.view)) {
-      return { counts: page.counts, runs: page.runs, activeRuns: page.runs, loaded: true };
+      return { counts: page.counts, runs: keepSubtaskRows(state.runs, page.runs), activeRuns, loaded: true };
     }
-    return isFiltered(state.view) ? { activeRuns: page.runs } : { counts: page.counts, activeRuns: page.runs };
+    return isFiltered(state.view) ? { activeRuns } : { counts: page.counts, activeRuns };
   }
 
   /** The patch for a `run` change: the stamps, the counts and the rows of the shown view and of the active view. */

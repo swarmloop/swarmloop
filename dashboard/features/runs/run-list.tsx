@@ -11,6 +11,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
 import { EpicGroup } from './epics/epic-group';
+import { isEpicRow } from './epics/epic-tasks';
 import { needsYou, nested } from '@contract/views/run-list';
 import type { PartCounts } from '@contract/views/run-list';
 import { RunRow } from './rows/run-row';
@@ -93,7 +94,7 @@ export function RunList({
   const { tops, children } = nested(runs);
   const rowOf = (run: RunSummary): ReactElement => {
     const tasks = children.get(run.key) ?? [];
-    return tasks.length > 0 ? (
+    return isEpicRow(run, tasks) ? (
       <EpicGroup
         key={run.key}
         run={run}

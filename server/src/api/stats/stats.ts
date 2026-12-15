@@ -131,7 +131,7 @@ export function buildStats(
   const rowOf = (run: StatsRunRow, ids: number[]): StatsRun => ({
     key: run.key,
     name: runName(run.key, run.prompt),
-    title: viewTitle(run, requirements.get(run.id) ?? null),
+    title: viewTitle({ key: run.key, title: run.title, briefHead: run.prompt }, requirements.get(run.id) ?? null),
     status: run.status,
     outcome: outcomeOf(run.status),
     kind: ids.length > 1 ? 'epic' : 'task',

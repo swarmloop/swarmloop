@@ -147,7 +147,7 @@ export class RunQueriesService {
     return {
       key: run.key,
       name: runName(run.key, run.prompt),
-      title: viewTitle(run, latest(documents, 'requirements')),
+      title: viewTitle({ key: run.key, title: run.title, briefHead: run.prompt }, latest(documents, 'requirements')),
       mergeRequests: mergeRequestViews(run.mergeOutcome, latest(documents, ARTIFACTS.mergeRequest.kind), delivery),
       delivery: deliveryViews(latest(documents, ARTIFACTS.delivery.kind)),
       status: shown.status,
