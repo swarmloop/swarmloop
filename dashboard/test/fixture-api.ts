@@ -102,6 +102,13 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
           (view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.backlogChatView()) }),
         ),
       );
+    case '/backlog-figures':
+      return ok(
+        (await import('./fixtures/backlog-figures-fixtures')).backlogFiguresFor([
+          'swarmloop',
+          ...backlog.LISTED_BACKLOG_NAMES,
+        ]),
+      );
     case '/backlogs/swarmloop':
       return ok(backlog.boardBacklog());
     case '/backlogs/swarmloop/messages':

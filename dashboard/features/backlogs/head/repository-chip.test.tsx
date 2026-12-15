@@ -7,7 +7,7 @@ const reading = vi.hoisted(() => ({
   read: null as null | (() => Promise<unknown>),
 }));
 
-vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
+vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   getRepositoryMain: () => reading.read?.() ?? Promise.resolve({ state: reading.state, url: null }),
 }));
 
@@ -46,11 +46,24 @@ describe('RepositoryChip', () => {
     reading.state = 'pending';
   });
 
-  it('shows the turning ring while main is running', async () => {
+  it.each([
+    ['green', 'main is green'],
+    ['red', 'main is red'],
+    ['none', 'no CI'],
+  ])('draws a dot for a %s main with its words', async (state, said) => {
+    reading.state = state;
+    const { container } = render(<RepositoryChip repository="api" />);
+
+    await screen.findByLabelText(`api: ${said}`);
+    expect(container.querySelector('[data-testid="main-dot"]')).not.toBeNull();
+    reading.state = 'pending';
+  });
+
+  it('shows the pulsing dot while main is running', async () => {
     const { container } = render(<RepositoryChip repository="api" />);
 
     await screen.findByLabelText('api: main is running');
-    expect(container.querySelector('svg path')).not.toBeNull();
+    expect(container.querySelector('svg circle')).not.toBeNull();
     expect(container.querySelector('[data-testid="AutorenewIcon"]')).toBeNull();
   });
 });

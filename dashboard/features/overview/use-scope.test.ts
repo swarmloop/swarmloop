@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { overviewScopes } from '../../../test/fixtures/overview-scopes';
+import { overviewScopes } from '../../test/fixtures/overview-scopes';
 import { useScope } from './use-scope';
 
 let search = '';

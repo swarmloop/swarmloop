@@ -3,7 +3,7 @@ import type { OverviewSentBack } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { figureSx } from '../figure-style';
-import { Segments } from '../segments';
+import { Segments } from '../../../components/ui/progress/segments';
 
 const SOURCES = [
   { key: 'review', label: 'code review', color: 'var(--chart-active)' },

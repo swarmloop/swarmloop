@@ -5,11 +5,13 @@ import { WorkingIcon } from './working-icon';
 const css = (): string => [...document.querySelectorAll('style')].map((node) => node.textContent ?? '').join('\n');
 
 describe('WorkingIcon', () => {
-  it('turns once a second and is still under reduced motion', () => {
+  it('is a filled dot that pulses and is still under reduced motion', () => {
     const { container } = render(<WorkingIcon />);
 
     const svg = container.querySelector('svg') as SVGElement;
-    expect(getComputedStyle(svg).animation).toMatch(/1s linear infinite/);
+    expect(container.querySelector('circle')?.getAttribute('fill')).toBe('currentColor');
+    expect(container.querySelector('path')).toBeNull();
+    expect(getComputedStyle(svg).animation).toMatch(/swarmloop-pulse/);
     expect(css()).toMatch(/prefers-reduced-motion: reduce\)\s*\{[^}]*animation:\s*none/);
   });
 

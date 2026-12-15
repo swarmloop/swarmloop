@@ -31,8 +31,7 @@ describe('RunRow of a working run', () => {
   it('shows the working dot, the time left at the right, and step · time · money', () => {
     row(WORKING);
 
-    expect(screen.getByTestId('working-dot')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Working' })).toBe(screen.getByTestId('working-dot'));
+    expect(screen.getByRole('img', { name: 'Working' }).querySelector('circle[fill="currentColor"]')).not.toBeNull();
     expect(screen.getByText('~25m left')).toBeInTheDocument();
     expect(screen.getByText(/^code review · 5m 0s · \$1\.50/)).toBeInTheDocument();
   });
@@ -77,7 +76,7 @@ describe('RunRow of a run that needs you', () => {
       stateReason: { code: ERROR_CODES.STEP_FAILED, message: 'The step failed' },
     });
 
-    expect(screen.queryByTestId('working-dot')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Working' })).not.toBeInTheDocument();
     expect(screen.getByText('Failed · waits for you')).toHaveStyle({ color: 'rgb(211, 47, 47)' });
     expect(screen.getByLabelText(/^Failed/)).toBeInTheDocument();
   });

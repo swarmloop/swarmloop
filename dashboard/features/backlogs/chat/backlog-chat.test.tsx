@@ -224,6 +224,21 @@ describe('BacklogChat turns and lines', () => {
     expect(log).not.toHaveTextContent(/[{}]|"facts"|pay-by-card/);
   });
 
+  it('shows a decision as one small grey line among the messages', () => {
+    const view = backlogView({
+      events: [],
+      decisions: [{ text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }],
+    });
+    show(
+      backlogChatView({ messages: [chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' })] }),
+      view,
+    );
+
+    const line = screen.getByText('planner decided: Use cards only');
+    expect(line).toHaveClass('MuiTypography-caption');
+    expect(line).toHaveStyle({ color: 'rgba(0, 0, 0, 0.6)' });
+  });
+
   it('shows the images of an info line that passes a question on, and opens one full size', async () => {
     const files = [
       { id: 'home.png', name: 'home.png', size: 3, path: '/files/backlog-message-1/attachments/home.png' },
