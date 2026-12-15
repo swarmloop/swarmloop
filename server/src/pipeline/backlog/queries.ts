@@ -25,7 +25,7 @@ type StoredBacklog = NonNullable<Awaited<ReturnType<BacklogRepository['findBackl
  * The merge requests a caller already holds by run key, which `itemsPart` fills from every row it builds, and the
  * tasks (by slug, or all) whose merge-request documents it must read again.
  */
-export interface MergeRequestMemory {
+interface MergeRequestMemory {
   known: Map<string, string[]>;
   reread: ReadonlySet<string> | 'all';
 }

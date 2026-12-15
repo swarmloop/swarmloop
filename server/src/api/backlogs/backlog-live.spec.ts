@@ -214,9 +214,8 @@ describe('BacklogLive', () => {
 
   describe('the merge requests of a task row', () => {
     const MERGE = 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n';
-    /** The latest-document lookups of a build; an epic's row always makes one for its plan, one more reads merge requests. */
+    /** The latest-document lookups of a build: merge requests, and an epic's subtask plan the first time it is held. */
     const mergeReads = (sources: string[]) => sources.filter((sql) => /SELECT MAX\("document"/.test(sql));
-    const PLAN_ONLY = 1;
 
     /** Builds the event for a batch with one live, so its memory carries over; counts the merge-request reads. */
     async function built(harness: Harness, live: BacklogLive, body: () => Promise<void>) {
@@ -253,8 +252,8 @@ describe('BacklogLive', () => {
         const first = await built(harness, live, stepChange(harness, epic.key));
         const step = await built(harness, live, stepChange(harness, subtask.key));
 
-        expect(first.reads).toBe(PLAN_ONLY + 1);
-        expect(step.reads).toBe(PLAN_ONLY);
+        expect(first.reads).toBe(2);
+        expect(step.reads).toBe(0);
         expect(step.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
         expect(step.event.items?.tasks[0].mergeRequests).toEqual(['https://host.example/web/1']);
       }));
@@ -269,9 +268,9 @@ describe('BacklogLive', () => {
         const own = await built(harness, live, () => harness.documents.putDocument(epic, 'merge_request', MERGE));
         const sub = await built(harness, live, () => harness.documents.putDocument(subtask, 'merge_request', MERGE));
 
-        expect(own.reads).toBe(PLAN_ONLY + 1);
+        expect(own.reads).toBe(1);
         expect(own.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
-        expect(sub.reads).toBe(PLAN_ONLY + 1);
+        expect(sub.reads).toBe(1);
         expect(sub.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
       }));
 
@@ -286,7 +285,7 @@ describe('BacklogLive', () => {
           await harness.actions.mergeTask('ada', 'shop', 'one');
         });
 
-        expect(write.reads).toBe(PLAN_ONLY + 1);
+        expect(write.reads).toBe(1);
         expect(write.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
       }));
   });
