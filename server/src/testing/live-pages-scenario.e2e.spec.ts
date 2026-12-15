@@ -7,20 +7,16 @@ import { fakeBatchTimer, pass } from './live-clients.spec-helpers';
 import {
   buildScenario,
   editTask,
-  epicDocuments,
-  EventLog,
   finishLooseRun,
   finishRun,
-  firstLoadsHold,
   LOOSE_RUN,
   pauseBacklog,
   plannerTurn,
-  repeatedItems,
-  repeatedParts,
-  serverReads,
   stepSubtask,
   type Scenario,
 } from './live-pages-scenario.spec-helpers';
+import { firstLoadsHold } from './first-loads-hold.spec-helpers';
+import { EventLog, repeatedItems, repeatedParts, serverStatements } from './live-pages-events.spec-helpers';
 import { LivePages } from './live-pages.spec-helpers';
 import { fakeHour, meterOf } from './page-load.spec-helpers';
 import type { ShownDone, ShownStats } from './shown-views.spec-helpers';
@@ -127,14 +123,14 @@ describe('every page open at once follows what is written', () => {
     await expectReloaded();
   });
 
-  it("sends a subtask's step change to the epic page and the lists in one event each, and reads no epic document for it", async () => {
+  it("sends a subtask's step change to the epic page and the lists in one event each, and reads no document for it", async () => {
     await openPages();
     const meter = meterOf(app);
     log.clear();
 
-    const read = await serverReads(app, meter, () => stepSubtask(app, 'code-review'));
+    const statements = await serverStatements(app, meter, () => stepSubtask(app, 'code-review'));
 
-    expect(epicDocuments(read)).toEqual([]);
+    expect(statements.filter((source) => /documents/.test(source))).toEqual([]);
     expect(log.of('epic', 'flow')).toHaveLength(1);
     for (const page of ['active', 'all', 'epic']) expect(log.of(page, 'run')).toHaveLength(1);
     await expectReloaded();
