@@ -64,10 +64,10 @@ describe('artifact catalog', () => {
     expect(ARTIFACTS.requirementCoverage.summarize([])).toBe('0 requirements');
   });
 
-  it('registers the pages a run checks, written by research, and round-trips their names', () => {
+  it('registers the pages a run checks, written by research and by plan, and round-trips their names', () => {
     expect(ARTIFACTS.checkPages).toMatchObject({
       kind: 'check_pages',
-      writers: ['research'],
+      writers: ['research', 'plan'],
       readers: ['plan', 'plan-improve', 'implement', 'implement-improve', 'checks', 'code-review'],
     });
     const names = ['run', 'settings'];
