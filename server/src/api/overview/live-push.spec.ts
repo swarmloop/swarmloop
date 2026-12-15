@@ -1,4 +1,6 @@
 import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
+import { applyViewPart } from '../../contract/views/live-parts';
+import type { ViewPart } from '../../contract/views/live';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { AllTimeFactsService } from './all-time-facts';
 import type { KeptOverview } from './figures/kept-overview';
@@ -8,7 +10,7 @@ import { NO_BACKLOGS } from './overview.spec-helpers';
 import type { BacklogFacts } from './scopes/backlog-facts';
 import type { AllTimeFacts } from './period/facts';
 import type { OverviewService } from './overview.service';
-import { runChanged } from '../live.gateway.spec-helpers';
+import { backlogWritten, runChanged } from '../live.gateway.spec-helpers';
 
 const VIEW = { runs: [] } as unknown as RunsView;
 const FACTS = {} as AllTimeFacts;
@@ -21,12 +23,12 @@ function setup() {
   const usd = { day: 1, week: 2, '30d': 3, all: 4 } as Record<OverviewRange, number>;
   const counted: string[] = [];
   const seeded: string[] = [];
-  const moved: string[][] = [];
+  const moved: Array<{ keys: string[]; backlogChanged: boolean }> = [];
   const dropped: string[] = [];
   const kept = new Map<string, OverviewFigures>();
   const listeners = { kept: new Set<() => void>(), allTime: new Set<() => void>() };
   const state: { facts: AllTimeFacts | undefined } = { facts: FACTS };
-  const backlogReads = { count: 0, failing: false };
+  const backlogReads = { count: 0, current: 0, failing: false };
   const figuresOf = (range: OverviewRange) =>
     ({
       answer: () => ({ range, money: { code: usd[range] } }) as unknown as OverviewView,
@@ -45,7 +47,7 @@ function setup() {
       kept.set(`${query.range}|${query.tz}`, figures);
       return figures;
     },
-    move: async (keys: string[]) => void moved.push(keys),
+    move: async (keys: string[], backlogChanged: boolean) => void moved.push({ keys, backlogChanged }),
     figures: (query: { range: OverviewRange; tz: number }) => kept.get(`${query.range}|${query.tz}`),
     drop: (query: { range: OverviewRange; tz: number }) => {
       dropped.push(`${query.range}|${query.tz}`);
@@ -65,9 +67,13 @@ function setup() {
     },
   } as unknown as AllTimeFactsService;
   const backlogs = {
-    read: async () => {
+    reread: async () => {
       backlogReads.count += 1;
       if (backlogReads.failing) throw new Error('the database is busy');
+      return NO_BACKLOGS;
+    },
+    current: async () => {
+      backlogReads.current += 1;
       return NO_BACKLOGS;
     },
   } as unknown as BacklogFacts;
@@ -77,12 +83,15 @@ function setup() {
 
 function socketOf(id: string) {
   const sent: OverviewView[] = [];
-  const entries: Array<{ range: string; part: unknown }> = [];
+  const entries: Array<{ range: string; part: ViewPart<OverviewView> }> = [];
+  let shown: OverviewView | null = null;
+  // `sent` is what the page shows after each message: the parts applied to what it held.
   const socket: OverviewSocket = {
     id,
     emit: (_event, entry) => {
       entries.push(entry);
-      sent.push((entry.part as { view: OverviewView }).view);
+      shown = applyViewPart(shown, entry.part);
+      sent.push(shown as OverviewView);
     },
   };
   return { socket, sent, entries };
@@ -121,7 +130,7 @@ describe('LivePush', () => {
     counted.length = 0;
 
     await push.refresh(VIEW, [runChanged('run-1')], []);
-    expect(moved).toEqual([['run-1']]);
+    expect(moved).toEqual([{ keys: ['run-1'], backlogChanged: false }]);
     expect(counted).toEqual([]);
     expect([first.sent.length, second.sent.length]).toEqual([1, 1]);
 
@@ -130,6 +139,42 @@ describe('LivePush', () => {
     await push.refresh(VIEW, [], []);
     expect(first.sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
     expect(second.sent).toHaveLength(2);
+  });
+
+  it('moves and reads nothing for a change that no figure shows, and sends nothing', async () => {
+    const { push, moved, backlogReads } = setup();
+    const { socket, entries } = socketOf('a');
+    await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+    const readsBefore = backlogReads.count;
+
+    await push.refresh(
+      VIEW,
+      [
+        { kind: 'run', key: 'run-1', columns: ['agentCalls'] },
+        { kind: 'agent', key: 'run-1', step: 'plan' },
+      ],
+      [],
+    );
+
+    expect(moved).toEqual([{ keys: [], backlogChanged: false }]);
+    expect(backlogReads.count).toBe(readsBefore);
+    expect(entries).toHaveLength(1);
+  });
+
+  it('reads the backlog facts again once for a backlog change or a merge, and not for a figure change alone', async () => {
+    const { push, moved, backlogReads } = setup();
+    await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
+    const start = backlogReads.count;
+
+    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['spentUsd'] }], []);
+    expect(backlogReads.count).toBe(start);
+
+    await push.refresh(VIEW, [], [backlogWritten()]);
+    expect(backlogReads.count).toBe(start + 1);
+    expect(moved.at(-1)).toEqual({ keys: [], backlogChanged: true });
+
+    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['mergeOutcome'] }], []);
+    expect(backlogReads.count).toBe(start + 2);
   });
 
   it('answers a socket with another range or time zone by its own query', async () => {
@@ -229,11 +274,44 @@ describe('LivePush', () => {
     expect([listeners.kept.size, listeners.allTime.size]).toEqual([0, 0]);
   });
 
+  it('sends only the changed top-level parts after the whole first view, and the whole view again after a re-watch', async () => {
+    const { push, kept } = setup();
+    const { socket, entries } = socketOf('a');
+    await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+    kept.set('week|0', answering(9));
+
+    await push.refresh(VIEW, [runChanged('run-1')], []);
+    expect(entries).toEqual([
+      { range: 'week', part: { view: expect.anything() } },
+      { range: 'week', part: { changed: { money: { code: 9 } }, removed: [] } },
+    ]);
+
+    await push.refresh(VIEW, [runChanged('run-1')], []);
+    expect(entries).toHaveLength(2);
+
+    await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+    expect(entries.at(-1)).toEqual({ range: 'week', part: { view: expect.anything() } });
+  });
+
   describe('the minute answer', () => {
     const MINUTE = 60_000;
 
     beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] }));
     afterEach(() => jest.useRealTimers());
+
+    it('sends only the changed parts of a minute answer, and reads the backlog facts again', async () => {
+      const { push, kept, backlogReads } = setup();
+      const { socket, entries } = socketOf('a');
+      await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+      await push.refresh(VIEW, [], []);
+      const readsBefore = backlogReads.count;
+      kept.set('week|0', answering(9));
+
+      await jest.advanceTimersByTimeAsync(MINUTE);
+
+      expect(entries.at(-1)).toEqual({ range: 'week', part: { changed: { money: { code: 9 } }, removed: [] } });
+      expect(backlogReads.count).toBe(readsBefore + 1);
+    });
 
     it('answers a watched query again after a minute and sends it only when its JSON changed', async () => {
       const { push, kept, backlogReads } = setup();

@@ -67,7 +67,7 @@ async function keeperOn(
   const facts = await new AllTimeFactsService(app.get(FactsRepository)).of(VIEW);
   const stats = app.get(StatsRepository);
   const runs = app.get(RunRepository);
-  const backlogs = { read: async () => NO_BACKLOGS } as unknown as BacklogFacts;
+  const backlogs = { reread: async () => NO_BACKLOGS } as unknown as BacklogFacts;
   const overview = new OverviewService(
     clock,
     stats,
@@ -132,6 +132,25 @@ describe('KeptOverview', () => {
       expect(bySource('backlog_turns').every((source) => source.includes('id > ?'))).toBe(true);
     }));
 
+  it('reads nothing for a move with no key and no backlog change, and the turns and tasks only for a backlog change', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+      const meter = meterDatabase(app.get(DataSource));
+      const { kept, answer, fresh } = await keeperOn(app, new FakeClock(NOW));
+      const turns = app.get(DataSource).getRepository(BacklogTurnEntity);
+      await turns.update({ turnKey: 'open' }, { status: 'done', usd: 4, finishedAt: '2026-11-10T10:30:00.000Z' });
+
+      const none = await meter.measure(() => kept.move([]));
+      expect(none.statements).toBe(0);
+      expect(answer()?.money.backlogPlanner).not.toBe(4);
+
+      const backlog = await meter.measure(() => kept.move([], true));
+      expect(backlog.statements).toBeGreaterThan(0);
+      expect(backlog.sources.some((source) => /FROM backlog_turns\b/.test(source))).toBe(true);
+      expect(answer()?.money.backlogPlanner).toBe(4);
+      expect(answer()).toEqual(await fresh());
+    }));
+
   it('answers as a fresh read after a step finished, a return, a merge and a planner turn that ended', () =>
     withApp(async (app) => {
       const { solo, task } = await seedFixture(app);
@@ -159,7 +178,7 @@ describe('KeptOverview', () => {
         .getRepository(BacklogTurnEntity)
         .update({ turnKey: 'open' }, { status: 'done', usd: 4, finishedAt: '2026-11-10T10:30:00.000Z' });
 
-      await kept.move(['solo', 'epic-a']);
+      await kept.move(['solo', 'epic-a'], true);
 
       expect(answer()).toEqual(await fresh());
       expect((answer() as OverviewView).money.reviewers).toBeGreaterThan(0);
@@ -214,13 +233,13 @@ describe('KeptOverview', () => {
         expect(answer()).toEqual(await fresh());
 
         await turns.insert(turn('inside', '2026-11-10T10:10:00.000Z'));
-        await kept.move([]);
+        await kept.move([], true);
         expect(answer()).toEqual(await fresh());
 
         // Both turns end today with a cost, the one from before the range too.
         await turns.update({ turnKey: 'long-ago' }, { status: 'done', usd: 6, finishedAt: '2026-11-10T10:30:00.000Z' });
         await turns.update({ turnKey: 'inside' }, { status: 'done', usd: 2, finishedAt: '2026-11-10T10:45:00.000Z' });
-        await kept.move([]);
+        await kept.move([], true);
         expect(answer()).toEqual(await fresh());
         expect(answer()?.money.backlogPlanner).toBe(8);
 

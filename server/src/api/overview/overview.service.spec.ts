@@ -293,7 +293,7 @@ describe('OverviewService scopes', () => {
         const service = overviewOn(app);
         const figures = await service.figuresOf('all', WARSAW);
         const allTime = await new AllTimeFactsService(app.get(FactsRepository)).of(view);
-        const answer = figures.answer(view, allTime, await backlogFactsOn(app, new FakeClock(NOW)).read(), NOW);
+        const answer = figures.answer(view, allTime, await backlogFactsOn(app, new FakeClock(NOW)).reread(), NOW);
         expect(answer.scopes).toHaveLength(3);
         expect(answer).toEqual(await service.answer(view, 'all', WARSAW));
       } finally {
@@ -526,7 +526,7 @@ describe('OverviewService', () => {
         const answer = figures.answer(
           view,
           await new AllTimeFactsService(app.get(FactsRepository)).of(view),
-          await backlogFactsOn(app, new FakeClock(NOW)).read(),
+          await backlogFactsOn(app, new FakeClock(NOW)).reread(),
           NOW,
         );
         expect(figures.day).toBe('2026-11-10');

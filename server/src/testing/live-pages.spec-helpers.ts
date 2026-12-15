@@ -458,11 +458,10 @@ export type ChangeName =
 /**
  * What the current code leaves different from a reload after a change, as `page` or `page.field`, until the page reads
  * again: a message changes the person messages of Stats,
- * which reads again only when a run's status changes; once the Overview has been answered again after a minute, a subtask's step change leaves it holding the old running lines, and every change after that leaves its counts old. A task that makes these pages follow the change removes its entry.
+ * which reads again only when a run's status changes. A task that makes these pages follow the change removes its entry.
  */
 export const STALE_ON_CURRENT_CODE: Partial<Record<ChangeName, string[]>> = {
   'chat message': ['stats.stats'],
-  'after a minute': ['overview'],
 };
 
 /** The state of every page without the parts listed, which a page is known to hold stale. */
