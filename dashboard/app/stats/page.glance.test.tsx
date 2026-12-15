@@ -182,7 +182,12 @@ describe('At a glance on the Stats page', () => {
     renderPage();
     await screen.findByText('shop · Checkout');
     const view = overviewView();
-    act(() => receive('overview', { ...view, milestones: [{ ...view.milestones[0], title: 'Payments' }] }));
+    act(() =>
+      receive('overview', {
+        range: 'week',
+        part: { view: { ...view, milestones: [{ ...view.milestones[0], title: 'Payments' }] } },
+      }),
+    );
     expect(await screen.findByText('shop · Payments')).toBeInTheDocument();
   });
 

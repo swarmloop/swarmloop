@@ -111,6 +111,7 @@ import { RequestTiming } from './request/timing';
     SettingsService,
     CommandHandlers,
     RunUsageReader,
+    StatsController,
     LiveGateway,
     RemoteListService,
     RequestTiming,

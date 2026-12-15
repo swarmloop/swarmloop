@@ -6,6 +6,7 @@ import type { DoneLatelyService } from './done-lately/done-lately.service';
 import type { LiveGateway } from './live.gateway';
 import type { OverviewQuery } from './overview/figures/kept-overview';
 import type { LivePush } from './overview/live-push';
+import type { StatsController } from './stats/stats.controller';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunUsageReader } from './run-usage';
 
@@ -54,6 +55,11 @@ export function pushOf() {
 /** A live push for specs that are not about the Overview. */
 export function noPush(): LivePush {
   return pushOf().push;
+}
+
+/** A Stats report for specs that are not about Stats: it answers an empty view. */
+export function noStats(): StatsController {
+  return { report: async () => ({}) } as unknown as StatsController;
 }
 
 /**

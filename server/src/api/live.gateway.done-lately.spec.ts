@@ -5,7 +5,7 @@ import { LiveGateway } from './live.gateway';
 import type { AuthService } from '../auth/sessions/auth.service';
 import { LiveHub } from '../live/live.hub';
 import { ContainerGate } from '../sandbox/containers/container-gate';
-import { clientOf, doneOf, noPush, noUsage, rowsOf, runsOf, serverOf } from './live.gateway.spec-helpers';
+import { clientOf, doneOf, noPush, noStats, noUsage, rowsOf, runsOf, serverOf } from './live.gateway.spec-helpers';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 
 const auth = {} as AuthService;
@@ -33,6 +33,7 @@ describe('LiveGateway Done lately', () => {
       noUsage(),
       done.service,
       noPush(),
+      noStats(),
     );
     const server = serverOf(1, []);
     gateway.server = server;
@@ -54,7 +55,18 @@ describe('LiveGateway Done lately', () => {
     const { connect, gateway } = gatewayOf([item('run-1')]);
     const told = await connect();
     expect(told.map(([name]) => name)).toEqual(['server', 'runs', 'done']);
-    expect(told[2][1]).toEqual([item('run-1')]);
+    expect(told[2][1]).toEqual({ items: [item('run-1')] });
+    gateway.onModuleDestroy();
+  });
+
+  it('gives a socket that connects later the whole list, whatever an earlier socket was sent', async () => {
+    const { connect, hub, done, gateway } = gatewayOf([item('run-1')], [{ key: 'run-1', state: 'done' }]);
+    await connect();
+    done.held.items = [item('run-2'), item('run-1')];
+    hub.changed('run-1');
+    await jest.advanceTimersByTimeAsync(100);
+    const told = await connect();
+    expect(told.find(([name]) => name === 'done')?.[1]).toEqual({ items: [item('run-2'), item('run-1')] });
     gateway.onModuleDestroy();
   });
 
@@ -81,7 +93,7 @@ describe('LiveGateway Done lately', () => {
     hub.changed('run-1');
     await jest.advanceTimersByTimeAsync(100);
     expect((done.service.fromView as jest.Mock).mock.calls).toHaveLength(1);
-    expect(sent()).toEqual([[item('run-2'), item('run-1')]]);
+    expect(sent()).toEqual([{ items: [item('run-2'), item('run-1')] }]);
     gateway.onModuleDestroy();
   });
 
@@ -102,7 +114,7 @@ describe('LiveGateway Done lately', () => {
     done.held.items = [item('web/1', true), item('run-1')];
     hub.backlogWritten();
     await jest.advanceTimersByTimeAsync(100);
-    expect(sent()).toEqual([[item('web/1', true), item('run-1')]]);
+    expect(sent()).toEqual([{ items: [item('web/1', true), item('run-1')] }]);
     gateway.onModuleDestroy();
   });
 
@@ -112,7 +124,7 @@ describe('LiveGateway Done lately', () => {
     done.held.items = [item('web/1', true)];
     hub.backlog({} as never);
     await jest.advanceTimersByTimeAsync(100);
-    expect(sent()).toEqual([[item('web/1', true)]]);
+    expect(sent()).toEqual([{ items: [item('web/1', true)] }]);
     gateway.onModuleDestroy();
   });
 

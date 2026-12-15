@@ -1,5 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import type { FlowView, OverviewRange, RunSummary } from '../contract/api';
+import type { ListPart } from '../contract/views/live';
+import { applyListPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { LiveEvents, LiveFlow, LiveLog, LiveRunUsage } from '../contract/views/live';
 import {
@@ -61,9 +63,9 @@ export class HeldList {
     return (await response.json()) as DoneLatelyItem[];
   }
 
-  /** The `done` event: the items replace the held ones. */
-  onDone(items: DoneLatelyItem[]): void {
-    this.done = items;
+  /** The `done` event: a whole list replaces the held items; a part changes them. */
+  onDone(part: ListPart<DoneLatelyItem>): void {
+    this.done = applyListPart(this.done, part, (item) => item.key) ?? this.done;
   }
 
   /** The `runs` event: a page of the Active part with no filter, ignored by any other view. */
@@ -221,7 +223,7 @@ export async function open(app: TestApp, sockets: Socket[], held: HeldList): Pro
   socket.on('runs', (page: RunsPage) => held.onRuns(page));
   socket.on('run', (change: RunChange) => held.onRun(change));
   socket.on('usage', (entry: LiveRunUsage) => held.onUsage(entry));
-  socket.on('done', (items: DoneLatelyItem[]) => held.onDone(items));
+  socket.on('done', (part: ListPart<DoneLatelyItem>) => held.onDone(part));
   let connects = 0;
   socket.on('connect', () => {
     connects += 1;
@@ -259,6 +261,13 @@ function backgroundWork(): Promise<void>[] {
 export async function askOverview(socket: Socket, query: { range: OverviewRange; tz: number }): Promise<void> {
   const answered = new Promise<void>((resolve) => socket.once('overview', () => resolve()));
   socket.emit('overview', query);
+  await answered;
+}
+
+/** A socket asks for the Stats of some days; it returns when the server's answer has come. */
+export async function askStats(socket: Socket, query: { days: number; tz: number }): Promise<void> {
+  const answered = new Promise<void>((resolve) => socket.once('stats', () => resolve()));
+  socket.emit('stats', query);
   await answered;
 }
 

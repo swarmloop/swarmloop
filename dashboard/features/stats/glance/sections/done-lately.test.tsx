@@ -112,7 +112,7 @@ describe('DoneLately', () => {
     render(<DoneLately />, { wrapper: PartsWrapper });
     await screen.findByText('Title of run-1');
 
-    act(() => receive('done', [doneItem(mergedRun('run-2')), doneItem(mergedRun('run-1'))]));
+    act(() => receive('done', { items: [doneItem(mergedRun('run-2')), doneItem(mergedRun('run-1'))] }));
 
     expect(await screen.findByText('Title of run-2')).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('Title of run-2');
@@ -124,7 +124,7 @@ describe('DoneLately', () => {
     vi.mocked(getDoneLately).mockReturnValue(new Promise((resolve) => (answer = resolve)));
     render(<DoneLately />, { wrapper: PartsWrapper });
 
-    act(() => receive('done', [doneItem(mergedRun('run-2'))]));
+    act(() => receive('done', { items: [doneItem(mergedRun('run-2'))] }));
     await screen.findByText('Title of run-2');
     await act(async () => answer([doneItem(mergedRun('run-1'))]));
 

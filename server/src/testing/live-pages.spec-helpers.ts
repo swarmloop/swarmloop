@@ -2,6 +2,8 @@ import type { Socket } from 'socket.io-client';
 import type { BacklogView } from '../contract/backlog/backlog';
 import type { BacklogChatView, LiveBacklog } from '../contract/backlog/chat';
 import type { MergeRequestView } from '../contract/api';
+import type { ViewPart } from '../contract/views/live';
+import { applyViewPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { OverviewView } from '../contract/views/overview/period';
 import type { PartCounts, RunChange, RunsPage } from '../contract/views/run-list';
@@ -245,7 +247,9 @@ class OverviewPage extends OpenPage {
 
   async open(): Promise<void> {
     const socket = await newSocket(this.app, this.sockets);
-    socket.on('overview', (view: OverviewView) => (this.view = view));
+    socket.on('overview', (entry: { part: ViewPart<OverviewView> }) => {
+      this.view = applyViewPart(this.view, entry.part) ?? this.view;
+    });
     this.follow(socket);
     await connect(socket);
     await askOverview(socket, { range: 'all', tz: TZ });
@@ -312,7 +316,7 @@ class DonePage extends OpenPage {
   async open(): Promise<void> {
     this.follow(await open(this.app, this.sockets, this.list), true);
     this.socket.on('done', () => this.later(() => this.readRequests()));
-    this.list.onDone(await this.reads.json<DoneLatelyItem[]>('/overview/done'));
+    this.list.onDone({ items: await this.reads.json<DoneLatelyItem[]>('/overview/done') });
     await this.readRequests();
   }
 

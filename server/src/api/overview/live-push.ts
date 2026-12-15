@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
-import type { OverviewView, RunsView } from '../../contract/api';
+import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
+import type { ViewPart } from '../../contract/views/live';
 import { Clock } from '../../core/clock';
 import { AllTimeFactsService } from './all-time-facts';
 import { KeptOverview, queryKey, type OverviewQuery } from './figures/kept-overview';
@@ -9,7 +10,7 @@ import { BacklogFacts } from './scopes/backlog-facts';
 /** The part of a socket the push needs: its id and the `overview` event. */
 export interface OverviewSocket {
   id: string;
-  emit(event: 'overview', view: OverviewView): unknown;
+  emit(event: 'overview', entry: { range: OverviewRange; part: ViewPart<OverviewView> }): unknown;
 }
 
 /** How often each watched query is answered again: the elapsed times and the time since the last merge move with the clock. */
@@ -156,7 +157,7 @@ export class LivePush implements OnModuleDestroy {
     const json = JSON.stringify(answer);
     if (json !== watching.sent) {
       watching.sent = json;
-      watching.socket.emit('overview', answer);
+      watching.socket.emit('overview', { range: watching.query.range, part: { view: answer } });
     }
   }
 }

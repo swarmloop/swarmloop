@@ -6,7 +6,17 @@ import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { LiveHub } from '../live/live.hub';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import { LiveGateway } from './live.gateway';
-import { clientOf, noDone, noPush, rowsOf, runsOf, serverOf, summaryOf, usageOf } from './live.gateway.spec-helpers';
+import {
+  clientOf,
+  noDone,
+  noPush,
+  noStats,
+  rowsOf,
+  runsOf,
+  serverOf,
+  summaryOf,
+  usageOf,
+} from './live.gateway.spec-helpers';
 import type { RunListRows } from './run-queries/run-list/rows';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 
@@ -32,6 +42,7 @@ async function scenario(act: (hub: LiveHub) => void, options: { entries?: LiveRu
       usageOf(options.entries ?? []),
       noDone(),
       noPush(),
+      noStats(),
     );
     const toRooms: Array<{ room: string; entry: unknown }> = [];
     const server = serverOf(1, options.watched ?? ['run:run-1'], toRooms);
@@ -114,6 +125,7 @@ describe('what the gateway sends to the room of an epic', () => {
         usageOf([{ key: 'epic', ...figures, epic: { usd: 2, durationMs: 5 } }]),
         noDone(),
         noPush(),
+        noStats(),
       );
       const toRooms: Array<{ room: string; entry: unknown }> = [];
       const server = serverOf(1, ['run:epic'], toRooms);
@@ -195,6 +207,7 @@ describe('the slow line of a live update', () => {
         usageOf([]),
         noDone(),
         noPush(),
+        noStats(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -228,6 +241,7 @@ describe('the slow line of a live update', () => {
         usageOf([]),
         noDone(),
         noPush(),
+        noStats(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();

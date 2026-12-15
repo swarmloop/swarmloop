@@ -19,6 +19,7 @@ import { LivePublisher } from './live-publisher';
 import { LivePush } from './overview/live-push';
 import { input } from '../core/input/pipe';
 import { overviewMessage } from './overview/range-query';
+import { StatsController, statsQuery } from './stats/stats.controller';
 import { InputRefusal } from './request/input-refusal';
 import { pageOf } from './run-queries/run-list/page';
 import { RunListRows } from './run-queries/run-list/rows';
@@ -33,6 +34,9 @@ import { AuthService } from '../auth/sessions/auth.service';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import { isAllowedHost } from './request/allowed-hosts';
 import { RunUsageReader } from './run-usage';
+
+/** The message form of the Stats query: null says the socket shows no Stats any more. */
+const statsMessage = statsQuery.allow(null).required();
 
 /** Changes within this window go out as one `run` event. */
 const BATCH_MS = 100;
@@ -82,6 +86,7 @@ export class LiveGateway
     usage: RunUsageReader,
     private readonly doneLately: DoneLatelyService,
     private readonly overviewPush: LivePush,
+    private readonly stats: StatsController,
   ) {
     this.flows = new LiveFlowRooms(runs, () => this.server);
     this.publisher = new LivePublisher(rows, clock, usage, doneLately, overviewPush, this.flows, () => this.server);
@@ -151,7 +156,7 @@ export class LiveGateway
     try {
       const items = await this.doneLately.fromView(view);
       this.publisher.setDoneBaseline(items);
-      client.emit('done', items);
+      client.emit('done', { items });
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : 'done lately failed');
     }
@@ -189,6 +194,22 @@ export class LiveGateway
       await this.overviewPush.watch(client, { range, tz }, (await this.rows.read()).view);
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : 'overview failed');
+    }
+  }
+
+  /** A socket's Stats query: it is answered once with the whole report. A null query says the socket shows no Stats any more. */
+  @SubscribeMessage('stats')
+  async statsOf(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(statsMessage)) query: { days: number; tz: number } | null,
+  ): Promise<void> {
+    if (query === null) {
+      return;
+    }
+    try {
+      client.emit('stats', { days: query.days, part: { view: await this.stats.report(query) } });
+    } catch (error) {
+      this.logger.error(error instanceof Error ? error.message : 'stats failed');
     }
   }
 

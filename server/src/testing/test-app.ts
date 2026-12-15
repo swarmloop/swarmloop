@@ -310,6 +310,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       BacklogFacts,
       KeptOverview,
       LivePush,
+      StatsController,
       LiveGateway,
     ],
   })
