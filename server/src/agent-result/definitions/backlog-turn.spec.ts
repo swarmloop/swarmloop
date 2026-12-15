@@ -249,6 +249,15 @@ describe('backlog turn result', () => {
     ]);
   });
 
+  it('refuses a milestone that is not a whole number from 1, and none where the action needs one', () => {
+    const accept = (extra: object) => errorsOf({ say: '', actions: [{ action: 'acceptMilestone', ...extra }] });
+    for (const milestone of [0, 1.5, null, undefined]) {
+      expect(accept({ milestone })).toEqual([expect.stringContaining('milestone')]);
+    }
+    expect(accept({})).toEqual([expect.stringContaining('milestone')]);
+    expect(accept({ milestone: 1 })).toEqual([]);
+  });
+
   it('needs a say that is text, or none', () => {
     expect(readResult(backlogTurn, block({ actions: [] }))).toEqual({ ok: true, value: { say: '', actions: [] } });
     expect(errorsOf({ say: 3, actions: [] })).toEqual([expect.stringContaining('say')]);
