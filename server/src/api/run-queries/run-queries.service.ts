@@ -27,6 +27,7 @@ import type { AgentCallTextsView } from '../../contract/steps/agent-call';
 import type { RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEventPage } from '../../contract/steps/step-events';
 import { FlowView, HistoryView, StepView } from '../../contract/api';
+import type { TaskNotes } from '../run-view/visits/documents';
 import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { eventPaging, requireRun, stepMeta } from './run';
 import { type LogRead, readCheckLog, readStepLog } from './log';
@@ -100,6 +101,11 @@ export class RunQueriesService {
   }
 
   async flow(key: string): Promise<FlowView> {
+    return (await this.flowWithNotes(key)).view;
+  }
+
+  /** The whole page of a run with the plan's task notes it was built with. */
+  flowWithNotes(key: string): Promise<{ view: FlowView; notes: TaskNotes }> {
     return buildFlowPage(this.flowSources(), key);
   }
 
@@ -108,9 +114,10 @@ export class RunQueriesService {
     return buildFlowParts(this.flowSources(), key, parts);
   }
 
-  /** The task section of the run page: its tasks, ETA and epic total, built as `flow` builds them. */
-  async tasks(key: string): Promise<TaskSection> {
-    return sectionOf((await this.flowParts(key, new Set<FlowPartName>(['tasks']))).values as FlowView);
+  /** The task section of the run page: its tasks, ETA and epic total, built as `flow` builds them, with the plan's notes. */
+  async tasks(key: string): Promise<{ section: TaskSection; notes: TaskNotes }> {
+    const built = await this.flowParts(key, new Set<FlowPartName>(['tasks']));
+    return { section: sectionOf(built.values as FlowView), notes: built.notes ?? new Map() };
   }
 
   /** The parts of the lines of these subtask runs that only their documents give, read for the rows of a live update. */

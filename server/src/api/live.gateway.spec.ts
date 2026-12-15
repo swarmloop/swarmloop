@@ -176,11 +176,11 @@ describe('LiveGateway', () => {
         const hub = new LiveHub();
         const runs = {
           list: jest.fn(),
-          flow: jest.fn(async (key: string) => {
+          flowWithNotes: jest.fn(async (key: string) => {
             options.flow?.(clock);
-            return { key };
+            return { view: { key }, notes: new Map() };
           }),
-          tasks: jest.fn(async () => ({ taskLine: 'line' })),
+          tasks: jest.fn(async () => ({ section: { taskLine: 'line' }, notes: new Map() })),
         };
         const rows = rowsOf([{ key: 'run-1' }]);
         rows.update.mockImplementation(async () => {
@@ -293,7 +293,9 @@ describe('LiveGateway', () => {
     it('sends the flow of a run to the socket that watches it', async () => {
       const gateway = new LiveGateway(
         new LiveHub(),
-        { flow: jest.fn(async (key: string) => ({ key })) } as unknown as RunQueriesService,
+        {
+          flowWithNotes: jest.fn(async (key: string) => ({ view: { key }, notes: new Map() })),
+        } as unknown as RunQueriesService,
         auth,
         new ContainerGate(),
         {} as RunListRows,

@@ -42,6 +42,7 @@ import { reason, sentence, withSkip } from '../run-view/flow/waiting';
 import { mergeRequestViews } from '../run-view/merge-requests';
 import { shownRun } from '../run-view/own-state';
 import { viewTitle } from '../run-view/run-title';
+import { sourceNotes, type TaskNotes } from '../run-view/visits/documents';
 import { conversationView } from '../run-view/visits/conversation';
 import { launchView } from '../run-view/visits/live';
 import { withPlaceChips } from '../run-view/visits/agent-place';
@@ -82,6 +83,8 @@ export interface FlowSources {
 export interface BuiltFlowParts {
   keys: Array<keyof FlowView>;
   values: Partial<FlowView>;
+  /** The plan's task notes, when the tasks part was built: what the page's wait notes fall back to. */
+  notes: TaskNotes | null;
 }
 
 /** The documents and rows one build reads, each read once however many parts need it. */
@@ -340,6 +343,7 @@ export async function buildFlowParts(
   return {
     keys: chosen.flatMap((name) => PART_SOURCES[name].keys),
     values: Object.assign({}, ...built) as Partial<FlowView>,
+    notes: chosen.includes('tasks') ? sourceNotes(reads.documents) : null,
   };
 }
 
@@ -353,7 +357,7 @@ export function layParts(page: FlowView, built: BuiltFlowParts): FlowView {
 }
 
 /** The whole page of a run: every part, built the same way a change builds the parts it touches. */
-export async function buildFlowPage(sources: FlowSources, key: string): Promise<FlowView> {
-  const { values } = await buildFlowParts(sources, key, new Set(FLOW_PARTS));
-  return values as FlowView;
+export async function buildFlowPage(sources: FlowSources, key: string): Promise<{ view: FlowView; notes: TaskNotes }> {
+  const { values, notes } = await buildFlowParts(sources, key, new Set(FLOW_PARTS));
+  return { view: values as FlowView, notes: notes ?? new Map() };
 }

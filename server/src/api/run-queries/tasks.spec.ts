@@ -15,6 +15,7 @@ import { RunQueriesService } from './run-queries.service';
 import { Clock } from '../../core/clock';
 import { PhaseTimes } from '../../core/output/phase-times';
 import { RunListRows } from './run-list/rows';
+import { PLAN_NOTE, SEQUENCE_STEPS, seedTaskSequence } from './task-sequence.spec-helpers';
 import { sectionOf, taskSectionFromRows, TASK_SECTION_KEYS } from './tasks';
 
 describe('RunQueriesService.tasks', () => {
@@ -53,7 +54,7 @@ describe('RunQueriesService.tasks', () => {
 
       const queries = app.get(RunQueriesService);
       const flow = await queries.flow('proj-t1');
-      const section = await queries.tasks('proj-t1');
+      const { section } = await queries.tasks('proj-t1');
 
       expect(flow.tasks).toHaveLength(2);
       expect(flow.epic).toBeDefined();
@@ -91,7 +92,9 @@ describe('RunQueriesService.tasks', () => {
       await seedCall(app.get(AgentCallRepository), { runKey: child.key, usd: 1 });
 
       const queries = app.get(RunQueriesService);
-      const measured = await meterDatabase(app.get(DataSource)).measure(() => queries.tasks('proj-t2'));
+      const measured = await meterDatabase(app.get(DataSource)).measure(
+        async () => (await queries.tasks('proj-t2')).section,
+      );
 
       expect(measured.result.tasks).toHaveLength(1);
       expect(measured.result.tasks?.[0]?.run?.usd).toBe(1);
@@ -136,20 +139,55 @@ describe('RunQueriesService.tasks', () => {
       const queries = app.get(RunQueriesService);
       const list = app.get(RunListRows);
       await list.read();
-      const older = await queries.flow('proj-t3');
+      const { view: older, notes } = await queries.flowWithNotes('proj-t3');
 
       writeRunState(first, { status: 'running', currentStep: 'code-review' });
       await storeRun(runs, first);
       const change = { kind: 'run' as const, key: first.key, columns: ['currentStep'] };
       const { rows } = await list.update([change], new PhaseTimes(app.get(Clock)));
-      const laid = taskSectionFromRows(older, 'proj-t3', [change], rows, new Map());
+      const laid = taskSectionFromRows(older, notes, 'proj-t3', [change], rows, new Map());
 
-      const whole = await queries.tasks('proj-t3');
+      const { section: whole } = await queries.tasks('proj-t3');
       expect(laid?.tasks?.find((line) => line.id === 'a')?.run?.currentStep).toBe('code-review');
       for (const name of TASK_SECTION_KEYS) {
         expect(laid?.[name]).toEqual(whole[name]);
       }
       expect(sectionOf(older).tasks).not.toEqual(laid?.tasks);
+    } finally {
+      now.mockRestore();
+      await app.close();
+    }
+  });
+
+  it('lays the section from rows equal to a whole build at each step of a sequence that frees a task and replaces a wait note', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 0, 2));
+    const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-tasks-sequence-')));
+    try {
+      const sequence = await seedTaskSequence(app, 'proj-t4');
+      const queries = app.get(RunQueriesService);
+      const list = app.get(RunListRows);
+      await list.read();
+      let { view: page, notes } = await queries.flowWithNotes('proj-t4');
+      const shown: Array<[string | undefined, string[] | undefined]> = [];
+      for (const step of SEQUENCE_STEPS) {
+        const change = await sequence.move(step);
+        const { rows } = await list.update([change], new PhaseTimes(app.get(Clock)));
+        const laid = taskSectionFromRows(page, notes, 'proj-t4', [change], rows, new Map());
+        const whole = await queries.flowWithNotes('proj-t4');
+        for (const name of TASK_SECTION_KEYS) {
+          expect(laid?.[name]).toEqual(whole.view[name]);
+        }
+        const line = laid?.tasks?.find((item) => item.id === 'b');
+        shown.push([line?.note, line?.waitsFor]);
+        page = { ...page, ...laid };
+        notes = whole.notes;
+      }
+      expect(shown).toEqual([
+        ['b waits for the code host', ['a']],
+        ['b waits for the code host', []],
+        ['b waits for the agent limit', undefined],
+        [PLAN_NOTE, undefined],
+      ]);
     } finally {
       now.mockRestore();
       await app.close();

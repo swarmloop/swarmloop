@@ -45,7 +45,10 @@ describe('runs api', () => {
       await save(app.get(RunRepository), 'proj-w1', 'commit', 'waiting');
       const queries = app.get(RunQueriesService);
       const everyPart = new Set(FLOW_PARTS);
-      expect(await queries.flow('proj-w1')).toEqual((await queries.flowParts('proj-w1', everyPart)).values);
+      const built = await queries.flowParts('proj-w1', everyPart);
+      expect(await queries.flow('proj-w1')).toEqual(built.values);
+      expect((await queries.flowWithNotes('proj-w1')).notes).toEqual(built.notes);
+      expect(built.notes).not.toBeNull();
     } finally {
       now.mockRestore();
       await app.close();
