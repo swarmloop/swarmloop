@@ -73,7 +73,11 @@ describe('BacklogQueries view', () => {
 
       const view = await backlogQueriesOn(h.db.app, h.db.clock).view('shop');
 
-      expect(view.tasks[0]).toMatchObject({ usd: 3, subtasks: [{ runKey: 'pay-1-a', usd: 2 }] });
+      expect(view.tasks[0]).toMatchObject({ usd: 3, subtaskCounts: { running: 1 } });
+      expect((await backlogQueriesOn(h.db.app, h.db.clock).subtaskLines('shop', 'pay'))[0]).toMatchObject({
+        runKey: 'pay-1-a',
+        usd: 2,
+      });
       expect(view.milestones[0].cost).toEqual({ usd: 3.5, tasksUsd: 3, plannerUsd: 0.5 });
       expect(view.milestones[0].etaMs).toBeGreaterThan(0);
     }));

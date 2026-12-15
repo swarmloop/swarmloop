@@ -14,13 +14,14 @@ import type { FinalFigures } from '../../history/figures/final-figures';
 import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { storedState, type TaskStateRow } from '../../history/run-state';
 import type { SubtaskLine } from '../../history/runs/subtasks/line';
+import { statusOf } from '../../history/backlog/task-rows';
 import { RunRepository } from '../../history/runs/run.repository';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { EtaSummary } from '../eta-summary';
 import { milestoneEta, type MilestoneTask } from './milestone-cost';
 
 /** What a task shows of its run besides the run's state: its place in the flow, its cost, its time and its subtasks. */
-type TaskFigure = Pick<BacklogTaskView, 'step' | 'usd' | 'elapsedMs' | 'etaMs' | 'mergeRequests' | 'subtasks'>;
+type TaskFigure = Pick<BacklogTaskView, 'step' | 'usd' | 'elapsedMs' | 'etaMs' | 'mergeRequests' | 'subtaskCounts'>;
 
 /** The figures of the started tasks of a backlog, and the time left of any set of its tasks. */
 interface BacklogFigures {
@@ -83,7 +84,7 @@ export class TaskFigures {
     const lives = new Map<string, LiveRun>();
     for (const run of started) {
       const kept = stored.get(run.key);
-      const subtasks = (lines.get(run.id) ?? []).map((child) => this.subtaskOf(child, elapsedOfLine(child, now)));
+      const children = lines.get(run.id) ?? [];
       const live = liveRunOf(
         run,
         kept?.waits ?? (waits.get(run.id) ?? []).map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
@@ -91,11 +92,11 @@ export class TaskFigures {
       lives.set(run.key, live);
       byRun.set(run.key, {
         step: run.currentStep || null,
-        usd: subtasks.reduce((sum, subtask) => sum + subtask.usd, run.spentUsd),
+        usd: children.reduce((sum, child) => sum + child.spentUsd, run.spentUsd),
         elapsedMs: elapsedOf(run, now, kept),
         etaMs: runEta(live, table, at)?.leftMs ?? null,
         mergeRequests: kept?.mergeRequests ?? urls.get(run.id) ?? [],
-        subtasks,
+        subtaskCounts: countsOf(children),
       });
     }
     return {
@@ -131,6 +132,12 @@ export class TaskFigures {
     );
   }
 
+  /** The subtask lines of one epic, as the board lists them under the task. */
+  async linesOf(epic: Pick<RunEntity, 'id'>): Promise<BacklogSubtaskView[]> {
+    const now = this.clock.now();
+    return (await this.runs.childLines(epic)).map((child) => this.subtaskOf(child, elapsedOfLine(child, now)));
+  }
+
   private subtaskOf(child: SubtaskLine, elapsedMs: number): BacklogSubtaskView {
     return {
       title: child.title ?? child.taskId ?? child.key,
@@ -145,7 +152,17 @@ export class TaskFigures {
 
 /** The figures of a task with no run yet. */
 export function noFigures(): TaskFigure {
-  return { step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtasks: [] };
+  return { step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtaskCounts: {} };
+}
+
+/** How many of an epic's subtasks are in each status; the status a task shows, as the board has it. */
+function countsOf(lines: readonly SubtaskLine[]): TaskFigure['subtaskCounts'] {
+  const counts: TaskFigure['subtaskCounts'] = {};
+  for (const line of lines) {
+    const kind = statusOf(line);
+    counts[kind] = (counts[kind] ?? 0) + 1;
+  }
+  return counts;
 }
 
 /** How long a subtask has been going, or took once it is done: the way a done run's figures count it. */

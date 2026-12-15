@@ -84,8 +84,6 @@ export interface BacklogTaskView {
   key: string;
   slug: string;
   title: string;
-  /** What the task is to do, as markdown. */
-  description: string;
   /** The refs of the requirements it covers. */
   covers: string[];
   /** The slugs of the tasks it waits for. */
@@ -120,11 +118,20 @@ export interface BacklogTaskView {
   etaMs: number | null;
   /** The merge requests of its run. */
   mergeRequests: string[];
-  /** The subtasks of its run; empty when it has not split. */
-  subtasks: BacklogSubtaskView[];
+  /** How many subtasks its run has in each status; empty when it has not split. */
+  subtaskCounts: Partial<Record<SubtaskStatus, number>>;
 }
 
-interface BacklogDecisionView {
+/** What an opened task adds to its row: its description, read once when the task opens. */
+export interface BacklogTaskDetail {
+  slug: string;
+  /** The revision the description was read at. */
+  revision: number;
+  /** What the task is to do, as markdown. */
+  description: string;
+}
+
+export interface BacklogDecisionView {
   text: string;
   who: string;
   at: string;
@@ -146,7 +153,8 @@ export interface BacklogView {
   milestones: BacklogMilestoneView[];
   requirements: BacklogRequirementView[];
   tasks: BacklogTaskView[];
-  decisions: BacklogDecisionView[];
+  /** How many decisions it has; the list is read when its section opens. */
+  decisionCount: number;
   events: BacklogEventView[];
 }
 

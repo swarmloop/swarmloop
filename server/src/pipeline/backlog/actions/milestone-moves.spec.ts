@@ -51,10 +51,10 @@ describe('MilestoneMoves', () => {
         Object.fromEntries((await harness.backlogs.tasks(1)).map((record) => [record.slug, record.depends]));
       expect(await dependsOf()).toEqual({ two: [], three: ['two'] });
 
-      const view = await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+      await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
 
       expect(await dependsOf()).toEqual({ two: ['three'], three: [] });
-      expect(view.decisions.map(({ text }) => text)).toEqual([
+      expect((await harness.backlogs.decisions(1)).map(({ text }) => text)).toEqual([
         'three depends on two: both change x.ts',
         'two depends on three: both change x.ts',
       ]);

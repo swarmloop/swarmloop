@@ -1,5 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { BacklogSummary, BacklogTaskView, BacklogView } from '../../contract/backlog/backlog';
+import type {
+  BacklogDecisionView,
+  BacklogSubtaskView,
+  BacklogSummary,
+  BacklogTaskDetail,
+  BacklogTaskView,
+  BacklogView,
+} from '../../contract/backlog/backlog';
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { fileRoute } from '../../contract/documents/run-files';
 import { timed, type PhaseTimes } from '../../core/output/phase-times';
@@ -49,12 +56,40 @@ export class BacklogQueries {
     return this.build(backlog, phases);
   }
 
+  /** What an opened task adds to its row: its description and the revision it was read at. */
+  async taskDetail(name: string, slug: string): Promise<BacklogTaskDetail> {
+    const { task } = await this.taskOf(name, slug);
+    return { slug: task.slug, revision: task.revision ?? 0, description: task.description };
+  }
+
+  /** The decisions of a backlog, oldest first: the list its folded section reads when it opens. */
+  async decisions(name: string): Promise<BacklogDecisionView[]> {
+    const backlog = await this.backlogs.findBacklog(name);
+    if (backlog === null) throw new NotFoundException(`no backlog ${name}`);
+    const decisions = await this.backlogs.decisions(backlog.id as number);
+    return decisions.map(({ text, who, createdAt }) => ({ text, who, at: createdAt }));
+  }
+
+  /** The subtask lines of a task's run; none for a task without a run. */
+  async subtaskLines(name: string, slug: string): Promise<BacklogSubtaskView[]> {
+    const { task, run } = await this.taskOf(name, slug);
+    return task.runKey === null ? [] : this.figures.linesOf(run);
+  }
+
   /**
    * The accepted milestones of every backlog and the run keys of their tasks. It reads the milestones and the task
    * runs' state columns only, never a run's flow, so its statements do not grow with the runs.
    */
   acceptedMilestones(): Promise<AcceptedMilestone[]> {
     return this.backlogs.acceptedMilestoneRuns();
+  }
+
+  private async taskOf(name: string, slug: string) {
+    const backlog = await this.backlogs.findBacklog(name);
+    if (backlog === null) throw new NotFoundException(`no backlog ${name}`);
+    const found = await this.backlogs.taskRun(backlog.id as number, slug);
+    if (found === null) throw new NotFoundException(`no task ${slug} in backlog ${name}`);
+    return found;
   }
 
   private async build(backlog: StoredBacklog, phases?: PhaseTimes): Promise<BacklogView> {
@@ -106,7 +141,6 @@ export class BacklogQueries {
         key: task.key,
         slug: task.slug,
         title: task.title,
-        description: task.description,
         covers: task.covers,
         depends: task.depends,
         files: task.files,
@@ -130,7 +164,7 @@ export class BacklogQueries {
         position: task.position,
         ...figureOf(task.runKey),
       })),
-      decisions: decisions.map(({ text, who, createdAt }) => ({ text, who, at: createdAt })),
+      decisionCount: decisions.length,
       events: events.map(({ kind, facts, createdAt }) => ({ kind, facts: shownFacts(facts), at: createdAt })),
     };
   }

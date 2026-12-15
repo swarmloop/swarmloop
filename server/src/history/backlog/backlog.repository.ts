@@ -21,6 +21,7 @@ import { mergedRunSql } from '../run-state';
 import { isPlannedRun, isStartedRun } from './task-rows';
 import {
   freeKey,
+  taskRunOn,
   taskRunsOn,
   tasksOn,
   toTasks,
@@ -152,6 +153,11 @@ export class BacklogRepository implements BacklogWriters {
   /** The tasks of a backlog in plan order, with the run row of each started task by its run key, from the one read. */
   taskRuns(backlogId: number): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
     return taskRunsOn(this.dataSource.manager, backlogId);
+  }
+
+  /** One task of a backlog by its slug with its run row; null when the backlog holds none. */
+  taskRun(backlogId: number, slug: string): Promise<{ task: BacklogTaskRecord; run: RunEntity } | null> {
+    return taskRunOn(this.dataSource.manager, backlogId, slug);
   }
 
   /** The task whose started run has this key; a task whose run is still planned has no run key. */

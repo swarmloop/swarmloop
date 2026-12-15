@@ -3,12 +3,26 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { taskStateWord } from '@contract/states/state-words';
 import { localTime } from '../../../lib/format/format';
-import { changeBacklogTask, mergeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogView, boardBacklog, task } from '../../../test/fixtures/backlog-fixtures';
+import {
+  changeBacklogTask,
+  getBacklogSubtasks,
+  getBacklogTask,
+  mergeBacklogTask,
+} from '../../../lib/endpoints/backlog-endpoints';
+import {
+  backlogView,
+  boardBacklog,
+  boardSubtaskLines,
+  boardTaskDetail,
+  task,
+} from '../../../test/fixtures/backlog-fixtures';
+import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { TaskRow } from './task-row';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   mergeBacklogTask: vi.fn(),
+  getBacklogTask: vi.fn(),
+  getBacklogSubtasks: vi.fn(),
   changeBacklogTask: vi.fn(),
   deleteBacklogTask: vi.fn(),
   runBacklogTaskNow: vi.fn(),
@@ -30,6 +44,7 @@ function row(slug: string, owner = true, view = boardBacklog()): HTMLElement {
         onDrop={vi.fn()}
       />
     </ul>,
+    { wrapper: QueryWrapper },
   );
   return screen.getAllByRole('listitem')[0];
 }
@@ -41,6 +56,8 @@ function rowOfTask(overrides: Parameters<typeof task>[0]): HTMLElement {
 
 beforeEach(() => {
   onView.mockReset();
+  vi.mocked(getBacklogTask).mockImplementation((_name, slug) => Promise.resolve(boardTaskDetail(slug)));
+  vi.mocked(getBacklogSubtasks).mockResolvedValue(boardSubtaskLines());
   vi.mocked(mergeBacklogTask).mockReset();
 });
 
@@ -216,6 +233,24 @@ describe('TaskRow merge', () => {
     expect(within(row('f122', true, view)).getByText('Next try on the next tick')).toBeInTheDocument();
   });
 
+  it('opens an epic to its subtask lines and a task without subtasks to its description', async () => {
+    const epic = within(row('f122'));
+    await userEvent.click(epic.getByRole('button', { name: /Show details of/ }));
+
+    expect(await epic.findByRole('link', { name: boardSubtaskLines()[0].title })).toBeInTheDocument();
+    expect(getBacklogSubtasks).toHaveBeenCalledWith('swarmloop', 'f122');
+    expect(getBacklogTask).not.toHaveBeenCalled();
+  });
+
+  it('opens a task without subtasks to its description, never to subtask lines', async () => {
+    const plain = within(row('f121'));
+    await userEvent.click(plain.getByRole('button', { name: /Show details of/ }));
+
+    expect((await plain.findAllByText('Add the card form.'))[0]).toBeInTheDocument();
+    expect(getBacklogTask).toHaveBeenCalledWith('swarmloop', 'f121');
+    expect(getBacklogSubtasks).not.toHaveBeenCalled();
+  });
+
   describe('the open task of the path', () => {
     const open = /Hide details of/;
 
@@ -247,6 +282,7 @@ describe('TaskRow merge', () => {
             />
           ))}
         </ul>,
+        { wrapper: QueryWrapper },
       );
 
       await userEvent.click(screen.getByRole('button', { name: 'Show details of Task f121' }));
@@ -262,7 +298,7 @@ describe('TaskRow merge', () => {
       window.history.pushState(null, '', '/backlogs/swarmloop/tasks/f124');
       const shown = within(row('f124'));
 
-      await userEvent.click(shown.getByLabelText('Title'));
+      await userEvent.click(await shown.findByLabelText('Title'));
       await userEvent.paste(' now');
       await userEvent.click(shown.getByRole('button', { name: 'Save' }));
 

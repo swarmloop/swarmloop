@@ -2,7 +2,15 @@ import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBacklog, getBacklogChat, getRepositoryMain, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
+import {
+  getBacklog,
+  getBacklogChat,
+  getBacklogDecisions,
+  getBacklogSubtasks,
+  getBacklogTask,
+  getRepositoryMain,
+  listBacklogs,
+} from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
 import { backlogChatView, backlogView, boardBacklog, summaryOf } from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
@@ -15,6 +23,9 @@ import { BacklogsHome } from './home';
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
+  getBacklogTask: vi.fn(),
+  getBacklogDecisions: vi.fn(),
+  getBacklogSubtasks: vi.fn(),
   listBacklogs: vi.fn(),
   createBacklog: vi.fn(),
   getRepositoryMain: vi.fn(),
@@ -92,7 +103,10 @@ describe('BacklogScreen', () => {
     expect(await screen.findByRole('heading', { name: 'swarmloop' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Board' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Requirements (9)' })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: 'Decisions (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Decisions (1)' })).toBeInTheDocument();
+    expect(getBacklogTask).not.toHaveBeenCalled();
+    expect(getBacklogDecisions).not.toHaveBeenCalled();
+    expect(getBacklogSubtasks).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: 'Chat' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });

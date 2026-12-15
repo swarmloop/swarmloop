@@ -43,7 +43,13 @@ function controller() {
     moveItem: answer,
     dropItem: answer,
   };
-  const queries = { list: jest.fn().mockResolvedValue([SUMMARY]), view: answer };
+  const queries = {
+    list: jest.fn().mockResolvedValue([SUMMARY]),
+    view: answer,
+    taskDetail: async (name: string, slug: string) => ({ slug, revision: 1, description: `${name} ${slug}` }),
+    decisions: async () => [{ text: 'Use SQLite', who: 'bob', at: 'then' }],
+    subtaskLines: async (_name: string, slug: string) => [{ runKey: `${slug}-a` }],
+  };
   return {
     answer,
     queries,
@@ -94,6 +100,13 @@ describe('BacklogsController', () => {
     expect(await routes.list()).toEqual([SUMMARY]);
     expect(await routes.view('shop')).toBe(VIEW);
     expect(queries.view).toHaveBeenCalledWith('shop', expect.any(PhaseTimes));
+  });
+
+  it('answers what opens on the page: a task detail, the decisions and the subtask lines of a task', async () => {
+    const { controller: routes } = controller();
+    expect(await routes.taskDetail('shop', 'one')).toEqual({ slug: 'one', revision: 1, description: 'shop one' });
+    expect(await routes.decisions('shop')).toEqual([{ text: 'Use SQLite', who: 'bob', at: 'then' }]);
+    expect(await routes.subtaskLines('shop', 'one')).toEqual([{ runKey: 'one-a' }]);
   });
 
   describe('slow line', () => {
@@ -167,11 +180,18 @@ function queriesOver(
     milestones: async () => milestones,
     requirements: async () => requirements,
     taskRuns: async () => ({ tasks, runs: new Map(Object.entries(runRows)) }),
-    decisions: async () => [],
+    taskRun: async (_id: number, slug: string) => {
+      const task = tasks.find((candidate) => candidate.slug === slug);
+      return task ? { task, run: { id: 5 } } : null;
+    },
+    decisions: async () => [{ text: 'Use SQLite', who: 'bob', createdAt: 'then' }],
     events: async () => [],
   };
   const chat = { usdByMilestone: async () => new Map() };
-  const figures = { of: async () => ({ byRun: new Map(), milestoneEta: () => null }) };
+  const figures = {
+    of: async () => ({ byRun: new Map(), milestoneEta: () => null }),
+    linesOf: async () => [{ title: 'Part', state: 'working', step: 'checks', runKey: 'run-1-a', usd: 1, elapsedMs: 5 }],
+  };
   return new BacklogQueries(
     repository as unknown as BacklogRepository,
     chat as unknown as BacklogChatRepository,
@@ -209,10 +229,23 @@ describe('BacklogQueries view', () => {
     expect(view.milestones.map((item) => item.queuedAfter)).toEqual([null, 3]);
   });
 
-  it('carries the description, covers and depends of each task', async () => {
+  it('carries the covers and depends of each task, and no description, decision or subtask line', async () => {
     const queries = queriesOver('green', [], [task('a', { covers: ['M3.R1'], depends: ['b'] })]);
-    const [view] = (await queries.view('shop')).tasks;
-    expect(view).toMatchObject({ description: 'about a', covers: ['M3.R1'], depends: ['b'] });
+    const view = await queries.view('shop');
+    expect(view.tasks[0]).toMatchObject({ covers: ['M3.R1'], depends: ['b'], subtaskCounts: {} });
+    expect(view.tasks[0]).not.toHaveProperty('description');
+    expect(view.tasks[0]).not.toHaveProperty('subtasks');
+    expect(view).not.toHaveProperty('decisions');
+    expect(view.decisionCount).toBe(1);
+  });
+
+  it('answers the detail of a task, the decisions and the subtask lines of a task with a run', async () => {
+    const queries = queriesOver('green', [], [task('a', { revision: 2 }), task('b', { runKey: null })]);
+    expect(await queries.taskDetail('shop', 'a')).toEqual({ slug: 'a', revision: 2, description: 'about a' });
+    expect(await queries.decisions('shop')).toEqual([{ text: 'Use SQLite', who: 'bob', at: 'then' }]);
+    expect(await queries.subtaskLines('shop', 'a')).toMatchObject([{ runKey: 'run-1-a' }]);
+    expect(await queries.subtaskLines('shop', 'b')).toEqual([]);
+    await expect(queries.taskDetail('shop', 'missing')).rejects.toThrow('no task missing');
   });
 
   it("shows a task's run from its stored row, and null for a run the server does not know or no run", async () => {

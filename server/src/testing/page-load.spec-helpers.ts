@@ -17,7 +17,7 @@ import {
 } from './live-pages-scenario.spec-helpers';
 import { STALE_ON_CURRENT_CODE, type LivePages, type PageName } from './live-pages.spec-helpers';
 import { RouteReads } from './route-reads.spec-helpers';
-import { shownBacklog, shownBacklogs } from './shown-backlog.spec-helpers';
+import { shownBacklogs } from './shown-backlog.spec-helpers';
 import { shownRuns } from './shown-runs.spec-helpers';
 import { shownStats, TZ } from './shown-views.spec-helpers';
 import type { TestApp } from './test-app';
@@ -90,7 +90,9 @@ export async function firstLoads(
   return {
     'backlog page': await load(
       meter,
-      measured((reads) => shownBacklog(reads, BACKLOG)),
+      measured((reads) =>
+        Promise.all([reads.json(`/backlogs/${BACKLOG}`), reads.json(`/backlogs/${BACKLOG}/messages`)]),
+      ),
     ),
     'backlogs list': await load(
       meter,
