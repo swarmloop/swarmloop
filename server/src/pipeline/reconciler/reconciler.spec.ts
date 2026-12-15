@@ -768,7 +768,7 @@ describe('reconciler waits and automatic tries', () => {
       await cutRun(world);
       await world.app.get(CommandService).idle();
       const changed: string[] = [];
-      const stop = world.app.get(LiveHub).onChanged((key) => changed.push(key));
+      const stop = world.app.get(LiveHub).onChanged((change) => changed.push(change.key));
 
       await world.app.get(Reconciler).reconcileAll();
       stop();

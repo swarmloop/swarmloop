@@ -1,5 +1,7 @@
 import type { EntityManager } from 'typeorm';
+import type { BacklogChange } from '../../live/change';
 import { RunEntity } from '../entities';
+import { BacklogEntity, MilestoneEntity } from './backlog.entities';
 import { toTasks, type BacklogTaskRecord, type BacklogWriters, type DecisionRecord } from './writers';
 
 /** What hears a task or a decision once the write that made it has committed. */
@@ -12,14 +14,49 @@ export interface TaskWriteListener {
 
 type Delivery = (listener: TaskWriteListener) => Promise<void>;
 
+/** What a transaction wrote to one backlog, as the change it reports. */
+function emptyChange(backlog: string): BacklogChange {
+  return {
+    backlog,
+    own: false,
+    tasks: [],
+    removedTasks: [],
+    milestones: [],
+    decisions: 0,
+    requirements: false,
+    events: 0,
+  };
+}
+
 /** What the writes of one transaction did, kept in order until the transaction commits. */
 export class TaskWriteLog {
   private readonly keys = new Set<string>();
   private readonly deliveries: Delivery[] = [];
+  private readonly written = new Map<number, BacklogChange>();
 
   /** The keys of the runs whose label a task write may have changed. */
   get touchedKeys(): ReadonlySet<string> {
     return this.keys;
+  }
+
+  /** What the transaction wrote, one change for each backlog it touched; none when it wrote nothing. */
+  get changes(): BacklogChange[] {
+    return [...this.written.values()];
+  }
+
+  /** The change of a backlog the transaction already wrote to; undefined before its first write. */
+  existing(backlogId: number): BacklogChange | undefined {
+    return this.written.get(backlogId);
+  }
+
+  /** The change of a backlog the transaction wrote to, made when the first write to it is noted. */
+  of(backlogId: number, name: string): BacklogChange {
+    let change = this.written.get(backlogId);
+    if (!change) {
+      change = emptyChange(name);
+      this.written.set(backlogId, change);
+    }
+    return change;
   }
 
   saved(before: BacklogTaskRecord | null, after: BacklogTaskRecord): void {
@@ -48,25 +85,64 @@ async function storedTask(manager: EntityManager, id: number | undefined): Promi
   return row ? (await toTasks(manager, [row]))[0] : null;
 }
 
-/** The task and decision writes of `base`, each also noted in `log`: the one funnel every such write passes. */
+/** The name of the backlog with this id, as stored in the transaction. */
+async function nameOf(manager: EntityManager, backlogId: number): Promise<string> {
+  const row = await manager.findOne(BacklogEntity, { where: { id: backlogId } });
+  return row?.name ?? String(backlogId);
+}
+
+/** The change of the backlog a write belongs to. */
+async function changeOf(manager: EntityManager, log: TaskWriteLog, backlogId: number): Promise<BacklogChange> {
+  return log.existing(backlogId) ?? log.of(backlogId, await nameOf(manager, backlogId));
+}
+
+/**
+ * The writes of `base`, each also noted in `log`: the one funnel every task, decision, milestone, requirement,
+ * event and backlog write passes, and the one place the BacklogChange of a transaction is recorded.
+ */
 export function touching(base: BacklogWriters, manager: EntityManager, log: TaskWriteLog): BacklogWriters {
   return {
     ...base,
+    async saveBacklog(record) {
+      const saved = await base.saveBacklog(record);
+      log.of(saved.id as number, saved.name).own = true;
+      return saved;
+    },
+    async saveMilestone(record) {
+      const saved = await base.saveMilestone(record);
+      (await changeOf(manager, log, saved.backlogId)).milestones.push(saved.number);
+      return saved;
+    },
+    async saveRequirement(record) {
+      const saved = await base.saveRequirement(record);
+      const milestone = await manager.findOne(MilestoneEntity, { where: { id: saved.milestoneId } });
+      if (milestone) (await changeOf(manager, log, milestone.backlogId)).requirements = true;
+      return saved;
+    },
     async saveTask(record) {
       const before = await storedTask(manager, record.id);
       const saved = await base.saveTask(record);
       log.saved(before, saved);
+      (await changeOf(manager, log, saved.backlogId)).tasks.push(saved.slug);
       return saved;
     },
     async deleteTask(id) {
       const before = await storedTask(manager, id);
       await base.deleteTask(id);
-      if (before) log.deleted(before);
+      if (!before) return;
+      log.deleted(before);
+      (await changeOf(manager, log, before.backlogId)).removedTasks.push(before.slug);
     },
     async addDecision(record) {
       const saved = await base.addDecision(record);
       log.decided(saved);
+      (await changeOf(manager, log, saved.backlogId)).decisions += 1;
       return saved;
+    },
+    async recordEvent(backlogId, key, kind, facts) {
+      const written = await base.recordEvent(backlogId, key, kind, facts);
+      if (written) (await changeOf(manager, log, backlogId)).events += 1;
+      return written;
     },
   };
 }

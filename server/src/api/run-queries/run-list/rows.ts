@@ -16,6 +16,7 @@ import { runOver } from '../../../history/runs/reads/run-over';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { RunWaitLog } from '../../../history/waits/run-wait.log';
 import { LiveHub } from '../../../live/live.hub';
+import type { LiveChange } from '../../../live/change';
 import { PipelineService } from '../../../pipeline/pipeline.service';
 import { EtaSummary } from '../../../pipeline/eta-summary';
 import { RowAssembly, type KeptRun } from './row-assembly';
@@ -88,11 +89,15 @@ export class RunListRows implements OnModuleDestroy {
   }
 
   /**
-   * The rows of these changed keys and of the runs that moved, with their parents: only those runs are read again and
+   * The rows of the runs these changes name and of the runs that moved, with their parents: only those runs are read again and
    * assembled. A list never read is built whole, as `read` does. `removed` and `read` hold what any re-read found
    * since the last update, a page read's included, so a read between a change and its update loses nothing.
    */
-  update(keys: string[], phases: PhaseTimes): Promise<{ rows: RunSummary[]; removed: string[]; read: string[] }> {
+  update(
+    changes: LiveChange[],
+    phases: PhaseTimes,
+  ): Promise<{ rows: RunSummary[]; removed: string[]; read: string[] }> {
+    const keys = changes.map((change) => change.key);
     const next = this.tail.then(async () => {
       await phases.time('wait log', () => this.waitLog.settled());
       const table = await phases.time('eta table', () => this.etaSummary.table());
@@ -121,7 +126,7 @@ export class RunListRows implements OnModuleDestroy {
   private async refresh(phases: PhaseTimes): Promise<void> {
     if (!this.built) {
       // Changes are heard from the first read on: that read builds every row, so nothing earlier matters.
-      this.stop ??= this.live?.onChanged((key) => this.dirty.add(key));
+      this.stop ??= this.live?.onChanged((change) => this.dirty.add(change.key));
       this.dirty.clear();
       const everyone = await phases.time('re-read', () => this.runs.listedRuns());
       this.assembly.clear();

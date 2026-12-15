@@ -16,13 +16,19 @@ import {
 } from '../contract/views/live-parts';
 import { filterRuns, type Part, type RunChange, type RunsPage } from '../contract/views/run-list';
 import { LiveFlowRooms } from '../api/live-flow-rooms';
+import { LiveGateway } from '../api/live.gateway';
 import { LivePublisher } from '../api/live-publisher';
 import { LivePush } from '../api/overview/live-push';
 import type { TestApp } from './test-app';
 
 /** The background work of the gateway: the batches it publishes, the pages it sends to a watcher and the Overview it counts for one. */
 let background: jest.SpyInstance<Promise<void>>[] = [];
-let waitedFor = 0;
+/** The app the sockets of the spec connect to, and the sockets it opened: the ones a pass waits for. */
+let served: TestApp | undefined;
+const clients = new Set<Socket>();
+/** What the open pages still read on what they received: a pass waits for it too. */
+const clientWork = new Set<Promise<unknown>>();
+let reading: () => Promise<unknown> = () => Promise.resolve();
 /** The gateway's own way of forgetting a socket's Overview watch, kept before any spy wraps it. */
 const forgetOverview: (this: LivePush, socketId: string) => void = Reflect.get(LivePush.prototype, 'forget');
 /** The waiters of the sockets that asked to stop their Overview, by socket id. */
@@ -217,7 +223,7 @@ export class HeldRunPage {
       if (part.key === this.key) this.flow = applyFlowPart(this.flow, part);
     });
     socket.on('log', (entry: LiveLog) => {
-      if (entry.key === this.key) this.logging = this.logging.then(() => this.takeLog(entry));
+      if (entry.key === this.key) this.logging = track(this.logging.then(() => this.takeLog(entry)));
     });
     socket.on('usage', (entry: LiveRunUsage) => this.onUsage(entry));
     socket.on('events', (entry: LiveEvents) => {
@@ -230,13 +236,25 @@ export class HeldRunPage {
   }
 }
 
+/** Longer than any fake hour: the server's ping timers are moved by fake time, so a spec that moves it far would drop every socket. */
+const QUIET_MS = 24 * 3_600_000;
+
 export async function newSocket(app: TestApp, sockets: Socket[]): Promise<Socket> {
+  // The handshake tells the client these values too, so neither side pings or times out while the spec moves the clock.
+  const engine = app.app.get(LiveGateway).server.engine as unknown as {
+    opts: { pingInterval: number; pingTimeout: number };
+  };
+  engine.opts.pingInterval = QUIET_MS;
+  engine.opts.pingTimeout = QUIET_MS;
   const socket = io(app.url, {
     transports: ['websocket'],
     extraHeaders: await app.sessionCookie('person'),
     autoConnect: false,
   });
   sockets.push(socket);
+  clients.add(socket);
+  socket.on('delivered', (acknowledge: () => void) => acknowledge());
+  served = app;
   return socket;
 }
 
@@ -250,7 +268,7 @@ export async function open(app: TestApp, sockets: Socket[], held: HeldList): Pro
   let connects = 0;
   socket.on('connect', () => {
     connects += 1;
-    if (connects > 1) void held.reload();
+    if (connects > 1) void track(held.reload());
   });
   await connect(socket);
   await held.reload();
@@ -265,15 +283,55 @@ export async function connect(socket: Socket): Promise<void> {
   });
 }
 
-/** Fake time moves the gateway's batch; then real turns of the event loop carry the answer to the clients. */
+/**
+ * Fake time moves the gateway's batch. The pass then waits for every publish that batch started, for each client to
+ * receive what the server sent it (a marker sent after the publishes arrives after every message before it) and for the
+ * reads the open pages made on it.
+ */
 export async function pass(): Promise<void> {
   await jest.advanceTimersByTimeAsync(BATCH_MS);
-  // A batch is published in the background; its reads of the disk take more than the turns below, so wait for it.
-  for (let started = backgroundWork(); started.length > waitedFor; started = backgroundWork()) {
-    waitedFor = started.length;
-    await Promise.all(started);
+  // What a client sent before its acknowledgement has reached the server, so work the server started on it is counted.
+  for (let started = -1; started !== backgroundWork().length;) {
+    started = backgroundWork().length;
+    await delivered();
+    await Promise.all(backgroundWork());
   }
-  for (let turn = 0; turn < 300; turn++) await new Promise<void>((next) => setImmediate(next));
+  await delivered();
+  while (clientWork.size > 0) await Promise.all([...clientWork]);
+  await reading();
+}
+
+/** What a client does on a message, such as a read on a reconnect: a pass waits for it. */
+function track<T>(work: Promise<T>): Promise<T> {
+  clientWork.add(work);
+  const done = () => void clientWork.delete(work);
+  work.then(done, done);
+  return work;
+}
+
+/** The pages a spec has open tell the pass how to wait for the reads they make on what they receive. */
+export function readingOf(settle: () => Promise<unknown>): void {
+  reading = settle;
+}
+
+/**
+ * Every connected client has received what the server sent it so far, and the server has heard what each client sent
+ * back: the server sends each a marker the client acknowledges. Messages of one socket keep their order, so the
+ * marker comes after every message before it and the acknowledgement after every answer to them, a pong included.
+ */
+export async function delivered(): Promise<void> {
+  const server = served?.app.get(LiveGateway).server.sockets.sockets;
+  const markers = [...clients]
+    .filter((client) => client.connected && server?.has(client.id as string))
+    .map(
+      (client) =>
+        new Promise<void>((resolve) => {
+          // A client that leaves before it acknowledges has nothing more to receive.
+          client.once('disconnect', () => resolve());
+          (server?.get(client.id as string) as unknown as Socket).emit('delivered', resolve);
+        }),
+    );
+  await Promise.all(markers);
 }
 
 function backgroundWork(): Promise<void>[] {
@@ -307,8 +365,12 @@ export function fakeBatchTimer(): void {
     jest.spyOn(LivePublisher.prototype, 'publish'),
     jest.spyOn(LiveFlowRooms.prototype, 'watch'),
     jest.spyOn(LivePush.prototype, 'watch'),
+    // The Overview's answer every minute and after a count ends: the one background pass the gateway starts on its own.
+    jest.spyOn(LivePush.prototype as unknown as { answerAll(): Promise<void> }, 'answerAll'),
   ];
-  waitedFor = 0;
+  clients.clear();
+  served = undefined;
+  reading = () => Promise.resolve();
   jest.spyOn(LivePush.prototype, 'forget').mockImplementation(function (this: LivePush, socketId: string) {
     forgetOverview.call(this, socketId);
     forgetting.get(socketId)?.();

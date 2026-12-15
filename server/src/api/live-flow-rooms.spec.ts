@@ -73,7 +73,7 @@ describe('LiveFlowRooms', () => {
   it('sends nothing for a run that is gone', async () => {
     const { flows, told, joiner, client } = setup({});
     await flows.watch(client, 'run-1');
-    await flows.publish('run-1');
+    await flows.publish('run-1', []);
     expect(told).toEqual([]);
     expect(joiner).toEqual([]);
   });

@@ -1,8 +1,9 @@
 import { NotFoundException } from '@nestjs/common';
 import type { Server, Socket } from 'socket.io';
-import type { FlowView } from '../contract/api';
+import type { FlowView, RunSummary } from '../contract/api';
 import type { ClientToServerEvents, LiveFlow, LiveRunUsage, ServerToClientEvents } from '../contract/views/live';
 import { flowPartOf } from '../contract/views/live-parts';
+import type { LiveChange } from '../live/change';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import { TASK_SECTION_KEYS, type TaskSection } from './run-queries/tasks';
 
@@ -56,16 +57,23 @@ export class LiveFlowRooms {
     client.emit('flow', { key, view });
   }
 
-  /** Builds the page of a run and sends its room the parts that differ from the last one sent. */
-  async publish(key: string): Promise<void> {
+  /**
+   * Builds the page of a run and sends its room the parts that differ from the last one sent. `_changes` are the
+   * changes of the run in this batch; the page is built whole until a part is worked out from them.
+   */
+  async publish(key: string, _changes: LiveChange[]): Promise<void> {
     const view = await this.flowOf(key);
     if (view) {
       this.send(key, view);
     }
   }
 
-  /** Lays the task section and the figures of a run over the last page its room got, and sends the parts of it that differ. */
-  async publishTasks(key: string, figures: Figures): Promise<void> {
+  /**
+   * Lays the task section and the figures of a run over the last page its room got, and sends the parts of it that
+   * differ. `_subtasks` are the changes of its subtasks in this batch and `_rows` the rows re-read for it; the section
+   * is built whole until it is worked out from them.
+   */
+  async publishTasks(key: string, figures: Figures, _subtasks: LiveChange[], _rows: RunSummary[]): Promise<void> {
     const last = this.sent.get(key)?.view;
     if (!last) {
       return;

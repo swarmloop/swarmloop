@@ -1,4 +1,6 @@
 import { DataSource } from 'typeorm';
+import type { BacklogChange } from '../../live/change';
+import { LiveHub } from '../../live/live.hub';
 import { backlogLine } from '../../contract/backlog/backlog';
 import type { BacklogTaskRecord } from './backlog.repository';
 import { BacklogRepository } from './backlog.repository';
@@ -394,6 +396,101 @@ describe('BacklogRepository', () => {
         });
         await backlogs.saveTask(task(id, 'kept', { depends: [] }));
         expect(finished).toBe(true);
+      }));
+  });
+
+  describe('the change a transaction reports to the live hub', () => {
+    function heardBy(db: Awaited<ReturnType<typeof repositoryDatabase>>) {
+      const hub = db.app.get(LiveHub);
+      const backlogChanges: BacklogChange[] = [];
+      const labels: string[] = [];
+      hub.onBacklogChanged((change) => backlogChanges.push(change));
+      hub.onChanged((change) => {
+        if (change.kind === 'label') labels.push(change.key);
+      });
+      return { backlogChanges, labels };
+    }
+
+    it("reports one change with the task a person's write saved, and the task it deleted", () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const { backlogChanges, labels } = heardBy(db);
+
+        const saved = await backlogs.saveTask(task(id, 'one', { depends: [] }));
+        await backlogs.deleteTask(saved.id as number);
+
+        const empty = {
+          backlog: 'swarmloop',
+          own: false,
+          milestones: [],
+          decisions: 0,
+          requirements: false,
+          events: 0,
+        };
+        expect(backlogChanges).toEqual([
+          { ...empty, tasks: ['one'], removedTasks: [] },
+          { ...empty, tasks: [], removedTasks: ['one'] },
+        ]);
+        expect(labels).toEqual(['one-1', 'one-1']);
+      }));
+
+    it("reports one change with everything a planner turn's transaction wrote", () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const { backlogChanges } = heardBy(db);
+
+        await backlogs.transaction(async (writers) => {
+          const milestone = await writers.saveMilestone({
+            backlogId: id,
+            number: 2,
+            title: 'Second',
+            goal: 'Goal',
+            status: 'proposed',
+            createdAt: NOW,
+          });
+          await writers.saveRequirement({
+            milestoneId: milestone.id as number,
+            ref: 'M2.R1',
+            text: 'It works',
+            status: 'open',
+          });
+          await writers.saveTask(task(id, 'first', { milestoneId: milestone.id as number, depends: [] }));
+          await writers.saveTask(task(id, 'second', { milestoneId: milestone.id as number, depends: [] }));
+          await writers.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
+          await writers.recordEvent(id, 'turn-1', 'action', { action: 'add tasks' });
+          await writers.recordEvent(id, 'turn-1', 'action', { action: 'add tasks' });
+          await writers.saveBacklog({ ...(await writers.findBacklog('swarmloop'))!, paused: false });
+        });
+
+        expect(backlogChanges).toEqual([
+          {
+            backlog: 'swarmloop',
+            own: true,
+            tasks: ['first', 'second'],
+            removedTasks: [],
+            milestones: [2],
+            decisions: 1,
+            requirements: true,
+            events: 1,
+          },
+        ]);
+      }));
+
+    it('reports nothing for a transaction that wrote nothing or threw', () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const { backlogChanges, labels } = heardBy(db);
+
+        await backlogs.transaction(async (writers) => void (await writers.milestones(id)));
+        await expect(
+          backlogs.transaction(async (writers) => {
+            await writers.saveTask(task(id, 'lost', { depends: [] }));
+            throw new Error('stop');
+          }),
+        ).rejects.toThrow('stop');
+
+        expect(backlogChanges).toEqual([]);
+        expect(labels).toEqual([]);
       }));
   });
 

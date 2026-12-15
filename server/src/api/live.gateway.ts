@@ -27,6 +27,7 @@ import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
 import { markEntered } from '../core/output/entered-marks';
 import { LiveHub } from '../live/live.hub';
+import type { BacklogChange, LiveChange } from '../live/change';
 import { readDefaultSettings } from '../config/env/load-env';
 import { rawEnv } from '../config/env/process-env';
 import { allowedOrigins, originAllowed } from '../live/origins';
@@ -68,7 +69,8 @@ export class LiveGateway
   private readonly stop: Array<() => void> = [];
   private readonly flows: LiveFlowRooms;
   private readonly publisher: LivePublisher;
-  private readonly batch = new Set<string>();
+  private batch: LiveChange[] = [];
+  private backlogBatch: BacklogChange[] = [];
   /** Keys whose spend, tokens or peaks moved in this batch; they send a `usage` event, not a page. */
   private readonly spent = new Set<string>();
   /** A backlog change since the last batch: it can accept a milestone, so Done lately is worked out again. */
@@ -104,8 +106,18 @@ export class LiveGateway
   }
 
   onModuleInit(): void {
-    this.stop.push(this.hub.onChanged((key) => this.queue(key, this.batch)));
-    this.stop.push(this.hub.onSpend((key) => this.queue(key, this.spent)));
+    this.stop.push(
+      this.hub.onChanged((change) => {
+        this.batch.push(change);
+        this.startBatch();
+      }),
+    );
+    this.stop.push(
+      this.hub.onSpend((key) => {
+        this.spent.add(key);
+        this.startBatch();
+      }),
+    );
     this.stop.push(
       this.hub.onLog((entry) => {
         if (this.server.sockets.adapter.rooms.has(room(entry.key))) {
@@ -121,7 +133,12 @@ export class LiveGateway
       }),
     );
     this.stop.push(this.hub.onCommandEnded((entry) => this.server.emit('command', entry)));
-    this.stop.push(this.hub.onBacklogWritten(() => this.markDoneDue()));
+    this.stop.push(
+      this.hub.onBacklogChanged((change) => {
+        this.backlogBatch.push(change);
+        this.markDoneDue();
+      }),
+    );
     this.stop.push(this.gate.onChange((paused) => this.server.emit('server', { paused })));
   }
 
@@ -130,7 +147,8 @@ export class LiveGateway
       stop();
     }
     clearTimeout(this.batchTimer);
-    this.batch.clear();
+    this.batch = [];
+    this.backlogBatch = [];
     this.spent.clear();
     this.doneDue = false;
     this.flows.clear();
@@ -230,11 +248,6 @@ export class LiveGateway
     this.eventWindows.set(entry.key, opened);
   }
 
-  private queue(key: string, into: Set<string>): void {
-    into.add(key);
-    this.startBatch();
-  }
-
   private markDoneDue(): void {
     this.doneDue = true;
     this.startBatch();
@@ -243,15 +256,17 @@ export class LiveGateway
   /** The one batch timer; a backlog change starts it too, since it can accept a milestone and move Done lately. */
   private startBatch(): void {
     this.batchTimer ??= setTimeout(() => {
-      const keys = [...this.batch];
+      const changes = this.batch;
+      const backlogChanges = this.backlogBatch;
       const spent = [...this.spent];
       const doneDue = this.doneDue;
-      this.batch.clear();
+      this.batch = [];
+      this.backlogBatch = [];
       this.spent.clear();
       this.doneDue = false;
       this.batchTimer = undefined;
-      markEntered(`live update ${[...new Set([...keys, ...spent])].join(', ')}`);
-      void this.publisher.publish(keys, spent, doneDue);
+      markEntered(`live update ${[...new Set([...changes.map((change) => change.key), ...spent])].join(', ')}`);
+      void this.publisher.publish({ changes, backlogChanges }, spent, doneDue);
     }, BATCH_MS);
   }
 }

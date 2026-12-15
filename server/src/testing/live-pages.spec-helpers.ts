@@ -9,7 +9,16 @@ import type { OverviewView } from '../contract/views/overview/period';
 import type { PartCounts, RunChange, RunsPage } from '../contract/views/run-list';
 import type { LiveRunUsage } from '../contract/views/live';
 import { BACKLOG, EPIC } from './live-pages-scenario.spec-helpers';
-import { askOverview, connect, HeldList, HeldRunPage, newSocket, open, pass } from './live-clients.spec-helpers';
+import {
+  askOverview,
+  connect,
+  HeldList,
+  HeldRunPage,
+  newSocket,
+  open,
+  pass,
+  readingOf,
+} from './live-clients.spec-helpers';
 import { RouteReads } from './route-reads.spec-helpers';
 import { opened, shownBacklog, shownBacklogs, type ShownBacklog } from './shown-backlog.spec-helpers';
 import { shownRunPage, shownRuns } from './shown-runs.spec-helpers';
@@ -493,6 +502,7 @@ export class LivePages {
       all: new ListPage(app, this.sockets, 'all'),
       epic: this.epic,
     };
+    readingOf(() => this.reads());
   }
 
   private each(): [PageName, OpenPage][] {
@@ -507,7 +517,12 @@ export class LivePages {
   /** Every read the pages started has ended. */
   async settle(): Promise<void> {
     await pass();
-    await Promise.all(this.each().map(([, page]) => page.settle()));
+    await this.reads();
+  }
+
+  /** The reads the pages started on what they received, and those the reads start. */
+  private reads(): Promise<unknown> {
+    return Promise.all(this.each().map(([, page]) => page.settle()));
   }
 
   held(): PagesState {

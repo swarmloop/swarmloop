@@ -161,8 +161,6 @@ export class UpdateTimes {
 }
 
 const MINUTE = 60_000;
-/** The clock moves in steps shorter than the socket's ping interval, so every ping is answered before its timeout. */
-const STEP = 15_000;
 
 /** The minutes of the fake hour at which a person or the flow changes something; each change calls `settled` after each write. */
 function hourlyChanges(
@@ -200,10 +198,8 @@ export async function hourOfChanges(
   const updates: UpdateFigures[] = [];
   const changes = hourlyChanges(app, scenario, pages);
   for (let minute = 1; minute <= 60; minute++) {
-    for (let moved = 0; moved < MINUTE; moved += STEP) {
-      await jest.advanceTimersByTimeAsync(STEP);
-      await pass();
-    }
+    await jest.advanceTimersByTimeAsync(MINUTE);
+    await pass();
     for (const [at, name, change] of changes) {
       if (at === minute) await change(async () => updates.push(await times.update(name)));
     }

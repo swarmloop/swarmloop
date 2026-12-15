@@ -229,8 +229,8 @@ export async function chatMessage(app: TestApp): Promise<BacklogChatView> {
 }
 
 /**
- * A planner turn that writes a task, a decision and its answer in one transaction, as the planner does, then tells the
- * hub: the write, the message and the finished turn.
+ * A planner turn that writes a task, a decision and its answer in one transaction, as the planner does; the
+ * transaction tells the hub what it wrote. The hub is then told the message and the finished turn.
  */
 export async function plannerTurn(app: TestApp, scenario: Scenario): Promise<void> {
   const backlogs = app.app.get(BacklogRepository);
@@ -270,7 +270,6 @@ export async function plannerTurn(app: TestApp, scenario: Scenario): Promise<voi
       createdAt: AT,
     });
   });
-  hub.backlogWritten();
   const [message] = (await chats.lastMessages(id, 1)).messages;
   hub.backlog({ backlog: BACKLOG, message: messageView(message) });
   hub.backlog({ backlog: BACKLOG, turn: turnView(turn) });

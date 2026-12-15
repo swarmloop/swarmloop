@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
 import type { ViewPart } from '../../contract/views/live';
 import { Clock } from '../../core/clock';
+import type { BacklogChange, LiveChange } from '../../live/change';
 import { AllTimeFactsService } from './all-time-facts';
 import { KeptOverview, queryKey, type OverviewQuery } from './figures/kept-overview';
 import { OverviewService } from './overview.service';
@@ -86,9 +87,9 @@ export class LivePush implements OnModuleDestroy {
    * Moves the kept figures by the runs that changed, then answers each distinct query from them to the sockets whose
    * answer differs from the one they last got.
    */
-  async refresh(view: RunsView, runKeys: string[]): Promise<void> {
+  async refresh(view: RunsView, changes: LiveChange[], _backlogChanges: BacklogChange[]): Promise<void> {
     this.view = view;
-    await this.kept.move(runKeys);
+    await this.kept.move([...new Set(changes.map((change) => change.key))]);
     await this.answerAll();
   }
 

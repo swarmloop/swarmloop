@@ -50,7 +50,7 @@ export class DocumentRepository {
     } else {
       await this.documents.save(row);
     }
-    this.live?.changed(run.key);
+    this.live?.changed({ kind: 'document', key: run.key, document: kind });
   }
 
   /** The id of the run with this key, read without the run's row. Null when there is none. */

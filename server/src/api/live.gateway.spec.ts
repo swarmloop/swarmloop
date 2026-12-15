@@ -17,7 +17,9 @@ import {
   noStats,
   pushOf,
   noUsage,
+  backlogWritten,
   rowsOf,
+  runChanged,
   runsOf,
   serverOf,
   summaryOf,
@@ -49,7 +51,7 @@ describe('LiveGateway', () => {
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
-      hub.changed('run-1');
+      hub.changed(runChanged('run-1'));
       await jest.advanceTimersByTimeAsync(100);
       gateway.onModuleDestroy();
       expect(error).toHaveBeenCalledWith('boom');
@@ -127,7 +129,7 @@ describe('LiveGateway', () => {
           sent.length = 0;
           built.length = 0;
         }
-        hub.changed('run-1-a');
+        hub.changed(runChanged('run-1-a'));
         await jest.advanceTimersByTimeAsync(100);
         gateway.onModuleDestroy();
         return { sent, built, tasked };
@@ -206,7 +208,7 @@ describe('LiveGateway', () => {
           await gateway.watch(clientOf(), 'epic');
           sent.length = 0;
         }
-        hub.changed('run-1');
+        hub.changed(runChanged('run-1'));
         await jest.advanceTimersByTimeAsync(100);
         gateway.onModuleDestroy();
         return { rows, sent, emit: (server as unknown as { emit: jest.Mock }).emit };
@@ -472,7 +474,7 @@ describe('LiveGateway', () => {
         await gateway.handleConnection({ emit: () => undefined } as never);
         // The connect read is the baseline; a later read that differs only in these five rows.
         for (let n = 0; n < 10; n += 1) {
-          hub.changed(keys[n % 5]);
+          hub.changed(runChanged(keys[n % 5]));
           hub.log({ key: keys[n % 5], step: 'implement', body: '', usage: { tokensIn: n + 1, tokensOut: 0, usd: 0 } });
         }
         await jest.advanceTimersByTimeAsync(100);
@@ -507,7 +509,7 @@ describe('LiveGateway', () => {
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
-      hub.changed('run-1');
+      hub.changed(runChanged('run-1'));
       gateway.onModuleDestroy();
       await jest.advanceTimersByTimeAsync(100);
       expect(rows.read).not.toHaveBeenCalled();
@@ -638,7 +640,7 @@ describe('LiveGateway', () => {
     function setup(done: DoneLatelyItem[] = [], stats: StatsController = noStats()) {
       const hub = new LiveHub();
       const rows = rowsOf([{ key: 'run-1' }]);
-      const { push, watched, refreshed, refreshedKeys, forgotten } = pushOf();
+      const { push, watched, refreshed, refreshedChanges, refreshedBacklog, forgotten } = pushOf();
       const gateway = new LiveGateway(
         hub,
         { flow: jest.fn() } as unknown as RunQueriesService,
@@ -653,7 +655,7 @@ describe('LiveGateway', () => {
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
-      return { hub, gateway, watched, refreshed, refreshedKeys, forgotten };
+      return { hub, gateway, watched, refreshed, refreshedChanges, refreshedBacklog, forgotten };
     }
 
     it('answers a query at once', async () => {
@@ -681,17 +683,36 @@ describe('LiveGateway', () => {
     it('asks for each query to be answered again where it sends Done lately, and forgets a socket that leaves', async () => {
       jest.useFakeTimers();
       try {
-        const { hub, gateway, refreshed, refreshedKeys, forgotten } = setup();
+        const { hub, gateway, refreshed, refreshedChanges, forgotten } = setup();
         await gateway.handleConnection({ emit: jest.fn() } as never);
 
-        hub.changed('run-1');
+        hub.changed(runChanged('run-1'));
         await jest.advanceTimersByTimeAsync(100);
         gateway.handleDisconnect({ id: 'a' } as never);
         gateway.onModuleDestroy();
 
         expect(refreshed).toEqual([expect.objectContaining({ runs: [expect.objectContaining({ key: 'run-1' })] })]);
-        expect(refreshedKeys).toEqual([['run-1']]);
+        expect(refreshedChanges).toEqual([[runChanged('run-1')]]);
         expect(forgotten).toEqual(['a']);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('hands a run change and a backlog change of one window to the Overview in one refresh', async () => {
+      jest.useFakeTimers();
+      try {
+        const { hub, gateway, refreshed, refreshedChanges, refreshedBacklog } = setup();
+        await gateway.handleConnection({ emit: jest.fn() } as never);
+
+        hub.changed(runChanged('run-1'));
+        hub.backlogChanged(backlogWritten());
+        await jest.advanceTimersByTimeAsync(100);
+        gateway.onModuleDestroy();
+
+        expect(refreshed).toHaveLength(1);
+        expect(refreshedChanges).toEqual([[runChanged('run-1')]]);
+        expect(refreshedBacklog).toEqual([[backlogWritten()]]);
       } finally {
         jest.useRealTimers();
       }
