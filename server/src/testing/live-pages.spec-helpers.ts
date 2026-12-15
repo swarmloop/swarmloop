@@ -21,6 +21,7 @@ import {
   pass,
   readingOf,
 } from './live-clients.spec-helpers';
+import { StatsPush } from '../api/stats/push';
 import { RouteReads } from './route-reads.spec-helpers';
 import { opened, shownBacklog, shownBacklogs, type ShownBacklog } from './shown-backlog.spec-helpers';
 import { shownRunPage, shownRuns } from './shown-runs.spec-helpers';
@@ -54,6 +55,11 @@ abstract class OpenPage {
   abstract held(): unknown;
   /** What the page shows after a reload. */
   abstract shown(): Promise<unknown>;
+
+  /** The socket the page listens on. */
+  get connection(): Socket {
+    return this.socket;
+  }
 
   get bytes(): number {
     return this.socketBytes + this.reads.bytes;
@@ -396,27 +402,6 @@ export type ChangeName =
   | 'after a minute'
   | 'reconnect';
 
-/**
- * What the current code leaves different from a reload after a change, as `page` or `page.field`, until the page reads
- * again. A task that makes these pages follow the change removes its entry; none is left.
- */
-export const STALE_ON_CURRENT_CODE: Partial<Record<ChangeName, string[]>> = {};
-
-/** The state of every page without the parts listed, which a page is known to hold stale. */
-function without(state: PagesState, gaps: string[]): PagesState {
-  const kept: Record<string, unknown> = { ...state };
-  for (const gap of gaps) {
-    const [page, field] = gap.split('.');
-    if (field === undefined) {
-      delete kept[page];
-    } else {
-      const { [field]: _gap, ...rest } = kept[page] as Record<string, unknown>;
-      kept[page] = rest;
-    }
-  }
-  return kept as PagesState;
-}
-
 /** The pages a person has open, each with its own socket, doing on the live events what the dashboard does today. */
 export class LivePages {
   readonly sockets: Socket[] = [];
@@ -449,8 +434,10 @@ export class LivePages {
     await this.settle();
   }
 
-  /** Every read the pages started has ended. */
+  /** Every read the pages started has ended, and Stats has had its own pass: the publisher does not await it. */
   async settle(): Promise<void> {
+    await pass();
+    await this.app.app.get(StatsPush).settled();
     await pass();
     await this.reads();
   }
@@ -458,6 +445,11 @@ export class LivePages {
   /** The reads the pages started on what they received, and those the reads start. */
   private reads(): Promise<unknown> {
     return Promise.all(this.each().map(([, page]) => page.settle()));
+  }
+
+  /** The socket of each page, for a spec that records what a page receives. */
+  socketsByPage(): Record<PageName, Socket> {
+    return Object.fromEntries(this.each().map(([name, page]) => [name, page.connection])) as Record<PageName, Socket>;
   }
 
   held(): PagesState {
@@ -469,10 +461,9 @@ export class LivePages {
     return Object.fromEntries(states) as PagesState;
   }
 
-  /** What every page holds and what a reload shows, after the changes named, without the parts the current code leaves stale for them. */
-  async compare(...changes: ChangeName[]): Promise<{ held: PagesState; shown: PagesState }> {
-    const gaps = changes.flatMap((change) => STALE_ON_CURRENT_CODE[change] ?? []);
-    return { held: without(this.held(), gaps), shown: without(await this.shown(), gaps) };
+  /** What every page holds and what a reload shows, after the changes named. */
+  async compare(..._changes: ChangeName[]): Promise<{ held: PagesState; shown: PagesState }> {
+    return { held: this.held(), shown: await this.shown() };
   }
 
   /** What an action of the person answered with: the backlog page keeps it, as the dashboard does. */

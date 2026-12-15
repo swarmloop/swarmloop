@@ -10,7 +10,15 @@ import { writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
 import { messageView, turnView } from '../pipeline/backlog/planner/views';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
-import { pass } from './live-clients.spec-helpers';
+import type { Socket } from 'socket.io-client';
+import { StatsPush } from '../api/stats/push';
+import type { ListPart, ViewPart } from '../contract/views/live';
+import type { DoneLatelyItem } from '../contract/views/overview/done';
+import { applyListPart, applyViewPart } from '../contract/views/live-parts';
+import type { SqliteMeter } from '../api/sqlite-meter.spec-helpers';
+import { pass, published } from './live-clients.spec-helpers';
+import { RouteReads } from './route-reads.spec-helpers';
+import { shownBacklogs } from './shown-backlog.spec-helpers';
 import { storeRun } from './store-run.spec-helpers';
 import type { TestApp } from './test-app';
 
@@ -284,6 +292,15 @@ export async function stepSubtask(app: TestApp, step: string): Promise<void> {
   await storeRun(runs, run);
 }
 
+/** A run that belongs to no milestone: the one kind of finished run Done lately lists on its own. */
+export const LOOSE_RUN = 'PROJ-900';
+
+/** A run of no backlog starts and finishes done, merged, in one write. */
+export async function finishLooseRun(app: TestApp): Promise<void> {
+  await app.app.get(RunRepository).begin(LOOSE_RUN, 'implement');
+  await startRun(app, LOOSE_RUN, 'done', 'done', true);
+}
+
 /**
  * The running task's run is done, then its merge request merges, then the pipeline lets it go. `settled` runs after each
  * of the three writes, so the caller can wait for (or measure) the update each one starts.
@@ -308,4 +325,142 @@ export async function finishRun(
   await settled();
   scenario.held.delete(RUNNING_RUN);
   await settled();
+}
+
+/** The socket events each open page received, in order: a write is counted per page. */
+export class EventLog {
+  private readonly received = new Map<string, Array<{ event: string; message: unknown }>>();
+
+  constructor(sockets: Record<string, Socket>) {
+    for (const [name, socket] of Object.entries(sockets)) {
+      const events: Array<{ event: string; message: unknown }> = [];
+      this.received.set(name, events);
+      socket.onAny((event: string, message: unknown) => {
+        if (event !== 'delivered') events.push({ event, message });
+      });
+    }
+  }
+
+  /** Forgets what was received, so the next write is counted from here. */
+  clear(): void {
+    for (const events of this.received.values()) events.length = 0;
+  }
+
+  /** The messages of one event a page received since the last clear. */
+  of(page: string, event: string): unknown[] {
+    return (this.received.get(page) ?? []).filter((entry) => entry.event === event).map((entry) => entry.message);
+  }
+}
+
+/** The names a first load must not hold: what a person opens on a page reads it when it opens. */
+const OPENED_ON_DEMAND = ['description', 'decisions', 'subtasks', 'subtaskLines', 'brief', 'briefHead', 'prompt'];
+
+/** A value that holds something to show: a figure called `subtasks` is a count, not a subtask line. */
+function isContent(value: unknown): boolean {
+  return typeof value === 'string' ? value !== '' : typeof value === 'object' && value !== null;
+}
+
+function namesIn(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(namesIn);
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([name, inner]) => [...(isContent(inner) ? [name] : []), ...namesIn(inner)]);
+}
+
+/** What a first load holds that a page shows only when it opens: a description, a decision, a subtask line or a brief. */
+function openedOnDemand(answer: unknown): string[] {
+  const text = JSON.stringify(answer);
+  const found = namesIn(answer).filter((name) => OPENED_ON_DEMAND.includes(name));
+  // A run's name is the first line of its task's description; the lines after it are the description.
+  if (/Line [1-9]\d* of /.test(text)) found.push('a task description');
+  if (text.includes('Use the shop vocabulary')) found.push('a decision');
+  if (/"Task [ab]"/.test(text)) found.push('a subtask line');
+  if (text.includes('"parentKey"')) found.push('a subtask row');
+  return [...new Set(found)];
+}
+
+/**
+ * What the first load of each page that opens things on demand holds of them: the backlog page and its chat, the
+ * backlogs list, Done lately and the run lists. The Overview and Stats show running epics and figures of their own.
+ */
+export async function firstLoadsHold(app: TestApp): Promise<Record<string, string[]>> {
+  const reads = new RouteReads(app);
+  const [backlog, chat, list, done, active, all] = await Promise.all([
+    reads.json(`/backlogs/${BACKLOG}`),
+    reads.json(`/backlogs/${BACKLOG}/messages`),
+    shownBacklogs(reads),
+    reads.json('/overview/done'),
+    reads.json('/runs?part=active&q='),
+    reads.json('/runs?part=all&q='),
+  ]);
+  const loads = { backlog, chat, list, done, active, all };
+  return Object.fromEntries(Object.entries(loads).map(([name, answer]) => [name, openedOnDemand(answer)]));
+}
+
+/** What a page's messages hold that its last view already had; the first message must be a whole view. */
+export function repeatedParts(
+  first: Record<string, unknown> | null,
+  parts: ViewPart<Record<string, unknown>>[],
+): string[] {
+  const found: string[] = [];
+  let view = first;
+  for (const part of parts) {
+    if ('view' in part) {
+      found.push('a whole view');
+      view = part.view;
+      continue;
+    }
+    for (const [name, value] of Object.entries(part.changed)) {
+      if (JSON.stringify(view?.[name]) === JSON.stringify(value)) found.push(`${name} unchanged`);
+    }
+    view = applyViewPart(view, part) ?? view;
+  }
+  return found;
+}
+
+/** The items of a Done lately list that its messages send again though they did not change; a whole list after the first is one too. */
+export function repeatedItems(first: DoneLatelyItem[], parts: ListPart<DoneLatelyItem>[]): string[] {
+  const found: string[] = [];
+  let items = first;
+  for (const part of parts) {
+    if ('items' in part) {
+      found.push('a whole list');
+    } else {
+      const held = new Map(items.map((item) => [item.key, JSON.stringify(item)]));
+      for (const item of part.changed) {
+        if (held.get(item.key) === JSON.stringify(item)) found.push(`${item.key} unchanged`);
+      }
+    }
+    items = applyListPart(items, part, (item) => item.key) ?? items;
+  }
+  return found;
+}
+
+/** The bodies of the epic's documents among what the database returned: its plan, and the lines of its subtasks document. */
+export function epicDocuments(strings: string[]): string[] {
+  return strings.filter((text) => text.includes('"plan"') || /"Task [ab]"/.test(text));
+}
+
+/**
+ * What the database returns for `work` while the pages' reads wait: a page reads again only after what the server sent,
+ * so the meter holds only what the server does itself.
+ */
+export async function serverReads(app: TestApp, meter: SqliteMeter, work: () => Promise<void>): Promise<string[]> {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const real = global.fetch;
+  const reads = jest.spyOn(global, 'fetch').mockImplementation(async (...args) => {
+    await gate;
+    return real(...args);
+  });
+  try {
+    const { strings } = await meter.measure(async () => {
+      await work();
+      await published();
+      await app.app.get(StatsPush).settled();
+    });
+    return strings;
+  } finally {
+    release();
+    reads.mockRestore();
+  }
 }

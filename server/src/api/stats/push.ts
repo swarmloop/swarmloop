@@ -58,10 +58,19 @@ export class StatsPush implements OnModuleDestroy {
     });
   }
 
-  /** Stops listening and waits for the pass that is running. */
+  /** Stops listening and waits for the passes that are running or waiting. */
   async onModuleDestroy(): Promise<void> {
     this.stopListening();
-    await this.pass;
+    await this.settled();
+  }
+
+  /** Resolves when no pass is running or waiting, including a pass queued while an earlier one was awaited. */
+  async settled(): Promise<void> {
+    let awaited: Promise<void>;
+    do {
+      awaited = this.pass;
+      await awaited;
+    } while (awaited !== this.pass);
   }
 
   /** Records the socket's query, in place of an earlier one, and sends it the whole view. */

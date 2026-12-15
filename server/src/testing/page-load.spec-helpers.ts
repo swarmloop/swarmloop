@@ -1,7 +1,8 @@
 import type { Socket } from 'socket.io-client';
 import { DataSource } from 'typeorm';
 import { PhaseTimes } from '../core/output/phase-times';
-import type { OverviewView } from '../contract/views/overview/period';
+import type { ViewPart } from '../contract/views/live';
+import type { OverviewRange, OverviewView } from '../contract/views/overview/period';
 import { meterDatabase, type SqliteMeter } from '../api/sqlite-meter.spec-helpers';
 import { connect, newSocket, pass, stopOverview } from './live-clients.spec-helpers';
 import {
@@ -15,7 +16,7 @@ import {
   stepSubtask,
   type Scenario,
 } from './live-pages-scenario.spec-helpers';
-import { STALE_ON_CURRENT_CODE, type LivePages, type PageName } from './live-pages.spec-helpers';
+import type { LivePages, PageName } from './live-pages.spec-helpers';
 import { RouteReads } from './route-reads.spec-helpers';
 import { shownBacklogs } from './shown-backlog.spec-helpers';
 import { shownRuns } from './shown-runs.spec-helpers';
@@ -67,7 +68,9 @@ async function overviewBytes(app: TestApp, sockets: Socket[]): Promise<number> {
   const socket = await newSocket(app, sockets);
   await connect(socket);
   const answered = new Promise<number>((resolve) =>
-    socket.once('overview', (view: OverviewView) => resolve(JSON.stringify(view).length)),
+    socket.once('overview', (entry: { range: OverviewRange; part: ViewPart<OverviewView> }) =>
+      resolve(Buffer.byteLength(JSON.stringify(entry))),
+    ),
   );
   socket.emit('overview', { range: 'all', tz: TZ });
   const bytes = await answered;
@@ -230,7 +233,5 @@ export function printNumbers(
       .join(', ');
     lines.push(row([update.name, update.ms.toFixed(1), update.statements, update.characters, phases]));
   }
-  lines.push('', 'Parts a page holds stale after a change, until it reads again');
-  for (const [change, gaps] of Object.entries(STALE_ON_CURRENT_CODE)) lines.push(row([change, gaps.join(', ')]));
   process.stdout.write(`${lines.join('\n')}\n`);
 }

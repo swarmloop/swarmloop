@@ -284,11 +284,10 @@ export async function connect(socket: Socket): Promise<void> {
 }
 
 /**
- * Fake time moves the gateway's batch. The pass then waits for every publish that batch started, for each client to
- * receive what the server sent it (a marker sent after the publishes arrives after every message before it) and for the
- * reads the open pages made on it.
+ * Fake time moves the gateway's batch, and the server has sent every publish that batch started: each client has
+ * received what it sent (a marker sent after the publishes arrives after every message before it).
  */
-export async function pass(): Promise<void> {
+export async function published(): Promise<void> {
   await jest.advanceTimersByTimeAsync(BATCH_MS);
   // What a client sent before its acknowledgement has reached the server, so work the server started on it is counted.
   for (let started = -1; started !== backgroundWork().length;) {
@@ -297,6 +296,11 @@ export async function pass(): Promise<void> {
     await Promise.all(backgroundWork());
   }
   await delivered();
+}
+
+/** The batch is published, and the open pages have made the reads they make on what they received. */
+export async function pass(): Promise<void> {
+  await published();
   while (clientWork.size > 0) await Promise.all([...clientWork]);
   await reading();
 }
@@ -326,9 +330,13 @@ export async function delivered(): Promise<void> {
     .map(
       (client) =>
         new Promise<void>((resolve) => {
+          const settle = () => {
+            client.off('disconnect', settle);
+            resolve();
+          };
           // A client that leaves before it acknowledges has nothing more to receive.
-          client.once('disconnect', () => resolve());
-          (server?.get(client.id as string) as unknown as Socket).emit('delivered', resolve);
+          client.once('disconnect', settle);
+          (server?.get(client.id as string) as unknown as Socket).emit('delivered', settle);
         }),
     );
   await Promise.all(markers);

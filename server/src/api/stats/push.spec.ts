@@ -204,4 +204,29 @@ describe('StatsPush', () => {
 
     expect(asked).toHaveLength(1);
   });
+
+  it('settles when a refresh that nobody awaited has sent its changed part', async () => {
+    const { push, socket, sent, state } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+    state.next = view(9);
+
+    void push.refresh([visit], []);
+    await push.settled();
+
+    expect(sent.map(({ part }) => ('view' in part ? 'whole' : 'changed'))).toEqual(['whole', 'changed']);
+  });
+
+  it('settles only when a refresh queued behind a running pass is done too', async () => {
+    const { push, socket, sent, state } = setup();
+    await push.watch(socket('a'), { days: 0, tz: 0 });
+    state.next = view(10);
+    void push.refresh([visit], []);
+    await Promise.resolve();
+    state.next = view(11);
+    void push.refresh([visit], []);
+
+    await push.settled();
+
+    expect(sent.at(-1)?.part).toEqual({ changed: { totals: { runs: 11 } }, removed: [] });
+  });
 });
