@@ -89,11 +89,11 @@ describe('TaskLine', () => {
     }
   });
 
-  it('shows the turning ring for a working task row', () => {
+  it('shows the pulsing dot for a working task row', () => {
     render(<TaskLine run={runSummary()} selected={false} onOpen={vi.fn()} onRemove={vi.fn()} />);
 
     const icon = screen.getByRole('img', { name: 'Working' });
-    expect(icon.querySelector('path')).not.toBeNull();
+    expect(icon.querySelector('circle')).not.toBeNull();
     expect(icon).not.toHaveAttribute('data-testid', 'AutorenewIcon');
   });
 });

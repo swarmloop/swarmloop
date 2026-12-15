@@ -49,6 +49,8 @@ export function task(overrides: Partial<Task> = {}): Task {
     etaMs: null,
     mergeRequests: [],
     subtasks: [],
+    mergedAt: null,
+    subtaskCounts: null,
     ...overrides,
   };
 }
@@ -211,12 +213,18 @@ export function boardBacklog(): BacklogView {
         usd: 3,
         elapsedMs: 240_000,
         subtasks: [subtask('Write the header', 'run-f122-a'), subtask('Write the rows', 'run-f122-b')],
+        subtaskCounts: { merged: 0, running: 2, waiting: 0, total: 2 },
       }),
       boardTask('f123', 3, { status: 'running', runKey: 'run-f123', run: ASKING }),
       boardTask('f124', 4, { description: Array.from({ length: 14 }, (_, index) => `- Line ${index + 1}`).join('\n') }),
       boardTask('f130', 0, { milestone: 2 }),
       boardTask('f131', 0, { milestone: 3 }),
-      boardTask('f132', 0, { milestone: 4, status: 'merged', runKey: 'run-f132' }),
+      boardTask('f132', 0, {
+        milestone: 4,
+        status: 'merged',
+        runKey: 'run-f132',
+        mergedAt: '2026-01-05T10:00:00.000Z',
+      }),
       boardTask('f133', 0, { milestone: null }),
     ],
   });

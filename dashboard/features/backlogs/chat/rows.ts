@@ -16,6 +16,7 @@ export type ChatRow =
   | { type: 'message'; key: string; message: BacklogMessageView; offers: LiveOffer[] }
   | { type: 'proposal'; key: string; message: BacklogMessageView; milestone: Milestone; offers: LiveOffer[] }
   | { type: 'info'; key: string; sentence: string; attachments?: AttachmentRef[] }
+  | { type: 'decision'; key: string; sentence: string }
   | { type: 'problem'; key: string; sentence: string; reason: string; resume: boolean }
   | { type: 'working'; key: string; startedAt: string | null };
 
@@ -118,6 +119,10 @@ export function chatRows(chat: BacklogChatView, view: BacklogView, login: string
         at: event.at,
         row: { type: 'info' as const, key: `action-${index}`, sentence: actionSentence(view, event.facts) },
       })),
+    ...view.decisions.map((decision, index) => ({
+      at: decision.at,
+      row: { type: 'decision' as const, key: `decision-${index}`, sentence: `planner decided: ${decision.text}` },
+    })),
   ];
   const rows = dated.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((item) => item.row);
   const turn = turnRow(chat, login !== null && login === view.owner);

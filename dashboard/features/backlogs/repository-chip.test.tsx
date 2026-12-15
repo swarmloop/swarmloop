@@ -46,11 +46,11 @@ describe('RepositoryChip', () => {
     reading.state = 'pending';
   });
 
-  it('shows the turning ring while main is running', async () => {
+  it('shows the pulsing dot while main is running', async () => {
     const { container } = render(<RepositoryChip repository="api" />);
 
     await screen.findByLabelText('api: main is running');
-    expect(container.querySelector('svg path')).not.toBeNull();
+    expect(container.querySelector('svg circle')).not.toBeNull();
     expect(container.querySelector('[data-testid="AutorenewIcon"]')).toBeNull();
   });
 });

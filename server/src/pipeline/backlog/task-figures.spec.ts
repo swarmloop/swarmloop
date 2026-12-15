@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { meterDatabase, type SqliteMeter } from '../../api/sqlite-meter.spec-helpers';
+import { REASON } from '../../contract/states/run-state';
 import { writeRunState, type RunStateChange } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { CallStart } from '../../history/agent-calls/agent-call';
@@ -14,6 +15,10 @@ const SECOND = 1000;
 const DONE: RunStateChange = {
   status: 'done',
   merge: { closed: { repo: 'web', by: null, at: '2026-01-01T00:00:00.000Z' } },
+};
+
+const MERGED: RunStateChange['merge'] = {
+  merged: { web: { sha: 'abc', by: null, at: '2026-01-01T00:00:00.000Z', url: null } },
 };
 
 async function withFigures(
@@ -237,6 +242,75 @@ describe('TaskFigures', () => {
     }));
 
   it('shows a task whose run has not started as zeros', () => {
-    expect(noFigures()).toEqual({ step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtasks: [] });
+    expect(noFigures()).toEqual({
+      step: null,
+      usd: 0,
+      elapsedMs: 0,
+      etaMs: null,
+      mergeRequests: [],
+      subtasks: [],
+      mergedAt: null,
+      subtaskCounts: null,
+    });
   });
+
+  it('gives a merged task the time its run merged, and an unmerged one none', () =>
+    withFigures(async ({ figures, runs }) => {
+      await open(runs, 'merged-1');
+      await open(runs, 'going-1');
+      await open(runs, 'closed-1');
+      const merged = await runs.change('merged-1', (row) => {
+        writeRunState(row, { status: 'done', merge: MERGED, doneAt: '2026-02-03T04:05:06.000Z' });
+      });
+      const closed = await runs.change('closed-1', (row) => writeRunState(row, DONE));
+
+      const found = (
+        await figures.of(
+          new Map([
+            ['merged-1', merged],
+            ['going-1', (await runs.findRun('going-1'))!],
+            ['closed-1', closed],
+          ]),
+        )
+      ).byRun;
+
+      expect(found.get('merged-1')?.mergedAt).toBe('2026-02-03T04:05:06.000Z');
+      expect(found.get('going-1')?.mergedAt).toBeNull();
+      expect(found.get('closed-1')?.mergedAt).toBeNull();
+    }));
+
+  it('counts the subtasks of an epic by state with skipped left out, and none for a task that has not split', () =>
+    withFigures(async ({ figures, runs }) => {
+      const parent = await open(runs, 'epic-1', { status: 'running' }, true);
+      await openChild(runs, parent.id, 'sub-a', 'Merged part', { status: 'done', merge: MERGED });
+      await openChild(runs, parent.id, 'sub-b', 'Running part', { status: 'running' });
+      await openChild(runs, parent.id, 'sub-c', 'Green part', {
+        status: 'waiting',
+        reason: { code: REASON.readyToMerge, message: 'ready', on: 'merge' },
+      });
+      await openChild(runs, parent.id, 'sub-d', 'Checks wait part', { status: 'waiting' });
+      await openChild(runs, parent.id, 'sub-e', 'Planned part', {
+        status: 'waiting',
+        currentStep: 'requirements',
+        reason: { code: REASON.notStarted, message: 'not started', on: 'backlog' },
+      });
+      await openChild(runs, parent.id, 'sub-f', 'Closed part', DONE);
+      await openChild(runs, parent.id, 'sub-g', 'Skipped part', {
+        status: 'done',
+        reason: { code: REASON.skipped, message: 'skipped' },
+      });
+      await open(runs, 'plain-1');
+
+      const found = (
+        await figures.of(
+          new Map([
+            ['epic-1', (await runs.findRun('epic-1'))!],
+            ['plain-1', (await runs.findRun('plain-1'))!],
+          ]),
+        )
+      ).byRun;
+
+      expect(found.get('epic-1')?.subtaskCounts).toEqual({ merged: 1, running: 3, waiting: 2, total: 6 });
+      expect(found.get('plain-1')?.subtaskCounts).toBeNull();
+    }));
 });

@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import { taskStateWord } from '@contract/states/state-words';
 import { localTime } from '../../../lib/format/format';
 import { useCompactBoard } from './compact-layout';
-import type { Task } from './milestone-groups';
+import type { Task } from '../drag/milestone-groups';
 import { CostCell, ROW_COLUMNS, ROW_GAP, ROW_PADDING, StateCell, TimeCell } from './task-cells';
 
 type Subtask = Task['subtasks'][number];

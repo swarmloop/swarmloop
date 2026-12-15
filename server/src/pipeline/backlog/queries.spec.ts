@@ -5,6 +5,7 @@ import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { milestoneWork } from '../../contract/steps/milestone-work';
 import { PhaseTimes } from '../../core/output/phase-times';
 import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { writeRunState } from '../../history/run-state';
 import { backlogHarness } from './main/backlog.spec-helpers';
 import { backlogQueriesOn } from './queries.spec-helpers';
 
@@ -73,7 +74,24 @@ describe('BacklogQueries view', () => {
 
       const view = await backlogQueriesOn(h.db.app, h.db.clock).view('shop');
 
-      expect(view.tasks[0]).toMatchObject({ usd: 3, subtasks: [{ runKey: 'pay-1-a', usd: 2 }] });
+      expect(view.tasks[0]).toMatchObject({
+        usd: 3,
+        subtasks: [{ runKey: 'pay-1-a', usd: 2 }],
+        mergedAt: null,
+        subtaskCounts: { merged: 0, running: 1, waiting: 0, total: 1 },
+      });
+
+      const merge = { merged: { web: { sha: 'abc', by: null, at: '2026-01-01T00:00:00.000Z', url: null } } };
+      await h.runs.change('pay-1-a', (row) => writeRunState(row, { status: 'done', merge }));
+      await h.runs.change('pay-1', (row) =>
+        writeRunState(row, { status: 'done', merge, doneAt: '2026-02-03T04:05:06.000Z' }),
+      );
+      const merged = await backlogQueriesOn(h.db.app, h.db.clock).view('shop');
+
+      expect(merged.tasks[0]).toMatchObject({
+        mergedAt: '2026-02-03T04:05:06.000Z',
+        subtaskCounts: { merged: 1, running: 0, waiting: 0, total: 1 },
+      });
       expect(view.milestones[0].cost).toEqual({ usd: 3.5, tasksUsd: 3, plannerUsd: 0.5 });
       expect(view.milestones[0].etaMs).toBeGreaterThan(0);
     }));

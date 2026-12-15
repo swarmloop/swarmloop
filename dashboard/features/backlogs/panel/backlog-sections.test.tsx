@@ -15,15 +15,16 @@ const view = backlogView({
 });
 
 describe('BacklogSections', () => {
-  it('folds the requirements and the decisions under their counts', async () => {
+  it('folds the requirements under their count and has no Decisions section', async () => {
     render(<BacklogSections view={view} />);
 
     expect(screen.getByRole('button', { name: 'Requirements (2)' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Label printed')).not.toBeInTheDocument();
     expect(screen.queryByText('Use cards only')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Decisions (1)' }));
-    expect(screen.getByText('Use cards only')).toBeInTheDocument();
-    expect(screen.getByText(/^ada · /)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Decisions/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Requirements (2)' }));
+    expect(screen.getByText('Label printed')).toBeInTheDocument();
+    expect(screen.queryByText('Use cards only')).not.toBeInTheDocument();
   });
 
   it('shows each milestone its requirements with their marks and what closed them', async () => {

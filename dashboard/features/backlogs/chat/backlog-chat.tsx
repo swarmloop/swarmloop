@@ -40,6 +40,8 @@ export function BacklogChat({ view, chat, login, about = null, onView, onChat }:
     switch (row.type) {
       case 'older':
         return <InfoLine key={row.key} sentence={row.sentence} />;
+      case 'decision':
+        return <InfoLine key={row.key} sentence={row.sentence} />;
       case 'info':
         return (
           <Box key={row.key}>
