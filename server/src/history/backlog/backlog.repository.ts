@@ -102,9 +102,15 @@ export class BacklogRepository implements BacklogWriters {
     return tasksOn(this.dataSource.manager, backlogId);
   }
 
-  /** The tasks of a backlog in plan order, with the run row of each started task by its run key, from the one read. */
-  taskRuns(backlogId: number): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
-    return taskRunsOn(this.dataSource.manager, backlogId);
+  /**
+   * The tasks of a backlog in plan order, with the run row of each started task by its run key, from the one read;
+   * `only` narrows them to some slugs or some milestones.
+   */
+  taskRuns(
+    backlogId: number,
+    only?: Parameters<typeof taskRunsOn>[2],
+  ): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
+    return taskRunsOn(this.dataSource.manager, backlogId, only);
   }
 
   /** One task of a backlog by its slug with its run row; null when the backlog holds none. */
@@ -140,6 +146,11 @@ export class BacklogRepository implements BacklogWriters {
     return reads.findTaskOfRun(this.dataSource.manager, run);
   }
 
+  /** For each run key, the key of the backlog task run it belongs to: its own, or its epic's; keys of no task are left out. */
+  taskKeysOf(runKeys: string[]): Promise<Map<string, string>> {
+    return reads.taskKeysOf(this.dataSource.manager, runKeys);
+  }
+
   /** The backlog, milestone and task slug of each run key that a task holds; other keys are left out. */
   labelsFor(runKeys: string[]): Promise<Map<string, RunBacklog>> {
     return reads.labelsFor(this.dataSource.manager, runKeys);
@@ -152,6 +163,11 @@ export class BacklogRepository implements BacklogWriters {
 
   decisions(backlogId: number): Promise<DecisionRecord[]> {
     return reads.decisions(this.dataSource.manager, backlogId);
+  }
+
+  /** The newest `count` decisions, oldest first, and how many the backlog has. */
+  decisionTail(backlogId: number, count: number): Promise<{ added: DecisionRecord[]; total: number }> {
+    return reads.decisionTail(this.dataSource.manager, backlogId, count);
   }
 
   /** The newest events first. */

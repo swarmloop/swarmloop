@@ -499,6 +499,7 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
   );
   return {
     backlogs,
+    chat: db.app.get(BacklogChatRepository),
     /** The live hub the backlog repository tells once a transaction has committed. */
     hub,
     queries,

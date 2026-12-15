@@ -188,7 +188,9 @@ describe('LiveHub', () => {
     const change: BacklogChange = {
       backlog: 'main',
       own: false,
+      mergeMode: false,
       tasks: ['first'],
+      descriptions: [],
       removedTasks: [],
       milestones: [1],
       decisions: 1,

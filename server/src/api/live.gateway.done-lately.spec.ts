@@ -10,6 +10,7 @@ import {
   clientOf,
   doneOf,
   noPush,
+  noBacklogLive,
   noStats,
   noUsage,
   rowsOf,
@@ -45,6 +46,7 @@ describe('LiveGateway Done lately', () => {
       done.service,
       noPush(),
       noStats(),
+      noBacklogLive(),
     );
     const server = serverOf(1, []);
     gateway.server = server;

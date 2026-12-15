@@ -8,8 +8,8 @@ import { runsPage } from '../../test/fixtures/runs-page';
 import { statsView } from '../../test/fixtures/stats-fixtures';
 import {
   LiveBridgeProvider,
+  useBacklogEvents,
   useBacklogLastMessage,
-  useBacklogStamp,
   useLiveActions,
   useLiveBridge,
 } from './use-live-bridge';
@@ -22,10 +22,7 @@ let watch: (key: string | null) => void = () => undefined;
 let setList: (runs: RunSummary[]) => void = () => undefined;
 
 function Probe() {
-  const { runs, loaded, flow, logs, events, connected, paused, statusStamp, backlogStamps } = useLiveBridge(
-    (snapshot) => snapshot,
-  );
-  const shopStamp = useBacklogStamp('shop');
+  const { runs, loaded, flow, logs, events, connected, paused, statusStamp } = useLiveBridge((snapshot) => snapshot);
   const shopLast = useBacklogLastMessage('shop');
   const { watchRun, setRuns } = useLiveActions();
   useEffect(() => {
@@ -37,8 +34,6 @@ function Probe() {
       <p>{connected ? 'live' : 'offline'}</p>
       <p>{paused ? 'paused' : 'running'}</p>
       <p>stamp {statusStamp}</p>
-      <p>backlogs {JSON.stringify(backlogStamps)}</p>
-      <p>shop stamp {shopStamp}</p>
       <p>shop last {shopLast ?? 'none'}</p>
       <p>{loaded ? 'loaded' : 'not loaded'}</p>
       {runs.map((run) => (
@@ -291,28 +286,46 @@ describe('useLiveBridge', () => {
     expect(screen.getByText('shop last 2026-11-30T10:00:00Z')).toBeInTheDocument();
   });
 
-  it('moves the stamp of one backlog on a backlog event and on a run row with its label', () => {
+  it('hands each backlog event to a subscriber in the order it arrived, even when several come in one render', () => {
+    const heard: string[] = [];
+    function Subscriber() {
+      useBacklogEvents((entry) => heard.push(`${entry.backlog}:${entry.items?.decisionCount ?? 'none'}`));
+      return null;
+    }
+    render(<Subscriber />, { wrapper: LiveBridgeProvider });
+
+    act(() => {
+      receive('backlog', { backlog: 'shop', items: { decisionCount: 1 } });
+      receive('backlog', { backlog: 'api' });
+      receive('backlog', { backlog: 'shop', items: { decisionCount: 2 } });
+    });
+
+    expect(heard).toEqual(['shop:1', 'api:none', 'shop:2']);
+  });
+
+  it('stops handing events to a subscriber that unmounted, and moves nothing for a run change of a labelled run', () => {
+    const heard: string[] = [];
+    function Subscriber() {
+      useBacklogEvents((entry) => heard.push(entry.backlog));
+      return null;
+    }
     const counts = { active: 1, 'needs-you': 0, working: 1, done: 0, planned: 0, all: 1 };
-    const labelled = (name: string) => ({ ...runSummary(), backlog: { name, milestone: 3 } });
-    render(<Probe />, { wrapper: LiveBridgeProvider });
-    expect(screen.getByText('backlogs {}')).toBeInTheDocument();
+    const { unmount } = render(
+      <>
+        <Probe />
+        <Subscriber />
+      </>,
+      { wrapper: LiveBridgeProvider },
+    );
 
+    act(() =>
+      receive('run', { rows: [{ ...runSummary(), backlog: { name: 'shop', milestone: 3 } }], removed: [], counts }),
+    );
+    expect(heard).toEqual([]);
+
+    unmount();
     act(() => receive('backlog', { backlog: 'shop' }));
-    expect(screen.getByText('backlogs {"shop":1}')).toBeInTheDocument();
-    expect(screen.getByText('shop stamp 1')).toBeInTheDocument();
-
-    act(() => receive('run', { rows: [labelled('api')], removed: [], counts }));
-    expect(screen.getByText('backlogs {"shop":1,"api":1}')).toBeInTheDocument();
-
-    // The same row sent again, as a cost tick does, moves nothing.
-    act(() => receive('run', { rows: [labelled('api')], removed: [], counts }));
-    expect(screen.getByText('backlogs {"shop":1,"api":1}')).toBeInTheDocument();
-
-    act(() => receive('run', { rows: [{ ...labelled('api'), status: 'done' }], removed: [], counts }));
-    expect(screen.getByText('backlogs {"shop":1,"api":2}')).toBeInTheDocument();
-
-    act(() => receive('run', { rows: [runSummary()], removed: [], counts }));
-    expect(screen.getByText('backlogs {"shop":1,"api":2}')).toBeInTheDocument();
+    expect(heard).toEqual([]);
   });
 
   it('applies a usage event to the held row and keeps the latest entry per run', () => {

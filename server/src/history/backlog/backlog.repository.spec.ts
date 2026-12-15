@@ -422,13 +422,15 @@ describe('BacklogRepository', () => {
         const empty = {
           backlog: 'swarmloop',
           own: false,
+          mergeMode: false,
           milestones: [],
           decisions: 0,
           requirements: false,
           events: 0,
+          descriptions: [],
         };
         expect(backlogChanges).toEqual([
-          { ...empty, tasks: ['one'], removedTasks: [] },
+          { ...empty, tasks: ['one'], descriptions: ['one'], removedTasks: [] },
           { ...empty, tasks: [], removedTasks: ['one'] },
         ]);
         expect(labels).toEqual(['one-1', 'one-1']);
@@ -466,13 +468,52 @@ describe('BacklogRepository', () => {
           {
             backlog: 'swarmloop',
             own: true,
+            mergeMode: false,
             tasks: ['first', 'second'],
+            descriptions: ['first', 'second'],
             removedTasks: [],
             milestones: [2],
             decisions: 1,
             requirements: true,
             events: 1,
           },
+        ]);
+      }));
+
+    it('reports a merge mode change, and not a pause, with the milestone a task moved from', () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const first = await backlogs.saveMilestone({
+          backlogId: id,
+          number: 1,
+          title: 'A',
+          goal: '',
+          status: 'active',
+          createdAt: NOW,
+        });
+        const second = await backlogs.saveMilestone({
+          backlogId: id,
+          number: 2,
+          title: 'B',
+          goal: '',
+          status: 'proposed',
+          createdAt: NOW,
+        });
+        const saved = await backlogs.saveTask(task(id, 'one', { milestoneId: first.id as number, depends: [] }));
+        const { backlogChanges } = heardBy(db);
+        const backlog = (await backlogs.findBacklog('swarmloop'))!;
+
+        await backlogs.transaction(async (writers) => {
+          await writers.saveBacklog({ ...backlog, paused: true });
+          await writers.saveTask({ ...saved, milestoneId: second.id as number });
+        });
+        await backlogs.transaction((writers) =>
+          writers.saveBacklog({ ...backlog, mergeMode: 'green' }).then(() => undefined),
+        );
+
+        expect(backlogChanges.map((change) => [change.mergeMode, change.milestones.sort()])).toEqual([
+          [false, [1, 2]],
+          [true, []],
         ]);
       }));
 

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklog, getBacklogChat, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
 import { receive } from '../../test/environment/fake-socket';
-import { backlogChatView, backlogView, chatMessage, summaryOf } from '../../test/fixtures/backlog-fixtures';
+import { backlogView, chatMessage, summaryOf } from '../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
 import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../shell';
@@ -50,8 +50,9 @@ beforeEach(() => {
   window.localStorage.clear();
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(listBacklogs).mockResolvedValue([{ ...summaryOf(backlogView()), lastMessageAt: OLD }]);
-  vi.mocked(getBacklog).mockResolvedValue(backlogView());
-  vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView({ messages: [chatMessage({ createdAt: OLD })] }));
+  // The dot reads the list and the event only: the api refuses the backlog page and its chat.
+  vi.mocked(getBacklog).mockRejectedValue(new Error('GET /backlogs/:name is refused'));
+  vi.mocked(getBacklogChat).mockRejectedValue(new Error('GET /backlogs/:name/messages is refused'));
 });
 
 describe('PlannerButton', () => {

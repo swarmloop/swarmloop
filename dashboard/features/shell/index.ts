@@ -7,8 +7,8 @@ export { useCommandOutcome } from './live/use-command-outcome';
 export {
   LiveBridgeProvider,
   useActiveRuns,
+  useBacklogEvents,
   useBacklogLastMessage,
-  useBacklogStamp,
   useCommandEnds,
   useLiveActions,
   useLiveBridge,

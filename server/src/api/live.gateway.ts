@@ -15,6 +15,7 @@ import { ClientToServerEvents, LiveEvents, ServerToClientEvents } from '../contr
 import { RunQueriesService } from './run-queries/run-queries.service';
 import { LiveFlowRooms, room } from './live-flow-rooms';
 import { DoneLatelyService } from './done-lately/done-lately.service';
+import { BacklogLive } from './backlogs/backlog-live';
 import { LivePublisher } from './live-publisher';
 import { LivePush } from './overview/live-push';
 import { input } from '../core/input/pipe';
@@ -89,9 +90,19 @@ export class LiveGateway
     private readonly doneLately: DoneLatelyService,
     private readonly overviewPush: LivePush,
     private readonly stats: StatsController,
+    backlogLive: BacklogLive,
   ) {
     this.flows = new LiveFlowRooms(runs, () => this.server);
-    this.publisher = new LivePublisher(rows, clock, usage, doneLately, overviewPush, this.flows, () => this.server);
+    this.publisher = new LivePublisher(
+      rows,
+      clock,
+      usage,
+      doneLately,
+      overviewPush,
+      this.flows,
+      backlogLive,
+      () => this.server,
+    );
   }
 
   /** A socket needs the session cookie or a personal token, like a request. */

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ActiveMilestoneSummary, BacklogSummary } from '../../contract/backlog/backlog';
 import { settled } from '../../contract/steps/subtask';
 import { type PhaseTimes, timed } from '../../core/output/phase-times';
+import type { BacklogRecord } from '../../history/backlog/writers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { type MilestoneRow, type SummaryTask, BacklogSummaryReads } from '../../history/backlog/summary-reads';
@@ -21,13 +22,19 @@ export class BacklogSummaries {
   ) {}
 
   async list(phases?: PhaseTimes): Promise<BacklogSummary[]> {
-    const [backlogs, milestones, changedAt, lastMessageAt] = await timed(phases, 'backlogs', () =>
-      Promise.all([
-        this.backlogs.listBacklogs(),
-        this.reads.milestones(),
-        this.reads.changedAt(),
-        this.reads.lastMessageAt(),
-      ]),
+    return this.summarize(await this.backlogs.listBacklogs(), phases);
+  }
+
+  /** The summary of one backlog, from the same reads narrowed to it; null when there is none of this name. */
+  async of(name: string): Promise<BacklogSummary | null> {
+    const backlog = await this.backlogs.findBacklog(name);
+    return backlog === null ? null : (await this.summarize([backlog], undefined, backlog.id))[0];
+  }
+
+  /** The summaries of `backlogs`; `only` is the id of the one backlog that narrows each read to it. */
+  private async summarize(backlogs: BacklogRecord[], phases?: PhaseTimes, only?: number): Promise<BacklogSummary[]> {
+    const [milestones, changedAt, lastMessageAt] = await timed(phases, 'backlogs', () =>
+      Promise.all([this.reads.milestones(only), this.reads.changedAt(only), this.reads.lastMessageAt(only)]),
     );
     const active = milestones.filter((milestone) => milestone.status === 'active');
     const ids = active.map((milestone) => milestone.id);

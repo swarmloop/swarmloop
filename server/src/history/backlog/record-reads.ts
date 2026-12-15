@@ -95,6 +95,34 @@ export async function findTaskOfRun(manager: EntityManager, run: RunEntity): Pro
   return epic ? findTaskByRunKey(manager, epic.key) : null;
 }
 
+/**
+ * For each run key, the key of the backlog task run it belongs to: its own, or its epic's. A key of no task is left
+ * out. It reads only the key, parent and backlog columns, whatever the number of keys.
+ */
+export async function taskKeysOf(manager: EntityManager, runKeys: string[]): Promise<Map<string, string>> {
+  const owners = new Map<string, string>();
+  if (runKeys.length === 0) return owners;
+  const runs = await manager.find(RunEntity, {
+    select: { key: true, backlogId: true, parentRunId: true },
+    where: { key: In(runKeys) },
+  });
+  for (const run of runs) if (run.backlogId !== null) owners.set(run.key, run.key);
+  const parentIds = runs.flatMap((run) =>
+    run.backlogId === null && run.parentRunId !== null ? [run.parentRunId] : [],
+  );
+  if (parentIds.length === 0) return owners;
+  const parents = await manager.find(RunEntity, {
+    select: { id: true, key: true },
+    where: { id: In(parentIds), backlogId: Not(IsNull()) },
+  });
+  const keyOfParent = new Map(parents.map((parent) => [parent.id, parent.key]));
+  for (const run of runs) {
+    const parent = run.parentRunId === null ? undefined : keyOfParent.get(run.parentRunId);
+    if (run.backlogId === null && parent !== undefined) owners.set(run.key, parent);
+  }
+  return owners;
+}
+
 /** The backlog, milestone and task slug of each run key that a task holds; other keys are left out. */
 export async function labelsFor(manager: EntityManager, runKeys: string[]): Promise<Map<string, RunBacklog>> {
   const labels = new Map<string, RunBacklog>();
@@ -154,6 +182,19 @@ export async function acceptedMilestoneRuns(manager: EntityManager): Promise<Acc
 
 export async function decisions(manager: EntityManager, backlogId: number): Promise<DecisionRecord[]> {
   return manager.find(DecisionEntity, { where: { backlogId }, order: { id: 'ASC' } });
+}
+
+/** The newest `count` decisions, oldest first, and how many the backlog has; none are read for a count of 0. */
+export async function decisionTail(
+  manager: EntityManager,
+  backlogId: number,
+  count: number,
+): Promise<{ added: DecisionRecord[]; total: number }> {
+  const [newest, total] = await Promise.all([
+    count > 0 ? manager.find(DecisionEntity, { where: { backlogId }, order: { id: 'DESC' }, take: count }) : [],
+    manager.count(DecisionEntity, { where: { backlogId } }),
+  ]);
+  return { added: newest.reverse(), total };
 }
 
 /** The newest events first. */

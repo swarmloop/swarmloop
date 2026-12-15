@@ -3,6 +3,7 @@ import type { PhaseTimes } from '../core/output/phase-times';
 import type { LiveRunUsage } from '../contract/views/live';
 import type { BacklogChange, LiveChange } from '../live/change';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
+import type { BacklogLive } from './backlogs/backlog-live';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import type { LiveGateway } from './live.gateway';
 import type { OverviewQuery } from './overview/figures/kept-overview';
@@ -21,7 +22,9 @@ export function backlogWritten(backlog = 'main'): BacklogChange {
   return {
     backlog,
     own: false,
+    mergeMode: false,
     tasks: ['task'],
+    descriptions: [],
     removedTasks: [],
     milestones: [],
     decisions: 0,
@@ -77,6 +80,11 @@ export function pushOf() {
 /** A live push for specs that are not about the Overview. */
 export function noPush(): LivePush {
   return pushOf().push;
+}
+
+/** A backlog live service for specs that are not about backlogs: it has no event for any batch. */
+export function noBacklogLive(): BacklogLive {
+  return { parts: async () => [] } as unknown as BacklogLive;
 }
 
 /** A Stats report for specs that are not about Stats: it answers an empty view. */

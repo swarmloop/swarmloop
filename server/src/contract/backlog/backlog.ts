@@ -2,6 +2,9 @@ import type { RunOutcome, RunState, StateReason } from '../states/run-state';
 import type { AttachmentRef } from '../documents/attachments';
 import type { SubtaskStatus } from '../steps/subtask';
 
+/** How many of a backlog's newest events its page shows. */
+export const BACKLOG_EVENTS_SHOWN = 50;
+
 /** `green` merges a task on green; `ok` waits for the owner. */
 export type MergeMode = 'green' | 'ok';
 export type MilestoneStatus = 'proposed' | 'queued' | 'active' | 'accepted';

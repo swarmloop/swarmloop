@@ -10,6 +10,7 @@ import {
   clientOf,
   noDone,
   noPush,
+  noBacklogLive,
   noStats,
   backlogWritten,
   rowsOf,
@@ -45,6 +46,7 @@ async function scenario(act: (hub: LiveHub) => void, options: { entries?: LiveRu
       noDone(),
       noPush(),
       noStats(),
+      noBacklogLive(),
     );
     const toRooms: Array<{ room: string; entry: unknown }> = [];
     const server = serverOf(1, options.watched ?? ['run:run-1'], toRooms);
@@ -128,6 +130,7 @@ describe('what the gateway sends to the room of an epic', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       const toRooms: Array<{ room: string; entry: unknown }> = [];
       const server = serverOf(1, ['run:epic'], toRooms);
@@ -222,6 +225,7 @@ describe('the slow line of a live update', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -232,7 +236,7 @@ describe('the slow line of a live update', () => {
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
         'live update of run-1 took 1500 ms: wait log 1 ms, eta table 2 ms, re-read 3 ms, documents 4 ms, states 5 ms, ' +
-          'waits 6 ms, spend 7 ms, assemble 8 ms, diff 0 ms, send 0 ms, done lately 0 ms, overview 0 ms; read runs run-1, epic',
+          'waits 6 ms, spend 7 ms, assemble 8 ms, diff 0 ms, send 0 ms, backlogs 0 ms, done lately 0 ms, overview 0 ms; read runs run-1, epic',
       );
     } finally {
       jest.useRealTimers();
@@ -256,6 +260,7 @@ describe('the slow line of a live update', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();

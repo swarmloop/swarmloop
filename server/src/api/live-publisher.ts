@@ -6,6 +6,7 @@ import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { Clock } from '../core/clock';
 import { PhaseTimes, SLOW_MS } from '../core/output/phase-times';
 import type { BacklogChange, LiveChange } from '../live/change';
+import type { BacklogLive } from './backlogs/backlog-live';
 import { DoneLatelyChanges } from './done-lately/changes';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import { type LiveFlowRooms, room } from './live-flow-rooms';
@@ -33,6 +34,7 @@ export class LivePublisher {
     private readonly doneLately: DoneLatelyService,
     private readonly overviewPush: LivePush,
     private readonly flows: LiveFlowRooms,
+    private readonly backlogLive: BacklogLive,
     private readonly server: () => Server<ClientToServerEvents, ServerToClientEvents>,
   ) {}
 
@@ -72,6 +74,9 @@ export class LivePublisher {
         read = update.read;
         doneTouched = await this.publishChanged(changes, update, phases);
       }
+      if (changes.length > 0 || backlogChanges.length > 0) {
+        await phases.time('backlogs', () => this.publishBacklogs(batch));
+      }
       await phases.time('send', () => this.sendUsage(spent));
       if (this.doneChanges.hasBaseline() && this.changes.hasBaseline()) {
         if (doneTouched || doneDue) {
@@ -89,6 +94,13 @@ export class LivePublisher {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'live update failed';
       this.logger.error(message);
+    }
+  }
+
+  /** One `backlog` event per backlog the batch wrote to or whose task runs it changed, with only the changed items. */
+  private async publishBacklogs(batch: LiveBatch): Promise<void> {
+    for (const part of await this.backlogLive.parts(batch)) {
+      this.server().emit('backlog', part);
     }
   }
 

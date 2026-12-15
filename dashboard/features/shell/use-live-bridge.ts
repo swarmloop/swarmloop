@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactElement, ReactNode } from 'react';
-import { createContext, createElement, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, createElement, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getRunLogPage } from '../../lib/endpoints/endpoints';
 import { liveSocket } from '../../lib/live';
 import type { FlowView, RunSummary, StatsView } from '@contract/api';
@@ -21,7 +21,7 @@ import type { OverviewRange, OverviewView } from '@contract/views/overview/perio
 import type { Part, PartCounts, RunChange, RunsPage, RunsQuery } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
 import { applyUsage } from './live/apply-usage';
-import { BacklogLive } from './live/backlog-live';
+import { onBacklog } from './live/backlog-live';
 import { LogFollower } from './live/log-follower';
 import { RunRowsLive, sameQuery } from './live/run-rows-live';
 import { onDone, onOverview, onStats } from './live/views-live';
@@ -51,8 +51,6 @@ interface LiveSnapshot {
   statusStamp: number;
   /** Moves on every live run change, so a filtered or paged view can read its page again from the server. */
   listStamp: number;
-  /** Per backlog, a number that moves when its conversation or one of its runs changes. */
-  backlogStamps: Record<string, number>;
   /** Per backlog, when its newest planner or person message was written, from the `backlog` events that carried one. */
   lastMessageAt: Record<string, string>;
   /** The flow of the watched run. */
@@ -78,6 +76,8 @@ interface LiveSnapshot {
 interface LiveStore {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => LiveSnapshot;
+  /** Hears each `backlog` event, one after another in the order they arrive, none lost between renders. */
+  subscribeBacklog: (listener: (entry: LiveBacklog) => void) => () => void;
   setRuns: (next: RunSummary[] | ((current: RunSummary[]) => RunSummary[])) => void;
   /** Sets the query the list shows; a changed part, text, filter or cursor clears the rows until its page arrives. */
   showList: (
@@ -116,7 +116,6 @@ function createStore(): LiveStore {
     listing: false,
     statusStamp: 0,
     listStamp: 0,
-    backlogStamps: {},
     lastMessageAt: {},
     flow: null,
     logs: [],
@@ -132,8 +131,8 @@ function createStore(): LiveStore {
   let overviewQuery: { range: OverviewRange; tz: number } | null = null;
   let statsQuery: { days: number; tz: number } | null = null;
   const rows = new RunRowsLive();
-  const backlogs = new BacklogLive();
   const listeners = new Set<() => void>();
+  const backlogListeners = new Set<(entry: LiveBacklog) => void>();
   const update = (patch: Partial<LiveSnapshot>): void => {
     snapshot = { ...snapshot, ...patch };
     listeners.forEach((listener) => listener());
@@ -150,6 +149,12 @@ function createStore(): LiveStore {
       };
     },
     getSnapshot: () => snapshot,
+    subscribeBacklog(listener) {
+      backlogListeners.add(listener);
+      return () => {
+        backlogListeners.delete(listener);
+      };
+    },
     setRuns: (next) => update({ runs: typeof next === 'function' ? next(snapshot.runs) : next, loaded: true }),
     showList(part, q, filters = {}, cursor) {
       const view: RunsQuery = { part, q, ...(cursor === undefined ? {} : { cursor }), ...filters };
@@ -216,8 +221,7 @@ function createStore(): LiveStore {
       };
       const onDisconnect = (): void => update({ connected: false });
       const onRuns = (page: RunsPage): void => update(rows.onRuns(snapshot, page));
-      const onRun = (change: RunChange): void =>
-        update({ ...rows.onRun(snapshot, change), ...backlogs.onRun(snapshot, change) });
+      const onRun = (change: RunChange): void => update(rows.onRun(snapshot, change));
       const onFlow = (part: LiveFlow): void => {
         if (part.key === watched) {
           update({ flow: applyFlowPart(snapshot.flow, part) });
@@ -235,7 +239,10 @@ function createStore(): LiveStore {
       };
       const onUsage = (entry: LiveRunUsage): void =>
         update({ runs: applyUsage(snapshot.runs, entry), usage: { ...snapshot.usage, [entry.key]: entry } });
-      const onBacklog = (entry: LiveBacklog): void => update(backlogs.onBacklog(snapshot, entry));
+      const onBacklogEvent = (entry: LiveBacklog): void => {
+        update(onBacklog(snapshot, entry));
+        backlogListeners.forEach((listener) => listener(entry));
+      };
       const onDoneLately = (part: ListPart<DoneLatelyItem>): void => update(onDone(snapshot, part));
       const onOverviewPart = (entry: { range: OverviewRange; part: ViewPart<OverviewView> }): void =>
         update(onOverview(snapshot, entry));
@@ -250,7 +257,7 @@ function createStore(): LiveStore {
       socket.on('flow', onFlow);
       socket.on('log', onLog);
       socket.on('events', onEvents);
-      socket.on('backlog', onBacklog);
+      socket.on('backlog', onBacklogEvent);
       socket.on('usage', onUsage);
       socket.on('done', onDoneLately);
       socket.on('overview', onOverviewPart);
@@ -268,7 +275,7 @@ function createStore(): LiveStore {
         socket.off('flow', onFlow);
         socket.off('log', onLog);
         socket.off('events', onEvents);
-        socket.off('backlog', onBacklog);
+        socket.off('backlog', onBacklogEvent);
         socket.off('usage', onUsage);
         socket.off('done', onDoneLately);
         socket.off('overview', onOverviewPart);
@@ -306,9 +313,17 @@ export function useLiveBridge<T>(select: (snapshot: LiveSnapshot) => T): T {
   );
 }
 
-/** The stamp of one backlog; it moves when the backlog or one of its runs changes. */
-export function useBacklogStamp(name: string): number {
-  return useLiveBridge((snapshot) => snapshot.backlogStamps[name] ?? 0);
+/**
+ * Hears every `backlog` event in the order it arrives, whatever the renders in between; the listener may change between
+ * renders. A part that shows a backlog item and is rendered outside the bridge, as a component test does, hears none.
+ */
+export function useBacklogEvents(listener: (entry: LiveBacklog) => void): void {
+  const store = useContext(LiveContext);
+  const latest = useRef(listener);
+  useEffect(() => {
+    latest.current = listener;
+  });
+  useEffect(() => store?.subscribeBacklog((entry) => latest.current(entry)), [store]);
 }
 
 /** When the newest message of one backlog arrived live, or null while none has since the page loaded. */

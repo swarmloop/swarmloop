@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import type { StatsController } from './stats/stats.controller';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunListRows } from './run-queries/run-list/rows';
+import type { BacklogLive } from './backlogs/backlog-live';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { enteredBefore } from '../core/output/entered-marks';
 import { allowHandshake, LiveGateway } from './live.gateway';
@@ -14,6 +15,7 @@ import {
   doneOf,
   noDone,
   noPush,
+  noBacklogLive,
   noStats,
   pushOf,
   noUsage,
@@ -48,6 +50,7 @@ describe('LiveGateway', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -75,6 +78,7 @@ describe('LiveGateway', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       const sent: Array<{ room: string; entry: unknown }> = [];
       gateway.server = serverOf(1, watched, sent);
@@ -120,6 +124,7 @@ describe('LiveGateway', () => {
           noDone(),
           noPush(),
           noStats(),
+          noBacklogLive(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         gateway.server = serverOf(1, watchedRooms, sent);
@@ -198,6 +203,7 @@ describe('LiveGateway', () => {
           noDone(),
           noPush(),
           noStats(),
+          noBacklogLive(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         const server = serverOf(options.connected, options.watched, sent);
@@ -255,7 +261,7 @@ describe('LiveGateway', () => {
         expect(warn).not.toHaveBeenCalled();
         await publishOf({ connected: 1, watched: [], read: (clock) => clock.advance(1500) });
         expect(warn).toHaveBeenCalledWith(
-          'live update of run-1 took 1500 ms: diff 0 ms, send 0 ms, overview 0 ms; read runs run-1',
+          'live update of run-1 took 1500 ms: diff 0 ms, send 0 ms, backlogs 0 ms, overview 0 ms; read runs run-1',
         );
       } finally {
         warn.mockRestore();
@@ -267,7 +273,7 @@ describe('LiveGateway', () => {
       try {
         await publishOf({ connected: 1, watched: ['run:run-1'], flow: (clock) => clock.advance(1500) });
         expect(warn).toHaveBeenCalledWith(
-          'live update of run-1 took 1500 ms: diff 0 ms, send 1500 ms, overview 0 ms; read runs run-1',
+          'live update of run-1 took 1500 ms: diff 0 ms, send 1500 ms, backlogs 0 ms, overview 0 ms; read runs run-1',
         );
       } finally {
         warn.mockRestore();
@@ -304,6 +310,7 @@ describe('LiveGateway', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       const joined: string[] = [];
       const told: Array<[string, unknown]> = [];
@@ -335,6 +342,7 @@ describe('LiveGateway', () => {
       noDone(),
       noPush(),
       noStats(),
+      noBacklogLive(),
     );
     const sent: unknown[] = [];
     gateway.server = {
@@ -346,6 +354,47 @@ describe('LiveGateway', () => {
     gateway.onModuleDestroy();
     hub.backlog(entry);
     expect(sent).toEqual([['backlog', entry]]);
+  });
+
+  it('sends one backlog event per backlog of a batch that holds a backlog change and a run change', async () => {
+    jest.useFakeTimers();
+    try {
+      const hub = new LiveHub();
+      const backlogLive = {
+        parts: async (batch: { changes: unknown[]; backlogChanges: Array<{ backlog: string }> }) =>
+          batch.backlogChanges.map((change) => ({ backlog: change.backlog, summary: { name: change.backlog } })),
+      };
+      const gateway = new LiveGateway(
+        hub,
+        { flow: jest.fn() } as unknown as RunQueriesService,
+        auth,
+        new ContainerGate(),
+        rowsOf([{ key: 'run-1' }]) as unknown as RunListRows,
+        new FakeClock(),
+        noUsage(),
+        noDone(),
+        noPush(),
+        noStats(),
+        backlogLive as unknown as BacklogLive,
+      );
+      const server = serverOf(1, []);
+      gateway.server = server;
+      gateway.onModuleInit();
+
+      hub.changed(runChanged('run-1'));
+      hub.backlogChanged(backlogWritten('shop'));
+      hub.backlogChanged(backlogWritten('lab'));
+      await jest.advanceTimersByTimeAsync(100);
+      gateway.onModuleDestroy();
+
+      const emitted = (server.emit as jest.Mock).mock.calls.filter(([name]) => name === 'backlog');
+      expect(emitted).toEqual([
+        ['backlog', { backlog: 'shop', summary: { name: 'shop' } }],
+        ['backlog', { backlog: 'lab', summary: { name: 'lab' } }],
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('sends a command that ended to every socket, and stops after destroy', () => {
@@ -361,6 +410,7 @@ describe('LiveGateway', () => {
       noDone(),
       noPush(),
       noStats(),
+      noBacklogLive(),
     );
     const sent: unknown[] = [];
     gateway.server = {
@@ -387,6 +437,7 @@ describe('LiveGateway', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       const sent: unknown[] = [];
       gateway.server = {
@@ -439,6 +490,7 @@ describe('LiveGateway', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       const server = serverOf(connected, []);
       gateway.server = server;
@@ -508,6 +560,7 @@ describe('LiveGateway', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -534,6 +587,7 @@ describe('LiveGateway', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       const sent: Array<{ room: string; entry: unknown }> = [];
       gateway.server = {
@@ -620,6 +674,7 @@ describe('LiveGateway', () => {
         noDone(),
         noPush(),
         noStats(),
+        noBacklogLive(),
       );
       let middleware!: (socket: unknown, next: (error?: Error) => void) => void;
       gateway.afterInit({ use: (fn: typeof middleware) => (middleware = fn) } as never);
@@ -654,6 +709,7 @@ describe('LiveGateway', () => {
         doneOf(done).service,
         push,
         stats,
+        noBacklogLive(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();

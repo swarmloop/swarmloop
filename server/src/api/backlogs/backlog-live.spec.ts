@@ -1,0 +1,214 @@
+import { writeRunState } from '../../history/run-state';
+import { emptyChange } from '../../live/change';
+import type { BacklogChange, LiveChange } from '../../live/change';
+import {
+  withActions,
+  task,
+  tasksOf,
+  startRun,
+  type Harness,
+} from '../../pipeline/backlog/actions/task-actions.spec-helpers';
+import { BacklogBriefs } from './backlog-briefs';
+import { BacklogLive } from './backlog-live';
+
+/** What the hub heard while `body` wrote: the batch the gateway would hand to the live side. */
+async function heard(
+  harness: Harness,
+  body: () => Promise<void>,
+): Promise<{ changes: LiveChange[]; backlogChanges: BacklogChange[] }> {
+  const batch = { changes: [] as LiveChange[], backlogChanges: [] as BacklogChange[] };
+  const stops = [
+    harness.hub.onChanged((change) => batch.changes.push(change)),
+    harness.hub.onBacklogChanged((change) => batch.backlogChanges.push(change)),
+  ];
+  try {
+    await body();
+  } finally {
+    stops.forEach((stop) => stop());
+  }
+  return batch;
+}
+
+function liveOf(harness: Harness): BacklogLive {
+  return new BacklogLive(
+    harness.queries,
+    harness.backlogs,
+    new BacklogBriefs(harness.runs, harness.documents, harness.backlogs),
+  );
+}
+
+describe('BacklogLive', () => {
+  it("sends one event with only the tasks a person's write added and the summary", () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('old')]);
+
+      const batch = await heard(harness, () =>
+        harness.actions.addTasks('ada', 'shop', [task('one'), task('two')]).then(() => undefined),
+      );
+      const events = await liveOf(harness).parts(batch);
+
+      expect(events).toHaveLength(1);
+      expect(events[0].backlog).toBe('shop');
+      expect(events[0].items?.tasks.map((row) => row.slug)).toEqual(['one', 'two']);
+      expect(events[0].items?.descriptions.map((detail) => detail.slug)).toEqual(['one', 'two']);
+      expect(events[0].items).toMatchObject({ decisions: [], events: expect.any(Array), removedTasks: [] });
+      expect(events[0].summary).toEqual(await harness.queries.summary('shop'));
+      expect(events[0].message).toBeUndefined();
+    }));
+
+  it('sends several writes of one batch to one backlog as one event', () =>
+    withActions(async (harness) => {
+      const batch = await heard(harness, async () => {
+        await harness.actions.addTasks('ada', 'shop', [task('one')]);
+        await harness.actions.addTasks('ada', 'shop', [task('two')]);
+        await harness.actions.recordDecision('ada', 'shop', { text: 'Use SQLite' });
+      });
+
+      const events = await liveOf(harness).parts(batch);
+
+      expect(events).toHaveLength(1);
+      expect(events[0].items?.tasks.map((row) => row.slug)).toEqual(['one', 'two']);
+      expect(events[0].items?.decisions.map((decision) => decision.text)).toEqual(['Use SQLite']);
+      expect(events[0].items?.decisionCount).toBe(1);
+    }));
+
+  it("sends the decision a planner's turn recorded and the count, with no task row", () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('one')]);
+
+      const batch = await heard(harness, () =>
+        harness.backlogs.transaction(async (writers) => {
+          await harness.actions.recordDecision(
+            'ada',
+            'shop',
+            { text: 'Ship it' },
+            { turn: 'turn-1', writers, afterCommit: [] },
+          );
+        }),
+      );
+      const [event] = await liveOf(harness).parts(batch);
+
+      expect(event.items).toMatchObject({ tasks: [], descriptions: [], decisionCount: 1 });
+      expect(event.items?.decisions).toMatchObject([{ text: 'Ship it', who: 'ada' }]);
+      expect(event.items?.events).toHaveLength(1);
+    }));
+
+  it('sends the paused flag and the summary for a pause', () =>
+    withActions(async (harness) => {
+      const batch = await heard(harness, () => harness.actions.pause('ada', 'shop').then(() => undefined));
+      const [event] = await liveOf(harness).parts(batch);
+
+      expect(event.items?.own).toEqual({ repositories: ['web', 'server'], mergeMode: 'green', paused: true });
+      expect(event.summary?.paused).toBe(true);
+      expect(event.items).toMatchObject({ tasks: [], milestones: [] });
+    }));
+
+  it("sends the milestone and the summary with a planner turn's cost, as a reload shows them", () =>
+    withActions(async (harness) => {
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      const backlog = (await harness.backlogs.findBacklog('shop')) as { id: number };
+      const [milestone] = await harness.backlogs.milestones(backlog.id);
+      await harness.chat.saveTurn({
+        backlogId: backlog.id,
+        turnKey: 'turn-1',
+        status: 'done',
+        reason: '',
+        nextTryAt: null,
+        createdAt: '2026-11-12T10:00:00Z',
+        milestoneId: milestone.id,
+        usd: 2.5,
+      });
+      const change = { ...emptyChange('shop'), milestones: [milestone.number] };
+      const [event] = await liveOf(harness).parts({ changes: [], backlogChanges: [change] });
+
+      expect(event.items?.milestones.map((item) => [item.number, item.cost.plannerUsd])).toEqual([[1, 2.5]]);
+      expect(event.items?.tasks).toEqual([]);
+      expect(event.summary).toEqual(await harness.queries.summary('shop'));
+    }));
+
+  it('sends no event for a batch that touches no backlog', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('one')]);
+
+      expect(
+        await liveOf(harness).parts({
+          changes: [{ kind: 'run', key: 'elsewhere', columns: ['state'] }],
+          backlogChanges: [],
+        }),
+      ).toEqual([]);
+    }));
+
+  describe('a run change of a task run', () => {
+    async function twoStarted(harness: Harness): Promise<[string, string]> {
+      await harness.actions.addTasks('ada', 'shop', [task('one'), task('two')]);
+      const [one, two] = await tasksOf(harness);
+      await startRun(harness, one.key);
+      await startRun(harness, two.key);
+      return [one.key, two.key];
+    }
+
+    it("sends the row of that task from its run's figures, and no other row", () =>
+      withActions(async (harness) => {
+        const [one] = await twoStarted(harness);
+
+        const batch = await heard(harness, () =>
+          harness.runs.change(one, (run) => writeRunState(run, { status: 'running' })).then(() => undefined),
+        );
+        const [event] = await liveOf(harness).parts(batch);
+
+        const view = await harness.queries.view('shop');
+        expect(event.items?.tasks).toEqual(view.tasks.filter((row) => row.slug === 'one'));
+        expect(event.summary).toEqual(await harness.queries.summary('shop'));
+      }));
+
+    it('sends the brief of the run when its prompt changed, and not otherwise', () =>
+      withActions(async (harness) => {
+        const [one] = await twoStarted(harness);
+
+        const state = await heard(harness, () =>
+          harness.runs
+            .change(one, (run) => {
+              run.agentCalls += 1;
+            })
+            .then(() => undefined),
+        );
+        const prompt = await heard(harness, () =>
+          harness.runs
+            .change(one, (run) => {
+              run.prompt = 'Do it differently';
+            })
+            .then(() => undefined),
+        );
+        const [stateEvent] = await liveOf(harness).parts(state);
+        const [promptEvent] = await liveOf(harness).parts(prompt);
+
+        expect(stateEvent.items?.briefs).toEqual({});
+        expect(Object.keys(promptEvent.items?.briefs ?? {})).toEqual([one]);
+        expect(promptEvent.items?.briefs[one]).toMatchObject({ task: { backlog: 'shop', slug: 'one' } });
+      }));
+
+    it('sends the brief of a planned task whose run starts, now not planned', () =>
+      withActions(async (harness) => {
+        await harness.actions.addTasks('ada', 'shop', [task('one')]);
+        const [one] = await tasksOf(harness);
+
+        const batch = await heard(harness, () => startRun(harness, one.key));
+        const [event] = await liveOf(harness).parts(batch);
+
+        expect(event.items?.briefs[one.key]).toMatchObject({ planned: false });
+      }));
+
+    it('sends the brief with a later instruction when its document is stored', () =>
+      withActions(async (harness) => {
+        const [one] = await twoStarted(harness);
+        const run = (await harness.runs.findRun(one))!;
+
+        const batch = await heard(harness, () =>
+          harness.documents.putDocument(run, 'instructions:implement', 'Also add tests', 'ada'),
+        );
+        const [event] = await liveOf(harness).parts(batch);
+
+        expect(event.items?.briefs[one].instructions).toMatchObject([{ text: 'Also add tests', by: 'ada' }]);
+      }));
+  });
+});
