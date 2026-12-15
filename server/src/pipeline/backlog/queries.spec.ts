@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { milestoneWork } from '../../contract/steps/milestone-work';
@@ -252,6 +253,30 @@ describe('BacklogQueries itemsPart', () => {
       expect(paused.own).toBeDefined();
       expect(paused.tasks).toEqual([]);
       expect(paused.milestones).toEqual([]);
+    }));
+
+  it('takes the merge requests of a task from the memory unless the task is to be read again, or every task is', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const stored = 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n';
+      await h.db.app.get(DocumentRepository).putDocument((await h.runs.findRun('run-1'))!, 'merge_request', stored);
+      const view = await queries.view('shop');
+      const change = changeOf({ tasks: ['run'] });
+      const held = () => new Map([['run-1', ['https://held.example/1']]]);
+      const mergeRequestsOf = (part: Awaited<ReturnType<typeof queries.itemsPart>>) => part.tasks[0].mergeRequests;
+
+      const memory = { known: held(), reread: new Set<string>() };
+      const kept = await queries.itemsPart(change, memory);
+      const again = await queries.itemsPart(change, { known: held(), reread: new Set(['run']) });
+      const everything = await queries.itemsPart(change, { known: held(), reread: 'all' });
+      const none = await queries.itemsPart(change);
+
+      expect(mergeRequestsOf(kept)).toEqual(['https://held.example/1']);
+      expect(mergeRequestsOf(again)).toEqual(['https://host.example/web/1']);
+      expect(mergeRequestsOf(everything)).toEqual(['https://host.example/web/1']);
+      expect(none.tasks).toEqual(view.tasks.filter((task) => task.slug === 'run'));
+      expect(memory.known.get('run-1')).toEqual(['https://held.example/1']);
     }));
 
   it('reads the decisions and events added, and the count of all decisions', () =>

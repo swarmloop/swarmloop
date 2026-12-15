@@ -211,4 +211,82 @@ describe('BacklogLive', () => {
         expect(event.items?.briefs[one].instructions).toMatchObject([{ text: 'Also add tests', by: 'ada' }]);
       }));
   });
+
+  describe('the merge requests of a task row', () => {
+    const MERGE = 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n';
+    /** The latest-document lookups of a build: merge requests, and an epic's subtask plan the first time it is held. */
+    const mergeReads = (sources: string[]) => sources.filter((sql) => /SELECT MAX\("document"/.test(sql));
+
+    /** Builds the event for a batch with one live, so its memory carries over; counts the merge-request reads. */
+    async function built(harness: Harness, live: BacklogLive, body: () => Promise<void>) {
+      const batch = await heard(harness, body);
+      const { result, sources } = await harness.meter.measure(() => live.parts(batch));
+      return { event: result[0], reads: mergeReads(sources).length };
+    }
+
+    const stepChange = (harness: Harness, key: string) => () =>
+      harness.runs
+        .change(key, (run) => {
+          run.currentStep = run.currentStep === 'checks' ? 'implement' : 'checks';
+        })
+        .then(() => undefined);
+
+    async function startedOne(harness: Harness) {
+      await harness.actions.addTasks('ada', 'shop', [task('one')]);
+      const [one] = await tasksOf(harness);
+      await startRun(harness, one.key);
+      await harness.runs.change(one.key, (run) => {
+        run.epicAt = '2026-01-01T00:00:00.000Z';
+        writeRunState(run, { status: 'running' });
+      });
+      return (await harness.runs.findRun(one.key))!;
+    }
+
+    it('reads the documents once for a task with none kept, then none for a step change of its subtask', () =>
+      withActions(async (harness) => {
+        const epic = await startedOne(harness);
+        const live = liveOf(harness);
+        await harness.documents.putDocument(epic, 'merge_request', MERGE);
+        const subtask = await harness.runs.openSubtask('one-a', epic.id, 'a');
+
+        const first = await built(harness, live, stepChange(harness, epic.key));
+        const step = await built(harness, live, stepChange(harness, subtask.key));
+
+        expect(first.reads).toBe(2);
+        expect(step.reads).toBe(0);
+        expect(step.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
+        expect(step.event.items?.tasks[0].mergeRequests).toEqual(['https://host.example/web/1']);
+      }));
+
+    it("reads them again for a merge-request document of the task's run or of a subtask", () =>
+      withActions(async (harness) => {
+        const epic = await startedOne(harness);
+        const live = liveOf(harness);
+        const subtask = await harness.runs.openSubtask('one-a', epic.id, 'a');
+        await built(harness, live, stepChange(harness, epic.key));
+
+        const own = await built(harness, live, () => harness.documents.putDocument(epic, 'merge_request', MERGE));
+        const sub = await built(harness, live, () => harness.documents.putDocument(subtask, 'merge_request', MERGE));
+
+        expect(own.reads).toBe(1);
+        expect(own.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
+        expect(sub.reads).toBe(1);
+        expect(sub.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
+      }));
+
+    it('builds the row whole, merge requests read again, for a write to the task', () =>
+      withActions(async (harness) => {
+        const epic = await startedOne(harness);
+        const live = liveOf(harness);
+        await harness.documents.putDocument(epic, 'merge_request', MERGE);
+        await built(harness, live, stepChange(harness, epic.key));
+
+        const write = await built(harness, live, async () => {
+          await harness.actions.mergeTask('ada', 'shop', 'one');
+        });
+
+        expect(write.reads).toBe(1);
+        expect(write.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
+      }));
+  });
 });

@@ -21,6 +21,15 @@ import { eventViewsOf, milestoneViewOf, requirementViewsOf, rowSources, taskView
 
 type StoredBacklog = NonNullable<Awaited<ReturnType<BacklogRepository['findBacklog']>>>;
 
+/**
+ * The merge requests a caller already holds by run key, which `itemsPart` fills from every row it builds, and the
+ * tasks (by slug, or all) whose merge-request documents it must read again.
+ */
+interface MergeRequestMemory {
+  known: Map<string, string[]>;
+  reread: ReadonlySet<string> | 'all';
+}
+
 /** What one backlog's reads gave, for the view that is assembled from them. */
 interface BacklogReads {
   milestones: Awaited<ReturnType<BacklogRepository['milestones']>>;
@@ -65,7 +74,7 @@ export class BacklogQueries {
    * ones the change names, which include those a task was moved from, and the ones of the task rows. A change of the
    * merge mode rebuilds every task row, since it decides which tasks wait for an OK.
    */
-  async itemsPart(change: BacklogChange): Promise<BacklogItemsPart> {
+  async itemsPart(change: BacklogChange, memory?: MergeRequestMemory): Promise<BacklogItemsPart> {
     const backlog = await this.backlogs.findBacklog(change.backlog);
     if (backlog === null) throw new NotFoundException(`no backlog ${change.backlog}`);
     const id = backlog.id as number;
@@ -73,7 +82,8 @@ export class BacklogQueries {
     const { read, kept, wanted } = await this.scopeOf(id, milestones, change);
     const rows = read?.tasks ?? [];
     const runs = new Map([...(read?.runs ?? []), ...(kept?.runs ?? [])]);
-    const figures = await this.figures.of(runs);
+    const figures = await this.figures.of(runs, memory && this.unchangedMergeRequests(memory, read?.tasks ?? []));
+    if (memory) for (const [key, figure] of figures.byRun) memory.known.set(key, figure.mergeRequests);
     const sources = rowSources(backlog, milestones, runs, figures);
     const turnUsd = wanted.length > 0 ? await this.chat.usdByMilestone(id) : new Map<number, number>();
     return {
@@ -89,6 +99,15 @@ export class BacklogQueries {
         .map((task) => ({ slug: task.slug, revision: task.revision ?? 0, description: task.description })),
       briefs: {},
     };
+  }
+
+  /** The merge requests of the runs whose documents the change cannot have moved: all but the tasks to read again. */
+  private unchangedMergeRequests(memory: MergeRequestMemory, rows: readonly { slug: string; runKey: string | null }[]) {
+    const { reread } = memory;
+    if (reread === 'all') return new Map<string, string[]>();
+    const known = new Map(memory.known);
+    for (const row of rows) if (row.runKey !== null && reread.has(row.slug)) known.delete(row.runKey);
+    return known;
   }
 
   /** The decisions and events a change added, how many decisions there are, and the requirements when they changed. */
