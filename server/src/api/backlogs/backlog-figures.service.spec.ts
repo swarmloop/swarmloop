@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type { AddressInfo } from 'net';
+import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
@@ -10,6 +12,7 @@ import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { AllTimeFactsService } from '../overview/all-time-facts';
+import { MAX_TZ_OFFSET } from '../stats/stats';
 import {
   NOW,
   backlogFactsOn,
@@ -117,14 +120,31 @@ describe('BacklogFiguresService', () => {
       }
     }));
 
-  it('answers the route', () =>
+  it('answers the route through the input door', () =>
     withApp(async (app) => {
       await seedBacklogs(app);
       const rows = app.get(RunListRows);
+      const module = await Test.createTestingModule({
+        controllers: [BacklogFiguresController],
+        providers: [{ provide: BacklogFiguresService, useValue: serviceOn(app) }],
+      }).compile();
+      const nest = module.createNestApplication({ logger: false });
       try {
-        const controller = new BacklogFiguresController(serviceOn(app));
-        expect((await controller.answer({ tz: 0 })).backlogs).toHaveLength(3);
+        await nest.listen(0, '127.0.0.1');
+        const port = (nest.getHttpServer().address() as AddressInfo).port;
+        const get = async (query: string) => {
+          const answer = await fetch(`http://127.0.0.1:${port}/backlog-figures${query}`);
+          return { status: answer.status, body: (await answer.json()) as { backlogs?: unknown[] } };
+        };
+
+        const valid = await get('?tz=0');
+        expect(valid.status).toBe(200);
+        expect(valid.body.backlogs).toHaveLength(3);
+        expect((await get('?tz=abc')).status).toBe(400);
+        expect((await get(`?tz=${MAX_TZ_OFFSET + 1}`)).status).toBe(400);
+        expect((await get('?tz=0&range=day')).status).toBe(400);
       } finally {
+        await nest.close();
         rows.onModuleDestroy();
       }
     }));
