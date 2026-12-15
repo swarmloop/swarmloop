@@ -69,3 +69,16 @@ export function backlogFiguresView(): BacklogFiguresView {
   };
   return { backlogs: [working, notStarted, done], all };
 }
+
+/** One figures entry per name, the three mockup entries in turn, so a list of many backlogs shows every group. */
+export function backlogFiguresFor(names: string[]): BacklogFiguresView {
+  const view = backlogFiguresView();
+  const templates = view.backlogs;
+  return {
+    ...view,
+    backlogs: names.map((name, index) => ({
+      ...templates[index % templates.length],
+      backlog: name,
+    })),
+  };
+}
