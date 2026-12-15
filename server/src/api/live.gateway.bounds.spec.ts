@@ -11,7 +11,9 @@ import {
   noDone,
   noPush,
   noStats,
+  backlogWritten,
   rowsOf,
+  runChanged,
   runsOf,
   serverOf,
   summaryOf,
@@ -94,7 +96,7 @@ describe('what the gateway builds and sends for one change', () => {
   it('gives a key that changed and spent both its flow and its usage', async () => {
     const { built, emitted } = await scenario(
       (hub) => {
-        hub.changed('run-1');
+        hub.changed(runChanged('run-1'));
         hub.log({ key: 'run-1', step: 'implement', body: '', usage: { tokensIn: 10, tokensOut: 20, usd: 0.5 } });
       },
       { entries: [entry] },
@@ -148,7 +150,7 @@ describe('what the gateway sends to the room of an epic', () => {
   }
 
   it('sends the row of a subtask in one run event and builds no parent flow', async () => {
-    const { built, tasked, toRooms, runEvents } = await epicScenario((hub) => hub.changed('sub-1'), {
+    const { built, tasked, toRooms, runEvents } = await epicScenario((hub) => hub.changed(runChanged('sub-1')), {
       taskLine: 'one running',
     });
     expect(built).toEqual([]);
@@ -163,8 +165,8 @@ describe('what the gateway sends to the room of an epic', () => {
   it('builds the task section once for two subtasks of one parent that change in one batch', async () => {
     const { built, tasked, toRooms } = await epicScenario(
       (hub) => {
-        hub.changed('sub-1');
-        hub.changed('sub-2');
+        hub.changed(runChanged('sub-1'));
+        hub.changed(runChanged('sub-2'));
       },
       { taskLine: 'two running' },
     );
@@ -174,9 +176,9 @@ describe('what the gateway sends to the room of an epic', () => {
   });
 
   it('sends nothing when the view stays equal, for a subtask change and for a change of the parent itself', async () => {
-    const subtask = await epicScenario((hub) => hub.changed('sub-1'), {});
+    const subtask = await epicScenario((hub) => hub.changed(runChanged('sub-1')), {});
     expect(subtask.toRooms).toEqual([]);
-    const parent = await epicScenario((hub) => hub.changed('epic'), {});
+    const parent = await epicScenario((hub) => hub.changed(runChanged('epic')), {});
     expect(parent.built).toEqual(['epic']);
     expect(parent.toRooms).toEqual([]);
   });
@@ -212,7 +214,7 @@ describe('the slow line of a live update', () => {
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
       await gateway.handleConnection({ emit: jest.fn() } as never);
-      hub.changed('run-1');
+      hub.changed(runChanged('run-1'));
       await jest.advanceTimersByTimeAsync(100);
       gateway.onModuleDestroy();
       expect(warn).toHaveBeenCalledTimes(1);
@@ -247,7 +249,7 @@ describe('the slow line of a live update', () => {
       gateway.onModuleInit();
       await gateway.handleConnection({ emit: jest.fn() } as never);
       rows.read.mockClear();
-      hub.backlogWritten();
+      hub.backlogChanged(backlogWritten());
       await jest.advanceTimersByTimeAsync(100);
       gateway.onModuleDestroy();
       expect(rows.read).not.toHaveBeenCalled();

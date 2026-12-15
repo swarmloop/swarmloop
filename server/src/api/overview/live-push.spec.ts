@@ -8,6 +8,7 @@ import { NO_BACKLOGS } from './overview.spec-helpers';
 import type { BacklogFacts } from './scopes/backlog-facts';
 import type { AllTimeFacts } from './period/facts';
 import type { OverviewService } from './overview.service';
+import { runChanged } from '../live.gateway.spec-helpers';
 
 const VIEW = { runs: [] } as unknown as RunsView;
 const FACTS = {} as AllTimeFacts;
@@ -119,14 +120,14 @@ describe('LivePush', () => {
     await push.watch(second.socket, { range: 'week', tz: -60 }, VIEW);
     counted.length = 0;
 
-    await push.refresh(VIEW, ['run-1']);
+    await push.refresh(VIEW, [runChanged('run-1')], []);
     expect(moved).toEqual([['run-1']]);
     expect(counted).toEqual([]);
     expect([first.sent.length, second.sent.length]).toEqual([1, 1]);
 
     usd.week = 9;
     kept.set('week|-60', answering(9));
-    await push.refresh(VIEW, []);
+    await push.refresh(VIEW, [], []);
     expect(first.sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
     expect(second.sent).toHaveLength(2);
   });
@@ -138,7 +139,7 @@ describe('LivePush', () => {
     await push.watch(week.socket, { range: 'week', tz: 0 }, VIEW);
     await push.watch(day.socket, { range: 'day', tz: 120 }, VIEW);
 
-    await push.refresh(VIEW, ['run-1']);
+    await push.refresh(VIEW, [runChanged('run-1')], []);
 
     expect([week.sent.length, day.sent.length]).toEqual([1, 1]);
   });
@@ -172,7 +173,7 @@ describe('LivePush', () => {
     push.forget('a');
     usd.week = 9;
     kept.set('week|0', answering(9));
-    await push.refresh(VIEW, ['run-1']);
+    await push.refresh(VIEW, [runChanged('run-1')], []);
 
     expect(sent).toHaveLength(1);
   });
@@ -195,7 +196,7 @@ describe('LivePush', () => {
     await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
     kept.delete('week|0');
 
-    await push.refresh(VIEW, ['run-1']);
+    await push.refresh(VIEW, [runChanged('run-1')], []);
     expect(sent).toHaveLength(1);
 
     kept.set('week|0', answering(5));
@@ -211,7 +212,7 @@ describe('LivePush', () => {
     state.facts = undefined;
     kept.set('week|0', answering(9));
 
-    await push.refresh(VIEW, ['run-1']);
+    await push.refresh(VIEW, [runChanged('run-1')], []);
     expect(sent).toHaveLength(1);
 
     state.facts = FACTS;
@@ -238,7 +239,7 @@ describe('LivePush', () => {
       const { push, kept, backlogReads } = setup();
       const { socket, sent } = socketOf('a');
       await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
-      await push.refresh(VIEW, []);
+      await push.refresh(VIEW, [], []);
 
       await jest.advanceTimersByTimeAsync(MINUTE);
       expect(sent).toHaveLength(1);
@@ -264,7 +265,7 @@ describe('LivePush', () => {
       const { push, kept, backlogReads } = setup();
       const { socket, sent } = socketOf('a');
       await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
-      await push.refresh(VIEW, []);
+      await push.refresh(VIEW, [], []);
       kept.set('week|0', answering(9));
 
       backlogReads.failing = true;
@@ -280,7 +281,7 @@ describe('LivePush', () => {
       const { push, backlogReads } = setup();
       await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
       await push.watch(socketOf('b').socket, { range: 'week', tz: 0 }, VIEW);
-      await push.refresh(VIEW, []);
+      await push.refresh(VIEW, [], []);
 
       push.forget('a');
       await jest.advanceTimersByTimeAsync(MINUTE);
@@ -295,7 +296,7 @@ describe('LivePush', () => {
     it('stops when the module closes', async () => {
       const { push, backlogReads } = setup();
       await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
-      await push.refresh(VIEW, []);
+      await push.refresh(VIEW, [], []);
 
       await push.onModuleDestroy();
       const readsBefore = backlogReads.count;

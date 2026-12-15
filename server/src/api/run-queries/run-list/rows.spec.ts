@@ -30,6 +30,7 @@ import { RunListRows } from './rows';
 import { freshView, runOf, seedRuns, SEEDED } from './rows.spec-helpers';
 import { RunQueriesService } from '../run-queries.service';
 import { seededBoot } from '../../runs-boot.spec-helpers';
+import { runChanged } from '../../live.gateway.spec-helpers';
 
 const NOW = '2026-11-12T10:00:00Z';
 
@@ -107,7 +108,7 @@ describe('RunListRows', () => {
       const child = await runOf(app, SEEDED.open);
       await storeRun(app.get(RunRepository), child);
       app.get(RunRepository).notify(child.key);
-      return meter.measure(() => rows.update([child.key], new PhaseTimes(app.get(Clock))));
+      return meter.measure(() => rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock))));
     }
 
     it('reads and returns only the changed subtask and its parent, whatever the size of the list', () =>
@@ -140,8 +141,8 @@ describe('RunListRows', () => {
         await seedCall(calls, { runKey: SEEDED.plain, usd: 0.5 });
         const child = await runOf(app, SEEDED.open);
         app.get(RunRepository).notify(child.key);
-        await rows.update([child.key], new PhaseTimes(app.get(Clock)));
-        const plain = (await rows.update([SEEDED.plain], new PhaseTimes(app.get(Clock)))).rows[0];
+        await rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)));
+        const plain = (await rows.update([runChanged(SEEDED.plain)], new PhaseTimes(app.get(Clock)))).rows[0];
         expect(plain.usd).toBe(1);
         expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.plain)?.usd).toBe(1.5);
       }));
@@ -154,7 +155,7 @@ describe('RunListRows', () => {
         const child = await runOf(app, SEEDED.open);
         app.get(RunRepository).notify(child.key);
         const phases = new PhaseTimes(new FakeClock());
-        await rows.update([child.key], phases);
+        await rows.update([runChanged(child.key)], phases);
         const named = phases
           .line()
           .split(', ')
@@ -180,7 +181,7 @@ describe('RunListRows', () => {
         const child = await runOf(app, SEEDED.open);
         await app.get(RunRepository).remove(child);
         app.get(RunRepository).notify(child.key);
-        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        const update = await rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)));
         expect(update.removed).toEqual([child.key]);
         expect(update.rows.map((row) => row.key)).toEqual([SEEDED.parent]);
         expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.parent)).toEqual(update.rows[0]);
@@ -195,8 +196,8 @@ describe('RunListRows', () => {
         await app.get(RunRepository).remove(child);
         app.get(RunRepository).notify(child.key);
         jest.spyOn(app.get(BacklogRepository), 'labelsFor').mockRejectedValueOnce(new Error('boom'));
-        await expect(rows.update([child.key], new PhaseTimes(app.get(Clock)))).rejects.toThrow('boom');
-        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        await expect(rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)))).rejects.toThrow('boom');
+        const update = await rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)));
         expect(update.removed).toEqual([child.key]);
       }));
 
@@ -209,7 +210,7 @@ describe('RunListRows', () => {
         await app.get(RunRepository).remove(child);
         app.get(RunRepository).notify(child.key);
         expect((await rows.read()).view.runs.map((row) => row.key)).not.toContain(child.key);
-        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        const update = await rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)));
         expect(update.removed).toEqual([child.key]);
         expect(update.rows.map((row) => row.key)).toEqual([SEEDED.parent]);
         const next = await rows.update([], new PhaseTimes(app.get(Clock)));

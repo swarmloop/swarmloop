@@ -70,7 +70,7 @@ export class VisitRepository {
     const stat = await transaction(this.dataSource, (manager) =>
       insertVisit(tablesOf(manager), this.calls, run, visit, null),
     );
-    this.live?.changed(run.key);
+    this.live?.changed({ kind: 'visit', key: run.key, step: visit.step });
     return stat;
   }
 
@@ -128,7 +128,7 @@ export class VisitRepository {
       this.logger.warn(`stale attempt ${attemptId} of ${run.key}`);
     }
     adoptRow(run, await this.dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id }));
-    this.live?.changed(run.key);
+    this.live?.changed({ kind: 'visit', key: run.key, step: visit.step });
     return stat;
   }
 

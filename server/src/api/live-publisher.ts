@@ -5,6 +5,7 @@ import type { ClientToServerEvents, LiveRunUsage, ServerToClientEvents } from '.
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { Clock } from '../core/clock';
 import { PhaseTimes, SLOW_MS } from '../core/output/phase-times';
+import type { BacklogChange, LiveChange } from '../live/change';
 import { DoneLatelyChanges } from './done-lately/changes';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import { type LiveFlowRooms, room } from './live-flow-rooms';
@@ -13,7 +14,13 @@ import { RunListChanges } from './run-queries/run-list/changes';
 import type { RunListRows } from './run-queries/run-list/rows';
 import type { RunUsageReader } from './run-usage';
 
-/** Works out and sends what one batch of changed keys changed, to every socket and the rooms that watch it. */
+/** What one batch window heard: the run changes and the backlog changes. */
+interface LiveBatch {
+  changes: LiveChange[];
+  backlogChanges: BacklogChange[];
+}
+
+/** Works out and sends what one batch of changes changed, to every socket and the rooms that watch it. */
 export class LivePublisher {
   private readonly logger = new Logger(LivePublisher.name);
   private readonly changes = new RunListChanges();
@@ -45,12 +52,14 @@ export class LivePublisher {
 
   /**
    * Sends the changed rows to every socket and the flow of each run, and of its parent, to the room that watches it,
-   * then one `usage` event per spent key. A spent key builds no flow and moves no finished item, so a batch of spent
-   * keys alone reads no rows. Once a connect set the Done lately baseline, a batch that touches a run listed done
+   * then one `usage` event per spent key. Each consumer gets its share of the batch. A spent key builds no flow and
+   * moves no finished item, so a batch of spent keys alone reads no rows. Once a connect set the Done lately baseline, a batch that touches a run listed done
    * before or after it, or a backlog change, works the items out once from the rows read and sends them when they
    * changed; a batch of working runs' changes reads nothing for Done lately. Nothing without a socket.
    */
-  async publish(keys: string[], spent: string[], doneDue: boolean): Promise<void> {
+  async publish(batch: LiveBatch, spent: string[], doneDue: boolean): Promise<void> {
+    const { changes, backlogChanges } = batch;
+    const keys = [...new Set(changes.map((change) => change.key))];
     if (this.server().sockets.sockets.size === 0) {
       return;
     }
@@ -59,9 +68,9 @@ export class LivePublisher {
     let doneTouched = false;
     try {
       if (keys.length > 0) {
-        const update = await this.rows.update(keys, phases);
+        const update = await this.rows.update(changes, phases);
         read = update.read;
-        doneTouched = await this.publishChanged(keys, update, phases);
+        doneTouched = await this.publishChanged(changes, update, phases);
       }
       await phases.time('send', () => this.sendUsage(spent));
       if (this.doneChanges.hasBaseline() && this.changes.hasBaseline()) {
@@ -69,7 +78,7 @@ export class LivePublisher {
           await phases.time('done lately', () => this.publishDone(this.changes.view(), phases));
         }
         if (keys.length > 0 || doneDue) {
-          await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), keys));
+          await phases.time('overview', () => this.overviewPush.refresh(this.changes.view(), changes, backlogChanges));
         }
       }
       if (phases.took() > SLOW_MS) {
@@ -98,7 +107,7 @@ export class LivePublisher {
 
   /** The `run` event for the changed rows and the flows of the watched rooms. True when the batch touches a run listed done. */
   private async publishChanged(
-    keys: string[],
+    changes: LiveChange[],
     update: { rows: RunSummary[]; removed: string[] },
     phases: PhaseTimes,
   ): Promise<boolean> {
@@ -109,17 +118,18 @@ export class LivePublisher {
         this.server().emit('run', change);
       }
       this.flows.prune();
+      const keys = [...new Set(changes.map((change) => change.key))];
       for (const key of keys) {
         if (this.watched(key)) {
-          await this.flows.publish(key);
+          await this.flows.publish(key, ofKey(changes, key));
         }
       }
       // A subtask's step, cost and time show on its parent's page as its task section and figures.
-      for (const parent of this.parentsToRefresh(keys, update.rows)) {
+      for (const [parent, subtasks] of this.parentsToRefresh(keys, changes, update.rows)) {
         if (this.flows.has(parent)) {
-          await this.refreshTasks(parent);
+          await this.refreshTasks(parent, subtasks, update.rows);
         } else {
-          await this.flows.publish(parent);
+          await this.flows.publish(parent, subtasks);
         }
       }
     });
@@ -138,23 +148,32 @@ export class LivePublisher {
     return this.server().sockets.adapter.rooms.has(room(key));
   }
 
-  /** The watched parents of the changed keys that did not change themselves, each once. */
-  private parentsToRefresh(keys: string[], runs: Array<{ key: string; parentKey?: string }>): Set<string> {
-    const parents = new Set<string>();
+  /** The watched parents of the changed keys that did not change themselves, each once, with the changes of its subtasks. */
+  private parentsToRefresh(
+    keys: string[],
+    changes: LiveChange[],
+    runs: Array<{ key: string; parentKey?: string }>,
+  ): Map<string, LiveChange[]> {
+    const parents = new Map<string, LiveChange[]>();
     for (const key of keys) {
       const parentKey = runs.find((row) => row.key === key)?.parentKey;
       if (parentKey && !keys.includes(parentKey) && this.watched(parentKey)) {
-        parents.add(parentKey);
+        parents.set(parentKey, [...(parents.get(parentKey) ?? []), ...ofKey(changes, key)]);
       }
     }
     return parents;
   }
 
-  private async refreshTasks(parent: string): Promise<void> {
+  private async refreshTasks(parent: string, subtasks: LiveChange[], rows: RunSummary[]): Promise<void> {
     const entry = (await this.usage.entries(parent)).find((item) => item.key === parent);
     if (entry) {
       const { tokens, usd, cpuPeak, memPeak } = entry;
-      await this.flows.publishTasks(parent, { tokens, usd, cpuPeak, memPeak });
+      await this.flows.publishTasks(parent, { tokens, usd, cpuPeak, memPeak }, subtasks, rows);
     }
   }
+}
+
+/** The changes of one run. */
+function ofKey(changes: LiveChange[], key: string): LiveChange[] {
+  return changes.filter((change) => change.key === key);
 }

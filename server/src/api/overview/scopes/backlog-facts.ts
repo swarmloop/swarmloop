@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ReadinessItem } from '../../../contract/views/readiness';
-import {
-  BacklogRepository,
-  type LastMerge,
-  type LatestMainEvent,
-  type MilestoneOfBacklog,
-} from '../../../history/backlog/backlog.repository';
+import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from '../../../history/backlog/record-reads';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
 import type { BacklogRecord } from '../../../history/backlog/writers';
 import { TaskFigures } from '../../../pipeline/backlog/task-figures';

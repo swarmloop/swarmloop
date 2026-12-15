@@ -115,8 +115,8 @@ function actionParts(
 ) {
   const backlogs = db.app.get(BacklogRepository);
   const queries = backlogQueriesOn(db.app, db.clock);
-  const hub = new LiveHub();
-  const support = new BacklogActionSupport(backlogs, db.clock, hub);
+  const hub = db.app.get(LiveHub);
+  const support = new BacklogActionSupport(backlogs, db.clock);
   const stops: string[] = [];
   const commands = {
     submit: async (type: string, key: string) => {
@@ -499,7 +499,7 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
   );
   return {
     backlogs,
-    /** The live hub the actions tell after a person's write. */
+    /** The live hub the backlog repository tells once a transaction has committed. */
     hub,
     queries,
     actions,

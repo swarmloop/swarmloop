@@ -6,9 +6,24 @@ import { VisitStartRepository } from './visit-start.repository';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { LIMIT_VISIT, VisitRepository } from './visit.repository';
 import { DataSource } from 'typeorm';
+import type { LiveChange } from '../../live/change';
+import { LiveHub } from '../../live/live.hub';
 import type { CallStart } from '../agent-calls/agent-call';
 
 describe('VisitRepository', () => {
+  it('tells the live hub the step of the visit it stored', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).begin('run-visit', 'code-review');
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
+      await db.app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'code-review' });
+      expect(heard).toEqual([{ kind: 'visit', key: 'run-visit', step: 'code-review' }]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('keeps a per-visit record on each visit when their contents are identical', async () => {
     const db = await repositoryDatabase();
     try {
