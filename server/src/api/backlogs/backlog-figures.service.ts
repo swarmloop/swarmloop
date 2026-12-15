@@ -3,7 +3,7 @@ import type { OverviewBlock, OverviewMilestonePick, OverviewScope } from '../../
 import type { BacklogFigures, BacklogFiguresView } from '../../contract/backlog/figures';
 import { Clock } from '../../core/clock';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
-import { RunListRows } from '../run-queries/run-list-rows';
+import { RunListRows } from '../run-queries/run-list/rows';
 import { AllTimeFactsService } from '../overview/all-time-facts';
 import { OverviewService } from '../overview/overview.service';
 import { BacklogFacts, type BacklogFactsRead } from '../overview/scopes/backlog-facts';

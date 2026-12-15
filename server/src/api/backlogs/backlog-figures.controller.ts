@@ -1,8 +1,11 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import type { BacklogFiguresView } from '../../contract/backlog/figures';
-import { MAX_TZ_OFFSET } from '../stats/stats';
-import { integer } from '../stats/stats.controller';
+import Joi from 'joi';
+import { input } from '../../core/input/pipe';
+import { tzOffset } from '../overview/range-query';
 import { BacklogFiguresService } from './backlog-figures.service';
+
+const figuresQuery = Joi.object({ tz: tzOffset });
 
 @Controller('backlog-figures')
 export class BacklogFiguresController {
@@ -10,7 +13,7 @@ export class BacklogFiguresController {
 
   /** `tz`: the viewer's `getTimezoneOffset()`. */
   @Get()
-  async answer(@Query('tz') tz?: string): Promise<BacklogFiguresView> {
-    return this.figures.read(integer(tz, 0, -MAX_TZ_OFFSET, MAX_TZ_OFFSET, 'tz'));
+  async answer(@Query(input(figuresQuery)) { tz }: { tz: number }): Promise<BacklogFiguresView> {
+    return this.figures.read(tz);
   }
 }

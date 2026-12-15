@@ -2,14 +2,12 @@ import 'reflect-metadata';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
-import { RunRepository } from '../../history/runs/run.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
-import { RunListRows } from '../run-queries/run-list-rows';
+import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { AllTimeFactsService } from '../overview/all-time-facts';
 import {
@@ -79,7 +77,7 @@ function serviceOn(app: App): BacklogFiguresService {
     clock,
     app.get(RunListRows),
     overview,
-    new AllTimeFactsService(app.get(FactsRepository), app.get(RunRepository)),
+    new AllTimeFactsService(app.get(FactsRepository)),
     backlogFactsOn(app, clock),
     app.get(BacklogSummaryReads),
   );
@@ -119,14 +117,13 @@ describe('BacklogFiguresService', () => {
       }
     }));
 
-  it('answers the route and refuses a bad time zone', () =>
+  it('answers the route', () =>
     withApp(async (app) => {
       await seedBacklogs(app);
       const rows = app.get(RunListRows);
       try {
         const controller = new BacklogFiguresController(serviceOn(app));
-        expect((await controller.answer('0')).backlogs).toHaveLength(3);
-        await expect(controller.answer('abc')).rejects.toBeInstanceOf(BadRequestException);
+        expect((await controller.answer({ tz: 0 })).backlogs).toHaveLength(3);
       } finally {
         rows.onModuleDestroy();
       }
