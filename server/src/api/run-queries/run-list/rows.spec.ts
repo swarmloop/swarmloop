@@ -24,7 +24,7 @@ import { ContainerGate } from '../../../sandbox/containers/container-gate';
 import { writeRunState } from '../../../history/run-state';
 import { visit } from '../../../testing/runs.spec-helpers';
 import { LiveGateway } from '../../live.gateway';
-import { noDone, noPush } from '../../live.gateway.spec-helpers';
+import { noDone, noPush, noStats } from '../../live.gateway.spec-helpers';
 import { pageOf } from './page';
 import { RunListRows } from './rows';
 import { freshView, runOf, seedRuns, SEEDED } from './rows.spec-helpers';
@@ -343,6 +343,7 @@ describe('RunListRows', () => {
         new RunUsageReader(app.get(RunRepository), app.get(PipelineService), app.get(Clock)),
         noDone(),
         noPush(),
+        noStats(),
       );
       const told: Array<[string, unknown]> = [];
       await gateway.handleConnection({ emit: (name: string, entry: unknown) => told.push([name, entry]) } as never);

@@ -76,8 +76,15 @@ function setup() {
 
 function socketOf(id: string) {
   const sent: OverviewView[] = [];
-  const socket: OverviewSocket = { id, emit: (_event, view) => sent.push(view) };
-  return { socket, sent };
+  const entries: Array<{ range: string; part: unknown }> = [];
+  const socket: OverviewSocket = {
+    id,
+    emit: (_event, entry) => {
+      entries.push(entry);
+      sent.push((entry.part as { view: OverviewView }).view);
+    },
+  };
+  return { socket, sent, entries };
 }
 
 const answering = (code: number) =>
@@ -93,6 +100,15 @@ describe('LivePush', () => {
     expect(sent).toMatchObject([{ range: 'week' }]);
     expect(counted).toEqual(['week|0']);
     expect(seeded).toEqual(['week|0']);
+  });
+
+  it('sends the first answer as the whole view in a part, with the range it answers', async () => {
+    const { push } = setup();
+    const { socket, entries } = socketOf('a');
+
+    await push.watch(socket, { range: '30d', tz: 0 }, VIEW);
+
+    expect(entries).toEqual([{ range: '30d', part: { view: expect.objectContaining({ range: '30d' }) } }]);
   });
 
   it('moves the kept figures by the changed keys and sends each socket only an answer that changed', async () => {

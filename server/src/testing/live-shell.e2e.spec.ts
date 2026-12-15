@@ -4,6 +4,8 @@ import { storeRun } from './store-run.spec-helpers';
 import type { Socket } from 'socket.io-client';
 import type { OverviewRange, OverviewView, RunSummary } from '../contract/api';
 import type { BacklogMessageView, LiveBacklog } from '../contract/backlog/chat';
+import type { ViewPart } from '../contract/views/live';
+import { applyViewPart } from '../contract/views/live-parts';
 import type { PartCounts, RunChange, RunsPage } from '../contract/views/run-list';
 import type { ServerState } from '../contract/states/server-pause';
 import { PeopleService } from '../auth/people/people.service';
@@ -305,7 +307,9 @@ describe('the shell follows the server', () => {
     ): Promise<{ held: () => OverviewView | undefined; sent: () => number }> {
       const socket = await newSocket(app, sockets);
       const received: OverviewView[] = [];
-      socket.on('overview', (view: OverviewView) => received.push(view));
+      socket.on('overview', (entry: { part: ViewPart<OverviewView> }) =>
+        received.push(applyViewPart(received.at(-1) ?? null, entry.part) as OverviewView),
+      );
       await connect(socket);
       await askOverview(socket, { range, tz: 0 });
       return { held: () => received.at(-1), sent: () => received.length };
@@ -391,7 +395,9 @@ describe('the shell follows the server', () => {
       await start();
       const socket = await newSocket(app, sockets);
       const received: OverviewView[] = [];
-      socket.on('overview', (view: OverviewView) => received.push(view));
+      socket.on('overview', (entry: { part: ViewPart<OverviewView> }) =>
+        received.push(applyViewPart(received.at(-1) ?? null, entry.part) as OverviewView),
+      );
       await connect(socket);
       await askOverview(socket, { range: 'day', tz: 0 });
       expect(received).toHaveLength(1);

@@ -1,0 +1,68 @@
+import type { RunSummary } from '@contract/api';
+import type { PartCounts, RunChange, RunsPage, RunsQuery } from '@contract/views/run-list';
+import { applyRunChange } from './apply-run-change';
+
+/** True for a query with the same part, text, cursor and filters. */
+export function sameQuery(a: RunsQuery, b: RunsQuery): boolean {
+  return (
+    JSON.stringify([a.part, a.q, a.cursor, a.backlog, a.outcome, a.ended]) ===
+    JSON.stringify([b.part, b.q, b.cursor, b.backlog, b.outcome, b.ended])
+  );
+}
+
+/** True for the active part with no text, no filter and no cursor: the view the socket's `runs` page and live changes keep whole. */
+function isPlainActive(view: RunsQuery): boolean {
+  return sameQuery(view, { part: 'active', q: '' });
+}
+
+/** True when the view has a backlog, outcome or ended filter: its counts follow the filter, so only its own page sets them. */
+function isFiltered(view: RunsQuery): boolean {
+  return [view.backlog, view.outcome, view.ended].some((filter) => filter !== undefined);
+}
+
+/** What the run rows of the store hold. */
+interface RunRowsState {
+  runs: RunSummary[];
+  /** The rows of the plain active view, kept whatever view the list shows. */
+  activeRuns: RunSummary[];
+  loaded: boolean;
+  counts: PartCounts;
+  view: RunsQuery;
+  next: string | null;
+  statusStamp: number;
+  listStamp: number;
+}
+
+/** The run rows' reaction to the socket's `runs` page and `run` changes. */
+export class RunRowsLive {
+  private readonly statuses = new Map<string, string>();
+
+  /** Notes the status of each row, so a later change tells whether one moved. */
+  remember(rows: RunSummary[]): void {
+    rows.forEach((run) => this.statuses.set(run.key, run.status));
+  }
+
+  /** The patch for the `runs` page: the active page is always the active rows; the list takes it only in the plain active view. */
+  onRuns(state: RunRowsState, page: RunsPage): Partial<RunRowsState> {
+    this.remember(page.runs);
+    if (isPlainActive(state.view)) {
+      return { counts: page.counts, runs: page.runs, activeRuns: page.runs, loaded: true };
+    }
+    return isFiltered(state.view) ? { activeRuns: page.runs } : { counts: page.counts, activeRuns: page.runs };
+  }
+
+  /** The patch for a `run` change: the stamps, the counts and the rows of the shown view and of the active view. */
+  onRun(state: RunRowsState, change: RunChange): Partial<RunRowsState> {
+    const moved =
+      change.removed.some((key) => this.statuses.delete(key)) ||
+      change.rows.some((run) => this.statuses.get(run.key) !== run.status);
+    this.remember(change.rows);
+    return {
+      statusStamp: state.statusStamp + (moved ? 1 : 0),
+      listStamp: state.listStamp + 1,
+      ...(isFiltered(state.view) ? {} : { counts: change.counts }),
+      runs: applyRunChange({ runs: state.runs, ...state.view, next: state.next }, change),
+      activeRuns: applyRunChange({ runs: state.activeRuns, part: 'active', q: '', next: null }, change),
+    };
+  }
+}

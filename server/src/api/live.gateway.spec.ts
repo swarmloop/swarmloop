@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
+import type { StatsController } from './stats/stats.controller';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunListRows } from './run-queries/run-list/rows';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
@@ -13,6 +14,7 @@ import {
   doneOf,
   noDone,
   noPush,
+  noStats,
   pushOf,
   noUsage,
   rowsOf,
@@ -43,6 +45,7 @@ describe('LiveGateway', () => {
         noUsage(),
         noDone(),
         noPush(),
+        noStats(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -69,6 +72,7 @@ describe('LiveGateway', () => {
         noUsage(),
         noDone(),
         noPush(),
+        noStats(),
       );
       const sent: Array<{ room: string; entry: unknown }> = [];
       gateway.server = serverOf(1, watched, sent);
@@ -113,6 +117,7 @@ describe('LiveGateway', () => {
           ]),
           noDone(),
           noPush(),
+          noStats(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         gateway.server = serverOf(1, watchedRooms, sent);
@@ -190,6 +195,7 @@ describe('LiveGateway', () => {
           usageOf([{ key: 'epic', tokens: 1, usd: 2, cpuPeak: 3, memPeak: 4 }]),
           noDone(),
           noPush(),
+          noStats(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         const server = serverOf(options.connected, options.watched, sent);
@@ -293,6 +299,7 @@ describe('LiveGateway', () => {
         noUsage(),
         noDone(),
         noPush(),
+        noStats(),
       );
       const joined: string[] = [];
       const told: Array<[string, unknown]> = [];
@@ -323,6 +330,7 @@ describe('LiveGateway', () => {
       noUsage(),
       noDone(),
       noPush(),
+      noStats(),
     );
     const sent: unknown[] = [];
     gateway.server = {
@@ -348,6 +356,7 @@ describe('LiveGateway', () => {
       noUsage(),
       noDone(),
       noPush(),
+      noStats(),
     );
     const sent: unknown[] = [];
     gateway.server = {
@@ -373,6 +382,7 @@ describe('LiveGateway', () => {
         noUsage(),
         noDone(),
         noPush(),
+        noStats(),
       );
       const sent: unknown[] = [];
       gateway.server = {
@@ -424,6 +434,7 @@ describe('LiveGateway', () => {
         noUsage(),
         noDone(),
         noPush(),
+        noStats(),
       );
       const server = serverOf(connected, []);
       gateway.server = server;
@@ -492,6 +503,7 @@ describe('LiveGateway', () => {
         noUsage(),
         noDone(),
         noPush(),
+        noStats(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -517,6 +529,7 @@ describe('LiveGateway', () => {
         noUsage(),
         noDone(),
         noPush(),
+        noStats(),
       );
       const sent: Array<{ room: string; entry: unknown }> = [];
       gateway.server = {
@@ -602,6 +615,7 @@ describe('LiveGateway', () => {
         noUsage(),
         noDone(),
         noPush(),
+        noStats(),
       );
       let middleware!: (socket: unknown, next: (error?: Error) => void) => void;
       gateway.afterInit({ use: (fn: typeof middleware) => (middleware = fn) } as never);
@@ -621,7 +635,7 @@ describe('LiveGateway', () => {
   });
 
   describe('overview', () => {
-    function setup(done: DoneLatelyItem[] = []) {
+    function setup(done: DoneLatelyItem[] = [], stats: StatsController = noStats()) {
       const hub = new LiveHub();
       const rows = rowsOf([{ key: 'run-1' }]);
       const { push, watched, refreshed, refreshedKeys, forgotten } = pushOf();
@@ -635,6 +649,7 @@ describe('LiveGateway', () => {
         noUsage(),
         doneOf(done).service,
         push,
+        stats,
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -680,6 +695,45 @@ describe('LiveGateway', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    describe('stats', () => {
+      const report = { totals: { runs: 3 } };
+      const report$ = jest.fn(async () => report);
+      const statsOf = () => ({ report: report$ }) as unknown as StatsController;
+
+      it('answers a query once with the whole report as a part', async () => {
+        const stats = statsOf();
+        const { gateway } = setup([], stats);
+        const emit = jest.fn();
+
+        await gateway.statsOf({ emit } as never, { days: 7, tz: -60 });
+
+        expect(emit).toHaveBeenCalledWith('stats', { days: 7, part: { view: report } });
+        expect(report$).toHaveBeenCalledWith({ days: 7, tz: -60 });
+        gateway.onModuleDestroy();
+      });
+
+      it('answers nothing to a socket that says it shows no Stats any more', async () => {
+        const { gateway } = setup([], statsOf());
+        const emit = jest.fn();
+
+        await gateway.statsOf({ emit } as never, null);
+
+        expect(emit).not.toHaveBeenCalled();
+        gateway.onModuleDestroy();
+      });
+
+      it('logs a report that fails and sends nothing', async () => {
+        const failing = { report: jest.fn().mockRejectedValue(new Error('the database is busy')) };
+        const { gateway } = setup([], failing as unknown as StatsController);
+        const emit = jest.fn();
+
+        await gateway.statsOf({ emit } as never, { days: 30, tz: 0 });
+
+        expect(emit).not.toHaveBeenCalled();
+        gateway.onModuleDestroy();
+      });
     });
   });
 });

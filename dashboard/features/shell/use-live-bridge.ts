@@ -4,38 +4,32 @@ import type { ReactElement, ReactNode } from 'react';
 import { createContext, createElement, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { getRunLogPage } from '../../lib/endpoints/endpoints';
 import { liveSocket } from '../../lib/live';
-import type { FlowView, RunSummary } from '@contract/api';
+import type { FlowView, RunSummary, StatsView } from '@contract/api';
 import type { LiveBacklog } from '@contract/backlog/chat';
-import type { LiveCommand, LiveEvents, LiveFlow, LiveLog, LiveRunUsage } from '@contract/views/live';
+import type {
+  ListPart,
+  LiveCommand,
+  LiveEvents,
+  LiveFlow,
+  LiveLog,
+  LiveRunUsage,
+  ViewPart,
+} from '@contract/views/live';
 import { applyFlowPart, type ShownLog } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
 import type { Part, PartCounts, RunChange, RunsPage, RunsQuery } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
-import { applyRunChange } from './live/apply-run-change';
 import { applyUsage } from './live/apply-usage';
+import { BacklogLive } from './live/backlog-live';
 import { LogFollower } from './live/log-follower';
-
-/** True for a query with the same part, text, cursor and filters. */
-function sameQuery(a: RunsQuery, b: RunsQuery): boolean {
-  return (
-    JSON.stringify([a.part, a.q, a.cursor, a.backlog, a.outcome, a.ended]) ===
-    JSON.stringify([b.part, b.q, b.cursor, b.backlog, b.outcome, b.ended])
-  );
-}
-
-/** True for the active part with no text, no filter and no cursor: the view the socket's `runs` page and live changes keep whole. */
-function isPlainActive(view: RunsQuery): boolean {
-  return sameQuery(view, { part: 'active', q: '' });
-}
-
-/** True when the view has a backlog, outcome or ended filter: its counts follow the filter, so only its own page sets them. */
-function isFiltered(view: RunsQuery): boolean {
-  return [view.backlog, view.outcome, view.ended].some((filter) => filter !== undefined);
-}
+import { RunRowsLive, sameQuery } from './live/run-rows-live';
+import { onDone, onOverview, onStats } from './live/views-live';
 
 interface LiveSnapshot {
   runs: RunSummary[];
+  /** The rows of the active part with no text, no filter and no cursor, kept from the `runs` page and the `run` changes whatever view the list shows. */
+  activeRuns: RunSummary[];
   /** True once the runs list has come from the API or the socket. */
   loaded: boolean;
   connected: boolean;
@@ -69,10 +63,12 @@ interface LiveSnapshot {
   events: LiveEvents | null;
   /** The latest usage entry per run key; a new object on each entry. */
   usage: Record<string, LiveRunUsage>;
-  /** The items of Done lately from the last `done` event; null until the first one. */
+  /** The items of Done lately, from the `done` events applied one after another; null until the first one. */
   done: DoneLatelyItem[] | null;
-  /** The Overview from the last `overview` event, for the range and time zone last asked for; null until the first one. */
+  /** The Overview, from the `overview` events applied one after another, for the range and time zone last asked for; null until the first one. */
   overview: OverviewView | null;
+  /** The Stats report from the last `stats` event, for the days and time zone last asked for; null until the first one. */
+  stats: StatsView | null;
   /** True while the server holds new containers for a restart. */
   paused: boolean;
   /** Moves each time a command of no run ends. */
@@ -97,20 +93,18 @@ interface LiveStore {
   watchOverview: (range: OverviewRange, tz: number) => void;
   /** Tells the server this client shows no Overview any more: it is no longer answered, and nothing is asked on connect. */
   unwatchOverview: () => void;
+  /** Asks the server for the Stats of some days and time zone offset now, and again on every connect. */
+  watchStats: (days: number, tz: number) => void;
+  /** Tells the server this client shows no Stats any more: nothing is asked on connect. */
+  unwatchStats: () => void;
   /** Connects the socket events to the store and returns the cleanup. */
   attach: () => () => void;
-}
-
-/** The stamps with one more for each named backlog. */
-function bumped(stamps: Record<string, number>, names: Iterable<string>): Record<string, number> {
-  const next = { ...stamps };
-  for (const name of new Set(names)) next[name] = (next[name] ?? 0) + 1;
-  return next;
 }
 
 function createStore(): LiveStore {
   let snapshot: LiveSnapshot = {
     runs: [],
+    activeRuns: [],
     loaded: false,
     connected: false,
     connects: 0,
@@ -130,30 +124,15 @@ function createStore(): LiveStore {
     usage: {},
     done: null,
     overview: null,
+    stats: null,
     paused: false,
     commandEnds: 0,
   };
   let watched: string | null = null;
   let overviewQuery: { range: OverviewRange; tz: number } | null = null;
-  const statuses = new Map<string, string>();
-  // What a backlog's page shows of its labelled runs, so a resent row that did not change moves nothing.
-  const labelled = new Map<string, { shown: string; backlog: string }>();
-  const remember = (rows: RunSummary[]): void => rows.forEach((run) => statuses.set(run.key, run.status));
-  const changedBacklogs = (change: RunChange): string[] => {
-    const names: string[] = [];
-    for (const key of change.removed) {
-      const gone = labelled.get(key);
-      if (gone) names.push(gone.backlog);
-      labelled.delete(key);
-    }
-    for (const run of change.rows) {
-      if (!run.backlog) continue;
-      const shown = JSON.stringify([run.status, run.state, run.currentStep, run.backlog]);
-      if (labelled.get(run.key)?.shown !== shown) names.push(run.backlog.name);
-      labelled.set(run.key, { shown, backlog: run.backlog.name });
-    }
-    return names;
-  };
+  let statsQuery: { days: number; tz: number } | null = null;
+  const rows = new RunRowsLive();
+  const backlogs = new BacklogLive();
   const listeners = new Set<() => void>();
   const update = (patch: Partial<LiveSnapshot>): void => {
     snapshot = { ...snapshot, ...patch };
@@ -183,7 +162,7 @@ function createStore(): LiveStore {
       if (!sameQuery(query, snapshot.view)) {
         return;
       }
-      remember(page.runs);
+      rows.remember(page.runs);
       update({
         runs: page.runs,
         counts: page.counts,
@@ -213,6 +192,14 @@ function createStore(): LiveStore {
       overviewQuery = null;
       liveSocket().emit('overview', null);
     },
+    watchStats(days, tz) {
+      statsQuery = { days, tz };
+      liveSocket().emit('stats', statsQuery);
+    },
+    unwatchStats() {
+      statsQuery = null;
+      liveSocket().emit('stats', null);
+    },
     attach() {
       const socket = liveSocket();
       const onConnect = (): void => {
@@ -223,29 +210,14 @@ function createStore(): LiveStore {
         if (overviewQuery !== null) {
           socket.emit('overview', overviewQuery);
         }
-      };
-      const onDisconnect = (): void => update({ connected: false });
-      const onRuns = (page: RunsPage): void => {
-        remember(page.runs);
-        if (isPlainActive(snapshot.view)) {
-          update({ counts: page.counts, runs: page.runs, loaded: true });
-        } else if (!isFiltered(snapshot.view)) {
-          update({ counts: page.counts });
+        if (statsQuery !== null) {
+          socket.emit('stats', statsQuery);
         }
       };
-      const onRun = (change: RunChange): void => {
-        const moved =
-          change.removed.some((key) => statuses.delete(key)) ||
-          change.rows.some((run) => statuses.get(run.key) !== run.status);
-        remember(change.rows);
-        update({
-          statusStamp: snapshot.statusStamp + (moved ? 1 : 0),
-          listStamp: snapshot.listStamp + 1,
-          backlogStamps: bumped(snapshot.backlogStamps, changedBacklogs(change)),
-          ...(isFiltered(snapshot.view) ? {} : { counts: change.counts }),
-          runs: applyRunChange({ runs: snapshot.runs, ...snapshot.view, next: snapshot.next }, change),
-        });
-      };
+      const onDisconnect = (): void => update({ connected: false });
+      const onRuns = (page: RunsPage): void => update(rows.onRuns(snapshot, page));
+      const onRun = (change: RunChange): void =>
+        update({ ...rows.onRun(snapshot, change), ...backlogs.onRun(snapshot, change) });
       const onFlow = (part: LiveFlow): void => {
         if (part.key === watched) {
           update({ flow: applyFlowPart(snapshot.flow, part) });
@@ -263,15 +235,12 @@ function createStore(): LiveStore {
       };
       const onUsage = (entry: LiveRunUsage): void =>
         update({ runs: applyUsage(snapshot.runs, entry), usage: { ...snapshot.usage, [entry.key]: entry } });
-      const onBacklog = (entry: LiveBacklog): void =>
-        update({
-          backlogStamps: bumped(snapshot.backlogStamps, [entry.backlog]),
-          ...(entry.message
-            ? { lastMessageAt: { ...snapshot.lastMessageAt, [entry.backlog]: entry.message.createdAt } }
-            : {}),
-        });
-      const onDone = (items: DoneLatelyItem[]): void => update({ done: items });
-      const onOverview = (view: OverviewView): void => update({ overview: view });
+      const onBacklog = (entry: LiveBacklog): void => update(backlogs.onBacklog(snapshot, entry));
+      const onDoneLately = (part: ListPart<DoneLatelyItem>): void => update(onDone(snapshot, part));
+      const onOverviewPart = (entry: { range: OverviewRange; part: ViewPart<OverviewView> }): void =>
+        update(onOverview(snapshot, entry));
+      const onStatsPart = (entry: { days: number; part: ViewPart<StatsView> }): void =>
+        update(onStats(snapshot, entry));
       const onServer = (state: ServerState): void => update({ paused: state.paused });
       const onCommand = (_entry: LiveCommand): void => update({ commandEnds: snapshot.commandEnds + 1 });
       socket.on('connect', onConnect);
@@ -283,8 +252,9 @@ function createStore(): LiveStore {
       socket.on('events', onEvents);
       socket.on('backlog', onBacklog);
       socket.on('usage', onUsage);
-      socket.on('done', onDone);
-      socket.on('overview', onOverview);
+      socket.on('done', onDoneLately);
+      socket.on('overview', onOverviewPart);
+      socket.on('stats', onStatsPart);
       socket.on('server', onServer);
       socket.on('command', onCommand);
       if (socket.connected) {
@@ -300,8 +270,9 @@ function createStore(): LiveStore {
         socket.off('events', onEvents);
         socket.off('backlog', onBacklog);
         socket.off('usage', onUsage);
-        socket.off('done', onDone);
-        socket.off('overview', onOverview);
+        socket.off('done', onDoneLately);
+        socket.off('overview', onOverviewPart);
+        socket.off('stats', onStatsPart);
         socket.off('server', onServer);
         socket.off('command', onCommand);
       };
@@ -345,6 +316,11 @@ export function useBacklogLastMessage(name: string): string | null {
   return useLiveBridge((snapshot) => snapshot.lastMessageAt[name] ?? null);
 }
 
+/** The rows of the active part, kept live whatever view the run list shows. */
+export function useActiveRuns(): RunSummary[] {
+  return useLiveBridge((snapshot) => snapshot.activeRuns);
+}
+
 /** A number that moves each time a command of no run ends. */
 export function useCommandEnds(): number {
   return useLiveBridge((snapshot) => snapshot.commandEnds);
@@ -352,8 +328,8 @@ export function useCommandEnds(): number {
 
 export function useLiveActions(): Pick<
   LiveStore,
-  'setRuns' | 'showList' | 'setPage' | 'watchRun' | 'watchOverview' | 'unwatchOverview'
+  'setRuns' | 'showList' | 'setPage' | 'watchRun' | 'watchOverview' | 'unwatchOverview' | 'watchStats' | 'unwatchStats'
 > {
-  const { setRuns, showList, setPage, watchRun, watchOverview, unwatchOverview } = useStore();
-  return { setRuns, showList, setPage, watchRun, watchOverview, unwatchOverview };
+  const { setRuns, showList, setPage, watchRun, watchOverview, unwatchOverview, watchStats, unwatchStats } = useStore();
+  return { setRuns, showList, setPage, watchRun, watchOverview, unwatchOverview, watchStats, unwatchStats };
 }

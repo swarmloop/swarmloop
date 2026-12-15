@@ -6,6 +6,7 @@ export { Shell, useNewRun } from './shell';
 export { useCommandOutcome } from './live/use-command-outcome';
 export {
   LiveBridgeProvider,
+  useActiveRuns,
   useBacklogLastMessage,
   useBacklogStamp,
   useCommandEnds,

@@ -130,7 +130,7 @@ export class LivePublisher {
   private async publishDone(view: RunsView, phases: PhaseTimes): Promise<void> {
     const items = this.doneChanges.since(await this.doneLately.fromView(view, phases));
     if (items) {
-      this.server().emit('done', items);
+      this.server().emit('done', { items });
     }
   }
 
