@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<!-- Approved source: backlog-approved.png, the Backlog page the person approved on 15.12 and sent in the chat at 14:40 UTC. This file is a faithful HTML copy of that image: the same layout, sections, order, words, data and colours. Where it differs from DESIGN.md, the image wins. -->
+<meta name='approved-source' content='backlog-approved.png'>
+<title>Backlog - swarmloop</title>
+<style>
+:root{color-scheme:dark;--primary:#6fbf96;--on-primary:#1c1915;--secondary:#d7a36a;--bg:#1c1915;--paper:#26221c;--text:#f7f4ee;--muted:#c4bbae;--faint:#a39a8c;--slug:#8f877a;--divider:#3d362c;--row-line:#312b23;--idle:#645c4f;--repo-idle:#6b6255;--grip:#5a5043;--ok-tint:#22352a;--ok-text:#d9f0e2;--ms-tint:#2c362d;--chart-done:#3a9e66;--chart-active:#5b95e0;--font-sans:'IBM Plex Sans','Segoe UI',sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font-sans);font-size:.875rem;line-height:1.45;color:var(--text);background:var(--bg)}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+a:focus-visible,button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+button{font:inherit;cursor:pointer}
+.num{font-family:var(--font-mono)}
+.money{font-family:var(--font-mono);color:var(--secondary)}
+.slug{font-family:var(--font-mono);font-size:.75rem;font-weight:400;color:var(--slug)}
+header.bar{min-height:62px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding:0 24px;border-bottom:1px solid var(--divider)}
+.logo{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;color:var(--text)}
+.logo:hover{text-decoration:none}
+nav.top{display:flex;gap:20px}
+nav.top a{color:var(--muted)}
+nav.top a.on{color:var(--primary)}
+.grow{flex:1}
+.live{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.dot,.live i{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:var(--primary)}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--divider);border-radius:20px;background:none;color:var(--text);padding:5px 14px;font-weight:500}
+.btn svg{color:var(--muted)}
+.btn.primary{border-radius:10px;border-color:var(--primary);background:var(--primary);color:var(--on-primary);padding:8px 16px;font-weight:560}
+.btn.go{color:var(--primary)}
+.page{max-width:1224px;margin:0 auto;padding:28px 24px 40px}
+.pills{display:flex;flex-wrap:wrap;gap:10px}
+.pill{border:1px solid var(--divider);border-radius:20px;background:none;color:var(--muted);padding:7px 15px;min-height:38px;font-size:.9rem}
+.pill.on{background:var(--divider);color:var(--text)}
+.pill .num{margin-left:8px;font-size:.85rem;color:var(--primary)}
+.pill.add{border-style:dashed;color:var(--primary)}
+.ms{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:26px;font-size:.8rem;color:var(--muted)}
+.ms .on{background:var(--ms-tint);color:var(--text);border-radius:8px;padding:2px 10px}
+.ms .on .num{color:var(--primary)}
+.ms .sep{width:1px;height:20px;background:var(--divider)}
+h1{margin:14px 0 0;font-size:2.4rem;line-height:1.2;font-weight:600;letter-spacing:-.02em}
+.top{display:grid;grid-template-columns:minmax(0,790px) 346px;justify-content:space-between;align-items:start;gap:24px 40px;margin-top:10px}
+.desc{margin:0;font-size:1rem;line-height:1.5;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--divider);border-radius:20px;padding:5px 14px;color:var(--muted);font-size:.9rem}
+.chip.ok{background:var(--ok-tint);border-color:var(--ok-tint);color:var(--ok-text);font-weight:500}
+.chip b{color:var(--text);font-weight:500}
+.repos{display:flex;flex-wrap:wrap;align-items:center;gap:10px 8px;margin-top:30px;padding-top:22px;border-top:1px solid var(--divider)}
+.label{margin-right:6px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.repo{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--divider);border-radius:20px;background:none;padding:3px 12px;font-family:var(--font-mono);font-size:.8rem;color:var(--muted)}
+.repo .dot{width:6px;height:6px;background:var(--repo-idle)}
+.repo .dot.ok{background:var(--primary)}
+.repo.add{border-style:dashed;color:var(--primary);font-family:var(--font-sans)}
+.card{background:var(--paper);border:1px solid var(--divider);border-radius:10px}
+.state{padding:20px 22px}
+.state .head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.state .head>span{display:inline-flex;align-items:center;gap:8px;font-weight:500}
+.dot.run{background:var(--chart-active)}
+.count{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-top:12px;color:var(--muted)}
+.count b{font-family:var(--font-mono);font-size:2.1rem;font-weight:400;color:var(--text)}
+.bar{display:flex;gap:5px;height:5px;margin-top:8px}
+.bar i{display:block;border-radius:3px}
+.b-done{background:var(--chart-done)}
+.b-run{background:var(--chart-active)}
+.b-rest{background:var(--divider)}
+.figs{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-top:10px;color:var(--muted)}
+.figs b{color:var(--text);font-weight:600}
+.state .foot{margin-top:14px;padding-top:12px;border-top:1px solid var(--divider);font-size:.8rem;color:var(--faint)}
+.tabs{display:flex;gap:24px;margin-top:40px;border-bottom:1px solid var(--divider)}
+a.tab{margin-bottom:-1px;padding:0 0 10px;border-bottom:2px solid transparent;color:var(--muted);font-size:.95rem}
+a.tab:hover{text-decoration:none}
+a.tab.on{border-bottom-color:var(--primary);color:var(--text);font-weight:500}
+.tab .n{margin-left:6px;font-weight:400;color:var(--faint)}
+.section{margin-top:22px;overflow:hidden}
+.section>h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0;padding:16px 20px;font-size:.72rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.section>h2 b{margin-left:10px;font-family:var(--font-mono);font-size:.85rem;font-weight:500;letter-spacing:0;color:var(--text)}
+.section>h2 small{font-size:.78rem;letter-spacing:0;text-transform:none}
+.row{display:grid;grid-template-columns:22px 18px minmax(0,1fr) 100px 88px;column-gap:12px;align-items:start;padding:14px 20px;border-top:1px solid var(--row-line)}
+.row.one{align-items:center}
+.chev{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:6px;background:var(--row-line);color:var(--muted)}
+.mark{display:flex;align-items:center;justify-content:center;height:21px}
+.mark .dot{width:8px;height:8px;background:var(--chart-active)}
+.ring{display:inline-block;width:12px;height:12px;border:1.5px solid var(--idle);border-radius:50%}
+svg.ok{width:17px;height:17px;color:var(--chart-done)}
+svg.grip{justify-self:center;width:12px;height:16px;color:var(--grip)}
+.title{font-size:.9rem;font-weight:500;line-height:21px}
+.title .slug{margin-left:8px}
+.title .info{margin-left:6px;font-size:.78rem;font-weight:400;color:var(--faint)}
+.row .bar{height:4px;margin-top:10px}
+.steps{margin-top:8px;font-size:.78rem;color:var(--faint)}
+.steps .now{color:var(--chart-active)}
+.dur{text-align:right;line-height:21px;color:var(--muted)}
+.cost{text-align:right;line-height:21px}
+.subs{grid-column:2/-1;margin:12px 0 0 9px;padding-left:20px;border-left:1px solid var(--divider)}
+.sub{display:grid;grid-template-columns:14px minmax(0,1fr) auto;column-gap:9px;align-items:center;min-height:31px;font-size:.82rem;color:var(--muted)}
+.sub>:first-child{justify-self:center}
+.sub .dot{background:var(--chart-active)}
+.sub .ring{width:10px;height:10px;border-width:1px}
+.sub svg.ok{width:14px;height:14px}
+.sub .num{font-size:.75rem;color:var(--faint)}
+.toggle{padding:4px 0;border:0;background:none;color:var(--primary);font-size:.78rem}
+.side,.wait{grid-column:4/-1;justify-self:end}
+.wait{font-size:.8rem;line-height:21px;color:var(--faint)}
+.wait .slug{font-size:.8rem;font-weight:500;color:var(--muted)}
+a.more{display:block;padding:14px 20px;border-top:1px solid var(--row-line);font-size:.9rem}
+@media (max-width:899px){header.bar{padding:12px 16px}.page{padding:20px 16px 32px}h1{font-size:2rem}.top{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:22px 18px minmax(0,1fr);row-gap:4px}.dur,.cost,.side,.wait{grid-column:3;justify-self:start;text-align:left}}
+</style>
+</head>
+<body>
+<svg width='0' height='0' style='position:absolute' aria-hidden='true'>
+<symbol id='down' viewBox='0 0 12 12'><path d='M3 4.5l3 3 3-3' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></symbol>
+<symbol id='right' viewBox='0 0 12 12'><path d='M4.5 3l3 3-3 3' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></symbol>
+<symbol id='ok' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='currentColor' stroke-width='1.3'/><path d='M5.2 8.2l1.9 1.9 3.7-3.9' fill='none' stroke='currentColor' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/></symbol>
+<symbol id='grip' viewBox='0 0 12 16'><g fill='currentColor'><circle cx='4' cy='4' r='1.3'/><circle cx='8' cy='4' r='1.3'/><circle cx='4' cy='8' r='1.3'/><circle cx='8' cy='8' r='1.3'/><circle cx='4' cy='12' r='1.3'/><circle cx='8' cy='12' r='1.3'/></g></symbol>
+<symbol id='pause' viewBox='0 0 12 12'><g fill='currentColor'><rect x='2.5' y='2' width='2.5' height='8' rx='.5'/><rect x='7' y='2' width='2.5' height='8' rx='.5'/></g></symbol>
+</svg>
+<header class='bar'><a class='logo' href='/'>swarmloop</a><nav class='top'><a href='/runs'>Runs</a><a class='on' href='/backlogs' aria-current='page'>Backlogs</a></nav><span class='grow'></span><span class='live'><i></i>live</span><button class='btn primary'>New run</button></header>
+<main class='page'>
+<div class='pills' role='group' aria-label='Backlog'><button class='pill on' aria-pressed='true'>inshop-crm-legacy-rewrite<span class='num'>45%</span></button><button class='pill'>swarmloop<span class='num'>78%</span></button><button class='pill'>All backlogs</button><button class='pill add'>+ New backlog</button></div>
+<div class='ms' role='group' aria-label='Milestone'><span class='on'>M1 · <span class='num'>45%</span></span><span>M2 · not started</span><span class='sep' aria-hidden='true'></span><span>All milestones</span></div>
+<h1>Record what the legacy system does</h1>
+<div class='top'>
+<div>
+<p class='desc'>Every behaviour of the legacy API and admin is recorded as steady, passing tests on the legacy code, and docs/PARITY.md lists every endpoint, entity, screen, command, setting and outside c...</p>
+<div class='chips'><span class='chip ok'><span class='dot'></span>All moving · nothing waits for you</span><span class='chip'><b class='num'>4</b>running</span><span class='chip'><span class='dot'></span>main green</span></div>
+<div class='repos'><span class='label'>Repositories</span><span class='repo'><span class='dot'></span>inshop-crm-api</span><span class='repo'><span class='dot'></span>inshop-crm-admin</span><span class='repo'><span class='dot ok'></span>inshop-crm-api-nest</span><span class='repo'><span class='dot'></span>inshop-crm-admin-nuxt</span><button class='repo add'>+ Repository</button></div>
+</div>
+<section class='card state' aria-label='Progress'>
+<div class='head'><span><span class='dot run'></span>In progress</span><button class='btn'><svg width='12' height='12'><use href='#pause'/></svg>Pause</button></div>
+<div class='count'><b>10</b><span>of <span class='num'>22</span> merged · <span class='num'>4</span> running</span></div>
+<div class='bar' role='img' aria-label='10 merged, 4 running, 8 not started'><i class='b-done' style='flex:10'></i><i class='b-run' style='flex:4'></i><i class='b-rest' style='flex:8'></i></div>
+<div class='figs'><span><span class='money'>$143.96</span> so far</span><span>about <b>10 h 30 min</b> left</span></div>
+<div class='foot'>Merges on green</div>
+</section>
+</div>
+<nav class='tabs' aria-label='Backlog sections'><a class='tab on' href='/backlogs/inshop-crm-legacy-rewrite' aria-current='page'>Tasks<span class='n'>22</span></a><a class='tab' href='/backlogs/inshop-crm-legacy-rewrite?planner=chat'>Planner chat</a></nav>
+<section class='card section' aria-label='Running'>
+<h2><span>Running<b>4</b></span></h2>
+<div class='row'><button class='chev' aria-label='Hide the subtasks' aria-expanded='true'><svg width='12' height='12'><use href='#down'/></svg></button><span class='mark'><span class='dot'></span></span><div><div class='title'>Record the legacy API: clients, contacts, contact types, addresses, countries<span class='slug'>api-rec-clients</span><span class='info'>· 7 subtasks · 5 merged</span></div><div class='bar' role='img' aria-label='5 merged, 1 running, 1 not started'><i class='b-done' style='flex:5'></i><i class='b-run' style='flex:1'></i><i class='b-rest' style='flex:1'></i></div></div><span class='dur'>6 h 13 min</span><span class='cost money'>$22.57</span>
+<div class='subs'>
+<div class='sub'><span class='dot'></span><span>Record pl locale variants of validation errors</span><span class='num'>$2.41</span></div>
+<div class='sub'><span class='ring'></span><span>client-hash-goldens</span><span class='num'>$0.00</span></div>
+<button class='toggle' aria-expanded='true'>✓ 5 merged</button>
+<div class='sub'><svg class='ok'><use href='#ok'/></svg><span>Shared parity helpers and goldens for contact types, countries</span><span class='num'>$2.36</span></div>
+<div class='sub'><svg class='ok'><use href='#ok'/></svg><span>Hash-free goldens for clients and client subresources</span><span class='num'>$1.61</span></div>
+<div class='sub'><svg class='ok'><use href='#ok'/></svg><span>Recorded goldens for the contacts API</span><span class='num'>$1.85</span></div>
+<div class='sub'><svg class='ok'><use href='#ok'/></svg><span>Record golden tests for address endpoints</span><span class='num'>$2.29</span></div>
+<div class='sub'><svg class='ok'><use href='#ok'/></svg><span>Client writes, flow and profile goldens waiting for hash rule</span><span class='num'>$2.60</span></div>
+</div>
+</div>
+<div class='row'><button class='chev' aria-label='Show the subtasks' aria-expanded='false'><svg width='12' height='12'><use href='#right'/></svg></button><span class='mark'><span class='dot'></span></span><div><div class='title'>Record the legacy API: authentication, users, groups, roles, modules, languages<span class='slug'>api-rec-auth</span><span class='info'>· 8 subtasks · 0 merged</span></div><div class='bar' role='img' aria-label='0 merged, 8 not started'><i class='b-rest' style='flex:1'></i></div></div><span class='dur'>6 h 18 min</span><span class='cost money'>$5.97</span></div>
+<div class='row'><span></span><span class='mark'><span class='dot'></span></span><div><div class='title'>Record the legacy API access matrix: every role against every endpoint<span class='slug'>api-access-matrix</span></div><div class='bar' role='img' aria-label='plan done, implement running, 3 steps to go'><i class='b-done' style='flex:1'></i><i class='b-run' style='flex:1'></i><i class='b-rest' style='flex:3'></i></div><div class='steps'>plan · <span class='now'>implement</span> · checks · three reviews · merge</div></div><span class='dur'>5 h 19 min</span><span class='cost money'>$6.96</span></div>
+<div class='row'><span></span><span class='mark'><span class='dot'></span></span><div><div class='title'>Parity e2e harness: legacy admin, Playwright at two widths, state capture, login and logout<span class='slug'>e2e-harness</span></div><div class='bar' role='img' aria-label='plan done, implement running, 3 steps to go'><i class='b-done' style='flex:1'></i><i class='b-run' style='flex:1'></i><i class='b-rest' style='flex:3'></i></div><div class='steps'>plan · <span class='now'>implement</span> · checks · three reviews · merge</div></div><span class='dur'>5 h 18 min</span><span class='cost money'>$20.63</span></div>
+</section>
+<section class='card section' aria-label='Up next'>
+<h2><span>Up next<b>9</b></span><small>drag to change the order</small></h2>
+<div class='row one'><svg class='grip'><use href='#grip'/></svg><span class='mark'><span class='ring'></span></span><div class='title'>Make the tasks area's test setup fast enough on a loaded machine<span class='slug'>tasks-spec-setup-speed</span></div><span class='side'><button class='btn go'>Run now</button></span></div>
+<div class='row one'><svg class='grip'><use href='#grip'/></svg><span class='mark'><span class='ring'></span></span><div class='title'>Record the legacy admin: countries, contact types, labels, project and task statuses and types<span class='slug'>e2e-rec-reference</span></div><span class='wait'>waits for <span class='slug'>e2e-harness</span></span></div>
+<div class='row one'><svg class='grip'><use href='#grip'/></svg><span class='mark'><span class='ring'></span></span><div class='title'>Record the legacy admin: groups and users<span class='slug'>e2e-rec-users</span></div><span class='wait'>waits for <span class='slug'>e2e-harness</span></span></div>
+<a class='more' href='/backlogs/inshop-crm-legacy-rewrite?next=all'>Show 6 more</a>
+</section>
+<section class='card section' aria-label='Merged'>
+<h2><span>Merged<b>10</b></span></h2>
+<div class='row one'><span></span><span class='mark'><svg class='ok'><use href='#ok'/></svg></span><div class='title'>Record the legacy API: documents, files, history, dashboard<span class='slug'>api-rec-documents</span></div><span class='dur'>1 h 34 min</span><span class='cost money'>$7.09</span></div>
+<div class='row one'><span></span><span class='mark'><svg class='ok'><use href='#ok'/></svg></span><div class='title'>Record the legacy API: projects, tasks, statuses, types, labels<span class='slug'>api-rec-projects</span></div><span class='dur'>1 h 17 min</span><span class='cost money'>$8.14</span></div>
+<div class='row one'><span></span><span class='mark'><svg class='ok'><use href='#ok'/></svg></span><div class='title'>docs/PARITY.md coverage list and its check<span class='slug'>parity-inventory</span></div><span class='dur'>30 min</span><span class='cost money'>$5.77</span></div>
+<div class='row one'><button class='chev' aria-label='Show the subtasks' aria-expanded='false'><svg width='12' height='12'><use href='#right'/></svg></button><span class='mark'><svg class='ok'><use href='#ok'/></svg></span><div class='title'>Parity harness: legacy API on a fixed clock, snapshot, mail stub, normaliser, goldens<span class='slug'>parity-harness</span><span class='info'>· 7 subtasks · 7 merged</span></div><span class='dur'>3 h 22 min</span><span class='cost money'>$30.00</span></div>
+<div class='row one'><span></span><span class='mark'><svg class='ok'><use href='#ok'/></svg></span><div class='title'>Install Playwright's browsers outside the cached folder<span class='slug'>env-playwright-path</span></div><span class='dur'>19 min</span><span class='cost money'>$1.31</span></div>
+<a class='more' href='/backlogs/inshop-crm-legacy-rewrite?merged=all'>Show 5 more merged</a>
+</section>
+</main>
+</body>
+</html>
