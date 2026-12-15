@@ -431,7 +431,8 @@ describe('the shell follows the server', () => {
       await shell.open(sockets);
       await labelRun();
       await pass();
-      const shown = () => shell.backlogEvents.map((entry) => entry.items?.tasks.map((row) => [row.slug, row.step]));
+      const shown = () =>
+        shell.backlogEvents.map((entry) => entry.items?.tasks.changed.map((row) => [row.slug, row.step]));
       expect(shown()).toEqual([[['ship', 'implement']]]);
 
       const run = (await runs().findRun(KEY))!;

@@ -7,6 +7,7 @@ import type {
 } from '@contract/backlog/backlog';
 import { milestoneWork } from '@contract/steps/milestone-work';
 import type { BacklogChatView, BacklogItemsPart, BacklogMessageView } from '@contract/backlog/chat';
+import type { ListChanges } from '@contract/views/list-changes';
 
 type Milestone = BacklogView['milestones'][number];
 type Requirement = BacklogView['requirements'][number];
@@ -270,12 +271,21 @@ export function listedBacklog(name: string): BacklogView {
   };
 }
 
+/** The changes of a keyed list whose items are these rows: they changed, and the list holds them in this order. */
+export function rowChanges<T>(
+  changed: T[],
+  keyOf: (row: NoInfer<T>) => string,
+  options: { removed?: string[]; order?: string[] } = {},
+): ListChanges<T> {
+  return { changed, removed: options.removed ?? [], order: options.order ?? changed.map(keyOf) };
+}
+
 /** The items part of a `backlog` event: nothing changed until a test names what did. */
 export function itemsPart(overrides: Partial<BacklogItemsPart> = {}): BacklogItemsPart {
   return {
-    tasks: [],
-    removedTasks: [],
-    milestones: [],
+    tasks: { changed: [], removed: [], order: [] },
+    milestones: { changed: [], removed: [], order: [] },
+    subtasks: {},
     decisions: [],
     decisionCount: 0,
     events: [],

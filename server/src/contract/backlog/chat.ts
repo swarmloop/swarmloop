@@ -1,8 +1,10 @@
 import type { AttachmentRef } from '../documents/attachments';
+import type { ListChanges } from '../views/list-changes';
 import type { RunBrief } from '../views/run-brief';
 import type {
   BacklogDecisionView,
   BacklogMilestoneView,
+  BacklogSubtaskView,
   BacklogSummary,
   BacklogTaskDetail,
   BacklogTaskView,
@@ -78,12 +80,12 @@ export interface PostBacklogMessageBody {
 export interface BacklogItemsPart {
   /** The backlog's repositories, merge mode and paused flag, when one of them changed. */
   own?: Pick<BacklogView, 'repositories' | 'mergeMode' | 'paused'>;
-  /** The task rows that changed, in the backlog's task order. */
-  tasks: BacklogTaskView[];
-  /** The slugs of the tasks that are gone. */
-  removedTasks: string[];
-  /** The milestones that changed, with their money and time left. */
-  milestones: BacklogMilestoneView[];
+  /** The task rows that changed (by slug), the slugs that are gone and the slugs in the backlog's task order. */
+  tasks: ListChanges<BacklogTaskView>;
+  /** The milestones that changed (by number), with their money and time left, and the numbers in order. */
+  milestones: ListChanges<BacklogMilestoneView>;
+  /** The subtask lines that changed (by run key) of each epic task (by slug) whose subtask a change touched, and the run keys in the lines' order. */
+  subtasks: Record<string, ListChanges<BacklogSubtaskView>>;
   /** The whole requirements list, when a requirement changed. */
   requirements?: BacklogView['requirements'];
   /** The decisions added, oldest first. */
@@ -105,6 +107,6 @@ export interface LiveBacklog {
   turn?: BacklogTurnView;
   /** The items of the backlog's page that changed. */
   items?: BacklogItemsPart;
-  /** The backlog's entry of the list, sent with its items. */
-  summary?: BacklogSummary;
+  /** The backlog's entry of the list (by name), sent with its items, and the names in the list's order. */
+  summaries?: ListChanges<BacklogSummary>;
 }

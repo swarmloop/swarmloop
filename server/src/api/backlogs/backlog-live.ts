@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import type { OnModuleDestroy } from '@nestjs/common';
 import type { LiveBacklog } from '../../contract/backlog/chat';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { MERGE_REQUEST } from '../../history/documents/merge-request-blocks';
 import { emptyChange } from '../../live/change';
 import type { BacklogChange, LiveChange } from '../../live/change';
+import { LiveHub } from '../../live/live.hub';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import { INSTRUCTIONS_PREFIX } from '../run-view/flow/brief';
 import { BacklogBriefs } from './backlog-briefs';
@@ -19,6 +21,8 @@ interface Touched {
   slugs: Set<string>;
   /** The tasks a merge-request document change touched, whose merge requests are read again. */
   mergeSlugs: Set<string>;
+  /** The run keys of the subtasks that changed, by the slug of their epic task. */
+  subtasks: Map<string, Set<string>>;
   briefKeys: Set<string>;
 }
 
@@ -55,15 +59,28 @@ function touchesBrief(change: LiveChange): boolean {
 
 /** Works out the one `backlog` event of each backlog a batch of changes touched: its changed items and its summary. */
 @Injectable()
-export class BacklogLive {
+export class BacklogLive implements OnModuleDestroy {
   /** The merge requests of the last row built for each task run, by backlog name; one batch is worked out at a time. */
   private readonly known = new Map<string, Map<string, string[]>>();
+  /** The runs whose merge requests changed while a row was being built; what that build remembers of them is dropped. */
+  private readonly changedWhileBuilding = new Set<string>();
+  private readonly stop: () => void;
 
   constructor(
     private readonly queries: BacklogQueries,
     private readonly backlogs: BacklogRepository,
     private readonly briefs: BacklogBriefs,
-  ) {}
+    hub: LiveHub,
+  ) {
+    // The memory hears every merge-request change from the hub itself, whether or not a socket is connected.
+    this.stop = hub.onChanged((change) => {
+      if (change.kind === 'document' && change.document === MERGE_REQUEST) this.forget(change.key);
+    });
+  }
+
+  onModuleDestroy(): void {
+    this.stop();
+  }
 
   /** One event per backlog the batch wrote to or whose task runs it changed; none for a batch that touched no backlog. */
   async parts(batch: Batch): Promise<LiveBacklog[]> {
@@ -89,18 +106,26 @@ export class BacklogLive {
     change.tasks = [...slugs];
     const known = this.known.get(name) ?? new Map<string, string[]>();
     this.known.set(name, known);
-    const [items, summary] = await Promise.all([
-      this.queries.itemsPart(change, { known, reread }),
-      this.queries.summary(name),
+    this.changedWhileBuilding.clear();
+    const [items, summaries] = await Promise.all([
+      this.queries.itemsPart(change, { known, reread }, runs?.subtasks),
+      this.queries.summaryChange(name),
     ]);
-    if (summary === null) return null;
+    for (const key of this.changedWhileBuilding) known.delete(key);
+    if (summaries === null) return null;
     const briefKeys = new Set(runs?.briefKeys);
-    for (const task of items.tasks) if (change.descriptions.includes(task.slug)) briefKeys.add(task.key);
+    for (const task of items.tasks.changed) if (change.descriptions.includes(task.slug)) briefKeys.add(task.key);
     for (const key of briefKeys) {
       const brief = await this.briefs.of(key, name);
       if (brief !== null) items.briefs[key] = brief;
     }
-    return { backlog: name, items, summary };
+    return { backlog: name, items, summaries };
+  }
+
+  /** Drops what is remembered of a run's merge requests, so its next row reads them again. */
+  private forget(key: string): void {
+    this.changedWhileBuilding.add(key);
+    for (const known of this.known.values()) known.delete(key);
   }
 
   /** The tasks, by backlog name, whose run (or whose epic's subtask run) a change of the batch touched. */
@@ -118,10 +143,13 @@ export class BacklogLive {
       const entry = touched.get(label.name) ?? {
         slugs: new Set<string>(),
         mergeSlugs: new Set<string>(),
+        subtasks: new Map<string, Set<string>>(),
         briefKeys: new Set<string>(),
       };
       touched.set(label.name, entry);
       if (row) entry.slugs.add(label.task);
+      if (row && key !== change.key)
+        entry.subtasks.set(label.task, new Set([...(entry.subtasks.get(label.task) ?? []), change.key]));
       if (change.kind === 'document' && change.document === MERGE_REQUEST) entry.mergeSlugs.add(label.task);
       if (brief) entry.briefKeys.add(key);
     }

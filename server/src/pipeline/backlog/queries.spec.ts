@@ -217,14 +217,42 @@ describe('BacklogQueries itemsPart', () => {
 
       const part = await queries.itemsPart(changeOf({ tasks: ['run', 'split'], descriptions: ['run'] }));
 
-      expect(part.tasks).toEqual(view.tasks.filter((task) => ['run', 'split'].includes(task.slug)));
-      expect(part.milestones).toEqual([view.milestones[0]]);
+      expect(part.tasks.changed).toEqual(view.tasks.filter((task) => ['run', 'split'].includes(task.slug)));
+      expect(part.tasks.order).toEqual(view.tasks.map((task) => task.slug));
+      expect(part.milestones.changed).toEqual([view.milestones[0]]);
+      expect(part.milestones.order).toEqual(view.milestones.map((item) => String(item.number)));
       expect(part.descriptions).toEqual([
         { slug: 'run', revision: expect.any(Number), description: expect.any(String) },
       ]);
-      expect(part).toMatchObject({ removedTasks: [], decisions: [], events: [], decisionCount: 0, briefs: {} });
+      expect(part).toMatchObject({
+        tasks: { removed: [] },
+        subtasks: {},
+        decisions: [],
+        events: [],
+        decisionCount: 0,
+        briefs: {},
+      });
       expect(part).not.toHaveProperty('own');
       expect(part).not.toHaveProperty('requirements');
+    }));
+
+  it("reads the lines of an epic's changed subtasks, with the run keys of all its lines in order", () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const lines = await queries.subtaskLines('shop', 'split');
+
+      const part = await queries.itemsPart(
+        changeOf({ tasks: ['split'] }),
+        undefined,
+        new Map([['split', new Set(['split-1-a'])]]),
+      );
+
+      expect(part.subtasks).toEqual({
+        split: { changed: lines, removed: [], order: lines.map((line) => line.runKey) },
+      });
+      expect(lines.map((line) => line.runKey)).toEqual(['split-1-a']);
+      expect((await queries.itemsPart(changeOf({ tasks: ['split'] }))).subtasks).toEqual({});
     }));
 
   it('reads the backlog fields, every task row and the requirements when they changed', () =>
@@ -236,7 +264,7 @@ describe('BacklogQueries itemsPart', () => {
       const part = await queries.itemsPart(changeOf({ own: true, mergeMode: true, requirements: true }));
 
       expect(part.own).toEqual({ repositories: view.repositories, mergeMode: view.mergeMode, paused: view.paused });
-      expect(part.tasks).toEqual(view.tasks);
+      expect(part.tasks.changed).toEqual(view.tasks);
       expect(part.requirements).toEqual(view.requirements);
     }));
 
@@ -249,10 +277,10 @@ describe('BacklogQueries itemsPart', () => {
       const moved = await queries.itemsPart(changeOf({ tasks: ['other'], milestones: [1] }));
       const paused = await queries.itemsPart(changeOf({ own: true }));
 
-      expect(moved.milestones).toEqual(view.milestones);
+      expect(moved.milestones.changed).toEqual(view.milestones);
       expect(paused.own).toBeDefined();
-      expect(paused.tasks).toEqual([]);
-      expect(paused.milestones).toEqual([]);
+      expect(paused.tasks.changed).toEqual([]);
+      expect(paused.milestones.changed).toEqual([]);
     }));
 
   it('takes the merge requests of a task from the memory unless the task is to be read again, or every task is', () =>
@@ -264,7 +292,8 @@ describe('BacklogQueries itemsPart', () => {
       const view = await queries.view('shop');
       const change = changeOf({ tasks: ['run'] });
       const held = () => new Map([['run-1', ['https://held.example/1']]]);
-      const mergeRequestsOf = (part: Awaited<ReturnType<typeof queries.itemsPart>>) => part.tasks[0].mergeRequests;
+      const mergeRequestsOf = (part: Awaited<ReturnType<typeof queries.itemsPart>>) =>
+        part.tasks.changed[0].mergeRequests;
 
       const memory = { known: held(), reread: new Set<string>() };
       const kept = await queries.itemsPart(change, memory);
@@ -275,7 +304,7 @@ describe('BacklogQueries itemsPart', () => {
       expect(mergeRequestsOf(kept)).toEqual(['https://held.example/1']);
       expect(mergeRequestsOf(again)).toEqual(['https://host.example/web/1']);
       expect(mergeRequestsOf(everything)).toEqual(['https://host.example/web/1']);
-      expect(none.tasks).toEqual(view.tasks.filter((task) => task.slug === 'run'));
+      expect(none.tasks.changed).toEqual(view.tasks.filter((task) => task.slug === 'run'));
       expect(memory.known.get('run-1')).toEqual(['https://held.example/1']);
     }));
 

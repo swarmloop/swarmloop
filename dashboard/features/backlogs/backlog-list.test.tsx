@@ -89,8 +89,13 @@ describe('BacklogList', () => {
     await screen.findByRole('link', { name: /swarmloop/ });
     const summary = summaryOf(backlogView());
 
+    const changed = { ...summary, active: { ...summary.active!, settled: 1 } };
+
     act(() =>
-      receive('backlog', { backlog: 'swarmloop', summary: { ...summary, active: { ...summary.active!, settled: 1 } } }),
+      receive('backlog', {
+        backlog: 'swarmloop',
+        summaries: { changed: [changed], removed: [], order: ['swarmloop', 'shop'] },
+      }),
     );
 
     expect(await screen.findByRole('link', { name: /swarmloop/ })).toHaveTextContent('M3 · 1/1');

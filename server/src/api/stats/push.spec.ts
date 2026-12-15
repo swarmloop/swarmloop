@@ -1,5 +1,5 @@
 import type { StatsView } from '../../contract/api';
-import type { ViewPart } from '../../contract/views/live';
+import type { LiveStats, ViewPart } from '../../contract/views/live';
 import { applyViewPart } from '../../contract/views/live-parts';
 import { emptyChange, type BacklogChange, type LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
@@ -16,12 +16,13 @@ const planned: BacklogChange = { ...emptyChange('web'), milestones: [2] };
 /** A report that answers the views the spec sets and records the queries it was asked. */
 function setup() {
   const sent: Sent[] = [];
+  const failures: Array<{ socket: string; days: number; failed: string }> = [];
   const asked: StatsQuery[] = [];
-  const state = { next: view(1), failing: false };
+  const state = { next: view(1), failing: false, failDays: -1 };
   const report = {
     report: async (query: StatsQuery) => {
       asked.push(query);
-      if (state.failing) throw new Error('the database is busy');
+      if (state.failing || query.days === state.failDays) throw new Error('the database is busy');
       return state.next;
     },
   } as unknown as StatsReport;
@@ -29,10 +30,10 @@ function setup() {
   const push = new StatsPush(report, hub);
   const socket = (id: string) => ({
     id,
-    emit: (_event: 'stats', entry: { days: number; part: ViewPart<StatsView> }) =>
-      void sent.push({ socket: id, ...entry }),
+    emit: (_event: 'stats', entry: LiveStats) =>
+      void ('failed' in entry ? failures.push({ socket: id, ...entry }) : sent.push({ socket: id, ...entry })),
   });
-  return { push, hub, socket, sent, asked, state };
+  return { push, hub, socket, sent, failures, asked, state };
 }
 
 describe('StatsPush', () => {
@@ -159,6 +160,37 @@ describe('StatsPush', () => {
     await push.refresh([visit], []);
 
     expect(sent.map(({ part }) => ('view' in part ? 'whole' : 'changed'))).toEqual(['whole', 'changed']);
+  });
+
+  it('tells a socket that its report could not be worked out, and sends the whole view when it watches again', async () => {
+    const { push, socket, sent, failures, state } = setup();
+    state.failing = true;
+    await push.watch(socket('a'), { days: 7, tz: 0 });
+
+    expect(failures).toEqual([{ socket: 'a', days: 7, failed: 'the report could not be worked out' }]);
+    expect(sent).toEqual([]);
+
+    state.failing = false;
+    await push.watch(socket('a'), { days: 7, tz: 0 });
+
+    expect(sent.map(({ part }) => ('view' in part ? 'whole' : 'changed'))).toEqual(['whole']);
+  });
+
+  it('tells only the sockets of a query that failed at a change; the other queries still get their answer', async () => {
+    const { push, socket, sent, failures, state } = setup();
+    await push.watch(socket('a'), { days: 7, tz: 0 });
+    await push.watch(socket('b'), { days: 30, tz: 0 });
+    state.next = view(5);
+    state.failDays = 7;
+
+    await push.refresh([visit], []);
+
+    expect(failures.map(({ socket: id }) => id)).toEqual(['a']);
+    expect(sent.map(({ socket: id, part }) => [id, 'view' in part ? 'whole' : 'changed'])).toEqual([
+      ['a', 'whole'],
+      ['b', 'whole'],
+      ['b', 'changed'],
+    ]);
   });
 
   it('works the view out again for a message a person wrote to the planner', async () => {

@@ -13,6 +13,7 @@ import type {
   LiveFlow,
   LiveLog,
   LiveRunUsage,
+  LiveStats,
   ViewPart,
 } from '@contract/views/live';
 import { applyFlowPart, type ShownLog } from '@contract/views/live-parts';
@@ -67,6 +68,8 @@ interface LiveSnapshot {
   overview: OverviewView | null;
   /** The Stats report from the last `stats` event, for the days and time zone last asked for; null until the first one. */
   stats: StatsView | null;
+  /** Why the server could not work the Stats report out, from the last `stats` event; null while it can. */
+  statsFailed: string | null;
   /** True while the server holds new containers for a restart. */
   paused: boolean;
   /** Moves each time a command of no run ends. */
@@ -124,6 +127,7 @@ function createStore(): LiveStore {
     done: null,
     overview: null,
     stats: null,
+    statsFailed: null,
     paused: false,
     commandEnds: 0,
   };
@@ -199,6 +203,7 @@ function createStore(): LiveStore {
     },
     watchStats(days, tz) {
       statsQuery = { days, tz };
+      update({ statsFailed: null });
       liveSocket().emit('stats', statsQuery);
     },
     unwatchStats() {
@@ -246,8 +251,7 @@ function createStore(): LiveStore {
       const onDoneLately = (part: ListPart<DoneLatelyItem>): void => update(onDone(snapshot, part));
       const onOverviewPart = (entry: { range: OverviewRange; part: ViewPart<OverviewView> }): void =>
         update(onOverview(snapshot, entry));
-      const onStatsPart = (entry: { days: number; part: ViewPart<StatsView> }): void =>
-        update(onStats(snapshot, entry));
+      const onStatsPart = (entry: LiveStats): void => update(onStats(snapshot, entry));
       const onServer = (state: ServerState): void => update({ paused: state.paused });
       const onCommand = (_entry: LiveCommand): void => update({ commandEnds: snapshot.commandEnds + 1 });
       socket.on('connect', onConnect);

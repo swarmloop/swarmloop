@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
-import { boardBacklog, boardTaskDetail, itemsPart } from '../../../test/fixtures/backlog-fixtures';
+import { boardBacklog, boardTaskDetail, itemsPart, rowChanges } from '../../../test/fixtures/backlog-fixtures';
 import { receive } from '../../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../../shell';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
@@ -65,7 +65,7 @@ describe('TaskDetails', () => {
       receive('backlog', {
         backlog: 'swarmloop',
         items: itemsPart({
-          tasks: [changed],
+          tasks: rowChanges([changed], (row) => row.slug),
           descriptions: [{ slug: 'f121', revision: changed.revision, description: 'Add the card and cash form.' }],
         }),
       }),

@@ -3,7 +3,7 @@ import { applyChat, applyItems, applySummaries } from '../contract/backlog/apply
 import type { BacklogSubtaskView, BacklogView } from '../contract/backlog/backlog';
 import type { BacklogChatView, LiveBacklog } from '../contract/backlog/chat';
 import type { ViewPart } from '../contract/views/live';
-import { applyViewPart } from '../contract/views/live-parts';
+import { applyListPart, applyViewPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { StatsView } from '../contract/views/stats';
 import type { OverviewView } from '../contract/views/overview/period';
@@ -145,7 +145,7 @@ class BacklogPage extends OpenPage {
 
   /**
    * What an event of this backlog changes: the chat, the items of the page, the descriptions it carries, the decisions
-   * it adds, and the subtask lines of an epic whose row it carries, which are read again.
+   * it adds, and the subtask lines of an epic it carries, which are applied.
    */
   protected override onBacklog(entry: LiveBacklog): void {
     if (entry.backlog !== BACKLOG) return;
@@ -158,7 +158,7 @@ class BacklogPage extends OpenPage {
         this.page = { ...held, chat };
         return;
       }
-      const gone = new Set(items.removedTasks);
+      const gone = new Set(items.tasks.removed);
       const descriptions = Object.fromEntries([
         ...Object.entries(held.descriptions).filter(([slug]) => !gone.has(slug)),
         ...items.descriptions.map((detail) => [detail.slug, detail.description] as const),
@@ -166,14 +166,17 @@ class BacklogPage extends OpenPage {
       const decisions =
         held.decisions.length < items.decisionCount ? [...held.decisions, ...items.decisions] : held.decisions;
       const view = applyItems(held.view, items);
-      const epics = items.tasks.filter((task) => Object.keys(task.subtaskCounts).length > 0);
-      const lines = await Promise.all(
-        epics.map((task) => this.reads.json<BacklogSubtaskView[]>(`/backlogs/${BACKLOG}/tasks/${task.slug}/subtasks`)),
-      );
-      const subtaskLines = Object.fromEntries([
-        ...Object.entries(held.subtaskLines).filter(([slug]) => !gone.has(slug)),
-        ...epics.map((task, index) => [task.slug, lines[index]] as const).filter(([, found]) => found.length > 0),
-      ]);
+      // An epic's lines the page holds apply the lines the event carries; an epic it does not hold yet reads them when it opens.
+      const subtaskLines: Record<string, BacklogSubtaskView[]> = {};
+      for (const [slug, lines] of Object.entries(held.subtaskLines)) {
+        const part = items.subtasks[slug];
+        if (!gone.has(slug)) subtaskLines[slug] = (part && applyListPart(lines, part, (line) => line.runKey)) || lines;
+      }
+      for (const task of items.tasks.changed) {
+        if (Object.keys(task.subtaskCounts).length === 0 || subtaskLines[task.slug]) continue;
+        const found = await this.reads.json<BacklogSubtaskView[]>(`/backlogs/${BACKLOG}/tasks/${task.slug}/subtasks`);
+        if (found.length > 0) subtaskLines[task.slug] = found;
+      }
       this.page = { view, chat, descriptions, decisions, subtaskLines };
     });
   }

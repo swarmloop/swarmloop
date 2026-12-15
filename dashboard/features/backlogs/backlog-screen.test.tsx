@@ -17,6 +17,7 @@ import {
   backlogView,
   boardBacklog,
   itemsPart,
+  rowChanges,
   milestone,
   summaryOf,
   task,
@@ -187,11 +188,14 @@ describe('BacklogScreen with live events', () => {
       receive('backlog', {
         backlog: 'swarmloop',
         items: itemsPart({
-          tasks: [
-            task({ title: 'Pay by card or cash' }),
-            task({ slug: 'refund', key: 'refund-1', title: 'Refund', position: 1 }),
-          ],
-          milestones: [milestone({ title: 'Checkout and refunds' })],
+          tasks: rowChanges(
+            [
+              task({ title: 'Pay by card or cash' }),
+              task({ slug: 'refund', key: 'refund-1', title: 'Refund', position: 1 }),
+            ],
+            (row) => row.slug,
+          ),
+          milestones: rowChanges([milestone({ title: 'Checkout and refunds' })], (row) => String(row.number)),
         }),
       }),
     );
@@ -199,7 +203,12 @@ describe('BacklogScreen with live events', () => {
     expect(await screen.findByText('Pay by card or cash')).toBeInTheDocument();
     expect(screen.getByText('Refund')).toBeInTheDocument();
     expect(screen.getByText(/Checkout and refunds/)).toBeInTheDocument();
-    act(() => receive('backlog', { backlog: 'shop', items: itemsPart({ tasks: [task({ title: 'Elsewhere' })] }) }));
+    act(() =>
+      receive('backlog', {
+        backlog: 'shop',
+        items: itemsPart({ tasks: rowChanges([task({ title: 'Elsewhere' })], (row) => row.slug) }),
+      }),
+    );
     expect(screen.queryByText('Elsewhere')).not.toBeInTheDocument();
     expect(getBacklog).toHaveBeenCalledTimes(1);
     expect(getBacklogChat).toHaveBeenCalledTimes(1);
@@ -211,7 +220,13 @@ describe('BacklogScreen with live events', () => {
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
     act(() =>
-      receive('backlog', { backlog: 'swarmloop', items: itemsPart({ tasks: [task({ title: 'Pay by cash' })] }) }),
+      receive('backlog', {
+        backlog: 'swarmloop',
+        items: itemsPart({
+          tasks: rowChanges([task({ title: 'Pay by cash' })], (row) => row.slug),
+          milestones: rowChanges([milestone()], (row) => String(row.number)),
+        }),
+      }),
     );
     await act(async () => land(backlogView()));
 

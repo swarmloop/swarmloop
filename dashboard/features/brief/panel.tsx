@@ -36,7 +36,7 @@ function briefAfter(flow: FlowView, entry: LiveBacklog): FlowView {
   const { task } = flow.brief;
   if (task === null || task.backlog !== entry.backlog || !entry.items) return flow;
   const sent = entry.items.briefs[flow.key];
-  const row = entry.items.tasks.find((item) => item.slug === task.slug);
+  const row = entry.items.tasks.changed.find((item) => item.slug === task.slug);
   if (sent) return { ...flow, brief: sent };
   return row ? { ...flow, brief: { ...flow.brief, task: { ...task, revision: row.revision } } } : flow;
 }
