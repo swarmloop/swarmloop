@@ -5,6 +5,7 @@ import type { ClientToServerEvents, LiveFlow, LiveRunUsage, ServerToClientEvents
 import { flowPartOf } from '../contract/views/live-parts';
 import type { LiveChange } from '../live/change';
 import type { RunQueriesService } from './run-queries/run-queries.service';
+import type { TaskNotes } from './run-view/visits/documents';
 import { layParts } from './run-queries/flow-page';
 import { partsTouched, type FlowPartName } from './run-queries/flow-parts';
 import { movesStoredLine, TASK_SECTION_KEYS, taskSectionFromRows, type TaskSection } from './run-queries/tasks';
@@ -21,7 +22,7 @@ export function room(key: string): string {
 
 /** The run pages last sent to the rooms, so a room gets only the top-level parts of a page that differ from the one it has. */
 export class LiveFlowRooms {
-  private readonly sent = new Map<string, { view: FlowView }>();
+  private readonly sent = new Map<string, { view: FlowView; notes: TaskNotes }>();
 
   constructor(
     private readonly runs: RunQueriesService,
@@ -48,15 +49,15 @@ export class LiveFlowRooms {
 
   /** The joiner gets the whole page of a run; the rest of its room gets only the parts that changed since the room's last. */
   async watch(client: LiveClient, key: string): Promise<void> {
-    const view = await this.flowOf(key);
-    if (!view) {
+    const page = await this.flowOf(key);
+    if (!page) {
       return;
     }
-    const part = this.record(key, view);
+    const part = this.record(key, page.view, page.notes);
     if (part) {
       client.to(room(key)).emit('flow', part);
     }
-    client.emit('flow', { key, view });
+    client.emit('flow', { key, view: page.view });
   }
 
   /**
@@ -64,14 +65,14 @@ export class LiveFlowRooms {
    * when they differ. A room with no page yet gets the whole page.
    */
   async publish(key: string, changes: LiveChange[]): Promise<void> {
-    const last = this.sent.get(key)?.view;
+    const last = this.sent.get(key);
     const parts = partsTouched(changes);
     if (last && parts.size === 0) {
       return;
     }
-    const view = last ? await this.partsOver(last, key, parts) : await this.flowOf(key);
-    if (view) {
-      this.send(key, view);
+    const page = last ? await this.partsOver(last, key, parts) : await this.flowOf(key);
+    if (page) {
+      this.send(key, page.view, page.notes);
     }
   }
 
@@ -81,62 +82,71 @@ export class LiveFlowRooms {
    * subtask's line comes from its row, and the section is built whole only for a change its row cannot give.
    */
   async publishTasks(key: string, figures: Figures, subtasks: LiveChange[], rows: RunSummary[]): Promise<void> {
-    const last = this.sent.get(key)?.view;
+    const last = this.sent.get(key);
     if (!last) {
       return;
     }
-    const section = await this.sectionOf(last, key, subtasks, rows);
-    if (!section) {
+    const built = await this.sectionOf(last, key, subtasks, rows);
+    if (!built) {
       return;
     }
-    const view: FlowView = { ...last, metrics: { ...last.metrics, ...figures } };
+    const { section, notes } = built;
+    const view: FlowView = { ...last.view, metrics: { ...last.view.metrics, ...figures } };
     const absent: Partial<Record<(typeof TASK_SECTION_KEYS)[number], unknown>> = view;
     for (const name of TASK_SECTION_KEYS) {
       if (!(name in section)) {
         delete absent[name];
       }
     }
-    this.send(key, { ...view, ...section });
+    this.send(key, { ...view, ...section }, notes);
   }
 
-  send(key: string, view: FlowView): void {
-    const part = this.record(key, view);
+  /** `notes` are the plan's task notes the page was built with; a send without them keeps the room's. */
+  send(key: string, view: FlowView, notes?: TaskNotes): void {
+    const part = this.record(key, view, notes);
     if (part) {
       this.server().to(room(key)).emit('flow', part);
     }
   }
 
   /** Records the page as the room's last; what the room is to be sent, or null when it already has exactly this page. */
-  private record(key: string, view: FlowView): LiveFlow | null {
-    const part = flowPartOf(this.sent.get(key)?.view, view);
-    if (part) {
-      this.sent.set(key, { view });
+  private record(key: string, view: FlowView, notes?: TaskNotes): LiveFlow | null {
+    const last = this.sent.get(key);
+    const part = flowPartOf(last?.view, view);
+    if (part || (notes && last)) {
+      this.sent.set(key, { view, notes: notes ?? last?.notes ?? new Map() });
     }
     return part;
   }
 
   /** The task section from the rows of the changed subtasks, and from the epic's documents only for a change they cannot give. */
   private async sectionOf(
-    last: FlowView,
+    last: { view: FlowView; notes: TaskNotes },
     key: string,
     subtasks: LiveChange[],
     rows: RunSummary[],
-  ): Promise<TaskSection | null> {
+  ): Promise<{ section: TaskSection; notes: TaskNotes } | null> {
     const moved = [...new Set(subtasks.filter(movesStoredLine).map((change) => change.key))];
     const stored = moved.length > 0 ? await this.runs.storedLines(moved) : new Map();
-    return taskSectionFromRows(last, key, subtasks, rows, stored) ?? (await this.tasksOf(key));
+    const laid = taskSectionFromRows(last.view, last.notes, key, subtasks, rows, stored);
+    return laid ? { section: laid, notes: last.notes } : await this.tasksOf(key);
   }
 
-  private async partsOver(last: FlowView, key: string, parts: ReadonlySet<FlowPartName>): Promise<FlowView | null> {
+  /** The last page with the built parts laid over it; the notes change only when the tasks part was built. */
+  private async partsOver(
+    last: { view: FlowView; notes: TaskNotes },
+    key: string,
+    parts: ReadonlySet<FlowPartName>,
+  ): Promise<{ view: FlowView; notes: TaskNotes } | null> {
     const built = await unlessMissing(() => this.runs.flowParts(key, parts));
-    return built ? layParts(last, built) : null;
+    return built ? { view: layParts(last.view, built), notes: built.notes ?? last.notes } : null;
   }
 
-  private flowOf(key: string): Promise<FlowView | null> {
-    return unlessMissing(() => this.runs.flow(key));
+  private flowOf(key: string): Promise<{ view: FlowView; notes: TaskNotes } | null> {
+    return unlessMissing(() => this.runs.flowWithNotes(key));
   }
 
-  private tasksOf(key: string): Promise<TaskSection | null> {
+  private tasksOf(key: string): Promise<{ section: TaskSection; notes: TaskNotes } | null> {
     return unlessMissing(() => this.runs.tasks(key));
   }
 }

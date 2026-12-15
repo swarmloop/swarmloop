@@ -85,24 +85,24 @@ export function noStats(): StatsController {
 }
 
 /**
- * A runs service whose `flow` gives the page of the key, whose `flowParts` gives no part to lay over a page, and whose
+ * A runs service whose `flowWithNotes` gives the page of the key, whose `flowParts` gives no part to lay over a page, and whose
  * `tasks` gives its task section, each recording the keys it was asked for.
  */
 export function runsOf(pages: Record<string, object> = {}, sections: Record<string, object> = {}) {
   const built: string[] = [];
   const tasked: string[] = [];
   const service = {
-    flow: async (key: string) => {
+    flowWithNotes: async (key: string) => {
       built.push(key);
-      return pages[key] ?? { key };
+      return { view: pages[key] ?? { key }, notes: new Map() };
     },
     flowParts: async (key: string) => {
       built.push(key);
-      return { keys: [], values: {} };
+      return { keys: [], values: {}, notes: null };
     },
     tasks: async (key: string) => {
       tasked.push(key);
-      return sections[key] ?? {};
+      return { section: sections[key] ?? {}, notes: new Map() };
     },
   } as unknown as RunQueriesService;
   return { service, built, tasked };

@@ -9,9 +9,9 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { RunWaitLog } from '../../history/waits/run-wait.log';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { PipelineService } from '../../pipeline/pipeline.service';
-import { parseSubtasks, runWaitNote, SUBTASKS_KIND, unmetDepends } from '../../contract/steps/subtask';
+import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import type { EtaSummary } from '../../pipeline/eta-summary';
-import { taskView } from '../run-view/visits/documents';
+import { mergeQueueOf, shownNote, taskView, withWaits, type TaskNotes } from '../run-view/visits/documents';
 import { latest } from '../run-view/flow/flow';
 import { liveRunOf, runViewEta, taskEtas } from '../run-view/run-eta';
 import { relaunchSteps } from '../run-view/flow/relaunch';
@@ -82,13 +82,6 @@ export function sectionOf(page: FlowView): TaskSection {
 
 const ESTIMATED = ['running', 'waiting', 'pending'];
 
-/** A task's note: the live wait of its run, else the note it has, unless that was a wait the run no longer has. */
-function noteOf(line: TaskEntry, run: Pick<RunSummary, 'state' | 'stateReason'>): string | undefined {
-  const live = runWaitNote(line, run);
-  const waited = line.note?.startsWith(`${line.id} waits for `) || line.note?.startsWith(`${line.id} asks `);
-  return live ?? (waited ? undefined : line.note);
-}
-
 /** A change that can move what only the documents of a subtask's run give its line: a visit, or a document of the kinds the line shows. */
 export function movesStoredLine(change: LiveChange): boolean {
   return change.kind === 'visit' || (change.kind === 'document' && TASK_LINE_DOCUMENT_KINDS.includes(change.document));
@@ -98,7 +91,7 @@ export function movesStoredLine(change: LiveChange): boolean {
  * A task's line from the list row of its own run. What only the run's documents give, the note of an interrupted visit
  * and the files of its result, comes from `stored` when it was read for this change, else stays as the line has it.
  */
-function lineFromRow(line: TaskEntry, row: RunSummary, stored?: StoredLine): TaskEntry {
+function lineFromRow(line: TaskEntry, row: RunSummary, note: string | undefined, stored?: StoredLine): TaskEntry {
   const status = row.task?.status ?? line.status;
   const { interruption, files } = stored ?? { interruption: line.run?.interruption, files: line.run?.result?.files };
   const { id, index, title, files: planned, proof, depends } = line;
@@ -111,7 +104,7 @@ function lineFromRow(line: TaskEntry, row: RunSummary, stored?: StoredLine): Tas
     depends,
     status,
     ...(row.eta && ESTIMATED.includes(status) ? { eta: row.eta } : {}),
-    note: noteOf(line, row),
+    note: shownNote(line.id, note, row),
     run: {
       key: row.key,
       state: row.state,
@@ -126,24 +119,15 @@ function lineFromRow(line: TaskEntry, row: RunSummary, stored?: StoredLine): Tas
   };
 }
 
-/** What a waiting task still waits for, by the titles of the tasks it depends on, from the statuses the lines show. */
-function withWaits(lines: TaskEntry[]): TaskEntry[] {
-  const titles = new Map(lines.map((line) => [line.id, line.title]));
-  return lines.map(({ waitsFor: _, ...line }) =>
-    line.status === 'waiting' || line.status === 'pending'
-      ? { ...line, waitsFor: unmetDepends(line, lines).map((id) => titles.get(id) ?? id) }
-      : line,
-  );
-}
-
 /**
  * The task section after the changes of the subtasks of a run: each changed subtask's line is laid from its list row
  * over the section the page has, and the waits, the merge queue and the figures of the epic follow from the lines and the
- * epic's own row. Reads no document. The section the page has when no line differs; null when a subtask is gone or not
+ * epic's own row. `notes` are the plan's notes the page was built with. Reads no document. The section the page has when no line differs; null when a subtask is gone or not
  * in the section, so the section is built whole.
  */
 export function taskSectionFromRows(
   page: FlowView,
+  notes: TaskNotes,
   parent: string,
   changes: LiveChange[],
   rows: RunSummary[],
@@ -159,14 +143,14 @@ export function taskSectionFromRows(
     if (!row || index < 0) {
       return null;
     }
-    lines[index] = lineFromRow(lines[index], row, stored.get(key));
+    lines[index] = lineFromRow(lines[index], row, notes.get(lines[index].id), stored.get(key));
   }
   const bare = ({ waitsFor: _, ...line }: TaskEntry): string => JSON.stringify(line);
   if (lines.every((line, index) => page.tasks?.[index] && bare(line) === bare(page.tasks[index]))) {
     return sectionOf(page);
   }
   const tasks = withWaits(lines);
-  const queue = tasks.filter((line) => line.status === 'green').map(({ id, title }) => ({ id, title }));
+  const queue = mergeQueueOf(tasks);
   const own = rows.find((item) => item.key === parent);
   const eta = own ? own.eta : page.eta;
   const epic = own ? own.epic : page.epic;

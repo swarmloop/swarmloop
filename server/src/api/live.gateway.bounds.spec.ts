@@ -29,9 +29,9 @@ async function scenario(act: (hub: LiveHub) => void, options: { entries?: LiveRu
     const hub = new LiveHub();
     const built: string[] = [];
     const runs = {
-      flow: async (key: string) => {
+      flowWithNotes: async (key: string) => {
         built.push(key);
-        return { key };
+        return { view: { key }, notes: new Map() };
       },
     };
     const gateway = new LiveGateway(
@@ -213,7 +213,7 @@ describe('the slow line of a live update', () => {
       });
       const gateway = new LiveGateway(
         hub,
-        { flow: async (key: string) => ({ key }) } as unknown as RunQueriesService,
+        { flowWithNotes: async (key: string) => ({ view: { key }, notes: new Map() }) } as unknown as RunQueriesService,
         {} as AuthService,
         new ContainerGate(),
         rows as unknown as RunListRows,
