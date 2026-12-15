@@ -139,6 +139,13 @@ describe('endpoints', () => {
     ]);
   });
 
+  it('sends the parent of a subtask read only when set', async () => {
+    await listRuns({ part: 'all', q: '', parent: 'PROJ-9' });
+    await listRuns({ part: 'all', q: '' });
+
+    expect(vi.mocked(api).mock.calls).toEqual([['/runs?part=all&parent=PROJ-9'], ['/runs?part=all']]);
+  });
+
   it('reads with GET paths and encodes the key once', async () => {
     await listRuns({ part: 'done', q: 'a b', cursor: 'c1' });
     await listRuns({ part: 'active', q: '' });

@@ -1,4 +1,4 @@
-import type { RunEntity } from '../../history/entities';
+import type { RunRow } from '../../history/runs/reads/listed-runs';
 import type { CommandRepository } from '../../history/commands/command.repository';
 import type { RunSummary } from '../../contract/api';
 import { liveState } from '../../history/run-state';
@@ -11,7 +11,7 @@ export interface StateSources {
 }
 
 /** The run as the run page shows it: a run the pipeline holds that is not done reads as running. */
-export function shownRun(run: RunEntity, claimed: (key: string) => boolean): RunEntity {
+export function shownRun<Row extends RunRow>(run: Row, claimed: (key: string) => boolean): Row {
   if (!claimed(run.key) || run.status === 'done') return run;
   return run.status === 'running' ? run : { ...run, status: 'running', state: 'working', stateReason: null };
 }
@@ -19,7 +19,7 @@ export function shownRun(run: RunEntity, claimed: (key: string) => boolean): Run
 /** The state of each of the runs as the run page shows it, by run key. The list and the tasks of a run page read it the same way. */
 export async function ownStates(
   { commands }: StateSources,
-  runs: RunEntity[],
+  runs: RunRow[],
   claimed: (key: string) => boolean,
 ): Promise<Map<string, OwnState>> {
   const queued = await commands.queuedRunIds(runs.map((run) => run.id));

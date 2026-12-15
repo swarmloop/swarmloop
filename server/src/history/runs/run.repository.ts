@@ -2,7 +2,7 @@ import { agentFor } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, Repository } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, IsNull, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
@@ -27,7 +27,9 @@ import { childLines, children } from './subtasks/children';
 import type { SubtaskLine } from './subtasks/line';
 import { subtaskFingerprint } from './subtasks/fingerprint';
 import { listDoneEpicsWithOpenSubtasks } from './subtasks/open-epics';
-import { durationByRun, type DurationRows } from './run-durations';
+import { listedRuns, type ListedRun } from './reads/listed-runs';
+import { listByKeys, listRuns } from './reads/run-lists';
+import { durationByRun, type DurationRows } from './reads/run-durations';
 import type { RunStateChange, StartWaitColumns } from '../run-state';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -40,8 +42,6 @@ import { SET_PASS_FAILURE } from '../waits/pass-failure';
 
 /** SQLite refuses to write on a read that another connection wrote under: the try lost, as a conditional update does. */
 const SNAPSHOT_BUSY = 'database is locked';
-/** The most keys one read names: SQLite binds a limited number of variables in a statement. */
-const KEY_CHUNK = 500;
 const LOST = Symbol('lost');
 /** The try found the run's backlog paused: it wrote nothing. */
 const REFUSED = Symbol('refused');
@@ -399,16 +399,17 @@ export class RunRepository {
 
   /** The runs that match `where`, newest first; an array of filters matches a run that fits any of them. */
   async listRuns(where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[]): Promise<RunEntity[]> {
-    return this.runs.find({ where, order: { createdAt: 'DESC', id: 'DESC' } });
+    return listRuns(this.runs, where);
   }
 
-  /** The runs with these keys, newest first within each chunk of keys. Reads in chunks, so a long list stays under the bound-variable limit. */
+  /** The runs that match `where`, newest first, with the head of the prompt and not the prompt: what a list shows. */
+  async listedRuns(where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[]): Promise<ListedRun[]> {
+    return listedRuns(this.runs, where);
+  }
+
+  /** The runs with these keys, newest first within each chunk of keys. */
   async listByKeys(keys: readonly string[]): Promise<RunEntity[]> {
-    const found: RunEntity[] = [];
-    for (let at = 0; at < keys.length; at += KEY_CHUNK) {
-      found.push(...(await this.listRuns({ key: In(keys.slice(at, at + KEY_CHUNK)) })));
-    }
-    return found;
+    return listByKeys(this.runs, keys);
   }
 
   /** The merged or closed epics that still have a subtask to close: one not done, or one done whose workspace is not freed. Newest first. */

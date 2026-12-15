@@ -200,4 +200,30 @@ describe('listStates', () => {
     const result = await states({ runs: [run(1, 'A-1')] });
     expect(result['A-1']).not.toHaveProperty('taskCounts');
   });
+
+  it('counts an epic with no plan from its subtask runs', async () => {
+    const parent = run(1, 'A-1', { status: 'done' });
+    const running = run(2, 'A-2', { status: 'running', parentRunId: 1, taskId: 't1' });
+    const merged = run(3, 'A-3', {
+      status: 'done',
+      parentRunId: 1,
+      taskId: 't2',
+      mergeOutcome: JSON.stringify({ merged: {} }),
+    });
+    const result = await states({ runs: [parent, running, merged], claimed: ['A-2'] });
+    expect(result['A-1']?.taskCounts).toEqual({ running: 1, merged: 1 });
+  });
+
+  it('tells an epic when one of its subtask runs needs a look, from its plan or from its rows', async () => {
+    const parent = run(1, 'A-1', { stateReason: reason(ERROR_CODES.SUBTASKS_RUNNING) });
+    const failed = run(2, 'A-2', { status: 'failed', parentRunId: 1, taskId: 't1' });
+    const working = run(3, 'A-3', { status: 'running', parentRunId: 1, taskId: 't2' });
+    const planned = await states({ runs: [parent, failed, working], plans: { 'A-1': plan('waiting', 'waiting') } });
+    expect(planned['A-1']?.tasksNeedLook).toBe(true);
+    const unplanned = await states({ runs: [parent, failed, working] });
+    expect(unplanned['A-1']?.tasksNeedLook).toBe(true);
+    const calm = await states({ runs: [parent, working], claimed: ['A-3'] });
+    expect(calm['A-1']?.tasksNeedLook).toBe(false);
+    expect(calm['A-3']).not.toHaveProperty('tasksNeedLook');
+  });
 });

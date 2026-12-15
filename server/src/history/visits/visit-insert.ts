@@ -4,7 +4,7 @@ import type { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { summarizeSamples } from './visit';
 import type { VisitDraft } from './visit';
 import { holdAttemptCalls, writeVisitSums } from '../kept-figures/visit-sums';
-import { activeMsOfRuns } from '../runs/run-durations';
+import { activeMsOfRuns } from '../runs/reads/run-durations';
 import { StepStatEntity, ResourceSampleEntity, HttpCallEntity, DocumentEntity } from '../entities';
 import type { RunEntity } from '../entities';
 

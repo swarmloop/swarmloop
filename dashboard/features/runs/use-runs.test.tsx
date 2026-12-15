@@ -347,9 +347,7 @@ describe('useRuns on a held query with filters', () => {
   it('makes one more request, not two, for the changes that come during one request', async () => {
     await shown();
     const release: Array<() => void> = [];
-    vi.mocked(listRuns).mockImplementation(
-      () => new Promise((resolve) => release.push(() => resolve(answer(5)))),
-    );
+    vi.mocked(listRuns).mockImplementation(() => new Promise((resolve) => release.push(() => resolve(answer(5)))));
     const change = { rows: [], removed: [], counts: runsPage([], { part: 'done' }).counts };
 
     act(() => receive('run', change));

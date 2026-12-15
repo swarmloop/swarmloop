@@ -1,21 +1,26 @@
-import type { RunEntity } from '../../history/entities';
 import { requirementBodies, viewTitle } from './run-title';
 
-const run = (over: Partial<RunEntity> = {}) =>
-  ({ key: 'PROJ-1', prompt: '', title: null, ...over }) as Pick<RunEntity, 'key' | 'prompt' | 'title'>;
+const run = (over: { title?: string | null; briefHead?: string | null } = {}) => ({
+  key: 'PROJ-1',
+  briefHead: '',
+  title: null,
+  ...over,
+});
 
 describe('view title of a run', () => {
   it('uses the title research stored', () => {
-    expect(viewTitle(run({ title: 'Show a title', prompt: '# Other' }), '{"prompt":"x"}')).toBe('Show a title');
+    expect(viewTitle(run({ title: 'Show a title', briefHead: '# Other' }), '{"prompt":"x"}')).toBe('Show a title');
   });
 
   it('falls back to the heading of the prompt, without its marks', () => {
-    expect(viewTitle(run({ prompt: '# 03 — Applier and command\nmore' }), null)).toBe('03 — Applier and command');
+    expect(viewTitle(run({ briefHead: '# 03 — Applier and command\nmore' }), null)).toBe('03 — Applier and command');
   });
 
   it('cuts a long one-line prompt at a word boundary within 70 characters', () => {
     const title = viewTitle(
-      run({ prompt: 'Read api/docs/plans/scoring-revision/README.md step 2 and change the applier so that it works' }),
+      run({
+        briefHead: 'Read api/docs/plans/scoring-revision/README.md step 2 and change the applier so that it works',
+      }),
       null,
     );
     expect(title).toBe('Read api/docs/plans/scoring-revision/README.md step 2 and change the…');
@@ -24,15 +29,15 @@ describe('view title of a run', () => {
 
   it('prefers the ticket of the requirements to the prompt', () => {
     const body = JSON.stringify({ prompt: 'x', tickets: [{ key: 'PROJ-9', summary: 'Fix the list' }] });
-    expect(viewTitle(run({ prompt: 'x' }), body)).toBe('PROJ-9 Fix the list');
+    expect(viewTitle(run({ briefHead: 'x' }), body)).toBe('PROJ-9 Fix the list');
   });
 
   it('reads a requirements body that is not JSON as none', () => {
-    expect(viewTitle(run({ prompt: 'Add a field' }), 'not json')).toBe('Add a field');
+    expect(viewTitle(run({ briefHead: 'Add a field' }), 'not json')).toBe('Add a field');
   });
 
   it('is the key when there is nothing else', () => {
-    expect(viewTitle(run({ prompt: '' }), null)).toBe('PROJ-1');
+    expect(viewTitle(run({ briefHead: '' }), null)).toBe('PROJ-1');
   });
 });
 

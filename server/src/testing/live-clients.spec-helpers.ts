@@ -34,6 +34,8 @@ export const BATCH_MS = 100;
 /** The list a dashboard holds for one part and filter: a page from the API or the socket, then `run` events applied to it. */
 export class HeldList {
   runs: RunSummary[] = [];
+  /** The epics whose subtask rows the list holds. */
+  private readonly opened = new Set<string>();
   /** The Done lately items: what GET /overview/done answered, then the `done` events. */
   done: DoneLatelyItem[] = [];
 
@@ -55,6 +57,18 @@ export class HeldList {
     const query = new URLSearchParams({ part: this.part, q: this.q });
     const response = await fetch(`${this.app.url}/runs?${query.toString()}`, { headers: this.app.auth });
     this.runs = ((await response.json()) as RunsPage).runs;
+    await this.readSubtasks(this.runs.filter(isEpic));
+  }
+
+  /** An opened epic reads its subtask rows with GET /runs?parent=<key>, as use-epic-tasks does. */
+  private async readSubtasks(epics: RunSummary[]): Promise<void> {
+    for (const epic of epics) {
+      const query = new URLSearchParams({ part: 'all', q: '', parent: epic.key });
+      const response = await fetch(`${this.app.url}/runs?${query.toString()}`, { headers: this.app.auth });
+      this.opened.add(epic.key);
+      this.runs = [...this.runs, ...((await response.json()) as RunsPage).runs];
+    }
+    this.runs = grouped(this.runs);
   }
 
   /** What the dashboard reads for Done lately: GET /overview/done. */
@@ -70,7 +84,11 @@ export class HeldList {
 
   /** The `runs` event: a page of the Active part with no filter, ignored by any other view. */
   onRuns(page: RunsPage): void {
-    if (this.part === 'active' && this.q === '') this.runs = page.runs;
+    if (this.part !== 'active' || this.q !== '') return;
+    const kept = this.runs.filter(
+      (run) => run.parentKey !== undefined && page.runs.some((top) => top.key === run.parentKey),
+    );
+    this.runs = grouped([...page.runs, ...kept]);
   }
 
   /** The `usage` event, by the rule of the dashboard's apply-usage: the row of the run takes the cost, and the epic total when the entry has one. */
@@ -86,8 +104,13 @@ export class HeldList {
     const changed = new Map(change.rows.map((row) => [row.key, row]));
     const held = this.runs.filter((run) => !removed.has(run.key)).map((run) => changed.get(run.key) ?? run);
     const heldKeys = new Set(held.map((run) => run.key));
-    const joined = change.rows.filter((row) => !heldKeys.has(row.key) && !removed.has(row.key));
-    this.runs = filterRuns([...held, ...joined], this.q, this.part).visible;
+    const joined = change.rows.filter(
+      (row) =>
+        !heldKeys.has(row.key) &&
+        !removed.has(row.key) &&
+        (row.parentKey === undefined || this.opened.has(row.parentKey)),
+    );
+    this.runs = grouped(filterRuns([...held, ...joined], this.q, this.part).visible);
   }
 }
 
@@ -304,4 +327,14 @@ export function fakeBatchTimer(): void {
       'clearInterval',
     ],
   });
+}
+
+function isEpic(run: RunSummary): boolean {
+  return run.parentKey === undefined && Object.values(run.taskCounts ?? {}).some((count) => count > 0);
+}
+
+/** The rows with each epic's subtask rows right after it, as the list shows them. */
+function grouped(rows: RunSummary[]): RunSummary[] {
+  const tops = rows.filter((run) => run.parentKey === undefined);
+  return tops.flatMap((top) => [top, ...rows.filter((run) => run.parentKey === top.key)]);
 }
