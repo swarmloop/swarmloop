@@ -43,6 +43,21 @@ const placeOf = (gate: ContainerGate) => {
 };
 
 describe('an agent place after a launch ends', () => {
+  it('takes no place for a start without one, and leaves the place of the start that holds it alone', async () => {
+    const open = fakeChild([], 0);
+    open.on = EventEmitter.prototype.on.bind(open);
+    const { gate, run } = await setup([() => Promise.resolve(open), () => Promise.resolve(fakeChild(['x\n'], 0))]);
+    const first = run();
+    while (gate.agentWait('run1').running < 1) {
+      await settle();
+    }
+    await run({ withoutPlace: true });
+    expect(placeOf(gate)).toEqual({ steps: [], running: 1 });
+    open.emit('close', 0);
+    await first;
+    expect(placeOf(gate)).toEqual(noPlace);
+  });
+
   it('comes back after a normal end', async () => {
     const { gate, run } = await setup([() => Promise.resolve(fakeChild(['x\n'], 0))]);
     await run();

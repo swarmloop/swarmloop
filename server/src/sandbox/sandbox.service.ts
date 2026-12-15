@@ -138,7 +138,8 @@ export class SandboxService implements OnModuleDestroy {
 
   /**
    * With `held`, the container waits while the server is paused (`onPaused` says so once) and is counted until it ends.
-   * With `held.agent`, it also waits while AGENTS_PARALLEL agent containers run.
+   * With `held.agent`, it also waits while AGENTS_PARALLEL agent containers run, unless `held.agent.withoutPlace` says
+   * the start takes no place, as a planner's does.
    * Without it, the container starts at once and is not counted.
    */
   async spawn(

@@ -26,6 +26,7 @@ import { assertNotStopped } from '../../../agent/run/step-stopped';
 import { AGENT_FOREGROUND_RULE, AGENT_LANGUAGE_RULE, readerPrompt } from '../prompts/skill-prompt';
 import { withAttachments, type EpicFiles } from '../prompts/attachments-section';
 import { withLogReads } from '../requirement-reads/outside-reads';
+import { plannerCall } from './call-context';
 import { StartWaits } from './start-waits';
 import { LimitFailover } from '../limits/limit-failover';
 import { ModelHostUnavailable } from '../limits/model-host-unavailable';
@@ -316,6 +317,7 @@ export class AgentLauncher {
       resultName: request.result?.name,
       answered: this.answered(request),
       project: request.project,
+      withoutPlace: plannerCall(request),
     };
   }
 
