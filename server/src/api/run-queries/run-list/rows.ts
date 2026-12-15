@@ -19,17 +19,25 @@ import { LiveHub } from '../../../live/live.hub';
 import type { LiveChange } from '../../../live/change';
 import { PipelineService } from '../../../pipeline/pipeline.service';
 import { EtaSummary } from '../../../pipeline/eta-summary';
-import { RowAssembly, type KeptRun } from './row-assembly';
+import { ALL_PARTS, partsOf, touchesParent, type RowPart } from './change-parts';
+import { RowAssembly } from './row-assembly';
+import type { KeptRun } from './row-parts';
 
 /**
  * The run list, kept in memory: one row of database facts per run, built on the first read. A change of a run
- * re-reads only that run (and its parent, for a subtask); each read puts the rows together with the parts that
+ * re-reads only that run's row and the parts of it the change feeds; a parent is put together again only when a
+ * change of its subtask touches what its row shows. Each read puts the rows together with the parts that
  * cross runs or move with time, so the list reads as a fresh build would.
  */
 @Injectable()
 export class RunListRows implements OnModuleDestroy {
   private readonly assembly: RowAssembly;
-  private readonly dirty = new Set<string>();
+  /** The runs to read again since the last re-read, with the parts of each row the changes feed. */
+  private readonly dirty = new Map<string, Set<RowPart>>();
+  /** The runs whose change touches their parent's row. */
+  private readonly touching = new Set<string>();
+  /** The parents a re-read found touched; only `update` reports and drains them. */
+  private readonly touched = new Set<string>();
   /** Runs any re-read read again, a page read's included; only `update` reports and drains them. */
   private readonly moved = new Set<string>();
   /** Runs any re-read forgot; only `update` reports and drains them, so a page read cannot swallow a removal. */
@@ -89,7 +97,7 @@ export class RunListRows implements OnModuleDestroy {
   }
 
   /**
-   * The rows of the runs these changes name and of the runs that moved, with their parents: only those runs are read again and
+   * The rows of the runs these changes name and of the runs that moved, with the parents they touch: only those runs are read again and
    * assembled. A list never read is built whole, as `read` does. `removed` and `read` hold what any re-read found
    * since the last update, a page read's included, so a read between a change and its update loses nothing.
    */
@@ -106,16 +114,13 @@ export class RunListRows implements OnModuleDestroy {
       const read = building ? [...this.assembly.kept.keys()] : [...this.moved];
       const removed = [...this.gone];
       const wanted = new Set<string>();
-      for (const key of [...keys, ...read]) {
-        const entry = this.assembly.kept.get(key);
-        if (!entry) continue;
-        wanted.add(key);
-        const parent = this.assembly.parentOf(entry.run);
-        if (parent) wanted.add(parent.run.key);
+      for (const key of [...keys, ...read, ...this.touched]) {
+        if (this.assembly.kept.has(key)) wanted.add(key);
       }
       const entries = [...wanted].map((key) => this.assembly.kept.get(key) as KeptRun);
       const rows = await phases.time('assemble', () => Promise.resolve(this.assembly.rowsOf(entries, table)));
       this.moved.clear();
+      this.touched.clear();
       this.gone.clear();
       return { rows, removed, read };
     });
@@ -126,8 +131,9 @@ export class RunListRows implements OnModuleDestroy {
   private async refresh(phases: PhaseTimes): Promise<void> {
     if (!this.built) {
       // Changes are heard from the first read on: that read builds every row, so nothing earlier matters.
-      this.stop ??= this.live?.onChanged((change) => this.dirty.add(change.key));
+      this.stop ??= this.live?.onChanged((change) => this.mark(change));
       this.dirty.clear();
+      this.touching.clear();
       const everyone = await phases.time('re-read', () => this.runs.listedRuns());
       this.assembly.clear();
       await this.assembly.load(everyone, phases);
@@ -135,13 +141,16 @@ export class RunListRows implements OnModuleDestroy {
       return;
     }
     this.markMoved();
-    const taken = [...this.dirty];
+    const taken = new Map(this.dirty);
+    const touching = new Set(this.touching);
     this.dirty.clear();
-    if (taken.length === 0) return;
+    this.touching.clear();
+    if (taken.size === 0) return;
     try {
-      await this.reread(taken, phases);
+      await this.reread(taken, touching, phases);
     } catch (error) {
-      for (const key of taken) this.dirty.add(key);
+      for (const [key, parts] of taken) this.add(key, parts);
+      for (const key of touching) this.touching.add(key);
       throw error;
     }
   }
@@ -155,41 +164,69 @@ export class RunListRows implements OnModuleDestroy {
     for (const entry of open) entry.usd = sums.get(entry.run.key) ?? 0;
   }
 
-  /** A run the pipeline now holds is not the run its state was read for. */
+  /** The change says which parts of the row to read again, and whether its parent's row is touched. */
+  private mark(change: LiveChange): void {
+    const parts = partsOf(change);
+    if (parts.length > 0) this.add(change.key, parts);
+    if (touchesParent(change)) this.touching.add(change.key);
+  }
+
+  private add(key: string, parts: Iterable<RowPart>): void {
+    const held = this.dirty.get(key) ?? new Set<RowPart>();
+    for (const part of parts) held.add(part);
+    this.dirty.set(key, held);
+  }
+
+  /** A run the pipeline now holds is not the run its state was read for, nor is what its parent shows of it. */
   private markMoved(): void {
     for (const [key, entry] of this.assembly.kept) {
-      if (entry.claimed !== this.pipeline.claimed(key)) this.dirty.add(key);
+      if (entry.claimed === this.pipeline.claimed(key)) continue;
+      this.add(key, ['state']);
+      this.touching.add(key);
     }
   }
 
-  private async reread(keys: string[], phases: PhaseTimes): Promise<void> {
-    const { found, fresh } = await phases.time('re-read', () => this.runsOf(keys));
+  private async reread(taken: Map<string, Set<RowPart>>, touching: Set<string>, phases: PhaseTimes): Promise<void> {
+    const keys = [...taken.keys()];
+    const found = await phases.time('re-read', () => this.runs.listedRuns({ key: In(keys) }));
     const foundKeys = new Set(found.map((run) => run.key));
     for (const key of keys) {
-      if (!foundKeys.has(key) && this.assembly.kept.has(key)) {
-        this.assembly.forget(key);
-        this.moved.delete(key);
-        this.gone.add(key);
-      }
+      if (foundKeys.has(key) || !this.assembly.kept.has(key)) continue;
+      this.touchParentOf(this.assembly.kept.get(key)?.run);
+      this.assembly.forget(key);
+      this.moved.delete(key);
+      this.gone.add(key);
     }
-    await this.assembly.load(fresh, phases);
-    for (const run of fresh) {
-      this.moved.add(run.key);
-      this.gone.delete(run.key);
+    for (const [parts, runs] of this.groupedByParts(found, taken)) {
+      const moving = runs.filter((run) => touching.has(run.key) || !this.assembly.kept.has(run.key));
+      for (const run of moving) this.touchParentOf(this.assembly.kept.get(run.key)?.run);
+      await this.assembly.refresh(runs, parts, phases);
+      for (const run of moving) this.touchParentOf(run);
+      for (const run of runs) {
+        this.moved.add(run.key);
+        this.gone.delete(run.key);
+      }
     }
   }
 
-  /** The runs of these keys and the parents of those runs, now and as last kept. */
-  private async runsOf(keys: string[]): Promise<{ found: ListedRun[]; fresh: ListedRun[] }> {
-    const found = await this.runs.listedRuns({ key: In(keys) });
-    const foundKeys = new Set(found.map((run) => run.key));
-    const parentIds = new Set<number>();
-    for (const key of keys) {
-      for (const run of [this.assembly.kept.get(key)?.run, found.find((row) => row.key === key)]) {
-        if (typeof run?.parentRunId === 'number') parentIds.add(run.parentRunId);
-      }
+  /** The parent of a subtask run, when the list keeps it, is put together again by the next update. */
+  private touchParentOf(run: ListedRun | undefined): void {
+    const parent = run ? this.assembly.parentOf(run) : undefined;
+    if (parent) this.touched.add(parent.run.key);
+  }
+
+  /** The runs that are read for the same parts go through the assembly together. A run not kept yet takes every part. */
+  private groupedByParts(found: ListedRun[], taken: Map<string, Set<RowPart>>): Array<[Set<RowPart>, ListedRun[]]> {
+    const groups = new Map<string, [Set<RowPart>, ListedRun[]]>();
+    for (const run of found) {
+      const parts = this.assembly.kept.has(run.key) ? new Set(taken.get(run.key)) : new Set(ALL_PARTS);
+      // A run that can still run gains rows without a change of its columns, so its cost is read again with it.
+      if (!runOver(run)) parts.add('figures');
+      const id = [...parts].sort().join(',');
+      const group = groups.get(id) ?? [parts, []];
+      group[1].push(run);
+      groups.set(id, group);
     }
-    const parents = parentIds.size === 0 ? [] : await this.runs.listedRuns({ id: In([...parentIds]) });
-    return { found, fresh: [...found, ...parents.filter((run) => !foundKeys.has(run.key))] };
+    return [...groups.values()];
   }
 }
