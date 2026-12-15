@@ -1,18 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../core/clock';
+import type { LastPassFailure } from '../../../contract/views/run-summary';
 import { reportFailure } from '../../../steps/shared/visits/step-failure';
-
-/** The backlog pass that fails now: the text it ends with, its id in the server log, and since when it fails. */
-interface PassFailure {
-  message: string;
-  errorId: string;
-  since: string;
-}
 
 /** Whether the last backlog pass failed. A failure keeps its first `since` while the failures go on. */
 @Injectable()
 export class BacklogPassHealth {
-  private failure: PassFailure | null = null;
+  private failure: LastPassFailure | null = null;
 
   constructor(private readonly clock: Clock) {}
 
@@ -26,7 +20,7 @@ export class BacklogPassHealth {
     this.failure = null;
   }
 
-  current(): PassFailure | null {
+  current(): LastPassFailure | null {
     return this.failure;
   }
 }
