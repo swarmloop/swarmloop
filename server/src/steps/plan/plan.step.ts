@@ -37,6 +37,8 @@ import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { designRulesOf } from '../shared/git-work/project-rules';
 import { repositoryScreens } from '../../environment/screens/repository-screens';
 import { mockupApproval, references } from './mockups/visit-mockups';
+import { approvedLooks, withLookPages, type ApprovedLook } from '../shared/screens/approved-looks';
+import type { LooksDeps } from './mockups/approved-image';
 import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, type PlanLaunchDeps } from './visit-launch';
 
@@ -68,6 +70,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.contract,
     ARTIFACTS.needs,
     ARTIFACTS.planResult,
+    ARTIFACTS.checkPages,
     ARTIFACTS.requirementCoverage,
     ARTIFACTS.requirementList,
   ];
@@ -170,7 +173,8 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const subtask = isSubtask(ctx.opened.run);
     const environment = mounts[0] ? (await repositoryScreens(mounts[0].hostPath))?.environment : undefined;
-    const checkPages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
+    const looks = await approvedLooks(ctx.opened.run, this.looksDeps());
+    const checkPages = withLookPages((await ctx.reread(ARTIFACTS.checkPages)) ?? [], looks);
     const design = await designRulesOf(mounts);
     const round = await this.roundOf(ctx.opened.run);
     const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
@@ -223,6 +227,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       capture: this.capture,
       parentDocument: (run, kind) => this.parentDocument(run, kind),
       answeredQuestions: (run, answers) => this.answeredQuestions(run, answers),
+      looks: this.looksDeps(),
     };
   }
 
@@ -276,7 +281,14 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks))
       : planFields(result.plan, result.name, result.overview);
-    const missed = await references(this.capture, ctx, visit, result);
+    const looks = await approvedLooks(ctx.opened.run, this.looksDeps(), result.approvedLooks ?? []);
+    const missed = await references(
+      this.capture,
+      ctx,
+      visit,
+      result,
+      looks.map((look) => look.page),
+    );
     const summary = renderSummary(result.summary, fields.items);
     const assumed = assumedQuestions?.length ? assumptions(renderQuestions(assumedQuestions)) : '';
     const notes = [...gaps, ...missed, ...(assumed ? [assumed] : [])];
@@ -286,6 +298,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, fields) },
         { artifact: ARTIFACTS.planResult, value: result },
+        ...(await this.pageOutputs(ctx, looks)),
         ...(limits.maySplit ? splitOutputs(graph) : []),
         ...(coverage
           ? [{ artifact: ARTIFACTS.requirementCoverage, value: coverageOf(coverage.list, coverage.units) }]
@@ -294,6 +307,20 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       handoff: notes.length > 0 ? [summary.trimEnd(), ...notes].join('\n') : summary,
       ...(limits.maySplit && graph ? { facts: splitFacts(graph.tasks) } : {}),
     };
+  }
+
+  private looksDeps(): LooksDeps {
+    return { config: this.config, runs: this.runs, documents: this.documents };
+  }
+
+  /**
+   * The checked pages with the page of each approved look of the run and of the runs above it added, whatever research
+   * named. Written only when that adds a page, so a run without looks writes nothing new.
+   */
+  private async pageOutputs(ctx: ModelStepContext, looks: ApprovedLook[]): Promise<StepResult['outputs']> {
+    const named = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
+    const pages = withLookPages(named, looks);
+    return pages.length > named.length ? [{ artifact: ARTIFACTS.checkPages, value: pages }] : [];
   }
 
   /** What the messages of a person are answered with; null when the step has no plan chat or conversation. */

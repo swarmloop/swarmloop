@@ -7,19 +7,21 @@ import type { MockupRender } from './draw';
 
 /**
  * Renders the committed mockup of every page the brief asked to check, so that the steps after the plan and the
- * reviewer see it without asking. A screen drawn in this plan is its own draft and is skipped. Returns a line for each
+ * reviewer see it without asking. A screen drawn in this plan is its own draft and is skipped, and so is a page with an approved picture, which is its one reference. Returns a line for each
  * mockup that did not render, so the steps after the plan are told they have no reference of it.
  */
 export async function renderReferences(
   render: MockupRender,
   names: string[],
   drawnScreens: string[],
+  pictured: readonly string[] = [],
 ): Promise<string[]> {
   const design = designFiles(render.environment);
   const missed: string[] = [];
   for (const page of checkedPages(render.environment.screens, names)) {
     const html = design.mockupPath(page.name);
-    if (drawnScreens.includes(page.name) || !existsSync(join(render.tree, html))) continue;
+    if (drawnScreens.includes(page.name) || pictured.includes(page.name) || !existsSync(join(render.tree, html)))
+      continue;
     if (!(await freeOfLinks(render.tree, html))) continue;
     const done = await render.capture.renderMockup({
       key: render.key,

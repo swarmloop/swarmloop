@@ -20,13 +20,15 @@ async function changedMockups(tree: string, mergeBase: string, folder: string): 
 /**
  * An approved mockup is final: only a plan writes the mockups folder. For each repository whose manifest names screens,
  * a change of the run's branch to a file of that folder that the plans of the run did not write, with the HTML they
- * stored, is a failed check named `mockups`. It names each file and goes back to implement, so the file is put back.
+ * stored, is a failed check named `mockups`. A page with an approved picture has no mockup of its own, so the removal of
+ * its committed HTML is the run's own write. It names each file and goes back to implement, so the file is put back.
  * A tree without screens, without a base or without a common commit with it checks nothing.
  */
 export async function checkMockupsFolder(
   mounts: SandboxMount[],
   prompt: string | null,
   mockups: PlanMockup[],
+  pictured: readonly string[] = [],
 ): Promise<void> {
   const failures: { repo: string; paths: string[] }[] = [];
   for (const mount of mounts) {
@@ -37,7 +39,7 @@ export async function checkMockupsFolder(
     }
     const folder = designFiles(environment).mockups;
     const paths = await changedMockups(mount.hostPath, meeting.mergeBase, folder);
-    const foreign = await foreignPaths(mount.hostPath, paths, ownWrites(environment, mockups));
+    const foreign = await foreignPaths(mount.hostPath, paths, ownWrites(environment, mockups, pictured));
     if (foreign.length > 0) {
       failures.push({ repo: basename(mount.hostPath), paths: foreign });
     }

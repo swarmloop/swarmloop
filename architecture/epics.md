@@ -34,6 +34,11 @@ An epic keeps its tasks and may add tasks whatever `SPLIT` is now.
 An epic is a run whose plan split: plan-improve marks it with `epicAt` when the plan becomes a split and clears the mark when the improved plan does not split.
 Every check of an epic (stop, remove, rebase, branch names, implement, code review, wakes, epic leftovers, task figures, open items) reads that mark through `isEpic` (`contract/steps/subtask.ts`); a run whose plan did not split is no epic, whoever made its row and whatever `SPLIT` was.
 
+**What a part sees of its epic.**
+Every visit of a part sees, read-only, the attachments and images of its epic, the approved mockups among them, and a person never sends them again.
+The part's prompt says where they are, in the place it says where the part's own attachments are ([an agent's visit](an-agent-visit.md)).
+Every part of an epic whose plan names a page's approved picture checks that page, and judges the piece its task builds against the picture; the epic judges the whole page.
+
 **A part's failure.**
 A failure in a part of an epic is fixed or asked about, never left as a silent block.
 A part fixes its red check, also in the files of a sibling that is already merged into the epic, or asks through `needs`: an unfinished sibling it waits for, or a question that goes up to the epic's planner.

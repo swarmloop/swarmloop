@@ -12,13 +12,19 @@ import type { RunRepository } from '../../../history/runs/run.repository';
 import { plannedFiles } from '../planning/current-plan';
 import { StarterBriefing } from '../starters/starter-briefing';
 import { gitOrNull, meetingWithBase } from './base-git';
+import { approvedLooks, lookPicturePath } from './approved-looks';
 import { checkedPages } from './checked-pages';
 import { designFiles } from './design-files';
 
-/** A page the run builds from a mockup its own work drew, with the render of that mockup at each of the page's sizes. */
+/**
+ * A page whose look is judged in the run, with what it is judged against: the render of the mockup its own work drew at
+ * each of the page's sizes, or each approved picture the person gave, paired with the page's first size.
+ */
 export interface LookPage {
   page: string;
   renders: { width: number; height: number; path: string }[];
+  /** The paths of the approved pictures of the page as the run sees them, the whole page and its pieces; unset for a page judged against a mockup. */
+  pictures?: string[];
 }
 
 interface LookDeps {
@@ -77,9 +83,16 @@ async function mockupRenders(config: AppConfig, key: string, page: ScreenPage): 
   return renders;
 }
 
+/** A checked page judged against each approved picture of the run or of an epic above it, each paired with the page's first configured size. */
+function pictureLook(page: ScreenPage, pictures: string[]): LookPage {
+  const { width, height } = page.sizes[0];
+  return { page: page.name, pictures, renders: pictures.map((path) => ({ width, height, path })) };
+}
+
 /**
- * The pages whose look is judged in this run: a checked page whose mockup file the run's plan items or its own task
- * list, while that file differs from the base of the run's root. Every other run judges no look.
+ * The pages whose look is judged in this run: a checked page with an approved picture of the run or of a run above it,
+ * whoever drew what, and a checked page whose mockup file the run's plan items or its own task list, while that file
+ * differs from the base of the run's root. Every other run judges no look.
  */
 export async function judgedLooks(
   deps: LookDeps,
@@ -95,6 +108,7 @@ export async function judgedLooks(
     ...(await new StarterBriefing(deps.runs, deps.documents).ownFiles(run)),
   ];
   const { prompt } = await rootOf(deps.runs, run);
+  const pictured = await approvedLooks(run, deps);
   const looks: LookPage[] = [];
   for (const mount of mounts) {
     const environment = (await repositoryScreens(mount.hostPath))?.environment;
@@ -102,6 +116,11 @@ export async function judgedLooks(
       continue;
     }
     for (const page of checkedPages(environment.screens, pageNames)) {
+      const pictures = pictured.filter((look) => look.page === page.name).map((look) => lookPicturePath(run, look));
+      if (pictures.length > 0) {
+        looks.push(pictureLook(page, pictures));
+        continue;
+      }
       const path = designFiles(environment).mockupPath(page.name);
       if (listed.includes(path) && (await differsFromBase(mount.hostPath, prompt, path))) {
         looks.push({ page: page.name, renders: await mockupRenders(deps.config, run.key, page) });

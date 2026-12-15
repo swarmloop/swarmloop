@@ -99,3 +99,4 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A task carries attachments, which are held under its file owner and moved into its run when it starts.
   A run that waits for the OK of a mockup waits on its open question as any run does and holds only itself: the other tasks of the backlog go on.
   The backlog planner passes a mockup question the person approves on to the person with its images in the chat, and relays the person's chat words with `answerRun`, naming their message of the turn (the server refuses a relay that names none), and answers what it decides itself as its own decision; it approves a question the planner approves itself, and never passes that on.
+  A picture a task carries as a page's approved look is that page's mockup, so no mockup question is asked for that page.

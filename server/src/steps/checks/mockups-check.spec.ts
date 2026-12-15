@@ -109,4 +109,15 @@ describe('checkMockupsFolder', () => {
     write(path, 'design/mockups/overview.html', '<h1>Edited</h1>');
     await expect(checkMockupsFolder(mounts, 'branch: missing', [])).resolves.toBeUndefined();
   });
+
+  it('accepts the removal of the HTML of a page with an approved picture, and no other change of the folder', async () => {
+    const { tree: path, mounts } = await tree();
+    rmSync(join(path, 'design', 'mockups', 'overview.html'));
+    await expect(checkMockupsFolder(mounts, null, [], ['overview'])).resolves.toBeUndefined();
+    await expect(checkMockupsFolder(mounts, null, [], [])).rejects.toThrow('design/mockups/overview.html');
+    write(path, 'design/mockups/run.html', '<h1>Hand edit</h1>');
+    await expect(checkMockupsFolder(mounts, null, [], ['overview'])).rejects.toThrow('design/mockups/run.html');
+    write(path, 'design/mockups/overview.html', '<h1>Hand edit</h1>');
+    await expect(checkMockupsFolder(mounts, null, [], ['overview'])).rejects.toThrow('design/mockups/overview.html');
+  });
 });

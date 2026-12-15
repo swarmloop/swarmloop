@@ -17,6 +17,7 @@ export async function references(
   ctx: ModelStepContext,
   visit: PlanVisit,
   result: PlanResult,
+  pictured: readonly string[],
 ): Promise<string[]> {
   const render = mockupRender(capture, ctx, visit);
   if (!render) return [];
@@ -24,6 +25,7 @@ export async function references(
     render,
     visit.checkPages,
     (result.mockups ?? []).map((mockup) => mockup.screen),
+    pictured,
   );
 }
 
