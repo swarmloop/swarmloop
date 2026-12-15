@@ -16,6 +16,8 @@ import { SESSION_COOKIE, SessionService } from '../auth/sessions/session.service
 import type { Role } from '../contract/people/people';
 import { CommandHandlers } from '../api/run-commands/command-handlers';
 import { BacklogChatService } from '../api/backlogs/backlog-chat.service';
+import { BacklogFiguresController } from '../api/backlogs/backlog-figures.controller';
+import { BacklogFiguresService } from '../api/backlogs/backlog-figures.service';
 import { PlannerRunCommands } from '../api/run-commands/planner-run-commands';
 import { PlanChatService } from '../api/backlogs/plan-chat.service';
 import { DoneLatelyController } from '../api/done-lately/done-lately.controller';
@@ -285,6 +287,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       OverviewController,
       BacklogsController,
       StatsController,
+      BacklogFiguresController,
     ],
     providers: [
       RunQueriesService,
@@ -305,6 +308,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       DoneFigures,
       AllTimeFactsService,
       OverviewService,
+      BacklogFiguresService,
       BacklogFacts,
       KeptOverview,
       LivePush,

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { backlogFiguresView } from '../../test/fixtures/backlog-figures-fixtures';
 import { backlogChatView, backlogView } from '../../test/fixtures/backlog-fixtures';
 import { api } from '../api';
 import { backlogPath } from './backlog-path';
@@ -10,6 +11,7 @@ import {
   deleteBacklogTask,
   getBacklog,
   getBacklogChat,
+  getBacklogFigures,
   getRepositoryMain,
   listBacklogs,
   mergeBacklogTask,
@@ -52,6 +54,13 @@ describe('backlog endpoints', () => {
     expect(view.requirements.filter((item) => item.status === 'closed')).toHaveLength(4);
     expect(view.requirements).toHaveLength(7);
     expect((await getBacklogChat('swarmloop')).messages).toHaveLength(1);
+  });
+
+  it('reads the figures of every backlog with the time zone and returns the answer', async () => {
+    vi.mocked(api).mockResolvedValueOnce(backlogFiguresView());
+    const view = await getBacklogFigures(-60);
+    expect(calls()).toEqual([['/backlog-figures?tz=-60']]);
+    expect(view.backlogs.map(({ group }) => group)).toEqual(['working', 'not-started', 'done']);
   });
 
   it('posts the actions with their bodies', async () => {
