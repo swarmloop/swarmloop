@@ -21,6 +21,8 @@ import { RunFiles } from './files/run-files';
 import { PlanChatService } from './backlogs/plan-chat.service';
 import { BacklogChatController } from './backlogs/backlog-chat.controller';
 import { BacklogChatService } from './backlogs/backlog-chat.service';
+import { BacklogFiguresController } from './backlogs/backlog-figures.controller';
+import { BacklogFiguresService } from './backlogs/backlog-figures.service';
 import { BacklogsController } from './backlogs/backlogs.controller';
 import { CheckoutsController } from './repositories/checkouts.controller';
 import { HealthController } from './system/health.controller';
@@ -83,6 +85,7 @@ import { RequestTiming } from './request/timing';
     AgentCallsController,
     DoneLatelyController,
     OverviewController,
+    BacklogFiguresController,
     SettingsController,
   ],
   providers: [
@@ -92,6 +95,7 @@ import { RequestTiming } from './request/timing';
     DoneFigures,
     AllTimeFactsService,
     OverviewService,
+    BacklogFiguresService,
     BacklogFacts,
     KeptOverview,
     LivePush,

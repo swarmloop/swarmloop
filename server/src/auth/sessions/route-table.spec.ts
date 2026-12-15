@@ -51,7 +51,7 @@ describe('the route table', () => {
   const open = (controller: Controller) => Reflect.getMetadata(PUBLIC_KEY, controller) === true;
 
   it('guards every route globally: ApiModule imports AuthModule, which registers the guard', () => {
-    expect(controllers).toHaveLength(19);
+    expect(controllers).toHaveLength(20);
     expect(apiModule).toMatch(/imports: \[[^\]]*\bAuthModule\b/);
     for (const controller of controllers.filter(
       (candidate) => candidate !== AuthController && candidate !== ApplicationController,
