@@ -182,6 +182,18 @@ describe('what the gateway sends to the room of an epic', () => {
     expect(parent.built).toEqual(['epic']);
     expect(parent.toRooms).toEqual([]);
   });
+
+  it('gives the room of the epic its own changed parts and its task section', async () => {
+    const { built, tasked } = await epicScenario(
+      (hub) => {
+        hub.changed(runChanged('epic'));
+        hub.changed(runChanged('sub-1'));
+      },
+      { taskLine: 'one running' },
+    );
+    expect(built).toEqual(['epic']);
+    expect(tasked).toEqual(['epic']);
+  });
 });
 
 describe('the slow line of a live update', () => {

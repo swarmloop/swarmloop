@@ -1,9 +1,8 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
-import { RunEntity, type DocumentEntity } from '../../history/entities';
+import { RunEntity } from '../../history/entities';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
-import { parsePassFailure } from '../../history/waits/pass-failure';
 import { RunRepository } from '../../history/runs/run.repository';
 import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { RunWaitLog } from '../../history/waits/run-wait.log';
@@ -22,48 +21,27 @@ import { reviewRunning, runningVisit, type StepVisitDeps } from './visit-reads/s
 import { readStepDetail } from './step-detail';
 import { LiveHub } from '../../live/live.hub';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
-import { parkedConflictIn } from '../../pipeline/commands/parked-conflict';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { StepRegistry } from '../../steps/step.registry';
-import { parsePaths } from '../../git/commit-paths';
-import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
 import type { AgentCallTextsView } from '../../contract/steps/agent-call';
 import type { RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEventPage } from '../../contract/steps/step-events';
 import { FlowView, HistoryView, StepView } from '../../contract/api';
-import { withPlaceChips } from '../run-view/visits/agent-place';
-import { withRestartWait } from '../run-view/flow/restart-wait';
-import { parentOf } from '../run-view/flow/merge-wait';
-import { epicTotal } from '../../steps/shared/epics/epic-total';
-import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow';
-import { openRelaunch, relaunchViews } from '../run-view/flow/relaunch';
-import { briefOf } from '../run-view/flow/brief';
-import { dependencyChips } from '../run-view/flow/dependencies';
-import { isPlanned } from '../../contract/states/planned';
-import { reason, sentence, withSkip } from '../run-view/flow/waiting';
-import { deliveryEntriesOf, deliveryViews } from '../run-view/delivery';
-import { mergeRequestViews } from '../run-view/merge-requests';
-import { ARTIFACTS } from '../../steps/contract/artifacts';
-import { shownRun } from '../run-view/own-state';
 import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
-import { launchView } from '../run-view/visits/live';
-import { latestCommandViews } from '../run-view/visits/visit-parts';
-import { eventPaging, requireRun, runState, stepMeta } from './run';
+import { eventPaging, requireRun, stepMeta } from './run';
 import { type LogRead, readCheckLog, readStepLog } from './log';
 import { readRawLog } from './raw-log';
-import { openItems } from '../../steps/shared/questions/open-items';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
-import { viewTitle } from '../run-view/run-title';
 import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
 import { RunListRows } from './run-list/rows';
 import { EtaSummary } from '../../pipeline/eta-summary';
-import { tasksAndEta, TASK_SECTION_DOCUMENT_KINDS, type TaskSection, type TaskSources } from './tasks';
+import { storedLines, type StoredLine } from '../run-view/flow/task-runs';
+import { sectionOf, type TaskSection, type TaskSources } from './tasks';
+import { buildFlowPage, buildFlowParts, type BuiltFlowParts, type FlowSources } from './flow-page';
+import type { FlowPartName } from './flow-parts';
 import { pageOf } from './run-list/page';
 import { readHistory } from './visit-reads/history';
 import { readCallTexts } from './visit-reads/call-texts';
-import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
-import { conversationView } from '../run-view/visits/conversation';
-import { readPlanChat } from '../../contract/backlog/plan-chat';
 import { PlannerTurns } from '../../pipeline/planner/turns';
 import { RunReport } from '../../steps/shared/reports/run-report';
 import { OpenReviewRounds } from '../../steps/shared/review-rounds/open-review-rounds';
@@ -122,126 +100,55 @@ export class RunQueriesService {
   }
 
   async flow(key: string): Promise<FlowView> {
-    const run = await requireRun(this.runs, key);
-    const documents = await this.documents.listDocuments(run.id);
-    const stats = await this.visits.listStats(run.id);
-    const launches = await this.flows.listFlows(run.id);
-    const { open, shown, state } = await this.ownState(run, documents);
-    const maxReturns = this.config.env.MAX_RETURNS;
-    const reportMs = new Map(stats.map((stat) => [stat.id, stat.reportMs]));
-    const children = await this.runs.childRuns(run);
-    const loops = await this.events.listLoops(run.id);
-    const checkCommands = latestCommandViews(await this.checkCommands.list(run.id));
-    const label = (await this.backlogs.labelsFor([run.key])).get(run.key);
-    const parent = await parentOf(this.runs, this.documents, run);
-    const relaunches = relaunchViews(run, launches, stats, documents);
-    const delivery = deliveryEntriesOf(
-      latest(documents, ARTIFACTS.delivery.kind),
-      latest(documents, ARTIFACTS.repos.kind),
-    );
-    const planned = isPlanned(state.state, state.stateReason);
-    const change =
-      planned && run.backlogId !== null && run.taskId !== null
-        ? await this.backlogs.lastDescriptionChange(run.backlogId, run.taskId)
-        : null;
-    return {
-      key: run.key,
-      name: runName(run.key, run.prompt),
-      title: viewTitle({ key: run.key, title: run.title, briefHead: run.prompt }, latest(documents, 'requirements')),
-      mergeRequests: mergeRequestViews(run.mergeOutcome, latest(documents, ARTIFACTS.mergeRequest.kind), delivery),
-      delivery: deliveryViews(latest(documents, ARTIFACTS.delivery.kind)),
-      status: shown.status,
-      currentStep: run.currentStep,
-      updatedAt: run.updatedAt,
-      stepStartedAt: run.stepStartedAt,
-      ...parent,
-      ...(label ? { backlog: label } : {}),
-      ...(await dependencyChips(this.dependencies, this.runs, run)),
-      brief: briefOf({ run, documents, backlog: label?.name, change }),
-      ...(run.startedBy ? { startedBy: run.startedBy } : {}),
-      ...(run.mainAtStart ? { mainAtStart: run.mainAtStart } : {}),
-      ...(run.ownerSince ? { ownerSince: run.ownerSince } : {}),
-      ...(await tasksAndEta(this.taskSources(), run, documents, children, state)),
-      ...epicTotal(shown, children, (line) => line.spentUsd, this.clock.now()),
-      ...state,
-      lastPassFailure: parsePassFailure(run.lastPassFailure),
-      conversation: conversationView({
-        run,
-        split: parseSubtasks(latest(documents, SUBTASKS_KIND)).length > 0,
-        state: state.state,
-        reason: state.stateReason,
-        outcome: state.outcome,
-        parentKey: parent.parentKey,
-        items: open,
-        log: readPlanChat(latest(documents, ARTIFACTS.planChat.kind)),
-        replying: this.turns?.replying(run.key) ?? false,
-        documents,
-      }),
-      sentence: withSkip(
-        sentence(shown, open, documents, stats, maxReturns),
-        shown.currentStep,
-        latest(documents, 'ci_skip'),
-      ),
-      metrics: metrics(shown, stats, this.live?.peaksOf(run.key) ?? { cpuPeak: 0, memPeak: 0 }, reportMs),
-      phases: withRestartWait(
-        withPlaceChips(
-          await phases(
-            shown,
-            stats,
-            documents,
-            { events: this.stepEventLog, calls: this.calls },
-            loops,
-            this.openRounds?.of(run.key),
-            checkCommands,
-            openRelaunch(relaunches),
-            this.serverSteps(),
-            (key, step) => this.agentSteps.launches(key, step),
-          ),
-          this.gate.agentWait(run.key),
-        ),
-        run,
-      ),
-      returns: returns(shown, loops, checkCommands),
-      ...(relaunches.length > 0 ? { relaunches } : {}),
-      ...(checkCommands.length > 0 ? { checkCommands } : {}),
-      items: open,
-      paths: run.currentStep === 'commit' ? parsePaths(latest(documents, 'commit') ?? '') : [],
-      reason: reason(shown, documents, stats),
-      launches: launches.map(launchView),
-      projects: storedProjects(
-        renderProjects([...storedProjects(run.projects), ...storedProjects(latest(documents, 'pending_repos'))]),
-      ),
-      workspace: run.workspace === 'removed' ? 'removed' : null,
-    };
+    return buildFlowPage(this.flowSources(), key);
+  }
+
+  /** Only the parts of the run page that a change touches, to lay over the page a room has. */
+  flowParts(key: string, parts: ReadonlySet<FlowPartName>): Promise<BuiltFlowParts> {
+    return buildFlowParts(this.flowSources(), key, parts);
   }
 
   /** The task section of the run page: its tasks, ETA and epic total, built as `flow` builds them. */
   async tasks(key: string): Promise<TaskSection> {
-    const run = await requireRun(this.runs, key);
-    const documents = await this.documents.latestDocuments([run.id], TASK_SECTION_DOCUMENT_KINDS);
-    const children = await this.runs.childRuns(run);
-    const { shown, state } = await this.ownState(run, documents);
-    return {
-      ...(await tasksAndEta(this.taskSources(), run, documents, children, state)),
-      ...epicTotal(shown, children, (line) => line.spentUsd, this.clock.now()),
-    };
+    return sectionOf((await this.flowParts(key, new Set<FlowPartName>(['tasks']))).values as FlowView);
   }
 
-  /** The open items, the run as shown and the state of a run, read the same way for the page and its task section. */
-  private async ownState(run: RunEntity, documents: DocumentEntity[]) {
-    const pastes = await this.checkouts.listPastes(run.key);
-    const open = await this.holds.mark(
-      run,
-      openItems(
-        run,
-        documents,
-        pastes.map((paste) => paste.url),
-      ),
-      documents,
+  /** The parts of the lines of these subtask runs that only their documents give, read for the rows of a live update. */
+  async storedLines(keys: string[]): Promise<Map<string, StoredLine>> {
+    const found = await Promise.all(keys.map((key) => this.runs.findRun(key)));
+    return storedLines(
+      this.visits,
+      this.documents,
+      found.filter((run): run is RunEntity => run !== null),
     );
-    const shown = shownRun(run, (held) => this.pipeline.claimed(held));
-    const state = await runState(this.commands, shown, open, parkedConflictIn(documents, run));
-    return { open, shown, state };
+  }
+
+  private flowSources(): FlowSources {
+    return {
+      runs: this.runs,
+      documents: this.documents,
+      visits: this.visits,
+      flows: this.flows,
+      commands: this.commands,
+      events: this.events,
+      checkouts: this.checkouts,
+      stepEventLog: this.stepEventLog,
+      pipeline: this.pipeline,
+      config: this.config,
+      clock: this.clock,
+      checkCommands: this.checkCommands,
+      backlogs: this.backlogs,
+      holds: this.holds,
+      calls: this.calls,
+      dependencies: this.dependencies,
+      agentSteps: this.agentSteps,
+      gate: this.gate,
+      tasks: this.taskSources(),
+      serverSteps: () => this.serverSteps(),
+      live: this.live,
+      turns: this.turns,
+      openRounds: this.openRounds,
+    };
   }
 
   /** The steps that run no agent: their visits are the stored ones. */

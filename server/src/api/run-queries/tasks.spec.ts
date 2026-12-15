@@ -12,7 +12,10 @@ import { DataSource } from 'typeorm';
 import { meterDatabase } from '../sqlite-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
-import { TASK_SECTION_KEYS } from './tasks';
+import { Clock } from '../../core/clock';
+import { PhaseTimes } from '../../core/output/phase-times';
+import { RunListRows } from './run-list/rows';
+import { sectionOf, taskSectionFromRows, TASK_SECTION_KEYS } from './tasks';
 
 describe('RunQueriesService.tasks', () => {
   it('gives the task section of the run page of an epic with running tasks', async () => {
@@ -95,6 +98,60 @@ describe('RunQueriesService.tasks', () => {
       expect(measured.strings.filter((text) => text.startsWith('other document'))).toEqual([]);
       expect(measured.sources.join(' ')).not.toContain('agent_exchanges');
     } finally {
+      await app.close();
+    }
+  });
+
+  it('lays a subtask line from its list row so that the section equals the one a whole build gives', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 0, 2));
+    const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-tasks-rows-')));
+    try {
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const parent = await runs.begin('proj-t3', 'implement');
+      await storeRun(runs, parent);
+      await documents.putDocument(
+        parent,
+        'requirements',
+        JSON.stringify({ prompt: 'x', plan: { items: ['x'], decision: 'approve' } }),
+      );
+      const task = (id: string, depends: string[]) => ({
+        id,
+        title: id,
+        description: '',
+        depends,
+        files: [],
+        proof: '',
+        status: 'running',
+      });
+      await documents.putDocument(parent, 'subtasks', JSON.stringify([task('a', []), task('b', ['a'])]));
+      const first = await runs.openSubtask('proj-t3-a', parent.id, 'a');
+      writeRunState(first, { status: 'running', currentStep: 'implement' });
+      await storeRun(runs, first);
+      await seedCall(app.get(AgentCallRepository), { runKey: first.key, usd: 1 });
+      const second = await runs.openSubtask('proj-t3-b', parent.id, 'b');
+      writeRunState(second, { status: 'running', currentStep: 'implement' });
+      await storeRun(runs, second);
+
+      const queries = app.get(RunQueriesService);
+      const list = app.get(RunListRows);
+      await list.read();
+      const older = await queries.flow('proj-t3');
+
+      writeRunState(first, { status: 'running', currentStep: 'code-review' });
+      await storeRun(runs, first);
+      const change = { kind: 'run' as const, key: first.key, columns: ['currentStep'] };
+      const { rows } = await list.update([change], new PhaseTimes(app.get(Clock)));
+      const laid = taskSectionFromRows(older, 'proj-t3', [change], rows, new Map());
+
+      const whole = await queries.tasks('proj-t3');
+      expect(laid?.tasks?.find((line) => line.id === 'a')?.run?.currentStep).toBe('code-review');
+      for (const name of TASK_SECTION_KEYS) {
+        expect(laid?.[name]).toEqual(whole[name]);
+      }
+      expect(sectionOf(older).tasks).not.toEqual(laid?.tasks);
+    } finally {
+      now.mockRestore();
       await app.close();
     }
   });
