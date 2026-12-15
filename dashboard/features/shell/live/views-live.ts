@@ -1,5 +1,5 @@
 import type { StatsView } from '@contract/api';
-import type { ListPart, ViewPart } from '@contract/views/live';
+import type { ListPart, LiveStats, ViewPart } from '@contract/views/live';
 import { applyListPart, applyViewPart } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
@@ -12,6 +12,8 @@ interface ViewsState {
   overview: OverviewView | null;
   /** The Stats report for the days last asked for, applied from the `stats` parts; null until the whole view. */
   stats: StatsView | null;
+  /** Why the server could not work the Stats report out; null while it can. */
+  statsFailed: string | null;
 }
 
 /** The patch for a `done` part. */
@@ -27,10 +29,10 @@ export function onOverview(
   return { overview: applyViewPart(state.overview, entry.part) };
 }
 
-/** The patch for a `stats` part. */
-export function onStats(
-  state: ViewsState,
-  entry: { days: number; part: ViewPart<StatsView> },
-): Pick<ViewsState, 'stats'> {
-  return { stats: applyViewPart(state.stats, entry.part) };
+/** The patch for a `stats` message: a part is applied and clears an earlier failure; a failure keeps the report held. */
+export function onStats(state: ViewsState, entry: LiveStats): Pick<ViewsState, 'stats' | 'statsFailed'> {
+  if ('failed' in entry) {
+    return { stats: state.stats, statsFailed: entry.failed };
+  }
+  return { stats: applyViewPart(state.stats, entry.part), statsFailed: null };
 }

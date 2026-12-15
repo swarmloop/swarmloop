@@ -1,3 +1,4 @@
+import type { ReactElement, ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,8 +19,20 @@ import {
   boardTaskDetail,
 } from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
+import { LiveBridgeProvider } from '../../shell';
 
 import { BoardTable } from './table';
+
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
+
+/** An opened epic task loads its subtask lines once and applies the live events, so it needs the live store. */
+function Wrapper({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <QueryWrapper>
+      <LiveBridgeProvider>{children}</LiveBridgeProvider>
+    </QueryWrapper>
+  );
+}
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   getBacklogTask: vi.fn(),
@@ -40,7 +53,7 @@ const answer = backlogView({ name: 'answer' });
 const onView = vi.fn();
 
 function board(view = boardBacklog(), owner = true): void {
-  render(<BoardTable view={view} owner={owner} onView={onView} />, { wrapper: QueryWrapper });
+  render(<BoardTable view={view} owner={owner} onView={onView} />, { wrapper: Wrapper });
 }
 
 function rowOf(slug: string): HTMLElement {

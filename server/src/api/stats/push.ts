@@ -1,6 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import type { StatsView } from '../../contract/api';
-import type { ViewPart } from '../../contract/views/live';
+import type { LiveStats } from '../../contract/views/live';
 import { viewPartOf } from '../../contract/views/live-parts';
 import type { BacklogChange, LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
@@ -16,7 +16,7 @@ export interface StatsQuery {
 /** The part of a socket the push needs: its id and the `stats` event. */
 interface StatsSocket {
   id: string;
-  emit(event: 'stats', entry: { days: number; part: ViewPart<StatsView> }): unknown;
+  emit(event: 'stats', entry: LiveStats): unknown;
 }
 
 interface Watching {
@@ -25,6 +25,9 @@ interface Watching {
   /** The view last sent to this socket; null before the first one, so the first message is the whole view. */
   last: StatsView | null;
 }
+
+/** What a watcher is told when its report could not be worked out; it asks again by watching again. */
+const NOT_WORKED_OUT = 'the report could not be worked out';
 
 function queryKey({ days, tz }: StatsQuery): string {
   return `${days}|${tz}`;
@@ -77,13 +80,7 @@ export class StatsPush implements OnModuleDestroy {
   watch(socket: StatsSocket, query: StatsQuery): Promise<void> {
     const watching: Watching = { socket, query, last: null };
     this.watching.set(socket.id, watching);
-    return this.enqueue(async () => {
-      const view = await this.report.report(query);
-      // The socket left, or asked again, while the answer was worked out.
-      if (this.watching.get(socket.id) === watching) {
-        this.send(watching, view);
-      }
-    });
+    return this.enqueue(() => this.answerGroup([watching]));
   }
 
   /** The socket shows no Stats any more: it is no longer answered. */
@@ -131,14 +128,31 @@ export class StatsPush implements OnModuleDestroy {
       const key = queryKey(watching.query);
       groups.set(key, [...(groups.get(key) ?? []), watching]);
     }
-    for (const [first, ...rest] of groups.values()) {
-      const view = await this.report.report(first.query);
-      for (const watching of [first, ...rest]) {
-        if (this.watching.get(watching.socket.id) === watching) {
-          this.send(watching, view);
-        }
-      }
+    for (const group of groups.values()) {
+      await this.answerGroup(group);
     }
+  }
+
+  /** Works one query out and sends it to the sockets that watch it, or tells them it could not be worked out. */
+  private async answerGroup(group: Watching[]): Promise<void> {
+    let view: StatsView;
+    try {
+      view = await this.report.report(group[0].query);
+    } catch (error) {
+      this.logger.warn(`the stats were not answered: ${error instanceof Error ? error.message : String(error)}`);
+      for (const watching of this.stillWatching(group)) {
+        watching.socket.emit('stats', { days: watching.query.days, failed: NOT_WORKED_OUT });
+      }
+      return;
+    }
+    for (const watching of this.stillWatching(group)) {
+      this.send(watching, view);
+    }
+  }
+
+  /** The watches of a group whose socket has not left or asked again while the answer was worked out. */
+  private stillWatching(group: Watching[]): Watching[] {
+    return group.filter((watching) => this.watching.get(watching.socket.id) === watching);
   }
 
   private send(watching: Watching, view: StatsView): void {

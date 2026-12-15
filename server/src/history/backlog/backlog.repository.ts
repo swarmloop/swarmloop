@@ -97,6 +97,11 @@ export class BacklogRepository implements BacklogWriters {
     return freeKey(this.dataSource.manager, base);
   }
 
+  /** The slugs of a backlog's tasks in plan order, with no task read. */
+  taskSlugs(backlogId: number): Promise<string[]> {
+    return reads.taskSlugs(this.dataSource.manager, backlogId);
+  }
+
   /** The tasks of a backlog in plan order. */
   tasks(backlogId: number): Promise<BacklogTaskRecord[]> {
     return tasksOn(this.dataSource.manager, backlogId);

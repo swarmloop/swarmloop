@@ -20,6 +20,11 @@ function isFiltered(view: RunsQuery): boolean {
   return [view.backlog, view.outcome, view.ended].some((filter) => filter !== undefined);
 }
 
+/** True for a view with a text: the server matches the text through an epic's subtask rows, which the list does not hold, so its page is read again on a change. */
+function isSearching(view: RunsQuery): boolean {
+  return view.q.trim() !== '';
+}
+
 /** What the run rows of the store hold. */
 interface RunRowsState {
   runs: RunSummary[];
@@ -62,7 +67,9 @@ export class RunRowsLive {
       statusStamp: state.statusStamp + (moved ? 1 : 0),
       listStamp: state.listStamp + 1,
       ...(isFiltered(state.view) ? {} : { counts: change.counts }),
-      runs: applyRunChange({ runs: state.runs, ...state.view, next: state.next }, change),
+      runs: isSearching(state.view)
+        ? state.runs
+        : applyRunChange({ runs: state.runs, ...state.view, next: state.next }, change),
       activeRuns: applyRunChange({ runs: state.activeRuns, part: 'active', q: '', next: null }, change),
     };
   }

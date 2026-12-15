@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, type ReactElement } from 'react';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
@@ -33,6 +35,7 @@ const DEFAULT_RANGE = RANGES[1];
 export function StatsSection(): ReactElement {
   const { watchStats, unwatchStats } = useLiveActions();
   const stats = useLiveBridge((snapshot) => snapshot.stats);
+  const failed = useLiveBridge((snapshot) => snapshot.statsFailed);
   const { words, go } = useViewUrl();
   const range = RANGES.find((entry) => entry.word === words.get('range')) ?? DEFAULT_RANGE;
   const days = range.days;
@@ -82,7 +85,19 @@ export function StatsSection(): ReactElement {
           </Typography>
         ) : null}
       </Box>
-      {stats ? null : <Loading />}
+      {failed ? (
+        <Alert
+          severity="warning"
+          action={
+            <Button color="inherit" size="small" onClick={() => watchStats(days, localOffset())}>
+              Retry
+            </Button>
+          }
+        >
+          Statistics are not available: {failed}
+        </Alert>
+      ) : null}
+      {stats || failed ? null : <Loading />}
       {stats ? (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <UnitFigures epics={stats.epics} tasks={stats.tasks} />

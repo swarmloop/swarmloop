@@ -1,3 +1,4 @@
+import type { ReactElement, ReactNode } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,19 @@ import {
   task,
 } from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
+import { LiveBridgeProvider } from '../../shell';
 import { TaskRow } from './task-row';
+
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
+
+/** An opened epic task loads its subtask lines once and applies the live events, so it needs the live store. */
+function Wrapper({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <QueryWrapper>
+      <LiveBridgeProvider>{children}</LiveBridgeProvider>
+    </QueryWrapper>
+  );
+}
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   mergeBacklogTask: vi.fn(),
@@ -44,7 +57,7 @@ function row(slug: string, owner = true, view = boardBacklog()): HTMLElement {
         onDrop={vi.fn()}
       />
     </ul>,
-    { wrapper: QueryWrapper },
+    { wrapper: Wrapper },
   );
   return screen.getAllByRole('listitem')[0];
 }
@@ -282,7 +295,7 @@ describe('TaskRow merge', () => {
             />
           ))}
         </ul>,
-        { wrapper: QueryWrapper },
+        { wrapper: Wrapper },
       );
 
       await userEvent.click(screen.getByRole('button', { name: 'Show details of Task f121' }));

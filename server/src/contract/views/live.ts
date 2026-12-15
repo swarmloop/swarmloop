@@ -1,5 +1,6 @@
 import type { FlowView, StatsView } from '../api';
 import type { LiveBacklog } from '../backlog/chat';
+import type { ListChanges } from './list-changes';
 import type { DoneLatelyItem } from './overview/done';
 import type { OverviewRange, OverviewView } from './overview/period';
 import type { RunChange, RunsPage } from './run-list';
@@ -53,11 +54,14 @@ export type LiveLog = LiveLogPart | LiveLogNote;
 /** A view as a whole, or only the top-level keys whose value changed and the keys that are gone. */
 export type ViewPart<T> = { view: T } | { changed: Partial<T>; removed: (keyof T)[] };
 
-/** A list as a whole, or only the items that are new or differ, the keys that are gone and the keys in their order. */
-export type ListPart<T> = { items: T[] } | { changed: T[]; removed: string[]; order: string[] };
+/** A list as a whole, or only its changes. */
+export type ListPart<T> = { items: T[] } | ListChanges<T>;
 
 /** The whole page of a run, or only the top-level parts of it that changed since the last one sent to the room. */
 export type LiveFlow = { key: string } & ViewPart<FlowView>;
+
+/** What a Stats watcher is sent: a part of the report for its days, or why the report could not be worked out. */
+export type LiveStats = { days: number; part: ViewPart<StatsView> } | { days: number; failed: string };
 
 /** The last event a step appended; the client reads what is new with `after`. */
 export interface LiveEvents {
@@ -97,8 +101,8 @@ export type ServerToClientEvents = {
   done: (part: ListPart<DoneLatelyItem>) => void;
   /** The Overview for the range the socket asked for; sent when it differs from the last one sent. */
   overview: (entry: { range: OverviewRange; part: ViewPart<OverviewView> }) => void;
-  /** The Stats report for the days the socket asked for. */
-  stats: (entry: { days: number; part: ViewPart<StatsView> }) => void;
+  /** The Stats report for the days the socket asked for: the whole report first, then its changed parts; or why it could not be worked out. */
+  stats: (entry: LiveStats) => void;
   command: (entry: LiveCommand) => void;
   /** A message the input door refused, answered to its sender only. */
   exception: (refusal: { status: 400; message: string }) => void;

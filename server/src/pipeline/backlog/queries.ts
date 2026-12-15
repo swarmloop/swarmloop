@@ -9,6 +9,7 @@ import {
   type BacklogView,
 } from '../../contract/backlog/backlog';
 import type { BacklogItemsPart } from '../../contract/backlog/chat';
+import type { ListChanges } from '../../contract/views/list-changes';
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { timed, type PhaseTimes } from '../../core/output/phase-times';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
@@ -68,13 +69,26 @@ export class BacklogQueries {
     return this.summaries.of(name);
   }
 
+  /** The change of the list that one backlog's summary is: that entry, and the names in the list's order; null when there is none of this name. */
+  async summaryChange(name: string): Promise<ListChanges<BacklogSummary> | null> {
+    const [summary, backlogs] = await Promise.all([this.summaries.of(name), this.backlogs.listBacklogs()]);
+    return summary === null
+      ? null
+      : { changed: [summary], removed: [], order: backlogs.map((backlog) => backlog.name) };
+  }
+
   /**
    * The items of a backlog's page that a change touched, and nothing else: each read names the items it takes, the
    * task rows by slug and the milestones by number, with the figures of only the runs they need. The milestones are the
    * ones the change names, which include those a task was moved from, and the ones of the task rows. A change of the
-   * merge mode rebuilds every task row, since it decides which tasks wait for an OK.
+   * merge mode rebuilds every task row, since it decides which tasks wait for an OK. `touched` holds the run keys of the
+   * subtasks a batch changed, by the slug of their epic task: the lines of those subtasks go with the part.
    */
-  async itemsPart(change: BacklogChange, memory?: MergeRequestMemory): Promise<BacklogItemsPart> {
+  async itemsPart(
+    change: BacklogChange,
+    memory?: MergeRequestMemory,
+    touched: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+  ): Promise<BacklogItemsPart> {
     const backlog = await this.backlogs.findBacklog(change.backlog);
     if (backlog === null) throw new NotFoundException(`no backlog ${change.backlog}`);
     const id = backlog.id as number;
@@ -90,15 +104,44 @@ export class BacklogQueries {
       ...(change.own
         ? { own: { repositories: backlog.repositories, mergeMode: backlog.mergeMode, paused: backlog.paused } }
         : {}),
-      tasks: rows.map((task) => taskViewOf(task, sources)),
-      removedTasks: change.removedTasks,
-      milestones: wanted.map((item) => milestoneViewOf(item, sources, { tasks: kept?.tasks ?? [], figures, turnUsd })),
+      tasks: {
+        changed: rows.map((task) => taskViewOf(task, sources)),
+        removed: change.removedTasks,
+        order: await this.backlogs.taskSlugs(id),
+      },
+      milestones: {
+        changed: wanted.map((item) => milestoneViewOf(item, sources, { tasks: kept?.tasks ?? [], figures, turnUsd })),
+        removed: [],
+        order: milestones.map((item) => String(item.number)),
+      },
+      subtasks: await this.subtaskChanges(rows, runs, touched),
       ...(await this.addedOf(id, change, sources.numberOf)),
       descriptions: rows
         .filter((task) => change.descriptions.includes(task.slug))
         .map((task) => ({ slug: task.slug, revision: task.revision ?? 0, description: task.description })),
       briefs: {},
     };
+  }
+
+  /** The lines of each epic task whose subtasks changed: the lines of the changed subtasks, and all the run keys in order. */
+  private async subtaskChanges(
+    rows: readonly { slug: string; runKey: string | null }[],
+    runs: ReadonlyMap<string, RunEntity>,
+    touched: ReadonlyMap<string, ReadonlySet<string>>,
+  ): Promise<BacklogItemsPart['subtasks']> {
+    const changes: BacklogItemsPart['subtasks'] = {};
+    for (const row of rows) {
+      const keys = touched.get(row.slug);
+      const run = row.runKey === null ? undefined : runs.get(row.runKey);
+      if (keys === undefined || run === undefined) continue;
+      const lines = await this.figures.linesOf(run);
+      changes[row.slug] = {
+        changed: lines.filter((line) => keys.has(line.runKey)),
+        removed: [],
+        order: lines.map((line) => line.runKey),
+      };
+    }
+    return changes;
   }
 
   /** The merge requests of the runs whose documents the change cannot have moved: all but the tasks to read again. */

@@ -70,6 +70,16 @@ export async function milestones(manager: EntityManager, backlogId: number): Pro
   return rows.map(toMilestone);
 }
 
+/** The slugs of a backlog's tasks in plan order, the order its page lists them in. */
+export async function taskSlugs(manager: EntityManager, backlogId: number): Promise<string[]> {
+  const rows = await manager.find(RunEntity, {
+    select: { taskId: true },
+    where: { backlogId },
+    order: { position: 'ASC', id: 'ASC' },
+  });
+  return rows.map((row) => row.taskId as string);
+}
+
 export async function requirements(manager: EntityManager, backlogId: number): Promise<RequirementRecord[]> {
   const held = await milestones(manager, backlogId);
   if (held.length === 0) return [];

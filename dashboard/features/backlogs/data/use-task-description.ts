@@ -28,7 +28,7 @@ export function useTaskDescription(
   shown.current = query.data ?? null;
   useBacklogEvents((entry) => {
     if (task === undefined || entry.backlog !== name || !entry.items) return;
-    const row = entry.items.tasks.find((item) => item.slug === task.slug);
+    const row = entry.items.tasks.changed.find((item) => item.slug === task.slug);
     const detail = entry.items.descriptions.find((item) => item.slug === task.slug);
     const revision = row?.revision ?? detail?.revision;
     const description = detail?.description ?? shown.current?.description;

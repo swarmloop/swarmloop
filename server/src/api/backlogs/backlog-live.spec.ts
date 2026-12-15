@@ -34,6 +34,7 @@ function liveOf(harness: Harness): BacklogLive {
     harness.queries,
     harness.backlogs,
     new BacklogBriefs(harness.runs, harness.documents, harness.backlogs),
+    harness.hub,
   );
 }
 
@@ -49,10 +50,10 @@ describe('BacklogLive', () => {
 
       expect(events).toHaveLength(1);
       expect(events[0].backlog).toBe('shop');
-      expect(events[0].items?.tasks.map((row) => row.slug)).toEqual(['one', 'two']);
+      expect(events[0].items?.tasks.changed.map((row) => row.slug)).toEqual(['one', 'two']);
       expect(events[0].items?.descriptions.map((detail) => detail.slug)).toEqual(['one', 'two']);
-      expect(events[0].items).toMatchObject({ decisions: [], events: expect.any(Array), removedTasks: [] });
-      expect(events[0].summary).toEqual(await harness.queries.summary('shop'));
+      expect(events[0].items).toMatchObject({ decisions: [], events: expect.any(Array), tasks: { removed: [] } });
+      expect(events[0].summaries).toEqual(await harness.queries.summaryChange('shop'));
       expect(events[0].message).toBeUndefined();
     }));
 
@@ -67,7 +68,7 @@ describe('BacklogLive', () => {
       const events = await liveOf(harness).parts(batch);
 
       expect(events).toHaveLength(1);
-      expect(events[0].items?.tasks.map((row) => row.slug)).toEqual(['one', 'two']);
+      expect(events[0].items?.tasks.changed.map((row) => row.slug)).toEqual(['one', 'two']);
       expect(events[0].items?.decisions.map((decision) => decision.text)).toEqual(['Use SQLite']);
       expect(events[0].items?.decisionCount).toBe(1);
     }));
@@ -88,7 +89,7 @@ describe('BacklogLive', () => {
       );
       const [event] = await liveOf(harness).parts(batch);
 
-      expect(event.items).toMatchObject({ tasks: [], descriptions: [], decisionCount: 1 });
+      expect(event.items).toMatchObject({ tasks: { changed: [] }, descriptions: [], decisionCount: 1 });
       expect(event.items?.decisions).toMatchObject([{ text: 'Ship it', who: 'ada' }]);
       expect(event.items?.events).toHaveLength(1);
     }));
@@ -99,8 +100,8 @@ describe('BacklogLive', () => {
       const [event] = await liveOf(harness).parts(batch);
 
       expect(event.items?.own).toEqual({ repositories: ['web', 'server'], mergeMode: 'green', paused: true });
-      expect(event.summary?.paused).toBe(true);
-      expect(event.items).toMatchObject({ tasks: [], milestones: [] });
+      expect(event.summaries?.changed[0].paused).toBe(true);
+      expect(event.items).toMatchObject({ tasks: { changed: [] }, milestones: { changed: [] } });
     }));
 
   it("sends the milestone and the summary with a planner turn's cost, as a reload shows them", () =>
@@ -121,9 +122,9 @@ describe('BacklogLive', () => {
       const change = { ...emptyChange('shop'), milestones: [milestone.number] };
       const [event] = await liveOf(harness).parts({ changes: [], backlogChanges: [change] });
 
-      expect(event.items?.milestones.map((item) => [item.number, item.cost.plannerUsd])).toEqual([[1, 2.5]]);
-      expect(event.items?.tasks).toEqual([]);
-      expect(event.summary).toEqual(await harness.queries.summary('shop'));
+      expect(event.items?.milestones.changed.map((item) => [item.number, item.cost.plannerUsd])).toEqual([[1, 2.5]]);
+      expect(event.items?.tasks.changed).toEqual([]);
+      expect(event.summaries).toEqual(await harness.queries.summaryChange('shop'));
     }));
 
   it('sends no event for a batch that touches no backlog', () =>
@@ -157,8 +158,8 @@ describe('BacklogLive', () => {
         const [event] = await liveOf(harness).parts(batch);
 
         const view = await harness.queries.view('shop');
-        expect(event.items?.tasks).toEqual(view.tasks.filter((row) => row.slug === 'one'));
-        expect(event.summary).toEqual(await harness.queries.summary('shop'));
+        expect(event.items?.tasks.changed).toEqual(view.tasks.filter((row) => row.slug === 'one'));
+        expect(event.summaries).toEqual(await harness.queries.summaryChange('shop'));
       }));
 
     it('sends the brief of the run when its prompt changed, and not otherwise', () =>
@@ -254,8 +255,8 @@ describe('BacklogLive', () => {
 
         expect(first.reads).toBe(2);
         expect(step.reads).toBe(0);
-        expect(step.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
-        expect(step.event.items?.tasks[0].mergeRequests).toEqual(['https://host.example/web/1']);
+        expect(step.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
+        expect(step.event.items?.tasks.changed[0].mergeRequests).toEqual(['https://host.example/web/1']);
       }));
 
     it("reads them again for a merge-request document of the task's run or of a subtask", () =>
@@ -269,9 +270,44 @@ describe('BacklogLive', () => {
         const sub = await built(harness, live, () => harness.documents.putDocument(subtask, 'merge_request', MERGE));
 
         expect(own.reads).toBe(1);
-        expect(own.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
+        expect(own.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
         expect(sub.reads).toBe(1);
-        expect(sub.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
+        expect(sub.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
+      }));
+
+    it("sends the line of a subtask whose step changed, with the order of the epic's lines, and none for the epic's own change", () =>
+      withActions(async (harness) => {
+        const epic = await startedOne(harness);
+        const live = liveOf(harness);
+        const subtask = await harness.runs.openSubtask('one-a', epic.id, 'a');
+        const other = await harness.runs.openSubtask('one-b', epic.id, 'b');
+
+        const sub = await built(harness, live, stepChange(harness, subtask.key));
+        const own = await built(harness, live, stepChange(harness, epic.key));
+
+        const lines = await harness.queries.subtaskLines('shop', 'one');
+        expect(sub.event.items?.subtasks).toEqual({
+          one: {
+            changed: lines.filter((line) => line.runKey === subtask.key),
+            removed: [],
+            order: [subtask.key, other.key],
+          },
+        });
+        expect(own.event.items?.subtasks).toEqual({});
+      }));
+
+    it('shows a merge request stored while no batch was handed to it, on the next row after a step change', () =>
+      withActions(async (harness) => {
+        const epic = await startedOne(harness);
+        const live = liveOf(harness);
+        await built(harness, live, stepChange(harness, epic.key));
+
+        // No socket is connected: the batch of this write never reaches BacklogLive.parts.
+        await heard(harness, () => harness.documents.putDocument(epic, 'merge_request', MERGE));
+        const next = await built(harness, live, stepChange(harness, epic.key));
+
+        expect(next.event.items?.tasks.changed[0].mergeRequests).toEqual(['https://host.example/web/1']);
+        expect(next.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
       }));
 
     it('builds the row whole, merge requests read again, for a write to the task', () =>
@@ -286,7 +322,7 @@ describe('BacklogLive', () => {
         });
 
         expect(write.reads).toBe(1);
-        expect(write.event.items?.tasks).toEqual((await harness.queries.view('shop')).tasks);
+        expect(write.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
       }));
   });
 });

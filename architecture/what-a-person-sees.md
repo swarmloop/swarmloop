@@ -23,6 +23,7 @@ Its screens:
 - **Live messages of every page:** each page gets only its changed parts, by the rules of `live-parts.ts`.
   The run page, the run list, the Overview, Stats, Done lately, the backlog page and the backlogs list follow this one rule.
   The first message after `watch` or after a reconnect is the whole view.
+  A Stats report that cannot be worked out reaches the page as a failure with its reason in plain words, in the place of a part; the page shows it and asks again by watching again.
   A message of a watched run carries only what is new.
   A log message of a shell step or a check holds the text appended since the last one with its offset in the log file (`at`, in bytes) and only the samples added since; the server appends to the log file while the step runs and never rewrites it.
   A check's log message is the same, with its command index.

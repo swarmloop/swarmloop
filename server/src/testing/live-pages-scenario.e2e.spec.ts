@@ -105,7 +105,7 @@ describe('every page open at once follows what is written', () => {
     for (const page of everyPage()) {
       const { items, messages, turns } = backlogEvents(page);
       expect(items).toHaveLength(1);
-      expect(items[0].tasks.map((task) => task.slug)).toContain('search');
+      expect(items[0].tasks.changed.map((task) => task.slug)).toContain('search');
       expect(items[0].decisions.map((decision) => decision.text)).toEqual(['Search comes after the field.']);
       expect(messages).toHaveLength(1);
       expect(turns).toHaveLength(1);
@@ -125,7 +125,7 @@ describe('every page open at once follows what is written', () => {
       const { items } = backlogEvents(page);
       expect(items).toHaveLength(1);
       expect(items[0].own?.paused).toBe(true);
-      expect(items[0].tasks).toEqual([]);
+      expect(items[0].tasks.changed).toEqual([]);
     }
 
     await expectReloaded();

@@ -46,6 +46,23 @@ describe('StatsSection', () => {
     expect(emitted).toHaveBeenCalledWith('stats', { days: 30, tz: expect.any(Number) });
   });
 
+  it('says why the statistics are missing and watches again on Retry', async () => {
+    render(<StatsSection />, { wrapper: PartsWrapper });
+    act(() => receive('stats', { days: 30, failed: 'the report could not be worked out' }));
+    expect(
+      await screen.findByText(/Statistics are not available: the report could not be worked out/),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Runs: 4')).not.toBeInTheDocument();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Retry' }));
+    watched(30);
+    expect(screen.queryByText(/Statistics are not available/)).not.toBeInTheDocument();
+    act(() => receive('stats', { days: 30, part: { view: answer.view } }));
+
+    expect(await screen.findByLabelText('Runs: 4')).toBeInTheDocument();
+  });
+
   it('loads another range when one is picked', async () => {
     renderSection();
     await screen.findByLabelText('Runs: 4');
