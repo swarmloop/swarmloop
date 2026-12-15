@@ -1,5 +1,6 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { DataSource } from 'typeorm';
+import { meterDatabase } from '../../../api/sqlite-meter.spec-helpers';
 import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -514,6 +515,8 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
     documents: db.app.get(DocumentRepository),
     /** A read of the history database, for what a spec checks in its tables. */
     query: (sql: string): Promise<Record<string, unknown>[]> => db.app.get(DataSource).query(sql),
+    /** Counts the statements the history database runs while a spec's callback does. */
+    meter: meterDatabase(db.app.get(DataSource)),
     /** The recorded actions of a backlog, oldest first. */
     async actionEvents(name: string): Promise<{ facts: Record<string, string>; createdAt: string }[]> {
       const backlog = (await backlogs.findBacklog(name)) as NonNullable<

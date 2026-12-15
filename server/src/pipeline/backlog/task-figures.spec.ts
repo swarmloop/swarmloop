@@ -198,6 +198,47 @@ describe('TaskFigures', () => {
       expect(found?.mergeRequests).toEqual(['https://host.example/acme/web/7']);
     }));
 
+  it('reads merge-request documents only for open runs missing from the merge requests it is given', () =>
+    withFigures(async ({ figures, runs, put, meter }) => {
+      await open(runs, 'held-1');
+      await open(runs, 'fresh-1');
+      await put('held-1', 'merge_request', 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n');
+      await put('fresh-1', 'merge_request', 'project: web\niid: 2\nurl: https://host.example/web/2\ndraft: false\n');
+      const started = new Map([
+        ['held-1', (await runs.findRun('held-1'))!],
+        ['fresh-1', (await runs.findRun('fresh-1'))!],
+      ]);
+      const documentReads = (sources: string[]) => sources.filter((sql) => /document/i.test(sql));
+
+      const all = await meter.measure(() => figures.of(started, new Map([['held-1', ['https://kept.example/1']]])));
+      const none = await meter.measure(() =>
+        figures.of(
+          started,
+          new Map([
+            ['held-1', ['https://kept.example/1']],
+            ['fresh-1', []],
+          ]),
+        ),
+      );
+
+      expect(all.result.byRun.get('held-1')?.mergeRequests).toEqual(['https://kept.example/1']);
+      expect(all.result.byRun.get('fresh-1')?.mergeRequests).toEqual(['https://host.example/web/2']);
+      expect(documentReads(all.sources).length).toBeGreaterThan(0);
+      expect(none.result.byRun.get('fresh-1')?.mergeRequests).toEqual([]);
+      expect(documentReads(none.sources)).toEqual([]);
+    }));
+
+  it('keeps the stored merge requests of a done task over the ones it is given', () =>
+    withFigures(async ({ figures, runs, put }) => {
+      await open(runs, 'ended-2');
+      await put('ended-2', 'merge_request', 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n');
+      const done = await runs.change('ended-2', (row) => writeRunState(row, DONE));
+
+      const found = await figures.of(new Map([['ended-2', done]]), new Map([['ended-2', ['https://stale.example/1']]]));
+
+      expect(found.byRun.get('ended-2')?.mergeRequests).toEqual(['https://host.example/web/1']);
+    }));
+
   it('takes a done task from its stored figures, and a task that is not done live', () =>
     withFigures(async ({ figures, runs, spend, put }) => {
       await open(runs, 'ended-1');

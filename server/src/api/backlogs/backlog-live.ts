@@ -17,6 +17,8 @@ interface Batch {
 /** What the run changes of one backlog touched: the tasks whose row they redo and the runs whose brief they redo. */
 interface Touched {
   slugs: Set<string>;
+  /** The tasks a merge-request document change touched, whose merge requests are read again. */
+  mergeSlugs: Set<string>;
   briefKeys: Set<string>;
 }
 
@@ -54,6 +56,9 @@ function touchesBrief(change: LiveChange): boolean {
 /** Works out the one `backlog` event of each backlog a batch of changes touched: its changed items and its summary. */
 @Injectable()
 export class BacklogLive {
+  /** The merge requests of the last row built for each task run, by backlog name; one batch is worked out at a time. */
+  private readonly known = new Map<string, Map<string, string[]>>();
+
   constructor(
     private readonly queries: BacklogQueries,
     private readonly backlogs: BacklogRepository,
@@ -76,9 +81,18 @@ export class BacklogLive {
 
   private async eventOf(name: string, writes?: BacklogChange[], runs?: Touched): Promise<LiveBacklog | null> {
     const change = writes ? joined(writes) : emptyChange(name);
+    // A write's own tasks and the tasks a merge-request document changed read their merge requests again.
+    const reread = change.mergeMode
+      ? 'all'
+      : new Set([...change.tasks, ...change.descriptions, ...(runs?.mergeSlugs ?? [])]);
     const slugs = new Set([...change.tasks, ...(runs?.slugs ?? [])]);
     change.tasks = [...slugs];
-    const [items, summary] = await Promise.all([this.queries.itemsPart(change), this.queries.summary(name)]);
+    const known = this.known.get(name) ?? new Map<string, string[]>();
+    this.known.set(name, known);
+    const [items, summary] = await Promise.all([
+      this.queries.itemsPart(change, { known, reread }),
+      this.queries.summary(name),
+    ]);
     if (summary === null) return null;
     const briefKeys = new Set(runs?.briefKeys);
     for (const task of items.tasks) if (change.descriptions.includes(task.slug)) briefKeys.add(task.key);
@@ -101,9 +115,14 @@ export class BacklogLive {
       const row = touchesRow(change);
       const brief = touchesBrief(change) && key === change.key;
       if (!row && !brief) continue;
-      const entry = touched.get(label.name) ?? { slugs: new Set<string>(), briefKeys: new Set<string>() };
+      const entry = touched.get(label.name) ?? {
+        slugs: new Set<string>(),
+        mergeSlugs: new Set<string>(),
+        briefKeys: new Set<string>(),
+      };
       touched.set(label.name, entry);
       if (row) entry.slugs.add(label.task);
+      if (change.kind === 'document' && change.document === MERGE_REQUEST) entry.mergeSlugs.add(label.task);
       if (brief) entry.briefKeys.add(key);
     }
     return touched;

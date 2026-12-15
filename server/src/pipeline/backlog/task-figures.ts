@@ -62,18 +62,22 @@ export class TaskFigures {
     private readonly clock: Clock,
   ) {}
 
-  /** The figures of each run of `runs` by run key. A task whose run has not started has none, which reads as zeros. */
-  async of(runs: ReadonlyMap<string, RunEntity>): Promise<BacklogFigures> {
+  /**
+   * The figures of each run of `runs` by run key. A task whose run has not started has none, which reads as zeros.
+   * `known` holds merge requests already read by run key: an open run in it reads no merge-request document.
+   */
+  async of(runs: ReadonlyMap<string, RunEntity>, known?: ReadonlyMap<string, string[]>): Promise<BacklogFigures> {
     const started = [...runs.values()];
     // Only a split run has subtasks, so the others cost no read of them.
     const lines = await this.runs.children(started.filter(isEpic).map((run) => run.id));
     const openStarted = started.filter((run) => run.status !== 'done');
+    const unread = openStarted.filter((run) => !known?.has(run.key));
     const [stored, waits, table, requests] = await Promise.all([
       this.figures.of(started),
       this.waitLog.waitsOf(openStarted.map((run) => run.id)),
       this.etas.table(),
       this.documents.latestDocuments(
-        openStarted.map((run) => run.id),
+        unread.map((run) => run.id),
         [MERGE_REQUEST],
       ),
     ]);
@@ -95,7 +99,7 @@ export class TaskFigures {
         usd: children.reduce((sum, child) => sum + child.spentUsd, run.spentUsd),
         elapsedMs: elapsedOf(run, now, kept),
         etaMs: runEta(live, table, at)?.leftMs ?? null,
-        mergeRequests: kept?.mergeRequests ?? urls.get(run.id) ?? [],
+        mergeRequests: kept?.mergeRequests ?? known?.get(run.key) ?? urls.get(run.id) ?? [],
         subtaskCounts: countsOf(children),
       });
     }
