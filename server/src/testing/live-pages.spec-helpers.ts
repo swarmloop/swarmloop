@@ -11,7 +11,7 @@ import type { LiveRunUsage } from '../contract/views/live';
 import { BACKLOG, EPIC } from './live-pages-scenario.spec-helpers';
 import { askOverview, connect, HeldList, HeldRunPage, newSocket, open, pass } from './live-clients.spec-helpers';
 import { RouteReads } from './route-reads.spec-helpers';
-import { shownBacklog, shownBacklogs, type ShownBacklog } from './shown-backlog.spec-helpers';
+import { opened, shownBacklog, shownBacklogs, type ShownBacklog } from './shown-backlog.spec-helpers';
 import { shownRunPage, shownRuns } from './shown-runs.spec-helpers';
 import {
   firstMergeRequest,
@@ -194,22 +194,15 @@ class BacklogPage extends OpenPage {
   }
 
   protected override async readBacklogPage(): Promise<void> {
-    this.page = await shownBacklog(this.reads, BACKLOG);
+    this.page = await shownBacklog(this.reads, BACKLOG, this.page);
   }
 
-  /** The backlog view an action answered with, kept until the next read. */
+  /** The backlog view an action answered with, kept until the next read; what opens is read through its routes. */
   onView(view: BacklogView): void {
     if (!this.page) return;
-    const { chat } = this.page;
-    this.page = {
-      view,
-      chat,
-      descriptions: Object.fromEntries(view.tasks.map((task) => [task.slug, task.description])),
-      decisions: view.decisions,
-      subtaskLines: Object.fromEntries(
-        view.tasks.filter((task) => task.subtasks.length > 0).map((task) => [task.slug, task.subtasks]),
-      ),
-    };
+    this.later(async () => {
+      if (this.page) this.page = await opened(this.reads, BACKLOG, view, this.page.chat, this.page);
+    });
   }
 
   /** The chat a message answered with, kept until the next read. */

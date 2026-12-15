@@ -165,9 +165,9 @@ describe('BacklogChat offered starts', () => {
 describe('BacklogChat turns and lines', () => {
   it('shows a failed turn as a card whose Resume resumes it', async () => {
     const user = userEvent.setup({ delay: null });
-    const next = backlogChatView({ turns: [{ status: 'running', reason: '', nextTryAt: null }] });
+    const next = backlogChatView({ lastTurn: { status: 'running', reason: '', nextTryAt: null } });
     vi.mocked(resumeBacklogTurn).mockResolvedValue(next);
-    show(backlogChatView({ turns: [{ status: 'failed', reason: 'The model refused', nextTryAt: null }] }));
+    show(backlogChatView({ lastTurn: { status: 'failed', reason: 'The model refused', nextTryAt: null } }));
 
     expect(screen.getByRole('region', { name: 'Problem' })).toHaveTextContent('The model refused');
     await user.click(screen.getByRole('button', { name: 'Resume' }));
@@ -178,7 +178,7 @@ describe('BacklogChat turns and lines', () => {
 
   it('shows the next try of a waiting turn in local time, without an ISO time', () => {
     const at = '2026-01-01T10:30:00.000Z';
-    show(backlogChatView({ turns: [{ status: 'waiting', reason: 'The usage limit is reached.', nextTryAt: at }] }));
+    show(backlogChatView({ lastTurn: { status: 'waiting', reason: 'The usage limit is reached.', nextTryAt: at } }));
 
     const local = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' }).format(new Date(at));
     expect(screen.getByText(`The usage limit is reached. The planner tries again at ${local}.`)).toBeInTheDocument();
@@ -259,7 +259,7 @@ describe('BacklogChat turns and lines', () => {
     rerender(
       <BacklogChat
         view={backlogView()}
-        chat={backlogChatView({ turns: [{ status: 'running', reason: '', nextTryAt: null, startedAt }] })}
+        chat={backlogChatView({ lastTurn: { status: 'running', reason: '', nextTryAt: null, startedAt } })}
         login="ada"
         onView={onView}
         onChat={onChat}

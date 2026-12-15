@@ -300,7 +300,8 @@ describe('BacklogActions', () => {
       expect((await harness.actions.pause('bob', 'shop')).paused).toBe(true);
       expect((await harness.actions.unpause('bob', 'shop')).paused).toBe(false);
       const view = await harness.actions.recordDecision('bob', 'shop', { text: ' Use SQLite ' });
-      expect(view.decisions).toEqual([{ text: 'Use SQLite', who: 'bob', at: expect.any(String) }]);
+      expect(view.decisionCount).toBe(1);
+      expect(await harness.backlogs.decisions(1)).toMatchObject([{ text: 'Use SQLite', who: 'bob' }]);
     }));
 
   it('records every action with who did it and when', () =>

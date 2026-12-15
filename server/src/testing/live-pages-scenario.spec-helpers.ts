@@ -1,5 +1,5 @@
 import { PLANNER_VIA } from '../contract/backlog/backlog';
-import type { BacklogView } from '../contract/backlog/backlog';
+import type { BacklogTaskDetail, BacklogView } from '../contract/backlog/backlog';
 import type { BacklogChatView } from '../contract/backlog/chat';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../history/backlog/chat.repository';
@@ -209,11 +209,10 @@ async function send<T>(app: TestApp, method: string, path: string, body?: unknow
 
 /** A person edits the description of a task that has not started. */
 export async function editTask(app: TestApp): Promise<BacklogView> {
-  const view = await send<BacklogView>(app, 'GET', `/backlogs/${BACKLOG}`);
-  const idea = view.tasks.find((task) => task.slug === 'idea')!;
+  const detail = await send<BacklogTaskDetail>(app, 'GET', `/backlogs/${BACKLOG}/tasks/idea`);
   return send<BacklogView>(app, 'PATCH', `/backlogs/${BACKLOG}/tasks/idea`, {
-    description: `${idea.description}\nOne more line, added by a person.`,
-    expectedRevision: idea.revision,
+    description: `${detail.description}\nOne more line, added by a person.`,
+    expectedRevision: detail.revision,
   });
 }
 

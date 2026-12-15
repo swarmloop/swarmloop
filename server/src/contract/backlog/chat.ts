@@ -54,7 +54,8 @@ export interface BacklogTurnView {
 export interface BacklogChatView {
   messages: BacklogMessageView[];
   older: number;
-  turns: BacklogTurnView[];
+  /** The planner's newest turn; null before it has had one. */
+  lastTurn: BacklogTurnView | null;
 }
 
 /** The body of `POST /backlogs/:name/messages`. @public */

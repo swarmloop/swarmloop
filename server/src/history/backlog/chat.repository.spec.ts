@@ -225,6 +225,16 @@ describe('BacklogChatRepository', () => {
       expect((await db.chat.turnsOf(id)).map((row) => row.turnKey)).toEqual(['a', 'b']);
     }));
 
+  it('gives the newest turn of one backlog by id, and null when it has none', () =>
+    withPlanner(async (db) => {
+      const id = await db.addBacklog();
+      expect(await db.chat.lastTurnOf(id)).toBeNull();
+      await db.chat.saveTurn(turn(id, 'a', 'done'));
+      await db.chat.saveTurn(turn(id, 'b', 'failed'));
+      await db.chat.saveTurn(turn(id + 1, 'other', 'done'));
+      expect((await db.chat.lastTurnOf(id))?.turnKey).toBe('b');
+    }));
+
   it('gives the seen state of the newest turn that has one', () =>
     withPlanner(async (db) => {
       const id = await db.addBacklog();

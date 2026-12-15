@@ -108,10 +108,25 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
       return ok(backlog.backlogChatView());
     default:
       return (
+        openedAnswer(pathname, backlog) ??
         listedBacklogAnswer(pathname, backlog.LISTED_BACKLOG_NAMES, backlog.listedBacklog, backlog.backlogChatView) ??
         repositoryAnswer(pathname)
       );
   }
+}
+
+/** What opens on the board's backlog page: a task's description, the decisions and a task's subtask lines. */
+interface OpenedReads {
+  boardDecisions: () => unknown;
+  boardTaskDetail: (slug: string) => unknown;
+  boardSubtaskLines: () => unknown;
+}
+
+function openedAnswer(pathname: string, backlog: OpenedReads): Answer | undefined {
+  const match = /^\/backlogs\/swarmloop\/(?:decisions|tasks\/([^/]+)(\/subtasks)?)$/.exec(pathname);
+  if (match === null) return undefined;
+  if (match[1] === undefined) return ok(backlog.boardDecisions());
+  return ok(match[2] === undefined ? backlog.boardTaskDetail(match[1]) : backlog.boardSubtaskLines());
 }
 
 /** When the newest message of a chat was written, as the list gives it for the header's dot. */

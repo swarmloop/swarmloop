@@ -186,6 +186,16 @@ export async function taskRunsOn(
   return { tasks, runs };
 }
 
+/** The task of a backlog with this slug and its run row; null when the backlog holds none. */
+export async function taskRunOn(
+  manager: EntityManager,
+  backlogId: number,
+  slug: string,
+): Promise<{ task: BacklogTaskRecord; run: RunEntity } | null> {
+  const row = await manager.findOne(RunEntity, { select: TASK_RUN_COLUMNS, where: { backlogId, taskId: slug } });
+  return row ? { task: (await toTasks(manager, [row]))[0], run: row } : null;
+}
+
 /** The tasks of a backlog in plan order: its runs with a backlog. */
 export async function tasksOn(manager: EntityManager, backlogId: number): Promise<BacklogTaskRecord[]> {
   return (await taskRunsOn(manager, backlogId)).tasks;

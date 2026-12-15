@@ -4,6 +4,7 @@ dist/
 /runs/
 worktrees/
 data/
+!/dashboard/features/**/data/
 server/dist/
 server/.jest-cache/
 server/node_modules/

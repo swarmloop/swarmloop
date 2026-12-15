@@ -182,7 +182,7 @@ describe('a backlog of two repositories is planned, run and accepted through the
     expect((await backlogs().milestones(id)).map((milestone) => milestone.status)).toEqual(['proposed']);
     const chat = await flow.app.app.get(BacklogChatService).chat(BACKLOG);
     expect(chat.messages.map((message) => message.author)).toEqual(['person', 'planner']);
-    expect(chat.turns.map((turn) => turn.status)).toEqual(['done']);
+    expect(chat.lastTurn?.status).toBe('done');
     await flow.tick();
     expect((await backlogs().tasks(id)).map((task) => task.runKey)).toEqual([null, null]);
 
@@ -457,7 +457,7 @@ describe('a message that comes while the planner works is answered in that turn'
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain('And add a search box.');
     const shown = await chat.chat(BACKLOG);
-    expect(shown.turns.map((turn) => turn.status)).toEqual(['done']);
+    expect(shown.lastTurn?.status).toBe('done');
     expect(shown.messages.map((message) => [message.author, message.text, message.state])).toEqual([
       ['person', 'Plan the shop.', 'answered'],
       ['person', 'And add a search box.', 'answered'],
