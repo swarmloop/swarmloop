@@ -34,6 +34,9 @@ Rule 10.
 - **A place** is held only while there is work in flight (decision 4 of Part 4).
   A backlog place (`BACKLOG_PARALLEL`) is held only by a task whose run, or a subtask of its run, is `working`; `waiting`, `failed` and `stopped` hold none.
   A new task starts while fewer than `BACKLOG_PARALLEL` tasks hold a place, and a run that goes on from a wait is never held back by the count.
+- **An agent place** (`AGENTS_PARALLEL`) is taken by every agent container except the planner's.
+  The planner's calls are a backlog planner turn and a reply or merge look of the run planner.
+  They wait only for the server's pause, so a planner that directs the agents never waits behind them.
 - **No task waits for a task that cannot move by itself.**
   In the file chain (rule 19 of Part 1) a started task whose run is `failed` or `stopped` counts as no earlier task: a task that shares a file with it does not wait for it, and it gains no edge.
   When that run goes on again it moves onto `main` as after any merge, and that move settles a conflict.
