@@ -1,24 +1,54 @@
 import 'reflect-metadata';
+import { mkdtemp } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { DataSource } from 'typeorm';
+import { Clock } from '../core/clock';
+import { PhaseTimes } from '../core/output/phase-times';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { writeRunState } from '../history/run-state';
+import { RunRepository } from '../history/runs/run.repository';
+import { storeRun } from '../testing/store-run.spec-helpers';
+import { seededBoot } from './runs-boot.spec-helpers';
+import { meterDatabase } from './sqlite-meter.spec-helpers';
+import { RunListRows } from './run-queries/run-list/rows';
 import { NotFoundException } from '@nestjs/common';
 import type { FlowView } from '../contract/api';
 import { LiveFlowRooms } from './live-flow-rooms';
-import type { RunQueriesService } from './run-queries/run-queries.service';
+import type { BuiltFlowParts } from './run-queries/flow-page';
+import type { FlowPartName } from './run-queries/flow-parts';
+import { RunQueriesService } from './run-queries/run-queries.service';
+import { sectionOf } from './run-queries/tasks';
+import { PLAN_NOTE, SEQUENCE_STEPS, seedTaskSequence } from './run-queries/task-sequence.spec-helpers';
+import { applyFlowPart } from '../contract/views/live-parts';
+import type { LiveFlow } from '../contract/views/live';
 
 type Told = Array<[string, string, unknown]>;
 
-function setup(pages: Record<string, unknown>, watched: string[] = []) {
+function setup(
+  pages: Record<string, unknown>,
+  watched: string[] = [],
+  built: BuiltFlowParts = { keys: [], values: {}, notes: null },
+) {
   const told: Told = [];
+  const asked: Array<[string, FlowPartName[]]> = [];
   const rooms = new Map(watched.map((name) => [name, new Set(['socket'])]));
   const server = {
     sockets: { adapter: { rooms } },
     to: (name: string) => ({ emit: (event: string, view: unknown) => told.push([name, event, view]) }),
   };
   const runs = {
-    flow: async (key: string) => {
+    flowWithNotes: async (key: string) => {
       if (!(key in pages)) {
         throw new NotFoundException();
       }
-      return pages[key];
+      return { view: pages[key], notes: new Map() };
+    },
+    flowParts: async (key: string, parts: ReadonlySet<FlowPartName>) => {
+      asked.push([key, [...parts]]);
+      return built;
     },
   };
   const flows = new LiveFlowRooms(runs as unknown as RunQueriesService, () => server as never);
@@ -27,7 +57,7 @@ function setup(pages: Record<string, unknown>, watched: string[] = []) {
     emit: (event: string, view: unknown) => joiner.push(['joiner', event, view]),
     to: (name: string) => ({ emit: (event: string, view: unknown) => told.push([name, event, view]) }),
   } as never;
-  return { flows, told, joiner, client, rooms };
+  return { flows, told, joiner, client, rooms, asked };
 }
 
 const view = (name: string) => ({ key: 'run-1', name }) as unknown as FlowView;
@@ -73,7 +103,7 @@ describe('LiveFlowRooms', () => {
   it('sends nothing for a run that is gone', async () => {
     const { flows, told, joiner, client } = setup({});
     await flows.watch(client, 'run-1');
-    await flows.publish('run-1');
+    await flows.publish('run-1', []);
     expect(told).toEqual([]);
     expect(joiner).toEqual([]);
   });
@@ -95,5 +125,174 @@ describe('LiveFlowRooms', () => {
     flows.prune();
     flows.send('run-1', view('a'));
     expect(told).toHaveLength(1);
+  });
+
+  describe('publish', () => {
+    const page = { key: 'run-1', name: 'a', metrics: { tokens: 1 }, sentence: 'one' } as unknown as FlowView;
+
+    it('gives a room with no page the whole page', async () => {
+      const { flows, told, asked } = setup({ 'run-1': page });
+      await flows.publish('run-1', [{ kind: 'loop', key: 'run-1' }]);
+      expect(asked).toEqual([]);
+      expect(told).toEqual([['run:run-1', 'flow', { key: 'run-1', view: page }]]);
+    });
+
+    it('builds only the parts the changes touch and sends only the keys that differ', async () => {
+      const built = {
+        keys: ['metrics' as const],
+        values: { metrics: { tokens: 2 } },
+        notes: null,
+      } as unknown as BuiltFlowParts;
+      const { flows, told, asked } = setup({}, [], built);
+      flows.send('run-1', page);
+      told.length = 0;
+      await flows.publish('run-1', [{ kind: 'agent', key: 'run-1', step: 'implement' }]);
+      expect(asked).toEqual([['run-1', ['tasks', 'metrics', 'phases', 'launches']]]);
+      expect(told).toEqual([['run:run-1', 'flow', { key: 'run-1', changed: { metrics: { tokens: 2 } }, removed: [] }]]);
+    });
+
+    it('drops a key a rebuilt part no longer has', async () => {
+      const built = {
+        keys: ['sentence' as const, 'reason' as const],
+        values: {},
+        notes: null,
+      } as unknown as BuiltFlowParts;
+      const { flows, told } = setup({}, [], built);
+      flows.send('run-1', page);
+      told.length = 0;
+      await flows.publish('run-1', [{ kind: 'document', key: 'run-1', document: 'spend' }]);
+      expect(told).toEqual([['run:run-1', 'flow', { key: 'run-1', changed: {}, removed: ['sentence'] }]]);
+    });
+
+    it('builds and sends nothing for a change the page does not show', async () => {
+      const { flows, told, asked } = setup({}, []);
+      flows.send('run-1', page);
+      told.length = 0;
+      await flows.publish('run-1', [{ kind: 'document', key: 'run-1', document: 'implement_log' }]);
+      expect(asked).toEqual([]);
+      expect(told).toEqual([]);
+    });
+
+    it('sends nothing when the rebuilt parts equal the page', async () => {
+      const built = {
+        keys: ['metrics' as const],
+        values: { metrics: { tokens: 1 } },
+        notes: null,
+      } as unknown as BuiltFlowParts;
+      const { flows, told } = setup({}, [], built);
+      flows.send('run-1', page);
+      told.length = 0;
+      await flows.publish('run-1', [{ kind: 'visit', key: 'run-1', step: 'implement' }]);
+      expect(told).toEqual([]);
+    });
+  });
+});
+
+describe('the task section of a watched epic', () => {
+  it('reads none of the epic documents for a step change of a subtask, sends only the task section when its line changed, and nothing when it did not', async () => {
+    const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-rooms-epic-')));
+    try {
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const epic = await runs.begin('proj-r1', 'implement');
+      await storeRun(runs, epic);
+      await documents.putDocument(
+        epic,
+        'requirements',
+        JSON.stringify({ prompt: 'x', plan: { items: ['x'], decision: 'approve' } }),
+      );
+      const task = { id: 'a', title: 'a', description: '', depends: [], files: [], proof: '', status: 'running' };
+      await documents.putDocument(epic, 'subtasks', JSON.stringify([task]));
+      for (const n of [1, 2, 3]) {
+        await documents.putDocument(epic, 'implement_log', `other document ${n}`);
+      }
+      const child = await runs.openSubtask('proj-r1-a', epic.id, 'a');
+      writeRunState(child, { status: 'running', currentStep: 'implement' });
+      await storeRun(runs, child);
+      await seedCall(app.get(AgentCallRepository), { runKey: child.key, usd: 1 });
+
+      const told: Array<[string, unknown]> = [];
+      const server = {
+        sockets: { adapter: { rooms: new Map([['run:proj-r1', new Set(['socket'])]]) } },
+        to: () => ({ emit: (_event: string, sent: unknown) => told.push(['flow', sent]) }),
+      };
+      const flows = new LiveFlowRooms(app.get(RunQueriesService), () => server as never);
+      const list = app.get(RunListRows);
+      await list.read();
+      await flows.watch({ emit: jest.fn(), to: () => ({ emit: jest.fn() }) } as never, 'proj-r1');
+      const figures = { tokens: 0, usd: 0, cpuPeak: 0, memPeak: 0 };
+      const watched = (await app.get(RunQueriesService).flow('proj-r1')).metrics;
+      Object.assign(figures, {
+        tokens: watched.tokens,
+        usd: watched.usd,
+        cpuPeak: watched.cpuPeak,
+        memPeak: watched.memPeak,
+      });
+
+      writeRunState(child, { status: 'running', currentStep: 'code-review' });
+      await storeRun(runs, child);
+      const change = { kind: 'run' as const, key: child.key, columns: ['currentStep'] };
+      const { rows } = await list.update([change], new PhaseTimes(app.get(Clock)));
+      const meter = meterDatabase(app.get(DataSource));
+      const first = await meter.measure(() => flows.publishTasks('proj-r1', figures, [change], rows));
+      expect(first.sources.filter((source) => /documents/.test(source))).toEqual([]);
+      expect(first.strings.filter((text) => text.startsWith('other document'))).toEqual([]);
+      expect(told).toHaveLength(1);
+      const sent = told[0][1] as { changed: Record<string, unknown> };
+      expect(Object.keys(sent.changed).every((name) => ['tasks', 'eta', 'epic'].includes(name))).toBe(true);
+      expect(sent.changed).toHaveProperty('tasks');
+
+      told.length = 0;
+      const again = await meter.measure(() => flows.publishTasks('proj-r1', figures, [change], rows));
+      expect(again.sources.filter((source) => /documents/.test(source))).toEqual([]);
+      expect(told).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('sends parts that keep the page equal to a whole build at each step, and restores the plan note when a live wait ends', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 0, 2));
+    const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-rooms-sequence-')));
+    try {
+      const sequence = await seedTaskSequence(app, 'proj-r2');
+      const queries = app.get(RunQueriesService);
+      let page: FlowView | null = null;
+      const server = {
+        sockets: { adapter: { rooms: new Map([['run:proj-r2', new Set(['socket'])]]) } },
+        to: () => ({ emit: (_event: string, sent: LiveFlow) => (page = applyFlowPart(page, sent)) }),
+      };
+      const flows = new LiveFlowRooms(queries, () => server as never);
+      const list = app.get(RunListRows);
+      await list.read();
+      await flows.watch(
+        {
+          emit: (_event: string, sent: LiveFlow) => (page = applyFlowPart(page, sent)),
+          to: () => ({ emit: jest.fn() }),
+        } as never,
+        'proj-r2',
+      );
+      const notes: Array<string | undefined> = [];
+      for (const step of SEQUENCE_STEPS) {
+        const change = await sequence.move(step);
+        const { rows } = await list.update([change], new PhaseTimes(app.get(Clock)));
+        const meter = meterDatabase(app.get(DataSource));
+        const whole = await queries.flow('proj-r2');
+        const { metrics } = whole;
+        const { sources } = await meter.measure(() => flows.publishTasks('proj-r2', metrics, [change], rows));
+        expect(sources.filter((source) => /documents/.test(source))).toEqual([]);
+        expect(sectionOf(page as unknown as FlowView)).toEqual(sectionOf(whole));
+        notes.push((page as unknown as FlowView).tasks?.find((line) => line.id === 'b')?.note);
+      }
+      expect(notes).toEqual([
+        'b waits for the code host',
+        'b waits for the code host',
+        'b waits for the agent limit',
+        PLAN_NOTE,
+      ]);
+    } finally {
+      now.mockRestore();
+      await app.close();
+    }
   });
 });

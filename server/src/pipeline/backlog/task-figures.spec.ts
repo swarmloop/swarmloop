@@ -102,7 +102,20 @@ describe('TaskFigures', () => {
       const found = (await figures.of(new Map([['epic-1', (await runs.findRun('epic-1'))!]]))).byRun.get('epic-1');
 
       expect(found?.usd).toBe(3.5);
-      expect(found?.subtasks).toEqual([
+      expect(found?.subtaskCounts).toEqual({ blocked: 1, running: 1 });
+    }));
+
+  it('lists the subtask lines of one epic with their title, state, step, cost and time', () =>
+    withFigures(async ({ figures, runs, spend, advance }) => {
+      const parent = await open(runs, 'epic-1', { status: 'running' }, true);
+      await openChild(runs, parent.id, 'sub-a', 'First part', { status: 'running' });
+      await openChild(runs, parent.id, 'sub-b', 'Second part', { status: 'running' });
+      await spend('sub-a', 2);
+      await runs.change('sub-a', (row) => writeRunState(row, DONE));
+      await spend('sub-b', 0.5);
+      advance(90 * SECOND);
+
+      expect(await figures.linesOf(parent)).toEqual([
         { title: 'First part', state: 'done', step: 'checks', runKey: 'sub-a', usd: 2, elapsedMs: 90 * SECOND },
         { title: 'Second part', state: 'working', step: 'checks', runKey: 'sub-b', usd: 0.5, elapsedMs: 90 * SECOND },
       ]);
@@ -126,13 +139,13 @@ describe('TaskFigures', () => {
       const { result, sources: sent } = await meter.measure(() => figures.of(started));
       const found = result.byRun;
 
-      expect(found.get('epic-1')).toMatchObject({ usd: 2, subtasks: [{ runKey: 'sub-a', usd: 2 }] });
-      expect(found.get('epic-2')).toMatchObject({ usd: 1.5, subtasks: [{ runKey: 'sub-b', usd: 0.5 }] });
+      expect(found.get('epic-1')).toMatchObject({ usd: 2, subtaskCounts: { running: 1 } });
+      expect(found.get('epic-2')).toMatchObject({ usd: 1.5, subtaskCounts: { running: 1 } });
       expect(sent.filter((sql) => /"RunEntity"\."\w+" IN/.test(sql))).toHaveLength(1);
       expect(sent.filter((sql) => /agent_exchanges|step_stats|loop_events|"prompt"/.test(sql))).toEqual([]);
     }));
 
-  it('gives a task that has not split no subtasks, and leaves a planner turn out of its cost', () =>
+  it('gives a task that has not split no subtask counts, and leaves a planner turn out of its cost', () =>
     withFigures(async ({ figures, runs, spend }) => {
       await open(runs, 'plain-1');
       await spend('plain-1', 1.25);
@@ -140,7 +153,7 @@ describe('TaskFigures', () => {
 
       const found = (await figures.of(new Map([['plain-1', (await runs.findRun('plain-1'))!]]))).byRun.get('plain-1');
 
-      expect(found?.subtasks).toEqual([]);
+      expect(found?.subtaskCounts).toEqual({});
       expect(found?.usd).toBe(1.25);
     }));
 
@@ -183,6 +196,47 @@ describe('TaskFigures', () => {
       );
 
       expect(found?.mergeRequests).toEqual(['https://host.example/acme/web/7']);
+    }));
+
+  it('reads merge-request documents only for open runs missing from the merge requests it is given', () =>
+    withFigures(async ({ figures, runs, put, meter }) => {
+      await open(runs, 'held-1');
+      await open(runs, 'fresh-1');
+      await put('held-1', 'merge_request', 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n');
+      await put('fresh-1', 'merge_request', 'project: web\niid: 2\nurl: https://host.example/web/2\ndraft: false\n');
+      const started = new Map([
+        ['held-1', (await runs.findRun('held-1'))!],
+        ['fresh-1', (await runs.findRun('fresh-1'))!],
+      ]);
+      const documentReads = (sources: string[]) => sources.filter((sql) => /document/i.test(sql));
+
+      const all = await meter.measure(() => figures.of(started, new Map([['held-1', ['https://kept.example/1']]])));
+      const none = await meter.measure(() =>
+        figures.of(
+          started,
+          new Map([
+            ['held-1', ['https://kept.example/1']],
+            ['fresh-1', []],
+          ]),
+        ),
+      );
+
+      expect(all.result.byRun.get('held-1')?.mergeRequests).toEqual(['https://kept.example/1']);
+      expect(all.result.byRun.get('fresh-1')?.mergeRequests).toEqual(['https://host.example/web/2']);
+      expect(documentReads(all.sources).length).toBeGreaterThan(0);
+      expect(none.result.byRun.get('fresh-1')?.mergeRequests).toEqual([]);
+      expect(documentReads(none.sources)).toEqual([]);
+    }));
+
+  it('keeps the stored merge requests of a done task over the ones it is given', () =>
+    withFigures(async ({ figures, runs, put }) => {
+      await open(runs, 'ended-2');
+      await put('ended-2', 'merge_request', 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n');
+      const done = await runs.change('ended-2', (row) => writeRunState(row, DONE));
+
+      const found = await figures.of(new Map([['ended-2', done]]), new Map([['ended-2', ['https://stale.example/1']]]));
+
+      expect(found.byRun.get('ended-2')?.mergeRequests).toEqual(['https://host.example/web/1']);
     }));
 
   it('takes a done task from its stored figures, and a task that is not done live', () =>
@@ -237,6 +291,13 @@ describe('TaskFigures', () => {
     }));
 
   it('shows a task whose run has not started as zeros', () => {
-    expect(noFigures()).toEqual({ step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtasks: [] });
+    expect(noFigures()).toEqual({
+      step: null,
+      usd: 0,
+      elapsedMs: 0,
+      etaMs: null,
+      mergeRequests: [],
+      subtaskCounts: {},
+    });
   });
 });

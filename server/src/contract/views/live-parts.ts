@@ -1,5 +1,5 @@
 import type { FlowView } from '../api';
-import type { LiveFlow, LiveLog, LiveLogNote, LiveLogPart, LiveSample, LiveUsage } from './live';
+import type { ListPart, LiveFlow, LiveLog, LiveLogNote, LiveLogPart, LiveSample, LiveUsage, ViewPart } from './live';
 
 /** The bytes of an agent log a client keeps and shows. */
 export const LIVE_LOG_BYTES = 128 * 1024;
@@ -8,45 +8,101 @@ export const LIVE_CHECK_BYTES = 16 * 1024;
 /** The lines of a check command's log that a server cuts for an agent or a push. */
 export const LIVE_CHECK_LINES = 200;
 
-type FlowFields = Record<string, unknown>;
+type Fields = Record<string, unknown>;
 
-function shownKeys(view: FlowFields): string[] {
+function shownKeys(view: Fields): string[] {
   return Object.keys(view).filter((name) => view[name] !== undefined);
+}
+
+function differs(before: unknown, after: unknown): boolean {
+  return JSON.stringify(before) !== JSON.stringify(after);
+}
+
+/** The whole view when none was sent yet, else only the top-level keys whose value differs and the keys gone; null when none differs. */
+export function viewPartOf<T extends object>(last: T | null, next: T): ViewPart<T> | null {
+  if (!last) {
+    return { view: next };
+  }
+  const before: Fields = { ...last } as Fields;
+  const after: Fields = { ...next } as Fields;
+  const changed: Fields = {};
+  for (const name of shownKeys(after)) {
+    if (differs(before[name], after[name])) {
+      changed[name] = after[name];
+    }
+  }
+  const removed = shownKeys(before).filter((name) => after[name] === undefined) as (keyof T)[];
+  if (Object.keys(changed).length === 0 && removed.length === 0) {
+    return null;
+  }
+  return { changed: changed as Partial<T>, removed };
+}
+
+/** The view after a part: a whole view replaces it; a part of changes gives nothing while nothing is held. */
+export function applyViewPart<T extends object>(current: T | null, part: ViewPart<T>): T | null {
+  if ('view' in part) {
+    return part.view;
+  }
+  if (!current) {
+    return null;
+  }
+  const next: Fields = { ...current, ...part.changed };
+  for (const name of part.removed) {
+    delete next[name as string];
+  }
+  return next as T;
+}
+
+/** The whole list when none was sent yet, else the items that are new or differ, the keys gone and the keys in order; null when none moved. */
+export function listPartOf<T>(last: T[] | null, next: T[], keyOf: (item: T) => string): ListPart<T> | null {
+  if (!last) {
+    return { items: next };
+  }
+  const before = new Map(last.map((item) => [keyOf(item), item]));
+  const order = next.map(keyOf);
+  const changed = next.filter((item) => {
+    const held = before.get(keyOf(item));
+    return held === undefined || differs(held, item);
+  });
+  const kept = new Set(order);
+  const removed = [...before.keys()].filter((key) => !kept.has(key));
+  const sameOrder = JSON.stringify(last.map(keyOf)) === JSON.stringify(order);
+  if (changed.length === 0 && removed.length === 0 && sameOrder) {
+    return null;
+  }
+  return { changed, removed, order };
+}
+
+/** The list after a part: a whole list replaces it; a part of changes gives nothing while nothing is held. */
+export function applyListPart<T>(current: T[] | null, part: ListPart<T>, keyOf: (item: T) => string): T[] | null {
+  if ('items' in part) {
+    return part.items;
+  }
+  if (!current) {
+    return null;
+  }
+  const held = new Map(current.map((item) => [keyOf(item), item]));
+  for (const item of part.changed) {
+    held.set(keyOf(item), item);
+  }
+  return part.order.flatMap((key) => {
+    const item = held.get(key);
+    return item === undefined ? [] : [item];
+  });
 }
 
 /** The whole page when the room has none yet, else only the top-level keys whose value differs; null when none does. */
 export function flowPartOf(last: FlowView | undefined, next: FlowView): LiveFlow | null {
-  if (!last) {
-    return { key: next.key, view: next };
-  }
-  const before: FlowFields = { ...last };
-  const after: FlowFields = { ...next };
-  const changed: FlowFields = {};
-  for (const name of shownKeys(after)) {
-    if (JSON.stringify(before[name]) !== JSON.stringify(after[name])) {
-      changed[name] = after[name];
-    }
-  }
-  const removed = shownKeys(before).filter((name) => after[name] === undefined) as (keyof FlowView)[];
-  if (Object.keys(changed).length === 0 && removed.length === 0) {
-    return null;
-  }
-  return { key: next.key, changed: changed, removed };
+  const part = viewPartOf(last ?? null, next);
+  return part && { key: next.key, ...part };
 }
 
 /** The page after a message: a whole view replaces it; a part changes the page of its own run and is ignored on another. */
 export function applyFlowPart(current: FlowView | null, part: LiveFlow): FlowView | null {
-  if ('view' in part) {
-    return part.view;
+  if ('view' in part || (current && current.key === part.key)) {
+    return applyViewPart(current, part);
   }
-  if (!current || current.key !== part.key) {
-    return current;
-  }
-  const next: FlowFields = { ...current, ...part.changed };
-  for (const name of part.removed) {
-    delete next[name];
-  }
-  return next as unknown as FlowView;
+  return current;
 }
 
 /** The samples of both, one per time and source (the later one wins), oldest first. */

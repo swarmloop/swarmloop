@@ -6,7 +6,20 @@ import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { LiveHub } from '../live/live.hub';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import { LiveGateway } from './live.gateway';
-import { clientOf, noDone, noPush, rowsOf, runsOf, serverOf, summaryOf, usageOf } from './live.gateway.spec-helpers';
+import {
+  clientOf,
+  noDone,
+  noPush,
+  noBacklogLive,
+  noStats,
+  backlogWritten,
+  rowsOf,
+  runChanged,
+  runsOf,
+  serverOf,
+  summaryOf,
+  usageOf,
+} from './live.gateway.spec-helpers';
 import type { RunListRows } from './run-queries/run-list/rows';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 
@@ -17,9 +30,9 @@ async function scenario(act: (hub: LiveHub) => void, options: { entries?: LiveRu
     const hub = new LiveHub();
     const built: string[] = [];
     const runs = {
-      flow: async (key: string) => {
+      flowWithNotes: async (key: string) => {
         built.push(key);
-        return { key };
+        return { view: { key }, notes: new Map() };
       },
     };
     const gateway = new LiveGateway(
@@ -32,6 +45,8 @@ async function scenario(act: (hub: LiveHub) => void, options: { entries?: LiveRu
       usageOf(options.entries ?? []),
       noDone(),
       noPush(),
+      noStats(),
+      noBacklogLive(),
     );
     const toRooms: Array<{ room: string; entry: unknown }> = [];
     const server = serverOf(1, options.watched ?? ['run:run-1'], toRooms);
@@ -83,7 +98,7 @@ describe('what the gateway builds and sends for one change', () => {
   it('gives a key that changed and spent both its flow and its usage', async () => {
     const { built, emitted } = await scenario(
       (hub) => {
-        hub.changed('run-1');
+        hub.changed(runChanged('run-1'));
         hub.log({ key: 'run-1', step: 'implement', body: '', usage: { tokensIn: 10, tokensOut: 20, usd: 0.5 } });
       },
       { entries: [entry] },
@@ -114,6 +129,8 @@ describe('what the gateway sends to the room of an epic', () => {
         usageOf([{ key: 'epic', ...figures, epic: { usd: 2, durationMs: 5 } }]),
         noDone(),
         noPush(),
+        noStats(),
+        noBacklogLive(),
       );
       const toRooms: Array<{ room: string; entry: unknown }> = [];
       const server = serverOf(1, ['run:epic'], toRooms);
@@ -136,7 +153,7 @@ describe('what the gateway sends to the room of an epic', () => {
   }
 
   it('sends the row of a subtask in one run event and builds no parent flow', async () => {
-    const { built, tasked, toRooms, runEvents } = await epicScenario((hub) => hub.changed('sub-1'), {
+    const { built, tasked, toRooms, runEvents } = await epicScenario((hub) => hub.changed(runChanged('sub-1')), {
       taskLine: 'one running',
     });
     expect(built).toEqual([]);
@@ -151,8 +168,8 @@ describe('what the gateway sends to the room of an epic', () => {
   it('builds the task section once for two subtasks of one parent that change in one batch', async () => {
     const { built, tasked, toRooms } = await epicScenario(
       (hub) => {
-        hub.changed('sub-1');
-        hub.changed('sub-2');
+        hub.changed(runChanged('sub-1'));
+        hub.changed(runChanged('sub-2'));
       },
       { taskLine: 'two running' },
     );
@@ -162,11 +179,23 @@ describe('what the gateway sends to the room of an epic', () => {
   });
 
   it('sends nothing when the view stays equal, for a subtask change and for a change of the parent itself', async () => {
-    const subtask = await epicScenario((hub) => hub.changed('sub-1'), {});
+    const subtask = await epicScenario((hub) => hub.changed(runChanged('sub-1')), {});
     expect(subtask.toRooms).toEqual([]);
-    const parent = await epicScenario((hub) => hub.changed('epic'), {});
+    const parent = await epicScenario((hub) => hub.changed(runChanged('epic')), {});
     expect(parent.built).toEqual(['epic']);
     expect(parent.toRooms).toEqual([]);
+  });
+
+  it('gives the room of the epic its own changed parts and its task section', async () => {
+    const { built, tasked } = await epicScenario(
+      (hub) => {
+        hub.changed(runChanged('epic'));
+        hub.changed(runChanged('sub-1'));
+      },
+      { taskLine: 'one running' },
+    );
+    expect(built).toEqual(['epic']);
+    expect(tasked).toEqual(['epic']);
   });
 });
 
@@ -187,7 +216,7 @@ describe('the slow line of a live update', () => {
       });
       const gateway = new LiveGateway(
         hub,
-        { flow: async (key: string) => ({ key }) } as unknown as RunQueriesService,
+        { flowWithNotes: async (key: string) => ({ view: { key }, notes: new Map() }) } as unknown as RunQueriesService,
         {} as AuthService,
         new ContainerGate(),
         rows as unknown as RunListRows,
@@ -195,17 +224,19 @@ describe('the slow line of a live update', () => {
         usageOf([]),
         noDone(),
         noPush(),
+        noStats(),
+        noBacklogLive(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
       await gateway.handleConnection({ emit: jest.fn() } as never);
-      hub.changed('run-1');
+      hub.changed(runChanged('run-1'));
       await jest.advanceTimersByTimeAsync(100);
       gateway.onModuleDestroy();
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
         'live update of run-1 took 1500 ms: wait log 1 ms, eta table 2 ms, re-read 3 ms, documents 4 ms, states 5 ms, ' +
-          'waits 6 ms, spend 7 ms, assemble 8 ms, diff 0 ms, send 0 ms, done lately 0 ms, overview 0 ms; read runs run-1, epic',
+          'waits 6 ms, spend 7 ms, assemble 8 ms, diff 0 ms, send 0 ms, backlogs 0 ms, done lately 0 ms, overview 0 ms; read runs run-1, epic',
       );
     } finally {
       jest.useRealTimers();
@@ -228,12 +259,14 @@ describe('the slow line of a live update', () => {
         usageOf([]),
         noDone(),
         noPush(),
+        noStats(),
+        noBacklogLive(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
       await gateway.handleConnection({ emit: jest.fn() } as never);
       rows.read.mockClear();
-      hub.backlogWritten();
+      hub.backlogChanged(backlogWritten());
       await jest.advanceTimersByTimeAsync(100);
       gateway.onModuleDestroy();
       expect(rows.read).not.toHaveBeenCalled();

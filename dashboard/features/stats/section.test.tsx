@@ -1,22 +1,36 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { StatsView } from '@contract/api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getStats } from '../../lib/endpoints/endpoints';
+import { emitted, receive, resetFakeSocket } from '../../test/environment/fake-socket';
 import { statsView } from '../../test/fixtures/fixtures';
-import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
+import { PartsWrapper } from './glance/test-wrapper.spec-helpers';
 import { StatsSection } from './section';
 import { TILE_COLUMNS } from './tiles/stat-tiles';
 import { big, hours, ticks, usd } from './format';
 
-vi.mock('../../lib/endpoints/endpoints', () => ({ getStats: vi.fn() }));
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
+
+/** The whole view the server answers the watch with. */
+const answer = { view: statsView() };
 
 beforeEach(() => {
-  vi.mocked(getStats).mockResolvedValue(statsView());
+  resetFakeSocket();
+  answer.view = statsView();
 });
 
+function showing(view: StatsView): void {
+  answer.view = view;
+}
+
 function renderSection(): void {
-  render(<StatsSection version="" />, { wrapper: QueryWrapper });
+  render(<StatsSection />, { wrapper: PartsWrapper });
+  act(() => receive('stats', { days: 30, part: { view: answer.view } }));
+}
+
+function watched(days: number): void {
+  expect(emitted).toHaveBeenLastCalledWith('stats', { days, tz: expect.any(Number) });
 }
 
 describe('StatsSection', () => {
@@ -29,14 +43,31 @@ describe('StatsSection', () => {
     expect(screen.getByLabelText('Returns: 50.0% came back')).toBeInTheDocument();
     expect(screen.getByLabelText('Usage limits: 2')).toBeInTheDocument();
     expect(screen.getByText(/runs started Nov 8 – Nov 10/)).toBeInTheDocument();
-    expect(vi.mocked(getStats)).toHaveBeenCalledWith(30, expect.any(Number));
+    expect(emitted).toHaveBeenCalledWith('stats', { days: 30, tz: expect.any(Number) });
+  });
+
+  it('says why the statistics are missing and watches again on Retry', async () => {
+    render(<StatsSection />, { wrapper: PartsWrapper });
+    act(() => receive('stats', { days: 30, failed: 'the report could not be worked out' }));
+    expect(
+      await screen.findByText(/Statistics are not available: the report could not be worked out/),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Runs: 4')).not.toBeInTheDocument();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Retry' }));
+    watched(30);
+    expect(screen.queryByText(/Statistics are not available/)).not.toBeInTheDocument();
+    act(() => receive('stats', { days: 30, part: { view: answer.view } }));
+
+    expect(await screen.findByLabelText('Runs: 4')).toBeInTheDocument();
   });
 
   it('loads another range when one is picked', async () => {
     renderSection();
     await screen.findByLabelText('Runs: 4');
     await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'All time' }));
-    expect(vi.mocked(getStats)).toHaveBeenLastCalledWith(0, expect.any(Number));
+    watched(0);
   });
 
   it('shows one day of the runs chart under the pointer', async () => {
@@ -68,7 +99,7 @@ describe('StatsSection', () => {
   });
 
   it('groups the spend by effort on request', async () => {
-    vi.mocked(getStats).mockResolvedValue(
+    showing(
       statsView({
         efforts: [
           { name: 'high', usd: 2, tokens: 2000, count: 2 },
@@ -102,7 +133,7 @@ describe('StatsSection', () => {
 
   it('says so when no run was merged', async () => {
     const stats = statsView();
-    vi.mocked(getStats).mockResolvedValue({
+    showing({
       ...stats,
       totals: { ...stats.totals, merged: 0, closed: 0, medianToMergeMs: null },
     });
@@ -169,16 +200,26 @@ describe('StatsSection', () => {
     expect(within(table).queryByText('Add a stats page')).not.toBeInTheDocument();
   });
 
-  it('says why the statistics are missing', async () => {
-    vi.mocked(getStats).mockRejectedValueOnce(new Error('api is down'));
-    renderSection();
-    expect(await screen.findByText(/Statistics are not available: api is down/)).toBeInTheDocument();
+  it('shows a skeleton until the first answer, and applies the parts that follow without reading again', async () => {
+    render(<StatsSection />, { wrapper: PartsWrapper });
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
 
-    vi.mocked(getStats).mockResolvedValue(statsView());
-    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Retry' }));
-
+    act(() => receive('stats', { days: 30, part: { view: statsView() } }));
     expect(await screen.findByLabelText('Runs: 4')).toBeInTheDocument();
-    expect(screen.queryByText(/Statistics are not available/)).not.toBeInTheDocument();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+
+    act(() =>
+      receive('stats', { days: 30, part: { changed: { totals: { ...statsView().totals, runs: 9 } }, removed: [] } }),
+    );
+    expect(screen.getByLabelText('Runs: 9')).toBeInTheDocument();
+    expect(screen.getByLabelText('Spend: $4.25')).toBeInTheDocument();
+    expect(emitted.mock.calls).toEqual([['stats', { days: 30, tz: expect.any(Number) }]]);
+  });
+
+  it('says it shows no Stats any more when it goes away', () => {
+    const { unmount } = render(<StatsSection />, { wrapper: PartsWrapper });
+    unmount();
+    expect(emitted).toHaveBeenLastCalledWith('stats', null);
   });
 
   it('fills whole rows of four columns from md up, so no row is part empty at 1280 and 1440 px', async () => {
@@ -200,7 +241,7 @@ describe('StatsSection', () => {
 
   it('shows the title of a run in the top runs, not its name', async () => {
     const view = statsView();
-    vi.mocked(getStats).mockResolvedValue({
+    showing({
       ...view,
       runs: view.runs.map((run) => ({ ...run, name: `# ${run.key} raw prompt`, title: `Title of ${run.key}` })),
     });
@@ -223,7 +264,7 @@ describe('StatsSection in the URL', () => {
     window.history.pushState(null, '', '/stats?range=7d&day=2026-11-08&unit=epics&spend=models&sort=started&order=asc');
     renderSection();
     const table = await screen.findByRole('region', { name: 'Runs started Sun, Nov 8' });
-    expect(vi.mocked(getStats)).toHaveBeenCalledWith(7, expect.any(Number));
+    expect(emitted).toHaveBeenCalledWith('stats', { days: 7, tz: expect.any(Number) });
     expect(within(table).getByText('Add a stats page')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
     const money = screen.getByRole('region', { name: 'Where the money goes' });
@@ -237,7 +278,7 @@ describe('StatsSection in the URL', () => {
     await screen.findByRole('region', { name: 'Runs started Sun, Nov 8' });
     await user.click(screen.getByRole('button', { name: 'All time' }));
     expect(window.location.search).toBe('?range=all');
-    expect(vi.mocked(getStats)).toHaveBeenLastCalledWith(0, expect.any(Number));
+    watched(0);
     expect(screen.getByRole('region', { name: 'Runs' })).toBeInTheDocument();
     window.history.back();
     expect(await screen.findByRole('region', { name: 'Runs started Sun, Nov 8' })).toBeInTheDocument();
@@ -260,7 +301,7 @@ describe('StatsSection in the URL', () => {
       window.history.pushState(null, '', `/stats${search}`);
       renderSection();
       const table = await screen.findByRole('region', { name: 'Runs' });
-      expect(vi.mocked(getStats)).toHaveBeenCalledWith(30, expect.any(Number));
+      expect(emitted).toHaveBeenCalledWith('stats', { days: 30, tz: expect.any(Number) });
       expect(names(table)).toEqual(['Add a stats page', 'Fix the bug', 'One pass']);
     },
   );
@@ -300,7 +341,7 @@ describe('StatsSection in the URL', () => {
 
 describe('StatsSection epics and tasks', () => {
   it('opens with the epics and the tasks side by side, each with its medians and what is in progress', async () => {
-    vi.mocked(getStats).mockResolvedValue(
+    showing(
       statsView({
         epics: { finished: 3, active: 2, failed: 0, medianUsd: 12.5, medianMs: 7_200_000, back: 1, medianReturns: 1 },
         tasks: { finished: 9, active: 4, failed: 1, medianUsd: 1.5, medianMs: 1_800_000, back: 2, medianReturns: 0 },
@@ -349,7 +390,7 @@ describe('StatsSection tasks and returns', () => {
   }
 
   it('says how many tasks came back, how often most do, and where the returns came from', async () => {
-    vi.mocked(getStats).mockResolvedValue(
+    showing(
       statsView({
         days: week,
         tasks: { ...statsView().tasks, finished: 4, back: 3, medianReturns: 1 },
@@ -374,14 +415,14 @@ describe('StatsSection tasks and returns', () => {
     [0, 'most pass first time'],
     [2, 'most come back 2 times'],
   ])('puts a median of %i returns per task in words', async (median, words) => {
-    vi.mocked(getStats).mockResolvedValue(statsView({ tasks: { ...statsView().tasks, medianReturns: median } }));
+    showing(statsView({ tasks: { ...statsView().tasks, medianReturns: median } }));
     renderSection();
 
     expect(await screen.findByLabelText(/^Returns: /)).toHaveTextContent(words);
   });
 
   it('names the period of the spend, what a task costs, and keeps the last day label whole', async () => {
-    vi.mocked(getStats).mockResolvedValue(
+    showing(
       statsView({
         days: week.map((day, index) => ({ ...day, usd: [0, 0, 0, 0, 100, 78.41, 71.59][index] })),
         totals: totals({ usd: 250 }),
@@ -399,7 +440,7 @@ describe('StatsSection tasks and returns', () => {
   });
 
   it('shows the returns CI caught alone with the jobs and how often, and the commands checks failed on', async () => {
-    vi.mocked(getStats).mockResolvedValue(
+    showing(
       statsView({
         reasons: [
           { name: 'checks', returns: 3, commands: [{ name: 'npm run lint', returns: 2 }] },
@@ -425,9 +466,7 @@ describe('StatsSection tasks and returns', () => {
   it('cuts a long command to one line with its whole text on hover', async () => {
     const command = `npm run lint ${'--max-warnings=0 '.repeat(8)}`.trim();
     expect(command.length).toBeGreaterThanOrEqual(120);
-    vi.mocked(getStats).mockResolvedValue(
-      statsView({ reasons: [{ name: 'checks', returns: 3, commands: [{ name: command, returns: 2 }] }] }),
-    );
+    showing(statsView({ reasons: [{ name: 'checks', returns: 3, commands: [{ name: command, returns: 2 }] }] }));
     renderSection();
 
     const card = await screen.findByRole('region', { name: 'Why work came back' });

@@ -4,18 +4,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../../features/readiness';
 import { Shell } from '../../features/shell';
 import { listBacklogs } from '../../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getOverview, getReadiness, getStats, listRuns } from '../../lib/endpoints/endpoints';
+import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../../lib/endpoints/endpoints';
 import { emitted, receive } from '../../test/environment/fake-socket';
 import {
   doneItemsOf,
+  failedRun,
   mergedRun,
   overviewView,
   questionRun,
-  returnsFlow,
   workingRun,
 } from '../../test/fixtures/overview-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
-import { listRunsFrom, runsPage } from '../../test/fixtures/runs-page';
+import { runsPage } from '../../test/fixtures/runs-page';
 import StatsPage from './page';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({
@@ -24,7 +24,6 @@ vi.mock('../../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
   getDoneLately: vi.fn(),
   getOverview: vi.fn(),
-  getStats: vi.fn(),
 }));
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
@@ -34,8 +33,11 @@ const ready = {
   checkedAt: null,
 };
 
-function load(runs: Parameters<typeof listRunsFrom>[0]): void {
-  vi.mocked(listRuns).mockImplementation(listRunsFrom(runs));
+/** The runs the live list holds once the page is open, and the Done lately items of them. */
+let listed: Parameters<typeof runsPage>[0] = [];
+
+function load(runs: typeof listed): void {
+  listed = runs;
   vi.mocked(getDoneLately).mockResolvedValue(doneItemsOf(runs));
 }
 
@@ -45,8 +47,6 @@ beforeEach(() => {
   window.innerHeight = 900;
   vi.mocked(getReadiness).mockResolvedValue(ready);
   vi.mocked(getOverview).mockImplementation((range) => Promise.resolve({ ...overviewView(), range }));
-  vi.mocked(getFlow).mockImplementation((key) => Promise.resolve(returnsFlow(key, [])));
-  vi.mocked(getStats).mockReturnValue(new Promise(() => undefined));
   vi.mocked(listBacklogs).mockResolvedValue([]);
   load([]);
 });
@@ -56,7 +56,7 @@ const glance = (): HTMLElement =>
   screen.getByRole('heading', { level: 2, name: 'At a glance' }).parentElement?.parentElement as HTMLElement;
 
 function renderPage() {
-  return render(
+  const view = render(
     <ReadinessProvider>
       <Shell onNewRun={vi.fn()}>
         <StatsPage />
@@ -64,6 +64,8 @@ function renderPage() {
     </ReadinessProvider>,
     { wrapper: QueryWrapper },
   );
+  act(() => receive('runs', runsPage(listed, { part: 'active' })));
+  return view;
 }
 
 const manyRuns = () => [
@@ -73,17 +75,13 @@ const manyRuns = () => [
 ];
 
 describe('At a glance on the Stats page', () => {
-  it('reads Done lately once when it opens and never walks the done pages', async () => {
-    const served: string[] = [];
+  it('reads Done lately once when it opens, and no run page or run list for its items or its runs', async () => {
     load(manyRuns());
-    vi.mocked(listRuns).mockImplementation((query) => {
-      served.push(query.part);
-      return listRunsFrom(manyRuns())(query);
-    });
     renderPage();
     await screen.findByText('Title of done-0');
     expect(getDoneLately).toHaveBeenCalledTimes(1);
-    expect(served).not.toContain('done');
+    expect(getFlow).not.toHaveBeenCalled();
+    expect(listRuns).not.toHaveBeenCalled();
   });
 
   it('orders the parts as the mockup does, under Needs you', async () => {
@@ -143,7 +141,8 @@ describe('At a glance on the Stats page', () => {
 
     unmount();
 
-    expect(emitted).toHaveBeenLastCalledWith('overview', null);
+    expect(emitted).toHaveBeenCalledWith('overview', null);
+    expect(emitted).toHaveBeenCalledWith('stats', null);
   });
 
   it('switches the range, reads that range and keeps it after a remount', async () => {
@@ -182,7 +181,12 @@ describe('At a glance on the Stats page', () => {
     renderPage();
     await screen.findByText('shop · Checkout');
     const view = overviewView();
-    act(() => receive('overview', { ...view, milestones: [{ ...view.milestones[0], title: 'Payments' }] }));
+    act(() =>
+      receive('overview', {
+        range: 'week',
+        part: { view: { ...view, milestones: [{ ...view.milestones[0], title: 'Payments' }] } },
+      }),
+    );
     expect(await screen.findByText('shop · Payments')).toBeInTheDocument();
   });
 
@@ -244,44 +248,20 @@ describe('At a glance on the Stats page', () => {
     expect(textSizes()).toEqual(['0.75rem', '0.875rem']);
   });
 
-  it('reads the runs once per live change for all three parts', async () => {
-    const rows = [questionRun('ask-0'), workingRun('work-0'), mergedRun('done-0')];
-    const served: string[] = [];
-    load(rows);
-    vi.mocked(listRuns).mockImplementation((query) => {
-      served.push(query.part);
-      return listRunsFrom(rows)(query);
-    });
+  it('follows a live runs message in Needs you with no read of the run list, a run page or Done lately', async () => {
+    load([questionRun('ask-0'), workingRun('work-0'), mergedRun('done-0')]);
     renderPage();
     await screen.findByText('Title of done-0');
-    const count = (part: string): number => served.filter((name) => name === part).length;
-    const before = { active: count('active') };
 
-    const changed = rows.map((row) =>
-      row.key === 'work-0' ? { ...row, title: 'Changed work', status: 'done' as const } : row,
+    act(() =>
+      receive('runs', runsPage([failedRun('ask-0'), workingRun('work-0'), mergedRun('done-0')], { part: 'active' })),
     );
-    act(() => receive('runs', runsPage(changed, { part: 'active' })));
 
-    await vi.waitFor(() => expect(count('active')).toBe(before.active + 1));
-    expect(count('done')).toBe(0);
+    expect(await screen.findByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/runs/ask-0');
+    expect(screen.queryByRole('link', { name: 'Answer' })).not.toBeInTheDocument();
+    expect(listRuns).not.toHaveBeenCalled();
+    expect(getFlow).not.toHaveBeenCalled();
     expect(getDoneLately).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the rows the parts showed when the read after a live change fails', async () => {
-    load(manyRuns());
-    renderPage();
-    await screen.findByText('Title of done-0');
-    vi.mocked(listRuns).mockRejectedValue(new Error('down'));
-    // The query cache tells its components through a timer, so the failed read settles under fake time.
-    vi.useFakeTimers();
-    try {
-      act(() => receive('runs', runsPage([workingRun('work-0', { status: 'done' })], { part: 'active' })));
-      await act(() => vi.advanceTimersByTimeAsync(10));
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(screen.queryByText('Could not load what got done.')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Title of done-0').length).toBeGreaterThan(0);
   });
 
   it('spells out the action of a failing check', async () => {

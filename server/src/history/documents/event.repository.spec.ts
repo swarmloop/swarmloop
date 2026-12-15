@@ -1,4 +1,5 @@
 import { LiveHub } from '../../live/live.hub';
+import type { LiveChange } from '../../live/change';
 import { EventRepository } from './event.repository';
 import { readLoopDetail } from '../visits/loop-detail';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
@@ -79,12 +80,12 @@ describe('EventRepository', () => {
     try {
       const events = db.app.get(EventRepository);
       const run = await db.app.get(RunRepository).begin('run-3', 'checks');
-      const noticed: string[] = [];
-      db.app.get(LiveHub).onChanged((key) => noticed.push(key));
+      const noticed: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => noticed.push(change));
 
       await events.recordLoop(run, 'checks', 1, 'required checks failed');
 
-      expect(noticed).toEqual(['run-3']);
+      expect(noticed).toEqual([{ kind: 'loop', key: 'run-3' }]);
       expect(await events.listLoops(run.id)).toHaveLength(1);
     } finally {
       await db.close();

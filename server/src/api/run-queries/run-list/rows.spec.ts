@@ -19,17 +19,19 @@ import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { RunWaitLog } from '../../../history/waits/run-wait.log';
 import { LiveHub } from '../../../live/live.hub';
+import type { LiveChange } from '../../../live/change';
 import { CommandService } from '../../../pipeline/commands/command.service';
 import { ContainerGate } from '../../../sandbox/containers/container-gate';
 import { writeRunState } from '../../../history/run-state';
 import { visit } from '../../../testing/runs.spec-helpers';
 import { LiveGateway } from '../../live.gateway';
-import { noDone, noPush } from '../../live.gateway.spec-helpers';
+import { noBacklogLive, noDone, noPush, noStats } from '../../live.gateway.spec-helpers';
 import { pageOf } from './page';
 import { RunListRows } from './rows';
 import { freshView, runOf, seedRuns, SEEDED } from './rows.spec-helpers';
 import { RunQueriesService } from '../run-queries.service';
 import { seededBoot } from '../../runs-boot.spec-helpers';
+import { runChanged } from '../../live.gateway.spec-helpers';
 
 const NOW = '2026-11-12T10:00:00Z';
 
@@ -81,6 +83,22 @@ const taskIn = (backlogId: number, milestoneId: number | null, runKey: string | 
 });
 
 describe('RunListRows', () => {
+  it('reads no prompt column on the first read, and names and titles a run from its brief head', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 10);
+      const plain = await runOf(app, SEEDED.plain);
+      plain.prompt = `Ship the long brief\n${'x'.repeat(5000)}`;
+      await storeRun(app.get(RunRepository), plain);
+      const rows = app.get(RunListRows);
+      const meter = meterDatabase(app.get(DataSource));
+      const read = await meter.measure(() => rows.read());
+      expect(read.sources.some((source) => source.includes('AS "run_prompt"'))).toBe(false);
+      expect(read.strings.every((text) => text.length <= 1000)).toBe(true);
+      const row = read.result.view.runs.find((entry) => entry.key === SEEDED.plain);
+      expect(row?.name).toBe('Ship the long brief');
+      expect(row?.title).toBe('Ship the long brief');
+    }));
+
   describe('update', () => {
     /** One changed subtask of a list of `total` runs: what its update reads and returns, and the statements it runs. */
     async function changedSubtask(app: Awaited<ReturnType<typeof seededBoot>>, total: number) {
@@ -90,17 +108,172 @@ describe('RunListRows', () => {
       await rows.read();
       const child = await runOf(app, SEEDED.open);
       await storeRun(app.get(RunRepository), child);
-      app.get(RunRepository).notify(child.key);
-      return meter.measure(() => rows.update([child.key], new PhaseTimes(app.get(Clock))));
+      app.get(LiveHub).changed(runChanged(child.key));
+      return meter.measure(() => rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock))));
     }
 
-    it('reads and returns only the changed subtask and its parent, whatever the size of the list', () =>
+    it('reads only the changed subtask and returns it with its parent, whatever the size of the list', () =>
       withApp(async (app) => {
         const small = await changedSubtask(app, 400);
-        expect(small.result.read).toEqual([SEEDED.open, SEEDED.parent]);
+        expect(small.result.read).toEqual([SEEDED.open]);
         expect(small.result.rows.map((row) => row.key).sort()).toEqual([SEEDED.parent, SEEDED.open].sort());
         expect(small.result.removed).toEqual([]);
         expect(small.strings.filter((text) => text.startsWith('plain-'))).toEqual([]);
+      }));
+
+    /** What an update reads for these changes of a list already read: the statements it runs and what it returns. */
+    async function updateFor(app: Awaited<ReturnType<typeof seededBoot>>, ...changes: LiveChange[]) {
+      const meter = meterDatabase(app.get(DataSource));
+      await seedRuns(app, 10);
+      const rows = app.get(RunListRows);
+      await rows.read();
+      for (const change of changes) app.get(LiveHub).changed(change);
+      return meter.measure(() => rows.update(changes, new PhaseTimes(app.get(Clock))));
+    }
+    const readsDocuments = (sources: string[]) => sources.some((source) => source.includes('"documents"'));
+
+    it('re-reads only the run of a column change and reads no document', () =>
+      withApp(async (app) => {
+        const update = await updateFor(app, { kind: 'run', key: SEEDED.plain, columns: ['stateReason'] });
+        expect(update.result.read).toEqual([SEEDED.plain]);
+        expect(update.result.rows.map((row) => row.key)).toEqual([SEEDED.plain]);
+        expect(readsDocuments(update.sources)).toBe(false);
+      }));
+
+    it('reads the plan of a run for a change of its subtasks document only', () =>
+      withApp(async (app) => {
+        const update = await updateFor(app, { kind: 'document', key: SEEDED.plain, document: 'subtasks' });
+        expect(readsDocuments(update.sources)).toBe(true);
+        expect(update.sources.some((source) => source.includes('"documents"') && source.includes('requirements'))).toBe(
+          false,
+        );
+      }));
+
+    it('reads the requirements for a change of its requirements document only for a run with no stored title', () =>
+      withApp(async (app) => {
+        const untitled = await updateFor(app, { kind: 'document', key: SEEDED.untitled, document: 'requirements' });
+        expect(readsDocuments(untitled.sources)).toBe(true);
+      }));
+
+    it('reads no requirements for a run with a stored title', () =>
+      withApp(async (app) => {
+        const meter = meterDatabase(app.get(DataSource));
+        await seedRuns(app, 10);
+        const titled = await runOf(app, SEEDED.plain);
+        titled.title = 'Named';
+        await storeRun(app.get(RunRepository), titled);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const change: LiveChange = { kind: 'document', key: SEEDED.plain, document: 'requirements' };
+        app.get(LiveHub).changed(change);
+        const update = await meter.measure(() => rows.update([change], new PhaseTimes(app.get(Clock))));
+        expect(readsDocuments(update.sources)).toBe(false);
+      }));
+
+    it('redoes the durations for a visit change and reads no document', () =>
+      withApp(async (app) => {
+        const update = await updateFor(app, { kind: 'visit', key: SEEDED.plain, step: 'implement' });
+        expect(update.result.rows.map((row) => row.key)).toEqual([SEEDED.plain]);
+        expect(readsDocuments(update.sources)).toBe(false);
+      }));
+
+    it('returns the parent of a subtask only when its change touches what the parent shows', () =>
+      withApp(async (app) => {
+        const quiet = await updateFor(app, { kind: 'run', key: SEEDED.open, columns: ['title'] });
+        expect(quiet.result.rows.map((row) => row.key)).toEqual([SEEDED.open]);
+      }));
+
+    it('returns the parent of a subtask whose state changed, as a fresh build shows it', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await runOf(app, SEEDED.open);
+        child.status = 'failed';
+        child.currentStep = 'checks';
+        await storeRun(app.get(RunRepository), child);
+        const update = await rows.update(
+          [{ kind: 'run', key: child.key, columns: ['status', 'currentStep'] }],
+          new PhaseTimes(app.get(Clock)),
+        );
+        expect(update.rows.map((row) => row.key).sort()).toEqual([SEEDED.open, SEEDED.parent].sort());
+        const fresh = (await freshView(app)).runs;
+        for (const row of update.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
+      }));
+
+    /** A done run that already holds a plan document, or none, then gains its first subtask. */
+    async function firstSubtask(app: Awaited<ReturnType<typeof seededBoot>>, plan: boolean) {
+      await seedRuns(app, 10);
+      const epic = await runOf(app, SEEDED.plain);
+      epic.status = 'done';
+      await storeRun(app.get(RunRepository), epic);
+      if (plan) {
+        const stored = [{ id: 'a', title: 'A', description: '', depends: [], files: [], proof: [] }];
+        await app.get(DocumentRepository).putDocument(epic, 'subtasks', JSON.stringify(stored));
+      }
+      const rows = app.get(RunListRows);
+      await rows.read();
+      const child = await app.get(RunRepository).openSubtask('first-child', epic.id, 'a');
+      const change: LiveChange = { kind: 'run', key: child.key, columns: ['key', 'status', 'parentRunId'] };
+      app.get(LiveHub).changed(change);
+      const meter = meterDatabase(app.get(DataSource));
+      const update = await meter.measure(() => rows.update([change], new PhaseTimes(app.get(Clock))));
+      return { update, epic };
+    }
+
+    it.each([false, true])(
+      'gives a done epic that gains its first subtask the row of a fresh build (stored plan: %s)',
+      (plan) =>
+        withApp(async (app) => {
+          const { update, epic } = await firstSubtask(app, plan);
+          expect(update.result.read).toContain(epic.key);
+          const fresh = (await freshView(app)).runs;
+          expect(update.result.rows.map((row) => row.key)).toContain(epic.key);
+          for (const row of update.result.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
+          expect(
+            update.sources.some((source) => source.includes('"documents"') && source.includes('requirements')),
+          ).toBe(false);
+          expect(update.sources.filter((source) => source.includes('"documents"'))).toHaveLength(plan ? 1 : 0);
+        }),
+    );
+
+    it('keeps the parent plan mark of a child when the re-read fails, for the next update', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const epic = await runOf(app, SEEDED.plain);
+        epic.status = 'done';
+        await storeRun(app.get(RunRepository), epic);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        const child = await app.get(RunRepository).openSubtask('first-child', epic.id, 'a');
+        const change: LiveChange = { kind: 'run', key: child.key, columns: ['key', 'status', 'parentRunId'] };
+        app.get(LiveHub).changed(change);
+        jest.spyOn(app.get(RunRepository), 'listedRuns').mockRejectedValueOnce(new Error('boom'));
+        await expect(rows.update([change], new PhaseTimes(app.get(Clock)))).rejects.toThrow('boom');
+        const update = await rows.update([change], new PhaseTimes(app.get(Clock)));
+        expect(update.read).toContain(epic.key);
+        const fresh = (await freshView(app)).runs;
+        for (const row of update.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
+      }));
+
+    it('gives a run whose claim changes the state and waits of a fresh build, reading no plan', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        const commands = app.get(CommandService);
+        commands.register('answer', () => held.then(() => null));
+        await commands.accept('answer', SEEDED.plain, {});
+        const meter = meterDatabase(app.get(DataSource));
+        const update = await meter.measure(() => rows.update([], new PhaseTimes(app.get(Clock))));
+        const fresh = (await freshView(app)).runs;
+        for (const row of update.result.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
+        expect(update.result.read).toContain(SEEDED.plain);
+        expect(readsDocuments(update.sources)).toBe(false);
+        release();
+        await commands.idle();
       }));
 
     it('runs the same statements when the kept runs double', async () => {
@@ -124,8 +297,8 @@ describe('RunListRows', () => {
         await seedCall(calls, { runKey: SEEDED.plain, usd: 0.5 });
         const child = await runOf(app, SEEDED.open);
         app.get(RunRepository).notify(child.key);
-        await rows.update([child.key], new PhaseTimes(app.get(Clock)));
-        const plain = (await rows.update([SEEDED.plain], new PhaseTimes(app.get(Clock)))).rows[0];
+        await rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)));
+        const plain = (await rows.update([runChanged(SEEDED.plain)], new PhaseTimes(app.get(Clock)))).rows[0];
         expect(plain.usd).toBe(1);
         expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.plain)?.usd).toBe(1.5);
       }));
@@ -138,7 +311,7 @@ describe('RunListRows', () => {
         const child = await runOf(app, SEEDED.open);
         app.get(RunRepository).notify(child.key);
         const phases = new PhaseTimes(new FakeClock());
-        await rows.update([child.key], phases);
+        await rows.update([runChanged(child.key)], phases);
         const named = phases
           .line()
           .split(', ')
@@ -164,7 +337,7 @@ describe('RunListRows', () => {
         const child = await runOf(app, SEEDED.open);
         await app.get(RunRepository).remove(child);
         app.get(RunRepository).notify(child.key);
-        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        const update = await rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)));
         expect(update.removed).toEqual([child.key]);
         expect(update.rows.map((row) => row.key)).toEqual([SEEDED.parent]);
         expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.parent)).toEqual(update.rows[0]);
@@ -178,9 +351,9 @@ describe('RunListRows', () => {
         const child = await runOf(app, SEEDED.open);
         await app.get(RunRepository).remove(child);
         app.get(RunRepository).notify(child.key);
-        jest.spyOn(app.get(BacklogRepository), 'labelsFor').mockRejectedValueOnce(new Error('boom'));
-        await expect(rows.update([child.key], new PhaseTimes(app.get(Clock)))).rejects.toThrow('boom');
-        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        jest.spyOn(app.get(RunRepository), 'listedRuns').mockRejectedValueOnce(new Error('boom'));
+        await expect(rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)))).rejects.toThrow('boom');
+        const update = await rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)));
         expect(update.removed).toEqual([child.key]);
       }));
 
@@ -193,7 +366,7 @@ describe('RunListRows', () => {
         await app.get(RunRepository).remove(child);
         app.get(RunRepository).notify(child.key);
         expect((await rows.read()).view.runs.map((row) => row.key)).not.toContain(child.key);
-        const update = await rows.update([child.key], new PhaseTimes(app.get(Clock)));
+        const update = await rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)));
         expect(update.removed).toEqual([child.key]);
         expect(update.rows.map((row) => row.key)).toEqual([SEEDED.parent]);
         const next = await rows.update([], new PhaseTimes(app.get(Clock)));
@@ -343,6 +516,8 @@ describe('RunListRows', () => {
         new RunUsageReader(app.get(RunRepository), app.get(PipelineService), app.get(Clock)),
         noDone(),
         noPush(),
+        noStats(),
+        noBacklogLive(),
       );
       const told: Array<[string, unknown]> = [];
       await gateway.handleConnection({ emit: (name: string, entry: unknown) => told.push([name, entry]) } as never);

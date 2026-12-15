@@ -30,6 +30,7 @@ export const runsQuery = Joi.object({
   q: word,
   cursor: word,
   backlog: word,
+  parent: word,
   outcome: emptyOr(isRunOutcomeFilter).messages({
     'any.invalid': '{{#label}} must be one of merged, closed, skipped or failed',
   }),

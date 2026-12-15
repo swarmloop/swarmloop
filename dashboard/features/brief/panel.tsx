@@ -1,18 +1,19 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type ReactElement } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
+import type { LiveBacklog } from '@contract/backlog/chat';
 import { changeBacklogTask } from '../../lib/endpoints/backlog-endpoints';
 import { getFlow } from '../../lib/endpoints/endpoints';
 import { when } from '../../lib/format/format';
 import { MarkdownBody } from '../../components/ui/markdown-body';
-import { useBacklog } from '../backlogs';
-import { SidePanelSlot, useBacklogStamp, useSidePanel } from '../shell';
+import { useAppliedQuery, useBacklog } from '../backlogs';
+import { SidePanelSlot, useSidePanel } from '../shell';
 import { BriefEdit } from './edit';
 import { descriptionDiff } from './description-diff';
 import { useKeptChange } from './use-kept-change';
@@ -30,18 +31,24 @@ export function BriefPanel(): ReactElement {
   );
 }
 
+/** The page of a run after a backlog event: the run's own brief when the event carries it, else its task's new revision. */
+function briefAfter(flow: FlowView, entry: LiveBacklog): FlowView {
+  const { task } = flow.brief;
+  if (task === null || task.backlog !== entry.backlog || !entry.items) return flow;
+  const sent = entry.items.briefs[flow.key];
+  const row = entry.items.tasks.changed.find((item) => item.slug === task.slug);
+  if (sent) return { ...flow, brief: sent };
+  return row ? { ...flow, brief: { ...flow.brief, task: { ...task, revision: row.revision } } } : flow;
+}
+
 function BriefContent({ runKey }: { runKey: string }): ReactElement {
   const client = useQueryClient();
-  const key = ['brief-flow', runKey];
-  const query = useQuery({ queryKey: key, queryFn: () => getFlow(runKey) });
-  const stamp = useBacklogStamp(query.data?.backlog?.name ?? '');
-  const seen = useRef(stamp);
-  useEffect(() => {
-    if (seen.current !== stamp) {
-      seen.current = stamp;
-      void client.invalidateQueries({ queryKey: ['brief-flow', runKey] });
-    }
-  }, [client, runKey, stamp]);
+  const query = useAppliedQuery<FlowView>({
+    key: ['brief-flow', runKey],
+    load: () => getFlow(runKey),
+    apply: briefAfter,
+    heeds: () => true,
+  });
   if (query.error) {
     return <Alert severity="error">{query.error.message}</Alert>;
   }

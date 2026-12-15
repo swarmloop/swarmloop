@@ -9,6 +9,12 @@ import { runSummary } from '../../test/fixtures/fixtures';
 import { mediaWidth } from '../../test/environment/viewport';
 import { epicOfThree, listCounts, listRun, renderList, STATE_RUNS, YESTERDAY } from './run-list.spec-helpers';
 
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
+vi.mock('../../lib/endpoints/endpoints', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  listRuns: vi.fn(),
+}));
+
 function list(overrides: Parameters<typeof renderList>[1] = {}) {
   return renderList([runSummary()], overrides);
 }
@@ -64,7 +70,7 @@ describe('RunList', () => {
     expect(screen.queryByText(/^Nothing running/)).not.toBeInTheDocument();
   });
 
-  it('shows no counts while the list loads, so another view\'s figures are never drawn', () => {
+  it("shows no counts while the list loads, so another view's figures are never drawn", () => {
     renderList([], { loaded: false, counts: listCounts([], { active: 5, planned: 2, done: 9 }) });
 
     expect(screen.getByRole('heading', { name: 'Active runs' })).toBeInTheDocument();
@@ -136,7 +142,7 @@ describe('RunList', () => {
         state: 'waiting' as const,
         stateReason: { code: 'NEEDS_ANSWERS', message: 'Open questions', on: 'person' as const },
       };
-      renderList([parent, waiting]);
+      renderList([{ ...parent, tasksNeedLook: true }, waiting]);
 
       expect(screen.getByRole('img', { name: /^Waiting for you/ })).toBeInTheDocument();
       expect(screen.queryByText('waiting')).not.toBeInTheDocument();
@@ -392,7 +398,7 @@ describe('RunList', () => {
 
     it('points the toggle right when closed and down when open', async () => {
       const user = userEvent.setup({ delay: null });
-      renderList([parent, running]);
+      renderList([{ ...parent, tasksNeedLook: false }, running]);
 
       const toggle = screen.getByRole('button', { name: 'Expand subtasks of Epic parent' });
       expect(toggle).toHaveAttribute('aria-expanded', 'false');

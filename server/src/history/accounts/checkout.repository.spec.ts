@@ -1,3 +1,5 @@
+import type { LiveChange } from '../../live/change';
+import { LiveHub } from '../../live/live.hub';
 import { CheckoutRepository } from './checkout.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
@@ -19,6 +21,18 @@ describe('CheckoutRepository', () => {
       expect(paste.body).toBe('first');
       await checkouts.savePaste('run-1', 'https://example.test/paste', 'updated');
       expect(await checkouts.listPastes('run-1')).toEqual([{ ...paste, body: 'updated' }]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('tells the live hub the run that got a paste, as a document of the paste kind', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
+      await db.app.get(CheckoutRepository).savePaste('run-1', 'https://example.test/paste', 'first');
+      expect(heard).toEqual([{ kind: 'document', key: 'run-1', document: 'paste' }]);
     } finally {
       await db.close();
     }

@@ -1,15 +1,19 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
-import type { OverviewView, RunsView } from '../../contract/api';
+import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
+import type { ViewPart } from '../../contract/views/live';
+import { viewPartOf } from '../../contract/views/live-parts';
 import { Clock } from '../../core/clock';
+import type { BacklogChange, LiveChange } from '../../live/change';
 import { AllTimeFactsService } from './all-time-facts';
 import { KeptOverview, queryKey, type OverviewQuery } from './figures/kept-overview';
 import { OverviewService } from './overview.service';
+import { figureKeysOf, mergeChanged } from './shown-changes';
 import { BacklogFacts } from './scopes/backlog-facts';
 
 /** The part of a socket the push needs: its id and the `overview` event. */
 export interface OverviewSocket {
   id: string;
-  emit(event: 'overview', view: OverviewView): unknown;
+  emit(event: 'overview', entry: { range: OverviewRange; part: ViewPart<OverviewView> }): unknown;
 }
 
 /** How often each watched query is answered again: the elapsed times and the time since the last merge move with the clock. */
@@ -18,8 +22,8 @@ const REANSWER_MS = 60_000;
 interface Watching {
   socket: OverviewSocket;
   query: OverviewQuery;
-  /** The JSON of the answer last sent to this socket; undefined before the first one. */
-  sent: string | undefined;
+  /** The view last sent to this socket; null before the first one, so the first message is the whole view. */
+  last: OverviewView | null;
 }
 
 /**
@@ -45,7 +49,7 @@ export class LivePush implements OnModuleDestroy {
     private readonly clock: Clock,
     private readonly backlogs: BacklogFacts,
   ) {
-    const answerAgain = (): void => void this.answerAll();
+    const answerAgain = (): void => void this.answerAll(false);
     this.stopListening = [this.kept.onCounted(answerAgain), this.allTime.onCounted(answerAgain)];
   }
 
@@ -58,7 +62,7 @@ export class LivePush implements OnModuleDestroy {
 
   /** Records the socket's query, in place of an earlier one, and sends it the answer at once; the figures are kept. */
   async watch(socket: OverviewSocket, query: OverviewQuery, view: RunsView): Promise<void> {
-    const watching: Watching = { socket, query, sent: undefined };
+    const watching: Watching = { socket, query, last: null };
     const earlier = this.watching.get(socket.id);
     this.watching.set(socket.id, watching);
     this.startTimer();
@@ -70,7 +74,7 @@ export class LivePush implements OnModuleDestroy {
     try {
       const counted = await this.overview.figuresOf(query.range, query.tz);
       const facts = await this.allTime.of(view);
-      const backlogFacts = await this.backlogs.read();
+      const backlogFacts = await this.backlogs.reread();
       // The socket left, or asked again, while the answer was worked out.
       if (this.watching.get(socket.id) === watching) {
         const figures = await this.kept.seed(query, counted, window);
@@ -82,13 +86,15 @@ export class LivePush implements OnModuleDestroy {
   }
 
   /**
-   * Moves the kept figures by the runs that changed, then answers each distinct query from them to the sockets whose
-   * answer differs from the one they last got.
+   * Moves the kept figures by the runs whose change they show and by a backlog change, then answers each distinct query
+   * from them to the sockets, the parts that differ from what they last got. The backlog facts are read again only for a
+   * backlog change or a merge; a change of figures alone answers with the facts kept.
    */
-  async refresh(view: RunsView, runKeys: string[]): Promise<void> {
+  async refresh(view: RunsView, changes: LiveChange[], backlogChanges: BacklogChange[]): Promise<void> {
     this.view = view;
-    await this.kept.move(runKeys);
-    await this.answerAll();
+    const backlogChanged = backlogChanges.length > 0;
+    await this.kept.move(figureKeysOf(changes), backlogChanged);
+    await this.answerAll(backlogChanged || mergeChanged(changes));
   }
 
   /** The socket left: it is no longer answered, and a query nobody watches is no longer kept. */
@@ -104,7 +110,7 @@ export class LivePush implements OnModuleDestroy {
   }
 
   private startTimer(): void {
-    this.timer ??= setInterval(() => void this.answerAll(), REANSWER_MS);
+    this.timer ??= setInterval(() => void this.answerAll(true), REANSWER_MS);
     this.timer.unref();
   }
 
@@ -113,16 +119,19 @@ export class LivePush implements OnModuleDestroy {
     this.timer = undefined;
   }
 
-  /** Answers the queries after the pass before; a pass that fails is logged and the next one runs. */
-  private answerAll(): Promise<void> {
+  /**
+   * Answers the queries after the pass before; a pass that fails is logged and the next one runs. `reread` reads the
+   * backlog facts again, else the kept read answers.
+   */
+  private answerAll(reread: boolean): Promise<void> {
     this.pass = this.pass
-      .then(() => this.answerEach())
+      .then(() => this.answerEach(reread))
       .catch((error) => this.logger.warn(`the overview was not answered again: ${String(error)}`));
     return this.pass;
   }
 
   /** Answers each query that has figures and all-time facts counted; the others are answered when they are. */
-  private async answerEach(): Promise<void> {
+  private async answerEach(reread: boolean): Promise<void> {
     const view = this.view;
     if (!view || this.watching.size === 0) {
       return;
@@ -132,7 +141,7 @@ export class LivePush implements OnModuleDestroy {
       const key = queryKey(watching.query);
       groups.set(key, [...(groups.get(key) ?? []), watching]);
     }
-    const backlogFacts = await this.backlogs.read();
+    const backlogFacts = await (reread ? this.backlogs.reread() : this.backlogs.current());
     for (const [first, ...rest] of groups.values()) {
       const figures = this.kept.figures(first.query);
       const allTime = this.allTime.current(view);
@@ -153,10 +162,10 @@ export class LivePush implements OnModuleDestroy {
   }
 
   private send(watching: Watching, answer: OverviewView): void {
-    const json = JSON.stringify(answer);
-    if (json !== watching.sent) {
-      watching.sent = json;
-      watching.socket.emit('overview', answer);
+    const part = viewPartOf(watching.last, answer);
+    if (part) {
+      watching.last = answer;
+      watching.socket.emit('overview', { range: watching.query.range, part });
     }
   }
 }

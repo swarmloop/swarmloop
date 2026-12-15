@@ -1,13 +1,17 @@
 import type { LiveLog } from '../../contract/views/live';
+import type { LiveChange } from '../../live/change';
 import type { LiveHub } from '../../live/live.hub';
 import { AttemptLog } from './live-output';
 
 const usage = { tokensIn: 3, tokensOut: 4, usd: 0.5 };
 
-function liveHub(): { live: LiveHub; pushed: LiveLog[]; changed: string[] } {
+function liveHub(): { live: LiveHub; pushed: LiveLog[]; changed: LiveChange[] } {
   const pushed: LiveLog[] = [];
-  const changed: string[] = [];
-  const live = { changed: (key: string) => void changed.push(key), log: (entry: LiveLog) => void pushed.push(entry) };
+  const changed: LiveChange[] = [];
+  const live = {
+    changed: (change: LiveChange) => void changed.push(change),
+    log: (entry: LiveLog) => void pushed.push(entry),
+  };
   return { live: live as unknown as LiveHub, pushed, changed };
 }
 
@@ -25,7 +29,7 @@ describe('AttemptLog', () => {
     const { live, pushed, changed } = liveHub();
     const log = new AttemptLog('run-1', 'implement', () => usage, live);
     log.begin();
-    expect(changed).toEqual(['run-1']);
+    expect(changed).toEqual([{ kind: 'agent', key: 'run-1', step: 'implement' }]);
     log.note('some output\n');
     log.addSample({ sampledAt: '2026-01-01T00:00:00Z', cpuPercent: 1, rssBytes: 2, source: 'agent' });
     jest.advanceTimersByTime(80);

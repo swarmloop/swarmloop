@@ -10,7 +10,7 @@ import ListItemText from '@mui/material/ListItemText';
 import { backlogPath } from '../../lib/endpoints/backlog-path';
 import { NewBacklogDialog } from './new-backlog-dialog';
 import { progressLine } from './progress-line';
-import { useBacklogs } from './use-backlogs';
+import { useBacklogs } from './data/use-backlogs';
 
 /** The backlogs, one item each; the list is also the switch between them. */
 export function BacklogList({ selected, onPick }: { selected: string; onPick?: () => void }): ReactElement {

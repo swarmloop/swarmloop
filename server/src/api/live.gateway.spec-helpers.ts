@@ -1,13 +1,37 @@
 import type { RunState } from '../contract/states/run-state';
 import type { PhaseTimes } from '../core/output/phase-times';
 import type { LiveRunUsage } from '../contract/views/live';
+import type { BacklogChange, LiveChange } from '../live/change';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
+import type { BacklogLive } from './backlogs/backlog-live';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import type { LiveGateway } from './live.gateway';
 import type { OverviewQuery } from './overview/figures/kept-overview';
 import type { LivePush } from './overview/live-push';
+import type { StatsPush, StatsQuery } from './stats/push';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunUsageReader } from './run-usage';
+
+/** The change of a run write, for specs that are about the run that changed and not about what it wrote. */
+export function runChanged(key: string): LiveChange {
+  return { kind: 'run', key, columns: ['state'] };
+}
+
+/** The change of a backlog write that saved one task, for specs that are about the write and not what it wrote. */
+export function backlogWritten(backlog = 'main'): BacklogChange {
+  return {
+    backlog,
+    own: false,
+    mergeMode: false,
+    tasks: ['task'],
+    descriptions: [],
+    removedTasks: [],
+    milestones: [],
+    decisions: 0,
+    requirements: false,
+    events: 0,
+  };
+}
 
 /** A reader that gives no usage entries, for specs that are not about usage. */
 export function noUsage(): RunUsageReader {
@@ -24,11 +48,19 @@ export function noDone(): DoneLatelyService {
   return doneOf([]).service;
 }
 
-/** A Done lately service whose items are set by the spec; `fromView` and `latest` answer the current ones. */
+/**
+ * A Done lately service whose items and accepted milestones (by number, for every backlog) are set by the spec;
+ * `fromView`, `baseline` and `latest` answer the current items, and `acceptedAmong` the accepted numbers asked for.
+ */
 export function doneOf(first: DoneLatelyItem[]) {
-  const held = { items: first };
+  const held = { items: first, accepted: new Set<number>() };
   const service = {
     fromView: jest.fn(async () => held.items),
+    baseline: jest.fn(async () => ({
+      items: held.items,
+      accepted: [...held.accepted].map((number) => `main/${number}`),
+    })),
+    acceptedAmong: jest.fn(async (_backlog: string, numbers: number[]) => numbers.filter((n) => held.accepted.has(n))),
     latest: jest.fn(async () => held.items),
   } as unknown as DoneLatelyService;
   return { service, held };
@@ -38,17 +70,19 @@ export function doneOf(first: DoneLatelyItem[]) {
 export function pushOf() {
   const watched: Array<{ socket: string; query: OverviewQuery }> = [];
   const refreshed: unknown[] = [];
-  const refreshedKeys: string[][] = [];
+  const refreshedChanges: LiveChange[][] = [];
+  const refreshedBacklog: BacklogChange[][] = [];
   const forgotten: string[] = [];
   const push = {
     watch: async (socket: { id: string }, query: OverviewQuery) => void watched.push({ socket: socket.id, query }),
-    refresh: async (view: unknown, runKeys: string[]) => {
+    refresh: async (view: unknown, changes: LiveChange[], backlogChanges: BacklogChange[]) => {
       refreshed.push(view);
-      refreshedKeys.push(runKeys);
+      refreshedChanges.push(changes);
+      refreshedBacklog.push(backlogChanges);
     },
     forget: (id: string) => void forgotten.push(id),
   } as unknown as LivePush;
-  return { push, watched, refreshed, refreshedKeys, forgotten };
+  return { push, watched, refreshed, refreshedChanges, refreshedBacklog, forgotten };
 }
 
 /** A live push for specs that are not about the Overview. */
@@ -56,21 +90,49 @@ export function noPush(): LivePush {
   return pushOf().push;
 }
 
+/** A backlog live service for specs that are not about backlogs: it has no event for any batch. */
+export function noBacklogLive(): BacklogLive {
+  return { parts: async () => [] } as unknown as BacklogLive;
+}
+
+/** A Stats push that records the queries watched, the sockets forgotten and the changes it was asked to answer again. */
+export function statsPushOf() {
+  const watched: Array<{ socket: string; query: StatsQuery }> = [];
+  const forgotten: string[] = [];
+  const refreshed: Array<{ changes: LiveChange[]; backlogChanges: BacklogChange[] }> = [];
+  const push = {
+    watch: async (socket: { id: string }, query: StatsQuery) => void watched.push({ socket: socket.id, query }),
+    forget: (id: string) => void forgotten.push(id),
+    refresh: async (changes: LiveChange[], backlogChanges: BacklogChange[]) =>
+      void refreshed.push({ changes, backlogChanges }),
+  } as unknown as StatsPush;
+  return { push, watched, forgotten, refreshed };
+}
+
+/** A Stats push for specs that are not about Stats. */
+export function noStats(): StatsPush {
+  return statsPushOf().push;
+}
+
 /**
- * A runs service whose `flow` gives the page of the key and whose `tasks` gives its task section, each recording
- * the keys it was asked for.
+ * A runs service whose `flowWithNotes` gives the page of the key, whose `flowParts` gives no part to lay over a page, and whose
+ * `tasks` gives its task section, each recording the keys it was asked for.
  */
 export function runsOf(pages: Record<string, object> = {}, sections: Record<string, object> = {}) {
   const built: string[] = [];
   const tasked: string[] = [];
   const service = {
-    flow: async (key: string) => {
+    flowWithNotes: async (key: string) => {
       built.push(key);
-      return pages[key] ?? { key };
+      return { view: pages[key] ?? { key }, notes: new Map() };
+    },
+    flowParts: async (key: string) => {
+      built.push(key);
+      return { keys: [], values: {}, notes: null };
     },
     tasks: async (key: string) => {
       tasked.push(key);
-      return sections[key] ?? {};
+      return { section: sections[key] ?? {}, notes: new Map() };
     },
   } as unknown as RunQueriesService;
   return { service, built, tasked };
@@ -91,7 +153,8 @@ export function clientOf(told: Array<[string, unknown]> = []) {
 export function rowsOf(runs: Array<{ key: string; parentKey?: string; state?: RunState }>) {
   return {
     read: jest.fn().mockResolvedValue({ view: { runs: runs.map(summaryOf) } }),
-    update: jest.fn(async (keys: string[], _phases: PhaseTimes) => {
+    update: jest.fn(async (changes: LiveChange[], _phases: PhaseTimes) => {
+      const keys = changes.map((change) => change.key);
       const wanted = new Set(keys);
       for (const run of runs) if (wanted.has(run.key) && run.parentKey) wanted.add(run.parentKey);
       return { rows: runs.filter((run) => wanted.has(run.key)).map(summaryOf), removed: [], read: keys };

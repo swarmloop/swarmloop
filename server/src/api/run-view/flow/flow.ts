@@ -1,4 +1,4 @@
-import { activeDurationMs, toDurationParts } from '../../../history/runs/active-duration';
+import { activeDurationMs, toDurationParts } from '../../../history/runs/reads/active-duration';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import type { CheckCommandView, FlowView } from '../../../contract/api';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
@@ -261,7 +261,8 @@ function boardPlace(step: string): number {
   return CONTRACT_PHASES.findIndex((phase) => PHASE_STEPS[phase].includes(step));
 }
 
-export function runName(key: string, prompt: string | null): string {
-  const line = (prompt ?? '').trim().split('\n')[0]?.slice(0, 120) ?? '';
+/** The name of a run: the first line of its prompt, which its brief head holds whole. */
+export function runName(key: string, briefHead: string | null): string {
+  const line = (briefHead ?? '').trim().split('\n')[0]?.slice(0, 120) ?? '';
   return line || key;
 }

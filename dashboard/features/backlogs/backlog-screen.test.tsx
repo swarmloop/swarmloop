@@ -2,9 +2,26 @@ import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBacklog, getBacklogChat, getRepositoryMain, listBacklogs } from '../../lib/endpoints/backlog-endpoints';
+import {
+  getBacklog,
+  getBacklogChat,
+  getBacklogDecisions,
+  getBacklogSubtasks,
+  getBacklogTask,
+  getRepositoryMain,
+  listBacklogs,
+} from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, boardBacklog, summaryOf } from '../../test/fixtures/backlog-fixtures';
+import {
+  backlogChatView,
+  backlogView,
+  boardBacklog,
+  itemsPart,
+  rowChanges,
+  milestone,
+  summaryOf,
+  task,
+} from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
@@ -15,6 +32,9 @@ import { BacklogsHome } from './home';
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
+  getBacklogTask: vi.fn(),
+  getBacklogDecisions: vi.fn(),
+  getBacklogSubtasks: vi.fn(),
   listBacklogs: vi.fn(),
   createBacklog: vi.fn(),
   getRepositoryMain: vi.fn(),
@@ -45,7 +65,7 @@ vi.mock('../shell', async () => {
     useCommandEnds: bridge.useCommandEnds,
     LiveBridgeProvider: bridge.LiveBridgeProvider,
     useLiveBridge: bridge.useLiveBridge,
-    useBacklogStamp: bridge.useBacklogStamp,
+    useBacklogEvents: bridge.useBacklogEvents,
   };
 });
 
@@ -92,7 +112,10 @@ describe('BacklogScreen', () => {
     expect(await screen.findByRole('heading', { name: 'swarmloop' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Board' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Requirements (9)' })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: 'Decisions (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Decisions (1)' })).toBeInTheDocument();
+    expect(getBacklogTask).not.toHaveBeenCalled();
+    expect(getBacklogDecisions).not.toHaveBeenCalled();
+    expect(getBacklogSubtasks).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: 'Chat' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
@@ -151,6 +174,64 @@ describe('BacklogsHome', () => {
 
     expect(await screen.findByRole('button', { name: '+ New backlog' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/');
+  });
+});
+
+describe('BacklogScreen with live events', () => {
+  mediaWidth(1280);
+
+  it('shows what an event of its backlog changed and reads no page again', async () => {
+    render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+    await screen.findByRole('heading', { name: 'swarmloop' });
+
+    act(() =>
+      receive('backlog', {
+        backlog: 'swarmloop',
+        items: itemsPart({
+          tasks: rowChanges(
+            [
+              task({ title: 'Pay by card or cash' }),
+              task({ slug: 'refund', key: 'refund-1', title: 'Refund', position: 1 }),
+            ],
+            (row) => row.slug,
+          ),
+          milestones: rowChanges([milestone({ title: 'Checkout and refunds' })], (row) => String(row.number)),
+        }),
+      }),
+    );
+
+    expect(await screen.findByText('Pay by card or cash')).toBeInTheDocument();
+    expect(screen.getByText('Refund')).toBeInTheDocument();
+    expect(screen.getByText(/Checkout and refunds/)).toBeInTheDocument();
+    act(() =>
+      receive('backlog', {
+        backlog: 'shop',
+        items: itemsPart({ tasks: rowChanges([task({ title: 'Elsewhere' })], (row) => row.slug) }),
+      }),
+    );
+    expect(screen.queryByText('Elsewhere')).not.toBeInTheDocument();
+    expect(getBacklog).toHaveBeenCalledTimes(1);
+    expect(getBacklogChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies an event that arrives while the first read is still running, after it lands', async () => {
+    let land: (view: ReturnType<typeof backlogView>) => void = () => undefined;
+    vi.mocked(getBacklog).mockReturnValue(new Promise((resolve) => (land = resolve)));
+    render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+
+    act(() =>
+      receive('backlog', {
+        backlog: 'swarmloop',
+        items: itemsPart({
+          tasks: rowChanges([task({ title: 'Pay by cash' })], (row) => row.slug),
+          milestones: rowChanges([milestone()], (row) => String(row.number)),
+        }),
+      }),
+    );
+    await act(async () => land(backlogView()));
+
+    expect(await screen.findByText('Pay by cash')).toBeInTheDocument();
+    expect(getBacklog).toHaveBeenCalledTimes(1);
   });
 });
 

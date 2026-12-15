@@ -347,9 +347,7 @@ describe('useRuns on a held query with filters', () => {
   it('makes one more request, not two, for the changes that come during one request', async () => {
     await shown();
     const release: Array<() => void> = [];
-    vi.mocked(listRuns).mockImplementation(
-      () => new Promise((resolve) => release.push(() => resolve(answer(5)))),
-    );
+    vi.mocked(listRuns).mockImplementation(() => new Promise((resolve) => release.push(() => resolve(answer(5)))));
     const change = { rows: [], removed: [], counts: runsPage([], { part: 'done' }).counts };
 
     act(() => receive('run', change));
@@ -375,5 +373,41 @@ describe('useRuns on a held query with filters', () => {
     await act(async () => {});
 
     expect(listRuns).not.toHaveBeenCalled();
+  });
+});
+
+describe('useRuns on a text search that matches an epic through a subtask', () => {
+  const epic = { ...runSummary(), key: 'epic-1', name: 'Checkout', kind: 'epic' as const };
+
+  function SearchProbe() {
+    const { runs } = useRuns();
+    const { showList } = useLiveActions();
+    useEffect(() => {
+      showList('active', 'refund');
+    }, [showList]);
+    return (
+      <div>
+        {runs.map((run) => (
+          <p key={run.key}>{run.name}</p>
+        ))}
+      </div>
+    );
+  }
+
+  it('keeps the epic after a live change of another run, reading the page again', async () => {
+    vi.mocked(listRuns).mockReset();
+    vi.mocked(listRuns).mockResolvedValue(runsPage([epic], { part: 'active' }));
+    render(<SearchProbe />, { wrapper: LiveBridgeProvider });
+    await screen.findByText('Checkout');
+    vi.mocked(listRuns).mockClear();
+
+    const other = { ...runSummary(), key: 'run-2', name: 'Other', createdAt: '2026-11-02T10:00:00.000Z' };
+    act(() =>
+      receive('run', { rows: [other], removed: [], counts: runsPage([epic, other], { part: 'active' }).counts }),
+    );
+
+    await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'active', q: 'refund' }));
+    expect(screen.getByText('Checkout')).toBeInTheDocument();
+    expect(screen.queryByText('Other')).not.toBeInTheDocument();
   });
 });

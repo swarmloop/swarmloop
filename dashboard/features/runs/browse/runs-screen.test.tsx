@@ -4,9 +4,16 @@ import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import type { PartCounts } from '@contract/views/run-list';
+import { LiveBridgeProvider } from '../../shell';
 import { listRun } from '../run-list.spec-helpers';
 import { RunsListProvider } from '../list-context';
 import { RunsScreen } from './runs-screen';
+
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
+vi.mock('../../../lib/endpoints/endpoints', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  listRuns: vi.fn(),
+}));
 
 const NOW = new Date(2026, 10, 12, 12).getTime();
 const COUNTS: PartCounts = { active: 4, 'needs-you': 2, working: 2, planned: 7, done: 463, all: 467 };
@@ -46,6 +53,7 @@ function screenWith(overrides: Partial<Record<keyof Value, unknown>> = {}) {
     <RunsListProvider value={value}>
       <RunsScreen backlogs={['shop', 'swarmloop']} />
     </RunsListProvider>,
+    { wrapper: LiveBridgeProvider },
   );
 }
 

@@ -32,6 +32,10 @@ describe('messageState', () => {
     expect(messageState(message('person', 't1'), [turn('t1', 'waiting')])).toBe('waiting');
   });
 
+  it('says answered for a message whose turn is older than the turns given', () => {
+    expect(messageState(message('person', 't0'), [turn('t1', 'running')])).toBe('answered');
+  });
+
   it('says read while the turn that took the message runs', () => {
     expect(messageState(message('person', 't1'), [turn('t0', 'done'), turn('t1', 'running')])).toBe('read');
   });
