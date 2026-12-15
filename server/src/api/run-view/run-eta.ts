@@ -5,7 +5,7 @@ import type { EtaTable, LiveRun, TaskInput } from '../../eta/eta.types';
 import { etaAfter, runEta } from '../../eta/run-eta';
 import { SEED_RUN_MS } from '../../eta/seed';
 import { runKind } from '../../eta/working-time';
-import type { RunEntity } from '../../history/entities';
+import type { RunRow } from '../../history/runs/reads/listed-runs';
 import type { RunWaitEntity } from '../../history/waits/run-wait.entity';
 import type { OwnState } from './own-state';
 
@@ -13,12 +13,7 @@ import type { OwnState } from './own-state';
 type TaskLives = ReadonlyMap<string, LiveRun>;
 
 /** A run that has not ended, as the estimate reads it: its own state and the stretches it did not work in. */
-export function liveRunOf(
-  run: RunEntity,
-  own: OwnState,
-  waits: readonly RunWaitEntity[],
-  relaunch?: string[],
-): LiveRun {
+export function liveRunOf(run: RunRow, own: OwnState, waits: readonly RunWaitEntity[], relaunch?: string[]): LiveRun {
   return {
     kind: runKind({ parentRunId: run.parentRunId?.toString(), epicAt: run.epicAt }),
     state: own.state,

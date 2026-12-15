@@ -20,7 +20,10 @@ Its screens:
   Every figure is the server's.
   A pick goes through the shell's one `openRun`, so it starts the page hold as in the run column; the title stays a link for a new tab;
 - **Run page:** `Brief` in its header, and the flow board by phase (above the board, a line for each return from the section that sent work back to implement, tagged with the step and how many times, with why on hover), the conversation with the planner, the history of visits, documents and logs; the reference images, the plan's mockups and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
-- **Live messages of a watched run:** each carries only what is new.
+- **Live messages of every page:** each page gets only its changed parts, by the rules of `live-parts.ts`.
+  The run page, the run list, the Overview, Stats, Done lately, the backlog page and the backlogs list follow this one rule.
+  The first message after `watch` or after a reconnect is the whole view.
+  A message of a watched run carries only what is new.
   A log message of a shell step or a check holds the text appended since the last one with its offset in the log file (`at`, in bytes) and only the samples added since; the server appends to the log file while the step runs and never rewrites it.
   A check's log message is the same, with its command index.
   An agent attempt's push is a note with no body: it carries only the samples added since and the usage so far, never output text, since the raw stream is stored nowhere.

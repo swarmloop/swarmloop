@@ -113,7 +113,7 @@ describe('the final figures of a run', () => {
         status: 'done',
       });
       await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = 'plain-1'`);
-      app.get(LiveHub).changed('plain-1');
+      app.get(LiveHub).changed({ kind: 'run', key: 'plain-1', columns: ['finalFigures'] });
       await app.get(RunWaitLog).settled();
       const etas = app.get(EtaSummary);
       const freshTable = async () => {

@@ -1,5 +1,5 @@
 import type { FlowView, HistoryView, StepView, VisitView } from '../contract/api';
-import { StatsController } from '../api/stats/stats.controller';
+import { StatsReport } from '../api/stats/report';
 import { Clock } from '../core/clock';
 import { RunRepository } from '../history/runs/run.repository';
 import { StatsRepository } from '../history/stats/stats.repository';
@@ -46,11 +46,10 @@ async function collect(app: TestApp, key: string): Promise<Record<string, unknow
   const history = await read<HistoryView>(app, `/runs/${key}/history`);
   return {
     overview: await read(app, '/overview'),
-    stats: await new StatsController(
-      app.app.get(StatsRepository),
-      app.app.get(RunRepository),
-      app.app.get(Clock),
-    ).report({ days: 30, tz: 0 }),
+    stats: await new StatsReport(app.app.get(StatsRepository), app.app.get(RunRepository), app.app.get(Clock)).report({
+      days: 30,
+      tz: 0,
+    }),
     run: { metrics: flow.metrics, steps },
     history: {
       stats: history.stats.map(({ step, attempt, model, durationMs, usd, tokensIn, tokensOut, cpuPeak, memPeak }) => ({

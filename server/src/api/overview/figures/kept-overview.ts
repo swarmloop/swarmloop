@@ -116,11 +116,12 @@ export class KeptOverview implements OnModuleDestroy {
   }
 
   /**
-   * Moves the figures of every kept query by the runs with these keys and by the turns that changed. All reads come
+   * Moves the figures of every kept query by the runs with these keys and, when a backlog changed, by the turns and the
+   * milestone tasks that changed. With no key owed or given and no backlog change nothing is read. All reads come
    * first, so a read that fails leaves the figures as they were and the keys for the next move. A query whose day passed
    * is counted on the tail, not here.
    */
-  async move(runKeys: string[]): Promise<void> {
+  async move(runKeys: string[], backlogChanged = false): Promise<void> {
     const keys = [...new Set([...this.owed, ...runKeys])];
     for (const window of this.windows) {
       runKeys.forEach((key) => window.add(key));
@@ -136,7 +137,7 @@ export class KeptOverview implements OnModuleDestroy {
       }
     }
     this.owed = new Set();
-    if (ready.length === 0) {
+    if (ready.length === 0 || (keys.length === 0 && !backlogChanged)) {
       return;
     }
     try {

@@ -19,6 +19,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 
 import { LiveHub } from '../../live/live.hub';
 
+import { FLOW_PARTS } from './flow-parts';
 import { RunQueriesService } from './run-queries.service';
 
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
@@ -36,6 +37,24 @@ const decided = (decision: 'ok' | 'return') => ({ launched: true, ended: true, s
 const AGENT_MODEL = 'claude-opus-5-5';
 
 describe('runs api', () => {
+  it('builds the whole page as the build of every part', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 0, 2));
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-whole-'));
+    const app = await seededBoot(root);
+    try {
+      await save(app.get(RunRepository), 'proj-w1', 'commit', 'waiting');
+      const queries = app.get(RunQueriesService);
+      const everyPart = new Set(FLOW_PARTS);
+      const built = await queries.flowParts('proj-w1', everyPart);
+      expect(await queries.flow('proj-w1')).toEqual(built.values);
+      expect((await queries.flowWithNotes('proj-w1')).notes).toEqual(built.notes);
+      expect(built.notes).not.toBeNull();
+    } finally {
+      now.mockRestore();
+      await app.close();
+    }
+  });
+
   it('does not ask old questions on a later step', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-later-'));
     const app = await seededBoot(root);

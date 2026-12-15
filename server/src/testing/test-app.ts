@@ -23,13 +23,18 @@ import { DoneFigures } from '../api/done-lately/done-figures';
 import { DoneLatelyService } from '../api/done-lately/done-lately.service';
 import { LivePush } from '../api/overview/live-push';
 import { AllTimeFactsService } from '../api/overview/all-time-facts';
+import { BacklogChatController } from '../api/backlogs/backlog-chat.controller';
 import { BacklogsController } from '../api/backlogs/backlogs.controller';
 import { StatsController } from '../api/stats/stats.controller';
+import { StatsPush } from '../api/stats/push';
+import { StatsReport } from '../api/stats/report';
 import { OverviewController } from '../api/overview/overview.controller';
 import { KeptOverview } from '../api/overview/figures/kept-overview';
 import { OverviewService } from '../api/overview/overview.service';
 import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
 import { HealthController } from '../api/system/health.controller';
+import { BacklogBriefs } from '../api/backlogs/backlog-briefs';
+import { BacklogLive } from '../api/backlogs/backlog-live';
 import { LiveGateway } from '../api/live.gateway';
 import { SubtaskClose } from '../api/run-commands/subtask-close';
 import { RunAnswersService } from '../api/run-commands/run-answers.service';
@@ -284,6 +289,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       DoneLatelyController,
       OverviewController,
       BacklogsController,
+      BacklogChatController,
       StatsController,
     ],
     providers: [
@@ -308,6 +314,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       BacklogFacts,
       KeptOverview,
       LivePush,
+      StatsReport,
+      StatsPush,
+      BacklogBriefs,
+      BacklogLive,
       LiveGateway,
     ],
   })

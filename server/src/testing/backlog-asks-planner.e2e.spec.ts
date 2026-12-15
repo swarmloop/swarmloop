@@ -226,7 +226,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
     await plannerPass();
 
     const chat = await get(BacklogChatService).chat(BACKLOG);
-    expect(chat.turns.map((turn) => turn.status)).toEqual(['waiting']);
+    expect(chat.lastTurn?.status).toBe('waiting');
     expect((await stored(runKey)).reason?.code).toBe('ASKS_PLANNER');
     expect(await items(runKey)).toMatchObject([{ id: QUESTION, holder: 'planner' }]);
 
@@ -252,7 +252,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
     expect((await stored(runKey)).reason?.code).toBe('NEEDS_ANSWERS');
     expect(await items(runKey)).toMatchObject([{ id: QUESTION, passedOn: LEFT_LINE }]);
     const chat = await get(BacklogChatService).chat(BACKLOG);
-    expect(chat.turns.map((turn) => turn.status)).toEqual(['done']);
+    expect(chat.lastTurn?.status).toBe('done');
     expect(chat.messages.map((message) => message.kind)).toEqual(['message', 'info']);
     expect(chat.messages[1].text).toContain('ended without answering');
   });

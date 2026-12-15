@@ -48,8 +48,10 @@ export interface RunSummary {
   outcome: RunOutcome | null;
   /** Set on a subtask whose task is in its parent's plan: its place in the plan and its live status. */
   task?: { index: number; status: SubtaskStatus };
-  /** Set on a run whose plan has tasks: how many tasks of the whole plan show each status. */
+  /** Set on an epic (a run with subtask runs) and on a run whose plan has tasks: how many tasks of the whole plan show each status. */
   taskCounts?: Partial<Record<SubtaskStatus, number>>;
+  /** Set on an epic: one of its subtask runs needs a person or has failed, so its group opens by itself. */
+  tasksNeedLook?: boolean;
   /** Set while the run's last pass failed; null or absent when it did not. */
   lastPassFailure?: LastPassFailure | null;
 }

@@ -26,7 +26,10 @@ describe('a backlog planner turn under faults', () => {
 
   const planner = () => boot.flow.app.app.get(BacklogPlanner);
   const stateOf = async (text: string) => (await boot.chat()).messages.find((message) => message.text === text)?.state;
-  const statuses = async () => (await boot.chat()).turns.map((turn) => turn.status);
+  const statuses = async () => {
+    const backlogId = (await boot.flow.app.app.get(BacklogRepository).findBacklog(BACKLOG))!.id as number;
+    return (await boot.flow.app.app.get(BacklogChatRepository).turnsOf(backlogId)).map((turn) => turn.status);
+  };
   const plannerLines = async () =>
     (await boot.chat()).messages.filter((message) => message.author === 'planner').map((message) => message.text);
 

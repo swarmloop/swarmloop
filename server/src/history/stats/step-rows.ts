@@ -1,6 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import type { LoopEventEntity, StepStatEntity } from '../entities';
-import type { DurationRows } from '../runs/run-durations';
+import type { DurationRows } from '../runs/reads/run-durations';
 import { placeholders } from '../database/sql-placeholders';
 
 /** What a step read carries besides the step row: what tells a visit from a ping, and the times durations need. */

@@ -4,6 +4,8 @@ import { needsPerson } from '../../contract/states/state-words';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
+import { BacklogChatRepository } from '../../history/backlog/chat.repository';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
 import { DEFAULT_RESEARCH } from '../result-answer';
@@ -32,7 +34,10 @@ describe('a question of a backlog run while the planner turn that holds it waits
   const get = <T>(token: new (...args: never[]) => T): T => boot.flow.app.app.get(token);
   const stored = async (runKey: string) => storedState((await get(RunRepository).findRun(runKey))!);
   const items = async (runKey: string) => (await get(RunQueriesService).flow(runKey)).items;
-  const statuses = async () => (await boot.chat()).turns.map((turn) => turn.status);
+  const statuses = async () => {
+    const backlogId = (await boot.flow.app.app.get(BacklogRepository).findBacklog(BACKLOG))!.id as number;
+    return (await boot.flow.app.app.get(BacklogChatRepository).turnsOf(backlogId)).map((turn) => turn.status);
+  };
 
   /** A backlog task whose run asks its question at research and waits for the planner's turn, which the scheduler's pass wakes. */
   async function asking(): Promise<string> {

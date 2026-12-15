@@ -1,9 +1,8 @@
-import { ForbiddenException, Injectable, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../../core/clock';
 import { PLANNER_VIA, type BacklogView } from '../../../contract/backlog/backlog';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
-import { LiveHub } from '../../../live/live.hub';
 import type { BacklogWriters } from '../../../history/backlog/writers';
 import type { BacklogQueries } from '../queries';
 
@@ -36,7 +35,6 @@ export class BacklogActionSupport {
   constructor(
     private readonly backlogs: BacklogRepository,
     private readonly clock: Clock,
-    @Optional() private readonly hub?: LiveHub,
   ) {}
 
   person(actor: string | null): string {
@@ -50,16 +48,14 @@ export class BacklogActionSupport {
   }
 
   /**
-   * Runs the writes of an action in the planner's transaction, or in one of their own. A person's write tells the hub
-   * once it is done; the planner's turn ends with its own `backlog` event.
+   * Runs the writes of an action in the planner's transaction, or in one of their own. Every transaction tells the hub
+   * what it wrote once it has committed; the planner's turn ends with its own `backlog` event.
    */
   async write<T>(context: PlannerContext | undefined, work: (writers: BacklogWriters) => Promise<T>): Promise<T> {
     if (context) {
       return work(context.writers);
     }
-    const result = await this.backlogs.transaction(work);
-    this.hub?.backlogWritten();
-    return result;
+    return this.backlogs.transaction(work);
   }
 
   /** Runs work that must follow a commit: at once after a person's write, or once the planner's turn has committed. */

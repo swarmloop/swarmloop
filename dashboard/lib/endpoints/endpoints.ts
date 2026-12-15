@@ -17,7 +17,6 @@ import type {
   SettingsBody,
   OverviewRange,
   OverviewView,
-  StatsView,
   StepView,
   TicketKeysBody,
   TicketKeysView,
@@ -90,7 +89,7 @@ export const saveRetention = (days: SettingsView['retention']['days']): Promise<
   api<SettingsView>('/settings/retention', { method: 'PUT', body: JSON.stringify({ days }) });
 export const logout = (): Promise<unknown> => api('/auth/logout', post());
 export const getReadiness = (): Promise<ReadinessView> => api<ReadinessView>('/readiness');
-/** One page of the run list for a query; `cursor` asks for the page after (or before) the one that gave it. A filter is sent only when set. */
+/** One page of the run list for a query; `cursor` asks for the page after (or before) the one that gave it. A filter is sent only when set; `parent` asks for the subtask rows of that epic. */
 export const listRuns = (query: RunsQuery): Promise<RunsPage> => {
   const params = new URLSearchParams({ part: query.part });
   if (query.q !== '') {
@@ -102,6 +101,9 @@ export const listRuns = (query: RunsQuery): Promise<RunsPage> => {
   if (query.backlog !== undefined) {
     params.set('backlog', query.backlog);
   }
+  if (query.parent !== undefined) {
+    params.set('parent', query.parent);
+  }
   if (query.outcome !== undefined) {
     params.set('outcome', query.outcome);
   }
@@ -110,9 +112,6 @@ export const listRuns = (query: RunsQuery): Promise<RunsPage> => {
   }
   return api<RunsPage>(`/runs?${params}`);
 };
-/** The statistics of the runs started in the last `days` local days (0: all of them). `tz` is `getTimezoneOffset()`. */
-export const getStats = (days: number, tz: number): Promise<StatsView> =>
-  api<StatsView>(`/stats?days=${days}&tz=${tz}`);
 /** The Overview of a range. `tz` is `getTimezoneOffset()`. */
 export const getOverview = (range: OverviewRange, tz: number): Promise<OverviewView> =>
   api<OverviewView>(`/overview?range=${range}&tz=${tz}`);

@@ -9,7 +9,8 @@ import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { checkInput } from '../../core/input/check-input';
-import { StatsController, statsQuery } from './stats.controller';
+import { StatsReport } from './report';
+import { statsQuery } from './stats.controller';
 import { meterDatabase } from '../sqlite-meter.spec-helpers';
 import { rangeStart } from './stats';
 import { seedStatsFixture } from './stats-fixture.spec-helpers';
@@ -24,7 +25,7 @@ async function metered(count?: number) {
   const data = db.app.get(DataSource);
   const meter = meterDatabase(data);
   await seedStatsFixture(data, db.clock.now(), count);
-  const controller = new StatsController(db.app.get(StatsRepository), db.app.get(RunRepository), db.clock);
+  const controller = new StatsReport(db.app.get(StatsRepository), db.app.get(RunRepository), db.clock);
   return { db, data, meter, controller };
 }
 
@@ -52,7 +53,7 @@ async function reports({ meter, controller }: Metered) {
   return { all, last30 };
 }
 
-describe('StatsController', () => {
+describe('StatsReport', () => {
   let full: Metered;
 
   beforeAll(async () => {
@@ -141,7 +142,7 @@ describe('StatsController', () => {
     }
 
     const reportWith = (clock: FakeClock) =>
-      new StatsController(full.db.app.get(StatsRepository), full.db.app.get(RunRepository), clock).report({
+      new StatsReport(full.db.app.get(StatsRepository), full.db.app.get(RunRepository), clock).report({
         days: 0,
         tz: 0,
       });
@@ -207,7 +208,7 @@ describe('StatsController', () => {
         path: 'p',
         createdAt: at,
       });
-      const controller = new StatsController(db.app.get(StatsRepository), db.app.get(RunRepository), db.clock);
+      const controller = new StatsReport(db.app.get(StatsRepository), db.app.get(RunRepository), db.clock);
 
       expect((await controller.report({ days: 30, tz: 0 })).totals.personMessages).toBe(2);
     } finally {

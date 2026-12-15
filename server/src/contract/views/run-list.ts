@@ -42,6 +42,8 @@ export interface RunsQuery {
   backlog?: string;
   outcome?: RunOutcomeFilter;
   ended?: EndedRange;
+  /** The key of an epic: the answer is that epic's subtask rows, with no filter and no cursor. */
+  parent?: string;
 }
 
 /** Reads `<iso>..<iso>` with either side empty; null for anything else. */
@@ -101,6 +103,15 @@ export function nested(visible: RunSummary[]): { tops: RunSummary[]; children: M
 export function needsYou(run: RunSummary): boolean {
   if (groupPart(run) !== 'active') return false;
   const { tone } = stateWord(run.state, run.stateReason ?? null, {}, (iso) => iso);
+  return tone === 'person' || tone === 'error';
+}
+
+/** Whether a listed task needs a person or has failed: the group of its epic then opens by itself. */
+export function needsLook(
+  run: Pick<RunSummary, 'state' | 'stateReason' | 'parentKey' | 'merge' | 'mergeWait'>,
+): boolean {
+  const facts = { subtask: Boolean(run.parentKey), merge: run.merge, mergeWait: run.mergeWait };
+  const { tone } = stateWord(run.state, run.stateReason, facts, (iso) => iso);
   return tone === 'person' || tone === 'error';
 }
 

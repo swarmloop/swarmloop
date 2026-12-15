@@ -18,7 +18,6 @@ import {
   logout,
   getRunLogPage,
   getOverview,
-  getStats,
   getRunFiles,
   getStep,
   getStepEvents,
@@ -139,6 +138,13 @@ describe('endpoints', () => {
     ]);
   });
 
+  it('sends the parent of a subtask read only when set', async () => {
+    await listRuns({ part: 'all', q: '', parent: 'PROJ-9' });
+    await listRuns({ part: 'all', q: '' });
+
+    expect(vi.mocked(api).mock.calls).toEqual([['/runs?part=all&parent=PROJ-9'], ['/runs?part=all']]);
+  });
+
   it('reads with GET paths and encodes the key once', async () => {
     await listRuns({ part: 'done', q: 'a b', cursor: 'c1' });
     await listRuns({ part: 'active', q: '' });
@@ -147,7 +153,6 @@ describe('endpoints', () => {
     await getHistory('run-1');
     await getCallTexts('run 1', 7);
     await listProjects();
-    await getStats(7, -60);
     await getOverview('week', -60);
 
     expect(vi.mocked(api).mock.calls).toEqual([
@@ -158,7 +163,6 @@ describe('endpoints', () => {
       ['/runs/run-1/history'],
       ['/runs/run%201/calls/7/texts'],
       ['/checkouts/projects'],
-      ['/stats?days=7&tz=-60'],
       ['/overview?range=week&tz=-60'],
     ]);
   });

@@ -112,7 +112,7 @@ describe('a backlog whose run waits for a person', () => {
     expect(events[0].facts).toMatchObject({ slug: 'a', runKey });
     expect(events[0].turn).not.toBeNull();
     const chat = await flow.app.app.get(BacklogChatService).chat(BACKLOG);
-    expect(chat.turns.map((turn) => turn.status)).toEqual(['done', 'done']);
+    expect(chat.lastTurn?.status).toBe('done');
     expect(chat.messages.map((message) => [message.author, message.kind, message.text.includes(QUESTION)])).toEqual([
       ['planner', 'message', true],
       ['planner', 'info', false],
